@@ -7,6 +7,7 @@
  * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.80.37 (production, 2026-12-01 to 2026-12-04: every 15-minute check ended "Unexpected end of JSON input" and asked the same window again; the kernel's log shows the profile answered 200 and the message list 204 with no body). A stand-in Gmail answers through Responses built the way the kernel's egress fetch builds them, keeps only the fields a `fields` mask names, and answers 204 with no body when the mask leaves nothing. Proved: a window whose list is that answer completes, with the status connected and lastSuccessAt at its end; and from the state production is in (a kept window minutes after a lastSuccessAt three days old) the checks that follow file each of six made-up replies once, read no message twice, join their windows without a gap, and stay within the time budget; the test counts the checks the backlog needs. Only a message list with no body is an empty list: a message whose first full read answers with no body is not read, the check fails with words that say the mailbox could not be read and keeps it queued, and the next check files it once and moves its job; a profile with no body fails the same way and never says the mailbox is the wrong one. `empty` names the profile or messages whose first answer has no body.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: auto-pair employer-only submission confirmations 1-to-1 across unacknowledged applications without holding confirmations for manual review, disambiguate specific role titles over generic substring titles, match stripped `(Remote)` / `- E3` qualifiers and `@lmco.com` / `LMCO` employer aliases, and heal stored `needsReview` confirmations via `reconcileConfirmations`.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: match next-round/stage invitations, Teams/Zoom/.ics meeting invitations with DTSTART timestamps, location/program-code disambiguation for employer meeting emails, and automatic promotion of matching recruiter-leads.json entries.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | 1.82.5: verify `lib/career-status-batch.js` records `patch.manualTracking` on `interview` / `offer` / `rejected` status mutations alongside `routes/career-board-routes.js`.
  */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -481,9 +482,11 @@ test('reading again is bounded, gives new mail priority, and records only an ack
 test('the person\'s own status change still records itself, which is how the repair knows a rejection is theirs',()=>{
   const route=readFileSync(new URL('../routes/career-board-routes.js',import.meta.url),'utf8');
   assert.match(route,/\['interview', 'offer', 'rejected'\]\.includes\(status\)\)\s*patch\.manualTracking = \{ status, recordedAt:/);
+  const batchWriter=readFileSync(new URL('../lib/career-status-batch.js',import.meta.url),'utf8');
+  assert.match(batchWriter,/TRACKED_STATUS\s*=\s*new Set\(\['interview', 'offer', 'rejected'\]\)[\s\S]*?if \(TRACKED_STATUS\.has\(status\)\)\s*\{\s*patch\.manualTracking = \{\s*status,\s*recordedAt:/);
   const writers=['lib','routes'].flatMap(folder=>require('node:fs').readdirSync(new URL('../'+folder+'/',import.meta.url)).filter(name=>name.endsWith('.js')).map(name=>folder+'/'+name))
     .filter(file=>/UPDATE user_signals SET status=(?:\?|@status)/.test(readFileSync(new URL('../'+file,import.meta.url),'utf8')));
-  assert.deepEqual(writers.sort(),['lib/career-email-updates.js','lib/career-manual-submission.js','routes/career-board-routes.js'],'another file now writes a job status of its caller\'s choosing: if it can write "rejected", repair() in lib/career-email-updates.js must be able to tell that write from the mail reader\'s own');
+  assert.deepEqual(writers.sort(),['lib/career-email-updates.js','lib/career-manual-submission.js','lib/career-status-batch.js','routes/career-board-routes.js'],'another file now writes a job status of its caller\'s choosing: if it can write "rejected", repair() in lib/career-email-updates.js must be able to tell that write from the mail reader\'s own');
 });
 
 /** 1.80.2: the application of 2026-11-28, made up. The employer's Greenhouse-hosted receipt came seconds after it. */
@@ -767,6 +770,7 @@ function masked(data,fields){
  * and bytes), each window asked and each message read.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: auto-pair employer-only submission confirmations 1-to-1 across unacknowledged applications without holding confirmations for manual review, disambiguate specific role titles over generic substring titles, match stripped `(Remote)` / `- E3` qualifiers and `@lmco.com` / `LMCO` employer aliases, and heal stored `needsReview` confirmations via `reconcileConfirmations`.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: match next-round/stage invitations, Teams/Zoom/.ics meeting invitations with DTSTART timestamps, location/program-code disambiguation for employer meeting emails, and automatic promotion of matching recruiter-leads.json entries.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | 1.82.5: verify `lib/career-status-batch.js` records `patch.manualTracking` on `interview` / `offer` / `rejected` status mutations alongside `routes/career-board-routes.js`.
  */
 function maskedMailbox(records,{latency=0,empty=[]}={}){
   const calls=[],windows=[],reads=[],byId=new Map(records.map(({mail})=>[mail.id,mail])),once=new Set(empty);

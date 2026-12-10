@@ -7,6 +7,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.68.1: the step before bulk Prepare queues anything (career-jobs-table.js prepareDialog): the Other experience group without a frame, each entry a 44px row with a 20px box, its organization under its title as on the application page.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | 1.82.1: style compact per-job question action chip (`jt-ask-btn`) in Table and Phone views.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | 1.82.4: style instant hover/focus CAPTCHA warning tooltip (`[data-captcha-tip]`) and amber CAPTCHA indicator border in Table and Phone views.
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | 1.82.5: style 1-click per-row Auto-submit on Chrome icon button (`.jt-autosubmit-btn`) and its CAPTCHA-blocked warning state in Table and Phone views.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: add super-slim 3-icon Status column (`jt-col-status`: `!` Issue, `⚠` Warning, `✓` Complete) and compact single-line `Saved` / `Prepared` / `Submitted` date cells (`width: 1%; white-space: nowrap`).
  * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: compact Table view top chrome (hide redundant stage heading/subtitle and duplicate Sort-and-filter drawer row when Table toolbar is active, turn `#bulkProgress` into a compact inline status strip, and keep visible field labels inside every `.jt-filter` dropdown at all viewport widths).
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: keep `#sort` visible inside "Sort and filter" in Table view so sorting by date works from both the table filter bar and the Sort and filter drawer.
@@ -72,7 +73,7 @@ html[data-jobs-layout="table"] .search-row input[type="search"], html[data-jobs-
 .jt-status-btn { display: inline-flex; align-items: center; justify-content: center; width: 26px; min-width: 26px; height: 26px; min-height: 26px; padding: 0; border-radius: 999px; border: 1.5px solid var(--ds-border, var(--line)); background: transparent; font: 800 13px/1 inherit; cursor: pointer; flex: 0 0 auto; transition: transform .1s ease, background-color .15s ease; }
 .jt-status-btn:hover:not(:disabled) { transform: scale(1.06); }
 .jt-status-issue { color: var(--ds-bad, var(--status-error, #dc2626)); border-color: color-mix(in srgb, var(--ds-bad, var(--status-error, #dc2626)) 55%, transparent); background: color-mix(in srgb, var(--ds-bad, var(--status-error, #dc2626)) 14%, transparent); }
-.jt-status-issue[data-captcha-blocked="true"], .jt-open-icon[data-captcha-blocked="true"] { color: var(--ds-warn-ink, var(--status-warning, #d97706)); border-color: color-mix(in srgb, var(--ds-warn-ink, var(--status-warning, #d97706)) 65%, transparent) !important; background: color-mix(in srgb, var(--ds-warn-ink, var(--status-warning, #d97706)) 14%, transparent); }
+.jt-status-issue[data-captcha-blocked="true"], .jt-open-icon[data-captcha-blocked="true"], .jt-autosubmit-btn[data-captcha-blocked="true"] { color: var(--ds-warn-ink, var(--status-warning, #d97706)); border-color: color-mix(in srgb, var(--ds-warn-ink, var(--status-warning, #d97706)) 65%, transparent) !important; background: color-mix(in srgb, var(--ds-warn-ink, var(--status-warning, #d97706)) 14%, transparent); }
 #jobsTable [data-captcha-tip] { position: relative; }
 #jobsTable [data-captcha-tip]:hover::after, #jobsTable [data-captcha-tip]:focus-visible::after { content: attr(data-captcha-tip); position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 40; width: max-content; max-width: min(320px, 78vw); padding: 8px 11px; border-radius: 10px; border: 1px solid var(--ds-warn-ink, var(--status-warning, #d97706)); background: var(--ds-surface, var(--panel, #0f172a)); color: var(--ds-ink, var(--text, #f8fafc)); font: 600 12.5px/17px inherit; white-space: normal; text-align: left; box-shadow: 0 10px 24px rgba(0, 0, 0, .32); pointer-events: none; }
 #jobsTable .jt-col-status [data-captcha-tip]:hover::after, #jobsTable .jt-col-status [data-captcha-tip]:focus-visible::after { left: 0; right: auto; }
@@ -86,6 +87,8 @@ html[data-jobs-layout="table"] .search-row input[type="search"], html[data-jobs-
 .jt-pin-btn:hover { border-color: var(--ds-accent); color: var(--ds-ink); }
 .jt-pin-btn[aria-pressed="true"] { border-color: var(--ds-accent); background: color-mix(in srgb, var(--ds-accent, #38bdf8) 18%, transparent); color: var(--ds-ink); }
 .jt-regen-btn:hover:not(:disabled) { border-color: var(--ds-accent); color: var(--ds-accent-ink); }
+.jt-autosubmit-btn { color: var(--ds-accent-ink, var(--ds-accent, #38bdf8)); }
+.jt-autosubmit-btn:hover:not(:disabled) { border-color: var(--ds-accent); background: color-mix(in srgb, var(--ds-accent, #38bdf8) 14%, transparent); }
 .jt-pay { display: block; margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--ds-ink-2); }
 .jt-col-location[data-remote] { color: var(--ds-ok, var(--status-success)); font-weight: 600; }
 .jt-col-resume { min-width: 130px; }

@@ -1,3 +1,4 @@
+# 185 | maintainer@emeraldcoastsystemsgroup.com | 1.82.5: register career-fast-batch-deletions (coalescing 65+ rapid personal-row deletions/archives into 1 `POST /jobs/status-batch` and 1 `POST /history/archive` in `localStorage` across `409` and `503 owner has another active file request` locks, zero 50-item hold via `GET /jobs?exclude=...` and `CareerPendingWrites.pendingOverlay()`, single-transaction SQLite `user_signals` batch commit leaving `corpus.db` untouched, 1-call Table bulk Remove, and the 4-second `INTER_JOB_GRACE_MS` priority window).
 # 184 | maintainer@emeraldcoastsystemsgroup.com | 1.82.4: register career-captcha-pause-and-tooltip (passive CAPTCHA-blocked run detection, `failedCaptcha` propagation on `GET /jobs?status=queue`, instant `Blocked by CAPTCHA` hover/focus tooltip across Failed, Send, Prepared List/Table, and the per-job resubmit drawer, plus zero-interior-period filename sanitization for Oracle Taleo upload validators).
 # 174 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: register career-exclusive-pipeline-and-submit (exclusive Saved -> Prepared -> Failed -> Applications stage feeds, Mark as submitted career_hunter_applications upsert + submitted_archive.json SHA-256 packet snapshot + apply-batch retirement, and Workday DOCX autofill), update career-rtf-workday-record for workday.json autofillDocument docx, and add tests/career-apply-verify-link.test.mjs to assisted-application for Greenhouse code disambiguation and Workday Gmail verification-link lookup.
 # 173 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: register career-job-pin (persistent Pin-to-top across career-board-state, SQLite fetchBoardPage stage transitions & pagination, didnt-go-through ordering, and Chromium UI interactions on My jobs List/Table, Didn't go through, and Find jobs).
@@ -5815,5 +5816,19 @@ cases:
     prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
     sideEffects: fixture-write
     isolation: {mode: disposable, cleanup: "Close Chromium browser and remove temporary SQLite directories."}
+    limits: {timeoutMs: 120000, maxMemoryMb: 1536}
+    installation: never
+  - id: career-fast-batch-deletions
+    name: Coalesced async personal-row deletions, zero promise pileup, 50-item hold fix, top-right saving pill, and row Auto-submit icon
+    purpose: "Prove 65+ rapid Delete/Dismiss/Pass/Archive presses during 409/503 locks coalesce into 1 POST /jobs/status-batch and 1 POST /history/archive in localStorage, GET /jobs?exclude= + pendingOverlay() paginate past 50 items without stalling, Table bulk Remove runs in 1 batch request, INTER_JOB_GRACE_MS yields 4s between background runs, the top-right saving pill dismisses via × without covering #bulkBar, and Prepared rows render a 1-click Auto-submit on Chrome icon."
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/career-fast-batch-deletions.test.mjs]}
+    expected:
+      - "65 rapid personal-row dismissals and 65 archives during 409/503 locks coalesce into 1 status-batch and 1 history/archive entry in localStorage with zero dropped IDs and zero hanging UI promises."
+      - "GET /jobs?matches=1&page=1&per=50&exclude=<50 ids> and Chromium phone swipe deck pass straight through item #50 to #65 without stalling, then commit all 65 dismissals to user_signals in 1 SQLite transaction leaving corpus.db untouched."
+      - "Table bulk Remove dispatches 1 batchStatus request, regenerate-queue yields for 4,000ms after a finished run, the top-right .career-pending-writes pill dismisses via [data-pending-dismiss] without overlapping #bulkBar, and Prepared rows render button[data-table-autosubmit] with CAPTCHA hover warning."
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close Chromium browser and remove temporary SQLite store root."}
     limits: {timeoutMs: 120000, maxMemoryMb: 1536}
     installation: never

@@ -1,4 +1,5 @@
 /** CHANGE LOG
+ * 32 | maintainer@emeraldcoastsystemsgroup.com | 1.82.5: replace blocking `archiveInFlight` gate with a 60ms micro-batch timer (`flushArchiveMicroBatch`) so rapid Delete/Archive clicks land in `CareerPendingWrites` (`localStorage`) within 60ms without piling up in transient RAM, and add `batchStatus(updates)` + `dismissFast(ids)` + non-blocking `fast` outbox handoff on personal-row writes.
  * 31 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: support `options.documents` on `openApplication()` (`?documents=1`) so opening a completed/submitted application from Table view expands its read-only Submitted documents preview immediately.
  * 23 | maintainer@emeraldcoastsystemsgroup.com | 1.69.0: a link that names the Mobile screen (career-mobile) opens the Job Board on New matches (?view=matches), where its swipe deck is the phone layout now; it opened the board on Saved. Guard: tests/career-match-deck-page.test.mjs.
  * 21 | maintainer@emeraldcoastsystemsgroup.com | 1.68.6 (Roger, 2026-11-16, Torch Technologies on My jobs): detailsNeeded(job) is also false once the job has a description (the posting sheet read it from the employer's posting, or the person pasted one); a job with no description reads as before. A list row carries no description, so rows are unchanged. Guard: tests/career-job-details-sheet-browser.test.mjs.
@@ -43,14 +44,44 @@
     }
     return result;
   }
+  function postOptimistic(url,body,options){
+    const opts=options||{},{fast,onError,careerWaiting,...rest}=opts;
+    if(!fast)return post(url,body,{careerCoalesce:true,...rest,...(careerWaiting?{careerWaiting}:{})});
+    return new Promise((resolve,reject)=>{
+      let settled=false;
+      const onQueued=()=>{
+        if(typeof careerWaiting==='function'){try{careerWaiting();}catch(_){}}
+        if(settled)return;
+        settled=true;resolve({ok:true,queued:true});
+      };
+      post(url,body,{...rest,careerCoalesce:true,careerFireAndForget:true,careerWaiting:onQueued})
+        .then(res=>{if(!settled){settled=true;resolve(res);}})
+        .catch(err=>{
+          if(!settled){settled=true;reject(err);}
+          else if(typeof onError==='function'){try{onError(err);}catch(_){}}
+        });
+    });
+  }
   function requestId(){return typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2);}
-  async function favorite(id,value){return post('/api/career-hunter/jobs/'+id+'/status',{favorite:value});}
-  async function pin(id,value=true){return post('/api/career-hunter/jobs/'+id+'/status',{pinned:Boolean(value)});}
-  async function markApplied(id){return post('/api/career-hunter/jobs/'+id+'/status',{status:'applied'});}
-  let archiveInFlight=false,archiveWaiters=[];
-  function drainArchiveQueue(){
-    if(archiveInFlight||!archiveWaiters.length)return;
-    archiveInFlight=true;
+  async function favorite(id,value,options){return postOptimistic('/api/career-hunter/jobs/'+id+'/status',{favorite:value},options);}
+  async function pin(id,value=true,options){return postOptimistic('/api/career-hunter/jobs/'+id+'/status',{pinned:Boolean(value)},options);}
+  async function markApplied(id,options){return postOptimistic('/api/career-hunter/jobs/'+id+'/status',{status:'applied'},options);}
+  async function batchStatus(updates,options){
+    const list=(Array.isArray(updates)?updates:[]).filter(u=>u&&Number.isSafeInteger(Number(u.id??u.postingId))&&Number(u.id??u.postingId)>0);
+    if(!list.length)return {ok:true,updated:0,results:[]};
+    return postOptimistic('/api/career-hunter/jobs/status-batch',{updates:list},options);
+  }
+  function dismissFast(ids,options={}){
+    const list=(Array.isArray(ids)?ids:[ids]).map(Number).filter(n=>Number.isSafeInteger(n)&&n>0);
+    if(!list.length)return Promise.resolve({ok:true,updated:0});
+    if(list.length===1&&!options?.forceBatch){
+      return postOptimistic('/api/career-hunter/jobs/'+list[0]+'/status',{status:'dismissed',favorite:false},{...options,fast:true});
+    }
+    return batchStatus(list.map(id=>({id,status:'dismissed',favorite:false})),{...options,fast:true});
+  }
+  let archiveTimer=null,archiveWaiters=[];
+  function flushArchiveMicroBatch(){
+    if(!archiveWaiters.length)return;
     const batch=archiveWaiters;archiveWaiters=[];
     const byOutcome=new Map();
     for(const item of batch){
@@ -60,23 +91,35 @@
       for(const id of item.ids)bucket.ids.add(id);
       bucket.waiters.push(item);
     }
-    (async()=>{
-      for(const [outcome,bucket] of byOutcome){
-        try{
-          const res=await post('/api/career-hunter/history/archive',{postingIds:[...bucket.ids],...(outcome?{outcome}:{})});
-          for(const w of bucket.waiters)w.resolve(res);
-        }catch(err){
-          for(const w of bucket.waiters)w.reject(err);
+    for(const [outcome,bucket] of byOutcome){
+      const allFast=bucket.waiters.every(w=>w.fast===true);
+      let notified=false;
+      const onQueued=()=>{
+        if(notified)return;notified=true;
+        for(const w of bucket.waiters){
+          if(typeof w.careerWaiting==='function'){try{w.careerWaiting();}catch(_){}}
+          if(w.fast&&!w.settled){w.settled=true;w.resolve({ok:true,queued:true});}
         }
-      }
-    })().finally(()=>{archiveInFlight=false;drainArchiveQueue();});
+      };
+      post('/api/career-hunter/history/archive',{postingIds:[...bucket.ids],...(outcome?{outcome}:{})},{careerCoalesce:true,...(allFast?{careerFireAndForget:true}:{}),careerWaiting:onQueued})
+        .then(res=>{for(const w of bucket.waiters)if(!w.settled){w.settled=true;w.resolve(res);}})
+        .catch(err=>{
+          for(const w of bucket.waiters){
+            if(!w.settled){w.settled=true;w.reject(err);}
+            else if(typeof w.onError==='function'){try{w.onError(err);}catch(_){}}
+          }
+        });
+    }
   }
-  function archive(ids,outcome=''){
+  function archive(ids,outcome='',options={}){
     const postingIds=(Array.isArray(ids)?ids:[ids]).map(Number).filter(n=>Number.isSafeInteger(n)&&n>0);
     if(!postingIds.length)return Promise.resolve({ok:true,archived:0});
     return new Promise((resolve,reject)=>{
-      archiveWaiters.push({ids:postingIds,outcome:outcome||'',resolve,reject});
-      drainArchiveQueue();
+      archiveWaiters.push({ids:postingIds,outcome:outcome||'',fast:options?.fast===true,careerWaiting:options?.careerWaiting,onError:options?.onError,settled:false,resolve,reject});
+      if(archiveTimer===null){
+        flushArchiveMicroBatch();
+        archiveTimer=setTimeout(()=>{archiveTimer=null;flushArchiveMicroBatch();},60);
+      }
     });
   }
   const ACTIVE_GEN_PREFIX='career-active-gen:v1:',ACTIVE_GEN_TTL=30*60*1000;
@@ -163,8 +206,8 @@
       return out;
     }catch(err){if(documents!==false&&!err?.careerRunInProgress)clearGenerating(id);throw err;}
   }
-  async function save(id){
-    await favorite(id,true);
+  async function save(id,options){
+    await favorite(id,true,options);
     return {saved:true};
   }
   async function promote(id,extra){
@@ -304,7 +347,8 @@
   const batch={promote:(id)=>promote(id,{careerBatch:true}),
     pin:(id,value=true)=>post('/api/career-hunter/jobs/'+id+'/status',{pinned:Boolean(value)},{careerBatch:true}),
     markApplied:(id)=>post('/api/career-hunter/jobs/'+id+'/status',{status:'applied'},{careerBatch:true}),
+    batchStatus:(updates)=>post('/api/career-hunter/jobs/status-batch',{updates},{careerBatch:true}),
     archive:(ids,outcome='')=>post('/api/career-hunter/history/archive',{postingIds:(Array.isArray(ids)?ids:[ids]).map(Number),...(outcome?{outcome}:{})},{careerBatch:true}),
     prepare:(id,documents,options)=>post('/api/career-hunter/jobs/'+id+'/generate',{documents,requestId:requestId(),...(options||{})},{careerBatch:true})};
-  root.CareerJobActions={favorite,pin,markApplied,archive,regenerateOne,prepare,markGenerating,clearGenerating,activeGeneration,formatDuration,hasPendingGenerate,save,promote,preparation,navigate,openApplication,poll,monitor,message,announce,announced,employerUrl,detailsNeeded,DETAILS_NEEDED,batch};
+  root.CareerJobActions={favorite,pin,markApplied,batchStatus,dismissFast,archive,regenerateOne,prepare,markGenerating,clearGenerating,activeGeneration,formatDuration,hasPendingGenerate,save,promote,preparation,navigate,openApplication,poll,monitor,message,announce,announced,employerUrl,detailsNeeded,DETAILS_NEEDED,batch};
 })(typeof window==='undefined'?globalThis:window);

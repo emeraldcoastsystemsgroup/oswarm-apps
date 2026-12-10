@@ -1,6 +1,7 @@
 "use strict";
 /**
  * CHANGE LOG
+ * 55 | maintainer@emeraldcoastsystemsgroup.com | 1.82.5: add `POST /jobs/status-batch` (`lib/career-status-batch.js`, up to 2,000 personal-row status/save/pin updates in one SQLite `BEGIN IMMEDIATE` transaction), support `exclude` query IDs on `GET /jobs` (up to 2,000 postings excluded prior to page slicing), and raise `POST /history/archive` batch slice from 500 to 2,000.
  * 54 | maintainer@emeraldcoastsystemsgroup.com | 1.82.4: decorate `status=queue` (Prepared) rows with `failedCaptcha: Boolean(failedInfo?.captchaBlocked)` alongside `failedApply`, `failedReason`, `failedNext`, and `failedAt`.
  * 53 | maintainer@emeraldcoastsystemsgroup.com | 1.82.3: serve standalone `kind=addendum` (`Project_Addendum` PDF/DOCX/RTF/HTML preview) on `GET /resume` and expose `has_addendum` on `GET /jobs/:id` when `career_db.json` or `profile_snapshot` has a non-empty `project_ledger`.
  * 52 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: join 100% of non-submitted Failed postings (`failedItemsByPosting`) into `status=queue` (Prepared) and `getJobStats.queued` regardless of 60-day posting age, decorating each Prepared row with `failedApply`, `failedReason`, `failedNext`, and `failedAt`.
@@ -127,6 +128,7 @@ const coverLetter = require('../lib/career-cover-letter');
 const didntGoThrough = require('../lib/career-didnt-go-through');
 const submitArchive = require('../lib/career-submit-archive');
 const historyArchive = require('../lib/career-history-archive');
+const statusBatch = require('../lib/career-status-batch');
 const fs = __importStar(require("fs"));
 const path = __importStar(require("path"));
 const logger = (0, logger_1.createChildLogger)({ module: 'career-board-routes' });
@@ -158,17 +160,18 @@ async function getJobs(ctx, req, res) {
         const userDir = (0, career_user_store_1.userPaths)(userSub).userDir;
         const state = boardState.readBoardState(userDir);
         const archIds = boardState.archivedIds(state, userDir);
-        const archSet = new Set(archIds);
+        const callerExcluded = statusBatch.parseExcludeIds(req.query.exclude);
+        const archSet = new Set([...callerExcluded, ...archIds]);
         const failedMap = (query.status === 'saved' || query.status === 'queue')
             ? (didntGoThrough.failedItemsByPosting ? didntGoThrough.failedItemsByPosting(userDir, db) : new Map([...didntGoThrough.failedPostingIds(userDir, db)].map((id) => [id, {}])))
             : new Map();
         const failedIds = new Set(failedMap.keys());
         const activeFailedIds = [...failedIds].filter((id) => !archSet.has(id));
-        const excludedSet = query.status === 'saved' ? new Set([...archIds, ...failedIds]) : archSet;
-        const stateQueueIds = Object.entries(state.jobs).filter(([id, value]) => !archSet.has(Number(id)) && value.archived !== true && (value.favorite || value.workflowEnteredAt || value.applicationDraft)).map(([id]) => Number(id));
+        const excludedSet = query.status === 'saved' ? new Set([...callerExcluded, ...archIds, ...failedIds]) : archSet;
+        const stateQueueIds = Object.entries(state.jobs).filter(([id, value]) => !archSet.has(Number(id)) && (value.archived !== true && (value.favorite || value.workflowEnteredAt || value.applicationDraft))).map(([id]) => Number(id));
         const currentQueue = [...new Set([...stateQueueIds, ...activeFailedIds])];
         scope = (0, career_search_scope_1.readJobSearchScope)(userDir);
-        const result = (0, career_board_feed_1.fetchBoardPage)(db, query, scope, query.status === 'saved' ? boardState.savedStageIds(state, db, excludedSet) : query.status === 'queue' && query.current === '1' ? currentQueue : undefined, feedback.read(userDir), boardState.favoriteIds(state, db), boardState.pinnedIds(state), [...excludedSet], query.status === 'queue' ? activeFailedIds : []);
+        const result = (0, career_board_feed_1.fetchBoardPage)(db, query, scope, query.status === 'saved' ? boardState.savedStageIds(state, db, excludedSet) : query.status === 'queue' && query.current === '1' ? currentQueue : undefined, feedback.read(userDir), boardState.favoriteIds(state, db), boardState.pinnedIds(state).filter((id) => !excludedSet.has(id)), [...excludedSet], query.status === 'queue' ? activeFailedIds : []);
         const emails = emailUpdates.read(userDir), nowMs = Date.now(), sentCounts = companySent.companySentCounts(db, nowMs), folders = regen.packetFolders(userDir), genMap = regen.generationStatusMap(userDir);
         result.jobs = result.jobs.map(job => {
             const id = Number(job.id), receipt = state.jobs[id] || null;
@@ -228,11 +231,11 @@ function statusBuckets(db) {
     const raw = withCorpus
         ? [
             ...db.prepare(`SELECT s.status, COUNT(*) AS n
-                 FROM user_signals s
-                 JOIN corpus.postings_corpus p ON p.id=s.posting_id
-                WHERE s.status IN ('promoted','generated','deferred','applied','interview','offer','rejected','dismissed')
-                  AND ${activeOrApplied}
-                GROUP BY s.status`).all(),
+             FROM user_signals s
+             JOIN corpus.postings_corpus p ON p.id=s.posting_id
+            WHERE s.status IN ('promoted','generated','deferred','applied','interview','offer','rejected','dismissed')
+              AND ${activeOrApplied}
+            GROUP BY s.status`).all(),
             ...db.prepare("SELECT status, COUNT(*) AS n FROM user_signals WHERE status IS NULL OR status = 'new' GROUP BY status").all(),
         ]
         : db.prepare('SELECT status, COUNT(*) AS n FROM user_signals GROUP BY status').all();
@@ -276,7 +279,12 @@ async function getJobStats(ctx, req, res) {
         const stateQueueIds = Object.entries(state.jobs).filter(([id, value]) => !archSet.has(Number(id)) && value.archived !== true && (value.favorite || value.workflowEnteredAt || value.applicationDraft)).map(([id]) => Number(id));
         const activeFailedIds = [...failedIds].filter((id) => !archSet.has(id));
         const ids = [...new Set([...stateQueueIds, ...activeFailedIds])];
-        const withResPath = (() => { try { return (db.prepare('PRAGMA table_info(user_signals)').all() || []).some((c) => c.name === 'resume_path'); } catch (_) { return false; } })();
+        const withResPath = (() => { try {
+            return db.prepare('PRAGMA table_info(user_signals)').all().some((c) => c.name === 'resume_path');
+        }
+        catch {
+            return false;
+        } })();
         const prepPred = withResPath
             ? "s.status IN ('promoted','generated','deferred') AND (s.status = 'generated' OR COALESCE(s.resume_path,'') <> '')"
             : "s.status = 'generated'";
@@ -356,10 +364,10 @@ function readSignalFile(userSub, postingId, kind) {
         if (hasCorpus(db)) {
             try {
                 const row = db.prepare(`SELECT s.${kind} AS p, c.name AS company, p.ats_job_id, p.url
-                     FROM user_signals s
-                     LEFT JOIN corpus.postings_corpus p ON p.id=s.posting_id
-                     LEFT JOIN corpus.companies c ON c.id=p.company_id
-                    WHERE s.posting_id=?`).get(postingId);
+             FROM user_signals s
+             LEFT JOIN corpus.postings_corpus p ON p.id=s.posting_id
+             LEFT JOIN corpus.companies c ON c.id=p.company_id
+            WHERE s.posting_id=?`).get(postingId);
                 return { filePath: row?.p || null, company: row?.company || '', ats_job_id: row?.ats_job_id || '', url: row?.url || '', postingId };
             }
             catch { /* minimal corpus schema fallback below */ }
@@ -749,6 +757,50 @@ async function applyStatus(ctx, req, res, db, userSub, input) {
     const preparation = (favorite === true || status === 'promoted') ? await workflowRoutes.prepareSaved(ctx, userSub, [postingId], career_engine_dispatch_1.runCareerCliAsync) : null;
     res.json({ ...result, ...(submission ? submission : {}), ...(preparation ? { preparation } : {}) });
 }
+async function updateJobStatusBatch(ctx, req, res) {
+    const userSub = (0, career_user_store_1.callerSub)(req);
+    if (!userSub) {
+        res.status(401).json({ error: 'unauthorized' });
+        return;
+    }
+    let updates;
+    try {
+        updates = statusBatch.normalizeBatchInput(req.body);
+    }
+    catch (err) {
+        res.status(400).json({ error: err.message });
+        return;
+    }
+    const db = (0, career_user_store_1.openUserDb)(userSub, false);
+    if (!db) {
+        res.status(404).json({ error: 'no data' });
+        return;
+    }
+    try {
+        const userDir = (0, career_user_store_1.userPaths)(userSub).userDir;
+        const out = await statusBatch.applyStatusBatch({
+            ctx, db, userSub, userDir, updates, tenant: (0, career_user_store_1.careerTenant)(), recordManualApplyRun: apply_run_ledger_1.recordManualApplyRun,
+            boardState, coverLetter, submitArchive, workflowRoutes, runCareerCliAsync: career_engine_dispatch_1.runCareerCliAsync, resolveContainedRegularFile: career_resume_preview_1.resolveContainedRegularFile,
+        });
+        res.json(out);
+    }
+    catch (err) {
+        if ([400, 409, 503].includes(err.status || 0)) {
+            res.status(err.status).json({ error: err.message });
+            return;
+        }
+        logger.error({ err, userSub, count: updates.length }, 'career batch status update failed');
+        res.status(500).json({ error: 'update failed' });
+    }
+    finally {
+        try {
+            db.close();
+        }
+        catch (err) {
+            logger.warn({ err }, 'batch status database close failed');
+        }
+    }
+}
 async function updateJobStatus(ctx, req, res) {
     const userSub = (0, career_user_store_1.callerSub)(req);
     if (!userSub) {
@@ -995,7 +1047,7 @@ async function generateFor(ctx, userSub, postingId, req, res) {
             }
             boardState.updateBoardState(userDir, postingId, { generationDraft: null, favorite: true, phase: 'queued', error: null, completedAt: null });
             const queued = await regenerateRoutes.queueJobs(userSub, userDir, { jobs: [postingId], confirmed: true });
-            if ((queued?.added ?? 0) > 0 || queued?.refused?.some((r) => r.code === 'already_queued')) {
+            if (queued?.added > 0 || queued?.refused?.some((r) => r.code === 'already_queued')) {
                 res.status(202).json({ ok: true, status: 'queued', queued: true, requestId, queue: queued.queue });
                 return;
             }
@@ -1201,8 +1253,7 @@ function getJobUpdates(req, res) {
     }
     let db = null;
     try {
-        const userDir = (0, career_user_store_1.userPaths)(sub).userDir;
-        const state = emailUpdates.read(userDir);
+        const userDir = (0, career_user_store_1.userPaths)(sub).userDir, state = emailUpdates.read(userDir);
         if (state.events.some((event) => event.needsReview)) {
             db = (0, career_user_store_1.openUserDb)(sub, false);
             emailUpdates.reconcileConfirmations(userDir, db, state);
@@ -1283,7 +1334,10 @@ function getHistory(req, res) {
     }
     finally {
         if (db) {
-            try { db.close(); } catch { /* ignore */ }
+            try {
+                db.close();
+            }
+            catch { /* ignore */ }
         }
     }
 }
@@ -1294,7 +1348,7 @@ function archiveJobsRoute(req, res) {
         return;
     }
     const rawIds = Array.isArray(req.body?.postingIds) ? req.body.postingIds : req.body?.postingId != null ? [req.body.postingId] : [];
-    const ids = rawIds.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0).slice(0, 500);
+    const ids = rawIds.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0).slice(0, 2000);
     if (!ids.length) {
         res.status(400).json({ error: 'postingIds required' });
         return;
@@ -1312,7 +1366,10 @@ function archiveJobsRoute(req, res) {
     }
     finally {
         if (db) {
-            try { db.close(); } catch { /* ignore */ }
+            try {
+                db.close();
+            }
+            catch { /* ignore */ }
         }
     }
 }
@@ -1334,7 +1391,10 @@ function sweepHistoryRoute(req, res) {
     }
     finally {
         if (db) {
-            try { db.close(); } catch { /* ignore */ }
+            try {
+                db.close();
+            }
+            catch { /* ignore */ }
         }
     }
 }
@@ -1379,6 +1439,7 @@ function registerCareerBoardRoutes(router, ctx) {
     router.get('/analytics', getAnalytics);
     router.get('/resume/template', (req, res) => { void serveBlankTemplate(req, res); });
     router.get('/resume', (req, res) => { void serveResumeFile(req, res, Number(req.query.id)); });
+    router.post('/jobs/status-batch', (req, res) => { void updateJobStatusBatch(ctx, req, res); });
     router.post('/jobs/:id/status', (req, res) => updateJobStatus(ctx, req, res));
     router.get('/jobs/updates', getJobUpdates);
     router.post('/jobs/updates/check', (req, res) => checkJobUpdates(ctx, req, res));

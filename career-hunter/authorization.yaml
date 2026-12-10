@@ -3,6 +3,7 @@
 # 42 | maintainer@emeraldcoastsystemsgroup.com | 1.81.2: bind POST /apply-contact to career.change so step 3 · Send saves missing or updated name/email onto career_db.json via the owner-scoped record edit and queues document regeneration.
 # 43 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: bind GET /history-ui to app.open, GET /history to career.read, and POST /history/archive and POST /history/sweep (owner Remove & Archive + 90-day file cleanup) to career.change. No new permission and no role change.
 # 44 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0 (lib/career-apply-verify-link.js): bind POST /apply-verify-link, the signed-in owner's Gmail lookup for an employer account-verification link on their own Workday posting or run, to career.change, as POST /apply-code and POST /jobs/updates/check are. No new permission and no role change.
+# 45 | maintainer@emeraldcoastsystemsgroup.com | 1.82.5 (lib/career-status-batch.js): bind POST /jobs/status-batch, the signed-in owner's coalesced single-transaction personal-row status/save/pin update on their own user_signals and board state, to career.change, matching POST /jobs/:id/status. No new permission and no role change.
 # 40 | maintainer@emeraldcoastsystemsgroup.com | 1.80.32 (CAR-6 part 2): bind POST /recruiter-find (Find recruiters now, and the weekly career-recruiter-find schedule's step, which adds to the caller's own list) to career.change, as POST /recruiter-import is. No new permission and no role change.
 # 39 | maintainer@emeraldcoastsystemsgroup.com | 1.80.31 (CAR-6 part 1): bind GET /recruiter-outreach, the caller's own note settings and résumé link check, to career.read; POST /recruiter-outreach (save the two note settings), POST /recruiter-outreach/check (check the caller's own résumé link) and POST /recruiters/:id/intro (write or keep the note on the caller's own entry) to career.change, as their neighbours are.
 # 38 | maintainer@emeraldcoastsystemsgroup.com | 1.80.27 (plan 2026-12-01 sections 4.1 and 4.2): bind GET /recruiter-leads, the caller's own read of the recruiter messages the mail check filed, to career.read; POST /recruiter-leads/:id (add one to the caller's list or set it aside) and POST /recruiter-import-linkedin (the caller's own LinkedIn export's messages file into their list) to career.change, as their neighbours are.
@@ -210,6 +211,7 @@ bindings:
     - { id: jobs, method: GET, path: /jobs, allOf: [career.read] }
     - { id: job, method: GET, path: /jobs/:id, allOf: [career.read] }
     - { id: job-goal, method: POST, path: /jobs/goal, allOf: [career.change] }
+    - { id: job-status-batch, method: POST, path: /jobs/status-batch, allOf: [career.change] }
     - { id: job-status, method: POST, path: /jobs/:id/status, allOf: [career.change] }
     - { id: job-details, method: POST, path: /jobs/:id/details, allOf: [career.change] }
     - { id: job-generated-purge, method: DELETE, path: /jobs/purge-generated, allOf: [career.change] }

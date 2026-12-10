@@ -1,5 +1,6 @@
 # CHANGE LOG
 # 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.79.0, Answers to review: the drafting engine (jobhunter.written_answers) on a real owner SQLite store with fixture inference for a made-up person. A written question gets a short first-person draft from the person's record and the job's cover letter, with the roles it drew on, through enrich.complete (the Career worker rail in multi-user mode) only; a check that a person is human and a fact no record holds are never drafted and cost no model call; a draft that names a tool the record never names, one sentence or a third-person answer, an answer with nothing recorded behind it and the model's "none" are refused with their reason; a rail that stops answering ends the run's model calls; the open-source work reaches the prompt only for a job whose documents opted it in; the drafts file is the person's own (0600, refused through a link).
+# 4 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.5: verify prompt-echo AI lead-ins ("I'm proud of", "I am proud", "One project I'm proud of", "What I'm proudest of", "I'm excited", "Both efforts reflect", "These experiences demonstrate") are forbidden in SYSTEM/INSTRUCTIONS and stripped or rejected by `_strip_or_reject_ai_leadin()`, and "what are you proud of" / accomplishment prompts are capped to <= 4 crisp executive-statement sentences (<= 650 chars).
 # 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.1: verify personal practitioner voice guidance in SYSTEM, multi-sentence (up to 8 sentences) candid drafts under 1,950 characters, and strict refusal of >1,950-character responses.
 # 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.12 (Lithic's "What did you get when you cracked the code?", drafted as a written question on 1.80.11): a challenge to find or crack a hidden code and a puzzle "to continue" are checks too, never drafted and costing no model call.
 import json, os, sys, tempfile
@@ -91,6 +92,34 @@ with tempfile.TemporaryDirectory(prefix='career-written-') as temporary:
         res6 = wa.run(request((QUESTION, 7)))
         kept6 = wa.read()['drafts']['k:' + '0' * 32]
         ok(res6['ready'] == 1 and kept6['state'] == 'ready' and len(kept6['text']) <= 1950, 'candid 6-sentence technical draft under 2K chars succeeds')
+
+    ok("I'm proud of" in wa.SYSTEM and 'executive statement' in wa.SYSTEM and "I'm proud of" in wa.INSTRUCTIONS,
+       'SYSTEM and INSTRUCTIONS explicitly forbid prompt-echo AI lead-ins and require personalized executive statements')
+    PROUD_Q = 'What is an accomplishment or project you are most proud of?'
+    with patch.object(wa.enrich, 'complete', return_value=json.dumps(six_sentence)):
+        wa.run(request((PROUD_Q, 7)))
+        capped = wa.read()['drafts']['k:' + '0' * 32]
+        capped_sents = wa.claims_check.split_sentences(capped['text'])
+        ok(capped['state'] == 'ready' and 2 <= len(capped_sents) <= 4 and len(capped['text']) <= 650,
+           'proud-of prompt caps verbose essay down to <= 4 executive-statement sentences under 650 chars')
+
+    stripped_leadin = {'answer': "What I'm most proud of is that at Example Freight Co I built the partner integration platform from scratch for 40 carrier partners. I also owned the service boundaries of the shipment API that four teams depended on.", 'evidence': ['R1']}
+    with patch.object(wa.enrich, 'complete', return_value=json.dumps(stripped_leadin)):
+        wa.run(request((PROUD_Q, 7)))
+        cleaned_draft = wa.read()['drafts']['k:' + '0' * 32]
+        ok(cleaned_draft['state'] == 'ready' and cleaned_draft['text'].startswith('At Example Freight Co I built') and 'proud' not in cleaned_draft['text'].lower(),
+           'strippable What I am most proud of lead-in is stripped cleanly before saving')
+
+    for bad_ai in (
+        "I'm proud of building the partner integration platform from scratch at Example Freight Co. I owned the shipment API.",
+        "I am especially proud to have built the partner integration platform at Example Freight Co. I owned the shipment API.",
+        "One project I'm proud of is the partner integration platform at Example Freight Co. I owned the shipment API.",
+        "At Example Freight Co I built the partner integration platform from scratch for 40 carrier partners. Both efforts reflect my commitment.",
+    ):
+        with patch.object(wa.enrich, 'complete', return_value=json.dumps({'answer': bad_ai, 'evidence': ['R1']})):
+            wa.run(request((PROUD_Q, 7)))
+            bad_kept = wa.read()['drafts']['k:' + '0' * 32]
+            ok(bad_kept['state'] == 'failed' and bad_kept['code'] == 'invalid_model_result', f'AI lead-in / moralizing closer refused: {bad_ai[:45]}')
 
     over_2k = {'answer': ('At Example Freight Co I built the partner integration platform from scratch for 40 carrier partners. ' * 21).strip(), 'evidence': ['R1']}
     refusals = [('unsupported', {'answer': 'At Example Freight Co I ran the platform on Kubernetes for 40 carrier partners. I owned its service boundaries.', 'evidence': ['R1']}),

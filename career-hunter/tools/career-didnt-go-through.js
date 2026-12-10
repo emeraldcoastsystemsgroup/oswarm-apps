@@ -5,6 +5,7 @@
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.5: add persistent Pin to top ([data-dg-pin]) on Didn't go through rows, sorting pinned jobs first until unpinned, and add 1-click RTF, Autofill RTF, Word (.docx), and PDF download links right on failed job rows that have prepared documents.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.1: replace the global mixed `Answers to review` banner workflow on Failed with per-job `Answer N questions` buttons (`button[data-dg-review]`) that open strictly that single job's unique unanswered questions and `Save & submit again` in place via `CareerAnswersReview.openForJobs`.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: add 1-click `Mark as submitted` (`data-dg-applied`) on Failed rows so manually submitted jobs create an Application record, archive their packet, and leave Failed immediately; restructure Failed cards with a clean top header + single-row toolbar (compact `📌` icon button inline with actions), full-width body with inline badge callouts, and `Autofill DOCX` downloads.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.5: filter Failed (`GET /didnt-go-through`) refreshes against `CareerPendingWrites.pendingOverlay()` (`deletedIds` / `appliedIds`) so queued personal-row deletions/submissions never reappear across refreshes or reloads, and release button `busyJobs` / `disabled` immediately upon `careerWaiting`.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.4: add instant hover/focus CAPTCHA warning tooltip (`CAPTCHA_RESTART_TIP`, `data-captcha-blocked="true"`, `data-captcha-tip`, amber warning badge/dot) on `Go on` / `Approve again` restart buttons when an attempt is blocked by CAPTCHA, and strip interior periods from `download` filename stems.
  */
 (()=>{'use strict';
@@ -174,7 +175,10 @@
    try{
     const [data,asked]=await Promise.all([read({fresh}),questions(fresh)]);
     review=asked;
-    const freshItems=Array.isArray(data.items)?data.items:[],seen=new Set(freshItems.map(one=>Number(one.postingId)));
+    const ov=window.CareerPendingWrites?.pendingOverlay?.(),rawItems=Array.isArray(data.items)?data.items:[];
+    const freshItems=rawItems.filter(one=>{const pid=Number(one.postingId);if(archivedInSession.has(pid)||submittedInSession.has(pid))return true;return !(ov?.deletedIds?.has(pid)||ov?.appliedIds?.has(pid));})
+     .map(one=>{const p=ov?.patches?.get(Number(one.postingId));return p&&typeof p.pinned==='boolean'?{...one,pinned:p.pinned}:one;});
+    const seen=new Set(freshItems.map(one=>Number(one.postingId)));
     const merged=freshItems.map(one=>archivedInSession.has(Number(one.postingId))?{...one,sessionArchived:true}:submittedInSession.has(Number(one.postingId))?{...one,sessionSubmitted:true}:one);
     for(const [sid,kept] of submittedInSession)if(!seen.has(sid))merged.splice(Math.min(kept.index,merged.length),0,{...kept.item,sessionSubmitted:true});
     for(const [aid,kept] of archivedInSession)if(!seen.has(aid))merged.splice(Math.min(kept.index,merged.length),0,{...kept.item,sessionArchived:true});
@@ -215,9 +219,11 @@
    if(pinBtn){
     const id=Number(pinBtn.dataset.dgPin),item=items.find(one=>Number(one.postingId)===id);
     if(!item||pinBtn.disabled||!window.CareerJobActions?.pin)return;
-    const next=!(item.pinned===true);pinBtn.disabled=true;
-    CareerJobActions.pin(id,next).then(()=>{say(next?`Pinned ${item.title||'this job'} to top.`:`Unpinned ${item.title||'this job'}.`);return refresh(true);})
-     .catch(error=>say('Could not update pin: '+error.message))
+    const next=!(item.pinned===true),prev=item.pinned===true;pinBtn.disabled=true;
+    items=items.map(one=>Number(one.postingId)===id?{...one,pinned:next}:one);draw();
+    CareerJobActions.pin(id,next,{fast:true,onError:error=>{items=items.map(one=>Number(one.postingId)===id?{...one,pinned:prev}:one);draw();say('Could not update pin: '+error.message);}})
+     .then(res=>{say(next?`Pinned ${item.title||'this job'} to top.`:`Unpinned ${item.title||'this job'}.`);if(!res?.queued)return refresh(true);})
+     .catch(error=>{items=items.map(one=>Number(one.postingId)===id?{...one,pinned:prev}:one);draw();say('Could not update pin: '+error.message);})
      .finally(()=>{if(pinBtn.isConnected)pinBtn.disabled=false;});
     return;
    }
@@ -230,9 +236,10 @@
     archivedInSession.set(id,{index:idx,item:{...item,sessionArchived:true}});
     items=items.map((one,i)=>i===idx?{...one,sessionArchived:true}:one);
     draw();options.onCount?.(activeCount());
-    const doArch=window.CareerJobActions?.archive?(()=>window.CareerJobActions.archive([id],'failed')):(()=>fetch(`${API}/history/archive`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({postingIds:[id],outcome:'failed'})}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);}));
+    const rollbackArch=error=>{busyJobs.delete(id);archivedInSession.delete(id);items=items.map(one=>Number(one.postingId)===id?{...one,sessionArchived:false}:one);draw();options.onCount?.(activeCount());say('Could not archive job: '+error.message);};
+    const doArch=window.CareerJobActions?.archive?(()=>window.CareerJobActions.archive([id],'failed',{fast:true,onError:rollbackArch})):(()=>fetch(`${API}/history/archive`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({postingIds:[id],outcome:'failed'})}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);}));
     doArch().then(()=>{last=null;say(`Archived ${item.title||'Application'} at ${item.company||'employer'} · résumé files deleted and record kept in History.`);scheduleCountRefresh();})
-     .catch(error=>{archivedInSession.delete(id);items=items.map(one=>Number(one.postingId)===id?{...one,sessionArchived:false}:one);draw();options.onCount?.(activeCount());say('Could not archive job: '+error.message);})
+     .catch(rollbackArch)
      .finally(()=>{busyJobs.delete(id);});
     return;
    }
@@ -245,9 +252,10 @@
     submittedInSession.set(id,{index:idx,item:{...item,sessionSubmitted:true}});
     items=items.map((one,i)=>i===idx?{...one,sessionSubmitted:true}:one);
     draw();options.onCount?.(activeCount());
-    const mark=window.CareerJobActions?.markApplied||((pid)=>fetch(`${API}/jobs/${pid}/status`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'applied'})}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);}));
+    const rollbackApplied=error=>{busyJobs.delete(id);submittedInSession.delete(id);items=items.map(one=>Number(one.postingId)===id?{...one,sessionSubmitted:false}:one);draw();options.onCount?.(activeCount());say('Could not mark as submitted: '+error.message);};
+    const mark=window.CareerJobActions?.markApplied?((pid)=>window.CareerJobActions.markApplied(pid,{fast:true,onError:rollbackApplied})):((pid)=>fetch(`${API}/jobs/${pid}/status`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'applied'})}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);}));
     mark(id).then(()=>{last=null;say(`Marked as submitted: ${item.title||'Application'} at ${item.company||'employer'} · archived and moved to Applications.`);scheduleCountRefresh();})
-     .catch(error=>{submittedInSession.delete(id);items=items.map(one=>Number(one.postingId)===id?{...one,sessionSubmitted:false}:one);draw();options.onCount?.(activeCount());say('Could not mark as submitted: '+error.message);})
+     .catch(rollbackApplied)
      .finally(()=>{busyJobs.delete(id);});
     return;
    }

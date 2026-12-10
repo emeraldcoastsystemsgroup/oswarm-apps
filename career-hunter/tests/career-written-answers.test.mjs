@@ -3,6 +3,7 @@
  * -----------------------------------------------------------------------------
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.5: update expected check count to 36 for anti-AI-lead-in (`"I'm proud of"`) stripping/rejection and `<= 4`-sentence (`<= 650`-char) personalized executive-statement contract checks.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.1: update expected check count to 29 for personal practitioner voice and <2,000-character draft contract checks.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.79.0, Answers to review: run the drafting engine's contract (tests/career-written-answers-contract.py: a made-up person's real owner SQLite store, fixture inference through enrich.complete) and prove the shipped launcher maps answers-draft to jobhunter.written_answers.run with the request in CH_ANSWER_DRAFTS, so the route's background run reaches that module and no other.
  */
@@ -20,7 +21,7 @@ test('Career drafts a written answer from the record and the job’s letter, nev
   const out = execFileSync(process.env.JOBHUNTER_PYTHON || 'python3', [path.join(here, 'career-written-answers-contract.py')], { encoding: 'utf8', timeout: 60000 });
   const result = JSON.parse(out.trim().split('\n').at(-1));
   assert.deepEqual(result.failed, []);
-  assert.equal(result.checks, 29);
+  assert.equal(result.checks, 36);
 });
 
 test('the launcher maps answers-draft to jobhunter.written_answers.run with the request in CH_ANSWER_DRAFTS', () => {

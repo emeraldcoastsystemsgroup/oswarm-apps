@@ -1,4 +1,5 @@
 /* CHANGE LOG:
+ * 46 | maintainer@emeraldcoastsystemsgroup.com | 1.82.5: pass `exclude=` from `CareerPendingWrites.pendingOverlay()` on `GET /jobs` and filter incoming rows/picks so 50+ rapid dismissals/saves during a background résumé run immediately paginate items 51..100+ with zero 50-item hold, and release row button `busy` states immediately upon `careerWaiting`.
  * 45 | maintainer@emeraldcoastsystemsgroup.com | 1.82.4: surface `⚠ Blocked by CAPTCHA` badge and instant hover/focus CAPTCHA warning tooltip (`CAPTCHA_RESTART_TIP`, `data-captcha-blocked="true"`, `data-captcha-tip`) on Prepared rows and `Submit with Chrome` / `Open application` buttons when `failedCaptcha` is set.
  * 44 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: lead failed attempts with a `! Failed attempt` badge and failure reason on Prepared List rows (`failedApply` / `failedReason`) and sort non-submitted failed attempts first under the default Prepared order.
  * 43 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: render compact 📌 icon-only pin buttons in List view, suppress redundant `Not prepared` lines on New matches, and render an animated In-Progress button on Saved/Prepared rows whose documents are generating or queued in background.
@@ -131,7 +132,19 @@
  function companySentBadge(job){const n=Math.floor(Number(job?.companySentCount));if(!(n>=1))return '';const co=String(job?.company||'this company').trim()||'this company',label=n===1?`1 confirmed application sent to ${co}`:`${n} confirmed applications sent to ${co}`;return ` <span class="company-sent-badge" role="img" aria-label="${esc(label)}" title="${esc(label)}">✓ ${n} sent</span>`;}
  const fields=['q','sort','per','min_score','pay_period','min_pay','max_pay','days','remote','within'];let page=1,firstPage=1,rows=[],exhausted=false,epoch=0,controller=null,memoryKey=null,earlier=query.get('earlier')==='1',busy=false,returnY=0,firstLoad=true,savingJobs=new Set();
  const phoneMedia=typeof window.matchMedia==='function'?window.matchMedia('(max-width: 640px)'):{matches:false,addEventListener:()=>{}};
- let matchLayout='deck',reading=false,loadError=null,viewEpoch=0;const removing=new Set();const preparationStates=new Map();const fitChecks=new Map(),fitResults=new Map();let fitRevision=0;
+ let matchLayout='deck',reading=false,loadError=null,viewEpoch=0,currentOwner='';const removing=new Set();const preparationStates=new Map();const fitChecks=new Map(),fitResults=new Map();let fitRevision=0;
+ function stagePending(who=currentOwner){
+  const ov=window.CareerPendingWrites?.pendingOverlay?.(who),exclude=new Set(),patches=ov?.patches||new Map();
+  if(ov){
+   if(stage==='matches'){for(const id of ov.deletedIds)exclude.add(id);for(const id of ov.savedIds)exclude.add(id);for(const id of ov.appliedIds)exclude.add(id);}
+   else if(stage==='saved'){for(const id of ov.deletedIds)exclude.add(id);for(const id of ov.appliedIds)exclude.add(id);for(const id of (ov.unsavedIds||[]))exclude.add(id);}
+   else if(stage==='queue'){for(const id of ov.deletedIds)exclude.add(id);for(const id of ov.appliedIds)exclude.add(id);}
+   else if(stage==='dismissed'){for(const id of (ov.archivedIds||[]))exclude.add(id);for(const id of ov.savedIds)exclude.add(id);for(const [id,p] of patches)if(p.status==='new')exclude.add(id);}
+   else{for(const id of (ov.archivedIds||ov.deletedIds))exclude.add(id);}
+  }
+  if(stage==='matches'&&window.CareerMatchDeck?.actedIds){for(const id of CareerMatchDeck.actedIds())exclude.add(id);}
+  return {exclude,patches};
+ }
  /* What GET /resume/state says: unknown until it answers, and unknown again if it does not, in which case the page behaves as it did. */
  let resume={known:false,has:false,reading:false};
  const noResume=()=>resume.known&&!resume.has&&!resume.reading,readingResume=()=>resume.known&&!resume.has&&resume.reading;
@@ -393,8 +406,11 @@
   if(window.CareerJobsTable?.active()){address();remember();return CareerJobsTable.load();}
   controller?.abort();controller=new AbortController();const current=++epoch;if(!append)viewEpoch+=1;busy=true;reading=true;loadError=null;$('list').setAttribute('aria-busy','true');$('requestState').textContent=rows.length?'Updating results…':'Loading jobs…';if(!rows.length&&deckLayout())CareerMatchDeck.draw(true);
   const params=new URLSearchParams(filters());if(stage==='matches')params.set('matches','1');else params.set('status',FEED[stage]||stage);if(stage==='queue'&&!earlier)params.set('current','1');params.set('page',String(page));
+  const pre=stagePending();if(pre.exclude.size)params.set('exclude',[...pre.exclude].slice(0,2000).join(','));
   try{const response=await fetch('/api/career-hunter/jobs?'+params,{signal:controller.signal,cache:'no-store'}),data=await response.json();if(current!==epoch)return;if(!response.ok){if(data.home)showHome(data.home);throw Object.assign(Error(data.message||data.error||'HTTP '+response.status),{code:data.error,status:response.status});}showHome(data.home);reading=false;
-   firstPage=append?firstPage:page;const incoming=data.jobs||[];rows=CareerFeedback.unique([...new Map((append?[...rows,...incoming]:incoming).map(job=>[job.id,job])).values()]);exhausted=data.exhausted===true||incoming.length<Number($('per').value);
+   firstPage=append?firstPage:page;const rawIncoming=data.jobs||[],live=stagePending();
+   const incoming=rawIncoming.filter(job=>!live.exclude.has(job.id)).map(job=>{const p=live.patches.get(job.id);return p&&typeof p.pinned==='boolean'?{...job,pinned:p.pinned}:job;});
+   rows=CareerFeedback.unique([...new Map((append?[...rows,...incoming]:incoming).map(job=>[job.id,job])).values()]);exhausted=data.exhausted===true||rawIncoming.length<Number($('per').value);
    if(recommended){rows=CareerMatchDeck.without(CareerFeedback.visible(rows,data.exclusions||[]));CareerFeedback.configure(rows,data.exclusions,(rules)=>{rows=CareerFeedback.visible(rows,rules);render();void load();});}
    countWords=[earlier?'Earlier preparation · ':'',data.pooled&&data.poolSize?' · ranked within '+data.poolSize.toLocaleString()+' matches':''];render();showCount();address();if(top)window.scrollTo({top:0,behavior:'instant'});else if(firstLoad&&returnY)window.scrollTo({top:returnY,behavior:'instant'});firstLoad=false;remember();landOnPicks();
   }catch(error){if(current!==epoch||error.name==='AbortError')return;reading=false;if(error.code==='home_location_required'){rows=[];render();$('requestState').textContent=error.message;return;}loadError=error;if(!rows.length&&deckLayout()&&CareerMatchDeck.draw(true)){$('requestState').textContent='';return;}$('requestState').replaceChildren(document.createTextNode('Could not update jobs: '+error.message+'. '));const retry=document.createElement('button');retry.className='btn';retry.textContent='Retry';retry.onclick=()=>load(append,top);$('requestState').append(retry);}
@@ -500,7 +516,7 @@
   };
   pinningJobs.add(id);button.disabled=true;applyPin(next,nextAt);
   try{
-   await CareerJobActions.pin(id,next);
+   await CareerJobActions.pin(id,next,{fast:true,onError:err=>{applyPin(prevPinned,prevAt);say('Could not update pin: '+err.message);}});
    say(next?`Pinned ${current.title||'this job'} to top.`:`Unpinned ${current.title||'this job'}.`);
   }catch(error){
    applyPin(prevPinned,prevAt);
@@ -527,8 +543,15 @@
   if(el.dataset.open){void openJob(id);return;}
   if(!el.dataset.save&&!el.dataset.unstar)return;if(el.dataset.save&&savingJobs.has(id))return;if(el.dataset.save)savingJobs.add(id);el.disabled=true;el.setAttribute('aria-busy','true');$('actionState').textContent='';
   try{remember();
-   if(el.dataset.save){const result=await CareerJobActions.save(id);savingJobs.delete(id);el.removeAttribute('aria-busy');const job=find(id);rows=rows.map(j=>j.id===id?{...j,favorite:true}:j);render();moved(CareerStatusLine.move('saved',job)+(result.error?' Its fit could not be checked: '+result.error:''));}
-   else{const job=find(id);await CareerJobActions.favorite(id,false);savingJobs.delete(id);el.removeAttribute('aria-busy');rows=rows.filter(j=>j.id!==id);render();moved(CareerStatusLine.move('unsaved',job)+' Its drafts and application records are kept.');}
+   if(el.dataset.save){
+    const job=find(id);
+    const result=await CareerJobActions.save(id,{fast:true,onError:err=>{$('actionState').textContent=err.message;rows=rows.map(j=>j.id===id?{...j,favorite:false}:j);render();}});
+    savingJobs.delete(id);el.removeAttribute('aria-busy');rows=rows.map(j=>j.id===id?{...j,favorite:true}:j);render();moved(CareerStatusLine.move('saved',job)+(result.error?' Its fit could not be checked: '+result.error:''));
+   }else{
+    const job=find(id),prevRows=rows.slice();
+    await CareerJobActions.favorite(id,false,{fast:true,onError:err=>{$('actionState').textContent=err.message;rows=prevRows;render();}});
+    savingJobs.delete(id);el.removeAttribute('aria-busy');rows=rows.filter(j=>j.id!==id);render();moved(CareerStatusLine.move('unsaved',job)+' Its drafts and application records are kept.');
+   }
   }catch(error){savingJobs.delete(id);$('actionState').textContent=error.message;el.disabled=false;el.removeAttribute('aria-busy');}
  });
  /**
@@ -541,32 +564,34 @@
   if(removing.has(id))return;
   const prevRows=rows.map(j=>({...j})),prevPicked=picked.map(j=>({...j})),job=find(id)||{id},actionEpoch=epoch,nowIso=new Date().toISOString();
   const patch=j=>j.id===id?{...j,status:'applied',application_source:'manual-mark',applied_at:nowIso,markedSubmitted:true}:j;
-  removing.add(id);rows=rows.map(patch);picked=picked.map(patch);render();say('Marking '+(job.title||'application')+' as submitted…');
-  try{
-   await CareerJobActions.markApplied(id);
-   removing.delete(id);
-   void CareerNavigation.refreshCounts();drawStages();window.CareerFrame?.refresh?.();
-   moved(CareerStatusLine.move('applied',job,new Date()));
-  }catch(error){
+  const rollback=error=>{
    removing.delete(id);
    if(epoch===actionEpoch){rows=prevRows;picked=prevPicked;render();}
    else void load();
    say('Could not mark as submitted: '+error.message+'. Try again.');
-  }
+  };
+  removing.add(id);rows=rows.map(patch);picked=picked.map(patch);render();say('Marking '+(job.title||'application')+' as submitted…');
+  try{
+   await CareerJobActions.markApplied(id,{fast:true,onError:rollback});
+   removing.delete(id);
+   void CareerNavigation.refreshCounts();drawStages();window.CareerFrame?.refresh?.();
+   moved(CareerStatusLine.move('applied',job,new Date()));
+  }catch(error){rollback(error);}
  }
  async function archiveListRow(id){
   const job=find(id)||{id},prevRows=rows.map(j=>({...j})),prevPicked=picked.map(j=>({...j})),actionEpoch=epoch;
   const patch=j=>j.id===id?{...j,markedArchived:true,has_resume:0,has_cover:0}:j;
-  rows=rows.map(patch);picked=picked.map(patch);render();say('Archiving '+(job.title||'job')+'…');
-  try{
-   await CareerJobActions.archive([id]);
-   void CareerNavigation.refreshCounts();drawStages();window.CareerFrame?.refresh?.();
-   say(`Archived ${job.title||'job'} at ${job.company||'employer'} · résumé files deleted and record kept in History.`);
-  }catch(error){
+  const rollback=error=>{
    if(epoch===actionEpoch){rows=prevRows;picked=prevPicked;render();}
    else void load();
    say('Could not archive job: '+error.message);
-  }
+  };
+  rows=rows.map(patch);picked=picked.map(patch);render();say('Archiving '+(job.title||'job')+'…');
+  try{
+   await CareerJobActions.archive([id],'',{fast:true,onError:rollback});
+   void CareerNavigation.refreshCounts();drawStages();window.CareerFrame?.refresh?.();
+   say(`Archived ${job.title||'job'} at ${job.company||'employer'} · résumé files deleted and record kept in History.`);
+  }catch(error){rollback(error);}
  }
  async function regenListRow(id){
   const job=find(id);if(!job||job.regeneratingState)return;
@@ -586,18 +611,23 @@
  }
  async function removePick(button,id){
   if(removing.has(id))return;
-  const job=find(id),rowIndex=rows.findIndex(j=>j.id===id),pickIndex=picked.findIndex(j=>j.id===id),actionEpoch=epoch;
-  removing.add(id);rows=rows.filter(j=>j.id!==id);picked=picked.filter(j=>j.id!==id);render();say('Removing '+job.title+'…');
-  try{
-   const response=await fetch('/api/career-hunter/jobs/'+id+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'dismissed',favorite:false})}),result=await response.json().catch(()=>({}));
-   if(!response.ok||result.ok===false)throw Error(result.error||'HTTP '+response.status);
-   moved(CareerStatusLine.move('removed',job));
-  }catch(error){
+  const job=find(id)||{id,title:'this job'},rowIndex=rows.findIndex(j=>j.id===id),pickIndex=picked.findIndex(j=>j.id===id),actionEpoch=epoch;
+  const rollback=error=>{
    removing.delete(id);
    if(epoch===actionEpoch){if(rowIndex>=0&&!rows.some(j=>j.id===id))rows.splice(Math.min(rowIndex,rows.length),0,job);if(pickIndex>=0&&!picked.some(j=>j.id===id))picked.splice(Math.min(pickIndex,picked.length),0,job);render();}
    else void load();
    say('Could not remove this job: '+error.message+'. Try again.');
-  }
+  };
+  removing.add(id);rows=rows.filter(j=>j.id!==id);picked=picked.filter(j=>j.id!==id);render();say('Removing '+job.title+'…');
+  try{
+   if(window.CareerJobActions?.dismissFast)await CareerJobActions.dismissFast(id,{onError:rollback});
+   else{
+    const response=await fetch('/api/career-hunter/jobs/'+id+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'dismissed',favorite:false})}),result=await response.json().catch(()=>({}));
+    if(!response.ok||result.ok===false)throw Error(result.error||'HTTP '+response.status);
+   }
+   removing.delete(id);
+   moved(CareerStatusLine.move('removed',job));
+  }catch(error){rollback(error);}
  }
  CareerMatchDeck.attach({rows:()=>rows,setRows:next=>{rows=next;},render,say,moved,posting:id=>void posting(id),more:deckMore,retry:()=>void load(),exhausted:()=>exhausted,reading:()=>reading,failed:()=>loadError,view:()=>viewEpoch,filtered,pay,place:placeMeta,badge:companySentBadge,note:detailsNote});
  void resumeAnswer.then(()=>{
@@ -605,13 +635,13 @@
    controller?.abort();epoch+=1;busy=false;reading=false;rows=[];renderWithoutResume();$('list').setAttribute('aria-busy','false');
   }else if(rows.length&&!busy)render();
  });
- if(stage==='saved'&&window.CareerStages?.picks)void CareerStages.picks().then(jobs=>{picked=jobs;picksRead=true;if(!firstLoad&&!busy){render();showCount();}landOnPicks();});
+ if(stage==='saved'&&window.CareerStages?.picks)void CareerStages.picks().then(jobs=>{const ex=stagePending().exclude;picked=(jobs||[]).filter(j=>!ex.has(j.id));picksRead=true;if(!firstLoad&&!busy){render();showCount();}landOnPicks();});
  if(APPLICATIONS.has(stage))void readSending();
  /** @description Hand the Table view and the bulk queue this page's stage, filters, status line and redraws. @param {string} owner 'tenant:principal', or '' when the person is not known. @returns {void} */
  function attachTable(owner){if(!window.CareerJobsTable)return;CareerJobsTable.attach({rows:()=>listed(),stage,feed:FEED[stage]||stage,current:stage==='queue'&&!earlier,title:labels[stage],owner,filters,say,reload:()=>{void load();},redraw:()=>{if(!busy&&rows.length)render();},refresh:()=>{void CareerNavigation.refreshCounts();drawStages();window.CareerFrame?.refresh?.();void load();}});}
  function refilter(){page=1;void load();}let typing;$('q').oninput=()=>{clearTimeout(typing);typing=setTimeout(refilter,250);};$('keywordSearch').onsubmit=event=>{event.preventDefault();clearTimeout(typing);refilter();};fields.filter(key=>key!=='q').forEach(key=>$(key).onchange=refilter);
  $('showEarlier').onclick=()=>{earlier=true;page=1;refilter();};window.addEventListener('pagehide',()=>{remember();for(const check of fitChecks.values())check.stop?.();fitChecks.clear();render();});
  void CareerNavigation.refreshCounts().then(data=>{if(stage==='queue'&&data?.earlierPreparation){$('earlier').hidden=false;$('earlierCount').textContent='('+data.earlierPreparation+')';}});
- (async()=>{let owner='';try{const response=await fetch('/api/auth/user',{signal:AbortSignal.timeout(2000)}),identity=await response.json();if(response.ok&&identity.authenticated&&identity.tenant&&identity.principal_id){owner=identity.tenant+':'+identity.principal_id;memoryKey='career-journey:'+identity.tenant+':'+identity.principal_id+':'+stage;const stored=JSON.parse(sessionStorage.getItem(memoryKey)||'null');const explicit=fromApprove||fields.some(key=>query.has(key))||query.has('page');if(stored&&!explicit){for(const key of fields)if(stored.filters?.[key]!=null&&(key!=='sort'||stored.sortChosen===true))$(key).value=stored.filters[key];sortChosen=stored.sortChosen===true;page=stored.page||1;returnY=stored.scrollY||0;earlier=stored.earlier===true;}}}catch{/* URL and current session still work without persistent preferences. */}
+ (async()=>{let owner='';try{const response=await fetch('/api/auth/user',{signal:AbortSignal.timeout(2000)}),identity=await response.json();if(response.ok&&identity.authenticated&&identity.tenant&&identity.principal_id){owner=identity.tenant+':'+identity.principal_id;currentOwner=owner;memoryKey='career-journey:'+identity.tenant+':'+identity.principal_id+':'+stage;const stored=JSON.parse(sessionStorage.getItem(memoryKey)||'null');const explicit=fromApprove||fields.some(key=>query.has(key))||query.has('page');if(stored&&!explicit){for(const key of fields)if(stored.filters?.[key]!=null&&(key!=='sort'||stored.sortChosen===true))$(key).value=stored.filters[key];sortChosen=stored.sortChosen===true;page=stored.page||1;returnY=stored.scrollY||0;earlier=stored.earlier===true;}}}catch{/* URL and current session still work without persistent preferences. */}
   for(const key of fields)if(query.has(key))$(key).value=query.get(key);if(query.has('page'))page=Math.max(1,Number(query.get('page'))||1);if(![25,50,100,200].includes(Number($('per').value)))$('per').value='50';firstPage=page;if(DIDNT){mountBatch();mountDidnt();return;}attachTable(owner);mountBatch();mountReady();mountRegenerate();void load();})();
 })();

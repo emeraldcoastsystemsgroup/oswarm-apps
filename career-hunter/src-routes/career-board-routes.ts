@@ -1,5 +1,6 @@
 /**
  * CHANGE LOG
+ * 55 | maintainer@emeraldcoastsystemsgroup.com | 1.82.5: add `POST /jobs/status-batch` (`lib/career-status-batch.js`, up to 2,000 personal-row status/save/pin updates in one SQLite `BEGIN IMMEDIATE` transaction), support `exclude` query IDs on `GET /jobs` (up to 2,000 postings excluded prior to page slicing), and raise `POST /history/archive` batch slice from 500 to 2,000.
  * 54 | maintainer@emeraldcoastsystemsgroup.com | 1.82.4: decorate `status=queue` (Prepared) rows with `failedCaptcha: Boolean(failedInfo?.captchaBlocked)` alongside `failedApply`, `failedReason`, `failedNext`, and `failedAt`.
  * 53 | maintainer@emeraldcoastsystemsgroup.com | 1.82.3: serve standalone `kind=addendum` (`Project_Addendum` PDF/DOCX/RTF/HTML preview) on `GET /resume` and expose `has_addendum` on `GET /jobs/:id` when `career_db.json` or `profile_snapshot` has a non-empty `project_ledger`.
  * 52 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: join 100% of non-submitted Failed postings (`failedItemsByPosting`) into `status=queue` (Prepared) and `getJobStats.queued` regardless of 60-day posting age, decorating each Prepared row with `failedApply`, `failedReason`, `failedNext`, and `failedAt`.
@@ -100,6 +101,7 @@ const coverLetter = require('../lib/career-cover-letter');
 const didntGoThrough = require('../lib/career-didnt-go-through');
 const submitArchive = require('../lib/career-submit-archive');
 const historyArchive = require('../lib/career-history-archive');
+const statusBatch = require('../lib/career-status-batch');
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -127,18 +129,19 @@ async function getJobs(ctx: AppContext, req: Request, res: Response): Promise<vo
     const userDir = userPaths(userSub).userDir;
     const state = boardState.readBoardState(userDir);
     const archIds = boardState.archivedIds(state, userDir) as number[];
-    const archSet = new Set<number>(archIds);
+    const callerExcluded = statusBatch.parseExcludeIds(req.query.exclude) as number[];
+    const archSet = new Set<number>([...callerExcluded, ...archIds]);
     const failedMap: Map<number,{what?:string;next?:string;action?:string;endedAt?:string|null;captchaBlocked?:boolean}> = (query.status === 'saved' || query.status === 'queue')
       ? (didntGoThrough.failedItemsByPosting ? didntGoThrough.failedItemsByPosting(userDir, db) : new Map([...didntGoThrough.failedPostingIds(userDir, db)].map((id: number) => [id, {}])))
       : new Map();
     const failedIds = new Set<number>(failedMap.keys());
     const activeFailedIds = [...failedIds].filter((id) => !archSet.has(id));
-    const excludedSet = query.status === 'saved' ? new Set<number>([...archIds, ...failedIds]) : archSet;
+    const excludedSet = query.status === 'saved' ? new Set<number>([...callerExcluded, ...archIds, ...failedIds]) : archSet;
     const stateQueueIds=Object.entries(state.jobs).filter(([id,value])=>!archSet.has(Number(id))&&((value as {favorite?:boolean,workflowEnteredAt?:string,applicationDraft?:unknown,archived?:boolean}).archived!==true&&((value as {favorite?:boolean}).favorite||(value as {workflowEnteredAt?:string}).workflowEnteredAt||(value as {applicationDraft?:unknown}).applicationDraft))).map(([id])=>Number(id));
     const currentQueue = [...new Set<number>([...stateQueueIds, ...activeFailedIds])];
     scope = readJobSearchScope(userDir);
     const result = fetchBoardPage(db, query, scope,
-      query.status === 'saved' ? boardState.savedStageIds(state,db,excludedSet) : query.status==='queue'&&query.current==='1'?currentQueue:undefined, feedback.read(userDir), boardState.favoriteIds(state,db), boardState.pinnedIds(state), [...excludedSet], query.status === 'queue' ? activeFailedIds : []);
+      query.status === 'saved' ? boardState.savedStageIds(state,db,excludedSet) : query.status==='queue'&&query.current==='1'?currentQueue:undefined, feedback.read(userDir), boardState.favoriteIds(state,db), boardState.pinnedIds(state).filter((id: number) => !excludedSet.has(id)), [...excludedSet], query.status === 'queue' ? activeFailedIds : []);
     const emails = emailUpdates.read(userDir), nowMs = Date.now(), sentCounts = companySent.companySentCounts(db, nowMs), folders = regen.packetFolders(userDir), genMap = regen.generationStatusMap(userDir);
     result.jobs = result.jobs.map(job => {
       const id = Number(job.id), receipt = state.jobs[id] || null;
@@ -560,6 +563,30 @@ async function applyStatus(ctx: AppContext, req: Request, res: Response, db: Non
   res.json({...result,...(submission?submission:{}),...(preparation?{preparation}:{})});
 }
 
+async function updateJobStatusBatch(ctx: AppContext, req: Request, res: Response): Promise<void> {
+  const userSub = callerSub(req);
+  if (!userSub) { res.status(401).json({ error: 'unauthorized' }); return; }
+  let updates: Array<{ id: number; status?: string; favorite?: boolean; pinned?: boolean; interviewAt?: string }>;
+  try { updates = statusBatch.normalizeBatchInput(req.body); }
+  catch (err) { res.status(400).json({ error: (err as Error).message }); return; }
+  const db = openUserDb(userSub, false);
+  if (!db) { res.status(404).json({ error: 'no data' }); return; }
+  try {
+    const userDir = userPaths(userSub).userDir;
+    const out = await statusBatch.applyStatusBatch({
+      ctx, db, userSub, userDir, updates, tenant: careerTenant(), recordManualApplyRun,
+      boardState, coverLetter, submitArchive, workflowRoutes, runCareerCliAsync, resolveContainedRegularFile,
+    });
+    res.json(out);
+  } catch (err) {
+    if ([400, 409, 503].includes((err as { status?: number }).status || 0)) {
+      res.status((err as { status: number }).status).json({ error: (err as Error).message }); return;
+    }
+    logger.error({ err, userSub, count: updates.length }, 'career batch status update failed');
+    res.status(500).json({ error: 'update failed' });
+  } finally { try { db.close(); } catch (err) { logger.warn({ err }, 'batch status database close failed'); } }
+}
+
 async function updateJobStatus(ctx: AppContext, req: Request, res: Response): Promise<void> {
   const userSub = callerSub(req);
   if (!userSub) { res.status(401).json({error:'unauthorized'}); return; }
@@ -938,7 +965,7 @@ function archiveJobsRoute(req: Request, res: Response): void {
   const userSub = callerSub(req);
   if (!userSub) { res.status(401).json({ error: 'unauthorized' }); return; }
   const rawIds = Array.isArray(req.body?.postingIds) ? req.body.postingIds : req.body?.postingId != null ? [req.body.postingId] : [];
-  const ids = (rawIds as unknown[]).map(Number).filter((n) => Number.isSafeInteger(n) && n > 0).slice(0, 500);
+  const ids = (rawIds as unknown[]).map(Number).filter((n) => Number.isSafeInteger(n) && n > 0).slice(0, 2000);
   if (!ids.length) { res.status(400).json({ error: 'postingIds required' }); return; }
   const forcedOutcome = req.body?.outcome === 'failed' ? 'failed' : '';
   const db = openUserDb(userSub, false);
@@ -994,6 +1021,7 @@ export function registerCareerBoardRoutes(router: Router, ctx: AppContext): void
   router.get('/analytics', getAnalytics);
   router.get('/resume/template', (req, res) => { void serveBlankTemplate(req, res); });
   router.get('/resume', (req, res) => { void serveResumeFile(req, res, Number(req.query.id)); });
+  router.post('/jobs/status-batch', (req, res) => { void updateJobStatusBatch(ctx, req, res); });
   router.post('/jobs/:id/status', (req, res) => updateJobStatus(ctx, req, res));
   router.get('/jobs/updates',getJobUpdates);
   router.post('/jobs/updates/check',(req,res)=>checkJobUpdates(ctx,req,res));

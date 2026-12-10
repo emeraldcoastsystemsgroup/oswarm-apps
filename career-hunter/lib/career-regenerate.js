@@ -1,4 +1,5 @@
 /** CHANGE LOG
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.5: add `INTER_JOB_GRACE_MS = 4000` and `withinInterJobGrace(state, now)` so background `regenerate-queue` leaves a 4-second lock window between jobs for queued browser personal-row deletions (`800ms` retry poll) to commit to `user_signals`.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: add `generationStatusMap(dir)` and `decorateGenerationStatus(job, receipt, rqMap)` so `GET /jobs` and `GET /jobs/:id` expose live background generation/queue state, queue position, and start timestamps for the Saved in-progress icon and application progress view.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Lane CAREER-REGEN (Roger, 2026-11-21: 200 applications by Monday, and 251 open jobs whose documents were made before this week's fixes: one copy of each role, the years truth, the résumé for upload forms): Generate again's queue, regenerate-queue.json in the person's own store beside board-state.json, so it survives a reload and a kernel restart. One entry per job, in his order, at most 300 in one run; each entry is In line, Starting, Writing now, Done, Failed (with its reason in words) or Skipped. Which open jobs have older documents: a packet made by an earlier Career (application.json's career_version below this manifest's version, or none) or without Resume_Parse.docx. Every change is under one lock file, so a second tab, the background job and a retry never start a job twice.
  */
@@ -6,7 +7,7 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {createChildLogger}=require('@/shared/logger');
 const logger=createChildLogger({module:'career-regenerate'});
-const FILE='regenerate-queue.json',LOCK='regenerate-queue.lock',MOST=300,MAX_BYTES=1024*1024,LOCK_MS=120000;
+const FILE='regenerate-queue.json',LOCK='regenerate-queue.lock',MOST=300,MAX_BYTES=1024*1024,LOCK_MS=120000,INTER_JOB_GRACE_MS=4000;
 const ID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 /** Each job's place in the queue. */
 const STATES=new Set(['queued','claimed','running','done','failed','skipped']);
@@ -98,6 +99,16 @@ function publicQueue(state){
 }
 /** @description End a job with its reason (a second try's note goes with it). */
 function end(entry,state,reason,now){Object.assign(entry,{state,reason:words(reason),note:'',retry:'',endedAt:iso(now)});}
+/** @description True for 4s after a job in the queue ended while open queued jobs remain, letting queued personal-row deletions flush before the next run starts. */
+function withinInterJobGrace(state,now=Date.now()){
+ if(!state||!Array.isArray(state.entries)||!open(state).length)return false;
+ for(const entry of state.entries){
+  if(!entry?.endedAt)continue;
+  const ended=Date.parse(entry.endedAt);
+  if(Number.isFinite(ended)&&now>=ended&&now-ended<INTER_JOB_GRACE_MS)return true;
+ }
+ return false;
+}
 
 /** @description Each job's packet folder by posting id: the newest applications/<Company>__<id> holding an application.json. */
 function packetFolders(dir){
@@ -185,4 +196,4 @@ function decorateGenerationStatus(job,receipt,rqMap){
  if(rq)return {...job,generation_status:rq};
  return job;
 }
-module.exports={FILE,MOST,CLOSED,RegenerateError,fail,iso,words,read,write,remove,locked,open,publicQueue,end,careerVersion,older,whyOlder,packetFolders,olderJobs,generationStatusMap,decorateGenerationStatus};
+module.exports={FILE,MOST,CLOSED,INTER_JOB_GRACE_MS,RegenerateError,fail,iso,words,read,write,remove,locked,open,publicQueue,end,withinInterJobGrace,careerVersion,older,whyOlder,packetFolders,olderJobs,generationStatusMap,decorateGenerationStatus};

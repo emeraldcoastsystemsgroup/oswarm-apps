@@ -4,6 +4,7 @@
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.0: queueBecause() puts jobs in Generate again with the reason named on each one's line (its retry words), for the check every approval runs last (career-documents-check.js): documents that did not match the person's record are written again once, and the panel says why.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | The engine's reason resume_record_mismatch (the packet writer refused a résumé that did not match the person's record) has its words; it is tried once more like any failure another try can change.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: allow named posting IDs without an existing user_signals row or prior resume_path to be queued for async first-time background generation, and default generateBody to all active Other experience entries when no prior choice was recorded.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.5: yield claiming the next job during `withinInterJobGrace` (`4,000ms` after a job finishes, bypassed on explicit `go-on` press) so waiting browser personal-row deletions (`800ms` retry poll) win `.request-lock` before the next generation starts.
  */
 'use strict';
 const {randomUUID}=require('node:crypto');
@@ -193,7 +194,8 @@ async function startTaken(sub,dir,state,entry,deps,now){
  * Starts at most one, and never while a run of his holds his store. @param {string} sub @param {string} dir
  * @param {{generate:Function,runInFlight:Function}} deps @returns {Promise<object|null>} The queue, or null when he has none.
  */
-async function advance(sub,dir,deps){
+async function advance(sub,dir,deps,options={}){
+ const skipGrace=options?.skipGrace===true;
  const answer=await q.locked(dir,async()=>{
   const now=Date.now(),state=q.read(dir);if(!state)return null;
   const running=state.entries.find(entry=>entry.state==='running');
@@ -202,6 +204,7 @@ async function advance(sub,dir,deps){
    const taken=state.entries.find(entry=>entry.state==='claimed'),turnNow=turn.documentsMayRun(dir);
    // Documents take turns with Fill in several: none is started while three or more approved jobs wait to be filled in.
    if(!turnNow.may){state.reason=turn.turnWords(turnNow.waiting);if(taken)Object.assign(taken,{claimedAt:q.iso(now),note:state.reason});}
+   else if(!skipGrace&&!taken&&q.withinInterJobGrace(state,now)){/* yield 4s after a job ends so queued personal-row deletions commit first */}
    else{state.reason='';if(taken)await startTaken(sub,dir,state,taken,deps,now);else claimNext(sub,dir,state,now);}
   }
   if(!q.open(state).length&&state.state!=='stopped')Object.assign(state,{state:'done',reason:''});
@@ -273,7 +276,7 @@ async function press(sub,dir,name,deps){
   q.write(dir,state,now);return {};
  },{wait:10000});
  if(result.cleared)return null;
- return name==='go-on'?advance(sub,dir,deps):q.publicQueue(q.read(dir));
+ return name==='go-on'?advance(sub,dir,deps,{skipGrace:true}):q.publicQueue(q.read(dir));
 }
 /** @description His open jobs whose documents are older than today's Career. @returns {{version:string,count:number,jobs:object[]}} */
 function olderList(sub,dir){

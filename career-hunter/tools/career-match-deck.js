@@ -1,4 +1,5 @@
 /** CHANGE LOG
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.82.5: release `acting` immediately when a Pass or Save enters `CareerPendingWrites` (`careerWaiting`) so `refill()` never stalls after 50 items during a background résumé run, track all session-acted IDs beyond the 20-item Undo ring, filter `without(rows)` against `CareerPendingWrites.pendingOverlay()`, and overwrite pending outbox patches cleanly on `Undo`.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.69.0 (career-hunter backlog, "The Discover swipe deck as the Job Board's phone layout"): the phone layout of the Job Board's New matches stage is this deck, in a file of its own. One job at a time (employer, title, place, pay when the posting states it, fit), Pass and Save by swipe or by button, Undo and More. Every write goes to the route the board's own buttons use (POST /jobs/:id/status): Save is the board's Save (favorite true), Pass is the board's Remove (status dismissed). What changed from the deck the page carried: (a) Undo is real. It reads the job first (GET /jobs/:id) and reverses only what the last action left: a passed job goes back to new (status new), a saved one is unsaved (favorite false); a job that has moved on since is left alone and the person is told where it is. Before, Undo of Pass only put the card back while the job stayed removed, and a failed unsave still said Restored. (b) More opens the job's details; it used to load another page or open the posting depending on how many jobs were left. (c) The deck re-reads the first page when it runs low. It asked for page 2, which skips as many matches as the person had just saved or passed. (d) The end of the deck says how many were saved and passed, with Open Saved and Find jobs, and Undo stays; it used to say "No matches yet". A list that could not be read says so with Try again. (e) Pay is shown only when the posting states it. (f) The four buttons are drawn once, so a press by keyboard keeps its focus; the card under the lead one cannot be tabbed to; a refusal while Career is working is said in plain words; a card is not redrawn while it is held. Kept as it was: a Save comes back by itself only on Career's own busy refusal, an unknown result leaves the card away (Undo now checks it), a Pass that fails always comes back, and a late refusal never puts a job into a list that was replaced meanwhile. Guards: tests/career-match-deck-page.test.mjs, tests/career-match-deck-routes.test.mjs.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: update `STAGE` labels from `Getting ready` to `Prepared`.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Render "posted N days ago" age on phone match cards from posted_age_label with posted_date/first_seen_at fallback.
@@ -27,21 +28,23 @@
   const named = (job) => { const title = String(job?.title || '').trim(), company = String(job?.company || '').trim(); return title && company ? title + ' at ' + company : title || company || 'This job'; };
 
   let host = null, history = [], shownOn = false, undoing = false, held = false, waiting = false, refilling = false, stalled = false;
-  const acting = new Set(), tally = { save: 0, pass: 0 };
+  const acting = new Set(), sessionActed = new Set(), tally = { save: 0, pass: 0 };
 
-  /**
-   * @description Take the page's hooks. The page owns the jobs, their loading and the posting sheet; the deck owns the
-   * card, the four buttons and what Undo remembers.
-   * @param {object} next rows(), setRows(rows), render(), say(text), moved(text), posting(id), more() (read the first
-   *   page again and add what is new), retry() (read the list afresh), exhausted(), reading() (a read is unanswered),
-   *   failed() (the error of the last read, or null), view() (a number that changes when the list is replaced, not when
-   *   it is added to), filtered(), pay(job), place(job), badge(job), note(job).
-   * @returns {void}
-   */
-  function attach(next) { host = next; history = []; tally.save = 0; tally.pass = 0; stalled = false; }
+  function attach(next) { host = next; history = []; acting.clear(); sessionActed.clear(); tally.save = 0; tally.pass = 0; stalled = false; }
 
-  /** @description Leave out the jobs this visit has saved or passed, or is saving or passing now: a read that raced a write still lists them. @param {Array<object>} rows @returns {Array<object>} */
-  function without(rows) { const gone = new Set([...acting, ...history.map((entry) => entry.job.id)]); return gone.size ? rows.filter((job) => !gone.has(job.id)) : rows; }
+  /** @description Leave out the jobs this visit or pending outbox has saved or passed, or is saving or passing now. */
+  function without(rows) {
+    const ov = root.CareerPendingWrites?.pendingOverlay?.();
+    const gone = new Set([
+      ...acting,
+      ...sessionActed,
+      ...history.map((entry) => entry.job.id),
+      ...(ov ? ov.deletedIds : []),
+      ...(ov ? ov.savedIds : []),
+      ...(ov ? ov.appliedIds : []),
+    ]);
+    return gone.size ? rows.filter((job) => !gone.has(job.id)) : rows;
+  }
 
   /** The fit of a job as the card says it: the number, or the plain reason there is none. */
   function fitMarkup(job) {
@@ -175,8 +178,8 @@
   }
 
   /** One write to the route the board's own buttons use; a refusal carries its HTTP status and plain words. */
-  async function post(id, body) {
-    const response = await fetch(JOBS + id + '/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  async function post(id, body, options) {
+    const response = await fetch(JOBS + id + '/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), ...(options || {}) });
     const result = await response.json().catch(() => ({}));
     if (response.ok && result.ok !== false) return result;
     const busy = response.status === 409 && result.error === 'career_run_in_progress';
@@ -184,7 +187,7 @@
   }
 
   /** Put a job back on top of the deck. */
-  function restore(job) { host.setRows([job, ...host.rows().filter((row) => row.id !== job.id)]); }
+  function restore(job) { sessionActed.delete(job.id); host.setRows([job, ...host.rows().filter((row) => row.id !== job.id)]); }
 
   /** Take an action out of the visit's count: it did not happen, or it is not known to have happened. */
   function uncount(entry) { if (entry.counted) { entry.counted = false; tally[entry.action] = Math.max(0, tally[entry.action] - 1); } }
@@ -192,6 +195,7 @@
   /** Forget one remembered action and what it added to the visit's count. */
   function forget(entry) {
     uncount(entry);
+    sessionActed.delete(entry.job.id);
     const index = history.indexOf(entry);
     if (index !== -1) history.splice(index, 1);
   }
@@ -213,20 +217,37 @@
     if (!same) host.retry();
   }
 
-  /** Save or pass the lead job: the card leaves at once, and what follows a write that did not go through is `refused`. */
-  async function move(kind, lead) {
+  /** Save or pass the lead job: the card leaves at once, and `acting` releases immediately once queued in `CareerPendingWrites`. */
+  function move(kind, lead) {
     const entry = { job: lead, action: kind, counted: true }, view = host.view();
-    acting.add(lead.id); history.push(entry); tally[kind] += 1; stalled = false;
+    acting.add(lead.id); sessionActed.add(lead.id); history.push(entry); tally[kind] += 1; stalled = false;
     if (history.length > HISTORY_LIMIT) history.shift();
     host.setRows(host.rows().filter((job) => job.id !== lead.id)); host.render();
-    try {
-      if (kind === 'save') await root.CareerJobActions.save(lead.id); else await post(lead.id, { status: 'dismissed' });
-      acting.delete(lead.id); sync();
-      announce(root.CareerStatusLine.move(kind === 'save' ? 'saved' : 'removed', lead));
-    } catch (error) {
-      acting.delete(lead.id); refused(entry, error, view);
-    }
-    if (host.rows().length < 2) void refill();
+    return new Promise((resolve) => {
+      let handedOff = false;
+      const releaseActing = () => {
+        if (handedOff) return;
+        handedOff = true;
+        acting.delete(lead.id);
+        sync();
+        if (host.rows().length < 2) void refill();
+        resolve();
+      };
+      const opts = { careerCoalesce: true, careerWaiting: releaseActing };
+      const work = kind === 'save' ? root.CareerJobActions.save(lead.id, opts) : post(lead.id, { status: 'dismissed' }, opts);
+      work.then(() => {
+        acting.delete(lead.id);
+        sync();
+        announce(root.CareerStatusLine.move(kind === 'save' ? 'saved' : 'removed', lead));
+        if (host.rows().length < 2) void refill();
+        if (!handedOff) { handedOff = true; resolve(); }
+      }, (error) => {
+        acting.delete(lead.id);
+        refused(entry, error, view);
+        if (host.rows().length < 2) void refill();
+        if (!handedOff) { handedOff = true; resolve(); }
+      });
+    });
   }
 
   /** Read one job as Career holds it now. */
@@ -245,11 +266,18 @@
    */
   async function reverse(entry, now) {
     const status = now.status || '', open = status === '' || status === 'new', id = entry.job.id;
+    const pendingPatch = root.CareerPendingWrites?.pendingOverlay?.()?.patches?.get(id);
     if (entry.action === 'pass') {
-      if (status === 'dismissed') { await post(id, { status: 'new' }); return 'back'; }
+      if (status === 'dismissed' || pendingPatch?.status === 'dismissed') {
+        await post(id, { status: 'new' }, { careerCoalesce: true, ...(pendingPatch ? { careerFireAndForget: true } : {}) });
+        return status === 'dismissed' ? 'back' : 'never';
+      }
       return open ? 'never' : 'moved';
     }
-    if (open && now.favorite === true) { await root.CareerJobActions.favorite(id, false); return 'back'; }
+    if ((open && now.favorite === true) || pendingPatch?.favorite === true) {
+      await root.CareerJobActions.favorite(id, false, { careerCoalesce: true, ...(pendingPatch ? { careerFireAndForget: true } : {}) });
+      return open && now.favorite === true ? 'back' : 'never';
+    }
     return open ? 'never' : 'moved';
   }
 
@@ -331,5 +359,5 @@
     card.addEventListener('click', (e) => { if (mode === 'swiped') { mode = ''; e.preventDefault(); e.stopPropagation(); } }, true);
   }
 
-  root.CareerMatchDeck = { attach, draw, act, without };
+  root.CareerMatchDeck = { attach, draw, act, without, actedIds: () => [...acting, ...sessionActed] };
 })(window);

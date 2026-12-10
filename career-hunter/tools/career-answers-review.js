@@ -1,4 +1,5 @@
 /** CHANGE LOG
+ * 13 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.5: preserve live question cards across background `refresh()` re-renders whenever the person has typed input (`typed.has(...)`) or submitted `Approve` (`data-busy`), preventing mid-tap/click DOM replacement from dropping button presses.
  * 12 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.4: decorate the per-job error sheet's `Save & submit again` / `Submit again` button with `CAPTCHA_RESTART_TIP` (`data-captcha-blocked="true"`, `data-captcha-tip`, instant hover/focus CSS tooltip) whenever the job's failed attempt was blocked by CAPTCHA.
  * 11 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.3: pass post-send `sentAfterMs` and `excludeMessageIds` when polling `/apply-verify-link` for freshly requested MFA codes/links, allow skipping a superseded code to wait for a newer email, and warn not to re-click Sign In / Resend while waiting 5-10 minutes for corporate MFA mail.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.2: surface extracted ATS `accessCode` (auto-filling any open `[data-jq-code]` security-code box) and temporary login credentials (`tempUsername` / `tempCode`) on `Check email for login / verify link`.
@@ -569,7 +570,7 @@
    +tags(question,section)+`<h3 class="ar-q" id="${fieldId(question)}-q">${esc(heading)}</h3>`+wording+alsoMarkup(question)+jobsMarkup(question)+aboutMarkup(question,section)+body+'<p class="ar-said" role="status"></p></article>';
  }
  const find=key=>[...(data?.written||[]),...(data?.plain||[]),...(data?.automatic||[]),...(data?.skipped||[])].find(question=>question.key===key)||done.get(key)?.question;
- const busyCard=element=>!!element&&!done.has(element.dataset.ar)&&(element.contains(document.activeElement)||(modes.get(element.dataset.ar)||'view')!=='view');
+ const busyCard=element=>!!element&&!done.has(element.dataset.ar)&&(element.hasAttribute('data-busy')||typed.has(element.dataset.ar)||element.contains(document.activeElement)||(modes.get(element.dataset.ar)||'view')!=='view');
  function renderSection(listId,sectionId,items,kind){
   const host=$(listId),keep=new Map([...host.querySelectorAll('[data-ar]')].map(element=>[element.dataset.ar,element]));
   const filtered=items.filter(matchJob);

@@ -1,5 +1,6 @@
 /**
  * CHANGE LOG
+ * 34 | maintainer@emeraldcoastsystemsgroup.com | 1.82.5: honor `stageExcluded` across the default-board starred prefix branch (`!status && !matches && favorites.length`) so `GET /jobs?exclude=...` excludes queued client deletions across every board query mode before slicing/paginating.
  * 33 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: accept `failedQueueIds` on `fetchBoardPage` so non-submitted Failed postings always join `status=queue` (Prepared) regardless of 60-day posting age or signal status while skipping `idx_user_queue_order` when an OR predicate is active.
  * 32 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: make `status=saved` and `status=queue` (Prepared) mutually exclusive by generated résumé presence and optional `excludedIds` (Failed postings) so progressed jobs never remain on earlier stage screens.
  * 31 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: support persistent `pinnedOrder` prefix pagination across every stage of `GET /jobs` so pinned jobs stay at the top of each stage across pages until unpinned.
@@ -541,25 +542,27 @@ function boardPage(db: SqliteDb, query: BoardQuery, scope: JobSearchScope | null
     }
   }
   if(!param(query,'status')&&!actionableMatches(query)&&favorites.length){
+    const omitted = stageExcluded.length ? new Set(stageExcluded) : null;
+    const favFiltered = omitted ? favorites.filter((id) => !omitted.has(id)) : favorites;
     const per=Math.min(Math.max(Math.trunc(Number(query.per))||120,1),300),page=Math.max(1,Math.trunc(Number(query.page))||1),offset=(page-1)*per;
     // Explicit saves remain visible outside the matching area's age/radius defaults.
     // Keyword, pay and workplace filters still apply; application history stays in Status.
     const parts=splitBoardFilters({...query,days:''},null,exclusions);
     if(near.where)parts.corpWhere+=' AND '+near.where;
     const order=near.order||SORT_MAP[String(query.sort)]||SORT_MAP.ai;
-    const pinned=db.prepare(`SELECT ${SELECT_COLS} FROM user_signals s
+    const pinned=favFiltered.length ? db.prepare(`SELECT ${SELECT_COLS} FROM user_signals s
       CROSS JOIN corpus.postings_corpus p ON p.id=s.posting_id
       CROSS JOIN corpus.companies c ON c.id=p.company_id
-      WHERE s.posting_id IN (${favorites.map(()=>'?').join(',')})
+      WHERE s.posting_id IN (${favFiltered.map(()=>'?').join(',')})
         AND COALESCE(s.status,'') NOT IN ('dismissed','applied','interview','offer','rejected')
         AND ${parts.scoredWhere} AND ${parts.corpWhere}
-      ORDER BY ${order}`).all(...favorites,...parts.scoredArgs,...parts.corpArgs) as Record<string,unknown>[];
+      ORDER BY ${order}`).all(...favFiltered,...parts.scoredArgs,...parts.corpArgs) as Record<string,unknown>[] : [];
     if (pinnedOrder.length) {
       const pRank = new Map(pinnedOrder.map((id, i) => [id, i]));
       pinned.sort((a, b) => (pRank.has(Number(a.id)) ? (pRank.has(Number(b.id)) ? (pRank.get(Number(a.id))! - pRank.get(Number(b.id))!) : -1) : (pRank.has(Number(b.id)) ? 1 : 0)));
     }
     const head=pinned.slice(offset,offset+per),remaining=per-head.length;
-    const tail=fetchBoardPageRaw(db,query,scope,selectedIds,exclusions,{offset:Math.max(0,offset-pinned.length),per:remaining+1,exclude:pinned.map(j=>Number(j.id))},favorites,near);
+    const tail=fetchBoardPageRaw(db,query,scope,selectedIds,exclusions,{offset:Math.max(0,offset-pinned.length),per:remaining+1,exclude:[...new Set([...pinned.map(j=>Number(j.id)),...stageExcluded])]},favFiltered,near);
     return {...tail,jobs:[...head,...tail.jobs.slice(0,remaining)],page,per,
       exhausted:offset+per>=pinned.length&&tail.jobs.length<=remaining,
       starredFirst:true,starredCount:pinned.length};

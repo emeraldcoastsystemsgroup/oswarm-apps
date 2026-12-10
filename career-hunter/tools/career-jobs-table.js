@@ -1,4 +1,5 @@
 /** CHANGE LOG
+ * 17 | maintainer@emeraldcoastsystemsgroup.com | 1.82.5: execute bulk `remove` and `putback` (plus multi-row `pin`, `save`, and `markApplied`) via one `CareerJobActions.batchStatus(...)` call instead of 1-by-1 `CareerBulkQueue` items, pass `exclude=` from `CareerPendingWrites.pendingOverlay()` on `GET /jobs` in `fetchAll()`, release row/bulk controls immediately upon `careerWaiting`, and add a 1-click Auto-submit on Chrome icon button (`data-table-autosubmit`) on every active row with a prepared résumé.
  * 16 | maintainer@emeraldcoastsystemsgroup.com | 1.82.4: decorate CAPTCHA-blocked rows (`failedCaptcha` / CAPTCHA `failedReason`) with `data-captcha-blocked="true"`, `title`, and `data-captcha-tip` (`CAPTCHA_RESTART_TIP`) on both the `!` Status button and Open action button.
  * 15 | maintainer@emeraldcoastsystemsgroup.com | 1.82.1: add per-job question answering + 1-click resubmit on errored rows and bulk selections (`?N` row button `data-table-questions`, `!` issue shortcut, and bulk `Answer questions` `data-bulk="answerQuestions"` opening strictly one job's unique questions at a time via `CareerAnswersReview.openForJobs`).
  * 14 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: add super-slim sortable 3-icon `Status` column (`!` Issue, `⚠` Warning, `✓` Complete), default Prepared Table view to Status order so failed attempts lead, replace verbose multi-line date prose in Table cells with compact `Saved` / `Prepared` / `Submitted` short dates (keeping full details in `title` tooltips), and wire Complete rows to gray out in place while keeping view-only document review (`?documents=1` in Applications) one click away.
@@ -81,10 +82,8 @@
   function stageOf(job) { return STATUS_STAGE[job.status] || ((job.has_resume || job.status === 'generated') ? 'Prepared' : 'Saved'); }
   /** @description The words for an engine reason, the paste words for a job Career could not read. */
   function reasonWords(code, job) {
-    const actions = root.CareerJobActions;
-    if (!actions) return '';
-    if (DETAIL_FAILURES.has(code) && !/\S/.test(String(job.description || ''))) return actions.DETAILS_NEEDED;
-    return actions.message(code);
+    const actions = root.CareerJobActions; if (!actions) return '';
+    return DETAIL_FAILURES.has(code) && !/\S/.test(String(job.description || '')) ? actions.DETAILS_NEEDED : actions.message(code);
   }
   /** @description Whether Career says it cannot read this job until its description is pasted. */
   function unread(job) { return Boolean((root.CareerJobActions && root.CareerJobActions.detailsNeeded(job)) || (typeof job.details_needed === 'string' && job.details_needed.trim())); }
@@ -148,8 +147,7 @@
   function submittedWords(job) { const at = submittedTime(job); return at == null ? '—' : shortDate(at); }
   function postedTime(job) {
     const raw = String(job.posted_date || job.posted_at || job.first_seen_at || '').trim();
-    if (!raw) return null;
-    const ms = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? Date.parse(raw + 'T00:00:00Z') : parseUtcMs(raw);
+    const ms = !raw ? NaN : /^\d{4}-\d{2}-\d{2}$/.test(raw) ? Date.parse(raw + 'T00:00:00Z') : parseUtcMs(raw);
     return Number.isFinite(ms) ? ms : null;
   }
   function postedWords(job) { const at = postedTime(job); return at == null ? '—' : shortDate(at); }
@@ -165,28 +163,20 @@
 
   /** @description Parse an ISO or SQLite UTC timestamp into epoch ms, or null. */
   function parseUtcMs(raw) {
-    if (typeof raw !== 'string') return null;
-    const text = raw.trim();
-    if (!text) return null;
-    const iso = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(text) ? text.replace(' ', 'T') + 'Z' : text;
-    const ms = Date.parse(iso);
-    return Number.isFinite(ms) ? ms : null;
+    if (typeof raw !== 'string' || !raw.trim()) return null;
+    const text = raw.trim(), iso = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(text) ? text.replace(' ', 'T') + 'Z' : text;
+    const ms = Date.parse(iso); return Number.isFinite(ms) ? ms : null;
   }
   /** @description Local calendar day key YYYY-MM-DD in the browser's own time zone. */
-  function localDayKey(ms) {
-    const d = new Date(ms);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  }
+  function localDayKey(ms) { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
   /** @description Human-readable posting age ("posted 12 days ago") from server field or posted_date/first_seen_at. */
   function postedAgeLabel(job) {
     if (typeof job.posted_age_label === 'string' && job.posted_age_label.trim()) return job.posted_age_label.trim();
     const raw = job.posted_date || job.posted_at || job.first_seen_at;
     if (typeof raw !== 'string' || !raw.trim()) return '';
-    const day = /^\d{4}-\d{2}-\d{2}/.test(raw.trim()) ? raw.trim().slice(0, 10) : '';
-    const postedMs = day ? Date.parse(day + 'T00:00:00Z') : parseUtcMs(raw);
+    const day = /^\d{4}-\d{2}-\d{2}/.test(raw.trim()) ? raw.trim().slice(0, 10) : '', postedMs = day ? Date.parse(day + 'T00:00:00Z') : parseUtcMs(raw);
     if (!Number.isFinite(postedMs)) return '';
-    const todayUtc = Date.parse(new Date().toISOString().slice(0, 10) + 'T00:00:00Z');
-    const postedUtc = Date.parse(new Date(postedMs).toISOString().slice(0, 10) + 'T00:00:00Z');
+    const todayUtc = Date.parse(new Date().toISOString().slice(0, 10) + 'T00:00:00Z'), postedUtc = Date.parse(new Date(postedMs).toISOString().slice(0, 10) + 'T00:00:00Z');
     const days = Math.max(0, Math.round((todayUtc - postedUtc) / 86400000));
     return days === 0 ? 'posted today' : days === 1 ? 'posted 1 day ago' : `posted ${days} days ago`;
   }
@@ -209,16 +199,13 @@
   }
   /** @description 3-state row status (`issue` !, `warning` ⚠, `complete` ✓) with sort rank (0=issue, 1=warning, 2=complete). */
   function rowStatusOf(job) {
-    if (DONE.has(job.status) || job.markedSubmittedInView === true) {
-      return { kind: 'complete', rank: 2, submitted: true, tip: 'Complete — moved to Applications (click to review documents, view-only)' };
-    }
+    if (DONE.has(job.status) || job.markedSubmittedInView === true) return { kind: 'complete', rank: 2, submitted: true, tip: 'Complete — moved to Applications (click to review documents, view-only)' };
     const resume = resumeShown(job), qInfo = S.questionsByJob.get(job.id);
     if (job.failedApply === true || (qInfo && qInfo.count > 0) || resume.kind === 'failed' || unread(job)) {
       if (isCaptchaJob(job)) return { kind: 'issue', rank: 0, submitted: false, captcha: true, tip: CAPTCHA_RESTART_TIP };
       const qNote = qInfo && qInfo.count > 0 ? `${qInfo.count} ${qInfo.count === 1 ? 'question' : 'questions'} to answer` : '';
       const why = job.failedApply ? ('Failed attempt: ' + (job.failedReason || 'Previous attempt was not submitted.') + (qNote ? ' · ' + qNote : ''))
-        : qNote ? (`Needs ${qNote}: “${qInfo.first}”`)
-        : resume.kind === 'failed' ? ('Issue: ' + (resume.reason || 'Document generation failed.')) : 'Issue: Job description needed.';
+        : qNote ? (`Needs ${qNote}: “${qInfo.first}”`) : resume.kind === 'failed' ? ('Issue: ' + (resume.reason || 'Document generation failed.')) : 'Issue: Job description needed.';
       return { kind: 'issue', rank: 0, submitted: false, tip: why + ' Click to open.' };
     }
     const info = preparedInfo(job), inProg = isJobGenerating(job);
@@ -280,10 +267,7 @@
     const { key, dir } = S.sort;
     return S.rows.filter(passes).sort((a, b) => {
       if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
-      if (a.pinned && b.pinned) {
-        const pa = String(b.pinnedAt || '').localeCompare(String(a.pinnedAt || ''));
-        if (pa !== 0) return pa;
-      }
+      if (a.pinned && b.pinned) { const pa = String(b.pinnedAt || '').localeCompare(String(a.pinnedAt || '')); if (pa !== 0) return pa; }
       const x = sortValue(a, key), y = sortValue(b, key);
       if (x == null || y == null) return x == null && y == null ? a.id - b.id : x == null ? 1 : -1;
       return (x < y ? -1 : x > y ? 1 : 0) * dir || a.id - b.id;
@@ -312,15 +296,9 @@
     const isQueue = S.deps && S.deps.stage === 'queue', isMatches = isMatchesStage();
     const sortOpts = activeColumns().map(([k, lbl]) => `<option value="${k}"${pick(k, S.sort.key)}>${esc(SORT_LABELS[k] || lbl)}</option>`).join('');
     const sortFilter = !phone.matches ? `<label class="jt-filter"><span>Sort:</span><select id="jtSortBar" aria-label="Sort jobs">${sortOpts}</select></label>` : '';
-    const matchFilter = isMatches
-      ? `<label class="jt-filter"><span>Match:</span><select id="jtMinMatch" aria-label="Minimum match"><option value="">Any</option><option value="80"${pick('80', S.filter.minMatch)}>80+</option><option value="70"${pick('70', S.filter.minMatch)}>70+</option><option value="60"${pick('60', S.filter.minMatch)}>60+</option><option value="50"${pick('50', S.filter.minMatch)}>50+</option></select></label>`
-      : '';
-    const daysFilter = isMatches
-      ? `<label class="jt-filter"><span>Posted:</span><select id="jtDays" aria-label="Posted within"><option value="">Any time</option><option value="3"${pick('3', S.filter.days)}>Last 3 days</option><option value="7"${pick('7', S.filter.days)}>Last 7 days</option><option value="14"${pick('14', S.filter.days)}>Last 14 days</option><option value="30"${pick('30', S.filter.days)}>Last 30 days</option></select></label>`
-      : '';
-    const attemptFilter = isQueue
-      ? `<label class="jt-filter"><span>Status:</span><select id="jtAttempt" aria-label="Preparation status"><option value="">All prepared</option><option value="failed"${pick('failed', S.filter.attempt)}>! Issue / Failed</option><option value="warning"${pick('warning', S.filter.attempt)}>⚠ Warning</option><option value="ready"${pick('ready', S.filter.attempt)}>✓ Hide failed</option></select></label>`
-      : '';
+    const matchFilter = isMatches ? `<label class="jt-filter"><span>Match:</span><select id="jtMinMatch" aria-label="Minimum match"><option value="">Any</option><option value="80"${pick('80', S.filter.minMatch)}>80+</option><option value="70"${pick('70', S.filter.minMatch)}>70+</option><option value="60"${pick('60', S.filter.minMatch)}>60+</option><option value="50"${pick('50', S.filter.minMatch)}>50+</option></select></label>` : '';
+    const daysFilter = isMatches ? `<label class="jt-filter"><span>Posted:</span><select id="jtDays" aria-label="Posted within"><option value="">Any time</option><option value="3"${pick('3', S.filter.days)}>Last 3 days</option><option value="7"${pick('7', S.filter.days)}>Last 7 days</option><option value="14"${pick('14', S.filter.days)}>Last 14 days</option><option value="30"${pick('30', S.filter.days)}>Last 30 days</option></select></label>` : '';
+    const attemptFilter = isQueue ? `<label class="jt-filter"><span>Status:</span><select id="jtAttempt" aria-label="Preparation status"><option value="">All prepared</option><option value="failed"${pick('failed', S.filter.attempt)}>! Issue / Failed</option><option value="warning"${pick('warning', S.filter.attempt)}>⚠ Warning</option><option value="ready"${pick('ready', S.filter.attempt)}>✓ Hide failed</option></select></label>` : '';
     const showResFilter = !['saved', 'queue', 'matches'].includes(S.deps && S.deps.stage) && S.rows.some((j) => j.has_resume) && S.rows.some((j) => !j.has_resume);
     const resumeFilter = showResFilter ? `<label class="jt-filter"><span>Résumé:</span><select id="jtResume" aria-label="Résumé status"><option value="">Any résumé</option><option value="prepared"${pick('prepared', S.filter.resume)}>Résumé prepared</option><option value="none"${pick('none', S.filter.resume)}>Not prepared</option></select></label>` : '';
     return `<div class="jt-filters">${sortFilter}<label class="jt-filter"><span>Distance:</span><select id="jtWithin" aria-label="Distance"><option value="">Any distance</option><option value="local"${pick('local', S.filter.within)}>Local (on-site / hybrid)</option>${within}<option value="remote"${pick('remote', S.filter.within)}>Remote</option></select></label>`
@@ -333,6 +311,7 @@
   const SAVED_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>';
   const WARN_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
   const CHECK_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+  const AUTO_SUBMIT_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
   function statusIconButton(job, archGray) {
     const st = rowStatusOf(job), who = `${job.title} at ${job.company}`;
     if (st.submitted) {
@@ -370,6 +349,12 @@
     const capAttrs = cap ? ` data-captcha-blocked="true" data-captcha-tip="${esc(CAPTCHA_RESTART_TIP)}"` : '';
     return `<button type="button" class="ck-btn jt-sub-btn jt-open-icon" data-table-open="${job.id}" data-done="${isDone}"${isDone ? ' data-review-docs="true"' : ''}${capAttrs} title="${esc(tip)}" aria-label="Open the application for ${esc(job.title)} at ${esc(job.company)}${cap ? ' — ' + esc(CAPTCHA_RESTART_TIP) : ''}">${OPEN_SVG}</button>`;
   }
+  function autoSubmitButton(job, gray) {
+    if (gray || DONE.has(job.status) || job.status === 'dismissed' || !job.has_resume) return '';
+    const cap = isCaptchaJob(job), tip = cap ? CAPTCHA_RESTART_TIP : 'Auto-submit this application on Chrome (1 at a time)';
+    const capAttrs = cap ? ` data-captcha-blocked="true" data-captcha-tip="${esc(CAPTCHA_RESTART_TIP)}"` : '';
+    return `<button type="button" class="ck-btn jt-sub-btn jt-autosubmit-btn" data-table-autosubmit="${job.id}"${capAttrs} title="${esc(tip)}" aria-label="${esc('Auto-submit on Chrome: ' + job.title + ' at ' + job.company + (cap ? ' — ' + CAPTCHA_RESTART_TIP : ''))}">${AUTO_SUBMIT_SVG}</button>`;
+  }
   /** @description Compact single-line icon row controls (no wrapped words). */
   function openButton(job) {
     if (isMatchesStage()) {
@@ -382,18 +367,13 @@
     const canMark = !archGray && !DONE.has(job.status) && job.status !== 'dismissed';
     const regenBusy = Boolean(root.CareerJobActions?.activeGeneration?.(job.id, job)?.active || job.regeneratingState === 'generating' || job.regeneratingState === 'queued' || resumeOf(job).kind === 'running');
     const canRegen = !gray && !DONE.has(job.status) && job.status !== 'dismissed' && (Boolean(job.has_resume) || (S.deps && S.deps.stage === 'queue'));
-    const regenBtn = canRegen
-      ? `<button type="button" class="ck-btn jt-sub-btn jt-regen-btn" data-table-regen="${job.id}"${regenBusy ? ' disabled aria-busy="true"' : ''} title="${regenBusy ? 'Regenerating documents…' : 'Regenerate résumé & cover letter (keeps personal project choice)'}" aria-label="Regenerate documents: ${esc(job.title)} at ${esc(job.company)}"><span aria-hidden="true">↻</span></button>`
-      : '';
-    const submitted = subGray
-      ? `<button type="button" class="ck-btn jt-sub-btn jt-sub-done" data-table-submitted="${job.id}" disabled aria-disabled="true" title="Submitted — archived to Applications" aria-label="Submitted: ${esc(job.title)} at ${esc(job.company)}"><span aria-hidden="true">✓</span></button>`
+    const regenBtn = canRegen ? `<button type="button" class="ck-btn jt-sub-btn jt-regen-btn" data-table-regen="${job.id}"${regenBusy ? ' disabled aria-busy="true"' : ''} title="${regenBusy ? 'Regenerating documents…' : 'Regenerate résumé & cover letter (keeps personal project choice)'}" aria-label="Regenerate documents: ${esc(job.title)} at ${esc(job.company)}"><span aria-hidden="true">↻</span></button>` : '';
+    const submitted = subGray ? `<button type="button" class="ck-btn jt-sub-btn jt-sub-done" data-table-submitted="${job.id}" disabled aria-disabled="true" title="Submitted — archived to Applications" aria-label="Submitted: ${esc(job.title)} at ${esc(job.company)}"><span aria-hidden="true">✓</span></button>`
       : canMark ? `<button type="button" class="ck-btn jt-sub-btn" data-table-submitted="${job.id}" title="Mark as submitted and move to Applications" aria-label="Mark as submitted: ${esc(job.title)} at ${esc(job.company)}"><span aria-hidden="true">✓</span></button>` : '';
     const archiveBtn = `<button type="button" class="ck-btn jt-sub-btn jt-arch-btn" data-table-archive="${job.id}"${gray ? ' disabled aria-disabled="true"' : ''} title="${archGray ? 'Archived — files removed' : 'Remove & archive — delete résumé files and move to History'}" aria-label="${archGray ? 'Archived' : 'Remove and archive'}: ${esc(job.title)} at ${esc(job.company)}">${ARCHIVE_SVG}</button>`;
     const qCount = !gray && !DONE.has(job.status) ? (S.questionsByJob.get(job.id)?.count || 0) : 0;
-    const askBtn = qCount > 0
-      ? `<button type="button" class="ck-btn jt-sub-btn jt-ask-btn" data-table-questions="${job.id}" title="${esc('Answer ' + qCount + (qCount === 1 ? ' question' : ' questions') + ' for this job & submit again')}" aria-label="${esc('Answer ' + qCount + (qCount === 1 ? ' question' : ' questions') + ': ' + job.title + ' at ' + job.company)}">?${qCount}</button>`
-      : '';
-    return `<div class="jt-row-acts">${pinButton(job)}${askBtn}${regenBtn}${submitted}${archiveBtn}${progressOrOpenButton(job, archGray)}</div>`;
+    const askBtn = qCount > 0 ? `<button type="button" class="ck-btn jt-sub-btn jt-ask-btn" data-table-questions="${job.id}" title="${esc('Answer ' + qCount + (qCount === 1 ? ' question' : ' questions') + ' for this job & submit again')}" aria-label="${esc('Answer ' + qCount + (qCount === 1 ? ' question' : ' questions') + ': ' + job.title + ' at ' + job.company)}">?${qCount}</button>` : '';
+    return `<div class="jt-row-acts">${pinButton(job)}${askBtn}${autoSubmitButton(job, gray)}${regenBtn}${submitted}${archiveBtn}${progressOrOpenButton(job, archGray)}</div>`;
   }
   /** @description The words in a job's Résumé cell, with the reason under a failure. */
   function resumeCell(job) {
@@ -627,87 +607,80 @@
   async function toggleTablePin(ids, next) {
     const nowIso = next ? new Date().toISOString() : null, set = new Set(ids);
     const prev = new Map(S.rows.filter((j) => set.has(j.id)).map((j) => [j.id, { pinned: j.pinned === true, pinnedAt: j.pinnedAt || null }]));
+    const rollback = (error) => { S.rows = S.rows.map((j) => (prev.has(j.id) ? { ...j, ...prev.get(j.id) } : j)); renderTable(); if (S.deps.say) S.deps.say('Could not update pin: ' + error.message); };
     S.rows = S.rows.map((j) => (set.has(j.id) ? { ...j, pinned: next, pinnedAt: next ? (j.pinnedAt || nowIso) : null } : j));
     renderTable();
     try {
-      await Promise.all(ids.map((id) => root.CareerJobActions.pin(id, next)));
+      if (ids.length > 1 && root.CareerJobActions?.batchStatus) await root.CareerJobActions.batchStatus(ids.map((id) => ({ id, pinned: next })), { fast: true, onError: rollback });
+      else await Promise.all(ids.map((id) => root.CareerJobActions.pin(id, next, { fast: true, onError: rollback })));
       if (S.layout !== 'table' && S.deps.reload) S.deps.reload();
       if (S.deps.say) S.deps.say(`${next ? 'Pinned to top' : 'Unpinned'} ${ids.length === 1 ? '1 job' : ids.length + ' jobs'}.`);
-    } catch (error) {
-      S.rows = S.rows.map((j) => (prev.has(j.id) ? { ...j, ...prev.get(j.id) } : j));
-      renderTable();
-      if (S.deps.say) S.deps.say('Could not update pin: ' + error.message);
-    }
+    } catch (error) { rollback(error); }
   }
   let countTimer = null;
-  function scheduleNavCountRefresh() {
-    clearTimeout(countTimer);
-    countTimer = setTimeout(() => { root.CareerNavigation?.refreshCounts?.(); root.CareerFrame?.refresh?.(); }, 250);
-  }
+  function scheduleNavCountRefresh() { clearTimeout(countTimer); countTimer = setTimeout(() => { root.CareerNavigation?.refreshCounts?.(); root.CareerFrame?.refresh?.(); }, 250); }
   async function markJobsSubmitted(jobs) {
     const active = jobs.filter((j) => !j.markedSubmittedInView);
     if (!active.length) return;
-    const ids = active.map((j) => j.id), set = new Set(ids);
+    const ids = active.map((j) => j.id), set = new Set(ids), nowIso = new Date().toISOString();
     const prevMap = new Map(S.rows.filter((j) => set.has(j.id)).map((j) => [j.id, { ...j }]));
-    const nowIso = new Date().toISOString();
+    const rollback = (error) => { S.rows = S.rows.map((j) => (prevMap.has(j.id) ? prevMap.get(j.id) : j)); renderTable(); if (S.deps.say) S.deps.say('Could not mark as submitted: ' + error.message); };
     S.rows = S.rows.map((j) => (set.has(j.id) ? { ...j, preSubmitRank: rowStatusOf(j).rank, status: 'applied', application_source: 'manual-mark', applied_at: nowIso, markedSubmittedInView: true } : j));
     for (const id of ids) S.selected.delete(id);
     renderTable();
     try {
-      const fn = root.CareerJobActions?.markApplied || ((id) => root.fetch(`${API}/jobs/${id}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'applied' }) }).then((r) => { if (!r.ok) throw Error('HTTP ' + r.status); }));
-      for (const job of active) await fn(job.id);
-      const msg = active.length === 1
-        ? `Marked as submitted: ${active[0].title || 'Application'} at ${active[0].company || 'employer'} · archived and moved to Applications.`
-        : `Marked ${active.length} applications as submitted · archived and moved to Applications.`;
+      if (ids.length > 1 && root.CareerJobActions?.batchStatus) await root.CareerJobActions.batchStatus(ids.map((id) => ({ id, status: 'applied' })), { fast: true, onError: rollback });
+      else if (root.CareerJobActions?.markApplied) for (const id of ids) await root.CareerJobActions.markApplied(id, { fast: true, onError: rollback });
+      else for (const id of ids) { const r = await root.fetch(`${API}/jobs/${id}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'applied' }) }); if (!r.ok) throw Error('HTTP ' + r.status); }
+      const msg = active.length === 1 ? `Marked as submitted: ${active[0].title || 'Application'} at ${active[0].company || 'employer'} · archived and moved to Applications.` : `Marked ${active.length} applications as submitted · archived and moved to Applications.`;
       if (S.deps.say) S.deps.say(msg);
       scheduleNavCountRefresh();
-    } catch (error) {
-      S.rows = S.rows.map((j) => (prevMap.has(j.id) ? prevMap.get(j.id) : j));
-      renderTable();
-      if (S.deps.say) S.deps.say('Could not mark as submitted: ' + error.message);
-    }
+    } catch (error) { rollback(error); }
   }
   async function archiveJobsInTable(jobs) {
     const active = jobs.filter((j) => !j.markedArchivedInView);
     if (!active.length) return;
     const ids = active.map((j) => j.id), set = new Set(ids);
     const prevMap = new Map(S.rows.filter((j) => set.has(j.id)).map((j) => [j.id, { ...j }]));
+    const rollback = (error) => { S.rows = S.rows.map((j) => (prevMap.has(j.id) ? prevMap.get(j.id) : j)); renderTable(); if (S.deps.say) S.deps.say('Could not archive job: ' + error.message); };
     S.rows = S.rows.map((j) => (set.has(j.id) ? { ...j, markedArchivedInView: true, has_resume: 0, has_cover: 0 } : j));
     for (const id of ids) S.selected.delete(id);
     renderTable();
     try {
-      const fn = root.CareerJobActions?.archive
-        ? (() => root.CareerJobActions.archive(ids))
-        : (() => root.fetch(`${API}/history/archive`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ postingIds: ids }) }).then((r) => { if (!r.ok) throw Error('HTTP ' + r.status); }));
+      const fn = root.CareerJobActions?.archive ? (() => root.CareerJobActions.archive(ids, '', { fast: true, onError: rollback })) : (() => root.fetch(`${API}/history/archive`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ postingIds: ids }) }).then((r) => { if (!r.ok) throw Error('HTTP ' + r.status); }));
       await fn();
-      const msg = active.length === 1
-        ? `Archived ${active[0].title || 'Application'} at ${active[0].company || 'employer'} · résumé files deleted and record kept in History.`
-        : `Archived ${active.length} jobs · résumé files deleted and records kept in History.`;
+      const msg = active.length === 1 ? `Archived ${active[0].title || 'Application'} at ${active[0].company || 'employer'} · résumé files deleted and record kept in History.` : `Archived ${active.length} jobs · résumé files deleted and records kept in History.`;
       if (S.deps.say) S.deps.say(msg);
       scheduleNavCountRefresh();
-    } catch (error) {
-      S.rows = S.rows.map((j) => (prevMap.has(j.id) ? prevMap.get(j.id) : j));
-      renderTable();
-      if (S.deps.say) S.deps.say('Could not archive job: ' + error.message);
-    }
+    } catch (error) { rollback(error); }
   }
-  async function regenJobInTable(job) {
-    if (!job || job.regeneratingState) return;
-    const id = job.id;
-    S.rows = S.rows.map((j) => (j.id === id ? { ...j, regeneratingState: 'generating' } : j));
+  async function batchRemoveOrPutBackInTable(name, take, left) {
+    const ids = take.map((j) => j.id), set = new Set(ids), prevRows = S.rows.slice();
+    const isRemove = name === 'remove';
+    const rollback = (error) => { S.rows = prevRows; renderTable(); if (S.deps.say) S.deps.say(`Could not ${isRemove ? 'remove' : 'restore'} jobs: ${error.message}`); };
+    S.rows = S.rows.filter((j) => !set.has(j.id));
+    for (const id of ids) S.selected.delete(id);
     renderTable();
-    if (S.deps.say) S.deps.say(`Regenerating résumé & cover letter for ${job.title || 'application'} at ${job.company || 'employer'}…`);
+    const updates = ids.map((id) => (isRemove ? { id, status: 'dismissed', favorite: false } : { id, status: 'new', favorite: true }));
     try {
-      const fn = root.CareerJobActions?.regenerateOne
-        ? (() => root.CareerJobActions.regenerateOne(id))
-        : (() => root.fetch(`${API}/jobs/${id}/generate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ documents: true, useSavedTailoring: true }) }).then((r) => r.json().then((d) => { if (!r.ok) throw Error(d.error || 'HTTP ' + r.status); return d; })));
-      const out = await fn();
-      if (out?.status === 'queued') {
-        S.rows = S.rows.map((j) => (j.id === id ? { ...j, regeneratingState: 'queued' } : j));
-        renderTable();
-        if (S.deps.say) S.deps.say(`Queued ${job.title || 'application'} at ${job.company || 'employer'} to regenerate next.`);
-        return;
-      }
+      if (root.CareerJobActions?.batchStatus) await root.CareerJobActions.batchStatus(updates, { fast: true, onError: rollback });
+      else { const r = await root.fetch(`${API}/jobs/status-batch`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ updates }) }); if (!r.ok) throw Error('HTTP ' + r.status); }
+      if (S.layout !== 'table' && S.deps.reload) S.deps.reload();
+    const msg = isRemove ? (ids.length === 1 ? `Removed ${take[0].title || '1 job'}.` : `Removed ${ids.length} jobs.`)
+        : (ids.length === 1 ? `Put ${take[0].title || '1 job'} back in Saved.` : `Put ${ids.length} jobs back in Saved.`);
+      if (S.deps.say) S.deps.say(msg + leftWords(left));
+      scheduleNavCountRefresh();
+    } catch (error) { rollback(error); }
+  }
+  function regenJobInTable(job) {
+    if (!job || job.regeneratingState) return;
+    const id = job.id, setRegen = (val) => { S.rows = S.rows.map((j) => (j.id === id ? { ...j, regeneratingState: val } : j)); renderTable(); };
+    setRegen('generating');
+    if (S.deps.say) S.deps.say(`Regenerating résumé & cover letter for ${job.title || 'application'} at ${job.company || 'employer'}…`);
+    const fn = root.CareerJobActions?.regenerateOne ? (() => root.CareerJobActions.regenerateOne(id))
+      : (() => root.fetch(`${API}/jobs/${id}/generate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ documents: true, useSavedTailoring: true }) }).then((r) => r.json().then((d) => { if (!r.ok) throw Error(d.error || 'HTTP ' + r.status); return d; })));
+    fn().then((out) => {
+      if (out?.status === 'queued') { setRegen('queued'); if (S.deps.say) S.deps.say(`Queued ${job.title || 'application'} at ${job.company || 'employer'} to regenerate next.`); return; }
       if (out?.requestId && root.CareerJobActions?.poll) {
         root.CareerJobActions.poll(id, out.requestId, (updated) => {
           const nowIso = new Date().toISOString();
@@ -715,15 +688,8 @@
           renderTable();
           if (S.deps.say) S.deps.say(updated ? `Regenerated résumé & cover letter for ${job.title || 'application'} at ${job.company || 'employer'}.` : `Check ${job.title || 'application'} — generation timed out.`);
         });
-      } else {
-        S.rows = S.rows.map((j) => (j.id === id ? { ...j, regeneratingState: '' } : j));
-        renderTable();
-      }
-    } catch (error) {
-      S.rows = S.rows.map((j) => (j.id === id ? { ...j, regeneratingState: '' } : j));
-      renderTable();
-      if (S.deps.say) S.deps.say('Could not regenerate documents: ' + error.message);
-    }
+      } else setRegen('');
+    }).catch((error) => { setRegen(''); if (S.deps.say) S.deps.say('Could not regenerate documents: ' + error.message); });
   }
   function act(name) {
     const chosen = selectedRows(), take = [], left = [];
@@ -747,6 +713,7 @@
     if (name === 'markApplied') { void markJobsSubmitted(take); return; }
     if (name === 'save') { void saveMatchesInTable(take); return; }
     if (name === 'archive') { void archiveJobsInTable(take); return; }
+    if (name === 'remove' || name === 'putback') { void batchRemoveOrPutBackInTable(name, take, left); return; }
     if (name === 'send') { void confirmSend(take, left); return; }
     if (name === 'prepare') { void confirmPrepare(take, left); return; }
     const result = S.queue.add(take.map((job) => entry(name, job)));
@@ -769,7 +736,7 @@
       if (take.length) void confirmPrepare(take, left); else S.deps.say('None of them can be prepared now.' + leftWords(left));
     };
     try {
-      const queue = await root.CareerApplyBatch.confirm(chosen, { say: S.deps.say, availability: S.availability, prepare });
+      const queue = await root.CareerApplyBatch.confirm(chosen, { say: S.deps.say, availability: S.fill ? S.availability : null, prepare });
       if (queue) { S.selected.clear(); syncChecks(); }
     } catch (error) { S.deps.say(error.message); }
   }
@@ -838,8 +805,7 @@
       const head = make('header', null, dialog), body = make('div', null, dialog, 'ck-sheet-body'), foot = make('footer', null, dialog);
       make('h2', `Prepare ${count}`, head).id = 'jtPrepareTitle';
       make('p', 'Career writes the résumé and cover letter for each one from your main résumé, one or two at a time while My jobs is open.', body);
-      const group = make('fieldset', null, body, 'jt-experience');
-      make('legend', 'Other experience · optional', group);
+      const group = make('fieldset', null, body, 'jt-experience'); make('legend', 'Other experience · optional', group);
       if (plan.bank.entries.length) {
         make('p', 'Include in every selected application', group, 'jt-include');
         for (const one of plan.bank.entries) choiceBox(group, one, last.has(one.id));
@@ -849,29 +815,18 @@
       let done = false;
       const finish = (value) => { if (done) return; done = true; if (dialog.open) dialog.close(); dialog.remove(); resolve(value); };
       const cancel = make('button', 'Cancel', foot, 'ck-tertiary'), go = make('button', `Prepare ${count}`, foot, 'ck-primary');
-      cancel.type = 'button'; go.type = 'button';
-      cancel.onclick = () => finish(null);
+      cancel.type = 'button'; go.type = 'button'; cancel.onclick = () => finish(null);
       go.onclick = () => finish([...dialog.querySelectorAll('input[name="jtExperience"]:checked')].map((box) => box.value));
-      dialog.addEventListener('cancel', (event) => { event.preventDefault(); finish(null); });
-      dialog.showModal();
+      dialog.addEventListener('cancel', (event) => { event.preventDefault(); finish(null); }); dialog.showModal();
     });
   }
-
-  /** @description One element with text, for dialogs drawn without markup strings. */
   function make(tag, text, parent, className) { const el = root.document.createElement(tag); if (text != null) el.textContent = text; if (className) el.className = className; if (parent) parent.append(el); return el; }
-  /**
-   * @description The one question before anything is sent: the count, each company and job, what is left out, and an approval
-   * box the person ticks. Send stays off until it is ticked and refuses if it is not; Cancel, Escape and Back send nothing.
-   * @param {{computer:boolean, ready:Array<{job:object, packet:object}>, notReady:Array<{job:object, error:string}>, left:Array<{job:object, why:string}>}} plan
-   * @returns {Promise<boolean>} True only when the person ticked the approval and pressed Send.
-   */
   function sendDialog(plan) {
     return new Promise((resolve) => {
       const dialog = make('dialog', null, root.document.body, 'ck-sheet jt-send'), n = plan.ready.length;
       dialog.setAttribute('data-ds-sheet', ''); dialog.setAttribute('data-no-glass', ''); dialog.setAttribute('aria-labelledby', 'jtSendTitle');
       const head = make('header', null, dialog), body = make('div', null, dialog, 'ck-sheet-body'), foot = make('footer', null, dialog);
-      const title = make('h2', !plan.computer ? 'No computer is connected' : n ? `Send ${n} ${n === 1 ? 'application' : 'applications'} from your computer?` : 'None of these can be sent now', head);
-      title.id = 'jtSendTitle';
+      make('h2', !plan.computer ? 'No computer is connected' : n ? `Send ${n} ${n === 1 ? 'application' : 'applications'} from your computer?` : 'None of these can be sent now', head).id = 'jtSendTitle';
       let done = false;
       const finish = (value) => { if (done) return; done = true; if (dialog.open) dialog.close(); dialog.remove(); resolve(value); };
       if (!plan.computer) make('p', 'Career sends applications from your own connected computer, and none is connected now, so nothing was sent. Open each application to apply on the employer’s form.', body);
@@ -879,11 +834,9 @@
       const cancel = make('button', n && plan.computer ? 'Cancel' : 'Close', foot, 'ck-tertiary');
       cancel.type = 'button'; cancel.onclick = () => finish(false);
       if (n && plan.computer) sendButton(foot, body, n, () => finish(true));
-      dialog.addEventListener('cancel', (event) => { event.preventDefault(); finish(false); });
-      dialog.showModal();
+      dialog.addEventListener('cancel', (event) => { event.preventDefault(); finish(false); }); dialog.showModal();
     });
   }
-  /** @description The list of applications to send, what is left out, and the approval box. */
   function sendBody(body, plan) {
     if (plan.ready.length) {
       const via = plan.deviceName ? plan.deviceName : 'your connected computer';
@@ -898,7 +851,6 @@
     box.type = 'checkbox'; box.id = 'jtApprove';
     approve.append(` I checked these ${plan.ready.length} ${plan.ready.length === 1 ? 'application' : 'applications'} and approve sending ${plan.ready.length === 1 ? 'it' : 'them'}.`);
   }
-  /** @description Send: off until the approval is ticked, and it checks the box itself when pressed. */
   function sendButton(foot, body, n, approved) {
     const send = make('button', `Send ${n} ${n === 1 ? 'application' : 'applications'}`, foot, 'ck-primary'), box = body.querySelector('#jtApprove');
     const said = make('p', '', body, 'jt-refused'); said.setAttribute('role', 'status');
@@ -906,12 +858,6 @@
     box.addEventListener('change', () => { send.disabled = !box.checked; said.textContent = ''; });
     send.onclick = () => { if (!box.checked) { said.textContent = 'Tick the approval first. Nothing was sent.'; return; } approved(); };
   }
-  /**
-   * @description Bulk Send: check for a connected computer, read each job's exact packet (what the employer would get), ask once,
-   * and only then queue each send (CareerSubmit.approveAndStart, the three writes one job's send makes).
-   * @param {object[]} take Jobs with a résumé and cover letter. @param {Array<{job:object, why:string}>} left The others and why.
-   * @returns {Promise<void>}
-   */
   async function confirmSend(take, left) {
     const computer = await root.CareerSubmit.workers().catch(() => ({ available: false }));
     let read = [];
@@ -926,8 +872,7 @@
     const ready = read.filter((one) => one.packet), notReady = read.filter((one) => !one.packet);
     if (!await sendDialog({ computer: computer.available === true, deviceName: computer.selectedDeviceName || '', ready, notReady, left })) { S.deps.say('Nothing was sent.'); return; }
     const result = S.queue.add(ready.map(({ job, packet }) => ({ id: job.id, title: job.title, company: packet.company || job.company, kind: 'send', digest: packet.packetDigest, label: 'Send', done: 'Approved' })));
-    S.selected.clear();
-    syncChecks(); renderProgress(); refreshCells();
+    S.selected.clear(); syncChecks(); renderProgress(); refreshCells();
     S.deps.say(`Sending ${result.added} ${result.added === 1 ? 'application' : 'applications'} from your computer, one after another.`);
     void S.queue.tick();
   }
@@ -963,12 +908,9 @@
   }
   /** @description Draw the overall progress, or hide it when only completed instant status writes remain. @returns {void} */
   function renderProgress() {
-    const box = $('bulkProgress');
-    if (!box || !S.queue) return;
-    const items = S.queue.items();
-    const visibleItems = items.some((item) => item.kind === 'prepare' || item.kind === 'send' || item.state !== 'done');
-    box.hidden = !visibleItems;
-    box.innerHTML = visibleItems ? progressMarkup(items, S.queue.summary()) : '';
+    const box = $('bulkProgress'); if (!box || !S.queue) return;
+    const items = S.queue.items(), visibleItems = items.some((item) => item.kind === 'prepare' || item.kind === 'send' || item.state !== 'done');
+    box.hidden = !visibleItems; box.innerHTML = visibleItems ? progressMarkup(items, S.queue.summary()) : '';
   }
   /** @description A press in the progress panel: cancel what is queued, resume, prepare the failed ones again, or clear. */
   function progressAction(name) {
@@ -985,71 +927,69 @@
     const active = jobs.filter((j) => !j.favorite && !j.dismissedInView);
     if (!active.length) return;
     const ids = new Set(active.map((j) => j.id));
+    const rollback = (err) => { S.rows = S.rows.map((j) => (ids.has(j.id) ? { ...j, favorite: false } : j)); renderTable(); if (S.deps.say) S.deps.say('Could not save job: ' + err.message); };
     S.rows = S.rows.map((j) => (ids.has(j.id) ? { ...j, favorite: true } : j));
     for (const id of ids) S.selected.delete(id);
     renderTable();
     try {
-      await Promise.all(active.map((j) => root.CareerJobActions.save(j.id)));
+      if (active.length > 1 && root.CareerJobActions?.batchStatus) await root.CareerJobActions.batchStatus(active.map((j) => ({ id: j.id, favorite: true })), { fast: true, onError: rollback });
+      else await Promise.all(active.map((j) => root.CareerJobActions.save(j.id, { fast: true, onError: rollback })));
       if (S.deps.say) S.deps.say(active.length === 1 ? `Saved ${active[0].title || 'job'} to My jobs.` : `Saved ${active.length} matches to My jobs.`);
       scheduleNavCountRefresh();
-    } catch (err) {
-      S.rows = S.rows.map((j) => (ids.has(j.id) ? { ...j, favorite: false } : j));
-      renderTable();
-      if (S.deps.say) S.deps.say('Could not save job: ' + err.message);
-    }
+    } catch (err) { rollback(err); }
   }
   async function dismissMatchInTable(job) {
     if (!job || job.dismissedInView) return;
     const id = job.id;
+    const rollback = (err) => { S.rows = S.rows.map((j) => (j.id === id ? { ...j, dismissedInView: false } : j)); renderTable(); if (S.deps.say) S.deps.say('Could not dismiss match: ' + err.message); };
     S.rows = S.rows.map((j) => (j.id === id ? { ...j, dismissedInView: true, favorite: false } : j));
     S.selected.delete(id);
     renderTable();
     try {
-      const r = await root.fetch(`${API}/jobs/${id}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'dismissed', favorite: false }) });
-      if (!r.ok) throw Error('HTTP ' + r.status);
+      if (root.CareerJobActions?.dismissFast) await root.CareerJobActions.dismissFast(id, { onError: rollback });
+      else { const r = await root.fetch(`${API}/jobs/${id}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'dismissed', favorite: false }) }); if (!r.ok) throw Error('HTTP ' + r.status); }
       if (S.deps.say) S.deps.say(`Removed ${job.title || 'match'} from New matches.`);
       scheduleNavCountRefresh();
-    } catch (err) {
-      S.rows = S.rows.map((j) => (j.id === id ? { ...j, dismissedInView: false } : j));
-      renderTable();
-      if (S.deps.say) S.deps.say('Could not dismiss match: ' + err.message);
-    }
+    } catch (err) { rollback(err); }
   }
-  /** @description Every job of this stage the page's own filters allow, read a page of 300 at a time (2,000 at most; 600 on New matches). */
+  function tablePendingOverlay() {
+    const ov = root.CareerPendingWrites?.pendingOverlay?.(S.deps?.owner || ''), exclude = new Set(), patches = ov?.patches || new Map(), st = S.deps?.stage;
+    if (!ov) return { exclude, patches };
+    const add = (iter) => { for (const id of (iter || [])) exclude.add(id); };
+    if (st === 'matches') { add(ov.deletedIds); add(ov.savedIds); add(ov.appliedIds); }
+    else if (st === 'saved') { add(ov.deletedIds); add(ov.appliedIds); add(ov.unsavedIds); }
+    else if (st === 'queue') { add(ov.deletedIds); add(ov.appliedIds); }
+    else if (st === 'dismissed') { add(ov.archivedIds); add(ov.savedIds); for (const [id, p] of patches) if (p.status === 'new') exclude.add(id); }
+    else add(ov.archivedIds || ov.deletedIds);
+    return { exclude, patches };
+  }
   async function fetchAll(epoch) {
     const params = new URLSearchParams(S.deps.filters());
-    // The Table filters and sorts in the page, so it reads the whole stage: no page, sort or distance of the List's own.
     for (const key of ['page', 'per', 'sort', 'view', 'earlier', 'within']) params.delete(key);
-    if (isMatchesStage()) { params.set('matches', '1'); params.set('sort', S.sort.key === 'match' ? 'ai' : 'posted'); }
-    else params.set('status', S.deps.feed);
+    if (isMatchesStage()) { params.set('matches', '1'); params.set('sort', S.sort.key === 'match' ? 'ai' : 'posted'); } else params.set('status', S.deps.feed);
     if (S.deps.current) params.set('current', '1');
     params.set('per', String(PER));
-    const cap = isMatchesStage() ? 600 : MOST;
-    const rows = new Map();
+    const pre = tablePendingOverlay(); if (pre.exclude.size) params.set('exclude', [...pre.exclude].slice(0, 2000).join(','));
+    const cap = isMatchesStage() ? 600 : MOST, rows = new Map();
     for (let page = 1; rows.size < cap; page += 1) {
       params.set('page', String(page));
       const response = await root.fetch(API + '/jobs?' + params, { cache: 'no-store' }), data = await response.json().catch(() => ({}));
       if (!response.ok) throw Error(data.error || 'HTTP ' + response.status);
       if (epoch !== S.epoch) return null;
       if (data.home && typeof data.home === 'object') S.home = data.home;
-      for (const job of data.jobs || []) if (!rows.has(job.id)) rows.set(job.id, job);
-      if (data.exhausted === true || (data.jobs || []).length < PER) break;
+      const live = tablePendingOverlay(), incoming = data.jobs || [];
+      for (const job of incoming) if (!live.exclude.has(job.id) && !rows.has(job.id)) { const p = live.patches.get(job.id); rows.set(job.id, p && typeof p.pinned === 'boolean' ? { ...job, pinned: p.pinned } : job); }
+      if (data.exhausted === true || incoming.length < PER) break;
     }
     return [...rows.values()];
   }
   async function loadJobQuestions(fresh) {
     if (!root.CareerAnswersReview?.read) return;
     try {
-      const rev = await root.CareerAnswersReview.read({ fresh: Boolean(fresh) });
-      const map = new Map();
-      for (const q of [...(rev?.written || []), ...(rev?.plain || [])]) {
-        for (const j of (q.jobs || [])) {
-          const pid = Number(j.postingId);
-          if (!Number.isSafeInteger(pid) || pid < 1) continue;
-          const cur = map.get(pid) || { count: 0, first: j.asked || q.text || '' };
-          cur.count += 1;
-          map.set(pid, cur);
-        }
+      const rev = await root.CareerAnswersReview.read({ fresh: Boolean(fresh) }), map = new Map();
+      for (const q of [...(rev?.written || []), ...(rev?.plain || [])]) for (const j of (q.jobs || [])) {
+        const pid = Number(j.postingId); if (!Number.isSafeInteger(pid) || pid < 1) continue;
+        const cur = map.get(pid) || { count: 0, first: j.asked || q.text || '' }; cur.count += 1; map.set(pid, cur);
       }
       S.questionsByJob = map;
     } catch (_) { /* optional badge enrichment */ }
@@ -1057,18 +997,13 @@
   /** @description Load the stage into the table; a newer load wins. @returns {Promise<void>} */
   async function load() {
     if (S.layout !== 'table') return;
-    const epoch = ++S.epoch;
-    S.loading = true; S.error = '';
+    const epoch = ++S.epoch; S.loading = true; S.error = '';
     if (!S.rows.length) renderTable();
-    try {
-      const [rows] = await Promise.all([fetchAll(epoch), loadJobQuestions(false)]);
-      if (rows === null || epoch !== S.epoch) return;
-      S.rows = rows; prune();
-    } catch (error) { if (epoch === S.epoch) S.error = String(error.message || error); }
+    try { const [rows] = await Promise.all([fetchAll(epoch), loadJobQuestions(false)]); if (rows !== null && epoch === S.epoch) { S.rows = rows; prune(); } }
+    catch (error) { if (epoch === S.epoch) S.error = String(error.message || error); }
     finally { if (epoch === S.epoch) { S.loading = false; renderTable(); } }
   }
   const FIRST_DIR = { status: 1, company: 1, title: 1, location: 1, match: -1, stage: 1, saved: -1, posted: -1, prepared: -1, submitted: -1, resume: 1 };
-  /** @description Sort by a column: a second press turns it round; issues first, nearest first, best match first, newest saved first. */
   function sortBy(key, turn, focusId) {
     if (!FIRST_DIR[key]) return;
     const prevKey = S.sort.key;
@@ -1077,32 +1012,30 @@
     if (pageSort && mapped && [...pageSort.options].some((o) => o.value === mapped)) pageSort.value = mapped;
     renderTable();
     if (isMatchesStage() && prevKey !== S.sort.key && (S.sort.key === 'posted' || prevKey === 'posted') && S.rows.length >= 600) void load();
-    const again = $('jobsTable') && $('jobsTable').querySelector(turn ? `[data-sort="${key}"]` : '#' + (focusId || 'jtSort'));
-    if (again) again.focus();
+    const again = $('jobsTable') && $('jobsTable').querySelector(turn ? `[data-sort="${key}"]` : '#' + (focusId || 'jtSort')); if (again) again.focus();
   }
-  /** @description Show the List or the Table, remember it for this person, and load what it shows. */
   function setLayout(layout, first) {
-    const table = layout === 'table' && tableAllowed();
-    S.layout = table ? 'table' : 'list';
+    const table = layout === 'table' && tableAllowed(); S.layout = table ? 'table' : 'list';
     if (!first) keep(viewKey(), S.layout);
     root.document.documentElement.dataset.jobsLayout = S.layout;
     for (const button of root.document.querySelectorAll('[data-jobs-view]')) button.setAttribute('aria-selected', String(button.dataset.jobsView === S.layout));
-    const host = $('jobsTable');
-    if (host) { host.hidden = !table; if (!table) host.innerHTML = ''; }
-    S.selected.clear(); renderBar();
-    if (first) return;
+    const host = $('jobsTable'); if (host) { host.hidden = !table; if (!table) host.innerHTML = ''; }
+    S.selected.clear(); renderBar(); if (first) return;
     if (table) void load(); else S.deps.reload();
   }
-  /** @description Clicks the table owns: the switch, sorting, the bar, the progress panel, Open, and a tap on a phone card. */
   function onClick(event) {
     const at = (selector) => event.target.closest && event.target.closest(selector);
-    const view = at('[data-jobs-view]'), bulk = at('[data-bulk]'), sort = at('[data-sort]'), qBtn = at('[data-table-questions]'), open = at('[data-table-open]'), reviewBtn = at('[data-table-review]'), completeBtn = at('[data-table-complete]'), pinBtn = at('[data-table-pin]'), saveBtn = at('[data-table-save]'), dismBtn = at('[data-table-dismiss]'), regenBtn = at('[data-table-regen]'), subBtn = at('[data-table-submitted]'), archBtn = at('[data-table-archive]'), progress = at('[data-progress]');
+    const view = at('[data-jobs-view]'), bulk = at('[data-bulk]'), sort = at('[data-sort]'), qBtn = at('[data-table-questions]'), autoBtn = at('[data-table-autosubmit]'), open = at('[data-table-open]'), reviewBtn = at('[data-table-review]'), completeBtn = at('[data-table-complete]'), pinBtn = at('[data-table-pin]'), saveBtn = at('[data-table-save]'), dismBtn = at('[data-table-dismiss]'), regenBtn = at('[data-table-regen]'), subBtn = at('[data-table-submitted]'), archBtn = at('[data-table-archive]'), progress = at('[data-progress]');
     if (view) { if (view.dataset.jobsView !== S.layout) setLayout(view.dataset.jobsView); return; }
     if (qBtn) {
       const id = Number(qBtn.dataset.tableQuestions), row = S.rows.find((j) => j.id === id) || { id };
-      if (root.CareerAnswersReview?.openForJobs) {
-        void root.CareerAnswersReview.openForJobs([row], { say: S.deps.say, onSubmitted: async () => { await loadJobQuestions(true); void load(); } });
-      }
+      if (root.CareerAnswersReview?.openForJobs) void root.CareerAnswersReview.openForJobs([row], { say: S.deps.say, onSubmitted: async () => { await loadJobQuestions(true); void load(); } });
+      return;
+    }
+    if (autoBtn) {
+      const row = S.rows.find((j) => j.id === Number(autoBtn.dataset.tableAutosubmit)); if (!row) return;
+      if (root.CareerApplyBatch?.confirm) void fillChosen([row.has_cover == null ? { ...row, has_cover: row.has_resume } : row]);
+      else void Promise.resolve(root.CareerJobActions.openApplication(row.id, false, 'review', { fill: true })).catch((err) => S.deps.say(err.message));
       return;
     }
     if (pinBtn) { const id = Number(pinBtn.dataset.tablePin), row = S.rows.find((j) => j.id === id); if (row) void toggleTablePin([id], row.pinned !== true); return; }
@@ -1134,33 +1067,24 @@
       if (key) sortBy(key, false, 'jtSortBar');
     }
   }
-  /** @description The queue changed: redraw progress and the rows; when a job's work ended, read the stage again. */
   function queueChanged() {
-    renderProgress();
-    sayWhenDone();
+    renderProgress(); sayWhenDone();
     if (S.layout === 'table') refreshCells(); else if (S.deps.redraw) S.deps.redraw();
     let ended = false;
     for (const item of S.queue.items()) if (['done', 'failed', 'skipped'].includes(item.state) && !S.ended.has(item.key)) { S.ended.add(item.key); ended = true; }
     if (!ended) return;
-    clearTimeout(S.reloadTimer);
-    S.reloadTimer = setTimeout(() => { if (S.deps.refresh) S.deps.refresh(); }, 1200);
+    clearTimeout(S.reloadTimer); S.reloadTimer = setTimeout(() => { if (S.deps.refresh) S.deps.refresh(); }, 1200);
   }
-  /** @description When the last queued preparation ends, say how it went in the page's one status line. */
   function sayWhenDone() {
     const p = S.queue.summary().prepare, busy = p.queued + p.running > 0;
     if (S.busy && !busy && p.done + p.failed > 0) S.deps.say(`Prepare applications: ${p.done} prepared${p.failed ? `, ${p.failed} did not finish (the reasons are above)` : ''}.`);
     S.busy = busy;
   }
-  /** @description Whether a computer is connected to send from; Send is offered only then, as on one application's page. */
   async function readComputer() {
     const before = S.fill;
-    try {
-      S.availability = await root.CareerSubmit.workers();
-      S.computer = S.availability.available === true;
-      S.fill = Boolean(root.CareerApplyBatch && root.CareerApplyBatch.device(S.availability).ready);
-    } catch (_) { S.computer = false; S.fill = false; }
+    try { S.availability = await root.CareerSubmit.workers(); S.computer = S.availability.available === true; S.fill = Boolean(root.CareerApplyBatch && root.CareerApplyBatch.device(S.availability).ready); }
+    catch (_) { S.computer = false; S.fill = false; }
     renderBar();
-    // The List draws its checkboxes only while Fill in several on my Chrome is offered.
     if (S.fill !== before && S.layout !== 'table' && S.deps.redraw) S.deps.redraw();
   }
   function localStore() { try { return root.localStorage; } catch (_) { return null; } }

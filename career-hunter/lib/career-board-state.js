@@ -1,4 +1,5 @@
 /** CHANGE LOG
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.82.5: export `writeBoardStateFile` so `lib/career-status-batch.js` can persist up to 2,000 coalesced personal-row status/save/pin updates in one atomic board-state file write.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: add single-write `archiveBoardStateIds()` that strips bulky draft fields on archived entries without hitting the 2,000-entry ceiling, and union `job-history.json` keys into `archivedIds(state, dir)`.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: add `archivedIds()` and exclude archived postings from `favoriteIds()`, `savedStageIds()`, `pinnedIds()`, and active board decorations so archived/purged jobs appear only in History.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: add `savedStageIds()` returning strictly unbuilt saved jobs (excluding generated/prepared, failed, applied, and dismissed jobs) while preserving `favoriteIds()` for New matches exclusion and Apply for me.
@@ -112,4 +113,4 @@ function decorateJob(state, job) {
   const pinnedAt = pinned && typeof saved.pinnedAt === 'string' ? saved.pinnedAt : null;
   return { ...job, archived: saved.archived === true, favorite: active && saved.favorite === true, pinned, pinnedAt, board: active ? saved : { ...saved, favorite: false } };
 }
-module.exports={readBoardState,updateBoardState,archiveBoardStateIds,archivedIds,favoriteIds,savedStageIds,pinnedIds,sortPinnedFirst,decorateJob};
+module.exports={readBoardState,writeBoardStateFile,updateBoardState,archiveBoardStateIds,archivedIds,favoriteIds,savedStageIds,pinnedIds,sortPinnedFirst,decorateJob};
