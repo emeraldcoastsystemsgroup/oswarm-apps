@@ -1,4 +1,5 @@
 /** CHANGE LOG
+ * 16 | maintainer@emeraldcoastsystemsgroup.com | 1.82.4: decorate CAPTCHA-blocked rows (`failedCaptcha` / CAPTCHA `failedReason`) with `data-captcha-blocked="true"`, `title`, and `data-captcha-tip` (`CAPTCHA_RESTART_TIP`) on both the `!` Status button and Open action button.
  * 15 | maintainer@emeraldcoastsystemsgroup.com | 1.82.1: add per-job question answering + 1-click resubmit on errored rows and bulk selections (`?N` row button `data-table-questions`, `!` issue shortcut, and bulk `Answer questions` `data-bulk="answerQuestions"` opening strictly one job's unique questions at a time via `CareerAnswersReview.openForJobs`).
  * 14 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: add super-slim sortable 3-icon `Status` column (`!` Issue, `⚠` Warning, `✓` Complete), default Prepared Table view to Status order so failed attempts lead, replace verbose multi-line date prose in Table cells with compact `Saved` / `Prepared` / `Submitted` short dates (keeping full details in `title` tooltips), and wire Complete rows to gray out in place while keeping view-only document review (`?documents=1` in Applications) one click away.
  * 13 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: default New matches Table view to Date posted (newest first), add explicit Sort selector (`#jtSortBar`) in the table filter bar and sync `#sort` in "Sort and filter", hide finished-only status clutter in `#bulkProgress`, and show specific action labels + companies instead of vague "Other changes".
@@ -18,6 +19,9 @@
 (function (root) {
   'use strict';
   const API = '/api/career-hunter';
+  const CAPTCHA_RESTART_TIP = 'Blocked by CAPTCHA — stay available at your browser to solve the CAPTCHA within the 5-minute window so Career can pick back up and continue automatically.';
+  const CAPTCHA_RE = /\bcaptcha\b|verify you are human|check that you are a person|solve the (?:site['’]s )?(?:captcha )?check|site['’]s check/i;
+  const isCaptchaJob = (job) => job?.failedCaptcha === true || (job?.failedApply === true && CAPTCHA_RE.test(String(job?.failedReason || '')));
   const DONE = new Set(['applied', 'interview', 'offer', 'rejected']), READY = new Set(['promoted', 'generated', 'deferred']);
   const DETAIL_FAILURES = new Set(['job_details_unavailable', 'job_context_unavailable']);
   /** The stages a job can be in, in the order a job moves, as a person reads them. */
@@ -210,6 +214,7 @@
     }
     const resume = resumeShown(job), qInfo = S.questionsByJob.get(job.id);
     if (job.failedApply === true || (qInfo && qInfo.count > 0) || resume.kind === 'failed' || unread(job)) {
+      if (isCaptchaJob(job)) return { kind: 'issue', rank: 0, submitted: false, captcha: true, tip: CAPTCHA_RESTART_TIP };
       const qNote = qInfo && qInfo.count > 0 ? `${qInfo.count} ${qInfo.count === 1 ? 'question' : 'questions'} to answer` : '';
       const why = job.failedApply ? ('Failed attempt: ' + (job.failedReason || 'Previous attempt was not submitted.') + (qNote ? ' · ' + qNote : ''))
         : qNote ? (`Needs ${qNote}: “${qInfo.first}”`)
@@ -336,7 +341,8 @@
     if (st.kind === 'issue') {
       const hasQ = (S.questionsByJob.get(job.id)?.count || 0) > 0;
       const actAttr = hasQ || job.failedApply ? `data-table-questions="${job.id}"` : `data-table-open="${job.id}"`;
-      return `<button type="button" class="jt-status-btn jt-status-issue" data-status-kind="issue"${job.failedApply ? ' data-failed-attempt="true"' : ''} ${actAttr} data-done="false"${archGray ? ' disabled' : ''} title="${esc(st.tip)}" aria-label="${esc(st.tip + ' (' + who + ')')}"><span aria-hidden="true">!</span></button>`;
+      const capAttrs = st.captcha ? ` data-captcha-blocked="true" data-captcha-tip="${esc(CAPTCHA_RESTART_TIP)}"` : '';
+      return `<button type="button" class="jt-status-btn jt-status-issue" data-status-kind="issue"${job.failedApply ? ' data-failed-attempt="true"' : ''}${capAttrs} ${actAttr} data-done="false"${archGray ? ' disabled' : ''} title="${esc(st.tip)}" aria-label="${esc(st.tip + ' (' + who + ')')}"><span aria-hidden="true">${st.captcha ? '⚠' : '!'}</span></button>`;
     }
     if (st.kind === 'warning') {
       return `<button type="button" class="jt-status-btn jt-status-warning" data-status-kind="warning" data-table-open="${job.id}" data-done="false"${archGray ? ' disabled' : ''} title="${esc(st.tip)}" aria-label="${esc(st.tip + ' (' + who + ')')}">${WARN_SVG}</button>`;
@@ -359,8 +365,10 @@
     }
     const st = S.deps && S.deps.stage;
     if (!isDone && !READY.has(job.status) && !job.has_resume && st !== 'saved' && st !== 'matches') return '';
-    const tip = isDone ? 'Review submitted documents (view-only)' : job.has_resume ? 'Open application' : 'Prepare application & generate résumé';
-    return `<button type="button" class="ck-btn jt-sub-btn jt-open-icon" data-table-open="${job.id}" data-done="${isDone}"${isDone ? ' data-review-docs="true"' : ''} title="${tip}" aria-label="Open the application for ${esc(job.title)} at ${esc(job.company)}">${OPEN_SVG}</button>`;
+    const cap = !isDone && isCaptchaJob(job);
+    const tip = cap ? CAPTCHA_RESTART_TIP : (isDone ? 'Review submitted documents (view-only)' : job.has_resume ? 'Open application' : 'Prepare application & generate résumé');
+    const capAttrs = cap ? ` data-captcha-blocked="true" data-captcha-tip="${esc(CAPTCHA_RESTART_TIP)}"` : '';
+    return `<button type="button" class="ck-btn jt-sub-btn jt-open-icon" data-table-open="${job.id}" data-done="${isDone}"${isDone ? ' data-review-docs="true"' : ''}${capAttrs} title="${esc(tip)}" aria-label="Open the application for ${esc(job.title)} at ${esc(job.company)}${cap ? ' — ' + esc(CAPTCHA_RESTART_TIP) : ''}">${OPEN_SVG}</button>`;
   }
   /** @description Compact single-line icon row controls (no wrapped words). */
   function openButton(job) {

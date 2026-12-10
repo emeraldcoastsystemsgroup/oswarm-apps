@@ -3,6 +3,7 @@
  * -----------------------------------------------------------------------------
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.82.3: test post-send MFA `sentAfterMs` timestamp guard (2s clock-skew tolerance, stale MFA rejection), `excludeMessageIds` filtering, `messageId` + `atMs` response fields, and Oracle Taleo punctuation symbol access codes (`34r?Jq5d6x`, `=$#6UF98e0`, `fPSKe1Fv+Y`, `$ck9yqo8uE`) with zero secret logging.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.82.2: test Gmail Spam inclusion (`includeSpamTrash=true` + `-in:trash`), corporate-wrapper -> Taleo redirected `targetUrl` resolution + `resolvedFormUrl` persistence, temporary username/code extraction, and generated access-code extraction without logging secrets.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.82.1: test pre-login vendor magic sign-in / open-application links (`kind: 'open_application'`, `openInBrowser: true`, zero server-side GET token consumption, footer Unsubscribe/Privacy exclusion) across Eightfold/SmartRecruiters/custom career origins alongside Workday account verification.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: verify POST /apply-verify-link and lib/career-apply-verify-link.js extract Workday "Verify your account" links strictly isolated by approved sender domain (myworkday.com / myworkdayjobs.com) and exact employer tenant origin, attempt bounded *.myworkdayjobs.com GET pre-activation, refuse cross-tenant links and unauthenticated/mailCodes-off requests, and log zero URLs or tokens.
@@ -201,5 +202,83 @@ test('supports redirected Taleo targetUrl with Gmail Spam inclusion, persists re
   assert.equal(mfaOut.kind, 'access_code');
   assert.equal(mfaOut.openInBrowser, false);
   assert.equal(mfaOut.accessCode, '739204');
+  assert.equal(mfaOut.messageId, 'm-taleo-mfa');
+  assert.equal(mfaOut.atMs, now - 2_000);
   assert.equal(JSON.stringify(mfaLogs).includes('739204'), false, 'access code never logged');
+});
+
+test('enforces sentAfterMs post-send MFA timestamp floor, skips excludeMessageIds, and extracts Oracle Taleo punctuation symbol access codes without matching prose words or logging secrets', async () => {
+  const sub = 'dana-taleo-postsend';
+  const taleoUrl = 'https://uhg.taleo.net/careersection/10000/jobapply.ftl?job=2388914';
+  const person = h.person(sub, { url: taleoUrl });
+  const now = Date.now();
+  const sentAfterMs = now - 30_000;
+  const deps = { posting: () => ({ id: 7, url: taleoUrl, company: 'UnitedHealth Group' }) };
+
+  // Unit-check all 4 Oracle Taleo punctuation codes + prose/URL rejection
+  for (const code of ['34r?Jq5d6x', '=$#6UF98e0', 'fPSKe1Fv+Y', '$ck9yqo8uE']) {
+    assert.equal(verifyLink.extractTempCredentials(`Enter your Generated Access Code: ${code} on the login screen.`).accessCode, code, code);
+  }
+  assert.equal(verifyLink.extractTempCredentials('Access Code: Thank you for your interest in applying.').accessCode, '');
+  assert.equal(verifyLink.extractTempCredentials('Access Code: https://uhg.taleo.net/login').accessCode, '');
+
+  const staleMfa = htmlMessage(
+    'm-stale-mfa',
+    sentAfterMs - 5_000, // 5s before Sign In was clicked (> 2s skew tolerance) -> MUST be rejected!
+    'Talent Acquisition <notify@taleo.net>',
+    'Your Access Code',
+    '<p>Access Code: =$#6UF98e0</p>',
+  );
+  const logs = [];
+  const staleBox = fakeFetch('dana@example.test', [staleMfa]);
+  const staleOut = await verifyLink.lookup(sub, person.dir, { postingId: 7, sentAfterMs }, deps, { now, fetcher: staleBox.fetcher, log: (n) => logs.push(n) });
+  assert.equal(staleOut.status, 'none', 'stale MFA email sent before sentAfterMs - 2000 is strictly rejected');
+
+  // Fresh post-trigger email arrives (and a superseded post-trigger email can be skipped via excludeMessageIds)
+  const supersededMfa = htmlMessage(
+    'm-superseded',
+    sentAfterMs + 1_000,
+    'Talent Acquisition <notify@taleo.net>',
+    'Your Access Code',
+    '<p>Access Code: 34r?Jq5d6x</p>',
+  );
+  const freshMfa = htmlMessage(
+    'm-fresh-symbol',
+    sentAfterMs + 12_000,
+    'Talent Acquisition <notify@taleo.net>',
+    'Your Access Code',
+    '<p>Your one-time access code is $ck9yqo8uE.</p>',
+  );
+  const bothBox = fakeFetch('dana@example.test', [freshMfa, supersededMfa, staleMfa]);
+  const latestOut = await verifyLink.lookup(sub, person.dir, { postingId: 7, sentAfterMs }, deps, { now, fetcher: bothBox.fetcher, log: (n) => logs.push(n) });
+  assert.equal(latestOut.status, 'found');
+  assert.equal(latestOut.kind, 'access_code');
+  assert.equal(latestOut.accessCode, '$ck9yqo8uE');
+  assert.equal(latestOut.messageId, 'm-fresh-symbol');
+  assert.equal(latestOut.atMs, sentAfterMs + 12_000);
+
+  // Excluding m-fresh-symbol skips it without even reading its full payload and finds m-superseded
+  const exclBox = fakeFetch('dana@example.test', [freshMfa, supersededMfa, staleMfa]);
+  const exclOut = await verifyLink.lookup(
+    sub,
+    person.dir,
+    { postingId: 7, sentAfterMs, excludeMessageIds: ['m-fresh-symbol'] },
+    deps,
+    { now, fetcher: exclBox.fetcher, log: (n) => logs.push(n) },
+  );
+  assert.equal(exclOut.status, 'found');
+  assert.equal(exclOut.accessCode, '34r?Jq5d6x');
+  assert.equal(exclOut.messageId, 'm-superseded');
+  assert.equal(exclBox.requests.some((r) => r.url.includes('m-fresh-symbol')), false, 'excluded message ID is never fetched');
+
+  // Invalid sentAfterMs / excludeMessageIds rejected fail-closed
+  const badSent = await verifyLink.lookup(sub, person.dir, { postingId: 7, sentAfterMs: -5 }, deps, { now, fetcher: exclBox.fetcher });
+  assert.equal(badSent.status, 'invalid');
+  const badExcl = await verifyLink.lookup(sub, person.dir, { postingId: 7, excludeMessageIds: ['bad id with spaces'] }, deps, { now, fetcher: exclBox.fetcher });
+  assert.equal(badExcl.status, 'invalid');
+
+  const serializedLogs = JSON.stringify(logs);
+  for (const secret of ['=$#6UF98e0', '34r?Jq5d6x', '$ck9yqo8uE']) {
+    assert.equal(serializedLogs.includes(secret), false, 'symbol access code never logged');
+  }
 });

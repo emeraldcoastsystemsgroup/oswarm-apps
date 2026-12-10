@@ -6,6 +6,7 @@
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: attach owner `pinned` / `pinnedAt` metadata from `career-board-state.js` and sort pinned postings to the top of `GET /didnt-go-through`.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: export `DEFAULT_WALL_MS`, `dbJobRows()`, and `failedPostingIds()` so Saved and Prepared stages exclude postings currently in Failed, and deduplicate repeated waiting clauses / `.:` punctuation in `sentence()` and `lastWords()`.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: export `failedItemsByPosting()` returning a posting-id map of active Failed reasons/timestamps so Prepared (`GET /jobs?status=queue`) joins every non-submitted Failed attempt and surfaces its exact failure reason.
+ * 8 | maintainer@emeraldcoastsystemsgroup.com | 1.82.4: detect passive CAPTCHA-paused/blocked runs via `isCaptchaBlocked()` and attach `captchaBlocked` on `fromRun`, `fromEntry`, `listFor()` items, and `failedItemsByPosting()` entries.
  */
 'use strict';
 const {createChildLogger}=require('@/shared/logger');
@@ -55,6 +56,12 @@ const WHAT={
  closed:'The employer’s posting is no longer open.',
 };
 const words=batch.words;
+const CAPTCHA_RE=/\bcaptcha\b|verify you are human|check that you are a person|solve the (?:site['’]s )?(?:captcha )?check|site['’]s check/i;
+/** @description Whether a paused or ended attempt was blocked waiting for the person to solve a site CAPTCHA check. */
+function isCaptchaBlocked(what,run,entry){
+ if(run?.live?.reason?.kind==='check'||(run?.handBacks||[]).at(-1)?.kind==='check')return true;
+ return [what,run?.reason,run?.live?.reason?.text,entry?.reason].some(v=>CAPTCHA_RE.test(String(v||'')));
+}
 const time=value=>{const at=Date.parse(value||'');return Number.isFinite(at)?at:0;};
 /** @description One sentence: Career's words as they are, with a full stop when they end without one. @param {string} text @returns {string} */
 const sentence=text=>{const said=batch.cleanWaitingWords(text);return !said||/[.?!]$/.test(said)?said:said+'.';};
@@ -104,7 +111,7 @@ function siteOfUrl(url){
 function fromRun(run,now,wallMs){
  const base={postingId:run.postingId,at:changedAt(run),created:run.createdAt,runId:run.id,from:'run',title:run.title,company:run.company,url:run.url||'',...runSite(run)};
  const allowed=goOnAllowed(run,now),retry=allowed?'go-on':'approve-again',again=allowed?'goOn':'again';
- const end=(what,action,next)=>({...base,state:'ended',what,action,next});
+ const end=(what,action,next)=>({...base,state:'ended',what,action,next,captchaBlocked:isCaptchaBlocked(what,run,null)});
  if(run.status==='submitted')return {...base,state:'success'};
  if(run.status==='not_seen')return end(words(run.reason)||WHAT.notSeen,'open','check');
  if(run.status==='stopped')return stoppedAtReview(run)?end(WHAT.leftOpen,'open','leftOpen'):end(words(run.reason)||WHAT.stopped,'approve-again','again');
@@ -129,7 +136,7 @@ function fromEntry(entry,run,queue,now){
  const site=run?runSite(run):{site:'',host:''},created=entry.approvedAt||queue.createdAt;
  const base={postingId:entry.postingId,runId:entry.runId,from:'queue',title:entry.title,company:entry.company,site:words(entry.site,80)||site.site,host:words(entry.host,200)||site.host,created};
  if(entry.active||entry.state==='waiting')return {...base,state:'live',onComputer:entry.active,at:entry.startedAt||entry.approvedAt||queue.updatedAt};
- const end=(what,action,next)=>({...base,state:'ended',at:entry.endedAt||queue.updatedAt,what,action,next});
+ const end=(what,action,next)=>({...base,state:'ended',at:entry.endedAt||queue.updatedAt,what,action,next,captchaBlocked:isCaptchaBlocked(what,run,entry)});
  if(entry.state==='submitted')return {...base,state:'success',at:entry.endedAt||queue.updatedAt};
  if(entry.state==='ready')return end(words(entry.reason)||WHAT.leftOpen,'open','leftOpen');
  if(entry.state==='needs-you')return entry.expired?end(words(entry.reason)||WHAT.neverStarted,'approve-again','again'):end(words(entry.reason)||WHAT.notSeen,'open','check');
@@ -227,7 +234,8 @@ function listFor(dir,rowsOf,{now=Date.now(),wallMs}){
   const saved=savedJobs[postingId]||{},pinned=saved.pinned===true,pinnedAt=pinned&&typeof saved.pinnedAt==='string'?saved.pinnedAt:null;
   const req=docxExport.extractReqTag(row.ats_job_id,row.url,postingId),url=safeHttpUrl(row.url||item.url);
   items.push({postingId,req,url,company:words(row.company,300)||words(item.company,300),title:words(row.title,300)||words(item.title,300),site:place.site||'',host:place.host||'',
-   endedAt:new Date(time(item.at)||now).toISOString(),from:item.from,what:sentence(item.what),...nextFor(item,row),runId:item.runId||null,pinned,pinnedAt,
+   endedAt:new Date(time(item.at)||now).toISOString(),from:item.from,what:sentence(item.what),...nextFor(item,row),runId:item.runId||null,
+   captchaBlocked:Boolean(item.captchaBlocked||isCaptchaBlocked(item.what,null,null)),pinned,pinnedAt,
    job:{status:row.status||'',has_resume:Boolean(row.has_resume),has_cover:Boolean(row.has_cover)}});
  }
  items.sort((a,b)=>time(b.endedAt)-time(a.endedAt)||b.postingId-a.postingId);
@@ -278,7 +286,7 @@ function failedItemsByPosting(dir,db,{now=Date.now(),wallMs=DEFAULT_WALL_MS}={})
   const out=new Map();
   for(const item of listFor(dir,dbJobRows(db),{now,wallMs}).items){
    const id=Number(item.postingId);
-   if(Number.isSafeInteger(id)&&id>0&&!out.has(id))out.set(id,{what:item.what||'',next:item.next||'',action:item.action||'',endedAt:item.endedAt||null});
+   if(Number.isSafeInteger(id)&&id>0&&!out.has(id))out.set(id,{what:item.what||'',next:item.next||'',action:item.action||'',endedAt:item.endedAt||null,captchaBlocked:Boolean(item.captchaBlocked)});
   }
   return out;
  }catch(_){return new Map();}
@@ -295,4 +303,4 @@ function register(router,{wallMs}){
   catch(error){logger.error({err:error},'didnt-go-through read failed');res.status(503).json({error:'Career could not read what did not go through just now. Try again in a moment.',code:'didnt_go_through_unavailable'});}
  });
 }
-module.exports={NEXT,WHAT,IDLE_MS,DEFAULT_WALL_MS,listFor,jobRows,dbJobRows,failedItemsByPosting,failedPostingIds,register,goOnAllowed};
+module.exports={NEXT,WHAT,IDLE_MS,DEFAULT_WALL_MS,isCaptchaBlocked,listFor,jobRows,dbJobRows,failedItemsByPosting,failedPostingIds,register,goOnAllowed};

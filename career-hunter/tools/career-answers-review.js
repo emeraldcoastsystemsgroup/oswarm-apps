@@ -1,4 +1,6 @@
 /** CHANGE LOG
+ * 12 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.4: decorate the per-job error sheet's `Save & submit again` / `Submit again` button with `CAPTCHA_RESTART_TIP` (`data-captcha-blocked="true"`, `data-captcha-tip`, instant hover/focus CSS tooltip) whenever the job's failed attempt was blocked by CAPTCHA.
+ * 11 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.3: pass post-send `sentAfterMs` and `excludeMessageIds` when polling `/apply-verify-link` for freshly requested MFA codes/links, allow skipping a superseded code to wait for a newer email, and warn not to re-click Sign In / Resend while waiting 5-10 minutes for corporate MFA mail.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.2: surface extracted ATS `accessCode` (auto-filling any open `[data-jq-code]` security-code box) and temporary login credentials (`tempUsername` / `tempCode`) on `Check email for login / verify link`.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.1: add per-job question sheet (`forJob`, `openForJobs`) and `?postingId=<id>` single-job scoping so clicking Answer on any errored job row/card or selecting errored jobs in Prepared opens strictly one job's unique unanswered questions at a time with editable drafts/choices, optional inbox magic/verification link lookup, and a 1-click `Save & submit again` action.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.79.0, Answers to review (the owner, 2026-11-27: "i would like to review them for now.. so when we have those there will need to have an approval page or on the review page or something .. make it nice"). The page (tools/career-answers-review.html): it reads GET /answers-to-review and draws it at once, then reads the person's waiting question cards from the kernel in their own session (GET /api/apply/cards, Career's only) and hands them to POST /answers-to-review/refresh, which learns them and asks Career's specialist for the drafts still missing; while a draft is being written it reads again every few seconds, never redrawing a card the person is typing in.
@@ -13,6 +15,9 @@
 (()=>{'use strict';
  const API='/api/career-hunter',PAGE=API+'/answers-to-review-ui',FRESH_MS=3000,POLL_MS=4000,SLOW_MS=20000,FAST_FOR_MS=3*60*1000,ASK_EVERY_MS=60000,MAX=2000;
  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const CAPTCHA_RESTART_TIP='Blocked by CAPTCHA — stay available at your browser to solve the CAPTCHA within the 5-minute window so Career can pick back up and continue automatically.';
+ const CAPTCHA_RE=/\bcaptcha\b|verify you are human|check that you are a person|solve the (?:site['’]s )?(?:captcha )?check|site['’]s check/i;
+ const isCaptchaEntry=cur=>cur?.captchaBlocked===true||CAPTCHA_RE.test(String(cur?.what||''));
  const plural=(n,one,many)=>n+' '+(n===1?one:many);
  const employerLink=(href,words,mark)=>/^https?:\/\//i.test(href||'')?`<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" ${mark}>${words}</a>`:'';
  const isMulti=question=>question?.multiple===true||question?.takes?.kind==='boxes';
@@ -89,6 +94,9 @@
    +'.ar-jq-err{margin:8px 0 0;font-size:13px;font-weight:600;color:var(--ds-bad,#dc2626)}.ar-jq-err:empty{display:none}'
    +'.ar-jq-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;padding:12px 20px 16px;border-top:1px solid var(--ds-hairline,var(--line))}'
    +'.ar-jq-foot button,.ar-jq-card button,.ar-jq-head button{min-height:44px}'
+   +'.ar-jq-foot button[data-captcha-blocked="true"]{position:relative;box-shadow:0 0 0 2px var(--ds-warn-ink,var(--status-warning,#d97706))}'
+   +'.ar-jq-foot [data-captcha-tip]{position:relative}'
+   +'.ar-jq-foot [data-captcha-tip]:hover::after,.ar-jq-foot [data-captcha-tip]:focus-visible::after{content:attr(data-captcha-tip);position:absolute;right:0;bottom:calc(100% + 8px);z-index:40;width:max-content;max-width:min(320px,80vw);padding:8px 11px;border-radius:10px;border:1px solid var(--ds-warn-ink,var(--status-warning,#d97706));background:var(--ds-surface,var(--panel,#0f172a));color:var(--ds-ink,var(--text,#f8fafc));font-size:12.5px;font-weight:600;line-height:17px;white-space:normal;text-align:left;box-shadow:0 10px 24px rgba(0,0,0,.32);pointer-events:none}'
    +'@media(max-width:640px){dialog.ar-job-sheet{width:calc(100vw - 12px)}.ar-jq-head,.ar-jq-body,.ar-jq-foot{padding-left:14px;padding-right:14px}.ar-jq-foot>*{flex:1 1 100%;min-height:48px}}';
   (document.head||document.documentElement).append(s);
  }
@@ -155,8 +163,9 @@
    const postingId=Number(obj.postingId??obj.id);
    if(!Number.isSafeInteger(postingId)||postingId<1||seen.has(postingId))continue;
    seen.add(postingId);
+   const snt=Number(obj.sentAfterMs);
    list.push({postingId,company:String(obj.company||''),title:String(obj.title||''),what:String(obj.what||obj.failedReason||''),
-    runId:String(obj.runId||''),action:String(obj.action||'')});
+    captchaBlocked:Boolean(obj.captchaBlocked||obj.failedCaptcha),runId:String(obj.runId||''),action:String(obj.action||''),sentAfterMs:Number.isFinite(snt)&&snt>0?Math.floor(snt):0,excludedIds:new Set()});
   }
   if(!list.length)return null;
   ensureJobSheetStyles();
@@ -165,8 +174,8 @@
   dlg.className='ck-sheet ar-job-sheet';dlg.id='careerJobQuestionsDialog';
   dlg.setAttribute('data-ds-sheet','');dlg.setAttribute('data-no-glass','');dlg.setAttribute('aria-labelledby','arJobSheetTitle');
   document.body.append(dlg);
-  let idx=0,reviewData=null,liveCards=[],draftMap=new Map(),busy=false,pollTimer=null;
-  const close=()=>{clearTimeout(pollTimer);if(dlg.open)dlg.close();dlg.remove();};
+  let idx=0,reviewData=null,liveCards=[],draftMap=new Map(),busy=false,pollTimer=null,emailTimer=null;
+  const close=()=>{clearTimeout(pollTimer);clearTimeout(emailTimer);if(dlg.open)dlg.close();dlg.remove();};
   dlg.addEventListener('cancel',e=>{e.preventDefault();if(!busy)close();});
 
   async function loadFresh(){
@@ -175,7 +184,7 @@
    if(dg?.items){
     for(const entry of list){
      const hit=dg.items.find(it=>Number(it.postingId)===entry.postingId);
-     if(hit){entry.company=entry.company||hit.company||'';entry.title=entry.title||hit.title||'';entry.what=entry.what||hit.what||'';entry.runId=entry.runId||hit.runId||'';entry.action=entry.action||hit.action||'';}
+     if(hit){entry.company=entry.company||hit.company||'';entry.title=entry.title||hit.title||'';entry.what=entry.what||hit.what||'';entry.runId=entry.runId||hit.runId||'';entry.action=entry.action||hit.action||'';entry.captchaBlocked=Boolean(entry.captchaBlocked||hit.captchaBlocked);}
     }
    }
    const nonCode=allCards.filter(c=>!isCode(c));
@@ -191,14 +200,16 @@
    const heading=[cur.company,cur.title].filter(Boolean).join(' · ')||`Job ${cur.postingId}`;
    const whatHtml=cur.what?`<p class="ar-jq-what" data-jq-what><b>What went wrong:</b> ${esc(cur.what)}</p>`:'';
    const codeHtml=jobCodes.map(c=>`<section class="ar-jq-card" data-jq-code-card="${esc(c.id)}"><h3 class="ar-jq-q">${esc(c.ask?.question||'Security code')}</h3><input type="text" class="ar-jq-code" data-jq-code autocomplete="one-time-code" maxlength="32" placeholder="Enter one-time code from email"><p class="ar-jq-err" data-jq-err role="status"></p></section>`).join('');
-   const emailHint=/\b(sign\s*in|log\s*in|verify|verification|magic\s*link|email|account)\b/i.test(cur.what||'');
-   const emailBtn=emailHint||(!qs.length&&!jobCodes.length)?`<div class="ar-actions"><button type="button" class="ck-btn" data-jq-verify-email>Check email for login / verify link</button></div>`:'';
+   const emailHint=/\b(sign\s*in|log\s*in|verify|verification|magic\s*link|email|account|access\s*code)\b/i.test(cur.what||'');
+   const emailBtn=emailHint||jobCodes.length>0||!qs.length?`<div class="ar-actions"><button type="button" class="ck-btn" data-jq-verify-email>Check email for login / verify link</button><button type="button" class="ck-tertiary" data-jq-wait-fresh>Wait for new code sent just now</button></div>`:'';
    const emptyHtml=!qs.length&&!jobCodes.length?`<p class="ar-note" data-jq-none>No unanswered questions are holding up <b>${esc(heading)}</b>. You can check for an inbox sign-in/verification link or press Submit again.</p>`:'';
    const actionable=qs.some(q=>!(q.kind==='check'&&!q.job?.live))||jobCodes.length>0;
    const nextBtn=list.length>1&&idx+1<list.length?`<button type="button" class="ck-btn" data-jq-next>Skip to next job (${idx+2}/${list.length})</button>`:'';
+   const cap=isCaptchaEntry(cur),subLabel=actionable?'Save & submit again':'Submit again';
+   const capAttrs=cap?` title="${esc(CAPTCHA_RESTART_TIP)}" data-captcha-blocked="true" data-captcha-tip="${esc(CAPTCHA_RESTART_TIP)}" aria-label="${esc(subLabel+' — '+CAPTCHA_RESTART_TIP)}"`:'';
    dlg.innerHTML=`<header class="ar-jq-head"><div>${stepLine}<h2 id="arJobSheetTitle">${esc(heading)}</h2></div><button type="button" class="ck-tertiary" data-jq-close aria-label="Close">✕</button></header>`
     +`<div class="ar-jq-body">${whatHtml}${codeHtml}${qs.map(q=>jqQuestionMarkup(q,jobTyped.get(q.key))).join('')}${emptyHtml}${emailBtn}<p class="ar-jq-err" id="arJqGlobalStatus" role="status"></p></div>`
-    +`<footer class="ar-jq-foot"><button type="button" class="ck-tertiary" data-jq-close>Cancel</button>${nextBtn}<button type="button" class="ck-primary" data-jq-submit>${actionable?'Save & submit again':'Submit again'}</button></footer>`;
+    +`<footer class="ar-jq-foot"><button type="button" class="ck-tertiary" data-jq-close>Cancel</button>${nextBtn}<button type="button" class="ck-primary" data-jq-submit${capAttrs}>${subLabel}</button></footer>`;
    clearTimeout(pollTimer);
    if(qs.some(q=>q.kind==='written'&&q.draft?.state==='pending')){
     pollTimer=setTimeout(async()=>{
@@ -288,9 +299,41 @@
    if(cnt&&e.target.matches('[data-jq-text]'))cnt.textContent=e.target.value.length.toLocaleString()+' / 2,000';
   });
 
+  function checkVerifyEmail(freshOnly=false){
+   clearTimeout(emailTimer);
+   const cur=list[idx];if(!cur||!dlg.open)return;
+   if(freshOnly)cur.sentAfterMs=Date.now();
+   const s=dlg.querySelector('#arJqGlobalStatus'),btnEl=dlg.querySelector('[data-jq-verify-email]');
+   if(btnEl)btnEl.disabled=true;
+   const waitHint='Do NOT click Sign In or Resend again while waiting — corporate MFA mail (such as Taleo) can take 5–10 minutes and re-sending invalidates the code in flight.';
+   if(s)s.textContent=cur.sentAfterMs?`Checking Gmail for a code/link sent since ${new Date(cur.sentAfterMs).toLocaleTimeString()}… ${waitHint}`:'Checking Gmail for a verification link or access code…';
+   const checkStarted=Date.now();
+   const payload={postingId:cur.postingId,...(cur.sentAfterMs>0?{sentAfterMs:cur.sentAfterMs}:{}),...(cur.excludedIds.size?{excludeMessageIds:[...cur.excludedIds].slice(0,32)}:{})};
+   fetch(API+'/apply-verify-link',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store'})
+    .then(r=>r.json()).then(out=>{
+     if(!dlg.open||list[idx]!==cur)return;
+     if(out.status==='found'){
+      if(out.openInBrowser&&out.url)window.open(out.url,'_blank','noopener');
+      if(out.accessCode){const codeInp=dlg.querySelector('input[data-jq-code]');if(codeInp)codeInp.value=out.accessCode;}
+      const notes=[];
+      if(out.kind==='open_application')notes.push('Opened the employer’s sign-in / setup link from your email.');
+      else if(out.kind==='verify')notes.push('Account verified from your Gmail inbox. Press Submit again.');
+      if(out.tempUsername||out.tempCode)notes.push(`Temp user: ${out.tempUsername||'—'} · Temp code: ${out.tempCode||'—'}`);
+      if(out.accessCode)notes.push(`Access code: ${out.accessCode}`);
+      if(out.messageId)cur.lastFoundMsgId=out.messageId;
+      cur.lastFoundAtMs=Number(out.atMs||out.at)||0;
+      if(s)s.textContent=notes.join(' ')||'Found employer email credentials.';
+     }else{
+      if(!cur.sentAfterMs&&out.status==='none')cur.sentAfterMs=checkStarted;
+      if(s)s.textContent=out.status==='none'?`No new verification email or access code yet. ${waitHint} (Auto-checking every 10s…)`:(out.why||out.error||'No verification or sign-in link found yet.');
+      if(out.status==='none')emailTimer=setTimeout(()=>{if(dlg.open&&!busy&&list[idx]===cur)checkVerifyEmail(false);},10000);
+     }
+    }).catch(err=>{if(s)s.textContent=err.message;}).finally(()=>{if(btnEl?.isConnected)btnEl.disabled=false;});
+  }
+
   dlg.addEventListener('click',e=>{
    if(e.target.closest('[data-jq-close]')){if(!busy)close();return;}
-   if(e.target.closest('[data-jq-next]')){if(!busy&&idx+1<list.length){idx+=1;renderCurrent();}return;}
+   if(e.target.closest('[data-jq-next]')){if(!busy&&idx+1<list.length){clearTimeout(emailTimer);idx+=1;renderCurrent();}return;}
    if(e.target.closest('[data-jq-submit]')){if(!busy)void submitCurrent();return;}
    const skipBtn=e.target.closest('[data-jq-skip]');
    if(skipBtn&&!busy){
@@ -301,24 +344,17 @@
      .finally(()=>{busy=false;});
     return;
    }
-   const emailBtn=e.target.closest('[data-jq-verify-email]');
-   if(emailBtn&&!busy){
-    const cur=list[idx],s=dlg.querySelector('#arJqGlobalStatus');
-    emailBtn.disabled=true;if(s)s.textContent='Checking Gmail for a verification or magic login link…';
-    fetch(API+'/apply-verify-link',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({postingId:cur.postingId}),cache:'no-store'})
-     .then(r=>r.json()).then(out=>{
-      if(out.status==='found'){
-       if(out.openInBrowser&&out.url)window.open(out.url,'_blank','noopener');
-       if(out.accessCode){const codeInp=dlg.querySelector('input[data-jq-code]');if(codeInp&&!codeInp.value)codeInp.value=out.accessCode;}
-       const notes=[];
-       if(out.kind==='open_application')notes.push('Opened the employer’s sign-in / setup link from your email.');
-       else if(out.kind==='verify')notes.push('Account verified from your Gmail inbox. Press Submit again.');
-       if(out.tempUsername||out.tempCode)notes.push(`Temp user: ${out.tempUsername||'—'} · Temp code: ${out.tempCode||'—'}`);
-       if(out.accessCode)notes.push(`Access code: ${out.accessCode}`);
-       if(s)s.textContent=notes.join(' ')||'Found employer email credentials.';
-      }else if(s)s.textContent=out.why||out.error||'No verification or sign-in link found yet.';
-     }).catch(err=>{if(s)s.textContent=err.message;}).finally(()=>{if(emailBtn.isConnected)emailBtn.disabled=false;});
+   if(e.target.closest('[data-jq-wait-fresh]')){
+    if(!busy){
+     const cur=list[idx];
+     if(cur?.lastFoundMsgId)cur.excludedIds.add(cur.lastFoundMsgId);
+     const codeInp=dlg.querySelector('input[data-jq-code]');if(codeInp)codeInp.value='';
+     checkVerifyEmail(true);
+    }
+    return;
    }
+   const emailBtn=e.target.closest('[data-jq-verify-email]');
+   if(emailBtn&&!busy){checkVerifyEmail(false);}
   });
 
   dlg.innerHTML='<header class="ar-jq-head"><h2 id="arJobSheetTitle">Loading job questions…</h2><button type="button" class="ck-tertiary" data-jq-close aria-label="Close">✕</button></header><div class="ar-jq-body"><p class="ar-note" role="status">Reading this job’s unanswered questions…</p></div>';
@@ -361,7 +397,7 @@
   const id='ar-code-'+String(card.id).slice(-12),lead=card.ask.lead?`<p class="ar-tags"><span class="ar-kind" data-kind="code">${esc(card.ask.lead)}</span></p>`:'';
   return `<article class="ar-card" data-ar-code="${esc(card.id)}" aria-labelledby="${id}-q">${lead}<h3 class="ar-q" id="${id}-q">${esc(card.ask.question)}</h3>`
    +`<div class="ar-box"><label for="${id}">The code</label><input id="${id}" type="text" autocomplete="one-time-code" spellcheck="false" maxlength="32" data-ar-code-box></div>`
-   +'<p class="ar-note">Career types it in for you once and keeps no code.</p><div class="ar-actions"><button type="button" class="ck-primary" data-ar-code-act>Enter code</button></div><p class="ar-said" role="status"></p></article>';
+   +'<p class="ar-note">Career types it in for you once and keeps no code. Corporate MFA mail can take 5–10 minutes — wait for the email in flight rather than clicking Sign In or Resend again.</p><div class="ar-actions"><button type="button" class="ck-primary" data-ar-code-act>Enter code</button></div><p class="ar-said" role="status"></p></article>';
  }
  function drawCodes(){
   const host=$('codes'),keep=new Map([...host.querySelectorAll('[data-ar-code]')].map(element=>[element.dataset.arCode,element]));

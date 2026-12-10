@@ -18,6 +18,7 @@
  * 17 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.1: support optional resume-rtf document (application/rtf, {\rtf magic) for Autofill with Resume, carry recorded role location and tailored résumé bullets (falling back to careerDb deliverables) on packetRoles, and carry bounded languages (<=10, only when recorded) and skills (<=15 unique, from résumé skills falling back to careerDb) on task, withAnswers(), input() and review().
  * 18 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: include `missing` (`['name']`, `['email']`, or both) on the profile_incomplete refusal so step 3 · Send asks the person for only what their record lacks.
  * 19 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.3: expose resumeGeneratedAt and coverLetterDate on review() so the approval screen displays when the résumé was generated alongside today's cover-letter submission date without altering task schema.
+ * 20 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.4: strip interior periods (`.`) in `safeName` (`Sr.` -> `Sr`, `Inc.` -> `Inc`) so Orbit `apply-upload` packet document filenames contain only the final `.docx`/`.pdf`/`.rtf` extension dot required by Oracle Taleo upload validators.
  */
 'use strict';
 const queue=require('./career-submission-queue'),roles=require('./career-resume-roles'),sites=require('./career-apply-sites'),flagsOf=require('./career-apply-flags'),helpOf=require('./career-apply-help');
@@ -80,8 +81,8 @@ const selfidFits=(slot,value)=>slot==='selfid.gender'?['male','female'].includes
 const fail=(code,message,status=409)=>{throw new queue.SubmissionError(code,message,status);};
 const text=value=>typeof value==='string'||typeof value==='number'?String(value).replace(/[\u0000-\u001f\u007f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,MAX_TEXT):'';
 
-/** @description A file name part without characters a file system refuses. @param {*} value @returns {string} */
-const safeName=value=>String(value??'').replace(/[\u0000-\u001f\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim().slice(0,80);
+/** @description A file name part without characters a file system or strict ATS upload validator refuses (no interior periods). @param {*} value @returns {string} */
+const safeName=value=>String(value??'').replace(/\./g,'').replace(/[\u0000-\u001f\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim().slice(0,80);
 /**
  * @description The name a document carries in the employer's form: <Company> - <Title> - Job <id> - <Document>.<ext>, the
  * name the Send step's downloads already have. @param {object} posting @param {string} label @param {string} ext @returns {string}

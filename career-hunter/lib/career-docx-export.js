@@ -6,6 +6,8 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.68.20: read-only helper for serving matched executive DOCX/RTF/PDF packet artifacts and zero-PII blank templates via engine/jobhunter/docx_resume.py without mutating owner packets.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.72.0: renderPacketArtifact takes kind 'parse', the job's parse résumé (Resume_Parse.docx, Word only, from docx_resume.py export-packet --kind parse), named <name>_<company>_Resume_For_Upload.docx; PARSE_FILE names the file generation writes beside the packet.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: extract employer requisition number (`extractReqTag`) from `application.json` / `ats_job_id` / Workday URL and lead every packet download filename with `<Company>_<ReqNumber>_...` via `packetFilename()`.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.82.3: add standalone `kind === 'addendum'` (`Project_Addendum` PDF/DOCX/RTF/HTML preview) export and `hasProjectAddendum` / `serveAddendum` route helpers driven from owner `career_db.json` or packet `profile_snapshot` `project_ledger`.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.82.4: strip interior periods (`.`) from filename stems in `cleanPart` and `safeFilename` (`Sr.` -> `Sr`, `Inc.` -> `Inc`) so ATS upload validators such as Oracle Taleo never reject uploaded files for interior periods before the extension.
  */
 'use strict';
 
@@ -33,6 +35,7 @@ const MIME_BY_FORMAT = Object.freeze({
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   dotx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.template',
   rtf: 'text/rtf',
+  html: 'text/html; charset=utf-8',
 });
 
 function normalizeFamily(raw) {
@@ -49,7 +52,7 @@ function normalizeFormat(raw, allowDotx = false) {
 }
 
 function safeFilename(base, ext) {
-  const clean = String(base || 'Document').replace(/[^A-Za-z0-9._ -]+/g, '_').trim().slice(0, 120) || 'Document';
+  const clean = String(base || 'Document').replace(/\./g, '').replace(/[^A-Za-z0-9_ -]+/g, '_').replace(/\s+/g, ' ').replace(/_+/g, '_').replace(/^[ _]+|[ _]+$/g, '').slice(0, 120) || 'Document';
   return `${clean}.${ext}`;
 }
 
@@ -84,7 +87,7 @@ function extractReqTag(rawReq, rawUrl, postingId) {
 }
 
 function cleanPart(val, max) {
-  return String(val || '').replace(/[^A-Za-z0-9._ -]+/g, '_').replace(/\s+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '').slice(0, max);
+  return String(val || '').replace(/\./g, '').replace(/[^A-Za-z0-9_ -]+/g, '_').replace(/\s+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '').slice(0, max);
 }
 
 function packetFilename(meta, suffix, ext) {
@@ -143,18 +146,74 @@ function runDocxCli(args) {
   });
 }
 
-async function renderPacketArtifact({ packetJsonPath, kind, format, family, fallbackMeta = null }) {
+async function renderPacketArtifact({ packetJsonPath, kind, format, family, fallbackMeta = null, careerDbPath = '' }) {
   const tmpDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'career-docx-export-'));
   try {
     const args = ['export-packet', '--packet-json', packetJsonPath, '--out-dir', tmpDir, '--kind', kind, '--format', format];
     if (family) args.push('--family', family);
+    if (careerDbPath) args.push('--career-db', careerDbPath);
     const result = await runDocxCli(args);
     const bytes = await fsp.readFile(result.path);
     const meta = packetMeta(path.dirname(packetJsonPath), fallbackMeta);
-    const suffix = kind === 'cover' ? 'Cover_Letter' : kind === 'parse' ? 'Resume_For_Upload' : `Resume_${result.family || 'Executive'}`;
+    const suffix = kind === 'cover' ? 'Cover_Letter' : kind === 'parse' ? 'Resume_For_Upload' : kind === 'addendum' ? 'Project_Addendum' : `Resume_${result.family || 'Executive'}`;
     return { bytes, mime: MIME_BY_FORMAT[format], filename: packetFilename(meta, suffix, format), family: result.family || family || 'Professional' };
   } finally {
     await fsp.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+function readJsonFileSafe(filePath) {
+  if (!filePath) return null;
+  try {
+    const st = fs.lstatSync(filePath);
+    if (!st.isFile() || st.isSymbolicLink() || st.nlink !== 1 || st.size > 4 * 1024 * 1024) return null;
+    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function hasProjectAddendum(userDir, resumePath, resolveContained) {
+  const resolver = typeof resolveContained === 'function' ? resolveContained : () => null;
+  const dbPath = resolver(path.join(userDir, 'career_db.json'), userDir);
+  const cdb = readJsonFileSafe(dbPath);
+  if (Array.isArray(cdb?.project_ledger) && cdb.project_ledger.length > 0) return true;
+  if (typeof resumePath === 'string' && resumePath) {
+    const resFile = resolver(resumePath, userDir);
+    const appJson = resFile ? resolver(path.join(path.dirname(resFile), 'application.json'), userDir) : null;
+    const appData = readJsonFileSafe(appJson);
+    if (Array.isArray(appData?.profile_snapshot?.project_ledger) && appData.profile_snapshot.project_ledger.length > 0) return true;
+  }
+  return false;
+}
+
+async function serveAddendum({ req, res, resolved, userDir, fallbackMeta, previewCss = '', resolveContained }) {
+  const packetDir = path.dirname(resolved);
+  const appJson = resolveContained(path.join(packetDir, 'application.json'), userDir);
+  if (!appJson) { res.status(404).json({ error: 'packet source not found' }); return; }
+  const careerDbPath = resolveContained(path.join(userDir, 'career_db.json'), userDir) || '';
+  if (!hasProjectAddendum(userDir, resolved, resolveContained)) {
+    res.status(404).json({ error: 'no project addendum' });
+    return;
+  }
+  const rawFamily = typeof req.query.family === 'string' && req.query.family.trim() ? req.query.family.trim() : '';
+  const family = rawFamily ? normalizeFamily(rawFamily) : null;
+  if (rawFamily && !family) { res.status(400).json({ error: 'Choose Standard, Professional, Leadership, or Technical.' }); return; }
+  const meta = packetMeta(packetDir, fallbackMeta);
+  try {
+    if (req.query.as === 'html') {
+      const out = await renderPacketArtifact({ packetJsonPath: appJson, kind: 'addendum', format: 'html', family: family || meta.family || '', fallbackMeta, careerDbPath });
+      res.type('html').send(out.bytes.toString('utf8') + previewCss);
+      return;
+    }
+    const format = normalizeFormat(req.query.format || 'pdf', false);
+    if (!format) { res.status(400).json({ error: 'Choose pdf, docx, or rtf format.' }); return; }
+    const out = await renderPacketArtifact({ packetJsonPath: appJson, kind: 'addendum', format, family: family || meta.family || '', fallbackMeta, careerDbPath });
+    res.setHeader('Content-Type', out.mime);
+    res.setHeader('Content-Disposition', `${req.query.format ? 'attachment' : 'inline'}; filename="${out.filename}"`);
+    res.send(out.bytes);
+  } catch {
+    res.status(502).json({ error: 'Could not render the project addendum.' });
   }
 }
 
@@ -182,4 +241,6 @@ module.exports = {
   packetMeta,
   renderPacketArtifact,
   renderBlankTemplate,
+  hasProjectAddendum,
+  serveAddendum,
 };

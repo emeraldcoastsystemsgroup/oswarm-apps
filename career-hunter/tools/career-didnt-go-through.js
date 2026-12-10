@@ -5,10 +5,14 @@
  * 4 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.5: add persistent Pin to top ([data-dg-pin]) on Didn't go through rows, sorting pinned jobs first until unpinned, and add 1-click RTF, Autofill RTF, Word (.docx), and PDF download links right on failed job rows that have prepared documents.
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.1: replace the global mixed `Answers to review` banner workflow on Failed with per-job `Answer N questions` buttons (`button[data-dg-review]`) that open strictly that single job's unique unanswered questions and `Save & submit again` in place via `CareerAnswersReview.openForJobs`.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: add 1-click `Mark as submitted` (`data-dg-applied`) on Failed rows so manually submitted jobs create an Application record, archive their packet, and leave Failed immediately; restructure Failed cards with a clean top header + single-row toolbar (compact `📌` icon button inline with actions), full-width body with inline badge callouts, and `Autofill DOCX` downloads.
+ * 7 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.4: add instant hover/focus CAPTCHA warning tooltip (`CAPTCHA_RESTART_TIP`, `data-captcha-blocked="true"`, `data-captcha-tip`, amber warning badge/dot) on `Go on` / `Approve again` restart buttons when an attempt is blocked by CAPTCHA, and strip interior periods from `download` filename stems.
  */
 (()=>{'use strict';
  const API='/api/career-hunter',BOARD=API+'/board-native',FRESH_MS=3000,REVIEW=API+'/answers-to-review-ui';
  const BUTTON={'go-on':'Go on','approve-again':'Approve again'};
+ const CAPTCHA_RESTART_TIP='Blocked by CAPTCHA — stay available at your browser to solve the CAPTCHA within the 5-minute window so Career can pick back up and continue automatically.';
+ const CAPTCHA_RE=/\bcaptcha\b|verify you are human|check that you are a person|solve the (?:site['’]s )?(?:captcha )?check|site['’]s check/i;
+ const isCaptchaItem=item=>item?.captchaBlocked===true||CAPTCHA_RE.test(String(item?.what||''));
  const ICON={
   answer:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 1.5-2.5 2-2.5 3.5"/><circle cx="12" cy="15.5" r=".7" fill="currentColor"/></svg>',
   'approve-again':'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>',
@@ -68,6 +72,11 @@
    +'.dg-row .dg-what b,.dg-row .dg-next b{display:inline-block;margin:0 6px 0 0;padding:1px 8px;border-radius:6px;font-size:12px;font-weight:700;line-height:18px;vertical-align:baseline}'
    +'.dg-row .dg-what b{background:color-mix(in srgb,var(--ds-bad,var(--status-error)) 14%,var(--ds-surface,var(--panel)));color:var(--ds-bad,var(--status-error))}'
    +'.dg-row .dg-next b{background:var(--ds-surface-2,var(--panel2));color:var(--ds-ink,var(--text))}'
+   +'.dg-row .dg-what b.dg-captcha-badge{background:color-mix(in srgb,var(--ds-warn-ink,var(--status-warning,#d97706)) 16%,var(--ds-surface,var(--panel)));color:var(--ds-warn-ink,var(--status-warning,#d97706));border:1px solid color-mix(in srgb,var(--ds-warn-ink,var(--status-warning,#d97706)) 45%,transparent)}'
+   +'.dg-row .row-actions .btn[data-captcha-blocked="true"]{border-color:var(--ds-warn-ink,var(--status-warning,#d97706));box-shadow:0 0 0 1px color-mix(in srgb,var(--ds-warn-ink,var(--status-warning,#d97706)) 35%,transparent)}'
+   +'.dg-row .row-actions .btn[data-captcha-blocked="true"]::before{content:"";position:absolute;top:-3px;right:-3px;width:9px;height:9px;border-radius:999px;background:var(--ds-warn-ink,var(--status-warning,#d97706));border:1.5px solid var(--ds-surface,var(--panel,#0f172a))}'
+   +'[data-captcha-tip]{position:relative}'
+   +'[data-captcha-tip]:hover::after,[data-captcha-tip]:focus-visible::after{content:attr(data-captcha-tip);position:absolute;right:0;bottom:calc(100% + 8px);z-index:40;width:max-content;max-width:min(320px,80vw);padding:8px 11px;border-radius:10px;border:1px solid var(--ds-warn-ink,var(--status-warning,#d97706));background:var(--ds-surface,var(--panel,#0f172a));color:var(--ds-ink,var(--text,#f8fafc));font-size:12.5px;font-weight:600;line-height:17px;white-space:normal;text-align:left;box-shadow:0 10px 24px rgba(0,0,0,.32);pointer-events:none}'
    +'.dg-files{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:2px 0 0;padding:8px 0 0;border-top:1px solid color-mix(in srgb,var(--ds-edge,var(--line)) 60%,transparent);font-size:12px;line-height:18px;color:var(--ds-ink-2,var(--muted))}'
    +'.dg-files a{display:inline-flex;align-items:center;min-height:28px;padding:2px 10px;border-radius:6px;border:1px solid var(--ds-line-control,var(--line));background:var(--ds-surface-2,var(--panel));color:var(--ds-ink,var(--text));text-decoration:none;font-size:12px;font-weight:600}'
    +'.dg-files a:hover{border-color:var(--accent)}'
@@ -94,9 +103,9 @@
   const id=Number(item.postingId),hasRes=Boolean(item.job?.has_resume),hasCov=Boolean(item.job?.has_cover);
   const regenChip=`<a href="${jobHref(id)}&amp;step=tailor" data-dg-tailor="${id}" data-career-tool="career-submissions" title="Open step 1 · Tailor to regenerate résumé &amp; cover letter">↻ Tailor / Regenerate</a>`;
   if(!hasRes&&!hasCov)return `<p class="dg-files" data-dg-files="${id}">${regenChip}</p>`;
-  const safe=v=>String(v??'').replace(/[\u0000-\u001f\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim().slice(0,70);
+  const safe=v=>String(v??'').replace(/\./g,'').replace(/[\u0000-\u001f\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim().slice(0,70);
   const base=[safe(item.company)||'Employer',safe(item.req)||('Job '+id),safe(item.title)||'Job'].join(' - ');
-  const dl=(kind,fmt,label,doc)=>`<a href="${API}/resume?id=${id}&amp;kind=${kind}&amp;format=${fmt}" download="${esc(base+' - '+doc+'.'+fmt)}" data-dg-dl="${kind}:${fmt}">${label}</a>`;
+  const dl=(kind,fmt,label,doc)=>`<a href="${API}/resume?id=${id}&amp;kind=${kind}&amp;format=${fmt}" download="${esc(base+' - '+safe(doc)+'.'+fmt)}" data-dg-dl="${kind}:${fmt}">${label}</a>`;
   const resLinks=hasRes?`<b>Résumé:</b> ${dl('parse','docx','Autofill DOCX','Resume (for upload)')} ${dl('resume','docx','Word (.docx)','Resume')} ${dl('resume','rtf','RTF','Resume')} ${dl('resume','pdf','PDF','Resume')}`:'';
   const covLinks=hasCov?`${hasRes?' · ':''}<b>Cover:</b> ${dl('cover','rtf','RTF','Cover Letter')} ${dl('cover','docx','Word','Cover Letter')} ${dl('cover','pdf','PDF','Cover Letter')}`:'';
   return `<p class="dg-files" data-dg-files="${id}">${resLinks}${covLinks} · ${regenChip}</p>`;
@@ -106,19 +115,23 @@
   const reqUrl=window.CareerJobActions?.employerUrl?window.CareerJobActions.employerUrl(item.url):safeHttpUrl(item.url);
   const askLabel=asked.length===1?'Answer 1 question':`Answer ${asked.length} questions`;
   const answer=!done&&ask?`<button type="button" class="btn primary dg-answer-btn" data-dg-review="${id}" title="${esc(askLabel+' for this job & submit again')}" aria-label="${esc(askLabel)}">${ICON.answer}<span>${esc(askLabel)}</span></button>`:'';
-  const actTitle=item.action==='go-on'?'Go on — resume on your Chrome':'Approve again — queue on your Chrome';
-  const main=BUTTON[item.action]?`<button type="button" class="btn${ask||done?'':' primary'} dg-icon-btn" data-dg-act="${esc(item.action)}" data-dg-job="${id}"${done?' disabled aria-disabled="true"':''} title="${actTitle}" aria-label="${BUTTON[item.action]}">${ICON[item.action]}<span class="dg-sr">${BUTTON[item.action]}</span></button>`:'';
+  const cap=!done&&isCaptchaItem(item);
+  const actTitle=cap?CAPTCHA_RESTART_TIP:(item.action==='go-on'?'Go on — resume on your Chrome':'Approve again — queue on your Chrome');
+  const actAria=cap?`${BUTTON[item.action]} — ${CAPTCHA_RESTART_TIP}`:BUTTON[item.action];
+  const capAttrs=cap?` data-captcha-blocked="true" data-captcha-tip="${esc(CAPTCHA_RESTART_TIP)}"`:'';
+  const main=BUTTON[item.action]?`<button type="button" class="btn${ask||done?'':' primary'} dg-icon-btn" data-dg-act="${esc(item.action)}" data-dg-job="${id}"${done?' disabled aria-disabled="true"':''}${capAttrs} title="${esc(actTitle)}" aria-label="${esc(actAria)}">${ICON[item.action]}<span class="dg-sr">${BUTTON[item.action]}</span></button>`:'';
   const openJob=arch?`<button type="button" class="btn dg-icon-btn" data-dg-open-job="${id}" disabled aria-disabled="true" title="Archived — packet removed">${ICON.job}<span class="dg-sr">Open the job</span></button>`
    :`<a class="btn${!done&&item.action==='open'&&!ask?' primary':''} dg-icon-btn" href="${jobHref(id)}" data-dg-open-job="${id}" data-career-tool="career-submissions" title="Open job in Career" aria-label="Open the job: ${esc(name)}">${ICON.job}<span class="dg-sr">Open the job</span></a>`;
   const openReq=reqUrl?`<a class="btn dg-icon-btn" href="${esc(reqUrl)}" target="_blank" rel="noopener" data-dg-open-req="${id}" title="Open employer requisition in new tab" aria-label="Open requisition: ${esc(name)}">${ICON.req}<span class="dg-sr">Open req</span></a>`:'';
   const markSub=sub?`<button type="button" class="btn dg-icon-btn" data-dg-applied="${id}" disabled aria-disabled="true" title="Submitted — archived to Applications" aria-label="Submitted: ${esc(name)}">${ICON.submitted}<span class="dg-sr">Submitted</span></button>`
    :`<button type="button" class="btn dg-icon-btn" data-dg-applied="${id}"${arch?' disabled aria-disabled="true"':''} title="Mark as submitted" aria-label="Mark as submitted: ${esc(name)}">${ICON.submitted}<span class="dg-sr">Mark as submitted</span></button>`;
   const next=arch?'Archived and removed — résumé files deleted; record kept in History.':sub?'Marked as submitted and archived to Applications.':(ask?`Press ${askLabel} to answer “${asked[0]}”${asked.length>1?` and ${asked.length-1} more`:''} for this job and submit again.`:item.next);
-  return `<article class="job-row dg-row" data-job-id="dg-${id}" data-dg-row="${id}" data-dg-from="${esc(item.from)}"${item.pinned===true?' data-pinned="true"':''}${sub?' data-submitted="true"':''}${arch?' data-archived="true"':''}>`
+  const capBadge=cap?'<b class="dg-captcha-badge">⚠ Blocked by CAPTCHA</b> ':'';
+  return `<article class="job-row dg-row" data-job-id="dg-${id}" data-dg-row="${id}" data-dg-from="${esc(item.from)}"${cap?' data-captcha-blocked="true"':''}${item.pinned===true?' data-pinned="true"':''}${sub?' data-submitted="true"':''}${arch?' data-archived="true"':''}>`
    +`<div class="dg-top"><div class="dg-title-block"><a class="job-title dg-title" href="${jobHref(id)}" data-career-tool="career-submissions">${esc(item.title||'Application')}</a>`
    +`<div class="dg-sub"><p class="job-company muted">${esc(item.company)}</p><div class="meta">${place?`<span class="dg-site">${esc(place)}</span>`:''}${at?`<span>Ended <time datetime="${esc(item.endedAt)}">${esc(at)}</time></span>`:''}</div></div></div>`
    +`<div class="row-actions">${pinButtonMarkup(item)}${answer}${main}${openJob}${openReq}${markSub}${archiveButtonMarkup(item,name)}</div></div>`
-   +`<div class="dg-body"><p class="dg-what"><b>What went wrong</b> ${esc(item.what)}</p>${next?`<p class="dg-next"><b>What to do next</b> ${esc(next)}</p>`:''}${fileStripMarkup(item)}</div></article>`;
+   +`<div class="dg-body"><p class="dg-what"><b>What went wrong</b> ${capBadge}${esc(item.what)}</p>${next?`<p class="dg-next"><b>What to do next</b> ${esc(next)}</p>`:''}${fileStripMarkup(item)}</div></article>`;
  }
  /**
   * @description The entry to Answers to review, with its count, when questions only the person can answer hold up jobs.
@@ -247,5 +260,5 @@
   void refresh();
   return {refresh:()=>refresh(true),items:()=>items};
  }
- window.CareerDidntGoThrough={read,count,row,mount,jobHref,reviewEntry};
+ window.CareerDidntGoThrough={CAPTCHA_RESTART_TIP,isCaptchaItem,read,count,row,mount,jobHref,reviewEntry};
 })();

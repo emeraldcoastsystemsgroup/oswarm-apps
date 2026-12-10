@@ -1,4 +1,5 @@
 /** CHANGE LOG
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.82.3: enforce post-send MFA timestamp floor (`sentAfterMs` with 2s clock-skew tolerance), `excludeMessageIds` filtering (up to 32 Gmail message IDs), `atMs` + `messageId` on every `status: 'found'` response, and 4-16 char printable ASCII symbol access-code extraction (`34r?Jq5d6x`, `=$#6UF98e0`, `fPSKe1Fv+Y`, `$ck9yqo8uE`) for Oracle Taleo with zero token/code logging.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.82.2: include Gmail Spam (`includeSpamTrash=true` with `-in:trash` in `q`), add Oracle Taleo (`taleo.net`, `oracle.com`) and optional redirected ATS `targetUrl` resolution (persisting `resolvedFormUrl` on generic wrapper postings so subsequent review/approval packets open on the real ATS origin), and extract deterministic temporary username/code and generated access codes (`tempUsername`, `tempCode`, `accessCode`, `kind: 'access_code' | 'temp_credentials'`) from multi-step ATS sign-in emails with zero token/credential logging.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.82.1: extend Gmail inbox link lookup to detect pre-login vendor magic links and "open/continue your application" links across ATS engines (Eightfold, SmartRecruiters, iCIMS, Oracle, SuccessFactors, Lever, Ashby, Greenhouse, Workday, and custom employer domains) alongside account-verification links, returning `kind` (`verify` | `open_application`) and `openInBrowser` without consuming one-time sign-in tokens server-side.
  * 1 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: deterministic, no-LLM Gmail lookup and pre-activation of employer account-verification links (such as Workday "Verify your account" emails from myworkday.com / myworkdayjobs.com) for the signed-in owner's own postings and runs, strictly isolated by approved sender domain and exact employer origin, with zero URL/token logging.
@@ -35,7 +36,8 @@ const IGNORE_LABEL=/\b(?:unsubscribe|opt\s*out|privacy|terms|preferences|manage\
 const JOB_ONLY_PATH=/\/job\/[^/]+$/i;
 const TEMP_USER_RE=/\b(?:temporary\s+user\s*(?:name|id)|temp\s+user\s*(?:name|id)|user\s*name|login\s*id)\s*(?:is|:|-)\s*([A-Za-z0-9._@+-]{3,80})(?=\s|$|[.,;])/i;
 const TEMP_CODE_RE=/\b(?:temporary\s+(?:password|passcode|code|pin)|temp\s+(?:password|passcode|code|pin)|one[- ]?time\s+(?:password|passcode))\s*(?:is|:|-)\s*([^\s<>"',;]{4,48})(?=\s|$|[.,;])/i;
-const ACCESS_CODE_RE=/\b(?:generated\s+access\s+code|access\s+code|verification\s+code|security\s+code|one[- ]?time\s+(?:access\s+)?code)\s*(?:is|:|-)\s*([A-Za-z0-9]{4,12})\b/i;
+const ACCESS_CODE_RE=/\b(?:generated\s+access\s+code|access\s+code|verification\s+code|security\s+code|one[- ]?time\s+(?:access\s+)?code)\s*(?:is|:|-)\s*([\x21-\x7e]{4,18})(?=\s|$|[<>])/gi;
+const DURATION_RE=/^\d+(?:s|sec|secs|m|min|mins|h|hr|hrs|d|day|days)$/i;
 const CONNECT='Connect the Gmail account you apply with, with mail read access, in Connections.';
 const answer=(status,why)=>({status,why});
 
@@ -89,6 +91,16 @@ function classifyLink(u,label,isVerifyMail,isMagicMail){
  if(isMagicMail&&(MAGIC_PATH.test(pathAndQuery)||(MAGIC_LABEL.test(label)&&u.pathname.length>1)))return 'open_application';
  return '';
 }
+function cleanAccessCode(raw){
+ let token=String(raw||'').trim();
+ if(/[.,;]$/.test(token)&&(token.length!==10||/^[A-Za-z0-9]+[.,;]$/.test(token))){
+  token=token.replace(/[.,;]+$/,'');
+ }
+ if(token.length<4||token.length>16||!/^[\x21-\x7e]{4,16}$/.test(token))return '';
+ if(/^https?:\/\//i.test(token)||DURATION_RE.test(token))return '';
+ if(!(/\d/.test(token)||token.replace(/[^A-Z]/g,'').length>=6))return '';
+ return token;
+}
 /**
  * @description Deterministically extract temporary username, temporary password/code, or generated access code from
  * an ATS email's readable text without invoking any model. Never logged.
@@ -98,7 +110,11 @@ function extractTempCredentials(text){
  const clean=String(text||'');
  const tempUsername=TEMP_USER_RE.exec(clean)?.[1]?.trim()||'';
  const tempCode=TEMP_CODE_RE.exec(clean)?.[1]?.trim()||'';
- let accessCode=ACCESS_CODE_RE.exec(clean)?.[1]?.trim()||'';
+ let accessCode='';
+ for(const m of clean.matchAll(ACCESS_CODE_RE)){
+  const candidate=cleanAccessCode(m[1]);
+  if(candidate){accessCode=candidate;break;}
+ }
  if(!accessCode&&!tempCode&&/\b(?:access|verification|security)\s+code\b/i.test(clean)){
   const cands=codes.candidates(clean);
   if(cands.length===1)accessCode=cands[0];
@@ -155,10 +171,26 @@ function siteMailFor(siteId){
  let rulesMail=[];try{if(siteId)rulesMail=sites.siteRules(siteId).mail||[];}catch{rulesMail=[];}
  return [...rulesMail,...(SITE_SENDERS[siteId]||[])];
 }
+function parseTimingFilters(body){
+ let sentAfterMs=null,excludeIds=new Set();
+ if(body.sentAfterMs!==undefined&&body.sentAfterMs!==null){
+  if(typeof body.sentAfterMs!=='number'||!Number.isFinite(body.sentAfterMs)||body.sentAfterMs<=0)
+   return {error:answer('invalid','sentAfterMs must be a positive timestamp in milliseconds.')};
+  sentAfterMs=Math.floor(body.sentAfterMs);
+ }
+ if(body.excludeMessageIds!==undefined&&body.excludeMessageIds!==null){
+  if(!Array.isArray(body.excludeMessageIds)||body.excludeMessageIds.length>32||body.excludeMessageIds.some(id=>typeof id!=='string'||!MESSAGE.test(id)))
+   return {error:answer('invalid','excludeMessageIds must be an array of up to 32 Gmail message IDs.')};
+  excludeIds=new Set(body.excludeMessageIds);
+ }
+ return {sentAfterMs,excludeIds};
+}
 function resolveTarget(sub,dir,body,deps){
  const keys=Object.keys(body||{});
- if(!keys.length||keys.some(k=>!['postingId','runId','lookbackMs','activate','targetUrl'].includes(k)))
+ if(!keys.length||keys.some(k=>!['postingId','runId','lookbackMs','activate','targetUrl','sentAfterMs','excludeMessageIds'].includes(k)))
   return {error:answer('invalid','Specify postingId or runId.')};
+ const filters=parseTimingFilters(body);
+ if(filters.error)return filters;
  let explicitTarget=null;
  if(body.targetUrl!==undefined){
   explicitTarget=validateAtsTarget(body.targetUrl);
@@ -171,6 +203,7 @@ function resolveTarget(sub,dir,body,deps){
   postingId=postingId??saved.postingId;origin=String(saved.origin||'');siteId=String(saved.site||'');company=String(saved.company||'');
   const approvedMs=Date.parse(saved.approvedAt||'');if(Number.isFinite(approvedMs))sinceFloor=approvedMs-DEFAULT_LOOKBACK_MS;
  }
+ if(filters.sentAfterMs!==null)sinceFloor=Math.max(sinceFloor,Math.max(0,filters.sentAfterMs-2000));
  if(!Number.isSafeInteger(postingId)||postingId<1)return {error:answer('invalid','Specify a valid postingId.')};
  let savedBoard=null;try{savedBoard=board.readBoardState(dir).jobs[postingId]||null;}catch{savedBoard=null;}
  const row=deps.posting?.(sub,postingId);
@@ -192,7 +225,7 @@ function resolveTarget(sub,dir,body,deps){
  const senders=[...new Set(origins.flatMap(o=>help.senders(o,mailList)))].slice(0,10);
  const lookback=Number.isFinite(body.lookbackMs)?Math.min(MAX_LOOKBACK_MS,Math.max(MIN_LOOKBACK_MS,Math.floor(body.lookbackMs))):DEFAULT_LOOKBACK_MS;
  return {postingId,runId:body.runId||null,origin:origins[0],origins,siteId:explicitTarget?.siteId||siteId,company,email,senders,
-  activate:body.activate!==false,sinceFloor,lookback};
+  activate:body.activate!==false,sinceFloor,lookback,sentAfterMs:filters.sentAfterMs,excludeIds:filters.excludeIds};
 }
 function gmailApi(fetcher){
  return async apiPath=>{
@@ -224,6 +257,7 @@ async function lookup(sub,dir,body,deps={},how={}){
  const target=resolveTarget(sub,dir,body,deps);
  if(target.error)return target.error;
  const since=Math.max(target.sinceFloor||0,now-target.lookback);
+ const minAt=target.sentAfterMs?Math.max(0,Math.floor(target.sentAfterMs)-2000):since;
  const api=gmailApi(fetcher);
  const said=(result,extra={})=>{log({postingId:target.postingId,runId:target.runId,origin:target.origin,status:result.status,...extra});return result;};
  try{
@@ -232,12 +266,12 @@ async function lookup(sub,dir,body,deps={},how={}){
    return said(answer('unavailable','The connected Gmail mailbox is not the email on this application, so Career did not read it.'));
   const query=`after:${Math.floor(since/1000)} -in:trash from:(${target.senders.join(' OR ')})`;
   const listed=await api(`messages?maxResults=${MAX_LIST}&includeSpamTrash=true&q=${encodeURIComponent(query)}`);
-  const ids=(Array.isArray(listed?.messages)?listed.messages:[]).map(m=>String(m?.id||'')).filter(id=>MESSAGE.test(id)).slice(0,MAX_READ);
+  const ids=(Array.isArray(listed?.messages)?listed.messages:[]).map(m=>String(m?.id||'')).filter(id=>MESSAGE.test(id)&&!target.excludeIds.has(id)).slice(0,MAX_READ);
   const kept=[];
   for(const id of ids){
    const msg=await api('messages/'+encodeURIComponent(id)+'?format=full'),at=Number(msg?.internalDate),from=codes.sender(msg);
    const allowed=Boolean(from.domain)&&target.senders.some(s=>from.domain===s||from.domain.endsWith('.'+s));
-   if(Number.isFinite(at)&&at>=since&&allowed)kept.push({id,at,from,msg});
+   if(Number.isFinite(at)&&at>=minAt&&at>=since&&allowed&&!target.excludeIds.has(id))kept.push({id,at,from,msg});
   }
   kept.sort((a,b)=>b.at-a.at);
   for(const item of kept){
@@ -250,11 +284,11 @@ async function lookup(sub,dir,body,deps={},how={}){
     const {href,kind}=found[0];
     const activatedHttpStatus=target.activate?await tryEgressGet(fetcher,href,kind):null;
     const openInBrowser=kind==='open_application'||activatedHttpStatus===null;
-    return said({status:'found',kind,openInBrowser,url:href,origin:new URL(href).origin,from:item.from.address,at:item.at,messageId:item.id,activatedHttpStatus,...credFields},noted);
+    return said({status:'found',kind,openInBrowser,url:href,origin:new URL(href).origin,from:item.from.address,at:item.at,atMs:item.at,messageId:item.id,activatedHttpStatus,...credFields},noted);
    }
    if(creds.accessCode||(creds.tempUsername&&creds.tempCode)){
     const kind=creds.accessCode&&!creds.tempCode?'access_code':'temp_credentials';
-    return said({status:'found',kind,openInBrowser:false,url:null,origin:target.origin,from:item.from.address,at:item.at,messageId:item.id,activatedHttpStatus:null,...credFields},noted);
+    return said({status:'found',kind,openInBrowser:false,url:null,origin:target.origin,from:item.from.address,at:item.at,atMs:item.at,messageId:item.id,activatedHttpStatus:null,...credFields},noted);
    }
   }
   return said(answer('none','No account-verification or sign-in link email has arrived for this site yet.'));

@@ -2,6 +2,7 @@
  * CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.34 (the lead, 2026-12-02: two Career downloads said "Saved" inside the cockpit and saved nothing; CATALOG-CAREER-MASTER-DATA-DOWNLOAD-001 and CATALOG-CAREER-PROFESSIONAL-DOWNLOAD-002): a browser saves a file a page hands it only as a protected same-origin attachment inside the cockpit's frame, as AI Office 2.20.22 and Publishing 0.5.17 deliver theirs; a file the page built in memory (a blob link) is dropped there without a word. A résumé file the page has fetched and verified (Career's own Word, PDF or RTF, or AI Office's) is kept here for ten minutes in the person's own folder under a random name, so the page can hand the browser a link to it. Only a Word, PDF or RTF file whose first bytes are that format's, at most 8 MiB, whose SHA-256 is the one the page computed; another person's folder is never read.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.34 (CATALOG-CAREER-POSTING-TEXT-DOWNLOAD-003): the job posting as plain text is kept the same way: a .txt file of UTF-8 text with no NUL, at most 1 MiB.
+ * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.4: strip interior periods (`.`) from kept download filename stems so saved `.docx`/`.pdf`/`.rtf` attachments never trip ATS multi-dot upload validators.
  */
 'use strict';
 const crypto = require('node:crypto');
@@ -19,10 +20,10 @@ const TOKEN = /^[a-f0-9]{32}$/;
 
 const refuse = (message, status = 400) => Object.assign(new Error(message), { status });
 
-/** @description A file name a browser may save: printable ASCII without separators, ending in the kind's extension. */
+/** @description A file name a browser may save: printable ASCII without separators or interior periods, ending in the kind's extension. */
 function fileName(name, kind) {
   const stem = String(name || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/\.[A-Za-z0-9]{1,5}$/, '')
-    .replace(/[^A-Za-z0-9 _.()-]+/g, '_').replace(/\s+/g, ' ').trim().slice(0, 100) || 'Career document';
+    .replace(/\./g, '').replace(/[^A-Za-z0-9 _()-]+/g, '_').replace(/\s+/g, ' ').trim().slice(0, 100) || 'Career document';
   return `${stem}.${kind}`;
 }
 

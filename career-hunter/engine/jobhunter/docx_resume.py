@@ -6,6 +6,7 @@
 # 2 | maintainer@emeraldcoastsystemsgroup.com | 1.68.21: route shell-wrapper soffice binaries through /usr/bin/sh when /bin/sh is absent (as inside oshald's bwrap sandbox where /usr is mounted without /bin), keeping direct invocation when /bin/sh exists or for non-script binaries.
 # 3 | maintainer@emeraldcoastsystemsgroup.com | 1.72.0: export-packet --kind parse --format docx renders the job's parse résumé (docx_parse, Resume_Parse.docx) from application.json, for a packet made before 1.72.0; it is Word only and needs no LibreOffice.
 # 4 | maintainer@emeraldcoastsystemsgroup.com | 1.81.3: stamp today's submission date (Month D, YYYY in CAREER_TIME_ZONE or America/Chicago) on unsubmitted packets while preserving historical dates on submitted packets in _export_packet_cli.
+# 5 | maintainer@emeraldcoastsystemsgroup.com | 1.82.3: support `export-packet --kind addendum` (`--format docx|pdf|rtf|html`, optional `--career-db`) via `docx_addendum.export_addendum_cli` while keeping `docx_resume.py` under 800 lines.
 """Multi-user ATS-safe and RTF-safe executive resume & cover-letter pipeline.
 
 Zero hardcoded candidate PII, zero python-docx runtime dependency. Produces matched
@@ -640,6 +641,17 @@ def _resolve_export_cover_date(packet_json: Path, app_data: dict[str, Any], cove
 def _export_packet_cli(args: argparse.Namespace) -> int:
     packet_path = Path(args.packet_json)
     app_data = json.loads(packet_path.read_text(encoding="utf-8"))
+    if args.kind == "addendum":
+        from . import docx_addendum
+        cdb: dict[str, Any] | None = None
+        if getattr(args, "career_db", ""):
+            cdb_path = Path(args.career_db)
+            if cdb_path.is_file():
+                cdb = json.loads(cdb_path.read_text(encoding="utf-8"))
+        return docx_addendum.export_addendum_cli(app_data, Path(args.out_dir), args.format, family=args.family, career_db=cdb)
+    if args.format == "html":
+        print(json.dumps({"ok": False, "error": "html export is only supported for addendum previews"}))
+        return 1
     if args.kind == "parse":
         return _export_parse_cli(app_data, Path(args.out_dir), args.format)
     gen = app_data.get("generated") or {}
@@ -682,9 +694,10 @@ def main(argv: list[str] | None = None) -> int:
     p1 = sub.add_parser("export-packet")
     p1.add_argument("--packet-json", required=True)
     p1.add_argument("--out-dir", required=True)
-    p1.add_argument("--kind", choices=("resume", "cover", "parse"), default="resume")
-    p1.add_argument("--format", choices=("docx", "rtf", "pdf"), default="docx")
+    p1.add_argument("--kind", choices=("resume", "cover", "parse", "addendum"), default="resume")
+    p1.add_argument("--format", choices=("docx", "rtf", "pdf", "html"), default="docx")
     p1.add_argument("--family", default="")
+    p1.add_argument("--career-db", default="")
     p2 = sub.add_parser("export-template")
     p2.add_argument("--out-dir", required=True)
     p2.add_argument("--family", default="Professional")

@@ -1,6 +1,8 @@
 "use strict";
 /**
  * CHANGE LOG
+ * 54 | maintainer@emeraldcoastsystemsgroup.com | 1.82.4: decorate `status=queue` (Prepared) rows with `failedCaptcha: Boolean(failedInfo?.captchaBlocked)` alongside `failedApply`, `failedReason`, `failedNext`, and `failedAt`.
+ * 53 | maintainer@emeraldcoastsystemsgroup.com | 1.82.3: serve standalone `kind=addendum` (`Project_Addendum` PDF/DOCX/RTF/HTML preview) on `GET /resume` and expose `has_addendum` on `GET /jobs/:id` when `career_db.json` or `profile_snapshot` has a non-empty `project_ledger`.
  * 52 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: join 100% of non-submitted Failed postings (`failedItemsByPosting`) into `status=queue` (Prepared) and `getJobStats.queued` regardless of 60-day posting age, decorating each Prepared row with `failedApply`, `failedReason`, `failedNext`, and `failedAt`.
  * 51 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: auto-reconcile held submission confirmations (`kind === 'acknowledged'`) on `GET /jobs/updates` so confirmed submissions never prompt for manual review on Home.
  * 50 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: enforce mutually exclusive Saved (`savedStageIds`) and Prepared (`queue` with generated résumé, including Failed items decorated with `failedApply`), persist pasted `jobDescription` to `job-context/<id>.json` before starting or queueing async generation (`asyncQueue: true`), support `useSavedTailoring: true`, and create/update `career_hunter_applications` + archive submitted packet artifacts on manual `status='applied'`.
@@ -175,7 +177,7 @@ async function getJobs(ctx, req, res) {
             if (query.status !== 'queue')
                 return withPrep;
             const failedInfo = failedMap.get(id);
-            return { ...withPrep, failedApply: Boolean(failedInfo), failedReason: failedInfo?.what || null, failedNext: failedInfo?.next || null, failedAt: failedInfo?.endedAt || null };
+            return { ...withPrep, failedApply: Boolean(failedInfo), failedCaptcha: Boolean(failedInfo?.captchaBlocked), failedReason: failedInfo?.what || null, failedNext: failedInfo?.next || null, failedAt: failedInfo?.endedAt || null };
         });
         logger.info({
             userSub,
@@ -549,7 +551,7 @@ async function serveResumeFile(req, res, postingId) {
         const meta = resolved ? docxExport.packetMeta(path.dirname(resolved), fallbackMeta) : { company: fallbackMeta.company, reqTag: docxExport.extractReqTag(fallbackMeta.ats_job_id, fallbackMeta.url, postingId), name: '' };
         return docxExport.packetFilename(meta, kind === 'cover_path' ? 'Cover_Letter' : 'Resume', 'pdf');
     };
-    if (req.query.submitted === '1') {
+    if (req.query.submitted === '1' && req.query.kind !== 'addendum') {
         if (req.query.format && String(req.query.format).toLowerCase() !== 'pdf') {
             res.status(400).json({ error: 'Only the retained submitted PDF is available.' });
             return;
@@ -582,6 +584,10 @@ async function serveResumeFile(req, res, postingId) {
     }
     if (!resolved) {
         res.status(404).json({ error: 'not found' });
+        return;
+    }
+    if (req.query.kind === 'addendum') {
+        await docxExport.serveAddendum({ req, res, resolved, userDir, fallbackMeta, previewCss: career_resume_preview_1.PREVIEW_SCREEN_CSS, resolveContained: career_resume_preview_1.resolveContainedRegularFile });
         return;
     }
     if (req.query.kind === 'parse') {
@@ -849,10 +855,11 @@ async function getJob(ctx, req, res) {
         const nowMs = Date.now(), sentCounts = companySent.companySentCounts(db, nowMs);
         const archivedByAge = jobAge.isArchivedByAge(row, nowMs);
         const prepInfo = companySent.decoratePreparedDate(row, { userDir, folders: regen.packetFolders(userDir), receipt: saved.jobs[postingId] || null, nowMs });
+        const hasAddendum = docxExport.hasProjectAddendum(userDir, row.resume_path, career_resume_preview_1.resolveContainedRegularFile);
         delete row.resume_path;
         delete row.cover_path;
         const placed = place.decorate(fit.decorateFit(pay.decoratePay(row)), homeOrNone(userSub));
-        const job = regen.decorateGenerationStatus(companySent.decorateJobSentAndAge({ ...emailUpdates.decorate(emailUpdates.read(userDir), boardState.decorateJob(saved, placed)), application, archived_by_age: archivedByAge, resume_generated_at: prepInfo.resume_generated_at, prepared_at: prepInfo.prepared_at, cover_date: prepInfo.cover_date, cover_stale_day: prepInfo.cover_stale_day }, sentCounts, nowMs), saved.jobs[postingId] || null, regen.generationStatusMap(userDir));
+        const job = regen.decorateGenerationStatus(companySent.decorateJobSentAndAge({ ...emailUpdates.decorate(emailUpdates.read(userDir), boardState.decorateJob(saved, placed)), application, has_addendum: hasAddendum, archived_by_age: archivedByAge, resume_generated_at: prepInfo.resume_generated_at, prepared_at: prepInfo.prepared_at, cover_date: prepInfo.cover_date, cover_stale_day: prepInfo.cover_stale_day }, sentCounts, nowMs), saved.jobs[postingId] || null, regen.generationStatusMap(userDir));
         // ?details=read (the posting sheet, while Career cannot keep a copy): a job with no description is read for this view only.
         const viewRead = req.query.details === 'read' && !/\S/.test(String(job.description ?? '')) ? await jobDetails.readForView(ctx, db, postingId) : null;
         const shown = viewRead?.description ? { ...job, description: viewRead.description, description_context: viewRead.description_context } : job;

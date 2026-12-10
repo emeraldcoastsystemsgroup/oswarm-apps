@@ -8,6 +8,7 @@
 # 4 | maintainer@emeraldcoastsystemsgroup.com | 1.76.1 (Roger, 2026-11-25: his Honeycomb résumé listed "Technical Quality Manager (TQM), SAP MaxAttention, embedded at ExxonMobil" and "...(Embedded at ExxonMobil)" as two jobs, both Jun 2011 to Dec 2013): drop_repeats keeps one entry per job when the model writes the same title at the same employer for the same span twice, the one bound to the recorded role first.
 # 5 | maintainer@emeraldcoastsystemsgroup.com | Production 1.79.3, 2026-11-28 (documents written by Generate again): one résumé listed a job twice, another gave two early jobs one "Early career" line dated 2000 to 2002 where the record holds 2000 to 2001 and 2001 to 2002. carry bound a written entry to its recorded job only by an exact title and employer (the hierarchy's anchors, whenever the profile links a client engagement), so a title the model shortened (its parenthesis left off) or an employer written without its city bound nothing: the job read as left out and was restored from the record beside the model's tailored copy, which drop_repeats did not see as the same job; and only such an exact entry had its dates written from the record, so a line over several jobs kept the span the model made up. stands_for now says which recorded jobs an entry is, by what it writes (the same title and employer; else, at the same employer, its title shortened or lengthened, the recorded years deciding between several; else, for a line over several jobs or an employer written as recorded, the jobs there its span holds, a line also those it touches), and as_recorded writes their recorded title, employer and dates over the entry's own, keeping its bullets, or writes an entry over several jobs as one entry each. _recorded_spans and _date_matches are gone: as_recorded does what they did for every bound entry. The ROLES TO CARRY rule asks for the listed dates too.
 # 6 | maintainer@emeraldcoastsystemsgroup.com | 1.82.2: skip roles marked exclude_from_resume in plan(), match same-employer roles by stands_for() ahead of employer-wide matching in _ordered() so multiple roles at one employer always sort strictly reverse-chronological, and raise RESTORED_OLDER_BULLETS from 2 to 3.
+# 7 | maintainer@emeraldcoastsystemsgroup.com | 1.82.3: exclude internal career_db schema/meta notes (_is_internal_note, such as project_ledger references and raw note markers) in _restored() and carry() so internal notes never appear on a résumé.
 """Which recorded roles a generated résumé carries, in which order, and the check that holds every generation to it.
 
 The model writes the words; this module decides which roles are on the page. A role the candidate holds now (no end
@@ -242,8 +243,19 @@ def _ordered(experience: list, entries: list, written: int, matching=roles_of):
     return [experience[position] for position in order], order != list(range(len(experience)))
 
 
+_INTERNAL_NOTE = re.compile(
+    r"\bproject_ledger\b|^\s*raw\s+note\s*:|\bcovers\s+most\s+engagements\s+in\s+the\b|\bsee\s+(?:attached\s+|project\s+)?addendum\b",
+    re.I,
+)
+
+
+def _is_internal_note(bullet: str) -> bool:
+    """Whether a recorded deliverable or bullet is an internal career_db schema/meta note rather than résumé prose."""
+    return bool(_INTERNAL_NOTE.search(_text(bullet)))
+
+
 def _restored(entry: dict, role: dict, embargo, named=False) -> dict:
-    bullets = [_text(item) for item in role.get("deliverables") or [] if _text(item)]
+    bullets = [_text(item) for item in role.get("deliverables") or [] if _text(item) and not _is_internal_note(item)]
     if embargo:
         bullets = [item for item in bullets if not any(term in item.lower() for term in embargo)]
     count = RESTORED_BULLETS if entry["current"] else RESTORED_OLDER_BULLETS
@@ -477,6 +489,8 @@ def carry(resume: dict, entries: list, prof: dict, embargo=()) -> dict:
         for item in experience if section == "experience" else resume.get(section) or []:
             if isinstance(item, dict):
                 item.pop("role", None)
+                if isinstance(item.get("bullets"), list) and any(_is_internal_note(b) for b in item["bullets"]):
+                    item["bullets"] = [b for b in item["bullets"] if not _is_internal_note(b)]
     resume["experience"] = experience
     return {"required": [entry["key"] for entry in entries if entry["required"]],
             "restored": [entry["key"] for entry in restored], "moved": len(moved),

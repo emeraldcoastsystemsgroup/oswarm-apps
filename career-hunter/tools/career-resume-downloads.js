@@ -3,6 +3,8 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Add FIPS-180-4 SHA-256 fallback so transient exports work on plain-HTTP LAN origins where crypto.subtle is unavailable.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.68.20: serve tailored packet Word (.docx), PDF, and RTF downloads directly from the server-side pure-stdlib OOXML executive pipeline (/api/career-hunter/resume?format=&family=) across all 4 template families (Standard, Professional, Leadership, Technical) for exact header/content parity while preserving Main résumé AI Office exports.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.80.34 (CATALOG-CAREER-PROFESSIONAL-DOWNLOAD-002: inside the cockpit Download selected file said "Saved document revision 1 · download started" and no file arrived; a file built in the page, a blob link, is dropped in the cockpit's frame): the verified file is handed to Career (POST /api/career-hunter/downloads, its SHA-256 checked there) and the browser saves it from Career's own link as a protected attachment, the way AI Office 2.20.22 and Publishing 0.5.17 deliver theirs. The status says the browser was asked to save the named file and that Career cannot see the browser's downloads; it never says a file was saved.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.82.3: allow `part === 'addendum'` (`Project_Addendum_<family>`) in `supplied()` for standalone Project Addendum template downloads.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.82.4: strip interior periods (`.`) from `dispositionFilename` stems so saved filenames carry only the final `.${format}` extension dot.
  */
 'use strict';
 {
@@ -85,10 +87,15 @@
   }
 
   function dispositionFilename(response, fallback, format) {
+    const cleanStem = (s) => String(s || '').replace(/\./g, '').replace(/[\\/\u0000-\u001f\u007f]/g, '_').replace(/\s+/g, ' ').trim();
     const header = response.headers.get('content-disposition') || '';
     const m = header.match(/filename="?([^";\r\n]+)"?/i);
-    if (m && m[1]) return m[1].replace(/[\\/\u0000-\u001f\u007f]/g, '_').slice(0, 110);
-    return (String(fallback).replace(/[\\/\u0000-\u001f\u007f]/g, '_').slice(0, 100) || 'Saved document') + '.' + format;
+    if (m && m[1]) {
+      const extMatch = m[1].match(/\.([A-Za-z0-9]{1,5})$/);
+      const stem = cleanStem(extMatch ? m[1].slice(0, -extMatch[0].length) : m[1]).slice(0, 104) || 'Saved_document';
+      return `${stem}.${extMatch ? extMatch[1] : format}`;
+    }
+    return (cleanStem(fallback).slice(0, 100) || 'Saved document') + '.' + format;
   }
 
   async function supplied(source, style, signal) {
@@ -100,13 +107,13 @@
         savedUrl: style === 'ats' ? OFFICE + '/documents/' + source.documentId + '/revisions/' + doc.revision + '/content' : null,
         notice: 'Main résumé, revision ' + doc.revision};
     }
-    if (source.type !== 'packet' || !Number.isSafeInteger(source.id) || source.id < 1 || !['resume', 'cover'].includes(source.part)) throw Error('Choose a saved generated résumé or cover letter.');
+    if (source.type !== 'packet' || !Number.isSafeInteger(source.id) || source.id < 1 || !['resume', 'cover', 'addendum'].includes(source.part)) throw Error('Choose a saved generated résumé, cover letter, or project addendum.');
     if (source.submitted) throw Error('Only the retained submitted PDF is available here. Use Download PDF above.');
     const family = FAMILIES.some(([val]) => val === style) ? style : 'Professional';
     const query = new URLSearchParams({id: String(source.id), kind: source.part, family});
     return {
       directPacketUrl: CAREER + '/resume?' + query.toString(),
-      title: (source.part === 'cover' ? 'Cover_Letter_' : 'Resume_') + family,
+      title: (source.part === 'cover' ? 'Cover_Letter_' : source.part === 'addendum' ? 'Project_Addendum_' : 'Resume_') + family,
       notice: `${family} template`,
     };
   }

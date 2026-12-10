@@ -19,6 +19,7 @@
  * 18 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.3: display "Résumé generated <Mon D, YYYY>" and "Cover letter dated <date>" on the approval screen's Files block.
  * 19 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: rename assisted Chrome heading and button from `Fill it in on my Chrome` to `Submit with Chrome`.
  * 20 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: expose `verifyLink({postingId|runId})` helper calling `POST /api/career-hunter/apply-verify-link` for employer account-verification link lookup from Gmail.
+ * 21 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.4: show live 5-minute CAPTCHA pause/auto-resume guidance while `run.status === 'waiting'` on a CAPTCHA check, and render `CAPTCHA_RESTART_TIP` (`data-captcha-blocked="true"`, `data-captcha-tip`, instant hover/focus CSS tooltip) on `Go on` restart buttons for CAPTCHA-blocked runs.
  */
 (()=>{'use strict';
  const API='/api/career-hunter',MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -27,7 +28,24 @@
  /** The states that keep a job's Send step on the run instead of the ways to send. */
  const SHOWN=new Set(['approved','queued','running','waiting','ready','paused','failed','not_seen']);
  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const btn=(text,action,primary=false)=>`<button type="button" class="btn${primary?' primary':''}" data-action="${action}">${text}</button>`;
+ const CAPTCHA_RESTART_TIP='Blocked by CAPTCHA — stay available at your browser to solve the CAPTCHA within the 5-minute window so Career can pick back up and continue automatically.';
+ const CAPTCHA_LIVE_NOTICE='Paused for CAPTCHA (5-minute timeout) — solve the CAPTCHA in the Chrome window and Career will pick right back up and continue automatically.';
+ const CAPTCHA_RE=/\bcaptcha\b|verify you are human|check that you are a person|solve the (?:site['’]s )?(?:captcha )?check|site['’]s check/i;
+ function isCaptchaRun(run,line=''){
+  const live=run?.live||{};
+  if(live.reason?.kind==='check'||(run?.handBacks||[]).at(-1)?.kind==='check')return true;
+  return [line,run?.reason,live.reason?.text,live.line].some(v=>CAPTCHA_RE.test(String(v||'')));
+ }
+ function ensureCaptchaStyles(){
+  if(typeof document==='undefined'||!document.head||document.getElementById('assistCaptchaStyle'))return;
+  const s=document.createElement('style');s.id='assistCaptchaStyle';
+  s.textContent='.assist-captcha-notice{border-color:color-mix(in srgb,var(--ds-warn-ink,var(--status-warning,#d97706)) 50%,var(--ds-edge,var(--line)));background:color-mix(in srgb,var(--ds-warn-ink,var(--status-warning,#d97706)) 12%,var(--ds-surface,var(--panel)));font-weight:600}'
+   +'.assist-run .actions .btn[data-captcha-blocked="true"]{position:relative;border-color:var(--ds-warn-ink,var(--status-warning,#d97706));box-shadow:0 0 0 1.5px color-mix(in srgb,var(--ds-warn-ink,var(--status-warning,#d97706)) 42%,transparent)}'
+   +'.assist-run [data-captcha-tip]{position:relative}'
+   +'.assist-run [data-captcha-tip]:hover::after,.assist-run [data-captcha-tip]:focus-visible::after{content:attr(data-captcha-tip);position:absolute;left:0;bottom:calc(100% + 8px);z-index:40;width:max-content;max-width:min(340px,84vw);padding:8px 11px;border-radius:10px;border:1px solid var(--ds-warn-ink,var(--status-warning,#d97706));background:var(--ds-surface,var(--panel,#0f172a));color:var(--ds-ink,var(--text,#f8fafc));font-size:12.5px;font-weight:600;line-height:17px;white-space:normal;text-align:left;box-shadow:0 10px 24px rgba(0,0,0,.32);pointer-events:none}';
+  document.head.append(s);
+ }
+ const btn=(text,action,primary=false,extra='')=>`<button type="button" class="btn${primary?' primary':''}" data-action="${action}"${extra}>${text}</button>`;
  const PLATFORMS={windows:'Windows',win32:'Windows',linux:'Linux',darwin:'Mac',macos:'Mac',mac:'Mac'};
  /** @description Formatted computer label including platform when known (delegates to CareerApplyReady.labelOf when loaded). @param {object} worker @returns {string} */
  function deviceLabel(worker){
@@ -171,18 +189,22 @@
   * @param {object} run GET /apply-runs (publicRun). @param {object[]} [cards] Its waiting question cards. @returns {string} Markup.
   */
  function state(run,cards=[]){
+  ensureCaptchaStyles();
   const live=run.live||{},byCareer=run.status==='submitted'&&run.submittedBy==='career';
   const heading=run.status==='waiting'?live.line||'Waiting for you':byCareer?'Submitted by Career after your approval':HEADING[run.status]||run.status;
   const line=run.status==='ready'?live.ready||'Ready: check it and press Submit in the Chrome window.':run.status==='running'||run.status==='queued'?live.line
    :run.status==='approved'?'Career has not started on your computer yet. Press Go on to start it.':run.status==='waiting'?live.reason?.text:run.status==='submitted'?'The employer’s confirmation was seen.'
    :run.status==='not_seen'?(run.pressedByCareer?run.reason:'Mark it applied when you have.'):run.reason;
+  const captcha=isCaptchaRun(run,line);
+  const captchaWaiting=run.status==='waiting'&&captcha?`<p class="notice assist-captcha-notice" id="assistCaptchaNotice" data-captcha-waiting="true" role="status">${esc(CAPTCHA_LIVE_NOTICE)}</p>`:'';
   const pages=live.pages?.length?`<ul class="assist-pages">${live.pages.map(page=>`<li>${esc(page)}</li>`).join('')}</ul>`:'';
   const moving=['approved','queued','running','waiting','ready'].includes(run.status),again=['paused','failed'].includes(run.status)&&!run.expired;
   const remembered=again?'<p class="hint" id="assistRemembered">Career remembers what it already entered and your answers, so it fills in again from where it was without asking you again.</p>':'';
-  const actions=[moving?btn('Stop','assist-stop'):'',run.status==='approved'&&!run.expired?btn('Go on','assist-go-on',true):again?btn('Go on — fill in again from where it was','assist-go-on',true):'',run.status==='not_seen'?btn('Mark as submitted','applied',true):'',
+  const goExtra=label=>captcha?` data-captcha-blocked="true" title="${esc(CAPTCHA_RESTART_TIP)}" data-captcha-tip="${esc(CAPTCHA_RESTART_TIP)}" aria-label="${esc(label+' — '+CAPTCHA_RESTART_TIP)}"`:'';
+  const actions=[moving?btn('Stop','assist-stop'):'',run.status==='approved'&&!run.expired?btn('Go on','assist-go-on',true,goExtra('Go on')):again?btn('Go on — fill in again from where it was','assist-go-on',true,goExtra('Go on — fill in again from where it was')):'',run.status==='not_seen'?btn('Mark as submitted','applied',true):'',
    ['paused','stopped','failed','not_seen'].includes(run.status)||run.expired?btn('← Other ways to send','assist-other'):''].join('');
   const picture=run.status==='submitted'&&run.confirmationFile?`<figure><img style="max-width:100%" src="${API}/apply-runs/${encodeURIComponent(run.id)}/confirmation" alt="The employer’s confirmation"><figcaption>The employer’s confirmation, kept by Career.</figcaption></figure>`:'';
-  return `<section class="assist-run" id="assistRun" aria-live="polite"><h2 id="assistState">${esc(heading)}</h2>${line?`<p id="assistLine">${esc(line)}</p>`:''}${approvedBy(run)}${remembered}${pages}${cards.map(cardView).join('')}${picture}<div class="actions">${actions}</div><div id="applyReceiptHost"></div></section>`;
+  return `<section class="assist-run" id="assistRun" aria-live="polite"><h2 id="assistState">${esc(heading)}</h2>${line?`<p id="assistLine">${esc(line)}</p>`:''}${captchaWaiting}${approvedBy(run)}${remembered}${pages}${cards.map(cardView).join('')}${picture}<div class="actions">${actions}</div><div id="applyReceiptHost"></div></section>`;
  }
  async function request(path,body){return window.CareerSubmit.request(path,body);}
  /** @description The job's latest run, or null. @param {number} postingId @returns {Promise<object|null>} */
@@ -237,5 +259,5 @@
  /** @description Give one card an answer the person's record settled ({option} or {answer}), in the person's own session. @returns {Promise<object>} */
  const answerCard=(id,body)=>press(id,'/answer',{...body,keep:false});
  const verifyLink=body=>request('/apply-verify-link',body||{});
- window.CareerApplyAssist={POLLING,SHOWN,NEW,device,offer,closedWords,unread,review,rewriting,rewriteNote,state,latest,approve,sync,goOn,stop,cards,keep,answer,answerCard,onPage,verifyLink};
+ window.CareerApplyAssist={POLLING,SHOWN,NEW,CAPTCHA_RESTART_TIP,CAPTCHA_LIVE_NOTICE,isCaptchaRun,device,offer,closedWords,unread,review,rewriting,rewriteNote,state,latest,approve,sync,goOn,stop,cards,keep,answer,answerCard,onPage,verifyLink};
 })();

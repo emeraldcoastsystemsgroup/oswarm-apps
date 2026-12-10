@@ -6,6 +6,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Preserve recorded month/year precision in role plans and pure saved-packet date restoration without inventing dates or assigning ambiguous employers one period.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.69.1: the engine contract has 38 checks (a role or client engagement whose record has " - " is written once, through the reviewer's revision).
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.82.2: verify exclude_from_resume parity across JS/Python and strict reverse-chronological ordering of same-employer roles written out of order.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.82.3: verify role_plan.carry() omits internal career_db meta-notes such as project_ledger references when restoring or carrying roles.
  */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -186,4 +187,26 @@ test('selected saved-portfolio (Open Swarm) is deterministically restored into r
  assert.equal(out.items[0].title,'Founder / Principal Engineer (Independent)');
  assert.equal(out.items[0].bullets.length,2);
  assert.ok(out.sys.includes('Include EVERY selected non-skills entry in resume.additional_experience'));
+});
+
+test('role_plan.carry() omits internal career_db schema/meta notes such as project_ledger references',()=>{
+ const program=['import json,sys,datetime',`sys.path.insert(0,${JSON.stringify(ENGINE)})`,'from jobhunter import role_plan',
+  'prof={"roles":[',
+  ' {"title":"Principal Architect","org":"Acme Cloud","start":"2020-01","end":None,"deliverables":["Led cloud platform","Raw note: internal migration scratchpad"]},',
+  ' {"title":"Principal / Senior Technology Consultant","org":"Enterprise Systems","start":"2007-05","end":"2011-06","deliverables":["Covers most engagements in the project_ledger","Delivered 14 enterprise SAP go-lives across North America.","Architected high-availability portal and MDM integrations."]}',
+  ']}',
+  'entries=role_plan.plan(prof,datetime.date(2026,12,10))',
+  'resume={"experience":[{"title":"Principal Architect","org":"Acme Cloud","span":"Jan 2020 to Present","bullets":["Led cloud platform","Covers most engagements in the project_ledger"]}]}',
+  'res=role_plan.carry(resume,entries,prof)',
+  'print(json.dumps({"restored":res["restored"],"exp":resume["experience"]}))'].join('\n');
+ const run=spawnSync(PYTHON,['-c',program],{encoding:'utf8',timeout:30000});
+ assert.equal(run.status,0,run.stderr);
+ const out=JSON.parse(run.stdout);
+ assert.deepEqual(out.restored,['R2']);
+ assert.deepEqual(out.exp[0].bullets,['Led cloud platform']);
+ assert.deepEqual(out.exp[1].bullets,[
+  'Delivered 14 enterprise SAP go-lives across North America.',
+  'Architected high-availability portal and MDM integrations.',
+ ]);
+ assert.equal(JSON.stringify(out.exp).includes('project_ledger'),false);
 });

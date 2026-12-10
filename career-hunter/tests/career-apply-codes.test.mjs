@@ -8,6 +8,7 @@
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.80.37 (production, 2026-12-01 to 2026-12-04: Gmail answered Career's application mail check's message list 204 with no body, and parsing it threw "Unexpected end of JSON input"): the stand-in Gmail can answer the list the same way, a Response with a null body as the kernel's egress fetch builds it. Proved: the lookup answers none ("No message with a code has arrived from this site yet."), not unavailable, after the profile and the one list; and a profile, or the newest message, answered with no body is unavailable, "Your mailbox could not be read: Gmail sent an empty answer.", with no code taken from an older message. The two cases share one started run, since the harness's ticket stand-in names at most nine tickets.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: verify Workday's approved senders include myworkday.com alongside myworkdayjobs.com, and prove Greenhouse security-code emails with tracking URLs, job IDs, postal codes, duration tokens (15min), and copyright years resolve unambiguously to the standalone 8-character security code.
  * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.82.2: verify Gmail message list query passes `includeSpamTrash=true` with `-in:trash` so OTP and generated access codes routed to Spam are read while excluding Trash.
+ * 6 | maintainer@emeraldcoastsystemsgroup.com | 1.82.3: verify Oracle Taleo punctuation symbol access codes (`34r?Jq5d6x`, `=$#6UF98e0`, `fPSKe1Fv+Y`, `$ck9yqo8uE`) are extracted whole by `candidates()` and `lookup()` with post-trigger `since` enforcement and zero credential logging.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -118,6 +119,11 @@ test('the code is taken by the two closed patterns, and an ordinary word is neve
     ['Your code', 'The code you asked for is in the message we sent you earlier this week, which also holds 482913.', []],
     ['Welcome', 'Hello Dana,\nWelcome\nThanks,\nExample', []],
     ['Your code', 'Your code is 123. Or 12345678901.', []],
+    ['Your Access Code', 'Enter your Generated Access Code: 34r?Jq5d6x to finish signing in.', ['34r?Jq5d6x']],
+    ['Access Code', '<p>Access Code: <b>=$#6UF98e0</b></p>', ['=$#6UF98e0']],
+    ['Access Code', 'One-time access code - fPSKe1Fv+Y', ['fPSKe1Fv+Y']],
+    ['Access Code', 'Your access code is $ck9yqo8uE.', ['$ck9yqo8uE']],
+    ['Access Code', 'Access Code: Thank you for applying to our portal.', []],
   ]) assert.deepEqual(of(subject, text), wanted, `${subject} / ${text}`);
   for (const token of ['482913', 'K7Q2M9XD', 'a1b2', 'QWERTY']) assert.equal(codes.isCode(token), true, token);
   for (const token of ['123', '12345678901', 'verify', 'Welcome', 'ABCDE', '12 34', 'ab-12']) assert.equal(codes.isCode(token), false, token);
@@ -251,4 +257,20 @@ test('a Greenhouse security code from us.greenhouse-mail.io is taken on a Greenh
   // The 1.79.0 packet named only greenhouse.io, so this message was never taken and the lookup answered none.
   assert.deepEqual(answer, { status: 'found', code: 'X7K2M9PQ', from: 'no-reply@us.greenhouse-mail.io', at, messageId: 'm-gh' });
   assert.deepEqual(runs.snapshot(run.dir, id, 1).task.assist.mailCodes.senders, ['greenhouse.io', 'greenhouse-mail.io']);
+});
+
+test('Oracle Taleo punctuation access code is extracted whole after post-trigger since timestamp while rejecting pre-since MFA emails and logging zero secrets', async () => {
+  const run = await emptyAnswerRun();
+  const stepStartedMs = run.approvedAt + 45_000;
+  const mail = [
+    message('m-stale-taleo', stepStartedMs - 500, SITE, 'Access Code', 'Access Code: =$#6UF98e0'),
+    message('m-fresh-taleo', stepStartedMs + 12_000, SITE, 'Access Code', '<p>Enter your Access Code: <b>34r?Jq5d6x</b></p>'),
+  ];
+  const staleOnly = await codes.lookup(run.dir, ask(run, stepStartedMs), { fetcher: gmail('dana@example.test', [mail[0]]).fetcher });
+  assert.equal(staleOnly.status, 'none', 'MFA email older than post-trigger since is rejected');
+
+  const logs = [];
+  const fresh = await codes.lookup(run.dir, ask(run, stepStartedMs), { fetcher: gmail('dana@example.test', mail).fetcher, log: (n) => logs.push(n) });
+  assert.deepEqual(fresh, { status: 'found', code: '34r?Jq5d6x', from: SITE, at: stepStartedMs + 12_000, messageId: 'm-fresh-taleo' });
+  assert.equal(JSON.stringify(logs).includes('34r?Jq5d6x'), false, 'symbol access code never logged');
 });

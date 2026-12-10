@@ -3,6 +3,7 @@
  * 2 | maintainer@emeraldcoastsystemsgroup.com | 1.80.37 (production, 2026-12-01 to 2026-12-04: Gmail answered Career's application mail check's message list 204 with no body, and parsing it threw "Unexpected end of JSON input"). This lookup parsed its answers the same way, so a list answered so read as a mailbox that could not be read (unavailable). A message list with no body (204 or 205, or a Response whose body is null, as the kernel's egress fetch builds an empty answer) is now an empty list, {}, and answers none. The profile or a message read in full with no body is a mailbox that could not be read: unavailable, "Your mailbox could not be read: Gmail sent an empty answer.", and no code is taken. The rule is written here rather than taken from lib/career-email-scan.js because this lookup requires only the run and help modules.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0 (Chainguard Greenhouse security-code ambiguity fix): strip URLs and copyright years before scanning for codes, exclude duration units (15min, 24hrs) and non-OTP phrases (zip/postal/job/status/promo code), and resolve to a message's sole standalone OTP line when no second candidate is explicitly introduced by `code is/: <token>` or `use code <token>`.
  * 4 | maintainer@emeraldcoastsystemsgroup.com | 1.82.2: include Gmail Spam (`includeSpamTrash=true` with `-in:trash` in `q`) when listing messages from approved senders so OTP and generated access codes routed to Spam are read without touching Trash.
+ * 5 | maintainer@emeraldcoastsystemsgroup.com | 1.82.3: extract explicit 4-16 char printable ASCII symbol access codes (`generated access code`, `one-time access code`, `access code` with `:`, `is`, or `-`, e.g. Oracle Taleo's `34r?Jq5d6x`, `=$#6UF98e0`, `fPSKe1Fv+Y`, `$ck9yqo8uE`) cleanly without chopping symbol prefixes/suffixes or logging codes.
  */
 'use strict';
 const runs=require('./career-apply-runs'),help=require('./career-apply-help');
@@ -16,6 +17,7 @@ const ID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/,MESSAGE=/^[A-Za-z0-9_-]
 const HOST=/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 const KEYWORD=/(?<![\w-])(?<!\b(?:zip|postal|area|country|status|error|dress|promo|discount|referral|job|req|requisition)\s)(?:passcode|code|pin)\b/gi;
 const EXPLICIT=/\b(?:(?:passcode|code|pin)\s*(?:is|:)\s*|use\s+(?:this\s+)?(?:passcode|code|pin)\s*:?\s*)([A-Za-z0-9]{4,10})\b/gi;
+const ACCESS_CODE=/\b(?:generated\s+access\s+code|one[- ]?time\s+(?:access\s+)?code|access\s+code)\s*(?:is|:|-)\s*([\x21-\x7e]{4,18})(?=\s|$|[<>])/gi;
 const DURATION=/^\d+(?:s|sec|secs|m|min|mins|h|hr|hrs|d|day|days)$/i,RUN=/[A-Za-z0-9]+/g;
 const MAX_LIST=5,MAX_READ=3,MAX_TEXT=24000,NEAR=40,TIMEOUT_MS=5500;
 const NOT_NOW='This application is not being filled in now, so Career read no mail.';
@@ -35,23 +37,40 @@ const isCode=token=>/^[A-Za-z0-9]{4,10}$/.test(token)&&!DURATION.test(token)&&(/
  * copyright notices near a second mention of `code` are never mistaken for OTP codes. @param {string} words @returns {string}
  */
 const stripNoise=words=>String(words||'').replace(/https?:\/\/\S+/gi,' ').replace(/(?:©|&copy;|\bcopyright\b)\s*20\d\d\b/gi,' ');
+function cleanAccessCode(raw){
+ let token=String(raw||'').trim();
+ if(/[.,;]$/.test(token)&&(token.length!==10||/^[A-Za-z0-9]+[.,;]$/.test(token))){
+  token=token.replace(/[.,;]+$/,'');
+ }
+ if(token.length<4||token.length>16||!/^[\x21-\x7e]{4,16}$/.test(token))return '';
+ if(/^https?:\/\//i.test(token)||DURATION.test(token))return '';
+ return (/\d/.test(token)||isCode(token))?token:'';
+}
 /**
  * @description The codes a message's words hold, by the two closed patterns: the first code that ends within 40
- * characters after each code, passcode or PIN; when there is none, each line that is only a code. When a message holds
+ * characters after each code, passcode or PIN (plus explicit 4-16 char printable non-whitespace `access code:` tokens
+ * such as Oracle Taleo's symbol access codes); when there is none, each line that is only a code. When a message holds
  * one standalone OTP line (such as Greenhouse's 8-character security-code block) and no other candidate was explicitly
  * introduced as a code, that standalone block wins unambiguously.
  * @param {string} words The subject and the text. @returns {string[]} The different candidates.
  */
 function candidates(words){
- const clean=stripNoise(words),flat=clean.replace(/\s+/g,' '),near=new Set();
+ const clean=stripNoise(words),near=new Set(),symbolTokens=new Set();
+ let flat=clean.replace(/\s+/g,' ');
+ flat=flat.replace(ACCESS_CODE,(whole,raw)=>{
+  const tok=cleanAccessCode(raw);
+  if(!tok)return whole;
+  near.add(tok);symbolTokens.add(tok);
+  return ' ';
+ });
  for(const found of flat.matchAll(KEYWORD)){
   const from=found.index+found[0].length,after=flat.slice(from,from+NEAR+20);
   const first=[...after.matchAll(RUN)].find(run=>isCode(run[0])&&run.index+run[0].length<=NEAR);
   if(first)near.add(first[0]);
  }
- const standalone=[...new Set(clean.split(/\r?\n/).map(line=>line.trim()).filter(isCode))];
+ const standalone=[...new Set(clean.split(/\r?\n/).map(line=>line.trim()).filter(line=>isCode(line)&&![...symbolTokens].some(s=>s.includes(line))))];
  if(near.size>1&&standalone.length===1&&near.has(standalone[0])){
-  const explicit=new Set([...flat.matchAll(EXPLICIT)].map(m=>m[1]).filter(isCode));
+  const explicit=new Set([...symbolTokens,...[...flat.matchAll(EXPLICIT)].map(m=>m[1]).filter(isCode)]);
   const others=[...near].filter(token=>token!==standalone[0]);
   if(!others.some(token=>explicit.has(token)))return standalone;
  }

@@ -1,3 +1,4 @@
+# 184 | maintainer@emeraldcoastsystemsgroup.com | 1.82.4: register career-captcha-pause-and-tooltip (passive CAPTCHA-blocked run detection, `failedCaptcha` propagation on `GET /jobs?status=queue`, instant `Blocked by CAPTCHA` hover/focus tooltip across Failed, Send, Prepared List/Table, and the per-job resubmit drawer, plus zero-interior-period filename sanitization for Oracle Taleo upload validators).
 # 174 | maintainer@emeraldcoastsystemsgroup.com | 1.82.0: register career-exclusive-pipeline-and-submit (exclusive Saved -> Prepared -> Failed -> Applications stage feeds, Mark as submitted career_hunter_applications upsert + submitted_archive.json SHA-256 packet snapshot + apply-batch retirement, and Workday DOCX autofill), update career-rtf-workday-record for workday.json autofillDocument docx, and add tests/career-apply-verify-link.test.mjs to assisted-application for Greenhouse code disambiguation and Workday Gmail verification-link lookup.
 # 173 | maintainer@emeraldcoastsystemsgroup.com | 1.81.5: register career-job-pin (persistent Pin-to-top across career-board-state, SQLite fetchBoardPage stage transitions & pagination, didnt-go-through ordering, and Chromium UI interactions on My jobs List/Table, Didn't go through, and Find jobs).
 # 172 | maintainer@emeraldcoastsystemsgroup.com | 1.81.3: register career-cover-letter-submission-date (yesterday-generated packets stay Ready with zero LLM calls, missing Resume_Parse.rtf synthesized deterministically, cover-letter HTML/PDF/DOCX/RTF stamped with today's submission date while tailored résumé files and resume_generated_at remain untouched, and Chromium proof of "Résumé generated <date>" + "Cover letter dated <date>" at 1366x900 and 390x844); update career-prepared-date-pages, documents-staleness, documents-check, apply-queue-schedule, apply-for-me, apply-for-me-ended, and assisted-application (assess-1.png picture verification) expectations.
@@ -5802,4 +5803,17 @@ cases:
     sideEffects: fixture-write
     isolation: {mode: disposable, cleanup: "Close in-memory SQLite connection and delete temporary userDir."}
     limits: {timeoutMs: 60000, maxMemoryMb: 512}
+    installation: never
+  - id: career-captcha-pause-and-tooltip
+    name: Passive CAPTCHA 5-minute pause/resume status, Restart hover tooltip, and Taleo filename sanitization
+    purpose: "Prove passive CAPTCHA-blocked run detection (`captchaBlocked` -> `failedCaptcha`), live 5-minute pause/auto-resume status, instant `Blocked by CAPTCHA` hover/focus warning tooltips across Failed, Send, Prepared List/Table, and the per-job drawer, and zero-interior-period filename sanitization for Oracle Taleo uploads."
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/career-captcha-pause-and-tooltip.test.mjs]}
+    expected:
+      - "isCaptchaBlocked, listFor, failedItemsByPosting, and GET /jobs?status=queue mark CAPTCHA-blocked attempts with captchaBlocked and failedCaptcha while leaving non-CAPTCHA stops unmarked."
+      - "Failed, Step 3 · Send, Prepared List/Table, and the per-job resubmit drawer render data-captcha-blocked=\"true\" and the instant Blocked by CAPTCHA hover/focus tooltip; exported, downloaded, and Orbit-uploaded filenames strip interior periods before the extension."
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close Chromium browser and remove temporary SQLite directories."}
+    limits: {timeoutMs: 120000, maxMemoryMb: 1536}
     installation: never
