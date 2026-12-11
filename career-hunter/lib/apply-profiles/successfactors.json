@@ -100,7 +100,11 @@
           "Email Address",
           "E-mail",
           "E-mail Address",
-          "Your Email"
+          "Your Email",
+          "Retype Email Address",
+          "Retype Email",
+          "Confirm Email Address",
+          "Re-enter Email Address"
         ]
       },
       "slot": "email"
@@ -196,7 +200,9 @@
         "auto": [],
         "label": [
           "Country",
-          "Country/Region"
+          "Country/Region",
+          "Country/Region of Residence",
+          "Country of Residence"
         ]
       },
       "slot": "address.country"
@@ -277,7 +283,8 @@
         "label": [
           "I agree to the terms and conditions",
           "I have read and agree to the terms and conditions",
-          "I have read and consent to the terms and conditions"
+          "I have read and consent to the terms and conditions",
+          "To the terms and conditions above, \"I Agree\""
         ]
       },
       "slot": "attest.terms"

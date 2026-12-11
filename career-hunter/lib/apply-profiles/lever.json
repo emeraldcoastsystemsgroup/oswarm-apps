@@ -131,7 +131,8 @@
         "auto": [],
         "label": [
           "I agree to the terms and conditions",
-          "I have read and agree to the terms and conditions"
+          "I have read and agree to the terms and conditions",
+          "Submit Application"
         ]
       },
       "slot": "attest.terms"

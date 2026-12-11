@@ -14,6 +14,8 @@
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.9 (Roger's Leonardo DRS run, 2026-12-11): a SuccessFactors career site on the employer's own address is approved at its posting in SuccessFactors' rules with task.follow 'successfactors' in the kernel's input, so the run may follow the posting's Apply to SuccessFactors' own site; a code SuccessFactors emails may come from its own domains; a posting on SuccessFactors' own host and a generic site carry no follow. Red before: the posting was the generic site and the input named no engine.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.10: a Jibe careers site is approved at its posting in iCIMS's rules with follow 'icims'; Greenhouse's, Ashby's and the generic site's Preferred First Name and Preferred Last Name are his first and last name (Samsara's run, 2026-12-11, handed Preferred First Name back after the planner pointed it at his full name). Red before: Jibe was the generic site, and no profile named those labels.
  * 11 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.13: an Eightfold job page on the employer's own address (/careers/job/<pid>) is approved at /careers/apply?pid=<pid> on that host in Eightfold's rules (red before: the generic site at the posting, whose match widget's file box read as the form).
+ * 12 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.14: Lever's consent check box labelled "Submit Application" is its terms box (Aledade's form raised it as a card).
+ * 13 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.14: SuccessFactors' new-account labels (Retype Email Address, Country/Region of Residence, the terms' I Agree) take his facts and the terms switch; a Greenhouse job is approved like a person when he chose Fast in front, an Ashby job keeps Fast (red before: Greenhouse went Fast and its lists showed no choices).
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -260,5 +262,33 @@ test('an Eightfold job page on the employer’s own address opens Eightfold’s 
   assert.deepEqual(review.site, { id: 'eightfold', name: 'Eightfold', embeddedOn: 'searchcareers.example-defense.com' });
   assert.deepEqual([input.origin, input.task.url], ['https://searchcareers.example-defense.com', 'https://searchcareers.example-defense.com/careers/apply?pid=1443154568454']);
   assert.equal(input.task.follow, undefined, 'the form is on the same host: nothing to follow');
+});
+
+test('Lever’s consent box labelled only “Submit Application” is its terms box, ticked under the terms switch alone', () => {
+  const terms = rules('lever').fields.find((field) => field.slot === 'attest.terms');
+  assert.ok(terms.match.label.includes('Submit Application'));
+});
+
+test('SuccessFactors’ new-account page takes his email twice, his country and the terms by the rules', () => {
+  const fields = rules('successfactors').fields;
+  const slotOf = (label) => fields.find((field) => field.match.label.includes(label))?.slot;
+  assert.equal(slotOf('Retype Email Address'), 'email');
+  assert.equal(slotOf('Country/Region of Residence'), 'address.country');
+  assert.equal(slotOf('To the terms and conditions above, "I Agree"'), 'attest.terms');
+});
+
+test('a Greenhouse job is approved like a person when the person chose Fast with the window in front; other sites keep Fast', async () => {
+  const read = (sub) => h.call('GET', '/saved-answers', null, sub).then((r) => r.body);
+  const fastOf = async (name, url) => {
+    const person = h.person(name, { url });
+    const saved = await h.call('POST', '/saved-answers', { revision: (await read(person.sub)).revision, flags: { input: 'fast', window: 'foreground' } }, person.sub);
+    assert.equal(saved.code, 200, JSON.stringify(saved.body));
+    const review = await h.call('GET', '/apply-review/7', null, person.sub);
+    const approved = await h.call('POST', '/apply-runs', { postingId: 7, packetDigest: review.body.packetDigest, approved: true }, person.sub);
+    assert.equal(approved.code, 200, JSON.stringify(approved.body));
+    return frozen(person, approved.body.run.id).task.flags.input;
+  };
+  assert.equal(await fastOf('dana-gh-person-like', 'https://job-boards.greenhouse.io/examplefreight/jobs/4567'), 'person-like');
+  assert.equal(await fastOf('dana-ashby-fast', 'https://jobs.ashbyhq.com/examplefreight/0b6f2a6e-5d8a-4c55-9a1e-2f0e1c3d4b5a'), 'fast');
 });
 

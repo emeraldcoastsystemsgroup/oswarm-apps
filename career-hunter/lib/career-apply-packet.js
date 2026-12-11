@@ -21,6 +21,7 @@
  * 20 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.4: strip interior periods (`.`) in `safeName` (`Sr.` -> `Sr`, `Inc.` -> `Inc`) so Orbit `apply-upload` packet document filenames contain only the final `.docx`/`.pdf`/`.rtf` extension dot required by Oracle Taleo upload validators.
  * 21 | maintainer@emeraldcoastsystemsgroup.com | 1.82.9: the task carries follow, the engine whose own site the posting's Apply may lead to (career-apply-sites.js formFor, SuccessFactors), into the approved input under the approval's digest, and an attempt's input and a re-bound task keep it; a task with none is the task before it.
  * 22 | maintainer@emeraldcoastsystemsgroup.com | 1.82.12 (Coinbase's Greenhouse Education block, 2026-12-11: Discipline came to him though his record names BS Computer Science & Computer Engineering and an MBA): a school with no field takes the field its degree's own words name (`fieldOfDegree`): the words after the degree, and Business Administration for an MBA; nothing else is guessed.
+ * 23 | maintainer@emeraldcoastsystemsgroup.com | 1.82.14 (Life360's Greenhouse run, 2026-12-11, typing Fast: every list answered "The prompt showed no choices within 5 seconds", while like-a-person runs filled Greenhouse lists that day): a Greenhouse job whose person chose Fast with the window in front is approved like a person; every other site keeps the person's choice.
  */
 'use strict';
 const queue=require('./career-submission-queue'),roles=require('./career-resume-roles'),sites=require('./career-apply-sites'),flagsOf=require('./career-apply-flags'),helpOf=require('./career-apply-help');
@@ -267,7 +268,11 @@ function build(material){
  // The employer he works for now (the role with no end, else the latest on this résumé), for a form's Current company.
  const current=list.find(role=>!role.end)||list[0];if(text(current?.employer))known[WORK_SLOT]=text(current.employer);
  const attest={terms:material.attest?.terms===true,selfIdSignature:material.attest?.selfIdSignature===true};
- const flags=flagsOf.read({[flagsOf.FIELD]:material.flags});
+ // Greenhouse's newer forms (job-boards.greenhouse.io) show a list's choices only to a person's own keys: typed in
+ // fast, every list there answered "showed no choices" (Life360, 2026-12-11). With the window in front, Greenhouse is
+ // filled like a person; every other site keeps the person's choice.
+ const chosen=flagsOf.read({[flagsOf.FIELD]:material.flags});
+ const flags=site.id==='greenhouse'&&chosen.input==='fast'&&chosen.window==='foreground'?{...chosen,input:'person-like'}:chosen;
  // His switches reach the run only here; a caller that gives none, or every switch off, sends no assist at all.
  const assist=material.help?helpOf.assist(helpOf.read({[helpOf.FIELD]:material.help}),{flags,origin:new URL(url).origin,mail}):null;
  const languages=languagesOf(material.careerDb,material.profile),skills=skillsOf(material.resume,material.careerDb);
