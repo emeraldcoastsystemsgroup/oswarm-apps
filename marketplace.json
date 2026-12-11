@@ -497,7 +497,7 @@
       "suite": "ai-productivity",
       "displayName": "Shopping",
       "description": "Keeps your grocery and shopping list and makes the grocery order from it. Add items by name (\"add eggs, bread and bananas to my grocery list\"), see what is on the list, tick items off, and say \"order the groceries\": the order is made from every item still to buy, each with its place at Walmart, where you add it to your Walmart cart and pay there. Nothing is bought or charged here. It also keeps your household's shopping notes and monthly budget, and where the installation runs Walmart's catalog it searches products, compares prices, finds deals and remembers the products you usually buy.",
-      "version": "1.5.2",
+      "version": "1.5.3",
       "dependencies": {
         "apps": [],
         "tools": [],
@@ -1511,7 +1511,7 @@
       "suite": "ai-finance",
       "displayName": "Kalshi Prediction Markets",
       "description": "Browse Kalshi's open event contracts with a verdict on every one, and ask the quant why a bet is bad or good. Every open market is weighed the same way \u2014 its calibrated true probability (from settled-market history) versus price plus fees \u2014 and the markets with an edge are ranked with Kelly-sized stakes and explicit risk flags. Portfolio view and order placement ride the per-user connector, confirm-gated and demo-exchange-first (KALSHI_LIVE_ENABLED gates live money; every order and refusal is audited).",
-      "version": "1.10.6",
+      "version": "1.10.7",
       "theme": "light-blue",
       "dependencies": {
         "apps": [],
@@ -1585,7 +1585,7 @@
       "suite": "ai-finance",
       "displayName": "Intelligent Trades",
       "description": "Your stock portfolio and trading desk. Connect your brokerage account (Charles Schwab) to see its positions, day change and how it performed over a week, a month or a year against the S&P 500; research stocks; and test strategies in a separate paper book, with a decision trail from signals to orders. Trading actions follow the connected account's supported controls. Cash equities. No crypto.",
-      "version": "1.62.11",
+      "version": "1.62.12",
       "theme": "light-blue",
       "dependencies": {
         "apps": [],
@@ -1847,7 +1847,7 @@
       "suite": "ai-productivity",
       "displayName": "Switchboard",
       "description": "Every line, one board. Switchboard pulls your mail, DMs, texts, calls, and social mentions into a single prioritized stream \u2014 the Today board \u2014 so you triage your whole day in one place instead of app-hopping. The Streams desk manages your outbound posts CMS-style: drafts move through review, approval, scheduling, and publish with per-channel variants and revision history. Reads run on your own connector tokens; ranking and drafting run on the communications bot with cost captured per user. Nothing is sent or posted without your say-so.",
-      "version": "0.7.5",
+      "version": "0.7.6",
       "theme": "forest",
       "dependencies": {
         "apps": [
@@ -2593,7 +2593,7 @@
       "suite": "ai-engineering",
       "displayName": "Design Studio",
       "description": "The design-to-build process as one application, for anything. A product is a brief plus a chain of phases (brief, design, mechanical, electrical, sensors, controller, simulate, fabricate, build), each bound to the engine that produces its artifact (CAD Studio, Circuit Lab, embodied's plant and gate, the print service) or marked reasoned when no engine here solves it. Every phase is a poster whose stage is read from the engine when the page opens and never stored, with one button; a phase closes on a measured verdict recorded with the engine's evidence line and the artifact revision. The design partner on the right rail works through the chain with you. The spider is the first product; a lifting machine is the first whose plant is generated from its own design.",
-      "version": "0.4.16",
+      "version": "0.4.17",
       "dependencies": {
         "apps": [],
         "tools": [],
@@ -3668,7 +3668,7 @@
       "suite": "ai-engineering",
       "displayName": "Intelligent Operations",
       "description": "Watch monitored installations and recorded server health: last-heard times, firing alerts, and healthy, degraded or unknown assets. Inspect source-owned telemetry, recorded topology and incident work in an operator workspace. Stored-query filtering, noise reduction and bounded evidence packets support accountable RCA investigation and review. A separately configured personal Kubernetes connection enables current pod inspection, logs and reviewed commands; the evidence-only analysis bot receives selected results and no cluster credential. Report acceptance does not establish verified recovery. A generated response (remediate.sh, verify.sh, rollback.md, verify.md) can be approved as exact artifacts for one exec on one observed pod through that same personal connection, then verified against a resolved signal before the canonical ticket is updated. Four monitoring desks over the same pipeline, App Ops, Sec Ops, Platform Ops and Dev Ops, each with its own alert rules, alert topic and role: what is firing in security, in the platform, in the applications or in releases.",
-      "version": "1.9.22",
+      "version": "1.9.23",
       "theme": "light-blue",
       "dependencies": {
         "apps": [],
@@ -3941,7 +3941,7 @@
       "suite": "ai-productivity",
       "displayName": "Phone & Device Control",
       "description": "Unified live-image console for computers (pointer in touch or mouse mode, keyboard, special keys, monitors, file transfer, clipboard, lock on end), RDP host setup with a port check, Android phones and Fire TV / Android TV over Wi-Fi, and iPhone AirPlay screen mirroring (UxPlay) with calibrated Bluetooth pointer & keyboard (OSHAL-KB), dedicated Phone/TV and Connection Concierge, screenshots, session recordings, quality presets, chat and whiteboard overlays. On a saved Android or Fire TV it plays a show or film by its name in Prime Video, resuming where the person left off, opens a title's link in its streaming app, and says what the TV is playing. It also says which streaming apps a saved Android or Fire TV has, among Netflix, Prime Video, Disney+, Max, Hulu, YouTube and the Open Swarm TV app, and keeps them in the person's device inventory.",
-      "version": "1.20.5",
+      "version": "1.20.6",
       "theme": "light-blue",
       "dependencies": {
         "apps": [],

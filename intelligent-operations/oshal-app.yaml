@@ -81,6 +81,7 @@
 # 16 | maintainer@emeraldcoastsystemsgroup.com | 1.1.8, what a third review proved on the real stack (2026-11-04). The phone: a message is owed until the rail takes it, from the decisions on record, naming the latest word per alert, and cleared is not said while another of that type is on the card or when a dead Prometheus's alerts time out. The tick: alarms first, one failing step stops only itself, it tells the phone once per failing streak, and it starts nothing new after 25 s so the kernel never ends it at 60 s. A blip that becomes an outage gets its evidence after the window. Stop watching refuses a server still reporting. Jarvis says when the silence watch has stopped. The Overview no longer says healthy under a firing critical, and a page with failed reads no longer calls a healthy server silent or offers to delete it.
 # 15 | maintainer@emeraldcoastsystemsgroup.com | 1.1.7, what two independent reviews of Monitored installations proved. The alarm: a failed admit no longer loses InstallationSilent or its resolve, both stay owed and the tick retries them; one report between two silences is a second occurrence; a resolve evaluated first makes the older firing late; a flap inside the window is recorded and told with no second packet or ticket. The phone: critical alerts only, as they fire, fire again and clear, and a second container is its own symptom and message. Jarvis: ops-attention and ops-systems name what is silent and what critical is firing. Evidence: a packet seals one series per reading and is bounded in bytes, and one already over the ceiling is a refused start instead of holding a slot for good. GET /telemetry says when the watch last ran; scans every 10 minutes; a delivery whose admission failed answers 503; stopping the watch leaves nothing behind. Guards: tests/installations-alarm.test.cjs, tests/installations-screen.test.cjs.
 # 16 | maintainer@emeraldcoastsystemsgroup.com | Roger, 2026-11-04: the default look is now Light Blue, "the white background blue highlights"; this package declared midnight, so it now declares light-blue. A person's saved theme still wins.
+# 20 | maintainer@emeraldcoastsystemsgroup.com | 1.9.23: ships to Production the changes merged on main after 1.9.22 was delivered (tests and tools only for most; see the pull request).
 name: intelligent-operations
 suite: ai-engineering
 # Rating label (core ADR-170): container memory in MiB and each model-touching feature.
@@ -112,7 +113,7 @@ description: >-
   against a resolved signal before the canonical ticket is updated. Four monitoring desks over the
   same pipeline, App Ops, Sec Ops, Platform Ops and Dev Ops, each with its own alert rules, alert
   topic and role: what is firing in security, in the platform, in the applications or in releases.
-version: 1.9.22
+version: 1.9.23
 status: active
 scope: public
 theme: light-blue

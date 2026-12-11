@@ -17,6 +17,7 @@
 # 13 | maintainer@emeraldcoastsystemsgroup.com | Align manifest description with marketplace.json.
 # 14 | maintainer@emeraldcoastsystemsgroup.com | 0.7.4: preserve the open Streams post’s visible edits through review and approval.
 # 15 | maintainer@emeraldcoastsystemsgroup.com | 0.7.5: open the selected Streams post from Cockpit Approvals.
+# 16 | maintainer@emeraldcoastsystemsgroup.com | 0.7.6: ships to Production the changes merged on main after 0.7.5 was delivered (tests and tools only for most; see the pull request).
 
 # ─────────────────────────────────────────────────────────────────────────────
 # OSHAL app package — switchboard (the merged comms + social command center)
@@ -74,7 +75,7 @@ description: >-
   through review, approval, scheduling, and publish with per-channel variants and revision
   history. Reads run on your own connector tokens; ranking and drafting run on the
   communications bot with cost captured per user. Nothing is sent or posted without your say-so.
-version: 0.7.5
+version: 0.7.6
 testing:
   version: 1
   catalog: tests/test-lab.yaml

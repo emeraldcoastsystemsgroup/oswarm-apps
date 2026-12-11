@@ -130,6 +130,7 @@
 # CHANGE LOG: 74 | maintainer@emeraldcoastsystemsgroup.com | 1.62.9 (production report 2026-12-02, row 6): fewer rows read per tick, the same decisions. The quant desk's enrich pass, every evening minute, read all 5,585 rows of trading_quant_store twice to choose the stale companies and funds; it now reads one by-id summary per kind (routes/quant/enrich.js), built from the list once and kept by the pass that writes the records, and chooses exactly the same names. A paper tick keeps its owner's (and each named book's) newest 100 tick rows and removes older ones in its own transaction (routes/paper/store.js); trading_paper_ticks held 3,492 rows and trading_paper_book_ticks 4,171, every one loaded by each tick's transaction and each recent-ticks read, and every reader takes the newest 20, so no decision changes. Left out on purpose: getRecord's record_id-first read in routes/trading-portfolio-store.js is one of the 34 approval-bound files. No route, schedule, migration, grant, egress or orderAuthority change (closure unchanged, 34 files).
 # CHANGE LOG: 75 | maintainer@emeraldcoastsystemsgroup.com | 1.62.10 (review S1302, small items): writeTick refuses a window older than every kept tick row (window_too_old) before claiming it, so after the 1.62.9 pruning a tick's duplicate guard holds by construction, not only because every caller ticks the current window; and a replay test runs the same strategy ticks over three sessions with the pruning on and off and finds every tick's result, three daily decisions included, and the book left behind identical. No route, schedule, migration, grant, egress or orderAuthority change (closure unchanged, 34 files).
 # CHANGE LOG: 76 | maintainer@emeraldcoastsystemsgroup.com | 1.62.11 (catalog CATALOG-TRADING-REPORT-DOWNLOAD-001, CATALOG-TRADING-EXECUTION-CSV-DOWNLOAD-002): Download report and Download execution CSV save from inside the cockpit frame, where their Blob downloads saved nothing and said nothing. Each now checks a receipt and lets the browser save the app's own GET attachment link, as AI Office 2.20.22 and Publishing 0.5.17 do: GET /api/trading/paper/reports/:reportId/export and /download (the owner's saved report by owner and id, private, no-store), GET /api/trading/reconciliation/history/export and /download (the signed-in caller's account-bound history over one exact window of at most a year in the page's 55-day chunks, verified as the page verifies it, the page's 15 columns, no-store). A download that cannot be prepared says so in words. No order path, broker write or approved order-authority file changes.
+# CHANGE LOG: 77 | maintainer@emeraldcoastsystemsgroup.com | 1.62.12: ships to Production the changes merged on main after 1.62.11 was delivered (tests and tools only for most; see the pull request).
 name: intelligent-trades
 suite: ai-finance   # ADR-097: primary catalog shelf (tools keep their own category:)
 # Rating label (core ADR-170): container memory in MiB and each model-touching feature.
@@ -174,7 +175,7 @@ description: >-
   against the S&P 500; research stocks; and test strategies in a separate paper book,
   with a decision trail from signals to orders. Trading actions follow the connected
   account's supported controls. Cash equities. No crypto.
-version: 1.62.11
+version: 1.62.12
 lastingStorage: true
 status: active
 

@@ -44,6 +44,7 @@
 # 0.4.15 | maintainer@emeraldcoastsystemsgroup.com | Show the bound CAD mass budget and withhold closure when it is over or unverified.
 
 # 19 | maintainer@emeraldcoastsystemsgroup.com | 0.4.16 keeps Save visible when editing a brief and reopens Design review when the CAD evidence or mass target changes.
+# 20 | maintainer@emeraldcoastsystemsgroup.com | 0.4.17: ships to Production the changes merged on main after 0.4.16 was delivered (tests and tools only for most; see the pull request).
 
 name: design-studio
 suite: ai-engineering   # ADR-097: primary catalog shelf — exactly one
@@ -69,7 +70,7 @@ description: >-
   engine's evidence line and the artifact revision. The design partner on the
   right rail works through the chain with you. The spider is the first product;
   a lifting machine is the first whose plant is generated from its own design.
-version: 0.4.16
+version: 0.4.17
 status: active
 scope: person
 # The print set (ADR-203 D7) is written under this package's own lasting directory on the native kernel

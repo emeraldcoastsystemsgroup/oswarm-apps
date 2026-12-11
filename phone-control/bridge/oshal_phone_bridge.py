@@ -39,6 +39,7 @@
 # 34 | maintainer@emeraldcoastsystemsgroup.com | Follow package 1.20.3 (Device and Connection Concierge mount the kernel's one chat window); version metadata only.
 # 35 | maintainer@emeraldcoastsystemsgroup.com | Follow package 1.20.4 (Play a Show on a TV declares devicePath in the manifest); version metadata only.
 # 36 | maintainer@emeraldcoastsystemsgroup.com | Replace person-facing OSHAL product references with Open Swarm / plain app names (BRAND-4).
+# 37 | maintainer@emeraldcoastsystemsgroup.com | Follow package 1.20.6 (the release that ships the tests and live proofs merged after 1.20.5 was delivered): VERSION is the package version.
 """oshal phone bridge: one closed verb, one JSON line."""
 
 import base64, glob, hashlib, json, os, re, shutil, signal, socket, subprocess, sys, time
@@ -52,7 +53,7 @@ import oshal_phone_mirror  # noqa: E402
 import oshal_phone_ops  # noqa: E402
 import oshal_phone_lan  # noqa: E402
 
-VERSION = '1.20.5'
+VERSION = '1.20.6'
 MAX_OUT = 19000
 CHUNK = 16000
 FILES = ('oshal_phone_bridge.py', 'oshal_phone_ble.py', 'oshal_phone_mirror.py', 'oshal_phone_ops.py', 'oshal_phone_lan.py',

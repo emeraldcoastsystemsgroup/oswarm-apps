@@ -32,11 +32,13 @@ git config core.hooksPath .githooks
 ```
 
 **Nothing is enforced until you run that.** Git only runs hooks from a path the clone has been told
-to use, and this is not set by default — it was set in **no** clone of this repository when the
-local gate landed, which means the attribution gate below was inert too. `.githooks/pre-push` is now
-the **only automatic gate this repository has**: `store-ci` is `workflow_dispatch`-only, `security.yml`
-already was, there is no root `package.json`, and required status checks are not available on this
-plan. One command, once, per clone.
+to use, and this is not set by default. `.githooks/pre-push` is the **only gate this repository
+has**: GitHub Actions is switched off for this private repository (owner, 2026-12-03: nothing GitHub
+charges for), there is no root `package.json`, and required status checks are not available on this
+plan. `scripts/store-push.sh` sets the same line itself before it pushes. One command, once, per clone.
+
+**Never push or commit with `--no-verify`.** It skips every hook, and with Actions off nothing else
+checks the change.
 
 ## A commit never puts a file back to an older version by accident
 
@@ -51,9 +53,40 @@ refusal names each path, the commit that version came from and the commit that r
 - Go back on purpose: put `[allow-revert]` in the commit message, or run once with
   `OSHAL_ALLOW_REVERT=1 git commit ...`. `git revert`'s own `Revert "..."` messages pass as they are.
 - New files, deletions, renames and mode-only changes are never refused.
-- `git commit --no-verify` skips every hook, this one included.
+- `--no-verify` would skip this hook with the others; it is never used (see above).
 
 `node --test scripts/revert-guard.test.mjs` proves it with real git in a throwaway repository.
+
+## Land a branch with one command
+
+Commit only the paths you own (`git add <paths> && git commit -m "..." -- <paths>`) on a branch, then:
+
+```bash
+bash scripts/store-push.sh "<pull request title>" "<pull request body>"
+```
+
+It refuses to run on `main`, sets `core.hooksPath .githooks`, asks the gate for its plan, and starts
+only the test services that plan names and that are down (`scripts/store-gate-services.sh`: the
+Operations PostgreSQL and OpenSearch, Career's disposable PostgreSQL), exporting their settings.
+It then pushes, so `.githooks/pre-push` runs the scoped gate. When that push fails it pushes once more
+with `STORE_CI_RETRY_FROM`, which reruns only the jobs that failed. On a pass it opens the pull request
+if none is open and merges it with `gh pr merge --merge --admin`. On exit it stops only the services
+it started.
+
+- `OSHAL_STORE_CI_FULL=1 bash scripts/store-push.sh ...` runs every store-ci job instead of the scoped
+  set.
+- **`STORE_CI_KERNEL_PLATFORM`** must name a read-only export of the kernel's `platform` folder at the
+  commit Production runs (it must hold `src/shared/ui`). The browser guards that render the kernel's
+  shared UI (every step in `.github/workflows/store-ci.yml` that names `OSHAL_KERNEL_PLATFORM`, among
+  them the Vids, Travel and Aero Lab guards and the Create concierge guard) get it as
+  `OSHAL_KERNEL_PLATFORM`. The gate never searches for it; without it those steps are `SKIPPED`,
+  which fails the push (`kernelPlatform()` in `scripts/store-ci-local.mjs`).
+- **A version raise changes four places in the same commit:** the `version:` in the package's
+  `oshal-app.yaml`, its entry in `marketplace.json`, `version` in `audits/<app>.json` (whose
+  `sourceSha` must also equal the entry's `audit.sourceSha`), and the README apps table, regenerated
+  with `node scripts/gen-readme-apps-table.mjs`. `scripts/check-catalog.mjs` (the `catalog-parity`
+  job, which runs on every push) refuses any of them out of step; the installer refuses a package
+  whose audit record does not match its catalog version.
 
 ## Run the CI locally before you push
 
@@ -104,7 +137,8 @@ OSHAL_STORE_CI_FULL=1 bash scripts/store-push.sh "<title>" "<body>"
 first push fails it tries once more with `STORE_CI_RETRY_FROM`, which reruns only the jobs that failed,
 plus the publish wall, and only when the tree is unchanged and every failure was a package suite that
 ran and went red. A structural failure, a missing service or a changed tree runs the whole plan again.
-`OSHAL_STORE_CI_LOCAL=0` skips the store CI gate as before; the attribution checks run regardless.
+The hook still reads `OSHAL_STORE_CI_LOCAL=0`, which skips the store CI gate; it is never set for a
+push, because a push that skips the gate lands unchecked.
 
 The browser download check runs in every scope. Fetch `origin/main` before running the gate. It rejects
 new package download controls that save through a Blob or object URL, a path that can silently lose the
@@ -146,29 +180,15 @@ journalctl --user -u oshal-store-full-run.service -n 20      # its last lines
 The run uses that clone's `scripts/store-full-run.sh` as committed there; `git -C ~/oshal-work/store-full-run pull --ff-only`
 picks up a newer one (the run itself always tests `origin/main`).
 
-**This is the gate.** `store-ci` no longer runs on `pull_request`, because this repository is
-**private** and every Actions minute is billed. The workflow fans out to ~30 jobs and GitHub bills
-**each job rounded up to a whole minute**, so a run with a few minutes of real work is billed at
-roughly nineteen.
+**This is the gate.** Standing rule (owner, 2026-12-03): nothing GitHub charges for. This
+repository is private, so a run on GitHub's runners is billed; GitHub Actions is switched off for it
+(`gh api repos/<owner>/oswarm-apps/actions/permissions` answers `"enabled":false`). Never start
+a GitHub Actions run (`gh workflow run`, the Actions page) and never add a `push`, `pull_request` or
+`schedule` trigger. The files under `.github/workflows/` cannot run; they stay because the local gate
+reads them. Build and test here; GitHub receives the branch, the pull request and the merge.
 
-| measured, 1–16 September 2026 | |
-|---|---|
-| runs | **217**, 100% `pull_request` |
-| billed minutes per run | **~18.9** |
-| billed minutes month-to-date | **~4,100** |
-| projected per 30-day month | **~7,700** (~**$62**) |
-
-Basis: per-job `started_at`/`completed_at` from `actions/runs/{id}/jobs` over a 55-run sample, each
-job rounded up to a minute, priced at the published **$0.008/min** Linux rate. `skipped` jobs are
-excluded — they never allocate a runner. **That is the spend, not the percentage of the limit** the
-75% warning was measured against: the included-minutes allowance cannot be read, because the Actions
-billing endpoints return *Not Found* for this token and plan.
-
-`security.yml` and `scripts/publish-store.sh` already carried this constraint; `store-ci.yml` was
-the hole.
-
-The script runs the **same checks the workflow runs, in the same order**, against your working tree.
-It takes about two minutes and needs no cloud, no secrets and no network.
+The script runs the **checks `.github/workflows/store-ci.yml` declares, in the same order**, against
+your working tree. It needs no cloud and no secrets.
 
 It does not restate the workflow — it **parses** `.github/workflows/store-ci.yml` and derives the
 command, working directory and glob for every job. Three properties follow, and they are the reason
@@ -192,21 +212,20 @@ to trust it:
 | `PASS` | ran, everything green | 0 |
 | `PARTIAL` | ran and passed, but the suite **skipped** cases — the reason is printed | **non-zero** |
 | `SKIPPED` | **did not run**: a prerequisite is missing | **non-zero** |
-| `BLOCKED` | a `needs:` gate failed, so store-ci would not have run this job either | non-zero |
+| `BLOCKED` | a `needs:` gate failed, so the job's checks did not run | non-zero |
 | `FAIL` | red. Do not push | non-zero |
 
 **A skip is not a pass, and the exit code says so.** A hook and a human both read `$?`, not the
 prose above it. Two kinds never block and are always printed: `LEGACY` checks, which test the retired
 TypeScript platform, and the live Embodied suites, which need a running engine. Those prove nothing on
-this gate. `bash scripts/store-push.sh "<title>" "<body>"` supplies every other prerequisite, pushes,
-and merges. If you have decided another skip is acceptable on your box, say so explicitly:
+this gate. `bash scripts/store-push.sh "<title>" "<body>"` starts the test services the plan needs;
+the toolchain below and `STORE_CI_KERNEL_PLATFORM` are yours to supply. Any other skip is a missing
+prerequisite: supply it and run again.
 
-```bash
-bash scripts/store-ci-local.sh --allow-skips     # exits 0, still names everything that did not run
-```
-
-The hook passes that for you when `OSHAL_STORE_CI_ALLOW_SKIPS=1` is set. `scripts/store-ci-local.test.mjs`
-pins both halves of this contract.
+`--allow-skips` (and `OSHAL_STORE_CI_ALLOW_SKIPS=1`, which makes the hook pass it) exits 0 while
+still naming everything that did not run. It is for reading a by-hand run on a machine that lacks a
+prerequisite, never for a push; `scripts/store-push.sh` does not use it.
+`scripts/store-ci-local.test.mjs` pins both halves of this contract.
 
 Failed TAP assertions are printed even when they occur in the middle of a long suite. To retain
 complete failed-check output, set `STORE_CI_FAILURE_LOG_DIR` to an absolute directory whose parent
@@ -228,8 +247,8 @@ only retains evidence and never changes a verdict or accepts a skip.
   Without it the checks that need it (`little-monsters`, `career-hunter`, `kalshi`, the
   trading-gate self-test, `futures-research`, the intelligent-sports guard) report `SKIPPED`, never
   `PASS` — including the **little-monsters security suite**. `STORE_CI_TOOLCHAIN` may name another
-  directory whose `node_modules` holds the same set. With Multer installed you also run *two cases
-  store-ci itself cannot*: the real-Multer resume cases skip on a runner.
+  directory whose `node_modules` holds the same set. With Multer installed the two real-Multer
+  resume cases run too.
 - **No old-platform checkout.** The gate never resolves the old TypeScript platform (`oshal/src`), and
   it drops an inherited `OSHAL_ROOT`, `OSHAL_FRAMEWORK`, `OSHAL_CORE_DIR`, `OSHAL_CORE_ROOT`,
   `KALSHI_BROWSER_DEPS`, `CAREER_LOADER_NODE_PATH` or `NODE_PATH` before any suite runs. A check
@@ -248,13 +267,11 @@ only retains evidence and never changes a verdict or accepts a skip.
 
   Keep this environment separate from the deployed engine and use only disposable fixture data.
 - **Presentations framework and Chromium** — the guide/artifact contracts compile the old platform's
-  renderer source, so locally the whole Presentations job is a `LEGACY` skip. The hosted job checks
-  out the reviewed framework revision, installs its lockfile and provisions Chromium before running
-  these contracts.
-- **A disposable PostgreSQL** for the Career storage contract. **store-ci runs this** — it declares a
-  `pgvector/pgvector:pg16` service and `career-hunter/tests/career-storage-contract.test.mjs` asserts
-  the URL is present when `CI` is set — so skipping it locally is a **real loss of coverage**, not a
-  skip you share with CI. Spin up a throwaway on a port that is **not** 55433 or 55434:
+  renderer source, so on this gate the whole Presentations job is a `LEGACY` skip.
+- **A disposable PostgreSQL** for the Career storage contract (`CAREER_TEST_POSTGRES_ADMIN_URL`).
+  `scripts/store-push.sh` starts one when the plan needs it (container `store-career-postgres`,
+  `pgvector/pgvector:pg16` on `127.0.0.1:55469`) and exports the URL. To run the gate by hand, spin up
+  a throwaway on a port outside the live range 55432–55438:
 
   ```bash
   docker run -d --rm --name career-contract-pg -p 55460:5432 \
@@ -271,25 +288,18 @@ only retains evidence and never changes a verdict or accepts a skip.
 The Operations suite requires two explicit disposable services: PostgreSQL on `127.0.0.1:35689`
 (`OSHAL_TEST_POSTGRES`) and OpenSearch on `http://127.0.0.1:35690` (`OSHAL_TEST_SEARCH`). It
 creates and drops test databases and owner-specific rule indexes. Never use an application database
-or production search cluster. CI pins OpenSearch 3.3.2; the local ARM64 deployment and test-service
-boundaries are documented in [the engine guide](intelligent-operations/engine/README.md).
+or production search cluster. `scripts/store-push.sh` starts both when the plan needs them
+(`scripts/store-gate-services.sh` creates the OpenSearch 3.3.2 container `operations-contract-search`
+when it is missing). The local ARM64 deployment and test-service boundaries are documented in
+[the engine guide](intelligent-operations/engine/README.md).
 The tests fail if either prerequisite is absent rather than substituting synthetic search results.
 
-### Which local skips are real losses
+### Every skip is a real loss
 
-Do not assume a skip is shared with CI. Checked against the workflow:
-
-| skip | also skipped in CI? |
-|---|---|
-| `career-hunter` — real-Multer resume cases (2) | **yes** — a runner installs no Multer |
-| `LEGACY:` job skips (test-catalogs, app-scopes, presentations, fantasy-football, trading specs) | **no** — those hosted jobs check the framework out |
-| `LEGACY:` experience role-closure cases | **yes** — that hosted job has no framework checkout |
-| `career-hunter` — PostgreSQL storage contract | **no** — CI runs it with a service container |
-| `career-hunter` — symlink cases | **no** — these are `catch (EPERM/EACCES)` clauses, so they run on Linux and skip only on Windows |
-| `embodied` — `EMBODIED_PYTHON` / `EMBODIED_ENGINE_ADDR` (2) | **yes** — that job sets neither |
-
-`workflow_dispatch` stays available for a deliberate cloud run — a second opinion on clean Linux
-runners, or a check that genuinely wants a service container. Do not re-add `pull_request:`.
+No cloud run exists to cover what this gate skips: a check this gate does not run is not run
+anywhere. The skips that never block are the `LEGACY:` checks and the live Embodied suites
+(`EMBODIED_PYTHON` / `EMBODIED_ENGINE_ADDR`); Career's symlink cases are `catch (EPERM/EACCES)`
+clauses, so they run on Linux and skip only on Windows.
 
 ## Work identifies the LANE, never a model
 
@@ -302,7 +312,7 @@ Two gates enforce it here. Both fail closed.
 | where | what it reads | what it refuses |
 |---|---|---|
 | `.githooks/pre-push` | the commit messages **this push publishes** | a `*-by:` trailer naming the vendor or the model, the vendor no-reply address, a "generated with" tool footer |
-| `store-ci` job **no model attribution** (`scripts/check-no-model-attribution.test.mjs`) | every tracked text file | the shapes above, plus a Change Log AUTHOR column naming a model, plus a `COLLABORATE.md` entry whose byline names one |
+| the tree guard (`scripts/check-no-model-attribution.test.mjs`), run by `.githooks/pre-push` and by the gate's `attribution` job on every push | every tracked text file | the shapes above, plus a Change Log AUTHOR column naming a model, plus a `COLLABORATE.md` entry whose byline names one |
 
 ### Turn the hook on — once per clone
 
@@ -352,8 +362,8 @@ or a `continue-on-error`.** Rewrite the byline to name your lane, or set the AUT
 `maintainer@emeraldcoastsystemsgroup.com`.
 
 Because the tree is clean, `.githooks/pre-push` runs the tree spec too (`SCAN_TREE` defaults to 1),
-so a push is refused before CI ever sees it. Set `OSHAL_ATTRIBUTION_SCAN_TREE=0` only to unblock a
-push while a tree-wide cleanup is mid-flight — never as a way past your own change.
+so a push is refused before the store gate starts. The hook still reads
+`OSHAL_ATTRIBUTION_SCAN_TREE=0`; it is never set to get a change past the guard.
 
 The commit-message half of the hook is scoped to the commits a push publishes, so history the
 remote already holds is out of scope and nobody is blocked from working.

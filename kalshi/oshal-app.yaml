@@ -9,6 +9,7 @@
 # 5 | maintainer@emeraldcoastsystemsgroup.com | Release 1.10.3: declare read-only `approvals:` (`/api/kalshi/approvals-queue`, `/approvals`) so waiting confirm-gated `kalshi_orders` rows appear on `/cockpit/?screen=approvals` with only `Open in Kalshi` and zero inline approve or decline controls. Guard: tests/kalshi-approvals-readonly.test.js.
 # 6 | maintainer@emeraldcoastsystemsgroup.com | Release 1.10.4: the background scan records its hands with one read per strategy of the tickers already in kalshi_predictions and plain INSERTs of the new ones, not an ON CONFLICT insert per hand, which on the native kernel loaded the whole 13,785-row ledger each time and ran the background tick to its 300 s limit (2026-11-30, PackageScheduleRefused). Guards: tests/kalshi-scan-schedule.test.js, tests/kalshi-scan-config.test.js.
 # 7 | maintainer@emeraldcoastsystemsgroup.com | 1.10.6 (production report 2026-12-02, row 5): a scan and a grading run read far fewer rows on the native kernel, and nothing recorded, graded or gated changes. A strategy's new predictions go in one INSERT of up to 50 rows (each INSERT read every stored row of its strategy for the (strategy, ticker) key: about 240,000-630,000 rows a scan at 14,273 predictions); a refused statement falls back to one row at a time, so a duplicate is still skipped. The scan reads the scorecard once and applies the kernel's stake rule to it (it was a whole-ledger GROUP BY twice). A grading run writes its grades once, in one transaction, when it stops (two whole-ledger UPDATEs for every forty markets before). Not done: archiving settled predictions, because the kernel's scorecard (getScorecard, @/features/prediction-markets) counts graded predictions in kalshi_predictions only, so moving them would change what the scorecard shows and which strategy may stake. No route, schedule, migration, grant or egress change.
+# 8 | maintainer@emeraldcoastsystemsgroup.com | 1.10.7: ships to Production the changes merged on main after 1.10.6 was delivered (tests and tools only for most; see the pull request).
 # ─────────────────────────────────────────────────────────────────────────────
 # OSHAL app package — kalshi ("Kalshi Prediction Markets", ADR-094)
 #
@@ -139,7 +140,7 @@ description: >-
 # under "Scanned just now" until a reload. Settings, the Jarvis briefing and alert, the Why walkthrough and the question
 # put to the quant, the Home card and the page say Big edge, Good edge, Small edge, No edge, No estimate and "markets
 # with an edge" (they still said hands, playable, monster and fold). Ids, setting keys and rating values are unchanged.
-version: 1.10.6
+version: 1.10.7
 status: active
 # This package owns deterministic surfaces and routes; its own quant owns the right rail (ADR-083 inline concierge).
 chatBot: kalshi-quant
