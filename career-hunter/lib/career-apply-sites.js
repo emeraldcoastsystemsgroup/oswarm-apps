@@ -8,6 +8,7 @@
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.1: allow optional autofillDocument ('rtf'|'docx'|'pdf') and skills ({page, heading, label, max}) inside a site profile's closed shape while keeping decline refused.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.2: allow a generic corporate wrapper posting with a persisted `resolvedFormUrl` on one of Career's named ATS engines (such as `careers.unitedhealthgroup.com` redirecting to `uhg.taleo.net`) to open directly on that engine's single approved origin with its rules and mail senders.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | 1.82.9 (Roger's Leonardo DRS, Atos and Syntax runs, 2026-12-11: "Career found more than one Submit button: Apply now; Apply now"): a SuccessFactors career site on the employer's own address (the source's ats type successfactors; 49 employers, about 28,000 open jobs) is filled in SuccessFactors' rules from its posting, and formFor says follow 'successfactors': the kernel lets the run follow the posting's Apply to SuccessFactors' own site once, before anything is typed, where Career's sign-in and account steps work. Before, such a posting was the generic site and the run never left the posting.
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | 1.82.10 (Roger's GovCIO and Viasat runs, 2026-12-11: "The run's tab went to another site"): a Jibe careers site on the employer's own address (source ats type jibe, about 20,000 jobs) takes the application on iCIMS, so it is filled in iCIMS's rules from its posting with follow 'icims', which the kernel lets the run follow (oshal-kernel apply_follow.rs `Icims`).
  */
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
@@ -145,6 +146,9 @@ function formFor(posting){
  // the kernel lets it follow the posting's Apply to SuccessFactors' own site (task.follow), where the account steps work.
  if(String(posting?.atsType||'').toLowerCase()==='successfactors')
   return {url:posting.url,site:{...site('successfactors'),embeddedOn:new URL(posting.url).hostname},follow:'successfactors'};
+ // A Jibe careers site (careers.govcio.com/jobs/<id>) takes the application on iCIMS: its Apply Now leads there.
+ if(String(posting?.atsType||'').toLowerCase()==='jibe')
+  return {url:posting.url,site:{...site('icims'),embeddedOn:new URL(posting.url).hostname},follow:'icims'};
  const rawResolved=typeof posting?.resolvedFormUrl==='string'?posting.resolvedFormUrl.trim():'';
  if(rawResolved&&URL.canParse(rawResolved)){
   const u=new URL(rawResolved),redirected=u.protocol==='https:'&&!u.username&&!u.password?siteFor(u.href):null;

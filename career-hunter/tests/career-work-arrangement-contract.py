@@ -1,5 +1,6 @@
 # CHANGE LOG
 # 1 | maintainer@emeraldcoastsystemsgroup.com | Exercise real feed mapping, legacy SQL guards and structured workplace retention with synthetic fixtures and no network or model calls.
+# 2 | maintainer@emeraldcoastsystemsgroup.com | Ashby's workplaceType Hybrid or OnSite beside isRemote true is not remote; Remote still is (red before: both Airwallex Seattle jobs read remote).
 from pathlib import Path
 import json
 import sqlite3
@@ -46,6 +47,13 @@ class WorkArrangementTests(unittest.TestCase):
             rows = ats.Ashby.fetch('fixture')
         for row, (_, _, _, expected, location) in zip(rows, cases):
             self.assertEqual((row['remote'], row['location']), (expected, location))
+        hybrid = [dict(id=90, title='Staff Software Engineer', location='US - Seattle', isRemote=True, workplaceType='Hybrid'),
+                  dict(id=91, title='Engineer', location='US - Austin', isRemote=True, workplaceType='OnSite'),
+                  dict(id=92, title='Engineer', location='US - Denver', isRemote=True, workplaceType='Remote')]
+        with patch.object(ats.http, 'get_json', return_value={'jobs': hybrid}):
+            placed = ats.Ashby.fetch('fixture')
+        self.assertEqual([(r['remote'], r['location']) for r in placed],
+                         [(0, 'US - Seattle'), (0, 'US - Austin'), (1, 'US - Denver / Remote')])
         location = rows[0]['location']
         self.assertEqual(geo.state_of(location), 'WA')
         self.assertEqual(geo.place_of(location, 'WA'), geo.place_of('Seattle, WA', 'WA'))

@@ -1,6 +1,7 @@
 # CHANGE LOG
 # 1 | maintainer@emeraldcoastsystemsgroup.com | Keep the existing feeds readers in a bounded provider module; ats retains their registry and public names.
 # 2 | maintainer@emeraldcoastsystemsgroup.com | SmartRecruiters detail reads one posting once through http.detail_json (on the native kernel the Career rail now admits the Posting API's exact shape), checks the answer is that posting, and keeps text whole or not at all.
+# 3 | maintainer@emeraldcoastsystemsgroup.com | Ashby: a job's workplaceType (Hybrid, OnSite) is read beside isRemote, so a job the board marks isRemote true and workplaceType Hybrid (Airwallex's Seattle jobs, applied to as remote on 2026-12-11) is not remote.
 from __future__ import annotations
 import re
 from datetime import datetime
@@ -97,12 +98,14 @@ class Ashby:
         out = []
         for j in (data or {}).get("jobs", []):
             loc = j.get("location")
-            loc = remote_location(loc, j.get("title"), verified=j.get("isRemote"))
+            # Ashby says isRemote true beside workplaceType Hybrid (Airwallex, 2026-12-11): the workplace type wins.
+            place = j.get("workplaceType") if isinstance(j.get("workplaceType"), str) else ""
+            loc = remote_location(loc, j.get("title"), place, verified=j.get("isRemote"))
             rec = {
                 "ats_job_id": j.get("id"),
                 "title": j.get("title"),
                 "location": loc,
-                "remote": _looks_remote(loc, j.get("title"), verified=j.get("isRemote")),
+                "remote": _looks_remote(loc, j.get("title"), place, verified=j.get("isRemote")),
                 "department": j.get("departmentName") or j.get("teamName"),
                 "url": j.get("jobUrl") or j.get("applyUrl"),
                 "description": _strip_html(j.get("descriptionPlain") or j.get("descriptionHtml")),

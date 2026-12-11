@@ -4,6 +4,7 @@
  * SEQ | AUTHOR                                  | DESCRIPTION
  * -----------------------------------------------------------------------------
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Lane SITE-FIT, Ashby (2026-11-26): the Ashby rules against the labels two public Ashby application forms give once Orbit reads each question under its own words. The kernel takes a rule only for a field whose whole label is the rule's (the same words after normalising), so each label a form uses is listed as the form writes it: the name as one box or as first and last, Email Address, Phone Number, the three link boxes, the location list and the plain Yes/No question about work in the United States. A question whose options answer more than one fact (authorized and sponsorship in one list), salary, and any question that names the employer match no rule: he answers those himself. The opening words hold the posting's Apply for this Job and never Application, a link the application page itself shows. Red before the rules were fitted: Legal First Name, Legal Last Name, Email Address, Phone Number and five more labels matched nothing, and Application was an opening word.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.10: Preferred First Name takes his first name by the rules. With no rule the planner pointed it at his full name, the kernel's shape check refused that, and the field was handed back to him (Samsara's Greenhouse runs, 2026-12-11), though his record answers it.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,7 +24,7 @@ const FORM_ONE = [['Preferred First & Last Name', 'name.full'], ['Legal First Na
   ['Name Pronunciation', null], ['Email Address', 'email'], ['Phone Number', 'phone'], ['LinkedIn Profile', 'links.linkedin'], ['GitHub Profile', 'links.github'],
   ['Other Website / Portfolio', 'links.website'], ['What location do you intend to work from?', 'address.city'], ['Interview Recording Consent', null],
   ['What made you decide to apply?', null]];
-const FORM_TWO = [['Legal First & Last Name', 'name.full'], ['Preferred First Name', null], ['Email', 'email'], ['Phone Number', 'phone'],
+const FORM_TWO = [['Legal First & Last Name', 'name.full'], ['Preferred First Name', 'name.first'], ['Email', 'email'], ['Phone Number', 'phone'],
   ['Your Current/Most Recent Company', null], ['Location', 'address.city'], ['Are you legally authorized to work in the United States?', 'eligibility.authorized'],
   ['Linkedin Profile Link', 'links.linkedin']];
 

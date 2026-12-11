@@ -21,7 +21,8 @@
         "label": [
           "Name",
           "Full Name",
-          "Legal First & Last Name", "Preferred First & Last Name",
+          "Legal First & Last Name",
+          "Preferred First & Last Name",
           "Preferred First & Last Name"
         ]
       },
@@ -32,7 +33,8 @@
         "auto": [],
         "label": [
           "Legal First Name",
-          "First Name"
+          "First Name",
+          "Preferred First Name"
         ]
       },
       "slot": "name.first"
@@ -42,7 +44,8 @@
         "auto": [],
         "label": [
           "Legal Last Name",
-          "Last Name"
+          "Last Name",
+          "Preferred Last Name"
         ]
       },
       "slot": "name.last"

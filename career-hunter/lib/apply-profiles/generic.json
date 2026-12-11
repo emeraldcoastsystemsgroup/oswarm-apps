@@ -40,7 +40,8 @@
           "First Name",
           "Given Name",
           "Legal First Name",
-          "First name (legal)"
+          "First name (legal)",
+          "Preferred First Name"
         ]
       },
       "slot": "name.first"
@@ -62,7 +63,8 @@
           "Family Name",
           "Surname",
           "Legal Last Name",
-          "Last name (legal)"
+          "Last name (legal)",
+          "Preferred Last Name"
         ]
       },
       "slot": "name.last"
