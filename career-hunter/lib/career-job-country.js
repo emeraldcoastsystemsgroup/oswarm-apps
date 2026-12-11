@@ -1,5 +1,6 @@
 /** CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.0, Apply for me (the owner, 2026-11-28: "use the oswarm app for jobs, no workarounds"): which country a job's title and place name, for any person. The outside apply-all driver left out a role whose title or location named a place outside the United States (its `abroad`: London, Toronto, EMEA, Bengaluru ...) unless the words also named the United States; this does the same for the person's own country. A job is in the person's country when its words name that country or, for a person in the United States, a state or a "City, ST" the offline US places data holds ("Dublin, OH", "Paris, TX", "Melbourne, FL" are not abroad); it is abroad when they name another country, a city of one, or a region the person's country is not in (EMEA, APAC, LATAM, ANZ, Europe), and for a person outside the United States a US state or US place. A city that shares its name with a large US city (Cambridge, Birmingham, Rome, Athens, Vienna) is not listed, so a job is never left out on that word alone. Pure: no store is read.
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.7 (the owner's Apply for me run, 2026-12-11 07:22Z: it approved "Solution Architect (m/f/d) SAP Public Cloud" at Syntax, located "Weinheim / Remote", a German posting; Weinheim is no city the country list names, so the words named no place abroad and Career filled the form in): a title or place that carries the gender marker German-language law has employers add to a posting ("(m/f/d)", "(m/w/d)", "(w/m/d)", "(f/m/d)", "(m/w/x)" and their orders) places the job in Germany, Austria or Switzerland, unless the words also name the person's own country, a region holding it, or a US place, and never for a person who lives in one of those three.
  */
 'use strict';
 const {norm}=require('./career-apply-record-rules');
@@ -109,6 +110,10 @@ function inUnitedStates(raw,words,location){
  const state=STATES.find(name=>has(words,name));if(state)return state;
  return usPlace(location);
 }
+/** German-language law has employers mark a posting open to every gender: (m/f/d), (m/w/d), (w/m/d), (f/m/d), (m/w/x) and
+ * their other orders. The marker belongs to postings in Germany, Austria and Switzerland, whatever town they name. */
+const DACH_MARKER=/\(\s*[mwfdx]\s*\/\s*[mwfdx]\s*\/\s*[mwfdx]\s*\)/i;
+const DACH=['germany','austria','switzerland'];
 /** @description The first other country, or city of one, the words name. @returns {{place:string,country:object}|null} */
 function namedAbroad(words,home){
  for(const country of COUNTRIES){
@@ -136,6 +141,8 @@ function abroad(job,home){
  // A US place named exactly ("Paris, TX") is the United States for a person outside it, before any city's name.
  if(home.key!=='united states'&&usWords)return {place:usWords,country:'the United States'};
  const named=namedAbroad(words,home.key);if(named)return {place:named.place,country:named.country.name};
+ const marker=DACH_MARKER.test(raw);
+ if(marker&&!DACH.includes(home.key))return {place:'Germany, Austria or Switzerland',country:'Germany, Austria or Switzerland'};
  if(regions.length)return {place:regions[0][0],country:regions[0][0]};
  return null;
 }
