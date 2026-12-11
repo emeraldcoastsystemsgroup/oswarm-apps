@@ -38,3 +38,13 @@ test('Apply for me leaves the marked posting out with the reason in words', () =
   assert.ok(left, JSON.stringify(out));
   assert.match(left.why, /Germany, Austria or Switzerland/);
 });
+
+test('a location part that is another country’s two-letter code places the job there; a US state abbreviation never does', () => {
+  assert.deepEqual(place.abroad({ title: 'Presales DevOps Architect', location: 'Remote Home, GB' }, US), { place: 'the United Kingdom', country: 'the United Kingdom' });
+  assert.deepEqual(place.abroad({ title: 'Engineer', location: 'Sligo, IE' }, US), { place: 'Ireland', country: 'Ireland' });
+  assert.equal(place.abroad({ title: 'Program Manager', location: 'Fort Walton Beach, FL, US, 32548' }, US), null);
+  for (const location of ['Sacramento, CA', 'Indianapolis, IN', 'Dover, DE', 'Boise, ID', 'Denver, CO', 'Chicago, IL', 'Remote, PA'])
+    assert.equal(place.abroad({ title: 'Engineer', location }, US), null, location);
+  assert.equal(place.abroad({ title: 'Engineer', location: 'London, gb' }, US)?.country, 'the United Kingdom');
+  assert.equal(place.abroad({ title: 'Engineer', location: 'Remote Home, GB' }, place.countryOf({ country: 'United Kingdom' })), null);
+});
