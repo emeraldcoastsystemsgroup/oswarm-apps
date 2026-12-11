@@ -2,6 +2,11 @@
   "id": "successfactors",
   "version": 1,
   "document": "docx",
+  "mail": [
+    "successfactors.com",
+    "successfactors.eu",
+    "sapsf.com"
+  ],
   "steps": {},
   "press": {
     "open": [

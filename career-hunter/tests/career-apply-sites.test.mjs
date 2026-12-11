@@ -11,6 +11,7 @@
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.1: allow optional autofillDocument and skills in the closed profile shape check and verify Workday's autofillDocument: rtf, Work Experience Location, Languages group, and skills rule.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: verify Workday's sending domain (myworkday.com) rides with the approved senders alongside myworkdayjobs.com and stays excluded from the closed rules object sent to the kernel.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.2: verify Oracle Taleo packet approves `taleo.net` from its host origin and keeps `mail` out of the closed kernel rules.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.9 (Roger's Leonardo DRS run, 2026-12-11): a SuccessFactors career site on the employer's own address is approved at its posting in SuccessFactors' rules with task.follow 'successfactors' in the kernel's input, so the run may follow the posting's Apply to SuccessFactors' own site; a code SuccessFactors emails may come from its own domains; a posting on SuccessFactors' own host and a generic site carry no follow. Red before: the posting was the generic site and the input named no engine.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -222,3 +223,19 @@ test('Greenhouse’s sending domain rides with the approved senders, and the rul
   assert.deepEqual(tl.input.task.assist.mailCodes, { route: '/api/career-hunter/apply-code', senders: ['taleo.net'] });
   assert.equal('mail' in tl.input.task.rules, false);
 });
+
+test('a SuccessFactors career site on the employer’s own address is filled in SuccessFactors’ rules and may follow its Apply there', async () => {
+  const url = 'https://careers.example-defense.com/job/Fort-Walton-Beach-Program-Manager-FL-32548/1449073000/';
+  const { review, input } = await approve('dana-sf-own-address', { url, company: { atsType: 'successfactors', atsToken: 'careers.example-defense.com' } });
+  assert.deepEqual(review.site, { id: 'successfactors', name: 'SAP SuccessFactors', embeddedOn: 'careers.example-defense.com' });
+  assert.deepEqual([input.origin, input.task.url], ['https://careers.example-defense.com', url], 'the run opens the posting itself');
+  assert.equal(input.task.follow, 'successfactors', 'the kernel may let the run follow Apply to SuccessFactors’ own site');
+  const { mail, ...expectedRules } = rules('successfactors');
+  assert.deepEqual(input.task.rules, expectedRules, 'SuccessFactors’ rules, without its mail list');
+  assert.deepEqual(mail, ['successfactors.com', 'successfactors.eu', 'sapsf.com'], 'a code SuccessFactors emails may come from its own domains');
+  const own = await approve('dana-sf-own-host', { url: 'https://career8.successfactors.com/career?career_ns=job_listing&company=ExampleCo&career_job_req_id=1234' });
+  assert.equal(own.input.task.follow, undefined, 'already on SuccessFactors’ own site: nothing to follow');
+  const generic = await approve('dana-sf-generic', { url: 'https://jobs.example.com/apply/8' });
+  assert.equal(generic.input.task.follow, undefined, 'a generic site never follows');
+});
+

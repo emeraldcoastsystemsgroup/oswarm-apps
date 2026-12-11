@@ -7,6 +7,7 @@
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.7 (the owner, 2026-11-28: his submitted applications answered "Prefer not to say" to pronouns, "I don't wish to answer" to transgender and "Prefer not to disclose" to LGBTQ+, from: decline in their receipts): a site's rules no longer carry decline wordings (`decline` is gone from every profile and from the closed shape). The kernel's self-identification planner chose the site's decline option for any such question with no saved answer, card or standing fact; with none listed it asks the person for a required one and leaves an optional one blank.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.1: allow optional autofillDocument ('rtf'|'docx'|'pdf') and skills ({page, heading, label, max}) inside a site profile's closed shape while keeping decline refused.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.2: allow a generic corporate wrapper posting with a persisted `resolvedFormUrl` on one of Career's named ATS engines (such as `careers.unitedhealthgroup.com` redirecting to `uhg.taleo.net`) to open directly on that engine's single approved origin with its rules and mail senders.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | 1.82.9 (Roger's Leonardo DRS, Atos and Syntax runs, 2026-12-11: "Career found more than one Submit button: Apply now; Apply now"): a SuccessFactors career site on the employer's own address (the source's ats type successfactors; 49 employers, about 28,000 open jobs) is filled in SuccessFactors' rules from its posting, and formFor says follow 'successfactors': the kernel lets the run follow the posting's Apply to SuccessFactors' own site once, before anything is typed, where Career's sign-in and account steps work. Before, such a posting was the generic site and the run never left the posting.
  */
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
@@ -132,13 +133,18 @@ const ownForm=(id,url)=>({icims:icimsFrame,amazon:amazonApplication,ashby:ashbyA
  * @description The form an assisted application fills and the rules it is filled in: the posting's own engine; else the
  * engine the company's page embeds, at that engine's own address; else the generic site at the posting's address.
  * @param {object} posting {url (a public https address), atsType, atsToken, atsJobId}.
- * @returns {{url:string,site:{id:string,name:string,embeddedOn?:string}}}
+ * @returns {{url:string,site:{id:string,name:string,embeddedOn?:string},follow?:string}} follow: the engine whose own site
+ * the posting's Apply leads to, which the kernel lets the run follow (oshal-kernel apply_follow.rs).
  */
 function formFor(posting){
  const own=siteFor(posting.url);
  if(own)return {url:ownForm(own.id,posting.url),site:own};
  const embedded=embeddedForm(posting),engine=embedded&&siteFor(embedded);
  if(engine)return {url:embedded,site:{...engine,embeddedOn:new URL(posting.url).hostname}};
+ // A SuccessFactors career site on the employer's own address (careers.leonardodrs.com): the run opens the posting and
+ // the kernel lets it follow the posting's Apply to SuccessFactors' own site (task.follow), where the account steps work.
+ if(String(posting?.atsType||'').toLowerCase()==='successfactors')
+  return {url:posting.url,site:{...site('successfactors'),embeddedOn:new URL(posting.url).hostname},follow:'successfactors'};
  const rawResolved=typeof posting?.resolvedFormUrl==='string'?posting.resolvedFormUrl.trim():'';
  if(rawResolved&&URL.canParse(rawResolved)){
   const u=new URL(rawResolved),redirected=u.protocol==='https:'&&!u.username&&!u.password?siteFor(u.href):null;

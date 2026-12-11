@@ -19,6 +19,7 @@
  * 18 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.2: include `missing` (`['name']`, `['email']`, or both) on the profile_incomplete refusal so step 3 · Send asks the person for only what their record lacks.
  * 19 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.3: expose resumeGeneratedAt and coverLetterDate on review() so the approval screen displays when the résumé was generated alongside today's cover-letter submission date without altering task schema.
  * 20 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.4: strip interior periods (`.`) in `safeName` (`Sr.` -> `Sr`, `Inc.` -> `Inc`) so Orbit `apply-upload` packet document filenames contain only the final `.docx`/`.pdf`/`.rtf` extension dot required by Oracle Taleo upload validators.
+ * 21 | maintainer@emeraldcoastsystemsgroup.com | 1.82.9: the task carries follow, the engine whose own site the posting's Apply may lead to (career-apply-sites.js formFor, SuccessFactors), into the approved input under the approval's digest, and an attempt's input and a re-bound task keep it; a task with none is the task before it.
  */
 'use strict';
 const queue=require('./career-submission-queue'),roles=require('./career-resume-roles'),sites=require('./career-apply-sites'),flagsOf=require('./career-apply-flags'),helpOf=require('./career-apply-help');
@@ -243,7 +244,7 @@ function answers(saved){
  * resumePdf, coverPdf, cover, answers, attest, flags, help}. @returns {{site:object,task:object,links:object[],packetDigest:string}}
  */
 function build(material){
- const {posting}=material,{url,site}=sites.formFor({...posting,url:queue.jobUrl(posting?.url)});
+ const {posting}=material,{url,site,follow}=sites.formFor({...posting,url:queue.jobUrl(posting?.url)});
  const {mail,...rules}=sites.siteRules(site.id),documents=[document('resume-docx',posting,material.resumeDocx),document('resume-pdf',posting,material.resumePdf)];
  if(material.coverPdf)documents.push(document('cover-pdf',posting,material.coverPdf));
  if(material.resumeRtf!==undefined&&material.resumeRtf!==null)documents.push(document('resume-rtf',posting,material.resumeRtf));
@@ -260,7 +261,7 @@ function build(material){
  const languages=languagesOf(material.careerDb,material.profile),skills=skillsOf(material.resume,material.careerDb);
  const task={postingId:posting.id,url,documents,facts:known,roles:list,education:education(material.careerDb),
   ...(languages.length?{languages}:{}),...(skills.length?{skills}:{}),
-  answers:answersFor(material,site.id,known['name.full']||''),attest,flags,rules,...(assist?{assist}:{})};
+  answers:answersFor(material,site.id,known['name.full']||''),attest,flags,rules,...(assist?{assist}:{}),...(follow?{follow}:{})};
  const binding={...task,documents:documents.map(({id,name,type,sha256})=>({id,name,type,sha256}))};
  return {site,task,links,packetDigest:queue.jsonDigest(binding)};
 }
@@ -284,7 +285,8 @@ function withAnswers(task,material){
  const next={postingId:task.postingId,url:task.url,documents,facts:task.facts,roles:task.roles,education:task.education,
   ...(Array.isArray(task.languages)&&task.languages.length?{languages:task.languages}:{}),
   ...(Array.isArray(task.skills)&&task.skills.length?{skills:task.skills}:{}),
-  answers:kept.slice(0,200),attest:task.attest,flags:task.flags,rules,...(task.assist?{assist:task.assist}:{})};
+  answers:kept.slice(0,200),attest:task.attest,flags:task.flags,rules,...(task.assist?{assist:task.assist}:{}),
+  ...(task.follow?{follow:task.follow}:{})};
  return {task:next,packetDigest:queue.jsonDigest({...next,documents:documents.map(({id,name,type,sha256})=>({id,name,type,sha256}))})};
 }
 const SLOT_LABELS={'name.first':'First name','name.middle':'Middle name','name.last':'Last name','name.full':'Full name','email':'Email','phone':'Phone',
@@ -360,7 +362,7 @@ function input({id,attempt,expiresAt,task,waitMs}){
    ...(Array.isArray(task.languages)&&task.languages.length?{languages:task.languages}:{}),
    ...(Array.isArray(task.skills)&&task.skills.length?{skills:task.skills}:{}),
    answers:task.answers,attest:task.attest,flags:task.flags,rules:task.rules,
-   ...(task.assist?{assist:task.assist}:{})}};
+   ...(task.assist?{assist:task.assist}:{}),...(task.follow?{follow:task.follow}:{})}};
  const value={...bound,requestDigest:queue.jsonDigest(bound)};
  if(Buffer.byteLength(JSON.stringify(value))>MAX_INPUT)fail('packet_too_large','These documents are too large to send to your computer (1 MB in all).');
  return value;
