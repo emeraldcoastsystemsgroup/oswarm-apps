@@ -11,6 +11,8 @@
  * 6 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.7 (the owner, 2026-11-28: Career answered "I prefer not to say" to self-identification questions he never answered): Career never answers with something the person did not give. On made-up people: with no sexual orientation, transgender or pronouns answer those questions get no answer in Greenhouse, Lever, Ashby and Workday wordings (each red on 1.80.5, which declined them), nor do veteran, disability, gender, race and Hispanic or Latino with a blank answer (the pinned 1.78.0 case now says so); with the standing answers set the form's own option is picked (Heterosexual or straight, Straight / Heterosexual, No, I am not transgender, He/Him/His, Lever's pronoun check boxes, LGBTQ+ from both answers); a chosen Prefer not to say takes the form's prefer-not option or the decline in words, and no pronoun box; and the audit's changes: how the person heard about the job only from their own answer, no N/A in an Other box, an in-person interview and the camera left to them, a location list's region only for their own, an accommodation, the sex assigned at birth, "transgender or non-binary" and a "not Hispanic or Latino" race only from what they said. The 1.79.1, 1.80.3 cases that pinned those defaults now say they are the person's.
  * 7 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.13 (Coinbase's Greenhouse form, 2026-11-29: its Employment block's "End date year" took the education rule's end year, a graduation year): "End date month" and "End date year" alone are no longer education's (words an Employment block shares; an Education block's are answered in career-apply-record-history.test.mjs), while "Graduation month" and "Graduation year" are, as before.
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.2: multi-clause Snowflake export-control / sanctioned-country option matching ("I am a citizen of Cuba... AND I am NOT a U.S. person") never registers as "not sanctioned" or selects against a U.S. citizen.
+ * 9 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.12: "Have you been employed by <X> ... in the past?" and "... provided services to <X> as a consultant" are past employment, answered from the roles (red before: no rule matched, so both went to him).
+ * 10 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.13: "Do you have a higher education degree?" and "a college degree" are a yes from a recorded degree (red before: no rule, the card went to the person).
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -152,6 +154,10 @@ test('career facts: names, current employer, past employment here, an area the r
   assert.equal(said('Current employer', [], ADA), 'Example Freight Co');
   assert.equal(said('Have you ever worked for Northwind Traders?', YES_NO, ADA), 'Yes', 'Northwind Traders LLC is on her record');
   assert.equal(said('Have you ever worked for Northwind Traders?', YES_NO, BRAM), 'No');
+  assert.equal(said('Do you have a higher education degree?', YES_NO, ADA), null, 'no degree on her record: the person\'s');
+  assert.equal(said('Have you been employed by Northwind Traders, Inc. or any of its subsidiaries in the past?', YES_NO, ADA), 'Yes', 'the time after the verb');
+  assert.equal(said('Have you been employed by Northwind Traders, Inc. or any of its subsidiaries in the past?', YES_NO, BRAM), 'No');
+  assert.equal(said('Are you currently or have you ever provided services to Northwind Traders (or any of its subsidiaries) as a consultant or contractor?', YES_NO, BRAM), 'No', 'services as a consultant');
   assert.equal(said('Do you have experience with ERP systems?', YES_NO, ADA), 'Yes');
   assert.equal(said('Do you have experience with ERP systems?', YES_NO, BRAM), null, 'absence from a record is not a no');
   assert.equal(said('Do you have 5+ years of experience with SAP?', YES_NO, ADA), null, 'years with one skill are the person\'s to state');
@@ -782,3 +788,10 @@ test('1.80.7 the sent-answers audit: no salary figure, essay, consent, filler or
   assert.equal(said('GitHub URL', [], { ...IVO, facts: {} }), null, 'none given: his');
   assert.equal(said('Website', [], { ...IVO, facts: {} }), null);
 });
+
+test('a recorded degree answers whether the person holds a higher education degree', () => {
+  assert.equal(said('Do you have a higher education degree?', YES_NO, CORA), 'Yes', 'a BS and an MS on her record');
+  assert.equal(said('Do you have a college degree?', YES_NO, CORA), 'Yes');
+  assert.equal(said("Do you have a bachelor's degree?", YES_NO, CORA), 'Yes');
+});
+

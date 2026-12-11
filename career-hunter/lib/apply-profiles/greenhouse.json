@@ -156,7 +156,9 @@
         "Degree": "degree",
         "Discipline": "field",
         "Start Date": "start",
-        "End Date": "end"
+        "End Date": "end",
+        "Start date year": "start",
+        "End date year": "end"
       }
     }
   ],

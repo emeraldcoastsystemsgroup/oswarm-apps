@@ -9,6 +9,7 @@
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.2: allow a generic corporate wrapper posting with a persisted `resolvedFormUrl` on one of Career's named ATS engines (such as `careers.unitedhealthgroup.com` redirecting to `uhg.taleo.net`) to open directly on that engine's single approved origin with its rules and mail senders.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | 1.82.9 (Roger's Leonardo DRS, Atos and Syntax runs, 2026-12-11: "Career found more than one Submit button: Apply now; Apply now"): a SuccessFactors career site on the employer's own address (the source's ats type successfactors; 49 employers, about 28,000 open jobs) is filled in SuccessFactors' rules from its posting, and formFor says follow 'successfactors': the kernel lets the run follow the posting's Apply to SuccessFactors' own site once, before anything is typed, where Career's sign-in and account steps work. Before, such a posting was the generic site and the run never left the posting.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | 1.82.10 (Roger's GovCIO and Viasat runs, 2026-12-11: "The run's tab went to another site"): a Jibe careers site on the employer's own address (source ats type jibe, about 20,000 jobs) takes the application on iCIMS, so it is filled in iCIMS's rules from its posting with follow 'icims', which the kernel lets the run follow (oshal-kernel apply_follow.rs `Icims`).
+ * 11 | maintainer@emeraldcoastsystemsgroup.com | 1.82.13 (CACI's two runs, 2026-12-11: its posting's Eightfold "Upload resume" widget, which matches a résumé to jobs, read as a form's file field, so the run never pressed Apply Now and left "Upload resume" to him): an Eightfold job page on any host (/careers/job/<10 to 20 digits>) is opened at its own form, /careers/apply?pid=<the same digits> on that host, in Eightfold's rules.
  */
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
@@ -124,10 +125,13 @@ function greenhouseApplication(url){
  * the same pid and domain. @param {string} url The posting. @returns {string} Its form's address; any other path as it is.
  */
 function eightfoldApplication(url){
- const address=new URL(url);
+ const address=new URL(url),job=EIGHTFOLD_JOB.exec(address.pathname);
+ if(job){address.pathname='/careers/apply';address.search='';address.searchParams.set('pid',job[1]);return address.href;}
  if(address.pathname.replace(/\/+$/,'')!=='/careers'||!/^\d{1,20}$/.test(address.searchParams.get('pid')||''))return url;
  address.pathname='/careers/apply';return address.href;
 }
+/** An Eightfold job's own page on any host (searchcareers.caci.com/careers/job/1443154568454): its pid is 10 to 20 digits. */
+const EIGHTFOLD_JOB=/^\/careers\/job\/(\d{10,20})\/?$/;
 /** @description Where an engine's own form opens, when it is not the posting's address. @param {string} id @param {string} url @returns {string} */
 const ownForm=(id,url)=>({icims:icimsFrame,amazon:amazonApplication,ashby:ashbyApplication,eightfold:eightfoldApplication,greenhouse:greenhouseApplication}[id]||(same=>same))(url);
 /**
@@ -146,6 +150,9 @@ function formFor(posting){
  // the kernel lets it follow the posting's Apply to SuccessFactors' own site (task.follow), where the account steps work.
  if(String(posting?.atsType||'').toLowerCase()==='successfactors')
   return {url:posting.url,site:{...site('successfactors'),embeddedOn:new URL(posting.url).hostname},follow:'successfactors'};
+ // An Eightfold careers site on the employer's own address (CACI's searchcareers.caci.com): its form at /careers/apply.
+ if(EIGHTFOLD_JOB.test(new URL(posting.url).pathname))
+  return {url:eightfoldApplication(posting.url),site:{...site('eightfold'),embeddedOn:new URL(posting.url).hostname}};
  // A Jibe careers site (careers.govcio.com/jobs/<id>) takes the application on iCIMS: its Apply Now leads there.
  if(String(posting?.atsType||'').toLowerCase()==='jibe')
   return {url:posting.url,site:{...site('icims'),embeddedOn:new URL(posting.url).hostname},follow:'icims'};

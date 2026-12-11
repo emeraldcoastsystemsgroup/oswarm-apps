@@ -20,6 +20,7 @@
  * 19 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.3: expose resumeGeneratedAt and coverLetterDate on review() so the approval screen displays when the résumé was generated alongside today's cover-letter submission date without altering task schema.
  * 20 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.4: strip interior periods (`.`) in `safeName` (`Sr.` -> `Sr`, `Inc.` -> `Inc`) so Orbit `apply-upload` packet document filenames contain only the final `.docx`/`.pdf`/`.rtf` extension dot required by Oracle Taleo upload validators.
  * 21 | maintainer@emeraldcoastsystemsgroup.com | 1.82.9: the task carries follow, the engine whose own site the posting's Apply may lead to (career-apply-sites.js formFor, SuccessFactors), into the approved input under the approval's digest, and an attempt's input and a re-bound task keep it; a task with none is the task before it.
+ * 22 | maintainer@emeraldcoastsystemsgroup.com | 1.82.12 (Coinbase's Greenhouse Education block, 2026-12-11: Discipline came to him though his record names BS Computer Science & Computer Engineering and an MBA): a school with no field takes the field its degree's own words name (`fieldOfDegree`): the words after the degree, and Business Administration for an MBA; nothing else is guessed.
  */
 'use strict';
 const queue=require('./career-submission-queue'),roles=require('./career-resume-roles'),sites=require('./career-apply-sites'),flagsOf=require('./career-apply-flags'),helpOf=require('./career-apply-help');
@@ -157,10 +158,21 @@ function packetRoles(resume,careerDb){
 }
 const DEGREE=/^(master of business administration|(?:bachelor|master|doctor|associate) of (?:applied science|fine arts|science|arts|engineering|education|laws|philosophy)|(?:bachelor|master|associate)'?s(?: degree)?|mba|ph\.?\s?d\.?|b\.?\s?sc\.?|m\.?\s?sc\.?|b\.?\s?eng\.?|m\.?\s?eng\.?|b\.?\s?s\.?|b\.?\s?a\.?|m\.?\s?s\.?|m\.?\s?a\.?|bba|j\.?\s?d\.?)(?=[\s,]|$)/i;
 const SCHOOL=/universit|college|institut|school|academy|polytechnic/i;
+/**
+ * @description The field a degree's own words name when the record keeps no field: the words after its degree
+ * ("BS Computer Science & Computer Engineering" is Computer Science & Computer Engineering), and Business Administration
+ * for an MBA, which is what the degree is. Nothing else is guessed. @param {string} degree @returns {string|null}
+ */
+function fieldOfDegree(degree){
+ const found=String(degree||'').match(DEGREE);if(!found)return null;
+ const rest=degree.slice(found[0].length).replace(/^[\s,]*(?:(?:in|of)\s+)?/i,'').trim();
+ if(rest)return rest;
+ return /^(mba|master of business administration)$/i.test(found[0])?'Business Administration':null;
+}
 /** @description One education entry as the record writes it, an object or one statement such as "BS, Computer Science | State University | 2009 - 2013". @param {*} entry @returns {object|null} */
 function school(entry){
  if(entry&&typeof entry==='object'&&!Array.isArray(entry)){
-  const item={school:text(entry.school||entry.institution),degree:text(entry.degree),field:text(entry.field||entry.major)||null,
+  const item={school:text(entry.school||entry.institution),degree:text(entry.degree),field:text(entry.field||entry.major)||fieldOfDegree(text(entry.degree)),
    start:recordedDate(entry.start??entry.from),end:recordedDate(entry.end??entry.to??entry.year)};
   return item.school||item.degree?item:null;
  }
@@ -168,7 +180,7 @@ function school(entry){
  const years=statement.match(/\b(19|20)\d{2}\b/g)||[],parts=statement.split(/\s+\|\s+|\s+[—–]\s+|,\s+/).map(text).filter(part=>part&&!/^\D{0,3}(19|20)\d{2}/.test(part));
  const degreePart=parts.find(part=>DEGREE.test(part))||'',found=degreePart.match(DEGREE),rest=found?degreePart.slice(found[0].length).replace(/^\s*(?:in|of)\s+/i,'').trim():'';
  const after=parts[parts.indexOf(degreePart)+1],field=rest||(after&&!SCHOOL.test(after)&&!DEGREE.test(after)?after:'');
- const item={school:parts.find(part=>SCHOOL.test(part)&&part!==degreePart)||'',degree:found?found[0]:'',field:field||null,
+ const item={school:parts.find(part=>SCHOOL.test(part)&&part!==degreePart)||'',degree:found?found[0]:'',field:field||(found?fieldOfDegree(found[0]):null),
   start:years.length>1?years[0]:null,end:years.length?years[years.length-1]:null};
  return item.school||item.degree?item:null;
 }

@@ -19,6 +19,7 @@
  * 14 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.39: a start refused after Go on published the next attempt is answered 200 {ok:false, refused:true}, so the host keeps the attempt (the kernel drops a request's writes at 400 and above).
  * 15 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.1: assert resume-rtf attachment beside resume-docx/resume-pdf/cover-pdf, tailored résumé bullets in role deliverables, recorded role.location in typed roles and Workday Work Experience rules, and task.skills in the frozen task.
  * 16 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: Workday profile declares `mail: ["myworkday.com"]` (kept out of `task.rules` and added to `task.assist.mailCodes.senders`).
+ * 17 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.12: an MBA the record keeps with no field is Business Administration (career-apply-packet.js fieldOfDegree).
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -110,7 +111,7 @@ test('only the roles on this job’s résumé are in it, with recorded dates (a 
   assert.deepEqual(body.facts.filter((f) => f.slot.startsWith('address.') || f.slot.startsWith('phone')).map((f) => f.label),
     ['Phone', 'Phone type', 'Address', 'City', 'State', 'State abbreviation', 'Postal code', 'Country']);
   assert.deepEqual(body.education, [
-    { school: 'Example State University', degree: 'MBA', field: null, start: null, end: '2011' },
+    { school: 'Example State University', degree: 'MBA', field: 'Business Administration', start: null, end: '2011' },
     { school: 'Sample College', degree: 'BS', field: 'Accounting', start: '2001', end: '2005' }]);
   assert.deepEqual(body.answers, [], 'nothing saved yet, nothing offered');
 });

@@ -13,6 +13,7 @@
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.2: verify Oracle Taleo packet approves `taleo.net` from its host origin and keeps `mail` out of the closed kernel rules.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.9 (Roger's Leonardo DRS run, 2026-12-11): a SuccessFactors career site on the employer's own address is approved at its posting in SuccessFactors' rules with task.follow 'successfactors' in the kernel's input, so the run may follow the posting's Apply to SuccessFactors' own site; a code SuccessFactors emails may come from its own domains; a posting on SuccessFactors' own host and a generic site carry no follow. Red before: the posting was the generic site and the input named no engine.
  * 10 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.10: a Jibe careers site is approved at its posting in iCIMS's rules with follow 'icims'; Greenhouse's, Ashby's and the generic site's Preferred First Name and Preferred Last Name are his first and last name (Samsara's run, 2026-12-11, handed Preferred First Name back after the planner pointed it at his full name). Red before: Jibe was the generic site, and no profile named those labels.
+ * 11 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.13: an Eightfold job page on the employer's own address (/careers/job/<pid>) is approved at /careers/apply?pid=<pid> on that host in Eightfold's rules (red before: the generic site at the posting, whose match widget's file box read as the form).
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -251,5 +252,13 @@ test('a Jibe careers site is filled in iCIMS’s rules from its posting and may 
     assert.equal(slotOf('Preferred First Name'), 'name.first', `${id}: Preferred First Name`);
     assert.equal(slotOf('Preferred Last Name'), 'name.last', `${id}: Preferred Last Name`);
   }
+});
+
+test('an Eightfold job page on the employer’s own address opens Eightfold’s own form on that host', async () => {
+  const url = 'https://searchcareers.example-defense.com/careers/job/1443154568454';
+  const { review, input } = await approve('dana-eightfold-own-address', { url, company: { atsType: 'web', atsToken: 'https://searchcareers.example-defense.com/careers' } });
+  assert.deepEqual(review.site, { id: 'eightfold', name: 'Eightfold', embeddedOn: 'searchcareers.example-defense.com' });
+  assert.deepEqual([input.origin, input.task.url], ['https://searchcareers.example-defense.com', 'https://searchcareers.example-defense.com/careers/apply?pid=1443154568454']);
+  assert.equal(input.task.follow, undefined, 'the form is on the same host: nothing to follow');
 });
 
