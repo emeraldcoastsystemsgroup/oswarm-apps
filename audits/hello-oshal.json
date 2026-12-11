@@ -1,7 +1,7 @@
 {
   "profileVersion": 1,
   "app": "hello-oshal",
-  "version": "1.2.6",
+  "version": "1.2.7",
   "sourceSha": "0000000000000000000000000000000000000000",
   "status": "pending",
   "auditedAt": null,

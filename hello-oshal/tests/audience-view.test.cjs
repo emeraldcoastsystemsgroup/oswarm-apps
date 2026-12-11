@@ -172,7 +172,7 @@ test('the package list stays true to the manifest and the view sits on its first
   assert.deepEqual([...manifest.matchAll(/^\s+- module: (\S+)/gm)].map((m) => m[1]), ['routes/package-smoke.js', 'routes/hello.js']);
   const ping = route('/ping');
   assert.match(ping.type, /application\/json/);
-  assert.deepEqual(Object.keys(JSON.parse(ping.body)).sort(), ['app', 'at', 'contextAvailable', 'message', 'ok'], 'the fields the view reads');
+  assert.deepEqual(Object.keys(JSON.parse(ping.body)).sort(), ['app', 'at', 'contextAvailable', 'greeting', 'message', 'ok'], 'the fields the view reads');
 });
 
 /**

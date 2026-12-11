@@ -39,6 +39,7 @@ exports.createHelloRoutes = function createHelloRoutes(ctx) {
         ok: true,
         app: 'hello-oshal',
         message: 'Hello from an installed Open Swarm app package!',
+        greeting: 'Hello from Blue',
         contextAvailable: !!ctx,
         at: new Date().toISOString(),
       }));

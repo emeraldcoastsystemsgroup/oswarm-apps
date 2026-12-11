@@ -34,6 +34,7 @@ test('ping returns the installed package identity and real context availability'
       assert.equal(payload.app, 'hello-oshal');
       assert.equal(payload.contextAvailable, expected);
       assert.equal(payload.message, 'Hello from an installed Open Swarm app package!');
+      assert.equal(payload.greeting, 'Hello from Blue');
       assert.ok(Number.isFinite(Date.parse(payload.at)), 'response contains an actual timestamp');
     });
   }

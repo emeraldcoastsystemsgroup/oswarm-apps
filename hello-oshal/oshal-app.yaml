@@ -26,7 +26,7 @@ rating:
   features: []   # no model in the loop (T0)
 displayName: Hello Open Swarm
 description: The minimal working example — two route modules (one application route plus the /_smoke readiness route) and one ribbon tile. Copy it to start a new extension.
-version: 1.2.6
+version: 1.2.7
 status: active
 scope: person
 chatBot: oshal-assistant

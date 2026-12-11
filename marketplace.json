@@ -47,7 +47,7 @@
       "suite": "ai-engineering",
       "displayName": "Hello Open Swarm",
       "description": "The minimal working example \u2014 two route modules (one application route plus the /_smoke readiness route) and one ribbon tile. Copy it to start a new extension.",
-      "version": "1.2.6",
+      "version": "1.2.7",
       "theme": "light-blue",
       "dependencies": {
         "apps": [],
