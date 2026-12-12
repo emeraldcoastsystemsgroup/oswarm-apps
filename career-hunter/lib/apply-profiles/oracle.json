@@ -2,6 +2,10 @@
   "id": "oracle",
   "version": 1,
   "document": "docx",
+  "mail": [
+    "oraclecloud.com",
+    "oracle.com"
+  ],
   "steps": {},
   "press": {
     "open": [

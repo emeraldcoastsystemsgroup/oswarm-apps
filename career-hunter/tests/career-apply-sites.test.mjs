@@ -292,3 +292,7 @@ test('a Greenhouse job is approved like a person when the person chose Fast with
   assert.equal(await fastOf('dana-ashby-fast', 'https://jobs.ashbyhq.com/examplefreight/0b6f2a6e-5d8a-4c55-9a1e-2f0e1c3d4b5a'), 'fast');
 });
 
+test('a code Oracle Recruiting emails may come from Oracle’s own mail domains and their subdomains', () => {
+  assert.deepEqual(rules('oracle').mail, ['oraclecloud.com', 'oracle.com']);
+});
+
