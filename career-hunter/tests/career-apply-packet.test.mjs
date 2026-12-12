@@ -21,6 +21,7 @@
  * 16 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: Workday profile declares `mail: ["myworkday.com"]` (kept out of `task.rules` and added to `task.assist.mailCodes.senders`).
  * 17 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.12: an MBA the record keeps with no field is Business Administration (career-apply-packet.js fieldOfDegree).
  * 18 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.15: a first start refused as deny_tier binds one fresh ticket and starts the same approved bytes (red before: the refusal paused the queue).
+ * 19 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.18: a first start whose ticket already ended (failed by an Orbit restart) binds one fresh ticket and starts the same approved bytes, never the ended ticket (red before: the start answered "a failed ticket has no phase to dispatch" and the queue paused).
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -367,6 +368,29 @@ test('1.80.7: an approval made before 1.80.7 carried the site\'s decline wording
   assert.equal(none.task.rules, rules, 'a task whose rules hold none keeps them as approved, so its digest does not change');
   assert.deepEqual(old.task.rules, rules);
   assert.equal(old.packetDigest, none.packetDigest, 'the older approval is approved again as one made without them');
+});
+
+test('a first start whose ticket already ended binds one fresh ticket and starts the same bytes on it', async () => {
+  const eve = h.person('eve-ended-ticket');
+  const { body } = await h.call('GET', '/apply-review/7', null, eve.sub);
+  const { body: { run } } = await h.call('POST', '/apply-runs', { postingId: 7, packetDigest: body.packetDigest, approved: true }, eve.sub);
+  const first = (await h.call('POST', `/apply-runs/${run.id}/bind`, {}, eve.sub)).body.run.nativeTicketId;
+  const real = { start: h.port.startTicket, get: h.port.getTicket }; let tried = 0;
+  h.port.getTicket = async (ticketId) => ({ id: ticketId, status: ticketId === first ? 'failed' : 'running' });
+  h.port.startTicket = async (ticketId, input) => {
+    if (ticketId === first) { tried += 1; throw Error('a failed ticket has no phase to dispatch'); }
+    return real.start(ticketId, input);
+  };
+  try {
+    const created = h.port.created.length;
+    const started = await h.call('POST', `/apply-runs/${run.id}/start`, {}, eve.sub);
+    assert.equal(started.code, 200, JSON.stringify(started.body));
+    assert.equal(started.body.run.status, 'queued');
+    assert.equal(tried, 0, 'the ended ticket is never started');
+    assert.equal(h.port.created.length, created + 1, 'one fresh ticket');
+    assert.notEqual(h.port.started.at(-1).ticketId, first);
+    assert.deepEqual(JSON.parse(Buffer.from(h.port.started.at(-1).input.files[0].bytes).toString()), frozen(eve, run.id), 'the same approved bytes');
+  } finally { h.port.startTicket = real.start; h.port.getTicket = real.get; }
 });
 
 test('a first start the kernel refuses as another tier binds one fresh ticket and starts the same bytes on it', async () => {

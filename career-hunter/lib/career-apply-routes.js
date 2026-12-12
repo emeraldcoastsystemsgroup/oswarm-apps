@@ -33,6 +33,7 @@
  * 32 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: mount POST /apply-verify-link (lib/career-apply-verify-link.js) for owner-scoped Workday account-verification link lookup and *.myworkdayjobs.com pre-activation from Gmail.
  * 33 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.2: forward persisted `resolvedFormUrl` from `job-board-state.json` into `material()` so redirected ATS postings open on their real ATS origin, and refuse approving a second posting that duplicates an already-applied requisition (`company_id` + `ats_job_id` or exact URL).
  * 34 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.15 (the queue paused itself twice on 2026-12-11, "Career could not start the next job": GovCIO's and Leonardo DRS's runs carried a ticket an earlier pause or a kernel restart had left awaiting a person, and the kernel refused their start as deny_tier): a first start refused as deny_tier binds one fresh ticket and starts the same approved bytes on it; a second refusal is the run's, as before.
+ * 35 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.18 (the queue paused itself again on 2026-12-11, "Career could not start the next job": Coinbase's ticket was bound before an Orbit restart, which failed it, and its start answered "a failed ticket has no phase to dispatch"): a first start whose ticket has already ended binds one fresh ticket and starts the same approved bytes on it; a ticket that cannot be read is started as before.
  */
 'use strict';
 const {Router}=require('express'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
@@ -283,6 +284,9 @@ async function start(dir,id,tickets,sub,{rebound=false}={}){
  if(attempt.workId||['submitted','stopped','not_seen'].includes(run.status))return {ok:true,run:runs.publicRun(run)};
  if(!run.nativeTicketId)fail('ticket_not_bound','Save the application ticket before starting.');
  if(Date.parse(run.expiresAt)<=Date.now())fail('approval_expired','This approval ended. Review the application again.');
+ // A ticket that ended before its first start (an Orbit restart fails the tickets bound to that computer: Coinbase's
+ // queue start, 2026-12-11, "a failed ticket has no phase to dispatch") gets one fresh ticket for the same approved bytes.
+ if(!rebound&&await ticketEnded(tickets,run.nativeTicketId)){runs.update(dir,id,{nativeTicketId:null});await bind(dir,id,tickets,sub);return start(dir,id,tickets,sub,{rebound:true});}
  const bytes=Buffer.from(JSON.stringify(runs.snapshot(dir,id,attempt.n)));let started;
  try{started=await tickets.startTicket(run.nativeTicketId,{executor:applySync.EXECUTOR,prompt:PROMPT,
   files:[{path:'browser-task.json',digest:[...Buffer.from(queue.digest(bytes),'hex')],bytes:[...bytes]}],limits:LIMITS});}
