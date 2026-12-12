@@ -13,6 +13,7 @@
  * 8 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.2: multi-clause Snowflake export-control / sanctioned-country option matching ("I am a citizen of Cuba... AND I am NOT a U.S. person") never registers as "not sanctioned" or selects against a U.S. citizen.
  * 9 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.12: "Have you been employed by <X> ... in the past?" and "... provided services to <X> as a consultant" are past employment, answered from the roles (red before: no rule matched, so both went to him).
  * 10 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.13: "Do you have a higher education degree?" and "a college degree" are a yes from a recorded degree (red before: no rule, the card went to the person).
+ * 11 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.15: a residence box (EU, UK or California) is No for a Florida resident and Yes when it names Florida (red before: no rule).
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -793,5 +794,11 @@ test('a recorded degree answers whether the person holds a higher education degr
   assert.equal(said('Do you have a higher education degree?', YES_NO, CORA), 'Yes', 'a BS and an MS on her record');
   assert.equal(said('Do you have a college degree?', YES_NO, CORA), 'Yes');
   assert.equal(said("Do you have a bachelor's degree?", YES_NO, CORA), 'Yes');
+});
+
+test('a residence box is ticked only when it names the person\'s own state', () => {
+  const question = 'If you are a resident of the European Union (EU), United Kingdom (UK), or the state of California, please check this box.';
+  assert.equal(said(question, [], CORA), 'No', 'Cora lives in Florida');
+  assert.equal(said('If you are a resident of the state of Florida, please check this box.', [], CORA), 'Yes');
 });
 

@@ -2,6 +2,7 @@
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.80.0, Apply for me (the owner, 2026-11-28: "use the oswarm app for jobs, no workarounds"): which country a job's title and place name, for any person. The outside apply-all driver left out a role whose title or location named a place outside the United States (its `abroad`: London, Toronto, EMEA, Bengaluru ...) unless the words also named the United States; this does the same for the person's own country. A job is in the person's country when its words name that country or, for a person in the United States, a state or a "City, ST" the offline US places data holds ("Dublin, OH", "Paris, TX", "Melbourne, FL" are not abroad); it is abroad when they name another country, a city of one, or a region the person's country is not in (EMEA, APAC, LATAM, ANZ, Europe), and for a person outside the United States a US state or US place. A city that shares its name with a large US city (Cambridge, Birmingham, Rome, Athens, Vienna) is not listed, so a job is never left out on that word alone. Pure: no store is read.
  * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.7 (the owner's Apply for me run, 2026-12-11 07:22Z: it approved "Solution Architect (m/f/d) SAP Public Cloud" at Syntax, located "Weinheim / Remote", a German posting; Weinheim is no city the country list names, so the words named no place abroad and Career filled the form in): a title or place that carries the gender marker German-language law has employers add to a posting ("(m/f/d)", "(m/w/d)", "(w/m/d)", "(f/m/d)", "(m/w/x)" and their orders) places the job in Germany, Austria or Switzerland, unless the words also name the person's own country, a region holding it, or a US place, and never for a person who lives in one of those three.
  * 3 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.8 (the owner's Apply for me run, 2026-12-11 10:41Z: it approved Atos's "Presales DevOps Architect", located "Remote Home, GB", a UK job; SAP SuccessFactors job sites give a place as "City, ST, US, 32548" or "City, GB", and GB is no name the list holds): a part of the location that is exactly another country's two-letter code, in capitals ("GB", "IE", "FR"), places the job in that country. Codes that are also a US state's or territory's abbreviation (CA, IN, DE, IL, ID, AR, CO and the rest) are never read as a country.
+ * 4 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.16: Syntax's "Košice, Košice - okolie, SK / Remote" (Slovakia) was approved on 2026-12-11; Slovakia and the other European countries the list lacked (Hungary, Slovenia, Croatia, Serbia, Bulgaria, Greece, the Baltics, Luxembourg, Iceland) are now known by name, city and code (HU, SI, HR, RS, BG, GR, LT, LV, EE, LU, IS); SK is never read as a code, being Saskatchewan's too, and codes that are a US state's abbreviation stay out.
  */
 'use strict';
 const {norm}=require('./career-apply-record-rules');
@@ -25,6 +26,18 @@ const COUNTRIES=[
  ['switzerland','Switzerland','Switzerland|Suisse|Schweiz','Zurich|Geneva|Basel|Lausanne'],
  ['belgium','Belgium','Belgium','Brussels|Antwerp|Ghent'],
  ['poland','Poland','Poland|Polska','Warsaw|Krakow|Wroclaw|Gdansk|Poznan'],
+ ['slovakia','Slovakia','Slovakia|Slovak Republic|Slovensko','Bratislava|Kosice|Košice|Zilina|Žilina|Presov|Prešov'],
+ ['hungary','Hungary','Hungary|Magyarország','Budapest|Debrecen|Szeged'],
+ ['slovenia','Slovenia','Slovenia','Ljubljana|Maribor'],
+ ['croatia','Croatia','Croatia|Hrvatska','Zagreb|Split|Rijeka'],
+ ['serbia','Serbia','Serbia','Belgrade|Novi Sad|Nis'],
+ ['bulgaria','Bulgaria','Bulgaria','Sofia|Plovdiv|Varna'],
+ ['greece','Greece','Greece','Athens|Thessaloniki'],
+ ['lithuania','Lithuania','Lithuania','Vilnius|Kaunas'],
+ ['latvia','Latvia','Latvia','Riga'],
+ ['estonia','Estonia','Estonia','Tallinn|Tartu'],
+ ['luxembourg','Luxembourg','Luxembourg',''],
+ ['iceland','Iceland','Iceland','Reykjavik'],
  ['sweden','Sweden','Sweden','Stockholm|Gothenburg|Malmo'],
  ['denmark','Denmark','Denmark','Copenhagen|Aarhus'],
  ['norway','Norway','Norway','Oslo|Bergen'],
@@ -117,7 +130,7 @@ const COUNTRY_CODES=Object.freeze({GB:'united kingdom',UK:'united kingdom',IE:'i
  NL:'netherlands',ES:'spain',PT:'portugal',IT:'italy',CH:'switzerland',BE:'belgium',PL:'poland',SE:'sweden',DK:'denmark',
  NO:'norway',FI:'finland',AT:'austria',CZ:'czechia',RO:'romania',UA:'ukraine',AE:'united arab emirates',JP:'japan',
  KR:'south korea',CN:'china',HK:'hong kong',TW:'taiwan',SG:'singapore',PH:'philippines',MY:'malaysia',VN:'vietnam',
- MX:'mexico',BR:'brazil',CL:'chile',CR:'costa rica',ZA:'south africa',NG:'nigeria',EG:'egypt',TR:'turkey'});
+ MX:'mexico',BR:'brazil',CL:'chile',CR:'costa rica',ZA:'south africa',NG:'nigeria',EG:'egypt',TR:'turkey',HU:'hungary',SI:'slovenia',HR:'croatia',RS:'serbia',BG:'bulgaria',GR:'greece',LT:'lithuania',LV:'latvia',EE:'estonia',LU:'luxembourg',IS:'iceland',DK:'denmark'});
 /** @description The first country a location names by its two-letter code as one of its comma or slash parts. @param {string} location @param {string} home The person's country key. @returns {object|null} */
 function codedAbroad(location,home){
  for(const part of String(location||'').split(/[,/|]/).map(one=>one.trim())){

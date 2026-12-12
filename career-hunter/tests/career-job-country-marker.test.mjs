@@ -1,6 +1,7 @@
 /**
  * CHANGE LOG
  * 1 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.7: a posting carrying the German-language gender marker
+ * 2 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.16: Syntax's Košice (Slovakia) posting, approved on 2026-12-11, is abroad; Budapest and "Remote, HU" are Hungary; "Saskatoon, SK" is never Slovakia (red before: Košice read as no country).
  * ("(m/f/d)", "(m/w/d)" and their orders) is abroad for a person outside Germany, Austria and Switzerland, whatever
  * town it names ("Weinheim / Remote" was approved on 2026-12-11), and Apply for me leaves it out with that reason.
  */
@@ -48,3 +49,12 @@ test('a location part that is another country’s two-letter code places the job
   assert.equal(place.abroad({ title: 'Engineer', location: 'London, gb' }, US)?.country, 'the United Kingdom');
   assert.equal(place.abroad({ title: 'Engineer', location: 'Remote Home, GB' }, place.countryOf({ country: 'United Kingdom' })), null);
 });
+
+test('Slovakia and the other European countries are abroad by name and city; SK alone is never Slovakia', () => {
+  const abroad = place.abroad;
+  assert.equal(abroad({ location: 'Košice, Košice - okolie, SK / Remote', title: 'Senior Platform Engineer' }, US)?.country, 'Slovakia');
+  assert.equal(abroad({ location: 'Budapest, Hungary', title: 'Engineer' }, US)?.country, 'Hungary');
+  assert.equal(abroad({ location: 'Remote, HU', title: 'Engineer' }, US)?.country, 'Hungary');
+  assert.equal(abroad({ location: 'Saskatoon, SK', title: 'Engineer' }, US)?.country === 'Slovakia', false, 'SK is Saskatchewan too');
+});
+

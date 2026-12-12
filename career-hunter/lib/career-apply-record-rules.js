@@ -14,6 +14,7 @@
  * 13 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.2 (Snowflake export-control radio fix): defer `sanctioned()` to `usPerson()` when a U.S. citizen's form lists a positive U.S.-person/citizen option, require negation before the sanctioned country name so multi-clause options (`"I am a citizen of Cuba... AND I am NOT a U.S. person"`) are never misread as `'no'`, and match positive `"I am a U.S. person"` options in `usPerson()`.
  * 14 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.12 (Okta's and Fivetran's Greenhouse forms, 2026-12-11, both cards to him though his work history answers them): past employment also reads "Have you been employed by <X> ... in the past?" (the time after the verb) and "Have you provided services to <X> ... as a consultant?", answered from his roles like every other wording.
  * 15 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.13 (Agile Defense's Lever form, 2026-12-11): "Do you have a higher education degree?" and its plain wordings (college, university, bachelor's, undergraduate) are a yes when the record holds a degree from a school; it went to him though his record holds a BS and an MBA.
+ * 16 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.15 (GovCIO's iCIMS form, 2026-12-11): "If you are a resident of the European Union (EU), United Kingdom (UK), or the state of California, please check this box." is answered for a person in the United States from their state: ticked only when the question names it; outside the United States it stays the person's.
  */
 'use strict';
 const salary=require('./career-apply-salary'),check=require('./career-answers-check'),shape=require('./career-answers-shape'),facts=require('./career-apply-record-facts');
@@ -641,7 +642,15 @@ function workPattern(q,options,p){
  if(near===null)return relocate&&p.home?yesNo(options,false,'location-relocation'):null;
  return yesNo(options,near,relocate?'location-relocation':'location-office');
 }
+/** "If you are a resident of the European Union (EU), United Kingdom (UK), or the state of California, please check this box." */
+const RESIDENT_BOX=/\bresident (of|in)\b.*\b(check|tick|select|mark)\b.*\bbox\b/;
+const EUROPE_WORDS=/\b(european union|eu|united kingdom|uk|eea|europe)\b/;
 function stateRule(q,options,p){
+ // A box a resident of the places it names ticks: for a person in the United States, ticked only when their state is named.
+ if(RESIDENT_BOX.test(q)){
+  if(!p.state||p.country&&!countryNames(p.country).some(name=>/united states/i.test(name)))return null;
+  return yesNo(options,has(q,p.state)&&!EUROPE_WORDS.test(facts.norm(p.state)),'location-resident-box');
+ }
  if(/reside in any of the following states|live in any of the following states|resident of any of the following states|located in any of the following states/.test(q)){
   if(!p.state)return null;
   const named=has(q,p.state)||(p.stateAbbrev&&new RegExp('(^|[\\s,(/])'+p.stateAbbrev.toUpperCase()+'([\\s,)./]|$)').test(p.question||''));

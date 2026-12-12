@@ -20,6 +20,7 @@
  * 15 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.1: assert resume-rtf attachment beside resume-docx/resume-pdf/cover-pdf, tailored résumé bullets in role deliverables, recorded role.location in typed roles and Workday Work Experience rules, and task.skills in the frozen task.
  * 16 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: Workday profile declares `mail: ["myworkday.com"]` (kept out of `task.rules` and added to `task.assist.mailCodes.senders`).
  * 17 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.12: an MBA the record keeps with no field is Business Administration (career-apply-packet.js fieldOfDegree).
+ * 18 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.15: a first start refused as deny_tier binds one fresh ticket and starts the same approved bytes (red before: the refusal paused the queue).
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -366,5 +367,27 @@ test('1.80.7: an approval made before 1.80.7 carried the site\'s decline wording
   assert.equal(none.task.rules, rules, 'a task whose rules hold none keeps them as approved, so its digest does not change');
   assert.deepEqual(old.task.rules, rules);
   assert.equal(old.packetDigest, none.packetDigest, 'the older approval is approved again as one made without them');
+});
+
+test('a first start the kernel refuses as another tier binds one fresh ticket and starts the same bytes on it', async () => {
+  const dana = h.person('dana-stale-ticket');
+  const { body } = await h.call('GET', '/apply-review/7', null, dana.sub);
+  const { body: { run } } = await h.call('POST', '/apply-runs', { postingId: 7, packetDigest: body.packetDigest, approved: true }, dana.sub);
+  const first = (await h.call('POST', `/apply-runs/${run.id}/bind`, {}, dana.sub)).body.run.nativeTicketId;
+  const real = h.port.startTicket; let refused = 0;
+  h.port.startTicket = async (ticketId, input) => {
+    if (ticketId === first) { refused += 1; throw Object.assign(Error('start requires the ticket\'s original owner'), { code: 'deny_tier' }); }
+    return real(ticketId, input);
+  };
+  try {
+    const created = h.port.created.length;
+    const started = await h.call('POST', `/apply-runs/${run.id}/start`, {}, dana.sub);
+    assert.equal(started.code, 200, JSON.stringify(started.body));
+    assert.equal(started.body.run.status, 'queued');
+    assert.equal(refused, 1, 'the stale ticket is tried once');
+    assert.equal(h.port.created.length, created + 1, 'one fresh ticket');
+    assert.notEqual(h.port.started.at(-1).ticketId, first);
+    assert.deepEqual(JSON.parse(Buffer.from(h.port.started.at(-1).input.files[0].bytes).toString()), frozen(dana, run.id), 'the same approved bytes');
+  } finally { h.port.startTicket = real; }
 });
 

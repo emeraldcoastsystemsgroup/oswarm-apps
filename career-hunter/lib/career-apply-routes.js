@@ -32,6 +32,7 @@
  * 31 | maintainer@emeraldcoastsystemsgroup.com | Career 1.81.3: stamp and serve today's submission date on unsubmitted cover letters across material(), approve(), checkDocuments(), and refreshAnswers() via career-cover-letter.js without modifying tailored résumés or invoking any LLM, and expose resumeGeneratedAt and coverLetterDate on review packets.
  * 32 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.0: mount POST /apply-verify-link (lib/career-apply-verify-link.js) for owner-scoped Workday account-verification link lookup and *.myworkdayjobs.com pre-activation from Gmail.
  * 33 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.2: forward persisted `resolvedFormUrl` from `job-board-state.json` into `material()` so redirected ATS postings open on their real ATS origin, and refuse approving a second posting that duplicates an already-applied requisition (`company_id` + `ats_job_id` or exact URL).
+ * 34 | maintainer@emeraldcoastsystemsgroup.com | Career 1.82.15 (the queue paused itself twice on 2026-12-11, "Career could not start the next job": GovCIO's and Leonardo DRS's runs carried a ticket an earlier pause or a kernel restart had left awaiting a person, and the kernel refused their start as deny_tier): a first start refused as deny_tier binds one fresh ticket and starts the same approved bytes on it; a second refusal is the run's, as before.
  */
 'use strict';
 const {Router}=require('express'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
@@ -271,7 +272,7 @@ function assertNotArchivedByAge(sub,postingId){
  const row=postingRow(sub,postingId);
  if(row&&jobAge.isArchivedByAge(row))fail(jobAge.ARCHIVED_BY_AGE_CODE,jobAge.ARCHIVED_BY_AGE_MESSAGE,410);
 }
-async function start(dir,id,tickets,sub){
+async function start(dir,id,tickets,sub,{rebound=false}={}){
  const run=runs.get(dir,id),attempt=run.attempts.at(-1);
  if(!attempt?.workId){
   paused.assertOff(dir);assertNotArchivedByAge(sub,run.postingId);
@@ -287,6 +288,9 @@ async function start(dir,id,tickets,sub){
   files:[{path:'browser-task.json',digest:[...Buffer.from(queue.digest(bytes),'hex')],bytes:[...bytes]}],limits:LIMITS});}
  catch(error){
   if(error?.code==='apply_device_unavailable')fail('apply_device_unavailable',String(error.message||'')||'Your chosen Job Apply device is unavailable.');
+  // A first start the kernel refuses as another tier (its ticket left awaiting a person by an earlier pause or a
+  // restart: GovCIO's and Leonardo DRS's queue starts, 2026-12-11) gets one fresh ticket for the same approved bytes.
+  if(error?.code==='deny_tier'&&!rebound&&!attempt.workId){runs.update(dir,id,{nativeTicketId:null});await bind(dir,id,tickets,sub);return start(dir,id,tickets,sub,{rebound:true});}
   throw error;
  }
  const workId=started?.envelope?.id;if(!isId(workId))fail('dispatch_unavailable','Check this application before starting again; the start was not acknowledged.',503);
