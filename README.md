@@ -9,9 +9,20 @@ The server is distributed separately as a published image. This catalog
 contains application packages; using it does not require the kernel's source code.
 Install packages into an existing workspace through its App Loader.
 
+[![A 34-second tour: a household's day, study games, a job search, a machine part gaining a hole in CAD Studio, and an Arduino circuit being solved.](https://raw.githubusercontent.com/emeraldcoastsystemsgroup/oswarm/main/docs/assets/tour.webp)](https://oswarm.ai/watch/launch-in-30-seconds/)
+
+The tour shows five of these applications running, with sample data.
+More films: [oswarm.ai/watch](https://oswarm.ai/watch/).
+
+| | |
+| --- | --- |
+| [![Home: a week's schedule, the shopping list and recent work for a sample household.](https://raw.githubusercontent.com/emeraldcoastsystemsgroup/oswarm/main/docs/assets/screens/home.webp)](home-experience/) **[Home](home-experience/)** keeps the day, the lists and recent work together. | [![Little Monsters: three study games behind a warm-up question.](https://raw.githubusercontent.com/emeraldcoastsystemsgroup/oswarm/main/docs/assets/screens/little-monsters.webp)](little-monsters/) **[Little Monsters](little-monsters/)** has lessons, flashcards, games and a tutor. |
+| [![Intelligent Career: new job matches and the state of every application.](https://raw.githubusercontent.com/emeraldcoastsystemsgroup/oswarm/main/docs/assets/screens/career.webp)](career-hunter/) **[Intelligent Career](career-hunter/)** scores openings against your own profile. | [![Intelligent Operations: the health of a server, its cluster and its databases, with two alerts.](https://raw.githubusercontent.com/emeraldcoastsystemsgroup/oswarm/main/docs/assets/screens/operations.webp)](intelligent-operations/) **[Intelligent Operations](intelligent-operations/)** follows an alert down to its cause. |
+| [![CAD Studio: a mounting plate with five holes, its feature tree and its revisions.](https://raw.githubusercontent.com/emeraldcoastsystemsgroup/oswarm/main/docs/assets/screens/cad-studio.webp)](cad-studio/) **[CAD Studio](cad-studio/)** rebuilds solid geometry (Open CASCADE) with each feature. | [![Circuit Lab: the current through an LED over time, and the solver's readings.](https://raw.githubusercontent.com/emeraldcoastsystemsgroup/oswarm/main/docs/assets/screens/circuit-lab.webp)](circuit-lab/) **[Circuit Lab](circuit-lab/)** compiles the sketch and solves the circuit with ngspice. |
+
 **Public native catalog.** Browse or clone the packages without a GitHub account.
-A scheduled host job publishes reviewed snapshots to this catalog. It uses no
-GitHub Actions runner.
+Each snapshot is read and checked before it is published here by hand. No GitHub
+Actions runner is used.
 
 Packages are maintained in a private development repository and published as
 sanitized snapshots to `oswarm-apps`, with separate snapshot history. Fixes and
