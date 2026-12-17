@@ -74,6 +74,8 @@ dialog{width:min(680px,calc(100vw - 32px));max-height:80vh;padding:24px;border:1
 .app-row>button,.app-row>details>summary{min-height:44px;flex:none}
 .app-row #saveProject{padding:6px 12px}
 .export-menu>.popover{min-width:210px}
+#exportDownload{display:flex;align-items:center;min-height:44px;padding:0 12px;color:var(--accent-primary);font-weight:600}
+#psdSourceDetails a#psdDownloadOriginal{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;color:var(--accent-primary);font-weight:600}
 #exportMenu.finishing>summary{background:var(--accent-primary);color:var(--text-on-accent,#fff);border-color:transparent;font-weight:700}
 #addPrimary{padding:8px 18px}
 @media(min-width:801px){#addPrimary{display:none}}
@@ -131,3 +133,10 @@ button.primary:hover:not(:disabled){background:var(--accent-primary);color:var(-
 .ef-editor .canvas-toolbar :is(button,select){min-height:36px;margin:0;padding-top:4px;padding-bottom:4px}
 .ef-editor .canvas-toolbar label{margin:0}.ef-editor .canvas-toolbar label input{margin-top:0}
 @media(max-width:800px){.ef-editor .canvas-panel .canvas-toolbar{height:60px}.ef-editor .canvas-toolbar :is(button,select){min-height:44px}}
+.flip-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.flip-controls button{min-height:44px;padding:8px 10px;font-size:13px;min-width:0}
+.flip-controls button[aria-pressed=true]{border-color:var(--accent-primary);background:var(--bg-hover,var(--bg-primary));color:var(--accent-primary);font-weight:650}
+.text-align-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
+.text-align-controls button{min-height:44px;padding:8px 6px;font-size:13px;min-width:0}
+.text-align-controls button[aria-pressed=true]{border-color:var(--accent-primary);background:var(--bg-hover,var(--bg-primary));color:var(--accent-primary);font-weight:650}
+.inline-text-editor{position:absolute;z-index:4;margin:0;padding:0;border:2px dashed var(--accent-primary);border-radius:2px;background:color-mix(in srgb,var(--bg-primary) 16%,transparent);resize:none;overflow:hidden;white-space:pre-wrap;overflow-wrap:break-word;transform-origin:center center;outline:none}

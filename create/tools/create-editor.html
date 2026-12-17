@@ -19,7 +19,7 @@
         <button id="importProject" type="button" data-edit disabled>Editable project file</button>
         <button id="importVectorSvg" type="button" disabled>Vector SVG file</button><input id="vectorSvgFile" type="file" accept=".svg,image/svg+xml" hidden>
         <button id="importPsd" type="button" disabled>PSD file</button><input id="psdFile" type="file" accept=".psd,image/vnd.adobe.photoshop,image/x-photoshop" hidden>
-        <button id="choosePsdArtifact" type="button" disabled>PSD from OSHAL files</button>
+        <button id="choosePsdArtifact" type="button" disabled>PSD from Open Swarm files</button>
       </div></details>
       <input id="projectFile" type="file" accept="application/json,.json" hidden>
       <button id="openProjects" type="button" disabled>My projects</button>
@@ -38,6 +38,7 @@
       <details id="exportMenu" class="export-menu"><summary>Export</summary><div class="popover menu-list" data-no-glass>
         <button id="exportPng" type="button" disabled>PNG image</button><button id="exportJpeg" type="button" disabled>JPEG image</button>
         <button id="exportSvg" type="button" disabled>Vector SVG</button><button id="exportJson" type="button" disabled>Editable project</button>
+        <a id="exportDownload" hidden></a>
         <p class="hint">PNG keeps transparency. JPEG uses a white background.</p>
       </div></details>
       <button id="addPrimary" type="button" class="primary" aria-haspopup="dialog" disabled>Add</button>
@@ -55,7 +56,7 @@
           <button id="drawMode" type="button" data-edit aria-pressed="false" disabled title="Draw"><span class="tool-icon" aria-hidden="true">✎</span><span class="tool-label">Draw</span></button>
           <button id="vectorPen" type="button" data-edit disabled aria-pressed="false" title="Vector pen"><span class="tool-icon" aria-hidden="true">✒</span><span class="tool-label">Vector pen</span></button>
           <button id="addAdjustment" type="button" data-edit disabled title="Adjustment layer"><span class="tool-icon" aria-hidden="true">◐</span><span class="tool-label">Adjustment layer</span></button>
-          <button id="chooseArtifact" type="button" data-edit disabled title="OSHAL files"><span class="tool-icon" aria-hidden="true">▧</span><span class="tool-label">OSHAL files</span></button>
+          <button id="chooseArtifact" type="button" data-edit disabled title="Open Swarm files"><span class="tool-icon" aria-hidden="true">▧</span><span class="tool-label">Open Swarm files</span></button>
           <button id="openTemplates" type="button" disabled title="Templates"><span class="tool-icon" aria-hidden="true">▦</span><span class="tool-label">Templates</span></button>
         </div>
       </details>
@@ -71,6 +72,7 @@
       <div id="canvasViewport" class="canvas-viewport"><div id="canvasFrame" class="canvas-frame">
         <canvas id="artboard" width="1200" height="800" aria-label="Editable image canvas" tabindex="0"></canvas>
         <canvas id="selection" width="1200" height="800" aria-hidden="true"></canvas>
+        <textarea id="inlineTextEditor" class="inline-text-editor" aria-label="Edit text on canvas" spellcheck="false" hidden></textarea>
       </div></div>
       <footer class="canvas-footer"><span id="canvasDimensions">1200 × 800</span><span id="regionStatus" role="status" aria-live="polite"></span><span id="selectionHint">Select a layer to move or resize it.</span></footer>
     </section>
@@ -88,12 +90,22 @@
           <button id="deleteLayer" data-selected disabled aria-label="Delete selected layer" title="Delete selected layer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 5h14M7 5V2h6v3M5 5l1 12h8l1-12M8 8v6m4-6v6"/></svg></button>
         </div>
       </section>
+      <div id="flipControls" class="flip-controls" role="group" aria-label="Flip layer">
+        <button id="flipHorizontal" type="button" aria-pressed="false" disabled>Flip horizontal</button>
+        <button id="flipVertical" type="button" aria-pressed="false" disabled>Flip vertical</button>
+      </div>
+      <div id="textAlignControls" class="text-align-controls" role="group" aria-label="Text alignment" hidden>
+        <button id="textAlignLeft" type="button" data-text-align="left" aria-pressed="false" disabled>Left</button>
+        <button id="textAlignCenter" type="button" data-text-align="center" aria-pressed="false" disabled>Center</button>
+        <button id="textAlignRight" type="button" data-text-align="right" aria-pressed="false" disabled>Right</button>
+      </div>
       <section id="brandPanel" class="brand-panel" aria-labelledby="brandPanelTitle" hidden>
         <h2 id="brandPanelTitle">Your brand <button id="editBrand" type="button">Edit kit</button></h2>
         <div id="brandSetup" hidden><p class="hint">Save your colors, fonts and logo once and they appear here.</p><button id="setupBrand" type="button" class="wide">Set up your brand kit</button></div>
         <div id="brandTools" hidden>
           <div id="brandSwatches" class="brand-swatches" role="group" aria-label="Brand colors"></div>
           <p class="hint">Select a layer, then a color. With nothing selected, a color fills the canvas.</p>
+          <button id="applyBrandBtn" type="button" class="wide primary">Apply my brand</button>
           <button id="addLogo" type="button" class="wide" hidden>Add logo</button>
         </div>
       </section>

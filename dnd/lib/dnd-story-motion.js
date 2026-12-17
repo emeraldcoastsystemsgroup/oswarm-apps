@@ -1,6 +1,7 @@
 
 'use strict';
 
+const { captureBoardRevision } = require('./dnd-checkpoint-store');
 const { parsedJson, withTransaction } = require('./dnd-route-helpers');
 const { authoredPropId, walkHeroBeside, walkHeroBesideLead } = require('./dnd-lead-cast');
 
@@ -217,6 +218,7 @@ async function lockedConversationWalk(deps, db, transactional, sub, body, narrat
   // exchange re-derives it from wherever the board actually ended up.
   if (!saved.rowCount) return { scene, state, rev, moved: false, target, heroSlug };
   await db.query('UPDATE dnd_campaigns SET updated_at=now() WHERE campaign_id=$1', [body.campaignId]);
+  await captureBoardRevision(db, sub, body.campaignId, next, 'walk');
   return { scene, state: next, rev: Number(saved.rows[0].rev), moved: true, target, heroSlug };
 }
 

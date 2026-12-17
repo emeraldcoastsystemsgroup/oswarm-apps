@@ -18,7 +18,10 @@ async function open(t, options = {}) {
   });
   const record = options.seed ? fixture.seed(options.seed) : null, page = await context.newPage(); page.setDefaultTimeout(5000);
   page.on('pageerror', error => errors.push(error.message)); page.on('download', download => downloads.push(download));
-  await page.goto(`${fixture.origin}/fixture${record ? '?project=' + record.id : ''}`, { waitUntil: 'domcontentloaded', timeout: 15000 });
+  const target = new URL('/fixture', fixture.origin);
+  if (record) target.searchParams.set('project', record.id);
+  if (options.cockpit) target.searchParams.set('cockpit', '1');
+  await page.goto(target.href, { waitUntil: 'domcontentloaded', timeout: 15000 });
   const surface = page.frameLocator('#editorFrame');
   await surface.locator('#saveStatus').waitFor();
   if (options.waitReady !== false) await surface.locator('#saveStatus').filter({ hasNotText: /Checking|Loading/ }).waitFor();
@@ -308,6 +311,42 @@ for (const status of [502, 200]) test(`My projects reports a readable error for 
   value.fixture.state.listReply = null; await value.surface.locator('#closeProjects').click(); await press(value, '#openProjects');
   await value.surface.locator('#projectList').filter({ hasText: 'No image projects yet' }).waitFor();
   assert.equal(value.fixture.state.successfulWrites, 0); assert.equal(value.fixture.state.uploads, 0); clean(value);
+});
+
+for (const width of [1440, 412]) test(`cockpit PNG export offers a real download link at ${width}px`, { timeout: 20000 }, async t => {
+  const seed = applyOperation(createProject({ name: 'Synthetic cockpit export', width: 320, height: 240 }),
+    { type: 'add', layer: { id: 'rect', type: 'rect' } });
+  const value = await open(t, { seed, cockpit: true, width });
+  const openExport = () => width > 800 ? value.surface.locator('#exportMenu summary').click() : press(value, '#exportFromMenu');
+  await saved(value);
+  await openExport();
+  await value.surface.locator('#exportPng').click();
+  const link = value.surface.getByRole('link', { name: 'Open PNG download in new tab', exact: true });
+  await link.waitFor({ timeout: 3000 });
+  assert.ok((await link.boundingBox()).height >= 44);
+  const target = new URL(await link.getAttribute('href'),value.fixture.origin);
+  assert.equal(target.pathname,'/api/create/editor');
+  assert.equal(target.searchParams.get('project'),value.record.id);
+  assert.equal(target.searchParams.get('exportRevision'),'1');
+  assert.equal(target.searchParams.get('format'),'image/png');
+  assert.equal(value.downloads.length, 0, 'the frame waits for the person to activate the link');
+  const [standalone] = await Promise.all([value.page.context().waitForEvent('page'),link.press('Enter')]);
+  await standalone.locator('#exportPng').waitFor();
+  const [received] = await Promise.all([standalone.waitForEvent('download'),standalone.locator('#exportPng').click()]);
+  assert.equal(received.suggestedFilename(), seed.name + '.png');
+  const stream = await received.createReadStream(), chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  const png = Buffer.concat(chunks);
+  assert.equal(png.toString('hex', 0, 8), '89504e470d0a1a0a');
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [320, 240]);
+  await standalone.close();
+  if (width > 800) {
+    await value.surface.locator('#exportMenu summary').click();
+    await openExport();
+    assert.equal(await link.count(), 0);
+  }
+  assert.equal(value.fixture.state.successfulWrites, 0);
+  clean(value);
 });
 
 test('a held export times out at20seconds with readable guidance and explicit retry downloads the saved canvas', { timeout: 20000 }, async t => {

@@ -68,7 +68,7 @@ export function registerPortfolioPlanRoutes(route:PlanRouteRegister,ctx:AppConte
   if(at.getTime()>=Date.parse(plan.expiresAt))throw new PortfolioError(409,'plan_expired','This planning preview expired. Collect fresh account and quote evidence.');
   if(plan.status!=='pending-review'||plan.blockers.length)throw new PortfolioError(409,'plan_facts_blocked','The preview has unresolved facts or no actions. Planning exceptions cannot override these blockers.');
   if(plan.requiresPlanningExceptionAcknowledgement&&b.acknowledgePlanningExceptions!==true)throw new PortfolioError(428,'planning_exceptions_required','Explicitly acknowledge the exact dollar/share/exposure planning-cap exceptions. No live limit changes.');
-  if(plan.requiresUnmanagedSalesAcknowledgement&&b.acknowledgeUnmanagedSales!==true)throw new PortfolioError(428,'unmanaged_sales_confirmation_required','Explicitly review sales of holdings OSHAL does not manage, including names outside the strategy.');
+  if(plan.requiresUnmanagedSalesAcknowledgement&&b.acknowledgeUnmanagedSales!==true)throw new PortfolioError(428,'unmanaged_sales_confirmation_required','Explicitly review sales of holdings Open Swarm does not manage, including names outside the strategy.');
   await retainedEvidence(ctx,owner,plan);
   const current=await deps.selected(owner,plan,at);
   if(deps.witness(current.account,current.profile)!==plan.evidence.accountWitness)throw new PortfolioError(409,'plan_account_changed','Account balances, holdings or category changed. Prepare a fresh preview.');

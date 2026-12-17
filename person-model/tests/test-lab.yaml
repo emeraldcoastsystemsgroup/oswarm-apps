@@ -19,7 +19,7 @@ cases:
   - id: ambient-recall-surface
     name: Ambient Recall unhidden tile, Continuous Profile Learning, Business Cards, and pre-promotion 404 grace
     purpose: Verify person-model 1.2.1 manifest unhide, inline concierge contract, Continuous Profile Learning & Eavesdrop Business Cards UI/API, and Chromium rendering of empty states across projection, recall, asks, people, and trends as well as HTTP 404 pre-promotion grace.
-    level: e2e
+    level: browser
     runner:
       kind: node-test
       scope: package
@@ -37,4 +37,71 @@ cases:
       cleanup: Close ephemeral loopback server, headless browser context, and temporary dataDir.
     limits:
       timeoutMs: 45000
+    installation: never
+  - id: phone-first-screen
+    name: Ambient Recall opens on its recall field on a phone
+    purpose: "Guard 1.2.5: inside a stand-in for Today at 412x915, 390x844 and 360x780 with touch the recall field starts within the top quarter of the screen (it was 408 px, 45%), the title and paragraph are not drawn, the five tabs are one row whose last tab is in reach, nothing scrolls sideways and nothing to tap sits under the floating Jarvis button at the end; at 1440x900 the desktop keeps its title, paragraph and one tab row."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/person-model-surface.test.cjs
+    expected:
+      - At 412, 390 and 360 px wide the recall field starts within the top quarter of the screen, under one row of tabs.
+      - The page's title and paragraph are not drawn on a phone; the desktop keeps them.
+      - No sideways page scroll, and nothing to tap under the floating Jarvis button at the end of the page.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the loopback server, the headless browser and the temporary dataDir.
+    limits:
+      timeoutMs: 90000
+    installation: never
+
+  - id: private-profile-ownership
+    name: Own profile, cards and legacy migration
+    purpose: Exercise the real profile and recall routes with separate synthetic callers and an explicit scoped kernel-store fixture.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/person-model-surface.test.cjs]
+    expected:
+      - PERSON-MODEL-PRIVATE-001 keeps a taught fact, card list and recall result in the acting person's private store. A second person cannot change the first person's fact.
+      - PERSON-MODEL-PRIVATE-002 restricts the former shared data import to the installation root and makes retries idempotent.
+    prerequisites: [runner:node, dependency:express, dependency:playwright, browser:chromium]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Drop the request-scoped test store and remove its private synthetic legacy file and browser.
+    limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
+    installation: never
+
+  - id: native-private-recall-browser
+    name: Recall a taught personal fact with an ordinary question
+    purpose: Teach a synthetic fact, find it with a natural question, and remove it in the signed-in Native cockpit.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/person-model-native-browser.mjs
+    expected:
+      - PERSON-MODEL-NATIVE-RECALL-001 saves the fact, reopens it after reload, and returns it for the owner's ordinary and explicit profile questions.
+      - A transcript-style query stays on the transcript route. A second person cannot recall the owner's fact.
+      - Removing the fact clears it from Profile and Recall after reload.
+    prerequisites:
+      - runner:node
+      - runner:playwright
+      - browser:chromium
+      - fixture:store-toolchain
+      - fixture:disposable-native-person-model
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close both browser contexts and retire the synthetic actors, database and credential journal.
+    limits:
+      timeoutMs: 120000
     installation: never

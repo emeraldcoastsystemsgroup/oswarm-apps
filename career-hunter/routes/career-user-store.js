@@ -239,6 +239,7 @@ function migrateApplicationProvenance(userDb, userDir) {
     const db = new better_sqlite3_1.default(userDb);
     try {
         db.pragma('busy_timeout=120000');
+        require('../lib/career-signal-migrations').migrate(db);
         let columns = new Set(db.prepare('PRAGMA table_info(user_signals)').all()
             .map((row) => row.name));
         for (const [name, declaration] of Object.entries(PROVENANCE_COLUMNS)) {

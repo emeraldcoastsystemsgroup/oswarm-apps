@@ -65,8 +65,8 @@ function systemInventory(data,records=[],filter={}){
   const group=groups.get(k);group.count++;if(a.kind==='cluster')group.name=a.name;if(a.properties?.monitoredBy)group.monitored=true;
   const native=JSON.stringify([a.provider,a.scope,a.nativeId]);if(!index.has(native))index.set(native,[]);index.get(native).push(a);
  }
- const providers={'kubernetes-pod':'kubernetes',container:'kubernetes',workload:'kubernetes','aws-resource':'aws','azure-resource':'azure','gcp-resource':'gcp',host:'import'};
- const kinds={'kubernetes-pod':'pod',container:'container',workload:'workload',host:'host'},seenEvents=new Set();
+ const providers={'kubernetes-node':'kubernetes','kubernetes-pod':'kubernetes',container:'kubernetes',workload:'kubernetes','aws-resource':'aws','azure-resource':'azure','gcp-resource':'gcp',host:'import'};
+ const kinds={'kubernetes-node':'node','kubernetes-pod':'pod',container:'container',workload:'workload',host:'host'},seenEvents=new Set();
  for(const record of records){
   const event=record?.normalized,resource=event?.data?.resource,time=Date.parse(event?.time);
   if(record?.decision!=='validated'||typeof record.id!=='string'||seenEvents.has(record.id)||!Number.isFinite(time)||time>Date.parse(data.asOf)||!resource)continue;

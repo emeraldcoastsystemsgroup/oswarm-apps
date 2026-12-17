@@ -120,8 +120,9 @@ class MiniRouter {
     const startProcessing = () => {
       const parsedUrl = new URL(req.url, "http://localhost");
       const pathname = parsedUrl.pathname;
-      req.path = pathname;
-      req.query = Object.fromEntries(parsedUrl.searchParams.entries());
+      const query = Object.fromEntries(parsedUrl.searchParams.entries());
+      Object.defineProperty(req, "path", { value: pathname, writable: true, configurable: true });
+      Object.defineProperty(req, "query", { value: query, writable: true, configurable: true });
 
       let i = 0;
       const next = (err) => {
@@ -200,9 +201,22 @@ function createRouter() {
   return new MiniRouter();
 }
 
+function resolveRouter() {
+  try {
+    require.resolve("express");
+    return createRouter;
+  } catch {
+    try {
+      return require("express").Router;
+    } catch {
+      return createRouter;
+    }
+  }
+}
+
 function json() {
   return (req, res, next) => next();
 }
 
-module.exports = { createRouter, json, MiniRouter };
+module.exports = { createRouter, resolveRouter, json, MiniRouter };
 

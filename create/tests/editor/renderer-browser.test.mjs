@@ -393,3 +393,145 @@ test('native SVG text metadata retains editable text, wrapping dimensions and fo
   for (const field of ['text', 'fontFamily', 'fontSize', 'fontWeight', 'fill', 'align', 'x', 'y', 'w', 'h']) assert.equal(result.after[field], result.before[field]);
   assert.ok(result.warnings.some(value => value.includes('fonts'))); clean(value);
 });
+
+test('flipped 4-quadrant photo, masked flip, flipped group ungroup and flipped SVG match exact pixels', async t => {
+  const value = await open(t), result = await value.page.evaluate(async () => {
+    const svg = await import('/editor/vector-svg.mjs');
+    const quad = () => {
+      const source = document.createElement('canvas'); source.width = 40; source.height = 40; const paint = source.getContext('2d');
+      paint.fillStyle = '#ff0000'; paint.fillRect(0, 0, 20, 20);
+      paint.fillStyle = '#00ff00'; paint.fillRect(20, 0, 20, 20);
+      paint.fillStyle = '#0000ff'; paint.fillRect(0, 20, 20, 20);
+      paint.fillStyle = '#ffff00'; paint.fillRect(20, 20, 20, 20);
+      return source.toDataURL('image/png');
+    };
+    const exportedQuadrants = async (project, images) => {
+      const blob = await rendering.exportProjectImage(project, { type: 'image/png', images });
+      const bitmap = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+      const out = document.createElement('canvas'); out.width = bitmap.width; out.height = bitmap.height;
+      const paint = out.getContext('2d'); paint.drawImage(bitmap, 0, 0); bitmap.close();
+      const at = (x, y) => [...paint.getImageData(x, y, 1, 1).data];
+      return { tl: at(25, 25), tr: at(55, 25), bl: at(25, 55), br: at(55, 55), all: [...paint.getImageData(0, 0, 80, 80).data] };
+    };
+    const base = model.applyOperation(model.createProject({ width: 80, height: 80 }), { type: 'add',
+      images: { photo: { src: quad(), width: 40, height: 40 } },
+      layer: { id: 'photo', type: 'image', assetId: 'photo', x: 20, y: 20, w: 40, h: 40 } });
+    const images = await rendering.loadProjectImages(base);
+    const orig = await exportedQuadrants(base, images);
+    const fx = await exportedQuadrants(model.applyOperation(base, { type: 'update', id: 'photo', patch: { flipX: true } }), images);
+    const fy = await exportedQuadrants(model.applyOperation(base, { type: 'update', id: 'photo', patch: { flipY: true } }), images);
+    const both = model.applyOperation(base, { type: 'update', id: 'photo', patch: { flipX: true, flipY: true } });
+    const fxy = await exportedQuadrants(both, images);
+    const back = await exportedQuadrants(model.applyOperation(both, { type: 'update', id: 'photo', patch: { flipX: false, flipY: false } }), images);
+    // Masked image flipped horizontally: top-left source mask (red quadrant) moves to top-right on canvas.
+    const masked = model.applyOperation(base, { type: 'update', id: 'photo', patch: { flipX: true,
+      mask: { points: [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 20 }, { x: 0, y: 20 }], enabled: true, inverted: false, feather: 0 } } });
+    const maskedOut = await exportedQuadrants(masked, images);
+    // Flipped group and ungrouped result render identically (axis-aligned 90° + flipX avoids resampling drift).
+    let grp = model.createProject({ width: 80, height: 80 });
+    grp = model.applyOperation(grp, { type: 'add', layer: { id: 'r1', type: 'rect', x: 10, y: 10, w: 20, h: 20, fill: '#ff0000' } });
+    grp = model.applyOperation(grp, { type: 'add', layer: { id: 'r2', type: 'rect', x: 40, y: 20, w: 20, h: 20, fill: '#0000ff' } });
+    grp = model.applyOperation(grp, { type: 'group', ids: ['r1', 'r2'], id: 'g' });
+    grp = model.applyOperation(grp, { type: 'update', id: 'g', patch: { flipX: true, rotation: 90 } });
+    rendering.renderProject(ctx, grp); const grpPixels = [...ctx.getImageData(0, 0, 80, 80).data];
+    rendering.renderProject(ctx, model.applyOperation(grp, { type: 'ungroup', id: 'g' }));
+    const ungrpPixels = [...ctx.getImageData(0, 0, 80, 80).data];
+    // Flipped asymmetric path SVG export round-trips to matching pixels.
+    const vec = model.applyOperation(model.createProject({ width: 80, height: 60 }), { type: 'add', layer: { id: 'arrow', type: 'path', x: 10, y: 10, w: 50, h: 40, flipX: true,
+      fill: '#ff0000', contours: [{ closed: true, nodes: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }] }] } });
+    rendering.renderProject(ctx, vec); const vecExpected = [...ctx.getImageData(0, 0, 80, 60).data];
+    const svgText = svg.exportVectorSvg(vec), imported = svg.importVectorSvg(svgText).project;
+    rendering.renderProject(ctx, imported); const vecActual = [...ctx.getImageData(0, 0, 80, 60).data];
+    return { orig: { tl: orig.tl, tr: orig.tr, bl: orig.bl, br: orig.br },
+      fx: { tl: fx.tl, tr: fx.tr, bl: fx.bl, br: fx.br },
+      fy: { tl: fy.tl, tr: fy.tr, bl: fy.bl, br: fy.br },
+      fxy: { tl: fxy.tl, tr: fxy.tr, bl: fxy.bl, br: fxy.br },
+      backEqual: JSON.stringify(back.all) === JSON.stringify(orig.all),
+      maskedOut: { tl: maskedOut.tl, tr: maskedOut.tr, bl: maskedOut.bl, br: maskedOut.br },
+      groupEqual: JSON.stringify(grpPixels) === JSON.stringify(ungrpPixels),
+      svgHasScale: svgText.includes('scale(-1 1)'),
+      svgEqual: JSON.stringify(vecExpected) === JSON.stringify(vecActual) };
+  });
+  const R = [255, 0, 0, 255], G = [0, 255, 0, 255], B = [0, 0, 255, 255], Y = [255, 255, 0, 255];
+  assert.deepEqual(result.orig, { tl: R, tr: G, bl: B, br: Y });
+  assert.deepEqual(result.fx, { tl: G, tr: R, bl: Y, br: B });
+  assert.deepEqual(result.fy, { tl: B, tr: Y, bl: R, br: G });
+  assert.deepEqual(result.fxy, { tl: Y, tr: B, bl: G, br: R });
+  assert.equal(result.backEqual, true);
+  assert.equal(result.maskedOut.tl[3], 0); assert.deepEqual(result.maskedOut.tr, R);
+  assert.equal(result.maskedOut.bl[3], 0); assert.equal(result.maskedOut.br[3], 0);
+  assert.equal(result.groupEqual, true);
+  assert.equal(result.svgHasScale, true); assert.equal(result.svgEqual, true); clean(value);
+});
+
+test('every text style (italic, underline, lineHeight, letterSpacing, outline, shadow) changes exported PNG pixels and appears in SVG export', async t => {
+  const value = await open(t), result = await value.page.evaluate(async () => {
+    const svg = await import('/editor/vector-svg.mjs');
+    const base = model.applyOperation(model.createProject({ width: 280, height: 160 }), {
+      type: 'add',
+      layer: { id: 'title', type: 'text', x: 12, y: 12, w: 256, h: 136, text: 'AB\nCD', fontFamily: 'sans-serif', fontSize: 32, fontWeight: 700, fill: '#111827', align: 'left' },
+    });
+    const exportPngPixels = async project => {
+      const blob = await rendering.exportProjectImage(project, { type: 'image/png' });
+      const bitmap = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+      const out = document.createElement('canvas'); out.width = bitmap.width; out.height = bitmap.height;
+      const paint = out.getContext('2d'); paint.drawImage(bitmap, 0, 0); bitmap.close();
+      return [...paint.getImageData(0, 0, out.width, out.height).data];
+    };
+    const countDiff = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) + Math.abs(a[i + 3] - b[i + 3]) > 8) n++; return n; };
+    const maxInkX = (pixels, width, height) => {
+      let max = -1;
+      for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (pixels[(y * width + x) * 4 + 3] > 20 && x > max) max = x;
+      return max;
+    };
+    const maxInkY = (pixels, width, height) => {
+      let max = -1;
+      for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (pixels[(y * width + x) * 4 + 3] > 20 && y > max) max = y;
+      return max;
+    };
+    const plainPixels = await exportPngPixels(base);
+    const italicProj = model.applyOperation(base, { type: 'update', id: 'title', patch: { italic: true } });
+    const underlineProj = model.applyOperation(base, { type: 'update', id: 'title', patch: { underline: true } });
+    const lineHeightProj = model.applyOperation(base, { type: 'update', id: 'title', patch: { lineHeight: 2.2 } });
+    const spacingProj = model.applyOperation(base, { type: 'update', id: 'title', patch: { letterSpacing: 16 } });
+    const strokeProj = model.applyOperation(base, { type: 'update', id: 'title', patch: { stroke: '#ef4444', strokeWidth: 4 } });
+    const shadowProj = model.applyOperation(base, { type: 'update', id: 'title', patch: { shadow: { color: '#2563eb', opacity: 0.8, blur: 0, offsetX: 18, offsetY: 12 } } });
+    const allStyledNoShadow = model.applyOperation(base, { type: 'update', id: 'title', patch: { italic: true, underline: true, lineHeight: 1.8, letterSpacing: 6, stroke: '#ef4444', strokeWidth: 3 } });
+    const [italicPx, underlinePx, lineHeightPx, spacingPx, strokePx, shadowPx] = await Promise.all([
+      exportPngPixels(italicProj), exportPngPixels(underlineProj), exportPngPixels(lineHeightProj),
+      exportPngPixels(spacingProj), exportPngPixels(strokeProj), exportPngPixels(shadowProj),
+    ]);
+    const redOutlinePixels = (() => { let n = 0; for (let i = 0; i < strokePx.length; i += 4) if (strokePx[i + 3] > 100 && strokePx[i] > 180 && strokePx[i + 1] < 100) n++; return n; })();
+    const blueShadowPixels = (() => { let n = 0; for (let i = 0; i < shadowPx.length; i += 4) if (shadowPx[i + 3] > 100 && shadowPx[i + 2] > 160 && shadowPx[i] < 100) n++; return n; })();
+    const styledSvg = svg.exportVectorSvg(allStyledNoShadow);
+    const roundTripped = svg.importVectorSvg(styledSvg).project.layers[0];
+    const shadowSvg = svg.exportVectorSvg(shadowProj);
+    return {
+      italicDiff: countDiff(plainPixels, italicPx),
+      underlineDiff: countDiff(plainPixels, underlinePx),
+      plainMaxY: maxInkY(plainPixels, 280, 160), lineHeightMaxY: maxInkY(lineHeightPx, 280, 160),
+      plainMaxX: maxInkX(plainPixels, 280, 160), spacingMaxX: maxInkX(spacingPx, 280, 160),
+      redOutlinePixels, blueShadowPixels,
+      styledSvg, shadowSvg, roundTripped,
+    };
+  });
+  assert.ok(result.italicDiff > 20, `italicDiff=${result.italicDiff}`);
+  assert.ok(result.underlineDiff > 20, `underlineDiff=${result.underlineDiff}`);
+  assert.ok(result.lineHeightMaxY > result.plainMaxY + 20, `lineHeightMaxY=${result.lineHeightMaxY} plainMaxY=${result.plainMaxY}`);
+  assert.ok(result.spacingMaxX > result.plainMaxX + 10, `spacingMaxX=${result.spacingMaxX} plainMaxX=${result.plainMaxX}`);
+  assert.ok(result.redOutlinePixels > 30, `redOutlinePixels=${result.redOutlinePixels}`);
+  assert.ok(result.blueShadowPixels > 30, `blueShadowPixels=${result.blueShadowPixels}`);
+  assert.match(result.styledSvg, /font-style="italic"/);
+  assert.match(result.styledSvg, /text-decoration="underline"/);
+  assert.match(result.styledSvg, /letter-spacing="6px"/);
+  assert.match(result.styledSvg, /stroke="#ef4444" stroke-width="3" stroke-linejoin="round" paint-order="stroke fill"/);
+  assert.match(result.styledSvg, /y="57\.6"/);
+  assert.match(result.shadowSvg, /<feDropShadow dx="18" dy="12" stdDeviation="0" flood-color="#2563eb" flood-opacity="0.8"\/>/);
+  assert.equal(result.roundTripped.italic, true);
+  assert.equal(result.roundTripped.underline, true);
+  assert.equal(result.roundTripped.lineHeight, 1.8);
+  assert.equal(result.roundTripped.letterSpacing, 6);
+  assert.equal(result.roundTripped.stroke, '#ef4444');
+  assert.equal(result.roundTripped.strokeWidth, 3);
+  clean(value);
+});

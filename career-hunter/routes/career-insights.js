@@ -6,6 +6,9 @@ exports.readAnalytics = readAnalytics;
  * Career Insights: the in-lane headline, funnel, top companies, states and salary bands.
  * @module career-insights
  */
+const jobAge = require('../lib/career-job-age');
+/** Covering-index safe 60-day age predicate on posted_date (idx_corpus_insights covers posted_date, not first_seen_at). */
+const INSIGHTS_ACTIVE_AGE_SQL = `(posted_date IS NULL OR posted_date = '' OR posted_date >= date('now', '-${jobAge.MAX_ACTIVE_AGE_DAYS} days'))`;
 /** The covering index every Insights read plans against (engine/jobhunter/db.py CORPUS_SCHEMA). */
 exports.INSIGHTS_INDEX = 'idx_corpus_insights';
 /** The label a posting with no state is counted under. */
@@ -63,7 +66,7 @@ function requireIndex(db) {
 function laneScores(db) {
     const rows = db.prepare(`SELECT posting_id AS id, COALESCE(ai_fit_score, fit_score, 0) AS score FROM user_signals
       WHERE +posting_id IN (SELECT id FROM corpus.postings_corpus INDEXED BY ${exports.INSIGHTS_INDEX}
-                             WHERE active=1 AND target_role=1)`).all();
+                             WHERE active=1 AND target_role=1 AND ${INSIGHTS_ACTIVE_AGE_SQL})`).all();
     return new Map(rows.map((row) => [Number(row.id), Number(row.score) || 0]));
 }
 /**
@@ -99,7 +102,7 @@ function statusCounts(db) {
 function readAnalytics(db, windowDays) {
     requireIndex(db);
     const lane = db.prepare(`SELECT id, company_id, posted_date, state, salary_max FROM corpus.postings_corpus INDEXED BY ${exports.INSIGHTS_INDEX}
-      WHERE active=1 AND target_role=1`).all();
+      WHERE active=1 AND target_role=1 AND ${INSIGHTS_ACTIVE_AGE_SQL}`).all();
     const scores = laneScores(db);
     const fresh = db.prepare("SELECT date('now','-7 days') AS d").get().d;
     const days = typeof windowDays === 'number' && Number.isFinite(windowDays) && windowDays > 0 ? Math.trunc(windowDays) : 0;

@@ -75,7 +75,7 @@
     var p = prefs();
     if (!p.enabled) return; // read-aloud turned off in Voice Settings
     window.lmStopSpeak();
-    text = sanitize(text).slice(0, 4500); // clean (no emoji/markup) + keep within TTS limits
+    text = sanitize(text).slice(0, 2800); // clean (no emoji/markup) + keep strictly within 3000-char TTS limits
     if (!text) return; // nothing speakable after cleaning
     try {
       var body = { text: text };

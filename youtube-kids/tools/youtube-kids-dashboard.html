@@ -113,6 +113,7 @@
     </div>
   </div>
   <div class="sub" id="subhead">What your kid is into on YouTube — interests, what the channels actually are, gift ideas, and things to talk to them about. Built from your own Google Takeout watch history. Nothing is posted or shared.</div>
+  <div class="sub" id="uploadFeedback" role="status" hidden></div>
   <div id="main"><div class="spin"><span class="dot"></span> Loading…</div></div>
 </div>
 
@@ -123,6 +124,7 @@ const state = {
   takeoutService: null,
   takeoutProbe: null,
   hasBrief: false,
+  briefRequest: 0,
   children: [],
   maxChildren: 8,
   activeChildId: null,
@@ -140,8 +142,8 @@ function activeChild() {
   return state.children.find((c) => c.childId === state.activeChildId) || null;
 }
 
-function withChildQuery(base) {
-  return state.activeChildId ? `${base}?childId=${encodeURIComponent(state.activeChildId)}` : base;
+function withChildQuery(base, childId = state.activeChildId) {
+  return childId ? `${base}?childId=${encodeURIComponent(childId)}` : base;
 }
 
 function updateChildButton() {
@@ -373,6 +375,7 @@ function archiveUpload() {
 }
 
 function renderUpload() {
+  state.briefRequest += 1;
   $('actions').style.display = 'none';
   const cur = activeChild();
   const who = cur ? ` for ${escHtml(cur.name)}` : '';
@@ -390,7 +393,7 @@ function renderUpload() {
       <div id="upmsg" style="margin-top:12px;font-size:13px;"></div>
       <div id="dbxSection"><div id="dbxOffer" hidden>
         <h2 style="margin-top:22px">Or · Pick up from Dropbox</h2>
-        <div class="sub" style="margin-bottom:10px">If you told Takeout to deliver to Dropbox (or dropped the zip in your OSHAL Dropbox folder), grab it here.</div>
+        <div class="sub" style="margin-bottom:10px">If you told Takeout to deliver to Dropbox (or dropped the zip in your Open Swarm Dropbox folder), grab it here.</div>
         <button class="btn ghost" id="dbxBtn" hidden>Find my Takeout in Dropbox</button>
         <div id="dbxList" style="margin-top:12px;"></div>
       </div></div>
@@ -407,7 +410,16 @@ function renderUpload() {
   takeoutServiceInstalled().then((installed) => { if (!$('dropHead')) return; if (installed) archiveUpload(); else jsonOnlyUpload(); });
 }
 
+function reportUpload(message) {
+  const feedback = $('uploadFeedback');
+  feedback.textContent = message;
+  feedback.hidden = !message;
+}
+
 async function upload(f) {
+  const childId = state.activeChildId;
+  const childName = activeChild()?.name;
+  reportUpload('');
   const msg = $('upmsg');
   msg.className = ''; msg.style.color = 'var(--muted)';
   const isZip = /\.zip$/i.test(f.name);
@@ -424,16 +436,28 @@ async function upload(f) {
     }
     const text = await f.text();
     msg.innerHTML = '<span class="dot"></span> Uploading & parsing ' + (text.length/1048576).toFixed(1) + ' MB…';
-    const r = await fetch(withChildQuery('/api/youtube-kids/upload-takeout'), { method:'POST', headers:{ 'Content-Type':'text/plain' }, body:text });
+    const r = await fetch(withChildQuery('/api/youtube-kids/upload-takeout', childId), { method:'POST', headers:{ 'Content-Type':'text/plain' }, body:text });
     const j = await r.json();
-    if (!r.ok) { msg.className = 'err'; msg.textContent = refusalText(j, 'Upload failed.'); return; }
+    if (!r.ok) {
+      const error = refusalText(j, 'Upload failed.');
+      if (state.activeChildId !== childId) reportUpload(childName ? `Upload for ${childName} failed. ${error}` : error);
+      else { msg.className = 'err'; msg.textContent = error; }
+      return;
+    }
+    if (state.activeChildId !== childId) {
+      if (j.childName) reportUpload(`Watch history saved for ${j.childName}.`);
+      refreshChildren();
+      return;
+    }
     if (j.childId) state.activeChildId = j.childId;
     refreshChildren();
     msg.className = 'ok';
     msg.textContent = `Parsed ${j.totalWatched.toLocaleString()} watches across ${j.distinctChannels} channels. Analyzing…`;
     await loadBrief(true);
   } catch (e) {
-    msg.className = 'err'; msg.textContent = 'Could not read that file: ' + e.message;
+    const error = 'Could not read that file: ' + e.message;
+    if (state.activeChildId !== childId) reportUpload(error);
+    else { msg.className = 'err'; msg.textContent = error; }
   }
 }
 
@@ -453,7 +477,7 @@ async function listDropbox() {
     const r = await fetch('/api/takeout/dropbox/list');
     const j = await r.json();
     if (!r.ok) { box.innerHTML = '<span class="err"></span>'; box.firstChild.textContent = refusalText(j, 'Dropbox could not be read (HTTP ' + r.status + ').'); return; }
-    if (!j.candidates || !j.candidates.length) { box.innerHTML = '<span class="sub">No .zip files found in your OSHAL Dropbox folder yet. Deliver your Takeout there (or drop the zip in), then try again.</span>'; return; }
+    if (!j.candidates || !j.candidates.length) { box.innerHTML = '<span class="sub">No .zip files found in your Open Swarm Dropbox folder yet. Deliver your Takeout there (or drop the zip in), then try again.</span>'; return; }
     box.innerHTML = j.candidates.map((c, i) =>
       `<div class="stat" style="display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:8px">
          <div><div class="l">${c.looksLikeTakeout ? '📦 Takeout' : 'zip'}</div><strong>${c.name}</strong> <span class="sub">${c.size ? (c.size/1048576).toFixed(0)+' MB' : ''}</span></div>
@@ -475,17 +499,17 @@ async function pickup(dropboxPath) {
 
 const ANALYZING = '<div class="spin"><span class="dot"></span> Kid Lens is reading the watch history… (this calls the analyzer bot, ~30s)</div>';
 
-async function fetchBrief(forceRefresh) {
+async function fetchBrief(forceRefresh, childId, current) {
   if (!forceRefresh) {
-    const r = await fetch(withChildQuery('/api/youtube-kids/brief'));
+    const r = await fetch(withChildQuery('/api/youtube-kids/brief', childId));
     const j = await r.json();
-    if (!r.ok || j.brief || !j.hasData) return { r, j };
+    if (!current() || !r.ok || j.brief || !j.hasData) return { r, j };
   }
   main.innerHTML = ANALYZING;
-  const init = state.activeChildId
-    ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ childId: state.activeChildId }) }
+  const init = childId
+    ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ childId }) }
     : { method: 'POST' };
-  const r = await fetch(withChildQuery('/api/youtube-kids/brief'), init);
+  const r = await fetch(withChildQuery('/api/youtube-kids/brief', childId), init);
   return { r, j: await r.json() };
 }
 
@@ -495,12 +519,21 @@ function emphasiseReanalyze(st) {
 }
 
 async function loadBrief(forceRefresh) {
+  let childId = state.activeChildId;
+  const request = ++state.briefRequest;
+  const current = () => state.briefRequest === request && state.activeChildId === childId;
   $('actions').style.display = 'flex';
   main.innerHTML = forceRefresh ? ANALYZING : '<div class="spin"><span class="dot"></span> Loading the brief…</div>';
   try {
-    const st = await (await fetch(withChildQuery('/api/youtube-kids/status'))).json();
-    if (st.childId && !state.activeChildId) { state.activeChildId = st.childId; updateChildButton(); }
-    const { r, j } = await fetchBrief(forceRefresh);
+    const st = await (await fetch(withChildQuery('/api/youtube-kids/status', childId))).json();
+    if (!current()) return;
+    if (st.childId && !childId) {
+      childId = st.childId;
+      state.activeChildId = childId;
+      updateChildButton();
+    }
+    const { r, j } = await fetchBrief(forceRefresh, childId, current);
+    if (!current()) return;
     if (!r.ok) { main.innerHTML = '<div class="notice err"></div>'; main.firstChild.textContent = refusalText(j, 'The brief could not be built (HTTP ' + r.status + ').'); return; }
     if (!j.brief) { state.hasBrief = false; renderUpload(); return; }
     state.hasBrief = true;
@@ -515,7 +548,9 @@ async function loadBrief(forceRefresh) {
       </div>
       <div class="brief">${renderMarkdown(j.brief)}</div>`;
   } catch (e) {
-    main.innerHTML = '<div class="notice err">' + e.message + '</div>';
+    if (!current()) return;
+    main.innerHTML = '<div class="notice err"></div>';
+    main.firstChild.textContent = e.message;
   }
 }
 

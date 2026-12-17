@@ -218,7 +218,7 @@ const CHANGE_CODES: Readonly<Record<string, {
     title: 'Incorrect Receiving DFI Identification (IAT only)',
     autoApplicable: false,
     note: 'C08 carries 34 characters of corrected data, which does not fit the 29-byte field of a '
-      + 'domestic COR. oshal originates only domestic PPD payroll, so this should never arrive; '
+      + 'domestic COR. Open Swarm originates only domestic PPD payroll, so this should never arrive; '
       + 'it is surfaced rather than decoded.',
   },
   C09: { title: 'Incorrect Individual Identification Number', individualId: [1, 22], autoApplicable: false,
@@ -230,7 +230,7 @@ const CHANGE_CODES: Readonly<Record<string, {
   },
   C14: {
     title: 'Incorrect SEC Code for Outbound International Payment', autoApplicable: false,
-    note: 'Future entries to this receiver must be originated as IAT with OFAC information. oshal '
+    note: 'Future entries to this receiver must be originated as IAT with OFAC information. Open Swarm '
       + 'originates domestic PPD only, so this employee cannot be paid by ACH here. Single-sourced '
       + 'in the retrieved material.',
   },

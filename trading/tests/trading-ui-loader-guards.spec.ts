@@ -21,7 +21,7 @@ const TAB_SCOPED = [
 const VIEW_SCOPED = [
   'loadKpisAndPositions', 'loadRealized', 'loadPerfSummary', 'loadSignalModel',
   'loadEventPlanCard', 'loadLotsCard', 'loadDatedCard', 'loadEarningsRulesCard', 'loadPositionPlans', 'loadNativeAccountManagement',
-  'loadNativeAccountDetails', 'loadNativeStockComparison', 'loadNativeDashboardState', 'loadNativeAccountOverview',
+  'loadNativeAccountDetails', 'loadNativeStockComparison', 'loadNativeValueComparison', 'loadNativeDashboardState', 'loadNativeAccountOverview',
 ];
 /** State-only: writes module state and paints NOTHING, so it has no stale paint to guard against. */
 const STATE_ONLY = ['loadBooks'];

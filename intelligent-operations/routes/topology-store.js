@@ -7,7 +7,7 @@ exports.correlateDeliveries = correlateDeliveries;
 const intake_1 = require("./intake");
 const topology_model_1 = require("./topology-model");
 const ownerRequired = owner => { if (!(0, topology_model_1.clean)(owner))
-    (0, topology_model_1.fail)(401, 'A verified OSHAL caller is required.'); };
+    (0, topology_model_1.fail)(401, 'A verified Open Swarm caller is required.'); };
 const conflict = e => ['40001', '40P01', '23505'].includes(e.code) || /scoped collection revision/.test(e.message);
 async function transaction(pool, run) { for (let i = 0; i < 8; i++) {
     const c = await pool.connect();
@@ -26,9 +26,19 @@ async function transaction(pool, run) { for (let i = 0; i < 8; i++) {
         await c.release();
     }
 } }
-async function saveScan(pool, owner, source, input) {
+/** @description Save one topology scan. A fresh scan (one stamped with the moment it is written, as an installation's own) is one plain INSERT: on the native kernel each of the two duplicate reads is a whole-table statement over every scan of the person. The table's keys still refuse a repeat, and a refusal or a conflict takes the checked path, which answers a retry or a 409 as before. @param pool Owner-scoped SQL. @param owner The caller. @param source Saved source revision. @param input The scan. @param options fresh: skip the duplicate reads. @returns Status, retry and the scan. */
+async function saveScan(pool, owner, source, input, { fresh = false } = {}) {
     ownerRequired(owner);
     const scan = (0, topology_model_1.scanDefinition)(input, source);
+    if (fresh)
+        try {
+            await pool.query('INSERT INTO operations_topology_scans(user_sub,id,source_uri,collection_id,observed_at,payload_hash,record) VALUES($1,$2,$3,$4,$5,$6,$7)', [owner, scan.id, source.source, scan.collectionId, scan.observedAt, scan.payloadHash, JSON.stringify(scan)]);
+            return { status: 201, retry: false, scan };
+        }
+        catch (error) {
+            if (!conflict(error) && !/23505/.test(String(error?.message)))
+                throw error;
+        }
     return transaction(pool, async (c) => {
         const old = (await c.query('SELECT payload_hash, record FROM operations_topology_scans WHERE user_sub=$1 AND id=$2 FOR UPDATE', [owner, scan.id])).rows[0];
         if (old) {
@@ -83,8 +93,8 @@ async function readGraph(pool, owner, at = new Date().toISOString(), collectionI
 }
 function eventAsset(record, graph) {
     const resource = record.normalized?.data?.resource;
-    const provider = { 'kubernetes-pod': 'kubernetes', container: 'kubernetes', workload: 'kubernetes', 'aws-resource': 'aws', 'azure-resource': 'azure', 'gcp-resource': 'gcp', host: 'import' }[resource?.kind];
-    const kind = { 'kubernetes-pod': 'pod', container: 'container', workload: 'workload', host: 'host' }[resource?.kind];
+    const provider = { 'kubernetes-node': 'kubernetes', 'kubernetes-pod': 'kubernetes', container: 'kubernetes', workload: 'kubernetes', 'aws-resource': 'aws', 'azure-resource': 'azure', 'gcp-resource': 'gcp', host: 'import' }[resource?.kind];
+    const kind = { 'kubernetes-node': 'node', 'kubernetes-pod': 'pod', container: 'container', workload: 'workload', host: 'host' }[resource?.kind];
     const matches = graph.assets.filter(a => a.provider === provider && a.scope === resource?.scope && a.nativeId === resource?.id && (!kind || a.kind === kind));
     return matches.length === 1 ? matches[0].id : 'unresolved-' + record.id.slice(0, 48);
 }

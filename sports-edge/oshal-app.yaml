@@ -3,11 +3,6 @@ suite: ai-finance   # ADR-097: primary catalog shelf
 rating:
   memoryMb: { low: 32, high: 128, basis: declared }
   features:
-    - id: team-news-classification
-      unit: news item
-      tier: T1
-      generation: none
-      degrade: template
     - id: sports-quant-concierge
       unit: question
       tier: T2
@@ -15,13 +10,14 @@ rating:
       degrade: template
 displayName: Sports Edge
 description: >-
-  Follow a team and really know its next game. Sports Edge builds a line from the ground up —
-  Elo and schedule-adjusted power ratings from the season tape, an offence-versus-defence unit
-  matchup, injury reports weighted by each player's real share of team production, plus rest and
-  travel — then compares that line to the book's moneyline and spread. Every call is registered
-  before kickoff and graded on closing-line value, so the model has to beat the market before it is
-  allowed to stake anything. Fantasy leagues moved to their own app, Fantasy Football.
-version: 0.12.1
+  Follow a team and really know its next game. The odds maker builds a line from the ground up -
+  Elo and schedule-adjusted power ratings from the season tape, a two-sided
+  offence-versus-defence unit matchup, both injury reports weighted by each player's real share
+  of team production, plus rest and travel - and measures it against the book's moneyline and
+  spread. Every call is registered before kickoff and graded on closing-line value, so the model
+  has to beat the market before it is allowed to stake anything. No order path. Fantasy leagues
+  moved to their own app, Fantasy Football, grouped with this one as Intelligent Sports.
+version: 0.12.6
 status: active
 chatBot: sports-quant
 
@@ -45,7 +41,7 @@ bots:
       - closing line value
       - pick roi
       - quarter kelly
-uses: [test-catalog, app-dependencies, world-data]
+uses: [test-catalog, app-dependencies]
 testing:
   version: 1
   catalog: tests/test-lab.yaml
@@ -84,15 +80,15 @@ egress:
 schedules:
   - id: refresh-pass
     startsItself: true
-    cron: "17 */3 * * *"
+    cron: "*/15 * * * *"
     runsAs: user
     target: service-route
     route: /api/sports-edge/refresh/run
     method: POST
     body: {}
     timeoutSeconds: 600
-    description: Capture the book's lines, grade finished calls and rebuild previews for the teams you follow.
-    offer: Keep my followed teams' previews, lines and graded calls fresh every three hours.
+    description: Capture book lines (every 15m inside league open windows, 180m outside), grade finished calls and rebuild previews for the teams you follow.
+    offer: Keep my followed teams' previews, lines and graded calls fresh (tight 15m capture in open windows, every three hours outside).
 
 tools:
   - name: sports_edge_tonight
@@ -266,6 +262,7 @@ migrations:
   - migrations/003-sports-line-history.sql
   - migrations/004-sports-world-subjects.sql
   - migrations/005-sports-fantasy-player-weeks.sql
+  - migrations/006-sports-line-open-windows.sql
 
 ui:
   static:

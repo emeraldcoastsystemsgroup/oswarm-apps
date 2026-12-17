@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>LoRA Studio — OSHAL</title>
+<title>LoRA Studio · Open Swarm</title>
 <link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
 <script src="/shared/ui/js/surface-theme.js"></script>
+<script src="/api/artifacts/send-to.js" defer></script>
 <!-- Audience view (ADR-164 D6). The Home shell opens this page with ?audience=family: the signed-in account's saved
      characters in plain words, from this package's own GET /api/lora/home-summary (owner-scoped and side-effect free:
      three counts and the three newest characters with their latest recorded version and score), painted by the shared
@@ -159,8 +160,8 @@
   .ver .vh { display:flex; align-items:center; gap:10px; }
   .ver .vn { font-weight:700; font-size:14px; }
   .badge { font-size:12px; text-transform:uppercase; letter-spacing:.4px; padding:2px 8px; border-radius:20px; border:1px solid var(--line); color:var(--muted); }
-  .badge.scored { color:var(--accent2); border-color:var(--accent2); }
-  .badge.training { color:var(--status-warning,#b26b00); border-color:var(--status-warning,#b26b00); }
+  .badge.scored, .badge.ready { color:var(--accent2); border-color:var(--accent2); }
+  .badge.training, .badge.validating { color:var(--status-warning,#b26b00); border-color:var(--status-warning,#b26b00); }
   .badge.failed { color:var(--status-error,#dc2626); border-color:var(--status-error,#dc2626); }
   .badge.active { color:var(--text-on-accent,#fff); background:var(--accent); border-color:var(--accent); }
   .scores { display:flex; gap:16px; margin:10px 0 4px; }
@@ -170,6 +171,7 @@
   .cell { background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:8px; font-size:12px; }
   .cell .cs { font-weight:700; font-size:14px; } .cell .cm { color:var(--muted); margin-top:2px; }
   .cell img { width:100%; border-radius:10px; margin-bottom:6px; background:var(--panel2); }
+  .cell .cell-send { min-height:44px; width:100%; margin-top:6px; }
   .result { margin-top:12px; padding:10px 14px; border-radius:10px; font-size:14px; display:none; background:var(--panel); border:1px solid var(--ctrl-line); color:var(--text); }
   .result.ok { border-color:var(--accent2); display:block; }
   .result.err { border-color:var(--status-error,#dc2626); display:block; }
@@ -238,7 +240,8 @@
   .lora-row .avatar{flex:0 0 auto;width:44px;height:44px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:18px}
   .lora-row .nm{display:block;font-weight:600;font-size:16px}
   .lora-row .tg{display:block;color:var(--muted);font-size:12px;margin-top:2px}
-  .lora-fab{position:fixed;right:16px;bottom:calc(56px + 76px + env(safe-area-inset-bottom,0px));z-index:31;min-height:48px;padding:0 20px;border-radius:20px;color:var(--text-on-accent,#fff)}
+  .lora-fab{position:fixed;right:16px;bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:31;min-height:48px;padding:0 20px;border-radius:20px;color:var(--text-on-accent,#fff)}
+  .ef-editor:is([data-editor-panel=ai],[data-editor-panel=navigation],[data-editor-panel=properties],[data-editor-sheet]) .lora-fab{display:none!important}
 
   dialog.lora-upload-sheet{background:var(--panel);color:var(--text);border:1px solid var(--ctrl-line);border-radius:20px;padding:16px;width:min(680px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow-y:auto}
   dialog.lora-upload-sheet::backdrop{background:rgba(15,23,42,.48)}
@@ -309,11 +312,12 @@
                 <label>Name<input name="displayName" data-no-glass maxlength="2048" required autocomplete="off" /></label>
                 <label>Trigger word<input name="triggerWord" data-no-glass maxlength="2048" autocomplete="off" /></label>
                 <label>Identity sentence<textarea name="identPrompt" data-no-glass maxlength="2048" required></textarea></label>
+                <label>Hero image<input name="heroImage" data-no-glass maxlength="2048" required autocomplete="off" aria-describedby="heroImageHint" /></label>
+                <span class="hint" id="heroImageHint">Enter the filename or path of the reference image already on your training worker.</span>
                 <details class="lora-advanced" id="characterAdvanced">
                   <summary>Advanced</summary>
                   <div class="lora-advanced-fields">
                     <label>Subject slug<input name="subject" data-no-glass maxlength="64" autocomplete="off" placeholder="Made from the name" /></label>
-                    <label>Hero image<input name="heroImage" data-no-glass maxlength="2048" required autocomplete="off" /></label>
                     <label>Negative prompt<textarea name="negativePrompt" data-no-glass maxlength="2048"></textarea></label>
                     <label>Expected structure<textarea name="identityStructure" data-no-glass maxlength="2048"></textarea></label>
                     <label>Structure violation<textarea name="identityViolation" data-no-glass maxlength="2048"></textarea></label>
@@ -338,6 +342,7 @@
                 <button class="btn ghost sm" data-no-glass id="refreshDatasetBtn" type="button">Refresh dataset</button>
               </div>
             </div>
+            <p class="hint" id="datasetWorkerNotice" role="status" hidden>You can save a photo with an initial caption. Worker sync is unavailable on this installation. You can edit the saved caption after the original finishes importing.</p>
             <p class="hint" id="artifactHint">Upload PNG, JPEG, or WebP reference photos from this device (or drag and drop them here) to crop and caption each training pair, or send an image from Portrait Studio.</p>
             <label class="hint" style="display:grid;gap:4px">Caption for the training pair
               <textarea id="datasetCaption" data-no-glass maxlength="2048" placeholder="Leave blank to use this character's trigger word."></textarea>
@@ -347,6 +352,7 @@
           </div>
         </section>
         <section class="lora-panel" data-step-panel="train" id="stepTrain" hidden>
+          <p class="hint" id="workerRuntimeNotice" role="status" hidden>GPU training and worker sync are unavailable on this installation.</p>
           <div id="trainActions" hidden>
             <div class="bar">
               <button class="btn" data-no-glass id="trainBtn" onclick="act('train')">⚙️ Train new version</button>
@@ -409,7 +415,7 @@ if (window.top && window.top !== window) document.documentElement.classList.add(
 const $ = (id) => document.getElementById(id);
 let CHARS = [], SEL = null;
 let loraEditor, creationDraft=false;
-let STEP='identity', HOME=true, GPU_WORKER=null, DISCARD_ARMED='';
+let STEP='identity', HOME=true, GPU_WORKER=null, WORKER_RUNTIME_UNAVAILABLE=false, DISCARD_ARMED='';
 const characterDraft='character-draft:'+crypto.randomUUID();
 let identitySource = null, captionObject = null, datasetObjects = [], sourceBusy = false, identityLoad = 0, datasetLoad = 0, loraAssistant = null, sourceSelectionEpoch = 0, modelDispatchBusy = false, currentModels = [], sourceUnavailableReason = "";
 function sourceSelection() { return { kind: creationDraft || !SEL ? 'character draft' : captionObject ? 'dataset image' : 'character', ids: [creationDraft || !SEL ? characterDraft : captionObject?.id ?? identitySource?.characterId ?? SEL] }; }
@@ -441,8 +447,17 @@ function paintCaptionSource() { if (!$('savedCaptionEditor'))
     $('selectedSourceFilename').textContent = captionObject.filename;
     $('editSavedCaption').value = captionObject.caption ?? '';
     $('editSavedCaption').disabled = !identitySource?.canConfigure;
-    $('appliedCaption').textContent = captionObject.applied_caption ?? captionObject.caption ?? '';
-    $('captionReceipt').textContent = 'Source revision ' + Number(captionObject.caption_revision ?? 0) + ' · applied ' + Number(captionObject.applied_revision ?? 0) + ' · ' + String(captionObject.caption_status ?? 'applied');
+    const workerRevision = captionObject.applied_revision;
+    const confirmed = Number.isInteger(workerRevision);
+    const workerReceipt = confirmed ? 'applied ' + workerRevision : 'No worker caption confirmed';
+    const captionStatus = captionObject.caption_status ?? 'unknown';
+    const importMessage = WORKER_RUNTIME_UNAVAILABLE
+        ? 'The original has not finished importing. Worker sync is unavailable, so you can’t save edits to this caption yet.'
+        : captionObject.status === 'queued'
+        ? 'Waiting for the original image import.'
+        : 'The worker has not confirmed the original image import.';
+    $('appliedCaption').textContent = confirmed ? (captionObject.applied_caption ?? '') : importMessage;
+    $('captionReceipt').textContent = 'Source revision ' + Number(captionObject.caption_revision ?? 0) + ' · ' + workerReceipt + ' · ' + captionStatus;
 } notifySource(); }
 async function loadIdentitySource(subject) { const generation = ++identityLoad, before = $('editIdentityName')?.value ?? '', old = identitySource; const { ok, j } = await api('/characters/' + encodeURIComponent(subject) + '/editor'); if (generation !== identityLoad || SEL !== subject)
     return; if (!ok) {
@@ -501,14 +516,15 @@ async function saveCaptionSource(retry = false) { await loraEditor?.flushPending
     return; sourceBusy = true; notifySource(); try {
     const { ok, j } = await api('/dataset/' + encodeURIComponent(object.id) + '/caption' + (retry ? '/retry' : ''), { method: retry ? 'POST' : 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ subject, baseRevision: Number(object.caption_revision ?? 0), ...(retry ? {} : { caption }) }) });
     if (!ok)
-        throw Error(j.error || 'The caption source could not be saved.');
+        throw Error(j.message || j.error || 'The caption source could not be saved.');
     if (SEL === subject && captionObject?.id === object.id) {
         const liveDraft = $('editSavedCaption').value, newerDraft = liveDraft !== caption;
         captionObject = { ...object, ...j.image };
         paintCaptionSource();
         if (newerDraft)
             $('editSavedCaption').value = liveDraft;
-        sourceMessage(j.dispatch?.status === 'queued' ? 'Caption source saved. Waiting for the GPU worker to apply this revision.' : j.dispatch?.status === 'permission-required' ? 'Caption source saved; worker synchronization requires execution access.' : 'Caption source saved; worker synchronization failed. Retry this saved revision when a worker is available.');
+        if (WORKER_RUNTIME_UNAVAILABLE) sourceMessage('Caption source saved. Worker sync is unavailable on this installation.');
+        else sourceMessage(j.dispatch?.status === 'queued' ? 'Caption source saved. Waiting for the GPU worker to apply this revision.' : j.dispatch?.status === 'permission-required' ? 'Caption source saved; worker synchronization requires execution access.' : 'Caption source saved; worker synchronization failed. Retry this saved revision when a worker is available.');
         await loadDataset(subject);
     }
 }
@@ -517,14 +533,14 @@ finally {
     notifySource();
 } }
 async function prepareLoraSource() { document.activeElement?.blur(); await loraEditor?.flushPending(); if (creationDraft || !SEL)
-    throw Error('Save the new character before asking about its saved source.'); for (let attempt = 0; attempt < 3 && sourceDirty(); attempt++) {
+    return null; for (let attempt = 0; attempt < 3 && sourceDirty(); attempt++) {
     if (identityDirty())
         await saveIdentitySource();
     if (captionDirty())
         await saveCaptionSource(false);
 } if (sourceDirty() || !identitySource)
     throw Error('Finish the current source edit before asking the assistant.'); return { app: 'lora', screen: 'source-editor', surface: 'lora-source', recordId: identitySource.characterId, title: identitySource.displayName, selection: sourceSelection(), digest: 'Owned identity metadata and dataset caption source. Captions must be applied by the signed worker before training; trained weights remain immutable.', can: [], customOps: [], fields: { available: true, readOnly: !identitySource.canConfigure, revision: sourceRevision(), subject: SEL, ...(captionObject ? { imageId: captionObject.id, captionStatus: captionObject.caption_status ?? 'applied' } : {}) } }; }
-async function refreshLoraSource(expected) { if (expected?.recordId && expected.recordId !== identitySource?.characterId)
+async function refreshLoraSource(expected) { if (!SEL || creationDraft || (expected?.recordId && expected.recordId !== identitySource?.characterId))
     return; if (sourceDirty())
     throw Error('The assistant changed saved source while you were editing. Your draft remains here.'); const subject = SEL, before = JSON.stringify({ selection: sourceSelection(), revision: sourceRevision() }); const [identity, dataset] = await Promise.all([api('/characters/' + encodeURIComponent(subject) + '/editor'), api('/dataset?subject=' + encodeURIComponent(subject))]); if (SEL !== subject || before !== JSON.stringify({ selection: sourceSelection(), revision: sourceRevision() }) || sourceDirty())
     throw Error('The source changed while loading. Your draft remains here.'); if (!identity.ok || !dataset.ok)
@@ -569,27 +585,43 @@ function wirePhoneDrawerHistory(root){
   }).observe(root,{attributes:true,attributeFilter:['data-editor-panel','data-editor-sheet']});
   window.addEventListener('popstate',()=>{
     if(!open()){pushed=false;return;}
-    closing=true;pushed=false;loraEditor?.showPanel(null);root.removeAttribute('data-editor-sheet');closing=false;
+    closing=true;pushed=false;
+    if(root.dataset.editorPanel==='ai')loraAssistant?.element.dispatchEvent(new CustomEvent('editor-concierge:hide',{bubbles:true}));
+    else loraEditor?.showPanel(null);
+    root.removeAttribute('data-editor-sheet');closing=false;
   });
 }
 async function mountLoraWorkspace(){
-  const{createEditorFoundation}=await import('/shared/ui/js/editor-foundation.js');
+  const[{createEditorFoundation},{createRegisteredEditorAssistant},{registerDocumentSession}]=await Promise.all([
+    import('/shared/ui/js/editor-foundation.js'),
+    import('/shared/ui/js/editor-assistant.js'),
+    import('/shared/ui/js/document-handoff.js'),
+  ]);
   const root=document.querySelector('.split'),navigation=root.querySelector('.left'),viewport=root.querySelector('.right'),inspector=document.createElement('section');
   const noFacts=document.createElement('p');noFacts.id='noFacts';noFacts.className='hint';noFacts.textContent='Choose a character to see its facts.';
   inspector.className='lora-inspector';inspector.append(noFacts,$('actions'));root.append(inspector);mountSourceControls();
-  loraEditor=createEditorFoundation({root,navigation,navigationLabel:'Characters',viewport,inspector,header:document.querySelector('.top'),
+  registerDocumentSession({app:'lora',prepare:prepareLoraSource,refresh:refreshLoraSource});
+  loraAssistant=await createRegisteredEditorAssistant({
+    app:'lora',bot:'lora-director',title:'LoRA Studio AI partner',root,
+    getState:()=>({...loraSourceState(),documentId:creationDraft||!SEL?null:(identitySource?.characterId??SEL)}),
+    getSelection:sourceSelection,
+  });
+  const conciergeHelp=loraAssistant.element.querySelector('.ef-assistant-help');
+  if(conciergeHelp)conciergeHelp.textContent='Ask about your characters, models or open dataset captions. Saved edits sync before each message.';
+  loraEditor=createEditorFoundation({root,ai:loraAssistant.element,navigation,navigationLabel:'Characters',viewport,inspector,header:document.querySelector('.top'),
     getState:loraSourceState,getSelection:sourceSelection,getProperties:characterProperties,applyProperty:applyCharacterProperty,actions:{save:async()=>{if(creationDraft||!SEL)return saveCharacter({preventDefault(){}});if(identityDirty())await saveIdentitySource();if(captionDirty())await saveCaptionSource(false);}}});
+  loraAssistant.element.dispatchEvent(new CustomEvent('editor-concierge:hide',{bubbles:true}));
+  if(document.activeElement?.closest?.('.ef-panes'))document.activeElement.blur();
   wirePhoneDrawerHistory(root);
   root.addEventListener('input',notifySource);root.addEventListener('change',notifySource);root.addEventListener('editor-foundation:draft',notifySource);
   paintSteps(); // the list may have painted before the shared editor finished mounting the saved-source panel
-  const{registerDocumentSession}=await import('/shared/ui/js/document-handoff.js');registerDocumentSession({app:'lora',prepare:prepareLoraSource,refresh:refreshLoraSource});
   import('/api/lora/ui/photo-upload.mjs').then(({mountPhotoUpload})=>mountPhotoUpload({
     getSubject:()=>SEL,
     getDefaultCaption:()=>$('datasetCaption').value.trim()||(CHARS.find(c=>c.subject===SEL)?.trigger_word||''),
     showStatus:(kind,msg)=>showResult(kind,msg),
-    onUploaded:async(_count,msg)=>{showResult('ok',msg);if(SEL)await loadDataset(SEL);},
+    onUploaded:async(_count,msg)=>{showResult('ok',msg);if(SEL){await loadChars();await loadDataset(SEL);}},
   })).catch(()=>{});
-  window.addEventListener('pagehide',event=>{if(!event.persisted)loraEditor.destroy();},{once:true});
+  window.addEventListener('pagehide',event=>{if(!event.persisted){loraAssistant?.destroy();loraEditor.destroy();}},{once:true});
 }
 const ARTIFACT_REF = (()=>{
   try{
@@ -607,6 +639,7 @@ function esc(v){ return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;'
 function fmt(n){ const value=Number(n); return Number.isFinite(value)?value.toFixed(2):'—'; }
 function safeInt(n){ const value=Number(n); return Number.isInteger(value)?value:null; }
 function safeStatus(v){ const value=String(v||'unknown'); return ['queued','training','trained','scored','failed'].includes(value)?value:'unknown'; }
+function safeTrainingState(v){ const value=String(v||'idle'); return ['idle','queued','training','validating','ready','failed'].includes(value)?value:'idle'; }
 function safeDatasetStatus(v){ const value=String(v||'unknown'); return ['queued','ready','failed'].includes(value)?value:'unknown'; }
 function safeImageUrl(v){
   if(typeof v!=='string'||v.length>2048) return '';
@@ -645,7 +678,6 @@ async function saveCharacter(event){
   const gaps=requiredGaps($('characterForm'));
   if(gaps.length){
     creationResult('err','Fill in '+gaps.map(g=>g.label).join(', ')+' to save the character. Nothing was saved.');
-    const advanced=gaps[0].field.closest('details'); if(advanced) advanced.open=true;
     gaps[0].field.focus(); return;
   }
   const body=Object.fromEntries(new FormData($('characterForm')));
@@ -715,10 +747,22 @@ function showStep(step){
 }
 /* Train, Validate, Improve and Overnight run only on a GPU worker: they are withheld (not disabled) unless the one
    GET /worker read says a worker is registered. A failed read withholds them too; the capability is untouched. */
-function paintWorker(){ $('trainActions').hidden=GPU_WORKER!==true; }
+function paintWorker(){
+  $('trainActions').hidden=GPU_WORKER!==true;
+  $('workerRuntimeNotice').hidden=!WORKER_RUNTIME_UNAVAILABLE;
+  $('datasetWorkerNotice').hidden=!WORKER_RUNTIME_UNAVAILABLE;
+  if ($('retrySavedCaption')) $('retrySavedCaption').hidden=WORKER_RUNTIME_UNAVAILABLE;
+}
 async function readWorker(){
-  try{ const {ok,j}=await api('/worker'); GPU_WORKER=ok&&j.gpuWorker===true; }catch(error){ GPU_WORKER=false; }
-  paintWorker(); if(SEL&&!currentModels.length&&$('vers').querySelector('.empty')) $('vers').innerHTML='<div class="empty">'+esc(noVersionsText())+'</div>';
+  WORKER_RUNTIME_UNAVAILABLE=false;
+  try{
+    const {ok,j}=await api('/worker');
+    GPU_WORKER=ok&&j.gpuWorker===true;
+    WORKER_RUNTIME_UNAVAILABLE=ok&&j.workerRuntimeAvailable===false;
+  }catch(error){ GPU_WORKER=false; }
+  paintWorker();
+  $('datasetRows').querySelectorAll('[data-worker-status]').forEach(badge=>{badge.textContent=datasetStatusText(badge.dataset.workerStatus);});
+  if(SEL&&!currentModels.length&&$('vers').querySelector('.empty')) $('vers').innerHTML='<div class="empty">'+esc(noVersionsText())+'</div>';
 }
 function noVersionsText(){ return GPU_WORKER?'No trained versions yet. Train the first version from the existing dataset to start the loop.':'No trained versions yet.'; }
 function openLatestScorecard(subject){
@@ -783,7 +827,11 @@ function showCharacterConfig(c){
     fields.map(([label,value])=>'<dt>'+esc(label)+'</dt><dd>'+esc(value||'Not configured')+'</dd>').join('')+'</dl>';
 }
 
-function datasetStatusText(status){ return status==='ready'?'ready on worker':status==='failed'?'worker write failed':'queued for worker'; }
+function datasetStatusText(status){
+  if(status==='ready') return 'ready on worker';
+  if(status==='failed') return 'worker write failed';
+  return WORKER_RUNTIME_UNAVAILABLE?'worker sync unavailable':'queued for worker';
+}
 
 async function loadDataset(subject){
   const generation=++datasetLoad;
@@ -797,17 +845,17 @@ async function loadDataset(subject){
     const bytes=Number(row.byte_size);
     const size=Number.isFinite(bytes)?' · '+Math.round(bytes/1024)+' KiB':'';
     const thumb=row.has_preview?'<img class="lora-ds-thumb" src="/api/lora/dataset/'+encodeURIComponent(row.id)+'/preview?subject='+encodeURIComponent(subject)+'" alt="" loading="lazy" />':'';
-    return '<div class="card"><div class="lora-ds-item">'+thumb+'<div style="flex:1;min-width:0"><div><button type="button" class="btn ghost sm" data-no-glass data-dataset-id="'+esc(row.id)+'">Edit '+esc(row.filename)+'</button> <span class="badge '+(status==='ready'?'scored':status)+'">'+esc(datasetStatusText(status))+'</span><span class="hint"> caption '+esc(row.caption_status??'applied')+' · r'+Number(row.caption_revision??0)+'</span></div><div class="hint">'+esc(row.caption||'')+esc(size)+'</div></div></div></div>';
+    return '<div class="card"><div class="lora-ds-item">'+thumb+'<div style="flex:1;min-width:0"><div><button type="button" class="btn ghost sm" data-no-glass data-dataset-id="'+esc(row.id)+'">Edit '+esc(row.filename)+'</button> <span class="badge '+(status==='ready'?'scored':status)+'" data-worker-status="'+status+'">'+esc(datasetStatusText(status))+'</span><span class="hint"> caption '+esc(row.caption_status??'applied')+' · r'+Number(row.caption_revision??0)+'</span></div><div class="hint">'+esc(row.caption||'')+esc(size)+'</div></div></div></div>';
   }).join(''):'<div class="hint">No curated images recorded yet.</div>';
 }
 
 async function importIncomingArtifact(){
   if(!SEL||!ARTIFACT_REF) return;
   $('importArtifactBtn').disabled=true;
-  showResult('warn','Queueing the owner-bound image for '+SEL+'…');
+  showResult('warn',(WORKER_RUNTIME_UNAVAILABLE?'Staging the owner-bound image for ':'Queueing the owner-bound image for ')+SEL+'…');
   const caption=$('datasetCaption').value.trim();
   const {ok,j}=await api('/dataset/import',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({ref:ARTIFACT_REF,subject:SEL,caption})});
-  if(ok){ showResult('ok',j.message||'Image queued for the GPU worker.'); $('datasetCaption').value=''; await loadDataset(SEL); }
+  if(ok){ showResult('ok',WORKER_RUNTIME_UNAVAILABLE?'Image staged. Worker sync is unavailable on this installation.':j.message||'Image queued for the GPU worker.'); $('datasetCaption').value=''; await loadChars(); await loadDataset(SEL); }
   else { showResult(j.status===503?'warn':'err',j.message||j.error||'Image import failed.'); $('importArtifactBtn').disabled=false; }
 }
 
@@ -831,23 +879,33 @@ async function loadChars(){
   if(!ok){ empty('chars',j.error||'Failed to load'); return false; }
   CHARS = Array.isArray(j.characters)?j.characters:[];
   if(!CHARS.length){ renderNoCharacters(); $('phoneChars').innerHTML=''; paintSteps(); return true; }
-  $('chars').innerHTML = CHARS.map((c,index)=>`
+  $('chars').innerHTML = CHARS.map((c,index)=>{
+    const dsCount=safeInt(c.datasetCount??c.dataset_count)??0;
+    const tState=safeTrainingState(c.trainingState??c.training_state);
+    return `
     <div class="card ${SEL===c.subject?'sel':''}" data-char-index="${index}">
       <div class="ch">
         <div class="avatar">🧿</div>
         <div><div class="nm">${esc(c.display_name)}</div><div class="tg">trigger: <b>${esc(c.trigger_word)}</b></div></div>
+        <span class="badge ${tState}" style="margin-left:auto" data-char-state="${tState}">${esc(tState)}</span>
       </div>
       <div class="meta">
+        <span><b>${dsCount}</b> ${dsCount===1?'image':'images'}</span>
         <span><b>${safeInt(c.version_count)??0}</b> versions</span>
         <span>latest <b>v${safeInt(c.latest_version)??'—'}</b></span>
         <span>active <b>v${safeInt(c.active_version)??'—'}</b></span>
         <span>best score <b>${fmt(c.latest_score)}</b></span>
       </div>
-    </div>`).join('');
+    </div>`;
+  }).join('');
   $('chars').querySelectorAll('[data-char-index]').forEach((node)=>{
     node.addEventListener('click',()=>{ const c=CHARS[Number(node.dataset.charIndex)]; if(c) void select(c.subject); });
   });
-  $('phoneChars').innerHTML=CHARS.map((c,index)=>'<button type="button" class="lora-row" data-no-glass data-home-index="'+index+'"><span class="avatar" aria-hidden="true">🧿</span><span><span class="nm">'+esc(c.display_name)+'</span><span class="tg">'+(safeInt(c.version_count)??0)+' versions · best score '+esc(fmt(c.latest_score))+'</span></span></button>').join('');
+  $('phoneChars').innerHTML=CHARS.map((c,index)=>{
+    const dsCount=safeInt(c.datasetCount??c.dataset_count)??0;
+    const tState=safeTrainingState(c.trainingState??c.training_state);
+    return '<button type="button" class="lora-row" data-no-glass data-home-index="'+index+'"><span class="avatar" aria-hidden="true">🧿</span><span><span class="nm">'+esc(c.display_name)+'</span><span class="tg">'+(safeInt(c.version_count)??0)+' versions · best score '+esc(fmt(c.latest_score))+' · '+dsCount+' '+(dsCount===1?'image':'images')+' · '+esc(tState)+'</span></span></button>';
+  }).join('');
   $('phoneChars').querySelectorAll('[data-home-index]').forEach((node)=>{
     node.addEventListener('click',()=>{ const c=CHARS[Number(node.dataset.homeIndex)]; if(c) void select(c.subject); });
   });
@@ -867,6 +925,7 @@ async function select(subject){
   loraEditor?.discardPending();captionObject=null;identitySource=incomingIdentity.ok?incomingIdentity.j:null;sourceUnavailableReason=incomingIdentity.ok?'':String(incomingIdentity.j.error||'The saved source editor is unavailable.');datasetObjects=incomingDataset.j.images??[];
   if($('editIdentityName')){$('editIdentityName').value=identitySource?.displayName??'';$('editIdentityName').disabled=!identitySource?.canConfigure;}
   if(DELETE_ARMED!==subject) resetDeleteCharacter();
+  DELETE_VER_ARMED=null;
   creationDraft=false; SEL = subject; HOME=false; if(fromNew&&STEP==='identity') STEP='dataset'; const c = CHARS.find(x=>x.subject===subject);
   if(!c) return;
   await loadChars();
@@ -883,20 +942,24 @@ async function select(subject){
   await loadVersions(subject); paintSteps(); loraEditor?.refresh();
 }
 
-async function loadVersions(subject){
-  $('verMeta').textContent = '· '+subject;
-  $('gallery').innerHTML=''; delete $('gallery').dataset.version;
-  const { ok, j } = await api('/models?subject='+encodeURIComponent(subject));
-  if(!ok){ empty('vers',j.error||'Failed'); return; }
-  const models = Array.isArray(j.models)?j.models:[];currentModels=models;notifySource();
+let DELETE_VER_ARMED=null;
+function deleteVersionWarning(subject, version, isActive){
+  return isActive
+    ? 'Warning: v'+version+' is the active version for '+subject+'. Deleting it clears the active version and removes its scorecard and thumbnails while leaving other versions intact. Tap "Yes, delete v'+version+'" to confirm.'
+    : 'Delete v'+version+' of '+subject+' along with its scorecard and thumbnails? Other versions remain intact. Tap "Yes, delete v'+version+'" to confirm.';
+}
+
+function renderVersions(subject){
   const c = CHARS.find(x=>x.subject===subject);
-  if(!models.length){ $('vers').innerHTML='<div class="empty">'+esc(noVersionsText())+'</div>'; return; }
-  $('vers').innerHTML = models.map((m,index)=>{
+  if(!currentModels.length){ $('vers').innerHTML='<div class="empty">'+esc(noVersionsText())+'</div>'; return; }
+  $('vers').innerHTML = currentModels.map((m,index)=>{
     const version=safeInt(m.version);
     const active = c && safeInt(c.active_version)===version;
     const status=safeStatus(m.status);
+    const key=version!=null?subject+':'+version:'';
+    const armed=Boolean(key&&DELETE_VER_ARMED===key);
     const weak = (Array.isArray(m.weak_cells)?m.weak_cells:[]).slice(0,3).map(w=>`<span>${esc(w&&w.value)}</span>`).join(', ');
-    return `<div class="ver">
+    return `<div class="ver" data-version="${version??''}">
       <div class="vh">
         <span class="vn">v${version??'—'}</span>
         <span class="badge ${status}">${esc(m.status)}</span>
@@ -914,32 +977,105 @@ async function loadVersions(subject){
       <div class="bar">
         ${m.overall!=null&&version!=null?`<button class="btn ghost sm" data-no-glass data-gallery-index="${index}">View scorecard</button>`:''}
         ${(status==='scored'&&!active&&version!=null)?`<button class="btn ghost sm" data-no-glass data-active-index="${index}">Keep as active</button>`:''}
+        ${version!=null?`<button class="btn ghost sm" data-no-glass data-delete-version="${version}" data-delete-active="${active?'1':'0'}">${armed?'Yes, delete v'+version:'Delete version'}</button>`:''}
+        ${armed?`<button class="btn ghost sm" data-no-glass data-delete-version-cancel="1">Keep v${version}</button>`:''}
       </div>
     </div>`;
   }).join('');
   $('vers').querySelectorAll('[data-gallery-index]').forEach((node)=>{
-    node.addEventListener('click',(event)=>{ event.stopPropagation(); const m=models[Number(node.dataset.galleryIndex)]; const v=safeInt(m&&m.version); if(v!=null){ void gallery(subject,v); showStep('scorecards'); } });
+    node.addEventListener('click',(event)=>{ event.stopPropagation(); const m=currentModels[Number(node.dataset.galleryIndex)]; const v=safeInt(m&&m.version); if(v!=null){ void gallery(subject,v); showStep('scorecards'); } });
   });
   $('vers').querySelectorAll('[data-active-index]').forEach((node)=>{
-    node.addEventListener('click',(event)=>{ event.stopPropagation(); const m=models[Number(node.dataset.activeIndex)]; const v=safeInt(m&&m.version); if(v!=null) void keepBest(subject,v); });
+    node.addEventListener('click',(event)=>{ event.stopPropagation(); const m=currentModels[Number(node.dataset.activeIndex)]; const v=safeInt(m&&m.version); if(v!=null) void keepBest(subject,v); });
+  });
+  $('vers').querySelectorAll('[data-delete-version]').forEach((node)=>{
+    node.addEventListener('click',(event)=>{ event.stopPropagation(); const v=safeInt(node.dataset.deleteVersion); if(v!=null) void deleteVersion(subject,v,node.dataset.deleteActive==='1'); });
+  });
+  $('vers').querySelectorAll('[data-delete-version-cancel]').forEach((node)=>{
+    node.addEventListener('click',(event)=>{ event.stopPropagation(); DELETE_VER_ARMED=null; $('result').className='result'; $('result').style.display='none'; renderVersions(subject); });
   });
 }
 
+async function deleteVersion(subject, version, isActive){
+  const key=subject+':'+version;
+  if(DELETE_VER_ARMED!==key){
+    DELETE_VER_ARMED=key;
+    renderVersions(subject);
+    showResult('warn', deleteVersionWarning(subject, version, isActive));
+    return;
+  }
+  DELETE_VER_ARMED=null;
+  showResult('warn', 'Deleting v'+version+' of '+subject+'…');
+  const { ok, j } = await api('/models/'+encodeURIComponent(subject)+'/'+version, { method:'DELETE' });
+  if(!ok){ showResult('err', j.message||j.error||'The version could not be deleted.'); renderVersions(subject); return; }
+  if($('gallery').dataset.version===String(version)){ $('gallery').innerHTML=''; delete $('gallery').dataset.version; }
+  await loadChars();
+  await loadVersions(subject);
+  showResult('ok', 'Deleted v'+version+' of '+subject+'.');
+}
+
+async function loadVersions(subject){
+  $('verMeta').textContent = '· '+subject;
+  $('gallery').innerHTML=''; delete $('gallery').dataset.version;
+  DELETE_VER_ARMED=null;
+  const { ok, j } = await api('/models?subject='+encodeURIComponent(subject));
+  if(!ok){ empty('vers',j.error||'Failed'); return; }
+  currentModels = Array.isArray(j.models)?j.models:[];
+  notifySource();
+  renderVersions(subject);
+}
+
+async function shareScorecardImage(button, source, version, index){
+  const status=button.nextElementSibling;
+  status.textContent='';
+  if(typeof window.oshalSendTo!=='function'){
+    status.textContent='Image sharing is unavailable here.';
+    return;
+  }
+  button.disabled=true;
+  try{
+    const response=await fetch(source,{credentials:'same-origin',cache:'no-store',redirect:'error'});
+    const type=(response.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
+    void response.body?.cancel().catch(()=>{});
+    if(!response.ok||!['image/png','image/jpeg'].includes(type)){
+      status.textContent='This scorecard image is no longer available.';
+      return;
+    }
+    const extension=type==='image/jpeg'?'jpg':'png';
+    if(button.isConnected&&STEP==='scorecards') window.oshalSendTo({
+      source,type,name:'lora-v'+version+'-cell-'+(index+1)+'.'+extension,
+    },button);
+  }catch(error){
+    status.textContent='Could not open the image sharing menu. Try again.';
+  }finally{
+    button.disabled=false;
+  }
+}
+
 async function gallery(subject, version){
-  $('gallery').dataset.version=String(version);
-  $('gallery').innerHTML='<div class="spin">Loading scorecard…</div>';
+  const view=$('gallery');
+  view.dataset.version=String(version);
+  view.innerHTML='<div class="spin">Loading scorecard…</div>';
+  const loading=view.firstElementChild;
   const { ok, j } = await api('/scorecard?subject='+encodeURIComponent(subject)+'&version='+version);
+  if(SEL!==subject||view.firstElementChild!==loading) return;
   if(!ok){ empty('gallery',j.error||'No scorecard'); return; }
   const cells = Array.isArray(j.scorecard&&j.scorecard.cells)?j.scorecard.cells:[];
   const hosted = new Set((Array.isArray(j.hostedCells)?j.hostedCells:[]).map(safeInt).filter(i=>i!=null));
-  $('gallery').innerHTML = `<div class="lbl" style="margin-top:18px">Scorecard · v${version} · ${cells.length} cells</div>
+  view.innerHTML = `<div class="lbl" style="margin-top:18px">Scorecard · v${version} · ${cells.length} cells</div>
     <div class="cells">${cells.map((c,index)=>{ const image=hosted.has(index)?hostedCellImageUrl(subject,version,index):''; return `
       <div class="cell">
-        ${image?`<img src="${esc(image)}" loading="lazy" referrerpolicy="no-referrer" />`:'<div class="cm">no hosted image</div>'}
+        ${image?`<img src="${esc(image)}" alt="Scorecard image ${index+1}" loading="lazy" referrerpolicy="no-referrer" />`:'<div class="cm">no hosted image</div>'}
         <div class="cs">${fmt(c.score!=null?c.score:(0.6*c.identity+0.4*c.quality))}</div>
         <div class="cm">${esc(String(c.cell||'').replace(/\|/g,' · '))}</div>
         <div class="cm">id ${fmt(c.identity)} · q ${fmt(c.quality)}</div>
+        ${image?`<button type="button" class="btn ghost sm cell-send" data-no-glass data-cell-send="${index}" aria-label="Send scorecard image ${index+1} to…">Send to…</button><div class="cm" role="status"></div>`:''}
       </div>`;}).join('')}</div>`;
+  view.querySelectorAll('[data-cell-send]').forEach(button=>{
+    const index=Number(button.dataset.cellSend);
+    const source=hostedCellImageUrl(subject,version,index);
+    button.addEventListener('click',()=>void shareScorecardImage(button,source,version,index));
+  });
 }
 
 async function keepBest(subject, version){

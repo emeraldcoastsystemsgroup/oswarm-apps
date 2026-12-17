@@ -13,7 +13,7 @@ let schedules=[],activations=0,otherTickets=0,investigationItems=[];
 async function fixture(run){
  let refused=false,held=null,holdTickets=false;const requests=[];
  const server=http.createServer((req,res)=>{requests.push([req.method,req.url]);const url=new URL(req.url,'http://localhost');const json=(body,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(body));};
-  if(url.pathname==='/api/tickets'){if(holdTickets){held=res;return;}return json({tickets:[{id:'11111111-1111-4111-8111-111111111111',kind:'intelligent-operations',title:'Untitled',description:'Review pod availability',status:'awaiting_approval'},{id:'22222222-2222-4222-8222-222222222222',kind:'intelligent-operations',title:'Finished drill',status:'done'},{id:'33333333-3333-4333-8333-333333333333',kind:'intelligent-operations',title:'Broken drill',status:'failed'},...Array.from({length:otherTickets},(_,i)=>({id:'44444444-4444-4444-8444-'+String(i).padStart(12,'0'),kind:'build',title:'Another application '+i,status:'done'}))]});}
+  if(url.pathname==='/api/tickets'){if(holdTickets){held=res;return;}const withDesc=url.searchParams.get('description')==='true';const rows=[{id:'11111111-1111-4111-8111-111111111111',kind:'intelligent-operations',title:'Untitled',description:'Review pod availability',status:'awaiting_approval'},{id:'22222222-2222-4222-8222-222222222222',kind:'intelligent-operations',title:'Finished drill',status:'done'},{id:'33333333-3333-4333-8333-333333333333',kind:'intelligent-operations',title:'Broken drill',status:'failed'},...Array.from({length:otherTickets},(_,i)=>({id:'44444444-4444-4444-8444-'+String(i).padStart(12,'0'),kind:'build',title:'Another application '+i,status:'done'}))].map(({description,...rest})=>withDesc&&typeof description==='string'?{...rest,description:description.slice(0,400)}:{...rest});return json({tickets:rows});}
   if(url.pathname==='/api/v1/agent/schedules')return json({schedules});
   if(url.pathname==='/api/v1/agent/schedules/s1/activate'&&req.method==='POST'){activations++;schedules=schedules.map(x=>({...x,status:'active',reason:null}));return json({status:'activated'});}
   if(url.pathname==='/api/v1/peer-inbox')return json({delegations:[{id:'i1'},{id:'i2'}],executionAuthorized:false});
@@ -86,3 +86,10 @@ test('the incident card keeps the Operations tickets among more than a thousand 
   assert.doesNotMatch(await page.locator('#incident-list').innerText(),/Another application/);assert.deepEqual(errors,[]);
  });}finally{otherTickets=0;investigationItems=[];}
 });
+test('Overview requests /api/tickets?description=true so untitled tickets without an investigation label use their bounded description',async()=>fixture(async({page,base,requests})=>{
+ await page.goto(base+'#overview');await page.locator('#overview-tickets a').first().waitFor();
+ const firstTitle=await page.locator('#overview-tickets a strong').first().innerText();
+ assert.equal(firstTitle,'Review pod availability');
+ const ticketReads=requests.filter(([,u])=>u.startsWith('/api/tickets')).map(([,u])=>u);
+ assert.ok(ticketReads.length>=1&&ticketReads.every(u=>u==='/api/tickets?description=true'),JSON.stringify(ticketReads));
+}));

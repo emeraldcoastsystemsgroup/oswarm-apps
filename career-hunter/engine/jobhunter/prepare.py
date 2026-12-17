@@ -4,8 +4,9 @@ import datetime
 import json
 import os
 import re
+import sys
 import uuid
-from . import config, db, profile, score, generate, render, job_context, enrich, experience_bank
+from . import config, db, profile, score, generate, render, job_context, enrich, experience_bank, role_truth
 
 
 def _state():
@@ -38,7 +39,42 @@ def _receipt(posting_id, **patch):
     return state['jobs'][key]
 
 
-def prepare_job(posting_id: int, documents=True, include_oshal=False, request_id='', guidance='', experience_ids=None, experience_revision=''):
+# The reasons a preparation receipt names; any other failure is preparation_failed.
+_REASONS = ('resume_required', 'posting_not_found', 'score_unavailable', 'already_submitted', 'renderer_unavailable',
+            'job_details_unavailable', 'profile_too_large_for_scoring', 'job_context_too_large', 'job_context_unavailable',
+            'job_context_limit_reached', 'model_identity_unavailable', 'model_identity_mismatch',
+            'experience_selection_invalid', 'experience_selection_changed', 'experience_unavailable',
+            'pasted_details_invalid', 'resume_record_mismatch')
+
+
+def failure_reason(error) -> str:
+    """@description The reason a failed preparation's receipt names: the worker's model-identity refusals, the packet
+    writer's refusal of a résumé that does not match the record (role_truth.RecordMismatch), a named refusal raised with
+    its code, else preparation_failed. @param error - The exception. @returns The reason code."""
+    if isinstance(error, enrich.CareerWorkerUnavailable) and error.reason in ('model-identity-unavailable', 'model-identity-mismatch'):
+        failure = error.reason.replace('-', '_')
+    else:
+        failure = error.reason if isinstance(error, role_truth.RecordMismatch) else str(error)
+    return failure if failure in _REASONS else 'preparation_failed'
+
+
+def _load_prepare_posting(posting_id: int, documents: bool) -> dict:
+    if documents:
+        try:
+            render._chromium_binary()
+        except RuntimeError as error:
+            raise ValueError('renderer_unavailable') from error
+    with db.connect() as conn:
+        value = conn.execute('SELECT * FROM postings WHERE id=?', (posting_id,)).fetchone()
+        if not value:
+            raise ValueError('posting_not_found')
+        row = dict(value)
+        if documents and row.get('status') in ('applied', 'interview', 'offer', 'rejected'):
+            raise ValueError('already_submitted')
+    return row
+
+
+def prepare_job(posting_id: int, documents=True, include_oshal=False, request_id='', guidance='', experience_ids=None, experience_revision='', pasted_description=''):
     if isinstance(posting_id, bool) or not isinstance(posting_id, int) or posting_id <= 0:
         raise ValueError('invalid posting')
     _, previous = _state()
@@ -51,21 +87,14 @@ def prepare_job(posting_id: int, documents=True, include_oshal=False, request_id
         if not saved.get('roles') and not saved.get('profile', {}).get('experience_summary'):
             raise ValueError('resume_required')
         selected_experience=experience_bank.selected(experience_ids or [],experience_revision)
-        if documents:
-            try:
-                render._chromium_binary()
-            except RuntimeError as error:
-                raise ValueError('renderer_unavailable') from error
-        with db.connect() as conn:
-            value = conn.execute('SELECT * FROM postings WHERE id=?', (posting_id,)).fetchone()
-            if not value:
-                raise ValueError('posting_not_found')
-            row = dict(value)
-            if documents and row.get('status') in ('applied', 'interview', 'offer', 'rejected'):
-                raise ValueError('already_submitted')
+        row = _load_prepare_posting(posting_id, bool(documents))
         selection_patch={'experienceIds':experience_ids or [],'experienceRevision':experience_revision} if documents else {}
         _receipt(posting_id, favorite=True, savedAt=prior.get('savedAt') or now(), requestId=request_id,
                  phase='scoring', requestedAt=now(), completedAt=None, error=None, **selection_patch)
+        if pasted_description:
+            job_context.remember_pasted(row, pasted_description)
+            with db.connect() as conn:
+                score.clear_needs_details(conn, row)
         row = job_context.ensure(row)
         scored = score._score_one(row, profile.scoring_context(include_oshal=True))
         fit = (scored.get('data') or {}).get('fit_score')
@@ -80,8 +109,8 @@ def prepare_job(posting_id: int, documents=True, include_oshal=False, request_id
         _receipt(posting_id, phase=phase, completedAt=now(), error=None)
         return {'ok':True,'postingId':posting_id,'phase':phase,'fitScore':int(fit)}
     except Exception as error:
-        failure = (error.reason.replace('-', '_') if isinstance(error, enrich.CareerWorkerUnavailable)
-                   and error.reason in ('model-identity-unavailable', 'model-identity-mismatch') else str(error))
-        reason = failure if failure in ('resume_required','posting_not_found','score_unavailable','already_submitted','renderer_unavailable','job_details_unavailable','profile_too_large_for_scoring','job_context_too_large','job_context_unavailable','job_context_limit_reached','model_identity_unavailable','model_identity_mismatch','experience_selection_invalid','experience_selection_changed','experience_unavailable') else 'preparation_failed'
+        reason = failure_reason(error)
+        if reason == 'preparation_failed':
+            print(f'career prepare_job failed ({posting_id}): {type(error).__name__}: {error}', file=sys.stderr, flush=True)
         _receipt(posting_id, requestId=request_id, phase='failed', completedAt=now(), error=reason)
         return {'ok':False,'postingId':posting_id,'phase':'failed','error':reason}

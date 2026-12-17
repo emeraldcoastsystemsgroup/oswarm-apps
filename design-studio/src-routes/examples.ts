@@ -46,6 +46,7 @@ export const SPIDER_18_EXAMPLE: Example = Object.freeze({
     requirements: ['holds a Raspberry Pi', 'has heat', 'one LiDAR eye', 'six legs', 'jumps', 'flips its legs when upside down'],
     // The mass target is the design's (GET /api/embodied/build/hexapod massBudget.targetG); the brief carries no copy of it.
     targets: {},
+    thermalSolve: { mode: 'pi-bay' as const, status: 'reasoned-unmeasured' as const, note: 'Raspberry Pi 5 with official active cooler in vented body bay' },
   },
   phases: SPIDER_PHASES,
   bindings: SPIDER_BINDINGS,

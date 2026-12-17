@@ -130,6 +130,12 @@ function closeRowMenu(ctx) {
   ctx.view.menuTrigger = null;
 }
 
+function placeIn(parent, ...nodes) {
+  for (const node of nodes) {
+    if (node && node.parentElement !== parent) parent.append(node);
+  }
+}
+
 function syncSessionPlacement(ctx) {
   const { $, desktopMedia, app } = ctx;
   const desktop = desktopMedia.matches;
@@ -139,21 +145,21 @@ function syncSessionPlacement(ctx) {
     $('controlBar'), $('pointerPad'), $('computerPointerSection'), $('sessionFeaturesSection')
   ];
   if (desktop && !sheetOpen) {
-    $('railConciergeBody').append($('conciergeCard'), $('computerConciergeCard'));
-    $('railControlsDynamic').append(...controls);
-    $('railControlsBody').append($('screenTextCard'), $('historyCard'));
+    placeIn($('railConciergeBody'), $('conciergeCard'), $('computerConciergeCard'));
+    placeIn($('railControlsDynamic'), ...controls);
+    placeIn($('railControlsBody'), $('screenTextCard'), $('historyCard'));
   } else {
-    $('sessionSheetControlsSlot').append(...controls);
+    placeIn($('sessionSheetControlsSlot'), ...controls);
     if (desktop) {
-      $('railConciergeBody').append($('conciergeCard'), $('computerConciergeCard'));
-      $('sessionSheetDetails').append($('screenTextCard'), $('historyCard'));
+      placeIn($('railConciergeBody'), $('conciergeCard'), $('computerConciergeCard'));
+      placeIn($('sessionSheetDetails'), $('screenTextCard'), $('historyCard'));
     } else {
-      $('sessionSheetDetails').append($('conciergeCard'), $('computerConciergeCard'), $('screenTextCard'), $('historyCard'));
+      placeIn($('sessionSheetDetails'), $('conciergeCard'), $('computerConciergeCard'), $('screenTextCard'), $('historyCard'));
     }
   }
   const computer = ctx.selectedComputer();
   const workHost = desktop && computer ? $('desktopAssistSlot') : $('computerActions');
-  workHost.append($('workOnIt'));
+  placeIn(workHost, $('workOnIt'));
 }
 
 function setSheetOpenUI(ctx, open) {
@@ -402,7 +408,7 @@ function renderPhoneHead(ctx, phone) {
         ? 'Connected over Bluetooth (OSHAL-KB). Use the TV remote below or type on your keyboard.'
         : 'Allow control is off: nothing is sent to this TV.';
     } else if (phone.platform === 'ios') {
-      const rcv = app.state.reports.get(phone.computerNodeId)?.report?.mirror?.receiverName || 'OSHAL Mirror';
+      const rcv = app.state.reports.get(phone.computerNodeId)?.report?.mirror?.receiverName || 'Open Swarm Mirror';
       $('iosMirrorTargetName').textContent = rcv;
       $('screenNote').hidden = showIosGuide;
       $('screenNote').textContent = !phone.controlEnabled

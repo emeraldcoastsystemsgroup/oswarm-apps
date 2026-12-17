@@ -35,7 +35,7 @@ function page() {
   const els = { 'live-capture': element({ href: '/api/spaces/capture?target=room' }), 'phase-note': element() };
   const sandbox = { document: { getElementById: (id) => els[id] || (els[id] = element()) }, esc: (s) => String(s) };
   vm.createContext(sandbox);
-  vm.runInContext(`let unavailable = null;\n${fn('applyAvailability')}\n${fn('setLiveCapture')}\nglobalThis.applyAvailability = applyAvailability;`, sandbox);
+  vm.runInContext(`let unavailable = null, importReady = false, nativeImportMode = false; const captureBusy = new Set(); const retry = {};\n${fn('setCaptureAvailability')}\n${fn('applyAvailability')}\n${fn('setLiveCapture')}\nglobalThis.applyAvailability = applyAvailability;`, sandbox);
   return { els, applyAvailability: sandbox.applyAvailability };
 }
 
@@ -46,7 +46,7 @@ test('with no scan engine the LIVE guided capture link is switched off with the 
   assert.equal(link.getAttribute('href'), null, 'no href: a tap opens nothing');
   assert.equal(link.getAttribute('aria-disabled'), 'true');
   assert.equal(link.style.pointerEvents, 'none');
-  assert.match(link.title, /^Not available here: live guided capture needs a scan engine/);
+  assert.equal(link.title, 'This native runtime has no scan reconstruction engine.');
   assert.equal(els['guide-btn'].disabled, true, 'it matches the guided capture button');
 });
 
@@ -62,5 +62,5 @@ test('with a scan engine the link stays live', () => {
 
 test('a capture plan the server refuses also switches the link off', () => {
   assert.match(html, /catch \(e\) \{ setLiveCapture\(false\); toast\("Capture plan unavailable: " \+ e\.message\); \}/);
-  assert.match(html, /<a id="live-capture" href="\/api\/spaces\/capture\?target=room"/);
+  assert.match(html, /<a id="live-capture" aria-disabled="true" title="Checking scan availability"/);
 });

@@ -484,6 +484,25 @@ async function runChatRail(kit) {
   return calls;
 }
 
+async function runChatConcierge(kit) {
+  const imported = [], mounted = [];
+  const src = chatScript("getElementById('shoppingConcierge')").replace(/await import\('([^']+)'\)/g, "await __import('$1')");
+  const importStub = (spec) => {
+    imported.push(spec);
+    return Promise.resolve({
+      mountJarvisChat: (host, options) => {
+        mounted.push({ host: host.id, ...options });
+        return { focus() {} };
+      },
+    });
+  };
+  const win = { AppView: kit };
+  const doc = { getElementById: (id) => ({ id, classList: { add() {} } }) };
+  await new AsyncFunction('window', 'document', 'AppView', 'console', '__import', src)(win, doc, kit, { warn() {} }, importStub);
+  await win.__shoppingChat;
+  return { imported, mounted };
+}
+
 /**
  * @description Run the handoff module script (its static imports stripped) against stub modules and a stub DOM.
  * @param {object|undefined} kit What window.AppView is.
@@ -507,13 +526,19 @@ test('chat page: under either view the concierge start reads nothing (the list-c
   assert.doesNotMatch(chat, /^boot\(\);$/m, 'no ungated start is left');
 });
 
-test('chat page: under either view the assistant rail is not attached and no handoff listener or connected-actions mount runs; without one they all do', async () => {
+test('chat page: under either view the assistant rail, concierge window and handoff stay off; without one they all mount', async () => {
   for (const audience of CHAT_AUDIENCES) {
     assert.deepEqual(await runChatRail(kitSays(audience)), { imports: 0, attached: 0, ready: 0 }, audience);
+    assert.deepEqual(await runChatConcierge(kitSays(audience)), { imported: [], mounted: [] }, audience);
     assert.deepEqual(await runChatHandoff(kitSays(audience)), { handoffs: 0, mounted: 0 }, audience);
   }
-  assert.deepEqual(await runChatRail(kitSays(null)), { imports: 2, attached: 1, ready: 1 });
-  assert.deepEqual(await runChatRail(undefined), { imports: 2, attached: 1, ready: 1 });
-  assert.deepEqual(await runChatHandoff(kitSays(null)), { handoffs: 1, mounted: 1 });
-  assert.deepEqual(await runChatHandoff(undefined), { handoffs: 1, mounted: 1 });
+  for (const kit of [kitSays(null), undefined]) {
+    assert.deepEqual(await runChatRail(kit), { imports: 2, attached: 1, ready: 1 });
+    const concierge = await runChatConcierge(kit);
+    assert.deepEqual(concierge.imported, ['/shared/ui/js/jarvis-chat-frame.js']);
+    assert.deepEqual(concierge.mounted.map(({ host, app, bot, closable, lazy }) => ({ host, app, bot, closable, lazy })),
+      [{ host: 'shoppingConcierge', app: 'purchasing', bot: 'shopping-concierge', closable: false, lazy: true }]);
+    assert.equal(typeof concierge.mounted[0].chatHost.prepare, 'function');
+    assert.deepEqual(await runChatHandoff(kit), { handoffs: 1, mounted: 1 });
+  }
 });

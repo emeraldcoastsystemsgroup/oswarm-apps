@@ -150,7 +150,32 @@
       }
     } catch (error) { say('communitySourceStatus', 'Could not load the source directory: ' + error.message); }
   }
+  function mountApplyDevice() {
+    const host = byId('settingsApplyDevice'), notice = byId('settingsApplyDeviceNotice');
+    const link = byId('applyDeviceLink'), linkSub = link ? link.querySelector('small') : null;
+    if (!host || !window.CareerApplyReady || !window.CareerSubmit) return null;
+    const defaultSub = linkSub ? linkSub.textContent : '';
+    const panel = window.CareerApplyReady.mount(host, {
+      line: true,
+      say: (text, error = false) => {
+        if (notice) { notice.textContent = text || ''; notice.className = error ? 'hint error' : 'hint'; notice.hidden = !text; }
+        if (text && typeof toast === 'function') toast(text);
+      },
+      onChange: (found) => {
+        if (!linkSub) return;
+        linkSub.textContent = found.state === 'ready' && found.name ? 'Career applies from ' + found.name : defaultSub;
+      },
+    });
+    if (link) {
+      link.addEventListener('click', () => {
+        setTimeout(() => { byId('operationAvailability')?.scrollIntoView?.({ block: 'start' }); }, 0);
+        void panel.refresh();
+      });
+    }
+    return panel;
+  }
   byId('checkRefreshHealth').onclick = refreshHealth;
   const refreshReady = refreshHealth();
+  mountApplyDevice();
   loadSources(); loadJobs().then(count => { if (count !== null) say('linkedinJobsStatus', count + ' imported saved leads. Reimporting the same jobs does not duplicate them.'); });
 }());

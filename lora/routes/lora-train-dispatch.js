@@ -19,6 +19,7 @@ exports.buildCaptionWriteFragment = buildCaptionWriteFragment;
 exports.buildCaptionUpdateCommand = buildCaptionUpdateCommand;
 exports.guardTrainingDataset = guardTrainingDataset;
 exports.hasEdgeWorker = hasEdgeWorker;
+exports.edgeWorkerStatus = edgeWorkerStatus;
 /**
  * LoRA Studio — ticket-gated box dispatch. Training and validation run on the GPU edge box; per the
  * ADR-070 privilege rule, the box is reached ONLY through the queue/worker path on an authorized
@@ -135,6 +136,13 @@ function pickEdgeClient() {
  */
 function hasEdgeWorker() {
     return pickEdgeClient() !== null;
+}
+/** Report whether the installation can use its worker registry alongside the current worker state. */
+function edgeWorkerStatus() {
+    const registry = remote_client_routes_1.remoteClientRegistry;
+    return registry.availability?.reason === 'native_worker_executor_unavailable'
+        ? { gpuWorker: false, workerRuntimeAvailable: false }
+        : { gpuWorker: hasEdgeWorker() };
 }
 /** A bare box-script python invocation (kohya venv interpreter, double-quoted for $env expansion). */
 function pyScript(script, args) {

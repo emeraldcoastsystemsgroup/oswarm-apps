@@ -20,9 +20,10 @@ description: >-
   Google Nest); the home-bot reads your real devices + scenes via your connector
   token, inspects SmartThings appliances and Samsung Family Hub refrigerators
   (interior camera ViewInside / samsungce.viewInside snapshots, cooler/freezer
-  temperatures, door sensors and live component capabilities), keeps your own
-  grocery list, logged orders and meals beside the refrigerator's weekly check
-  (what is inside the refrigerator is not read yet), keeps a
+  temperatures, door sensors and live component capabilities), keeps the meals
+  you plan and the items you say you bought beside the refrigerator's weekly
+  check (what is inside the refrigerator is not read yet; your grocery list is
+  kept by Shopping, not here), keeps a
   persistent Smart Home Operations Guide & Runbook, and turns "turn off the
   living room lights" into the right commands. Destructive actions (locks,
   garage, thermostat) are confirmed first. It also gives the weather forecast
@@ -30,8 +31,12 @@ description: >-
   (weather.gov): today, tonight and the coming days. It finds the TVs and
   streaming sticks on your home network through your own computer (Samsung,
   Roku, Android, Google and Fire TV) and presses their buttons: wake, turn off,
-  volume, mute, arrows, OK, Home, Back, and opening oshal on the TV.
-version: 1.8.0
+  volume, mute, arrows, OK, Home, Back, and opening Open Swarm on the TV. On a Roku or
+  a Samsung TV it also opens an application, lists the applications and says
+  which one is in front (on a Roku a title too, by the application's own id for
+  it). It cannot see a Roku's or a Samsung TV's screen: no screenshot and no
+  on-screen text.
+version: 1.9.5
 testing:
   version: 1
   catalog: tests/test-lab.yaml
@@ -61,7 +66,7 @@ dependencies:
     tools: []
     connectors: []
   optional:
-    apps: [drone, sat-ops, pumpkin, spaces, camera, phone-control]   # five tabs FRAME these apps' own surfaces; phone-control assists optical Family Hub camera capture
+    apps: [drone, sat-ops, pumpkin, spaces, camera, phone-control, purchasing]   # five tabs FRAME these apps' own surfaces; phone-control assists optical Family Hub camera capture; the Family Hub's list reads and changes the person's list in Shopping through /api/purchasing
     tools: []
     connectors: [smartthings, google-home]
 
@@ -130,14 +135,10 @@ bots:
       - runbook
       - meal list
       - meal plan
-      - grocery cart
-      - start a cart
       - what is in the fridge
       - what's in the fridge
       - weekly fridge
       - fridge assessment
-      - grocery list
-      - shopping cart
       - tv
       - tvs
       - the tv
@@ -151,7 +152,7 @@ bots:
       - volume up
       - volume down
       - mute the tv
-      - open oshal on
+      - open open swarm on
       - lock
       - door
 
@@ -247,15 +248,15 @@ tools:
     displayName: Weekly Fridge Assessment & Cart
     type: api
     category: smart-home
-    description: Read what is known about the refrigerator. That is the weekly check's day and time, a temperature when the hub reported one, and the person's own grocery list, logged orders and meals. What is inside is not read yet, so no shelf list, comparison with last week or meal idea exists; the answer says so in `reading.words`. Read-only.
+    description: Read what is known about the refrigerator. That is the weekly check's day and time, a temperature when the hub reported one, the meals the person wrote and the items they said they bought. What is inside is not read yet, so no shelf list, comparison with last week or meal idea exists; the answer says so in `reading.words`. The grocery list is not here; Shopping keeps it. Read-only.
     executor: { executorType: api, apiEndpoint: "GET /api/home/fridge-assessment" }
     defaultAuthMode: auto
     requiresApproval: false
     inputSchema: { type: object, properties: {} }
     usageInstructions: >-
-      Call with {} whenever the person asks what is in the fridge, how this week compares to last week, what groceries
-      are running low, or for a meal list or their grocery list. When `reading.read` is false, tell them in the answer's
-      own words that nothing has been read from the refrigerator yet; never name an item that is not in the answer.
+      Call with {} whenever the person asks what is in the fridge, how this week compares to last week, what is
+      running low, or for their meal list. When `reading.read` is false, tell them in the answer's own words that
+      nothing has been read from the refrigerator yet; never name an item that is not in the answer.
     tags: [home, smartthings, route-backed]
   - name: home-fridge-assessment-run
     displayName: Run Fridge Assessment
@@ -274,25 +275,24 @@ tools:
       answer holds; when `reading.read` is false nothing inside was read.
     tags: [home, smartthings, route-backed]
   - name: home-fridge-meal-cart
-    displayName: Start Cart or Meal List
+    displayName: Meals, Bought Items and Weekly Check
     type: api
     category: smart-home
-    description: Start or update the person's own grocery list (add, remove or tick an item), log an item they ordered, set the weekly check's day and time, or add a meal they describe. It suggests nothing from what is inside the refrigerator, which is not read yet.
+    description: Add a meal the person describes, note an item they say they already bought, or set the weekly check's day and time. It keeps no grocery list (Shopping keeps the person's grocery list and makes the grocery order) and it orders nothing.
     executor: { executorType: api, apiEndpoint: "POST /api/home/fridge-meal-plan" }
     defaultAuthMode: auto
     requiresApproval: false
     inputSchema:
       type: object
       properties:
-        action: { type: string, enum: ["start-cart", "add-cart-item", "remove-cart-item", "toggle-cart-item", "build-meal-list", "log-order", "set-weekly-schedule"], description: "Cart or meal-plan action to perform." }
-        name: { type: string, maxLength: 160, description: "Item name when adding/removing/toggling a cart item or logging an order." }
-        quantity: { type: string, maxLength: 80, description: "Optional quantity such as 1 dozen or 2 packs." }
+        action: { type: string, enum: ["build-meal-list", "log-order", "set-weekly-schedule"], description: "What to do: add or rebuild the meal list, note a bought item, or set the weekly check." }
+        name: { type: string, maxLength: 160, description: "The item the person says they already bought, for log-order." }
         focus: { type: string, maxLength: 80, description: "Meal focus when action is build-meal-list (use-first, high-protein, quick-prep)." }
       required: [action]
     usageInstructions: >-
-      Call with {"action": "start-cart"} when the person wants to start a grocery cart from the fridge recommendations,
-      {"action": "add-cart-item", "name": "..."} to add an item, or {"action": "build-meal-list", "focus": "use-first"}
-      to build or adjust the weekly meal list.
+      Call with {"action": "build-meal-list", "focus": "use-first"} to build or adjust the weekly meal list, or
+      {"action": "log-order", "name": "..."} only when the person says they already bought that item. Never call it to
+      add to a grocery list or to order groceries: the grocery list and the order are Shopping's.
     tags: [home, smartthings, route-backed]
   - name: home-operations-guide
     displayName: Smart Home Operations Guide & Runbook
@@ -365,7 +365,7 @@ tools:
     displayName: TVs and Streaming Sticks
     type: api
     category: smart-home
-    description: The TVs and streaming sticks saved in Smart Home - name, kind (Samsung, Roku, Android TV, Google Cast), address, room, the person's computer that found them, power when that computer last read it, and the last answer from that computer. Read-only.
+    description: The TVs and streaming sticks saved in Smart Home - name, kind (Samsung, Roku, Android TV, Google Cast), address, room, the person's computer that found them, power when that computer last read it, the last answer from that computer and, for a Roku or a Samsung TV, the applications it listed and what it last reported in front. Read-only.
     executor: { executorType: api, apiEndpoint: "GET /api/home/lan/devices" }
     defaultAuthMode: auto
     requiresApproval: false
@@ -407,10 +407,17 @@ tools:
     category: smart-home
     description: >-
       Press one button on one saved TV or streaming stick - wake, turn off, volume up or down, mute, the arrows, OK,
-      Home, Back, play or pause, open oshal on the TV, open the oshal TV app (Android), or pair (Samsung) - with the
+      Home, Back, play or pause, open Open Swarm on the TV, open the Open Swarm TV app (Android), or pair (Samsung) - with the
       person's own computer. On an Android or Fire TV it also reads what is playing and in which app (now_playing), and
       sends play, pause, next, previous or stop to the app playing even when another app is in front; the recorded
-      answer says what is playing after the press. Its answer is a plan: nothing has happened on the TV when it answers. When
+      answer says what is playing after the press. On a Roku or a Samsung TV it also opens one application directly
+      (launch_app, with app as the application's id or its name once list_apps has read them; on a Roku also a title,
+      by contentId and mediaType), lists the TV's applications with their ids (list_apps) and says what is in front
+      (active_app: a Roku names the application in front and its player's state; a Samsung TV says whether the one
+      application named is running and in front). A Roku and a Samsung TV are buttons only: nothing reads their
+      screen, so there is no screenshot and no on-screen text of them, and where a press landed is known only as far
+      as active_app shows. An Android or Fire TV that runs Orbit shows its screen through the person's computer
+      tools, not through Smart Home. Its answer is a plan: nothing has happened on the TV when it answers. When
       computer.run_plan is offered to you, the press runs at once on the person's own computer: pass the planId from
       this tool's answer to computer.run_plan, then record the computer's answer with home-lan-record (op control, the
       device id and action the plan returned, and the one JSON line the computer printed as reply) and say what
@@ -424,8 +431,11 @@ tools:
       type: object
       properties:
         device: { type: string, minLength: 1, maxLength: 120, description: "The TV as home-lan-devices names it: its id, its name or part of it (\"the Samsung\", \"guest room Roku\")." }
-        action: { type: string, enum: [wake, off, volume_up, volume_down, mute, up, down, left, right, select, home, back, play_pause, launch_url, open_app, pair, now_playing, play, pause, next, previous, stop] }
+        action: { type: string, enum: [wake, off, volume_up, volume_down, mute, up, down, left, right, select, home, back, play_pause, launch_url, open_app, pair, now_playing, play, pause, next, previous, stop, launch_app, list_apps, active_app] }
         url: { type: string, maxLength: 256, description: "For launch_url only: the https page to open; leave out to open this installation." }
+        app: { type: string, maxLength: 120, description: "For launch_app, and for active_app on a Samsung TV: the application's id (a Roku id is digits; a Samsung id is digits or a dotted name), or its name once list_apps has read that TV's applications." }
+        contentId: { type: string, maxLength: 255, description: "For launch_app on a Roku only: the application's own id for one title (letters, digits and . _ ~ : -), never a web address and never made up. Leave it out to open the application itself." }
+        mediaType: { type: string, enum: [movie, episode, season, series, shortFormVideo, tvSpecial, livefeed, sportsevent], description: "With contentId: the kind of title." }
       required: [device, action]
     usageInstructions: >-
       This only plans the press: say it is planned, never that it happened, until home-lan-record answers. When
@@ -433,13 +443,17 @@ tools:
       home-lan-record with {"op": "control", "device": "<the returned device id>", "action": "<the action>", "reply":
       "<the one JSON line the computer printed>"} and say what home-lan-record answers. A Samsung TV may answer "Press
       Allow on the TV, then Retry": tell the person exactly that. Without computer.run_plan or a planId, say the press
-      is planned and that the TV's card under TVs and streaming sticks on the Smart Home screen presses it.
+      is planned and that the TV's card under TVs and streaming sticks on the Smart Home screen presses it. To open an
+      application on a Roku or a Samsung TV: when home-lan-devices shows no applications for that TV, plan and record
+      list_apps first, then launch_app with app. After launch_app or active_app say only what home-lan-record
+      answers: which application the TV reported in front. Never say what a Roku's or a Samsung TV's screen shows,
+      and never offer a screenshot of one.
     tags: [home, tv, route-backed]
   - name: home-lan-record
     displayName: Record What the Computer Answered
     type: api
     category: smart-home
-    description: Record the answer the person's computer printed for a planned TV scan or button press, so Smart Home saves the TVs found and each press's result. A TV's on or off state changes only when that answer says the press worked.
+    description: Record the answer the person's computer printed for a planned TV scan or button press, so Smart Home saves the TVs found, each press's result, the applications a Roku or a Samsung TV listed and what it reported in front. A TV's on or off state changes only when that answer says the press worked.
     executor: { executorType: api, apiEndpoint: "POST /api/home/lan/record" }
     defaultAuthMode: auto
     requiresApproval: false

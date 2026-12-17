@@ -98,7 +98,7 @@ function outputOps(deps) {
         },
         'scene-render-preview': async (sub, a) => {
             const out = await (0, project_service_1.renderPreview)(deps, sub, String(a.projectId), {
-                scene: a.scene, width: a.width, height: a.height, samples: a.samples,
+                scene: a.scene, file: a.file, width: a.width, height: a.height, samples: a.samples,
             });
             return { project: (0, tool_result_1.toolProject)(out.project), preview: out.preview };
         },
@@ -107,7 +107,7 @@ function outputOps(deps) {
             const format = typeof a.format === 'string' ? a.format : project.kind === 'godot' ? 'zip' : 'glb';
             if (!tool_contract_1.EXPORT_FORMATS[project.kind].includes(format))
                 throw new project_service_1.RequestError(`a ${project.kind} project exports as ${tool_contract_1.EXPORT_FORMATS[project.kind].join(', ')}`, 'format');
-            return { export: await (0, project_service_1.exportProject)(deps, sub, project.project_id, format) };
+            return { export: await (0, project_service_1.exportProject)(deps, sub, project.project_id, format, a.file) };
         },
         'scene-import-model': async (sub, a) => mutationReply(await (0, project_service_1.importModel)(deps, sub, String(a.projectId), {
             fromProjectId: String(a.fromProjectId), name: String(a.name), instance: a.instance,

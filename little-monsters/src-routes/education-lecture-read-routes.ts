@@ -11,6 +11,7 @@
  */
 
 import fs from 'fs';
+import path from 'path';
 import { Router, type Request, type Response } from 'express';
 import type { AppContext } from '@/app/composition/app-context';
 import { createChildLogger } from '@/shared/logger';
@@ -35,6 +36,10 @@ import {
 const logger = createChildLogger({ module: 'education-lecture-read-routes' });
 const MAX_TEXT_ARTIFACT_BYTES = 5 * 1024 * 1024;
 const MAX_SLIDES_ARTIFACT_BYTES = 2 * 1024 * 1024;
+const RECORDING_TYPES: Readonly<Record<string, string>> = {
+  '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.webm': 'audio/webm',
+  '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.flac': 'audio/flac',
+};
 
 interface LectureDeck {
   title: string;
@@ -238,8 +243,21 @@ async function streamLectureAudio(ctx: AppContext, req: Request, res: Response):
     const lecture = await loadAuthorizedLecture(ctx, req, String(req.params.lectureId), 'read');
     if (!lecture.audio_path) throw new LectureRouteError('No recording saved for this lecture', 404);
     const safePath = resolvePersistedLectureFile(lecture.class_id, lecture.audio_path);
+    const download = req.query.download === '1';
+    const extension = path.extname(safePath).toLowerCase();
+    const filename = 'lecture-recording' + extension;
+    res.setHeader('content-type', RECORDING_TYPES[extension] || 'application/octet-stream');
+    const reply = res as Response & { lastingFile?: (relative: string, options: { filename: string; inline: boolean }) => void };
+    const dataDir = process.env.OSHAL_PACKAGE_DATA_DIR;
+    if (dataDir && typeof reply.lastingFile === 'function') {
+      const relative = path.relative(fs.realpathSync(dataDir), safePath);
+      reply.lastingFile(relative, { filename, inline: !download });
+    } else if (download) {
+      res.download(safePath, filename);
+    } else {
+      res.sendFile(safePath);
+    }
     logger.info({ lectureId: lecture.lecture_id, ms: Date.now() - startedAt }, 'Lecture recording streamed');
-    res.sendFile(safePath);
   } catch (error) {
     logger.error({ err: error, ms: Date.now() - startedAt }, 'Failed to stream lecture recording');
     if (!sendLectureRouteError(res, error)) res.status(500).json({ error: 'Failed to stream lecture recording' });

@@ -29,6 +29,7 @@ import { fullyRemoteSql } from './career-search-scope';
 
 const pay = require('../lib/career-pay');
 const feedback = require('../lib/career-job-feedback');
+const jobAge = require('../lib/career-job-age');
 
 interface SqliteStatement {
   all(...params: unknown[]): unknown[];
@@ -160,7 +161,7 @@ export interface BrowseFilters {
 export function browseFilters(query: BrowseQuery, exclusions?: unknown[], employers?: number[] | null): BrowseFilters {
   const g = (k: string) => param(query, k);
   const location = resolveCareerLocation(query);
-  const posting: string[] = ['p.active = 1'];
+  const posting: string[] = ['p.active = 1', jobAge.sqlWithinActiveAge('p')];
   const postingArgs: unknown[] = [];
   const company: string[] = [];
   const companyArgs: unknown[] = [];
@@ -183,7 +184,7 @@ export function browseFilters(query: BrowseQuery, exclusions?: unknown[], employ
   if (location) posting.push(careerRadiusPredicate(location));
   if (g('type')) { posting.push('p.job_type = ?'); postingArgs.push(g('type')); }
   const days = parseInt(g('days'), 10);
-  if (days > 0) { posting.push("p.posted_date IS NOT NULL AND p.posted_date >= date('now', ?)"); postingArgs.push(`-${days} days`); }
+  if (days > 0) { posting.push("COALESCE(NULLIF(p.posted_date, ''), date(p.first_seen_at)) >= date('now', ?)"); postingArgs.push(`-${days} days`); }
   const payRange = pay.payFilter(query);
   if (payRange.sql) { posting.push(payRange.sql); postingArgs.push(...payRange.args); }
   return {
@@ -313,12 +314,19 @@ export function searchCandidateSql(
  * @param plan - Sort ordering and page geometry.
  * @returns The rows this page produced.
  */
-const SALARY_CANDIDATE_ORDER = `(CASE
-  WHEN UPPER(COALESCE(p.salary_currency, '')) = 'USD' AND COALESCE(p.salary_period, '') = 'year' AND COALESCE(p.salary_max,p.salary_min,0) > 0 THEN 0
-  WHEN UPPER(COALESCE(p.salary_currency, '')) = 'USD' AND COALESCE(p.salary_max,p.salary_min,0) > 0 THEN 1
-  WHEN COALESCE(p.salary_max,p.salary_min,0) > 0 THEN 2
-  ELSE 3 END) ASC, COALESCE(p.salary_max,p.salary_min,0) DESC, p.id DESC`;
+const SALARY_USD_ORDER = `${pay.annualUsdPayExpr('p.')} DESC, p.id DESC`;
+const SALARY_CANDIDATE_ORDER = `${pay.annualUsdPayExpr('p.')} DESC, COALESCE(p.salary_max,p.salary_min,0) DESC, p.id DESC`;
 const USD_ANNUAL_PAY_SQL = "UPPER(COALESCE(p.salary_currency, '')) = 'USD' AND COALESCE(p.salary_period, '') = 'year' AND COALESCE(p.salary_max,p.salary_min,0) > 0";
+
+/** Whether the attached corpus carries the currency-normalized salary index. */
+export function hasPayUsdIndex(db: SqliteDb): boolean {
+  try {
+    const row = db.prepare(
+      "SELECT 1 AS ok FROM corpus.sqlite_master WHERE type='index' AND name=?",
+    ).get(pay.SALARY_USD_INDEX) as { ok?: number } | undefined;
+    return !!row?.ok;
+  } catch { return false; }
+}
 
 function runSearch(
   db: SqliteDb,
@@ -367,36 +375,49 @@ function runSearch(
  * @param plan - Sort ordering and page geometry.
  * @returns The rows this page produced.
  */
+function runLegacySalaryFeed(
+  db: SqliteDb,
+  filters: BrowseFilters,
+  plan: BrowsePlan,
+): Record<string, unknown>[] {
+  let slot = 0;
+  const numberedWhere = filters.where.replace(/\?/g, () => `?${++slot}`);
+  const perParam = `?${slot + 1}`;
+  const offParam = `?${slot + 2}`;
+  const cols = selectCols(filters.location);
+  const sql = `SELECT * FROM (
+      SELECT ${cols}
+        FROM corpus.postings_corpus p
+        JOIN corpus.companies c ON c.id = p.company_id
+       WHERE ${numberedWhere} AND ${USD_ANNUAL_PAY_SQL}
+       ORDER BY ${plan.order}
+       LIMIT (${perParam} + ${offParam}))
+    UNION ALL
+    SELECT * FROM (
+      SELECT ${cols}
+        FROM corpus.postings_corpus p
+        JOIN corpus.companies c ON c.id = p.company_id
+       WHERE ${numberedWhere} AND NOT (${USD_ANNUAL_PAY_SQL})
+       ORDER BY ${plan.order}
+       LIMIT (${perParam} + ${offParam}))
+    LIMIT ${perParam} OFFSET ${offParam}`;
+  return db.prepare(sql).all(...filters.args, plan.per, plan.offset) as Record<string, unknown>[];
+}
+
 function runFeed(
   db: SqliteDb,
   filters: BrowseFilters,
   plan: BrowsePlan,
 ): Record<string, unknown>[] {
   if (plan.order === BROWSE_SORT_MAP.salary && !filters.location) {
-    let slot = 0;
-    const numberedWhere = filters.where.replace(/\?/g, () => `?${++slot}`);
-    const perParam = `?${slot + 1}`;
-    const offParam = `?${slot + 2}`;
-    const cols = selectCols(filters.location);
-    const sql = `SELECT * FROM (
-        SELECT ${cols}
-          FROM corpus.postings_corpus p
-          JOIN corpus.companies c ON c.id = p.company_id
-         WHERE ${numberedWhere} AND ${USD_ANNUAL_PAY_SQL}
-         ORDER BY ${plan.order}
-         LIMIT (${perParam} + ${offParam}))
-      UNION ALL
-      SELECT * FROM (
-        SELECT ${cols}
-          FROM corpus.postings_corpus p
-          JOIN corpus.companies c ON c.id = p.company_id
-         WHERE ${numberedWhere} AND NOT (${USD_ANNUAL_PAY_SQL})
-         ORDER BY ${plan.order}
-         LIMIT (${perParam} + ${offParam}))
-      LIMIT ${perParam} OFFSET ${offParam}`;
-    return db.prepare(sql).all(
-      ...filters.args, plan.per, plan.offset,
-    ) as Record<string, unknown>[];
+    if (!hasPayUsdIndex(db)) return runLegacySalaryFeed(db, filters, plan);
+    const sql = `SELECT ${selectCols(filters.location)}
+        FROM corpus.postings_corpus p
+        JOIN corpus.companies c ON c.id = p.company_id
+       WHERE ${filters.where}
+       ORDER BY ${SALARY_USD_ORDER}
+       LIMIT ? OFFSET ?`;
+    return db.prepare(sql).all(...filters.args, plan.per, plan.offset) as Record<string, unknown>[];
   }
   const orderSql = plan.order === BROWSE_SORT_MAP.salary ? SALARY_CANDIDATE_ORDER : plan.order;
   const sql = `SELECT ${selectCols(filters.location)}
@@ -405,9 +426,7 @@ function runFeed(
        WHERE ${filters.where}
        ORDER BY ${orderSql}
        LIMIT ? OFFSET ?`;
-  return db.prepare(sql).all(
-    ...filters.args, plan.per, plan.offset,
-  ) as Record<string, unknown>[];
+  return db.prepare(sql).all(...filters.args, plan.per, plan.offset) as Record<string, unknown>[];
 }
 
 /**
@@ -519,8 +538,13 @@ export function fetchBrowsePage(db: SqliteDb, query: BrowseQuery, exclusions?: u
   } else {
     jobs = runFeed(db, filters, plan);
   }
+  const nowMs = Date.now();
   return {
-    jobs: jobs.map(job => pay.decoratePay(job, query)),
+    jobs: jobs.map(job => ({
+      ...pay.decoratePay(job, query),
+      posted_age_days: jobAge.postedAgeDays(job, nowMs),
+      posted_age_label: jobAge.postedAgeLabel(job, nowMs),
+    })),
     location: filters.location,
     page,
     per,

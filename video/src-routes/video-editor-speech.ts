@@ -7,9 +7,9 @@ import { EditorError, type EditorMedia, type EditorOwner, type TimelineDocument 
 import { admit, bodyParser, confirm, handler, type RouteEnvironment } from './video-editor-http';
 import { exactFields, isRecord } from './video-editor-validation';
 import { discardUpload, incomingDirectory, mediaPath, openMedia, probeWithFfprobe, publishMedia } from './video-editor-media';
-import { nativeEditor } from './video-editor-native';
+import { nativeEditor, nativeVideoCall } from './video-editor-native';
 import {
-  SOUND_LIBRARY, VOICES, detectSpeechSegments, extractMono16kPcm, synthesizeLibraryWav, synthesizeVoiceWav,
+  SOUND_LIBRARY, VOICES, extractMono16kPcm, synthesizeLibraryWav, synthesizeVoiceWav,
 } from './video-editor-audio-synth';
 
 const ownerTranscripts = new Map<string, string>();
@@ -55,7 +55,7 @@ async function readTranscriptSidecar(env: RouteEnvironment, owner: EditorOwner, 
   } catch { return null; }
 }
 
-interface AudioSpan { asset: string; name: string; tlStart: number; inFrame: number; outFrame: number; speed: number }
+interface AudioSpan { asset: string; tlStart: number; inFrame: number; outFrame: number; speed: number }
 
 function collectAudioSpans(doc: TimelineDocument): { spans: AudioSpan[]; totalFrames: number } {
   const spans: AudioSpan[] = [];
@@ -66,8 +66,8 @@ function collectAudioSpans(doc: TimelineDocument): { spans: AudioSpan[]; totalFr
         const speed = clip.speed ?? 100, dur = Math.max(1, Math.round(((clip.out - clip.in) * 100) / speed));
         total = Math.max(total, clip.start + dur);
         const src = doc.sources[clip.source];
-        if (!track.muted && src && (track.kind === 'audio' || (src.audio === true && clip.audioEnabled !== false))) {
-          spans.push({ asset: src.asset, name: src.name, tlStart: clip.start, inFrame: clip.in, outFrame: clip.out, speed });
+        if (!track.muted && clip.volume > 0 && src && (track.kind === 'audio' || (src.audio === true && clip.audioEnabled !== false))) {
+          spans.push({ asset: src.asset, tlStart: clip.start, inFrame: clip.in, outFrame: clip.out, speed });
         }
       }
     }
@@ -77,57 +77,105 @@ function collectAudioSpans(doc: TimelineDocument): { spans: AudioSpan[]; totalFr
   for (const seg of doc.segments) {
     const speed = seg.speed ?? 100, dur = Math.max(1, Math.round(((seg.out - seg.in) * 100) / speed));
     const src = doc.sources[seg.source];
-    if (src?.audio === true && seg.volume > 0) spans.push({ asset: src.asset, name: src.name, tlStart: cursor, inFrame: seg.in, outFrame: seg.out, speed });
+    if (src?.audio === true && seg.volume > 0) spans.push({ asset: src.asset, tlStart: cursor, inFrame: seg.in, outFrame: seg.out, speed });
     cursor += dur;
   }
   if (doc.audioBed && doc.audioBed.volume > 0 && doc.sources[doc.audioBed.source]) {
     const bed = doc.sources[doc.audioBed.source];
-    spans.push({ asset: bed.asset, name: bed.name, tlStart: 0, inFrame: 0, outFrame: Math.min(bed.frames, cursor), speed: 100 });
+    spans.push({ asset: bed.asset, tlStart: 0, inFrame: 0, outFrame: Math.min(bed.frames, cursor), speed: 100 });
   }
   return { spans, totalFrames: cursor };
 }
 
-function phraseForSegment(words: string[] | null, idx: number, count: number, fallbackName: string): string {
-  if (words && words.length > 0) {
-    const from = Math.floor((idx * words.length) / count);
-    const to = Math.max(from + 1, Math.floor(((idx + 1) * words.length) / count));
-    const slice = words.slice(from, to).join(' ').trim();
-    if (slice) return slice.slice(0, 120);
+const MAX_SPEECH_FRAMES = 3300;
+interface SpeechSegment { startTime: number; endTime: number; text: string }
+interface CaptionCue { id: string; text: string; start: number; end: number; position: 'bottom'; size: 'small' }
+
+function speechSegments(value: unknown): SpeechSegment[] {
+  if (!isRecord(value) || !Array.isArray(value.segments)) throw new EditorError(503, 'video_edit_caption_service_unavailable');
+  return value.segments.filter((row): row is SpeechSegment => isRecord(row) && typeof row.text === 'string'
+    && typeof row.startTime === 'number' && Number.isFinite(row.startTime) && row.startTime >= 0
+    && typeof row.endTime === 'number' && Number.isFinite(row.endTime) && row.endTime > row.startTime);
+}
+
+function waveForSpeech(pcm: Int16Array): Buffer {
+  const size = pcm.length * 2, wav = Buffer.alloc(44 + size);
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + size, 4); wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(16000, 24); wav.writeUInt32LE(32000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+  wav.write('data', 36); wav.writeUInt32LE(size, 40);
+  for (let i = 0; i < pcm.length; i += 1) wav.writeInt16LE(pcm[i], 44 + 2 * i);
+  return wav;
+}
+
+async function transcribeSlice(
+  env: RouteEnvironment, span: AudioSpan, startFrame: number, endFrame: number, pcm: Int16Array | null,
+): Promise<SpeechSegment[]> {
+  if (pcm === null) {
+    return speechSegments(await nativeVideoCall(env, {
+      op: 'transcribe_media', id: span.asset, start_frame: startFrame, end_frame: endFrame,
+    }));
   }
-  const label = fallbackName.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[_-]+/g, ' ').trim() || 'Clip';
-  return count === 1 ? `${label} narration` : `${label} (${idx + 1}/${count})`;
+  const samples = pcm.subarray(Math.floor(startFrame * 16000 / 30), Math.ceil(endFrame * 16000 / 30));
+  if (!samples.some(value => Math.abs(value) > 16)) return [];
+  if (!env.ctx.intent) throw new EditorError(503, 'video_edit_caption_service_unavailable');
+  let recognized: unknown;
+  try {
+    recognized = await env.ctx.intent('voice.transcribe', { mimeType: 'audio/wav', audioBase64: waveForSpeech(samples).toString('base64') });
+  } catch {
+    throw new EditorError(503, 'video_edit_caption_service_unavailable');
+  }
+  return speechSegments(recognized);
+}
+
+function captionCue(span: AudioSpan, speech: SpeechSegment, offset: number, total: number, index: number): CaptionCue | null {
+  const text = speech.text.replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, ' ').trim().slice(0, 120);
+  const first = Math.min(span.outFrame, offset + Math.round(speech.startTime * 30));
+  const last = Math.min(span.outFrame, offset + Math.round(speech.endTime * 30));
+  if (!text || last <= first) return null;
+  const frame = (sourceFrame: number) => span.tlStart + Math.round(((sourceFrame - span.inFrame) * 100) / span.speed);
+  const start = Math.min(total - 1, frame(first)), end = Math.max(start + 1, Math.min(total, frame(last)));
+  return { id: `cap${index}`, text, start, end, position: 'bottom', size: 'small' };
+}
+
+async function spanCaptions(env: RouteEnvironment, owner: EditorOwner, span: AudioSpan): Promise<Array<{ speech: SpeechSegment; offset: number }>> {
+  const media = await env.store.getMedia(owner, span.asset);
+  const transcript = await readTranscriptSidecar(env, owner, media);
+  if (transcript && span.inFrame === 0 && span.outFrame >= media.frames) {
+    return [{ speech: { text: transcript, startTime: 0, endTime: span.outFrame / 30 }, offset: 0 }];
+  }
+  const pcm = nativeEditor(env) ? null : await extractMono16kPcm((await openMedia(env.dataRoot, env.store, owner, span.asset)).file);
+  const result: Array<{ speech: SpeechSegment; offset: number }> = [];
+  for (let first = span.inFrame; first < span.outFrame && result.length < 50; first += MAX_SPEECH_FRAMES) {
+    const end = Math.min(span.outFrame, first + MAX_SPEECH_FRAMES);
+    const pieces = await transcribeSlice(env, span, first, end, pcm);
+    result.push(...pieces.slice(0, 50 - result.length).map(speech => ({ speech, offset: first })));
+  }
+  return result;
 }
 
 async function generateAutoCaptions(env: RouteEnvironment, owner: EditorOwner, rawDoc: unknown) {
   let doc: TimelineDocument;
   try { doc = (await env.validator)(rawDoc); } catch { throw new EditorError(400, 'invalid_video_edit_document'); }
-  const { spans, totalFrames } = collectAudioSpans(doc);
-  if (!spans.length || totalFrames < 1) return { language: 'en', languageLabel: 'English', engine: 'acoustic-speech-v1', cues: [] };
-  const cues: Array<{ id: string; text: string; start: number; end: number; position: 'bottom'; size: 'small' }> = [];
+  const { spans, totalFrames } = collectAudioSpans(doc), cues: CaptionCue[] = [];
+  let unavailable: EditorError | undefined;
   for (const span of spans) {
-    const media = await env.store.getMedia(owner, span.asset);
-    const sidecar = await readTranscriptSidecar(env, owner, media);
-    let segments = [] as ReturnType<typeof detectSpeechSegments>;
-    if (!nativeEditor(env)) {
-      const opened = await openMedia(env.dataRoot, env.store, owner, span.asset);
-      const pcm = await extractMono16kPcm(opened.file);
-      const inSample = Math.floor((span.inFrame / 30) * 16000), outSample = Math.min(pcm.length, Math.ceil((span.outFrame / 30) * 16000));
-      if (outSample > inSample) segments = detectSpeechSegments(pcm.subarray(inSample, outSample), 16000);
-    } else if (sidecar) {
-      const clipSec = Math.max(0.4, (span.outFrame - span.inFrame) / 30);
-      segments = [{ startSec: 0, endSec: clipSec, syllables: Math.max(1, sidecar.split(/\s+/).length) }];
+    if (cues.length >= 50 || totalFrames < 1) break;
+    await confirm(env, 'read', owner)();
+    try {
+      for (const { speech, offset } of await spanCaptions(env, owner, span)) {
+        const cue = captionCue(span, speech, offset, totalFrames, cues.length + 1);
+        if (cue) cues.push(cue);
+        if (cues.length >= 50) break;
+      }
+    } catch (error) {
+      if (!(error instanceof EditorError) || error.status !== 503) throw error;
+      unavailable ??= error;
     }
-    const words = sidecar ? sidecar.split(/\s+/).filter(Boolean) : null;
-    segments.forEach((seg, idx) => {
-      if (cues.length >= 50) return;
-      const start = Math.max(0, Math.min(totalFrames - 1, span.tlStart + Math.round((seg.startSec * 30 * 100) / span.speed)));
-      const end = Math.max(start + 1, Math.min(totalFrames, span.tlStart + Math.round((seg.endSec * 30 * 100) / span.speed)));
-      const text = phraseForSegment(words, idx, segments.length, span.name);
-      cues.push({ id: `cap${cues.length + 1}`, text, start, end, position: 'bottom', size: 'small' });
-    });
   }
   await confirm(env, 'read', owner)();
-  return { language: 'en', languageLabel: 'English', engine: 'acoustic-speech-v1', cues: cues.sort((a, b) => a.start - b.start) };
+  if (!cues.length && unavailable) throw unavailable;
+  return { engine: 'local-stt', hasAudio: totalFrames > 0 && spans.length > 0, partial: Boolean(unavailable), cues: cues.sort((a, b) => a.start - b.start) };
 }
 
 export function registerSpeechRoutes(router: Router, env: RouteEnvironment): void {

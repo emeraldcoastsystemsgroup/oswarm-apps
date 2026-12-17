@@ -1,5 +1,23 @@
 version: 1
 cases:
+  - id: blade-browser-exports
+    name: Blade Studio cockpit and standalone file downloads
+    purpose: Edit the same Blade Studio design in a phone-width cockpit frame and on desktop, then verify the four guarded attachments.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/blade-browser-exports.test.cjs]
+    expected:
+      - MEDIA-OCEAN-BLADE-ATTACHMENTS-001 preserves the edited 160 mm blade bytes in STL, OBJ, OpenSCAD and DXF. Both entry points download from the guarded native attachment.
+      - A refused preflight keeps the export sheet open and confirms that no file is ready. Retrying with access downloads the same edited design.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the owned loopback HTTP server and Chromium context, including the temporary artifact downloads.
+    limits: {timeoutMs: 60000, maxMemoryMb: 768}
+    installation: never
   - id: package-readiness
     name: Installed package readiness
     purpose: Verify the existing metadata-only readiness probe without provider or user-data access.
@@ -192,7 +210,7 @@ cases:
     installation: never
   - id: explorer-live-acceptance
     name: The operator's Explorer walk on the installed package
-    purpose: After ocean-lab 1.2.0 is installed, drive the real routes as the operator automation identity (OSHAL_VERIFY_OPERATOR_PAT, read by name, never printed) - create one uniquely tagged explorer from the seed, evaluate it, change the stop angle and require the stage to drop and the table to move on re-evaluation, require air to be refused by name, record the embodied hull drop as a run, then delete exactly what was created and prove the delete. Run with OSHAL_VERIFY_BASE_URL=http://localhost:35457 node ocean-lab/tests/explorer-live-acceptance.mjs.
+    purpose: After ocean-lab 1.3.6 is installed, drive the real routes as the operator automation identity (OSHAL_VERIFY_OPERATOR_PAT, read by name, never printed) - create one uniquely tagged explorer from the seed, evaluate it, change the stop angle and require the stage to drop and the table to move on re-evaluation, require air to be refused by name, record the embodied hull drop as a run, then delete exactly what was created and prove the delete. Run with OSHAL_VERIFY_BASE_URL=http://localhost:35457 node ocean-lab/tests/explorer-live-acceptance.mjs.
     level: live
     runner:
       kind: external
@@ -205,8 +223,8 @@ cases:
     prerequisites:
       - runner:node
       - credential:operator-pat
-      - install:ocean-lab-1.2.0
-      - install:embodied-0.16.3
+      - install:ocean-lab-1.3.6
+      - install:embodied-0.20.6
     sideEffects: external-write
     isolation:
       mode: live
@@ -289,7 +307,7 @@ cases:
     installation: never
   - id: explorer-parts-live-acceptance
     name: The explorer's parts built through CAD Studio on the installed box
-    purpose: After ocean-lab 1.3.0 (and CAD Studio) are installed, drive the real routes as the operator automation identity (OSHAL_VERIFY_OPERATOR_PAT, read by name, never printed) - seed and size one tagged explorer, require eleven parts, the budget OPEN and parts-complete refused by name, then post every part's exact body to CAD Studio and require the OCCT build with every feature accepted, a valid solid and its volume or mass within 0.5 %. Run with OSHAL_VERIFY_BASE_URL=http://localhost:35457 node ocean-lab/tests/explorer-parts-live-acceptance.mjs.
+    purpose: After ocean-lab 1.3.6 (and CAD Studio) are installed, drive the real routes as the operator automation identity (OSHAL_VERIFY_OPERATOR_PAT, read by name, never printed) - seed and size one tagged explorer, require eleven parts, the budget OPEN and parts-complete refused by name, then post every part's exact body to CAD Studio and require the OCCT build with every feature accepted, a valid solid and its volume or mass within 0.5 %. Run with OSHAL_VERIFY_BASE_URL=http://localhost:35457 node ocean-lab/tests/explorer-parts-live-acceptance.mjs.
     level: live
     runner:
       kind: external
@@ -302,7 +320,7 @@ cases:
     prerequisites:
       - runner:node
       - credential:operator-pat
-      - install:ocean-lab-1.3.0
+      - install:ocean-lab-1.3.6
       - install:cad-studio
     sideEffects: external-write
     isolation:
@@ -340,7 +358,7 @@ cases:
     installation: never
   - id: routes-http
     name: Harvest, rotor and surface routes over loopback HTTP
-    purpose: The harvest and rotor routes and their bound tables, and the surface guard that parses every shipped page for the /api/ocean-lab paths it calls and requires each to be routable, every page and script to refuse an anonymous caller, and traversal to fail.
+    purpose: The harvest and rotor routes and their bound tables (covering ocean-lab-capabilities, ocean-lab-sites, ocean-lab-simulate, ocean-lab-rotor-solve, ocean-lab-cp-curve, ocean-lab-rotor-harvest, and ocean-lab-export), and the surface guard that parses every shipped page for the /api/ocean-lab paths it calls and requires each to be routable, every page and script to refuse an anonymous caller, and traversal to fail.
     level: integration
     runner:
       kind: vitest
@@ -351,6 +369,7 @@ cases:
         - tests/surface-reachability.spec.ts
     expected:
       - Every path the Harvest Console, Blade Studio and Explorer reference is routable through the package's one mount, and every one is 401 without a caller.
+      - Tool endpoints ocean-lab-capabilities, ocean-lab-sites, ocean-lab-simulate, ocean-lab-rotor-solve, ocean-lab-cp-curve, ocean-lab-rotor-harvest, and ocean-lab-export validate inputs and return bounded physics and export answers.
     prerequisites:
       - runner:vitest
       - fixture:core-checkout
@@ -401,7 +420,7 @@ cases:
       files:
         - tests/harvest-console-crosscheck.test.cjs
     expected:
-      - The console never issues GET /api/ocean-lab/harvest/simulate; it POSTs serverSimulationRequest(state).
+      - The console never issues GET /api/ocean-lab/harvest/simulate; it POSTs serverSimulationRequest(state) matching ocean-lab-simulate.
       - The request is accepted (200) for every wiring, site and soil the console offers.
       - The server's verdict matches the console's own model - perpetual exactly, margin within 1 %.
     prerequisites:
@@ -527,4 +546,27 @@ cases:
       mode: none
     limits:
       timeoutMs: 15000
+    installation: never
+  - id: harvest-phone-first-screen
+    name: The Harvest Siting Console shows its verdict near the top on a phone
+    purpose: "Guard 1.3.6: the real console and its in-page engine in a stand-in for Today, at 412x915, 390x844 and 360x780 with touch and at 1440x900."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/harvest-phone-first-screen.test.cjs
+    expected:
+      - On a phone the verdict starts within the top 30% of the screen (it was 290 px, 32%); the intro is not drawn and the title is kept for assistive technology only.
+      - Brief and Help stay whole 44 px buttons; nothing scrolls sideways and nothing to tap is under the floating Jarvis button at the end; the desktop keeps the title and the intro.
+      - Opening the console writes nothing and raises no page error.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
     installation: never

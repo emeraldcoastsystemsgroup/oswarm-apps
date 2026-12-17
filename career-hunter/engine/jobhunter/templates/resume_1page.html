@@ -24,19 +24,21 @@
   .main h2 { font-family:"Georgia","Cambria",serif; font-size:10pt; letter-spacing:.3px; color:#16304F;
              margin:8px 0 4px; padding-bottom:2px; border-bottom:1.5px solid #d6dee8; break-after:avoid; }
   .summary { margin:4px 0 1px; color:#2b3946; }
+  .role-child { margin-left: 0.25in; }
+  .role-child ul { padding-left: 0.175in; }
+  .engagement-label { margin-left: 0.25in; font-weight: bold; break-after: avoid; page-break-after: avoid; }
+  .role-h, .role ul { break-before: avoid; page-break-before: avoid; }
   .role { margin-bottom:5px; break-inside:avoid; }
   .role-h { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
   .rt { font-weight:700; color:#16222e; font-size:9.6pt; } .ro { color:#3d4b5a; font-size:9.2pt; font-weight:600; }
   .rs { color:#6a7787; font-size:8.2pt; white-space:nowrap; }
   ul { margin:2px 0 0; padding-left:14px; } li { margin:1px 0; line-height:1.22; }
-  li b { font-weight:700; color:#16304F; }
   .earlier { font-size:8.8pt; color:#3d4b5a; margin-top:3px; }
   .earlier b { color:#16222e; }
 </style></head>
 <body><div class="wrap">
   <aside class="side">
     <div class="nm">{{ contact.name }}</div>
-    {% if contact.credential %}<div class="cred">{{ contact.credential }}</div>{% endif %}
     <h3>Contact</h3>
     {% if contact.location %}<div class="row">{{ contact.location }}</div>{% endif %}
     {% if contact.email %}<div class="row">{{ contact.email }}</div>{% endif %}
@@ -55,12 +57,13 @@
     <div class="summary">{{ r.summary }}</div>
     <h2>Professional Experience</h2>
     {% for e in recent %}
-    <div class="role">
+    {% if e.group_heading %}<div class="engagement-label">{{ e.group_heading }}</div>{% endif %}
+  <div class="role{% if e.parent_role_id %} role-child{% endif %}">
       <div class="role-h">
         <div><span class="rt">{{ e.title }}</span><span class="ro">, {{ e.org }}</span></div>
         <div class="rs">{{ e.span }}</div>
       </div>
-      <ul>{% for b in e.bullets[:2] %}<li>{{ b | boldmetrics }}</li>{% endfor %}</ul>
+      <ul>{% for b in e.bullets[:2] %}<li>{{ b }}</li>{% endfor %}</ul>
     </div>
     {% endfor %}
     {% if r.open_source %}
@@ -71,7 +74,7 @@
         <div><span class="rt">{{ e.title }}</span>{% if e.org %}<span class="ro">, {{ e.org }}</span>{% endif %}</div>
         <div class="rs">{{ e.span }}</div>
       </div>
-      <ul>{% for b in e.bullets[:2] %}<li>{{ b | boldmetrics }}</li>{% endfor %}</ul>
+      <ul>{% for b in e.bullets[:2] %}<li>{{ b }}</li>{% endfor %}</ul>
     </div>
     {% endfor %}
     {% endif %}
@@ -83,7 +86,7 @@
         <div><span class="rt">{{ e.title }}</span>{% if e.org %}<span class="ro">, {{ e.org }}</span>{% endif %}</div>
         <div class="rs">{{ e.span }}</div>
       </div>
-      <ul>{% for b in e.bullets[:2] %}<li>{{ b | boldmetrics }}</li>{% endfor %}</ul>
+      <ul>{% for b in e.bullets[:2] %}<li>{{ b }}</li>{% endfor %}</ul>
     </div>
     {% endfor %}
     {% endif %}

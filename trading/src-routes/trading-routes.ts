@@ -58,6 +58,7 @@ import { registerTradingResearchRoutes } from './trading-research-routes';
 // @ts-expect-error The Quant desk is plain JavaScript under routes/quant.
 import { createTradingQuantRoutes } from './quant/routes';
 import { registerTradingQuoteStreamRoutes } from './trading-quote-stream-routes';
+import { registerTradingApprovalsReadRoutes } from './trading-approvals-read';
 import { TRADING_SPECIALIST_FACT_KEYS, readTradingSpecialistFacts } from './trading-market-facts';
 
 const logger = createChildLogger({ module: 'trading-routes' });
@@ -282,6 +283,7 @@ export function createTradingRoutes(ctx: AppContext): Router {
 
   registerTradingAlgoRoutes(router, ctx);
   registerTradingTuningRoutes(router, ctx);
+  registerTradingApprovalsReadRoutes(router, ctx, logger);
 
   return router;
 }

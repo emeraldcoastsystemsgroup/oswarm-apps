@@ -1,6 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.WHERE = exports.MAX_OWN_EVENTS = void 0;
+exports.freshRevision = exports.COLUMNS = exports.ORIGINAL = exports.WHERE = exports.MAX_OWN_EVENTS = void 0;
+exports.dayInstant = dayInstant;
+exports.timedInstant = timedInstant;
 exports.parseEvent = parseEvent;
 exports.ownEvent = ownEvent;
 exports.readOwnEvents = readOwnEvents;
@@ -13,13 +15,23 @@ const express_1 = require("express");
 const crypto_1 = require("crypto");
 const logger_1 = require("@/shared/logger");
 const event_time_1 = require("./event-time");
+const google_live_1 = require("./google-live");
 const log = (0, logger_1.createChildLogger)({ module: 'calendar.own-events' });
 /** The most events one person keeps here; a full calendar answers 409 instead of growing without bound. */
 exports.MAX_OWN_EVENTS = 500;
 /** Where a saved event lives, said in every answer so nobody reads it as a Google write. */
-exports.WHERE = 'Saved to your OSHAL calendar in Calendar Preparation. It is not added to Google Calendar.';
+exports.WHERE = 'Saved to your Open Swarm calendar in Calendar Preparation. It is not added to Google Calendar.';
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** A repeat sent to this single-event store is refused, never saved as its first date alone (the 20-weeks defect). */
+const REPEATS_ELSEWHERE = 'Your Open Swarm calendar keeps single events only, so nothing was saved. A repeating event is added to Google Calendar as one series.';
 const NEEDS_ZONE = 'A start time needs the person\'s time zone: send "timeZone" (the IANA zone named on the Current time line, like America/Chicago) with a local start like 2026-11-06T18:00, or a start with its UTC offset like 2026-11-06T18:00:00-06:00.';
+/** The revision a row saved before revisions existed answers with (migration 006 adds the column, null for older rows). */
+exports.ORIGINAL = 'o.original';
+/** The columns every read of an own event selects. */
+exports.COLUMNS = 'id,title,starts_at,ends_at,all_day,time_zone,location,notes,created_at,revision';
+/** A fresh revision for a saved or changed row. */
+const freshRevision = () => `o.${(0, crypto_1.randomUUID)().replace(/-/g, '').slice(0, 16)}`;
+exports.freshRevision = freshRevision;
 /**
  * @description A calendar day as midnight UTC, only when the text is a real date (2026-02-30 is refused).
  * @param text - A 'YYYY-MM-DD' day.
@@ -64,6 +76,8 @@ function bounded(value, max) {
  * @returns The stored values, or the refusal the person reads.
  */
 function parseEvent(body) {
+    if (body?.repeat != null || body?.recurrence != null)
+        return { ok: false, error: REPEATS_ELSEWHERE };
     const title = typeof body?.title === 'string' ? body.title.trim() : '';
     if (!title || title.length > 120)
         return { ok: false, error: 'A title of 1 to 120 characters is required.' };
@@ -98,7 +112,7 @@ function ownEvent(row) {
     const iso = (value) => (value == null ? null : new Date(value).toISOString());
     const start = iso(row.starts_at), end = iso(row.ends_at), allDay = row.all_day === true;
     const shown = allDay ? start.slice(0, 10) : start, timeZone = typeof row.time_zone === 'string' && row.time_zone ? row.time_zone : null;
-    return { id: String(row.id), title: String(row.title), start: shown, end: end && allDay ? end.slice(0, 10) : end,
+    return { id: String(row.id), revision: typeof row.revision === 'string' && row.revision ? row.revision : exports.ORIGINAL, title: String(row.title), start: shown, end: end && allDay ? end.slice(0, 10) : end,
         allDay, timeZone, local: (0, event_time_1.localLabel)(shown, allDay, timeZone), location: row.location ?? null, notes: row.notes ?? null, createdAt: iso(row.created_at) };
 }
 /**
@@ -110,7 +124,7 @@ function ownEvent(row) {
  */
 async function readOwnEvents(ctx, sub, now = new Date()) {
     const from = `${now.toISOString().slice(0, 10)}T00:00:00.000Z`;
-    const q = await ctx.pool.query({ text: 'SELECT id,title,starts_at,ends_at,all_day,time_zone,location,notes,created_at FROM calendar_own_events WHERE user_sub = $1 AND starts_at >= $2 ORDER BY starts_at ASC LIMIT 100', values: [sub, from], query_timeout: 1800 });
+    const q = await ctx.pool.query({ text: `SELECT ${exports.COLUMNS} FROM calendar_own_events WHERE user_sub = $1 AND starts_at >= $2 ORDER BY starts_at ASC LIMIT 100`, values: [sub, from], query_timeout: 1800 });
     return q.rows.map(ownEvent);
 }
 /** A closed civil-day window; timed events are projected into this viewer zone. */
@@ -130,7 +144,8 @@ function civilDay(value, zone) {
     const field = (type) => parts.find(p => p.type === type).value;
     return `${field('year')}-${field('month')}-${field('day')}`;
 }
-/** Exclusive event ends never spill into the next civil day. All-day dates never shift zones. */
+/** Exclusive event ends never spill into the next civil day. All-day dates never shift zones. A Google event keeps the name of
+ * the calendar it is on (null for the primary one). */
 function agendaEvent(event, source, zone, index = 0) {
     if (!event || typeof event.title !== 'string' || typeof event.start !== 'string')
         throw new Error('invalid_saved_event');
@@ -145,20 +160,48 @@ function agendaEvent(event, source, zone, index = 0) {
     return { id: String(event.id || ''), key: `${source}:${event.id || index}`, source, title: event.title.slice(0, 120),
         start: event.start, end: event.end ?? null, allDay, timeZone: event.timeZone ?? null,
         firstDay: allDay ? event.start : civilDay(startMs, zone), lastDay: allDay ? new Date(last).toISOString().slice(0, 10) : civilDay(last, zone),
-        location: source === 'oshal' ? event.location ?? null : null, notes: source === 'oshal' ? event.notes ?? null : null,
-        url: source === 'google' && typeof event.url === 'string' ? event.url : null };
+        location: source === 'oshal' ? event.location ?? null : null, notes: source === 'oshal' ? event.notes ?? null : null, revision: source === 'oshal' ? event.revision ?? null : null,
+        url: source === 'google' && typeof event.url === 'string' ? event.url : null, calendar: source === 'google' && typeof event.calendar === 'string' ? event.calendar : null };
 }
-/** Read the complete bounded owned calendar, including history and events already underway. */
-async function readAgenda(ctx, sub, window) {
-    const own = await ctx.pool.query({ text: 'SELECT id,title,starts_at,ends_at,all_day,time_zone,location,notes,created_at FROM calendar_own_events WHERE user_sub = $1 ORDER BY starts_at ASC LIMIT 501', values: [sub], query_timeout: 1800 });
+/** The window's civil days in the viewer's zone as the instants Google is asked for (to's day included). */
+function windowInstants(window) {
+    const after = new Date(Date.parse(`${window.to}T00:00:00.000Z`) + 86400000).toISOString().slice(0, 10);
+    return { timeMin: (0, event_time_1.wallToInstant)(`${window.from}T00:00`, window.tz), timeMax: (0, event_time_1.wallToInstant)(`${after}T00:00`, window.tz) };
+}
+/**
+ * @description The Google events of the agenda: read live; only when Google did not answer, the saved copy (more than 250
+ * saved entries still refuses the read). What the screen must say rides in warnings (a gap in what is shown) or the note.
+ * @param live - The live read.
+ * @param row - The caller's saved snapshot row, or undefined.
+ * @returns The events, warnings, the note and the `google` block.
+ */
+function agendaGoogle(live, row) {
+    const block = { state: live.state, readAt: null, syncedAt: null, calendars: [], unread: [], primaryOnly: null, note: '' };
+    if (live.state === 'live') {
+        const gaps = (0, google_live_1.liveGaps)(live), steady = live.unlisted === 'not-allowed' ? gaps.slice(0, 1) : [];
+        Object.assign(block, { readAt: live.readAt, calendars: ['primary', ...live.read], unread: live.unread, primaryOnly: !live.listed, note: [(0, google_live_1.readWords)(live), ...gaps].join(' ') });
+        return { rows: live.events, warnings: gaps.filter((g) => !steady.includes(g)), google: block };
+    }
+    if (live.state === 'no-answer' && row) {
+        if (!Array.isArray(row.events) || row.events.length > 250)
+            throw new Error('calendar_snapshot_invalid_or_overflow');
+        const note = (0, google_live_1.copyNote)(new Date(row.synced_at));
+        Object.assign(block, { state: 'saved-copy', syncedAt: new Date(row.synced_at).toISOString(), note });
+        return { rows: row.events, warnings: [note], google: block };
+    }
+    block.note = google_live_1.GOOGLE_NOTE[live.state];
+    return { rows: [], warnings: live.state === 'not-connected' ? [] : [block.note], google: block };
+}
+/** Read the complete bounded owned calendar, including history and events already underway, and Google Calendar live. */
+async function readAgenda(ctx, sub, window, budgetMs) {
+    const own = await ctx.pool.query({ text: `SELECT ${exports.COLUMNS} FROM calendar_own_events WHERE user_sub = $1 ORDER BY starts_at ASC LIMIT 501`, values: [sub], query_timeout: 1800 });
     if (own.rows.length > exports.MAX_OWN_EVENTS)
         throw new Error('calendar_capacity_exceeded');
     const saved = await ctx.pool.query({ text: 'SELECT events,synced_at FROM calendar_preparation_snapshots WHERE user_sub = $1', values: [sub], query_timeout: 1800 });
-    const row = saved.rows[0], google = row ? row.events : [];
-    if (!Array.isArray(google) || google.length > 250)
-        throw new Error('calendar_snapshot_invalid_or_overflow');
-    const warnings = [], events = [];
-    for (const [source, rows] of [['oshal', own.rows.map(ownEvent)], ['google', google]]) {
+    const row = saved.rows[0], live = await (0, google_live_1.readGoogleLive)(ctx, sub, windowInstants(window), budgetMs);
+    const google = agendaGoogle(live, row);
+    const warnings = [...google.warnings], events = [];
+    for (const [source, rows] of [['oshal', own.rows.map(ownEvent)], ['google', google.rows]]) {
         rows.forEach((event, index) => {
             try {
                 const item = agendaEvent(event, source, window.tz, index);
@@ -172,7 +215,7 @@ async function readAgenda(ctx, sub, window) {
     }
     const syncedAt = row ? new Date(row.synced_at).toISOString() : null;
     events.sort((a, b) => a.firstDay.localeCompare(b.firstDay) || Number(b.allDay) - Number(a.allDay) || Date.parse(a.start) - Date.parse(b.start) || a.key.localeCompare(b.key));
-    return { window, events, partial: warnings.length > 0, warnings,
+    return { window, events, partial: warnings.length > 0, warnings, google: google.google,
         snapshot: { state: row ? 'saved' : 'missing', syncedAt, coverageFrom: syncedAt, coverageTo: syncedAt ? new Date(Date.parse(syncedAt) + 30 * 86400000).toISOString() : null, primaryOnly: true, maxEvents: 250, complete: false } };
 }
 /** The verified caller, or null after answering 401. */
@@ -200,15 +243,15 @@ async function addEvent(ctx, sub, body) {
         return { status: 400, body: { error: parsed.error } };
     const count = await ctx.pool.query({ text: 'SELECT COUNT(*) AS n FROM calendar_own_events WHERE user_sub = $1', values: [sub], query_timeout: 1800 });
     if (Number(count.rows[0]?.n || 0) >= exports.MAX_OWN_EVENTS)
-        return { status: 409, body: { error: `Your OSHAL calendar already holds ${exports.MAX_OWN_EVENTS} events. Remove some before adding more.` } };
-    const same = await ctx.pool.query({ text: 'SELECT id,title,starts_at,ends_at,all_day,time_zone,location,notes,created_at FROM calendar_own_events WHERE user_sub = $1 AND title = $2 AND starts_at = $3 AND all_day = $4 LIMIT 1', values: [sub, parsed.title, parsed.startsAt, parsed.allDay], query_timeout: 1800 });
+        return { status: 409, body: { error: `Your Open Swarm calendar already holds ${exports.MAX_OWN_EVENTS} events. Remove some before adding more.` } };
+    const same = await ctx.pool.query({ text: `SELECT ${exports.COLUMNS} FROM calendar_own_events WHERE user_sub = $1 AND title = $2 AND starts_at = $3 AND all_day = $4 LIMIT 1`, values: [sub, parsed.title, parsed.startsAt, parsed.allDay], query_timeout: 1800 });
     if (same.rows.length) {
         const saved = ownEvent(same.rows[0]);
-        return { status: 409, body: { error: `"${saved.title}" on ${saved.local} is already on your OSHAL calendar; nothing was added.`, duplicate: true, event: saved, where: exports.WHERE } };
+        return { status: 409, body: { error: `"${saved.title}" on ${saved.local} is already on your Open Swarm calendar; nothing was added.`, duplicate: true, event: saved, where: exports.WHERE } };
     }
-    const id = (0, crypto_1.randomUUID)(), createdAt = new Date().toISOString();
-    await ctx.pool.query('INSERT INTO calendar_own_events(user_sub,id,title,starts_at,ends_at,all_day,time_zone,location,notes,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)', [sub, id, parsed.title, parsed.startsAt, parsed.endsAt, parsed.allDay, parsed.zone, parsed.location, parsed.notes, createdAt]);
-    const event = ownEvent({ id, title: parsed.title, starts_at: parsed.startsAt, ends_at: parsed.endsAt, all_day: parsed.allDay, time_zone: parsed.zone, location: parsed.location, notes: parsed.notes, created_at: createdAt });
+    const id = (0, crypto_1.randomUUID)(), createdAt = new Date().toISOString(), revision = (0, exports.freshRevision)();
+    await ctx.pool.query('INSERT INTO calendar_own_events(user_sub,id,title,starts_at,ends_at,all_day,time_zone,location,notes,created_at,revision) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)', [sub, id, parsed.title, parsed.startsAt, parsed.endsAt, parsed.allDay, parsed.zone, parsed.location, parsed.notes, createdAt, revision]);
+    const event = ownEvent({ id, title: parsed.title, starts_at: parsed.startsAt, ends_at: parsed.endsAt, all_day: parsed.allDay, time_zone: parsed.zone, location: parsed.location, notes: parsed.notes, created_at: createdAt, revision });
     return { status: 201, body: { ok: true, event, where: exports.WHERE } };
 }
 /**
@@ -223,11 +266,17 @@ async function removeEvent(ctx, sub, id) {
         return { status: 400, body: { error: 'An event id is required.' } };
     const gone = await ctx.pool.query('DELETE FROM calendar_own_events WHERE user_sub = $1 AND id = $2', [sub, id]);
     if (!gone.rowCount)
-        return { status: 404, body: { error: 'No such event in your OSHAL calendar.' } };
+        return { status: 404, body: { error: 'No such event in your Open Swarm calendar.' } };
     return { status: 200, body: { ok: true, removed: id } };
 }
-/** Mounted at /api/calendar/events: the caller's own events, never another person's and never Google's. */
-function createOwnEventsRoutes(ctx) {
+/**
+ * @description Mounted at /api/calendar/events: the caller's own events, never another person's, and the agenda that lists them
+ * with the caller's Google calendars read live. Every GET only reads.
+ * @param ctx - The application context.
+ * @param options - `liveBudgetMs` shortens the agenda's Google budget for a test; the kernel mounts the factory with the context alone.
+ * @returns The router.
+ */
+function createOwnEventsRoutes(ctx, options = {}) {
     const r = (0, express_1.Router)();
     r.get('/agenda', async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
@@ -247,7 +296,7 @@ function createOwnEventsRoutes(ctx) {
             return;
         }
         try {
-            res.json(await readAgenda(ctx, sub, window));
+            res.json(await readAgenda(ctx, sub, window, options.liveBudgetMs));
         }
         catch (err) {
             log.error({ err }, 'Personal calendar read failed');

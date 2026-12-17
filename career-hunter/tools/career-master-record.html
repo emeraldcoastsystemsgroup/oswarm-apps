@@ -204,15 +204,18 @@ async function load() {
   } finally { $('record').setAttribute('aria-busy', 'false'); }
 }
 
-/** Download builds the file here: the kernel drops a package's download header, so the page names and saves it. */
+/**
+ * Download asks the browser to save the file Career serves as a protected attachment (GET /master-record/download), which
+ * a browser saves inside the cockpit's frame as well as in a tab of its own; a file built in the page (a blob link) is
+ * dropped in the frame. The page cannot see the browser's downloads, so it says what it asked for, never "Saved".
+ */
 function download() {
   if (!current) return;
   const name = `career-data-${current.asOf.slice(0, 10)}.md`;
-  const url = URL.createObjectURL(new Blob([current.markdown], { type: 'text/markdown;charset=utf-8' }));
-  const link = el('a', { href: url, download: name });
+  const link = el('a', { href: '/api/career-hunter/master-record/download', download: name });
+  link.hidden = true;
   document.body.append(link); link.click(); link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
-  $('status').textContent = `Saved ${name}.`;
+  $('status').textContent = `Your browser was asked to save ${name}. Career cannot see your downloads; if no file arrives, try again.`;
 }
 
 $('download').onclick = download;

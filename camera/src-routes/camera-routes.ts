@@ -323,9 +323,11 @@ async function runChatCommand(camera: CameraService, audit: Audit, sub: string, 
 
 /** The honest answer when the runtime has no camera at all: its own reason, no model call, no command. */
 function noCameraReply(camera: CameraService): Record<string, unknown> {
-  const availability = runtimeAvailability(camera) as { detail?: string; reason?: string };
+  const availability = runtimeAvailability(camera) as { detail?: string; reason?: string; native?: boolean; configured?: boolean };
   const detail = availability.detail || 'No camera is registered with this installation.';
-  return { reply: `${detail} Start a camera node for this installation, then ask again.`, executed: null,
+  const reply = availability.native === true && availability.configured === false
+    ? detail : `${detail} Start a camera node for this installation, then ask again.`;
+  return { reply, executed: null,
     actionErrors: [], confirmNeededOp: null, available: false, reason: availability.reason || 'no_camera' };
 }
 

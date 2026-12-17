@@ -185,7 +185,7 @@ async function startFixture(options = {}) {
   app.use('/shared/ui/js', express.static(path.join(process.env.OSHAL_PLATFORM_ROOT || CORE, 'src/shared/ui/js')));
   app.use('/cockpit', express.static(path.join(CORE, 'src/pages/cockpit')));
   app.get('/shared/ui-debug.js', (_req, res) => res.sendFile(path.join(CORE, 'src/pages/shared/ui-debug.js')));
-  const seams = { slicerConnect: options.slicerConnect, bambuIo: options.bambuIo };
+  const seams = { slicerConnect: options.slicerConnect, slicerExchange: options.slicerExchange, bambuIo: options.bambuIo };
   serviceIdentity.control = control;
   app.use((req, _res, next) => {
     if (req.headers['x-service-secret']) return next();

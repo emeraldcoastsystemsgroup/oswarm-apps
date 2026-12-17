@@ -10,17 +10,16 @@ rating:
       degrade: disable
 displayName: Ocean Lab
 description: >-
-  Ambient-energy design lab — model a machine that moves on tidal and current
-  flow or on the soil thermal gradient, size its rotor with real blade-element
-  momentum theory, and export printable geometry. Three surfaces: a harvest
-  siting console (marine and ground energy budgets, seasonal gap analysis,
-  storage sizing), a blade studio (NACA sections, panel-method polars, Cp
-  sweeps, STL/OBJ/SCAD/DXF export), and the Explorer — the design study's
-  300 mm wave explorer as a saved vehicle whose sea-state table, year and stage
-  recompute from its design vector, with its eleven parts as CAD Studio programs
-  and a displacement budget that gates the stage. Every model runs in-process and
-  deterministically; every site parameter is illustrative, not surveyed.
-version: 1.3.5
+  Ambient-energy design lab — model a machine that moves on tidal and current flow or on the
+  soil thermal gradient, size its rotor with real blade-element momentum theory, and export
+  printable geometry. Three surfaces: a harvest siting console (energy budgets, seasonal gap
+  analysis, storage sizing), a blade studio (NACA sections, panel-method polars, Cp sweeps,
+  STL/OBJ/SCAD/DXF export), and the Explorer — the design study's 300 mm wave explorer as a
+  saved vehicle whose sea-state table, year and stage recompute from its design vector, with its
+  eleven parts as CAD Studio programs and a displacement budget that gates the stage. Every
+  model runs in-process and deterministically; every site parameter is illustrative, not
+  surveyed, and no hardware was built.
+version: 1.3.8
 status: active
 scope: person
 chatBot: ocean-lab-guide

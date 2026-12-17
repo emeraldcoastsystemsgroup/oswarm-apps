@@ -25,30 +25,54 @@ function playwright() {
  * @returns {Promise<{page:object, context:object, writes:string[]}>} The page (the iframe's frame when framed) and the refused writes.
  */
 async function openPage(browser, viewport, spec) {
-  const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
-  const writes = [];
+  const touch = spec.touch !== false;
+  const context = await browser.newContext({ viewport, isMobile: touch, hasTouch: touch, deviceScaleFactor: 2 });
+  const writes = [], requests = [];
   await context.route('**/*', (route) => {
     const req = route.request(), url = new URL(req.url());
     if (url.origin !== ORIGIN) return route.abort();
-    if (req.method() !== 'GET') { writes.push(`${req.method()} ${url.pathname}`); return route.fulfill({ status: 405, contentType: 'application/json', body: '{"error":"read-only fixture"}' }); }
-    if (url.pathname === '/__phone_frame__') return route.fulfill({ status: 200, contentType: 'text/html', body: FRAME_HTML(spec.url) });
+    if (req.method() !== 'GET') {
+      writes.push(`${req.method()} ${url.pathname}`);
+      const answer = spec.writes && spec.writes[`${req.method()} ${url.pathname}`];
+      if (!answer) return route.fulfill({ status: 405, contentType: 'application/json', body: '{"error":"read-only fixture"}' });
+      const out = answer(url);
+      return route.fulfill({ status: (out && out.__status) || 200, contentType: 'application/json', body: JSON.stringify(out && out.__status ? out.body : out) });
+    }
+    requests.push(url.pathname + url.search);
+    if (url.pathname === '/__phone_frame__') return route.fulfill({ status: 200, contentType: 'text/html', body: spec.host || FRAME_HTML(spec.url) });
     const file = spec.files[url.pathname];
     if (file) return route.fulfill({ status: 200, path: file, contentType: contentType(file) });
-    if (Object.prototype.hasOwnProperty.call(spec.reads, url.pathname)) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(spec.reads[url.pathname]) });
+    const read = readFor(spec.reads, url.pathname);
+    if (read !== undefined) {
+      const answer = typeof read === 'function' ? read(url) : read, status = (answer && answer.__status) || 200;
+      return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(answer && answer.__status ? answer.body : answer) });
+    }
     if (/\.css$/.test(url.pathname)) return route.fulfill({ status: 200, contentType: 'text/css', body: '' });
     if (/\.m?js$/.test(url.pathname)) return route.fulfill({ status: 200, contentType: 'application/javascript', body: '' });
     return route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"synthetic endpoint unavailable"}' });
   });
   const page = await context.newPage();
   page.on('dialog', (dialog) => dialog.dismiss());
+  if (spec.clock) await page.clock.install({ time: spec.clock });
   if (!spec.framed) {
     await page.goto(ORIGIN + spec.url, { waitUntil: 'load' });
-    return { page, context, writes };
+    return { page, top: page, context, writes, requests };
   }
   await page.goto(`${ORIGIN}/__phone_frame__`, { waitUntil: 'load' });
   const frame = await (await page.waitForSelector('iframe')).contentFrame();
   await frame.waitForLoadState('load');
-  return { page: frame, context, writes };
+  return { page: frame, top: page, context, writes, requests };
+}
+
+/**
+ * @description The synthetic answer for a path: an exact key, else the longest `<prefix>/*` key the path sits under.
+ * @param {Record<string, object|function>} reads The test's answers. @param {string} pathname The request path.
+ * @returns {object|function|undefined} The answer (a function is called with the request URL), or undefined.
+ */
+function readFor(reads, pathname) {
+  if (Object.prototype.hasOwnProperty.call(reads, pathname)) return reads[pathname];
+  const prefix = Object.keys(reads).filter((key) => key.endsWith('/*') && pathname.startsWith(key.slice(0, -1))).sort((a, b) => b.length - a.length)[0];
+  return prefix ? reads[prefix] : undefined;
 }
 
 /** A parent page that shows the application in a full-size iframe, like the cockpit's application frame. */

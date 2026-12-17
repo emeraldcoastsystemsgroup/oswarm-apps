@@ -3,6 +3,8 @@ const desk = require('./desk');
 const store = require('./store');
 const { explain } = require('./rank');
 const { screenPage, briefPage, knownRanking, whyNotListed } = require('./view');
+const { registerQuantLabRoutes } = require('./lab-routes');
+const { refreshReferences } = require('./lab-reference');
 
 /** The package's person schedule the page activates once the person turns the desk on. */
 const QUANT_SCHEDULE = Object.freeze({ app: 'intelligent-trades', name: 'quant-desk', route: '/api/trading/quant/tick' });
@@ -85,6 +87,30 @@ function briefHistory(history) {
 }
 
 /**
+ * @description One out-of-band reference refresh for a desk pass (bounded inside the reference module); its own failure
+ * never stops the pass.
+ * @param {object} deps - Pass dependencies (fetch only on the production router).
+ * @param {string} sub - Owner.
+ * @returns {Promise<object>} What it refreshed, or why not.
+ */
+async function refreshStep(deps, sub) {
+  try { return await refreshReferences(deps, sub); } catch (err) { return { refreshed: null, reason: String((err && err.message) || err).slice(0, 160) }; }
+}
+
+/**
+ * @description One desk pass inside one 12-second budget: the reference refresh first (bounded, never blocking the pass),
+ * then the desk's own work until the same deadline.
+ * @param {object} deps - Pass dependencies.
+ * @param {string} sub - Owner.
+ * @returns {Promise<{status:number, body:object}>} The pass's answer with what the refresh did.
+ */
+async function deskPass(deps, sub) {
+  const deadline = deps.time() + desk.PASS_BUDGET_MS;
+  const reference = await refreshStep(deps, sub);
+  return { status: 200, body: { ok: true, ...await desk.runPass(deps, sub, deadline), reference } };
+}
+
+/**
  * @description The route handlers as plain functions of (req) to {status, body}, so the router and the tests share them.
  * @param {object} ctx - Route context (pool, intent).
  * @param {object} [overrides] - Test seams for time and SEC reads.
@@ -125,7 +151,7 @@ function quantHandlers(ctx, overrides = {}) {
       await store.putRecord(pool(), sub, 'settings', 'current', { enabled });
       return { status: 200, body: { ok: true, enabled, schedule: QUANT_SCHEDULE } };
     },
-    async run(sub) { return { status: 200, body: { ok: true, ...await desk.runPass(deps(), sub) } }; },
+    async run(sub) { return deskPass(deps(), sub); },
     async strategyReview(sub,req) {
       if(Object.keys(req.body||{}).length)return{status:400,body:{error:'invalid_review_input',message:'The review reads your admitted accounts and stored Quant snapshot; it accepts no caller-supplied account, owner or order.'}};
       return{status:200,body:await require('./strategy-review').createReview(ctx,sub,new Date(deps().time()))};
@@ -136,7 +162,7 @@ function quantHandlers(ctx, overrides = {}) {
     },
     async tick(sub) {
       if ((await settingsOf(sub)).enabled !== true) return { status: 200, body: { ok: true, status: 'off' } };
-      return { status: 200, body: { ok: true, ...await desk.runPass(deps(), sub) } };
+      return deskPass(deps(), sub);
     },
   };
 }
@@ -172,7 +198,8 @@ function route(name, handler) {
  */
 function createTradingQuantRoutes(ctx, makeRouter, overrides) {
   const router = (makeRouter || (() => require('express').Router()))();
-  const h = quantHandlers(ctx, overrides);
+  // Only the production router reaches the network, and only from the desk's own passes.
+  const h = quantHandlers(ctx, { fetch: (url, init) => fetch(url, init), ...(overrides || {}) });
   router.get('/status', route('status', h.status));
   router.get('/today', route('today', h.today));
   router.get('/symbol/:symbol', route('symbol', h.symbol));
@@ -182,6 +209,7 @@ function createTradingQuantRoutes(ctx, makeRouter, overrides) {
   router.post('/strategy-review', route('strategy-review', h.strategyReview));
   router.get('/strategy-review', route('saved-strategy-review', h.savedStrategyReview));
   router.post('/tick', route('tick', h.tick));
+  registerQuantLabRoutes(router, ctx, logger, overrides);
   return router;
 }
 

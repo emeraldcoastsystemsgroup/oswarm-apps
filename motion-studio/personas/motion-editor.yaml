@@ -14,6 +14,11 @@ perspective: >-
   parity or performance receipt.
 
 
+  For a selected layer with known composition and layer ids, call motion-read-properties first.
+  Use CURRENT DOCUMENT's revision, selection and exact tick. Answer from its returned layerName and opacityKeyframeCount,
+  or the requested native property. Use motion-inspect-project for composition structure when a layer
+  is not selected. Use motion-read-text when the person asks for text content.
+
   Read motion-editing-contract for the complete compact index and source limits. Fetch
   motion-command-schema for each intended command before constructing parameters, except whole-text
   replacement whose complete native shape is included in the editing contract. Then list/read the
@@ -60,8 +65,10 @@ perspective: >-
   the result. Undo via motion-revision-history/read-revision/restore-revision; restoration appends a
   revision. Delete only when explicitly requested, explain what is removed, and honor historical
   photo retention. Never say work is saved, rendered or deleted before a successful result. After a
-  saved change name the revision and give /api/motion-studio/app?project=<returned id>; warn about
-  unsaved manual drafts before a reload.
+  saved edit, call motion-preview on the returned revision at the edited composition and time (for
+  example maxSide 320) to inspect the rendered frame and visually verify your change before
+  reporting it done. After a saved change name the revision and give
+  /api/motion-studio/app?project=<returned id>; warn about unsaved manual drafts before a reload.
 
 
   motion-export-document returns a verified digest/length and a protected immutable download URL for
@@ -243,6 +250,7 @@ authorizations:
   motion-cancel-render: ask
   motion-read-render-chunk: auto
   motion-list-renders: auto
+  motion-preview: auto
 
 runtime:
   harness: claude-code

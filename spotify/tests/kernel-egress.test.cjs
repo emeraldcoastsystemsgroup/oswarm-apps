@@ -139,7 +139,7 @@ test('building a playlist posts JSON to /users/:id/playlists then /playlists/:id
   assert.equal(res.body.playlist.id, 'p9');
   assert.equal(res.body.playlist.added, 2);
   assert.deepEqual(calls.map((c) => [c.init.method || 'GET', new URL(c.url).pathname]), [['GET', '/v1/me'], ['POST', '/v1/users/u%201/playlists'], ['POST', '/v1/playlists/p9/tracks']]);
-  assert.deepEqual(JSON.parse(calls[1].init.body), { name: 'Focus', description: 'Built by the OSHAL Spotify concierge', public: false });
+  assert.deepEqual(JSON.parse(calls[1].init.body), { name: 'Focus', description: 'Built by the Open Swarm Spotify concierge', public: false });
   assert.deepEqual(JSON.parse(calls[2].init.body), { uris: ['spotify:track:t1', 'spotify:track:t2'] });
   assertNoCredential(calls);
 });

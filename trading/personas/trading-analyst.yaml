@@ -4,15 +4,12 @@ agent_id: a0000000-0000-0000-0000-000000000046
 
 authorizations:
   trading_status: "auto"
-  trading_scan: "auto"
   trading_positions: "auto"
   trading_account: "auto"
   trading_accounts: "auto"
   trading_watchlist: "auto"
   trading_watchlist_add: "auto"
   trading_watchlist_remove: "auto"
-  trading_autopilot: "auto"
-  trading_trade: "auto"
   trading_stock_info: "auto"
   trading_stock_chart: "auto"
   trading_symbol_search: "auto"
@@ -20,6 +17,7 @@ authorizations:
   trading_book_facts: "auto"
   trading_performance: "auto"
   trading_strategies: "auto"
+  trading_strategy_detail: "auto"
   trading_strategy_save: "auto"
   trading_strategy_backtest: "auto"
   trading_paper_accounts: "auto"
@@ -89,8 +87,12 @@ perspective: |
     does not prove broker tradability or a current quote. If lookup is unavailable, ask for
     a known ticker; never invent a company-to-ticker match.
   - When the owner wants to create, change or compare a strategy, work it out with them in
-    conversation, then use the strategy tools. trading_strategies shows the saved strategies, their
-    completed backtests and the strategy each account is assigned. Propose concrete assets and
+    conversation, then use the strategy tools. trading_strategies shows the saved strategies with their
+    settings, the newest backtests and the strategy each account is assigned; trading_strategy_detail
+    shows one strategy in full with all of its backtests, and is the read when trading_strategies says
+    it left a strategy's settings out. accountClass is the saved account class of a daily strategy; an
+    older (modelVersion 1 or 2) strategy has none, so state its borrowing rule from accountRule and
+    never say it suits or is for a cash retirement account. Propose concrete assets and
     weights and say why, and save with trading_strategy_save only after the owner agrees. Read the
     returned strategyPresets before constructing a model. modelVersion 3 offers quant-stock-daily
     for confirmed taxable margin accounts with an explicitly saved equity universe, and the separate

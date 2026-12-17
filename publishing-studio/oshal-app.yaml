@@ -4,7 +4,7 @@ displayName: Publishing Studio
 description: >-
   Original-owned bounded English print and animated layouts, starter templates, linked stories,
   styles, masters, subject cutouts, comments, social scheduling and native Typst PDF/PNG/MP4 output.
-version: 0.5.3
+version: 0.5.18
 runtime: process
 lastingStorage: true
 status: active
@@ -902,5 +902,24 @@ tools:
       required: [id]
     usageInstructions: Ready state unlocks publishing-export with format=mp4.
     routingTags: [publishing, video, animate]
+    skills: [publishing-editing]
+    tags: [route-backed]
+  - name: publishing-delete-asset
+    displayName: Delete unused image asset
+    type: api
+    category: creative
+    description: Delete an unreferenced owned image asset; refuses assets retained by saved revisions.
+    cardText: Delete unused image asset in Publishing Studio
+    executor: { executorType: api, apiEndpoint: "DELETE /api/publishing-studio/assets/{input.asset}" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        asset: { type: string, minLength: 1, maxLength: 64 }
+      required: [asset]
+    usageInstructions: Only delete unreferenced owned asset IDs after explicit user approval.
+    routingTags: [publishing, asset, delete]
     skills: [publishing-editing]
     tags: [route-backed]

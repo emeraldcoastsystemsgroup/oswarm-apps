@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>OSHAL Camera Ops</title>
+<title>Camera Ops</title>
 <link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
 <script src="/shared/ui/js/surface-theme.js"></script>
 <!-- Audience view (ADR-164 D6). The Home shell opens this page with ?audience=family: the household's cameras (online,
@@ -446,6 +446,7 @@
         <span class="transport-side" id="localSide"></span>
       </div>
       <p class="guide" id="localStatus" role="status"></p>
+      <p class="hint" id="remoteAvailability" role="status" hidden></p>
       <section class="strip-box" aria-label="Captures">
         <h2>Captures</h2>
         <div class="strip" id="localStrip"></div>
@@ -643,7 +644,7 @@ function status(kind, msg) {
   status._h = setTimeout(() => { el.textContent = ''; el.className = 'status-line'; }, 5000);
 }
 async function getJson(path) {
-  const res = await fetch(path, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+  const res = await fetch(path, { credentials: 'same-origin', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
   if (!res.ok) throw new Error('HTTP ' + res.status);
   return res.json();
 }
@@ -658,7 +659,11 @@ function applyScreens() {
   for (const t of $('screenTabs').querySelectorAll('[role="tab"]')) t.setAttribute('aria-selected', String(t.dataset.screen === screen));
   renderMore();
 }
-function showScreen(name) { screen = name === 'cameras' ? 'cameras' : 'camera'; applyScreens(); }
+function showScreen(name) {
+  screen = name === 'cameras' ? 'cameras' : 'camera';
+  applyScreens();
+  requestRemoteRefresh();
+}
 /** More holds this screen's own items; it is withheld when none of them is shown. */
 function renderMore() {
   const onCams = screen === 'cameras';
@@ -725,9 +730,9 @@ function renderFleet() {
     box.appendChild(row);
   }
 }
-function selectCam(id) {
+function selectCam(id, refresh = true) {
   if (selCam === id) return;
-  selCam = id;
+  selCam = id; remoteSelectionVersion++;
   capSince = 0; evSince = 0; captures = [];
   rec = { active: false, baseS: 0, baseMs: 0 };
   $('capList').innerHTML = ''; $('events').innerHTML = '';
@@ -735,7 +740,7 @@ function selectCam(id) {
   const f = selInfo();
   applyTelemetry(f ? f.telemetry : null);
   renderFleet();
-  pollState(); pollCaptures(); pollEvents();
+  if (refresh) requestRemoteRefresh();
 }
 
 // ── Telemetry / control state ────────────────────────────────────────────────
@@ -898,7 +903,7 @@ async function op(name, extra) {
   if (r.ok) {
     if (r.body.telemetry) applyTelemetry(r.body.telemetry);
     status('ok', OK_MSG[name] || name);
-    pollFleet(); pollCaptures();
+    requestRemoteRefresh();
   } else {
     handleErr(r);
   }
@@ -923,20 +928,48 @@ async function showDeleteConfirm() {
   if (yes) confirmDeleteAll();
 }
 function resetCaptures() {
-  captures = []; capSince = 0;
+  captures = []; capSince = 0; remoteSelectionVersion++;
   $('capList').innerHTML = '';
   renderCaptures();
-  pollCaptures();
+  requestRemoteRefresh();
 }
 
 // ── Polling ──────────────────────────────────────────────────────────────────
+const REMOTE_ACTIVE_MS = 1500, REMOTE_DISCOVERY_MS = 15000;
+let remoteTimer, remoteBusy = false, remoteRequested = false, remoteSelectionVersion = 0;
+
+function requestRemoteRefresh() {
+  clearTimeout(remoteTimer);
+  if (document.hidden) return;
+  if (remoteBusy) { remoteRequested = true; return; }
+  void refreshRemote();
+}
+
+async function refreshRemote() {
+  if (document.hidden) return;
+  remoteBusy = true;
+  try {
+    await pollFleet();
+    if (!document.hidden && screen === 'cameras') await Promise.all([pollState(), pollCaptures(), pollEvents()]);
+  } finally {
+    remoteBusy = false;
+    const delay = remoteRequested ? 0 : screen === 'cameras' ? REMOTE_ACTIVE_MS : REMOTE_DISCOVERY_MS;
+    remoteRequested = false;
+    if (!document.hidden) remoteTimer = setTimeout(refreshRemote, delay);
+  }
+}
+
 async function pollFleet() {
   try {
     const r = await getJson('/api/camera/fleet');
     fleet = Array.isArray(r.fleet) ? r.fleet : [];
     fleetDetail = typeof r.detail === 'string' ? r.detail : '';
+    const notice = $('remoteAvailability');
+    const detail = r.native === true && r.configured === false && !fleet.length ? fleetDetail : '';
+    if (notice.textContent !== detail) notice.textContent = detail;
+    notice.hidden = !detail;
     fleetRead = true;
-    if (!fleet.find((f) => f.cameraId === selCam)) selCam = fleet.length ? fleet[0].cameraId : null;
+    if (!fleet.some((f) => f.cameraId === selCam)) selectCam(fleet[0]?.cameraId ?? null, false);
     renderFleet();
     // Fleet telemetry is a fallback readout; /state stays authoritative when it answers.
     const f = selInfo(); applyTelemetry(f ? f.telemetry : null);
@@ -945,15 +978,19 @@ async function pollFleet() {
 }
 async function pollState() {
   if (!selCam) return;
+  const version = remoteSelectionVersion;
   try {
     const r = await getJson('/api/camera/state?cameraId=' + encodeURIComponent(selCam));
+    if (version !== remoteSelectionVersion) return;
     if (r && r.telemetry) applyTelemetry(r.telemetry);
   } catch (e) { /* transient */ }
 }
 async function pollCaptures() {
   if (!selCam) return;
+  const version = remoteSelectionVersion;
   try {
     const r = await getJson('/api/camera/captures?cameraId=' + encodeURIComponent(selCam) + '&since=' + capSince);
+    if (version !== remoteSelectionVersion) return;
     const list = Array.isArray(r.captures) ? r.captures : [];
     if (!list.length) return;
     for (const c of list) { const seq = num(c.seq); if (seq > capSince) capSince = seq; }
@@ -964,8 +1001,10 @@ async function pollCaptures() {
 }
 async function pollEvents() {
   if (!selCam) return;
+  const version = remoteSelectionVersion;
   try {
     const r = await getJson('/api/camera/events?cameraId=' + encodeURIComponent(selCam) + '&since=' + evSince);
+    if (version !== remoteSelectionVersion) return;
     const list = Array.isArray(r.events) ? r.events : [];
     list.sort((a, b) => num(a.seq) - num(b.seq));
     for (const ev of list) {
@@ -1077,7 +1116,7 @@ async function refreshLocalDevices() {
   renderLocal();
 }
 async function localConnect(cameraId) {
-  if (!haveMedia()) { localFail('This browser cannot reach a camera from this page.', 'Open oshal over https:// (or http://localhost), then press Turn on camera again.'); return; }
+  if (!haveMedia()) { localFail('This browser cannot reach a camera from this page.', 'Load Open Swarm over https:// (or http://localhost), then press Turn on camera again.'); return; }
   if (localStarting) return;
   const target = localCams.find((c) => c.cameraId === cameraId);
   stopLocalStream(true);
@@ -1258,10 +1297,14 @@ function renderShutter(live) {
     b.disabled = busy;
   }
 }
-function renderStrip() {
+function renderStrip(live) {
   const box = $('localStrip');
   box.replaceChildren();
-  if (!localCaptures.length) { box.appendChild(mk('p', 'muted', 'No captures yet. Press the shutter.')); return; }
+  if (!localCaptures.length) {
+    const guidance = live ? 'Press the shutter.' : 'Turn on the camera to get started.';
+    box.appendChild(mk('p', 'muted', 'No captures yet. ' + guidance));
+    return;
+  }
   for (const c of localCaptures) {
     const a = mk('a', 'strip-item');
     a.href = c.url; a.download = c.name; a.title = c.name + (c.sizeKB ? ' · ' + c.sizeKB + ' KB' : '');
@@ -1280,7 +1323,7 @@ function renderLocal() {
   $('localDeviceSel').hidden = localCams.length < 2;
   $('localSide').textContent = live ? (localCaptures.length ? localCaptures.length + ' saved' : '') : '';
   renderShutter(live);
-  renderStrip();
+  renderStrip(live);
   renderMore();
 }
 /** A camera already allowed turns on by itself; a refused one says how to allow it before anything is pressed. */
@@ -1329,7 +1372,6 @@ function wire() {
     note.textContent = 'Feed URL declared, but the browser could not load it.';
   });
 }
-function tick() { pollFleet(); pollState(); pollCaptures(); pollEvents(); }
 async function boot() {
   wire();
   renderLocal();
@@ -1338,11 +1380,8 @@ async function boot() {
     if (navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', () => refreshLocalDevices().catch(() => {}));
     readCameraPermission();
   }
-  await pollFleet();
-  await pollState();
-  pollCaptures();
-  pollEvents();
-  setInterval(tick, 1500);
+  document.addEventListener('visibilitychange', requestRemoteRefresh);
+  requestRemoteRefresh();
   setInterval(tickTimer, 250);
 }
 // The full page only: under an audience view the shared kit paints instead (see the head script), so no control is

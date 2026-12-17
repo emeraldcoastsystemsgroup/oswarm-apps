@@ -1,0 +1,70 @@
+name: engineering-shelf
+displayName: Engineering shelf
+description: One role for the engineering applications. Assigning its Engineer role at Access gives a person Design Studio, CAD Studio, Circuit Lab, Embodied Swarm and Scan to Print together, each on the person's own work. It has no screen of its own.
+version: 1.0.0
+status: active
+suite: ai-engineering   # ADR-097: primary catalog shelf
+hidden: true
+rating:
+  memoryMb: { low: 16, high: 64, basis: declared }
+  features: []   # no model in the loop (T0)
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: engineering-shelf
+  ref: main
+uses:
+  - application-authorization
+  - experience-roles
+  - app-dependencies
+  - test-catalog
+dependencies:
+  required:
+    apps: [design-studio, cad-studio, circuit-lab, embodied, scan-to-print]
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+authorization:
+  version: 1
+  catalog: authorization.yaml
+  roleTemplates:
+    - id: engineer
+      version: 1
+      label: 'Engineer: Design Studio, CAD Studio, Circuit Lab, Embodied Swarm and Scan to Print, each on the person''s own work'
+      members:
+        - { app: engineering-shelf, role: engineer }
+        - { app: design-studio, role: '@app-admin' }
+        - { app: cad-studio, role: '@app-admin' }
+        - { app: circuit-lab, role: '@app-admin' }
+        - { app: embodied, role: '@app-admin' }
+        - { app: scan-to-print, role: maker }
+routes:
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/engineering-shelf/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+  - module: routes/shelf-routes.js
+    factory: createShelfRoutes
+    mountPath: /api/engineering-shelf/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/engineering-shelf/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+connectors: []

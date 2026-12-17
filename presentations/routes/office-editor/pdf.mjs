@@ -2,6 +2,7 @@ import{createRequire}from'node:module';
 import{deflateSync}from'node:zlib';
 import{validate,plain,address}from'../../tools/office/model.mjs';
 import{workbookCalculator,displayValue}from'../../tools/office/formulas.mjs';
+import{withPdfFonts,pdfTextWidth,pdfTextOps,pdfFontObjects,pdfInfoString}from'./pdf-fonts.mjs';
 const require=createRequire(import.meta.url);
 
 const STANDARD_FONTS=[
@@ -10,44 +11,16 @@ const STANDARD_FONTS=[
  ['F9','Courier'],['F10','Courier-Bold'],['F11','Courier-Oblique'],['F12','Courier-BoldOblique']
 ];
 
-const WIN_ANSI_EXTRA=new Map([
- [0x20ac,0x80],[0x201a,0x82],[0x0192,0x83],[0x201e,0x84],[0x2026,0x85],[0x2020,0x86],[0x2021,0x87],
- [0x02c6,0x88],[0x2030,0x89],[0x0160,0x8a],[0x2039,0x8b],[0x0152,0x8c],[0x017d,0x8e],[0x2018,0x91],
- [0x2019,0x92],[0x201c,0x93],[0x201d,0x94],[0x2022,0x95],[0x2013,0x96],[0x2014,0x97],[0x02dc,0x98],
- [0x2122,0x99],[0x0161,0x9a],[0x203a,0x9b],[0x0153,0x9c],[0x017e,0x9e],[0x0178,0x9f]
-]);
-
-function fontKey(runStyle){
+function standardFont(runStyle){
  const fam=(runStyle.fontFamily??'Arial').toLowerCase();
  const base=/times|georgia|garamond|cambria|serif/.test(fam)&&!/sans/.test(fam)?4:/courier|consolas|monaco|menlo|mono/.test(fam)?8:0;
  const offset=(runStyle.bold?1:0)+(runStyle.italic?2:0);
- return STANDARD_FONTS[base+offset][0];
-}
-
-function charWidthFactor(ch,bold){
- if(ch===' ')return 0.28;
- if(/[ilI1.,:;|!'`]/.test(ch))return bold?0.32:0.28;
- if(/[mwMW@%]/.test(ch))return bold?0.82:0.78;
- if(/[A-Z0-9]/.test(ch))return bold?0.66:0.62;
- return bold?0.56:0.52;
+ return STANDARD_FONTS[base+offset];
 }
 
 function measureText(str,runStyle){
- let sum=0;
- for(const ch of str)sum+=charWidthFactor(ch,runStyle.bold);
- return sum*(runStyle.fontSize??12);
-}
-
-function pdfString(str){
- let out='(';
- for(const ch of String(str)){
-  const code=ch.codePointAt(0);
-  const byte=WIN_ANSI_EXTRA.get(code)??(code>=0x20&&code<=0x7e?code:code>=0xa0&&code<=0xff?code:0x3f);
-  if(byte===0x28||byte===0x29||byte===0x5c)out+='\\'+String.fromCharCode(byte);
-  else if(byte<0x20||byte>0x7e)out+='\\'+byte.toString(8).padStart(3,'0');
-  else out+=String.fromCharCode(byte);
- }
- return out+')';
+ const [,face]=standardFont(runStyle);
+ return pdfTextWidth(str,runStyle,face);
 }
 
 function rgbFloats(hexColor){
@@ -56,16 +29,25 @@ function rgbFloats(hexColor){
  return[((n>>16)&255)/255,((n>>8)&255)/255,(n&255)/255].map(v=>v.toFixed(4)).join(' ');
 }
 
+/** Keep the established omitted-indent list origin while measuring the typed text accurately. */
+function legacyListMarkerWidth(text,style){
+ const size=style.fontSize??12;
+ if(text===' ')return size*0.28;
+ if(text==='•')return size*(style.bold?0.56:0.52);
+ const narrow=style.bold?0.32:0.28, digit=style.bold?0.66:0.62;
+ return size*[...text].reduce((width,char)=>width+(char==='1'||char==='.'?narrow:digit),0);
+}
+
 function wrapRuns(values,maxWidth){
  const lines=[[]];let lineW=0;
  const tokens=[];
  for(const run of values){
   const parts=run.text.split(/(\n|\s+)/);
-  for(const part of parts)if(part)tokens.push({text:part,style:run.style});
+  for(const part of parts)if(part)tokens.push({text:part,style:run.style,legacyListMarker:run.legacyListMarker});
  }
  for(const tok of tokens){
   if(tok.text==='\n'){lines.push([]);lineW=0;continue;}
-  const w=measureText(tok.text,tok.style);
+  const w=tok.legacyListMarker?legacyListMarkerWidth(tok.text,tok.style):measureText(tok.text,tok.style);
   if(lineW>0&&lineW+w>maxWidth&&!/^\s+$/.test(tok.text)){lines.push([]);lineW=0;}
   if(lineW===0&&/^\s+$/.test(tok.text)&&lines.length>1)continue;
   lines.at(-1).push({text:tok.text,style:tok.style,width:w});
@@ -74,8 +56,12 @@ function wrapRuns(values,maxWidth){
  return lines.map(segs=>({segments:segs,width:segs.reduce((s,x)=>s+x.width,0),height:Math.max(12,...segs.map(s=>s.style.fontSize))}));
 }
 
+function prefixedRuns(values,prefix){
+ return prefix?[{text:prefix,legacyListMarker:true,style:values[0]?.style??{fontFamily:'Arial',fontSize:12,bold:false,italic:false,underline:false,color:'#172033',highlight:'transparent',align:'left'}},...values]:values;
+}
+
 function drawWrappedRuns(ops,values,{x,yTop,width,pageHeight,lineMult=1.3,prefix=''}){
- const runValues=prefix?[{text:prefix,style:values[0]?.style??{fontFamily:'Arial',fontSize:12,bold:false,italic:false,underline:false,color:'#172033',highlight:'transparent',align:'left'}},...values]:values;
+ const runValues=prefixedRuns(values,prefix);
  const align=values[0]?.style?.align??'left',lines=wrapRuns(runValues,Math.max(24,width));
  let cursorY=yTop;
  for(const line of lines){
@@ -85,7 +71,7 @@ function drawWrappedRuns(ops,values,{x,yTop,width,pageHeight,lineMult=1.3,prefix
    if(seg.style.highlight&&seg.style.highlight!=='transparent'){
     ops.push(`q ${rgbFloats(seg.style.highlight)} rg ${curX.toFixed(2)} ${(baseline-line.height*0.22).toFixed(2)} ${seg.width.toFixed(2)} ${(line.height*1.08).toFixed(2)} re f Q`);
    }
-   ops.push(`BT /${fontKey(seg.style)} ${seg.style.fontSize.toFixed(2)} Tf ${rgbFloats(seg.style.color)} rg ${curX.toFixed(2)} ${baseline.toFixed(2)} Td ${pdfString(seg.text)} Tj ET`);
+   ops.push(`BT ${rgbFloats(seg.style.color)} rg ${curX.toFixed(2)} ${baseline.toFixed(2)} Td ${pdfTextOps(seg.text,standardFont(seg.style)[0],seg.style.fontSize)} ET`);
    if(seg.style.underline&&seg.text.trim()){
     ops.push(`q 0.6 w ${rgbFloats(seg.style.color)} RG ${curX.toFixed(2)} ${(baseline-1.5).toFixed(2)} m ${(curX+seg.width).toFixed(2)} ${(baseline-1.5).toFixed(2)} l S Q`);
    }
@@ -123,26 +109,89 @@ function renderTableBlock(ops,rows,{x,yTop,width,pageHeight}){
  return curY-yTop;
 }
 
+function wordPrefix(block,number){return block.list==='bullet'?'\u2022 ':block.list==='number'?`${number}. `:'';}
+
+function wordBlockHeight(block,width,number){
+ if(block.type==='paragraph'){
+  const prefix=wordPrefix(block,number),offset=block.indentLeft??(prefix?12:0);
+  const lines=wrapRuns(prefixedRuns(block.runs,block.indentLeft===undefined?prefix:''),Math.max(24,width-offset));
+  return block.spacingBefore+lines.reduce((sum,line)=>sum+line.height*block.lineHeight,0)+block.spacingAfter;
+ }
+ if(block.type==='image')return block.height*Math.min(1,width/block.width)+8;
+ const colW=width/block.rows[0].length;
+ return block.rows.reduce((sum,row)=>sum+Math.max(...row.map(cell=>Math.max(20,wrapRuns(cell,Math.max(20,colW-8)).reduce((height,line)=>height+line.height*1.25,0)+8))),0)+8;
+}
+
+function wordKeepHeights(blocks,width){
+ if(!blocks.some(block=>block.keepWithNext===true))return null;
+ let number=0;
+ const heights=blocks.map(block=>{number=block.type==='paragraph'&&block.list==='number'?number+1:0;return wordBlockHeight(block,width,number);});
+ for(let index=heights.length-2;index>=0;index--)if(blocks[index].keepWithNext===true)heights[index]+=heights[index+1];
+ return heights;
+}
+
+function splitTabRuns(runs){
+ const left=[],right=[];let seen=false;
+ for(const run of runs){
+  if(!seen&&run.text.includes('\t')){
+   const at=run.text.indexOf('\t'),before=run.text.slice(0,at),after=run.text.slice(at+1).replace(/\t/g,' ');
+   if(before)left.push({text:before,style:{...run.style,align:'left'}});
+   if(after)right.push({text:after,style:{...run.style,align:'right'}});
+   seen=true;
+  }else if(seen)right.push({text:run.text.replace(/\t/g,' '),style:{...run.style,align:'right'}});
+  else left.push({text:run.text,style:{...run.style,align:'left'}});
+ }
+ return seen&&right.length?{left,right}:null;
+}
+
+function drawParagraphBlock(ops,blk,{x,y,width,pageHeight,prefix,explicit}){
+ const tab=blk.tabRight!==undefined?splitTabRuns(blk.runs):null;
+ let used;
+ if(tab){
+  const rightW=tab.right.reduce((sum,run)=>sum+measureText(run.text,run.style),0);
+  const spanW=Math.max(24,Math.min(width,blk.tabRight-(explicit?blk.indentLeft:0)));
+  const leftW=Math.max(24,spanW-rightW-8);
+  const rightH=drawWrappedRuns(ops,tab.right,{x,yTop:y,width:spanW,pageHeight,lineMult:blk.lineHeight});
+  const leftH=tab.left.length?drawWrappedRuns(ops,tab.left,{x,yTop:y,width:leftW,pageHeight,lineMult:blk.lineHeight,prefix:explicit?'':prefix}):0;
+  used=Math.max(leftH,rightH);
+ }else{
+  used=drawWrappedRuns(ops,blk.runs,{x,yTop:y,width,pageHeight,lineMult:blk.lineHeight,prefix:explicit?'':prefix});
+ }
+ if(blk.borderBottom){
+  const ruleY=pageHeight-(y+used+1);
+  ops.push(`q 0.75 w ${rgbFloats(blk.borderBottom)} RG ${x.toFixed(2)} ${ruleY.toFixed(2)} m ${(x+width).toFixed(2)} ${ruleY.toFixed(2)} l S Q`);
+  used+=2;
+ }
+ return used;
+}
+
 function layoutWordPages(model,images){
  const w=model.pageWidth,h=model.pageHeight,m=model.margins,usableW=w-m.left-m.right,out=[];
  const frameOps=()=>{
   const ops=[`q 1 1 1 rg 0 0 ${w.toFixed(2)} ${h.toFixed(2)} re f Q`];
-  if(model.header)ops.push(`BT /F1 10 Tf 0.3922 0.4549 0.5451 rg ${m.left.toFixed(2)} ${(h-24).toFixed(2)} Td ${pdfString(model.header)} Tj ET`);
-  if(model.footer)ops.push(`BT /F1 10 Tf 0.3922 0.4549 0.5451 rg ${m.left.toFixed(2)} 18 Td ${pdfString(model.footer)} Tj ET`);
+  if(model.header)ops.push(`BT 0.3922 0.4549 0.5451 rg ${m.left.toFixed(2)} ${(h-24).toFixed(2)} Td ${pdfTextOps(model.header,'F1',10)} ET`);
+  if(model.footer)ops.push(`BT 0.3922 0.4549 0.5451 rg ${m.left.toFixed(2)} 18 Td ${pdfTextOps(model.footer,'F1',10)} ET`);
   return ops;
  };
  for(const page of model.pages){
   let ops=frameOps(),y=m.top,listNum=0;
+  const keepHeights=wordKeepHeights(page.blocks,usableW);
   const ensureSpace=need=>{if(y>m.top&&y+need>h-m.bottom){out.push({width:w,height:h,ops});ops=frameOps();y=m.top;}};
-  for(const blk of page.blocks){
+  for(const[index,blk]of page.blocks.entries()){
+   if(blk.keepWithNext===true&&keepHeights[index]<=h-m.top-m.bottom)ensureSpace(keepHeights[index]);
    if(blk.type==='paragraph'){
     listNum=blk.list==='number'?listNum+1:0;
-    const prefix=blk.list==='bullet'?'\u2022 ':blk.list==='number'?`${listNum}. `:'';
-    const estLines=wrapRuns(blk.runs,Math.max(24,usableW-(prefix?14:0)));
+    const prefix=wordPrefix(blk,listNum);
+    const explicit=blk.indentLeft!==undefined,offset=explicit?blk.indentLeft:(prefix?12:0);
+    const estLines=wrapRuns(blk.runs,Math.max(24,usableW-(explicit?offset:(prefix?14:0))));
     const estH=blk.spacingBefore+estLines.reduce((s,l)=>s+l.height*blk.lineHeight,0)+blk.spacingAfter;
     ensureSpace(Math.min(estH,h-m.top-m.bottom));
     y+=blk.spacingBefore;
-    y+=drawWrappedRuns(ops,blk.runs,{x:m.left+(prefix?12:0),yTop:y,width:usableW-(prefix?12:0),pageHeight:h,lineMult:blk.lineHeight,prefix});
+    if(explicit&&prefix){
+     const markerWidth=Math.max(12.6,prefix.length*blk.runs[0].style.fontSize*.6);
+     drawWrappedRuns(ops,[{text:prefix.trimEnd(),style:{...blk.runs[0].style,align:'left'}}],{x:m.left+offset-markerWidth,yTop:y,width:markerWidth,pageHeight:h,lineMult:blk.lineHeight});
+    }
+    y+=drawParagraphBlock(ops,blk,{x:m.left+offset,y,width:usableW-offset,pageHeight:h,prefix,explicit});
     y+=blk.spacingAfter;
    }else if(blk.type==='table'){
     listNum=0;ensureSpace(36);
@@ -197,7 +246,7 @@ function layoutWorkbookPages(model){
   let maxR=4,maxC=3;
   for(const key of keys){const m=/^([A-Z]+)(\d+)$/.exec(key);if(!m)continue;let c=0;for(const ch of m[1])c=c*26+ch.charCodeAt(0)-64;maxC=Math.max(maxC,Math.min(10,c));maxR=Math.max(maxR,Math.min(60,Number(m[2])));}
   const colW=(w-72)/maxC,rowH=20;
-  let ops=[`q 1 1 1 rg 0 0 ${w} ${h} re f Q`,`BT /F2 14 Tf 0.0902 0.1255 0.2000 rg 36 ${(h-40).toFixed(2)} Td ${pdfString(sheet.name)} Tj ET`],y=54;
+  let ops=[`q 1 1 1 rg 0 0 ${w} ${h} re f Q`,`BT 0.0902 0.1255 0.2000 rg 36 ${(h-40).toFixed(2)} Td ${pdfTextOps(sheet.name,'F2',14)} ET`],y=54;
   for(let r=0;r<maxR;r++){
    if(y+rowH>h-36){out.push({width:w,height:h,ops});ops=[`q 1 1 1 rg 0 0 ${w} ${h} re f Q`];y=36;}
    for(let c=0;c<maxC;c++){
@@ -205,7 +254,7 @@ function layoutWorkbookPages(model){
     const cx=36+c*colW,by=h-(y+rowH);
     if(cell?.style?.fill&&cell.style.fill!=='#ffffff')ops.push(`q ${rgbFloats(cell.style.fill)} rg ${cx.toFixed(2)} ${by.toFixed(2)} ${colW.toFixed(2)} ${rowH} re f Q`);
     ops.push(`q 0.5 w 0.8627 0.8863 0.9216 RG ${cx.toFixed(2)} ${by.toFixed(2)} ${colW.toFixed(2)} ${rowH} re S Q`);
-    if(val!=='')ops.push(`BT /${fontKey(cell?.style??{})} 10 Tf ${rgbFloats(cell?.style?.color??'#172033')} rg ${(cx+4).toFixed(2)} ${(by+6).toFixed(2)} Td ${pdfString(String(val).slice(0,32))} Tj ET`);
+    if(val!=='')ops.push(`BT ${rgbFloats(cell?.style?.color??'#172033')} rg ${(cx+4).toFixed(2)} ${(by+6).toFixed(2)} Td ${pdfTextOps([...String(val)].slice(0,32).join(''),standardFont(cell?.style??{})[0],10)} ET`);
    }
    y+=rowH;
   }
@@ -214,11 +263,12 @@ function layoutWorkbookPages(model){
  return out;
 }
 
-function assemblePdf(pages,images,title){
+async function assemblePdf(pages,images,title){
  const objects=[];
  const addObj=body=>{objects.push(Buffer.isBuffer(body)?body:Buffer.from(body,'latin1'));return objects.length;};
  const catalogId=addObj(''),pagesRootId=addObj('');
  const fontIds=STANDARD_FONTS.map(([key,base])=>[key,addObj(`<< /Type /Font /Subtype /Type1 /BaseFont /${base} /Encoding /WinAnsiEncoding >>`)]);
+ fontIds.push(...await pdfFontObjects(addObj));
  const imageIds=[...images.values()].map(img=>{
   const head=Buffer.from(`<< /Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length ${img.compressed.length} >>\nstream\n`,'latin1');
   return[img.name,addObj(Buffer.concat([head,img.compressed,Buffer.from('\nendstream','latin1')]))];
@@ -230,7 +280,7 @@ function assemblePdf(pages,images,title){
   const contentId=addObj(Buffer.concat([Buffer.from(`<< /Length ${stream.length} >>\nstream\n`,'latin1'),stream,Buffer.from('\nendstream','latin1')]));
   return addObj(`<< /Type /Page /Parent ${pagesRootId} 0 R /MediaBox [0 0 ${page.width.toFixed(2)} ${page.height.toFixed(2)}] /Resources << /Font ${fontDict}${xObjDict} >> /Contents ${contentId} 0 R >>`);
  });
- const infoId=addObj(`<< /Title ${pdfString(title)} /Producer (oshal AI Office) >>`);
+ const infoId=addObj(`<< /Title ${pdfInfoString(title)} /Producer (Open Swarm AI Office) >>`);
  objects[catalogId-1]=Buffer.from(`<< /Type /Catalog /Pages ${pagesRootId} 0 R >>`,'latin1');
  objects[pagesRootId-1]=Buffer.from(`<< /Type /Pages /Count ${pageIds.length} /Kids [${pageIds.map(id=>`${id} 0 R`).join(' ')}] >>`,'latin1');
  const chunks=[Buffer.from('%PDF-1.7\n%\xff\xff\xff\xff\n','latin1')],offsets=[0];
@@ -248,9 +298,19 @@ function assemblePdf(pages,images,title){
 }
 
 export async function renderPdf(input){
- const model=validate(input),images=await decodeImages(model);
- const pages=model.kind==='docx'?layoutWordPages(model,images):model.kind==='pptx'?layoutSlidePages(model,images):layoutWorkbookPages(model);
- return assemblePdf(pages,images,model.title);
+ const model=validate(input);
+ return withPdfFonts(model,async()=>{
+  const images=await decodeImages(model);
+  const pages=model.kind==='docx'?layoutWordPages(model,images):model.kind==='pptx'?layoutSlidePages(model,images):layoutWorkbookPages(model);
+  return assemblePdf(pages,images,model.title);
+ });
+}
+
+function indentedText(item,prefix){
+ const value=plain(item.runs);
+ if(item.indentLeft===undefined)return prefix+value;
+ const spaces=Math.round(item.indentLeft/6),padding=' '.repeat(spaces);
+ return value.split('\n').map((line,index)=>(index?padding:' '.repeat(Math.max(0,spaces-prefix.length))+prefix)+line).join('\n');
 }
 
 export function renderPlainText(input){
@@ -272,7 +332,7 @@ export function renderPlainText(input){
    if(item.runs){
     num=item.list==='number'?num+1:0;
     const prefix=item.list==='bullet'?'- ':item.list==='number'?`${num}. `:'';
-    lines.push(prefix+plain(item.runs));
+    lines.push(indentedText(item,prefix));
    }else if(item.type==='table'){
     num=0;
     for(const row of item.rows)lines.push(row.map(cell=>plain(cell)).join('\t'));

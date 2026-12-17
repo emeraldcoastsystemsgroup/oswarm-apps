@@ -71,7 +71,7 @@ function toStlBinary(mesh) {
     const count = mesh.triangles.length;
     const buffer = new ArrayBuffer(stlBinaryByteLength(count));
     const view = new DataView(buffer);
-    writeHeader(view, `oshal geometry binary STL - ${count} facets`);
+    writeHeader(view, `Open Swarm geometry binary STL - ${count} facets`);
     view.setUint32(exports.STL_HEADER_BYTES, count, true);
     const normals = (0, mesh_metrics_1.recomputeNormals)(mesh);
     for (let i = 0; i < count; i += 1) {

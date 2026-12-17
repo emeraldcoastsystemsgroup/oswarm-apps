@@ -5,9 +5,10 @@
   const STAGES = [
     { id: 'matches', label: 'New matches', status: '', href: BOARD + '?view=matches', count: 'matches', side: 'jobs' },
     { id: 'saved', label: 'Saved', status: 'saved', href: BOARD + '?view=saved', count: 'saved', side: 'jobs' },
-    { id: 'preparing', label: 'Getting ready', status: 'queue', href: BOARD + '?view=queue', count: 'queue', side: 'jobs' },
+    { id: 'preparing', label: 'Prepared', status: 'queue', href: BOARD + '?view=queue', count: 'queue', side: 'jobs' },
+    { id: 'didnt-go-through', label: 'Failed', status: 'didnt-go-through', href: BOARD + '?view=didnt-go-through', count: 'didntGoThrough', side: 'jobs' },
     { id: 'dismissed', label: 'Removed', status: 'dismissed', href: BOARD + '?view=dismissed', side: 'jobs' },
-    { id: 'applied', label: 'Applied', status: 'tracked', href: BOARD + '?view=status', count: 'tracked', side: 'applications' },
+    { id: 'applied', label: 'Applied', status: 'applied', href: BOARD + '?view=status', count: 'applied', side: 'applications' },
     { id: 'interviewing', label: 'Interviewing', status: 'interview', href: BOARD + '?view=interviewing', count: 'interview', side: 'applications' },
     { id: 'offer', label: 'Offer', status: 'offer', href: BOARD + '?view=offer', count: 'offer', side: 'applications' },
     { id: 'closed', label: 'Closed', status: 'rejected', href: BOARD + '?view=closed', count: 'rejected', side: 'applications' },
@@ -15,7 +16,7 @@
   /** Home's pipeline, in the order a job moves. */
   const PIPELINE = ['matches', 'saved', 'preparing', 'applied', 'interviewing', 'offer'].map((id) => STAGES.find((stage) => stage.id === id));
   /** ?view= values, old and new, to the board status they open. */
-  const VIEW_STATUS = { matches: '', queue: 'queue', status: 'tracked', saved: 'saved', approve: 'saved', interviewing: 'interview', offer: 'offer', closed: 'rejected', dismissed: 'dismissed' };
+  const VIEW_STATUS = { matches: '', queue: 'queue', status: 'applied', saved: 'saved', approve: 'saved', interviewing: 'interview', offer: 'offer', closed: 'rejected', dismissed: 'dismissed', 'didnt-go-through': 'didnt-go-through' };
   /** How many of Career's picks a page shows at once; the next ones follow as these are prepared or removed. */
   const PICK_LIMIT = 10;
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -38,7 +39,8 @@
     const now = STAGES.find((stage) => stage.id === current) || STAGES[1];
     const chip = (stage) => {
       const n = stage.count && counts[stage.count] > 0 ? `<span class="n">${counts[stage.count]}</span>` : '';
-      return `<a class="tab" role="tab" data-stage="${stage.id}" data-k="${stage.status}" href="${stage.href}" aria-selected="${stage.id === now.id}">${esc(stage.label)}${n}</a>`;
+      const asked = stage.id === 'didnt-go-through' && counts.answersToReview > 0 ? `<span class="n-review">${counts.answersToReview} to review</span>` : '';
+      return `<a class="tab" role="tab" data-stage="${stage.id}" data-k="${stage.status}" href="${stage.href}" aria-selected="${stage.id === now.id}">${esc(stage.label)}${n}${asked}</a>`;
     };
     host.setAttribute('role', 'tablist');
     host.setAttribute('aria-label', 'Application stages');
@@ -62,6 +64,8 @@
         out.saved = Number(data.saved) || 0;
         if(Number.isSafeInteger(data.matches)&&data.matches>=0)out.matches=data.matches;
         for (const row of data.byStatus || []) out[row.status] = Number(row.n) || 0;
+        if (typeof data.applied === 'number') out.applied = data.applied;
+        if (typeof data.interviewing === 'number' && out.interview == null) out.interview = data.interviewing;
         if (typeof data.queued === 'number') out.queue = data.queued;
         if (typeof data.tracked === 'number') out.tracked = data.tracked;
       }

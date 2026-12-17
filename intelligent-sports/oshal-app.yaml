@@ -6,10 +6,12 @@ rating:
   features: []   # no model in the loop (T0)
 displayName: Intelligent Sports
 description: >-
-  One front door for sport: manage your own fantasy football team, and follow a team's next game
-  with an odds maker that is graded on closing-line value before it may stake anything. Each
-  destination remains owned by its member app.
-version: 1.0.3
+  One front door for sport. Intelligent Sports is a group with no work of its own: one toolbar
+  that opens its two member applications' screens. Fantasy Football manages your own fantasy
+  football team, and Sports Edge follows a team's next game with an odds maker that is graded on
+  closing-line value before it may stake anything. Each does its own work and keeps its own data.
+version: 1.0.5
+testing: { version: 1, catalog: tests/test-lab.yaml }
 status: active
 scope: public
 theme: light-blue

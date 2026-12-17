@@ -8,7 +8,7 @@ cases:
       kind: smoke
       smoke: package-readiness
     expected:
-      - The installed phone-control package answers its identity and version 1.15.0 with its store open.
+      - The installed phone-control package answers its identity and version 1.20.4 with its store open.
     prerequisites: []
     sideEffects: none
     isolation:
@@ -32,6 +32,7 @@ cases:
       - Link, title, app-list and sequence plans return planned true and executed false, preserve the exact computer command and write no execution history; actual recorded success and failure remain owner-scoped.
       - The Connection Concierge never offers Connect in console; an RDP question gets Check RDP port only, and a model reply naming connect_rdp is dropped.
       - Every 1.0.0 device row (each carries the invented handshake), its frames and its blob files are deleted once; other rows stay.
+      - Tool routes phone-control-read-device, phone-control-hardware-status, phone-control-history, phone-control-plan-command, phone-control-rdp-command, phone-control-register-device, and phone-control-update-device enforce auth, validation, and owner isolation.
     prerequisites:
       - runner:node-test
     sideEffects: none
@@ -40,8 +41,6 @@ cases:
     limits:
       timeoutMs: 30000
     installation: never
-    regressionTests:
-      - { level: integration, file: tests/phone-control-routes.test.cjs }
 
   - id: phone-control-honesty
     name: Honesty guard against fakes returning
@@ -64,8 +63,6 @@ cases:
     limits:
       timeoutMs: 20000
     installation: never
-    regressionTests:
-      - { level: unit, file: tests/phone-control-honesty.test.cjs }
 
   - id: phone-control-module-names
     name: Every name a browser module uses resolves
@@ -89,8 +86,6 @@ cases:
     limits:
       timeoutMs: 30000
     installation: never
-    regressionTests:
-      - { level: unit, file: tests/phone-control-module-names.test.cjs }
 
   - id: phone-control-home-tree
     name: The first screen as a tree with details, rename, and Add a device buttons that fit
@@ -115,8 +110,28 @@ cases:
     limits:
       timeoutMs: 120000
     installation: never
-    regressionTests:
-      - { level: browser, file: tests/phone-control-home-tree.test.mjs }
+  - id: phone-control-phone-scroll
+    name: Your devices scrolls by finger on a phone, clear of the floating Jarvis button
+    purpose: Open the real page in Chromium at 412x915 with touch inside a stand-in Today frame (a 46 px bar, the application frame under it and the shell's floating Jarvis button at its phone place) over the stand-in routes, and check that the device list moves under a finger and a wheel, that every row's buttons can rest where the floating button does not cover them, that the page paints no small positioned dot, and that a device's screen still opens as the fixed full-frame session.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-phone-scroll.test.cjs
+    expected:
+      - A CDP touch swipe up and a mouse wheel turn over the list each move the frame's scrollTop by at least 150 px; the page still never scrolls sideways.
+      - Scrolled to its end, no row button is under the floating Jarvis button, and every row's Details can be brought to a place it does not cover.
+      - No element positioned fixed, absolute or sticky and at most 24 px wide is painted as a dot over the page.
+      - Pressing a computer's row opens the session view fixed over the whole frame, and the frame does not scroll behind it.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
   - id: phone-control-ux-batch7
     name: Merged Connect sheet, full-frame session sheet UX, and real UxPlay mirroring guard
     purpose: Verify single ui.static tile, Connect sheet ordering and 5s/2m auto-poll, full-frame session with 48px Session sheet handle, RP-PHC-01..13 backlog controls, real Start mirroring replacing RP-PHC-14, explicit Bluetooth peripheral pairing guidance, and lowercase oshal Node.
@@ -137,12 +152,86 @@ cases:
     limits:
       timeoutMs: 20000
     installation: never
-    regressionTests:
-      - { level: unit, file: tests/phone-control-ux-batch7.test.cjs }
+
+  - id: phone-control-native-relay
+    name: Saved native phone-to-TV connections and Open Orbit
+    purpose: Exercise the real mounted HTTP routes and SQLite with explicit native-intent and admission fixtures; actual original-Jarvis and native-device authority are verified separately by the core integration suite.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/native-relay.test.cjs
+    expected:
+      - Listing forwards an empty closed request and returns the native saved connection response unchanged.
+      - Open Orbit requires an exact canonical target and binding, and any echoed binding must match its path.
+      - Unknown fields, changed selectors and insufficient own permission are refused without a native action.
+      - Missing or refused native execution stays unavailable or refused with no retry, alternate bridge or local success record.
+      - Tool schemas, route bindings, the existing own-scope authorization and intent.run capability agree.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+    installation: never
+
+  - id: phone-control-fire-tv-guide
+    name: Fire TV phone-app guide (read only)
+    purpose: Exercise the real mounted guide route over HTTP and SQLite with a native-intent fixture that throws if called; a phone following the guide and what a TV then plays are outside this case.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/remote-guides.test.cjs
+    expected:
+      - The guide answers a fixed packet marked not executed, with connection and playback unverified, and writes no history.
+      - It names no phone, TV, address or saved connection, and both owners read the same text.
+      - The existing remote and its centre or select step come before any content search, which is only for different content.
+      - Any query field, an absent or inactive kernel caller and a chosen owner or scope are refused.
+      - The tool takes no input and is bound, like its route, to the existing own-scope read permissions only.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+    installation: never
+
+  - id: phone-control-device-path
+    name: The Fire TV guide and Play a Show on a TV declare ways the kernel's path planner can offer
+    purpose: Check both devicePath declarations against the closed shapes and lists the kernel accepts (crates/api/src/device_paths.rs template, in its words), the guide's against its own package and steps, and the play tool's against its own input fields and against what its plan does on a scripted Fire TV; the kernel's reading of them, a real phone and a real TV are outside this case.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-device-path.test.cjs
+    expected:
+      - Exactly two tools declare devicePath, the read-only Fire TV guide (companion-app) and Play a Show on a TV (computer-plan), and each is a declaration the kernel takes.
+      - Every field and value is on the lists the kernel accepts; a field outside a shape, a value off a list, a target or slot that is no input field name, or a computer-plan declaration on a tool with no computerPlan fails the case.
+      - The guide's declared application is the package the guide answers, its jobs are the wake and resume its steps describe, and it claims no read of the TV.
+      - "The play tool's target (id) and slot field (title) are its own input fields and fill every field it requires; its plan on a scripted Fire TV wakes first, opens Prime Video, presses the remote's keys, types nothing and answers what is playing, and is refused on a TV without Prime Video's Fire TV package."
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:python3
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: A scripted TV in memory and a temporary home folder that is removed; no adb, network or device is contacted.
+    limits:
+      timeoutMs: 120000
+    installation: never
 
   - id: phone-control-rp-features
     name: Session preferences, captures, transfers, chat, whiteboard, and concierge turn planner
-    purpose: Verify owner-isolated SQLite persistence and binary payload storage under OSHAL_PACKAGE_DATA_DIR for RP-PHC-01..13 session routes and editor handoff snapshots.
+    purpose: Verify owner-isolated SQLite persistence and binary payload storage under OSHAL_PACKAGE_DATA_DIR for RP-PHC-01..13 session routes and editor handoff snapshots, covering phone-control-session-preferences, phone-control-update-preferences, phone-control-list-chat, phone-control-send-chat, phone-control-list-whiteboard, phone-control-add-whiteboard, phone-control-clear-whiteboard, and phone-control-stage-transfer.
     level: integration
     runner:
       kind: node-test
@@ -151,6 +240,7 @@ cases:
         - tests/phone-control-rp-features.test.cjs
     expected:
       - Preferences, chat, whiteboard overlays, captures, and transfers validate inputs and enforce owner 404 isolation.
+      - Session tool routes phone-control-session-preferences, phone-control-update-preferences, phone-control-list-chat, phone-control-send-chat, phone-control-list-whiteboard, phone-control-add-whiteboard, phone-control-clear-whiteboard, and phone-control-stage-transfer persist under OSHAL_PACKAGE_DATA_DIR with owner isolation.
     prerequisites:
       - runner:node-test
     sideEffects: none
@@ -159,8 +249,6 @@ cases:
     limits:
       timeoutMs: 30000
     installation: never
-    regressionTests:
-      - { level: integration, file: tests/phone-control-rp-features.test.cjs }
 
   - id: phone-control-rp-browser
     name: Chromium proof for RP-PHC-01..13, Phone & TV Concierge, Fire TV 1-step loader, and RDP setup
@@ -185,8 +273,6 @@ cases:
     limits:
       timeoutMs: 60000
     installation: never
-    regressionTests:
-      - { level: browser, file: tests/phone-control-rp-browser.test.cjs }
 
   - id: phone-control-141
     name: Studio workspace, BLE sync & swipe, Fire TV DRM notice, gated RDP, and guided Android pairing
@@ -211,8 +297,6 @@ cases:
     limits:
       timeoutMs: 60000
     installation: never
-    regressionTests:
-      - { level: browser, file: tests/phone-control-141.test.cjs }
 
   - id: phone-control-link
     name: Computer link commands run by real bash and python3
@@ -235,8 +319,6 @@ cases:
     limits:
       timeoutMs: 30000
     installation: never
-    regressionTests:
-      - { level: integration, file: tests/phone-control-link.test.mjs }
 
   - id: phone-control-bridge
     name: The bridge on a computer with no Bluetooth
@@ -258,8 +340,6 @@ cases:
     limits:
       timeoutMs: 60000
     installation: never
-    regressionTests:
-      - { level: integration, file: tests/phone-control-bridge.test.mjs }
 
   - id: phone-control-play
     name: A show plays by its name on a Fire TV, against a scripted TV
@@ -302,6 +382,34 @@ cases:
     sideEffects: none
     isolation: { mode: disposable, cleanup: "A scripted TV in memory; no adb, network or device is contacted." }
     limits: { timeoutMs: 120000, maxMemoryMb: 256 }
+    installation: never
+  - id: phone-control-front
+    name: An application opened, listed and read in front on a Roku or a Samsung TV, against stand-ins
+    purpose: Prove the bridge's lan-control launch_app, list_apps and active_app (bridge/oshal_phone_front.py) send only fixed paths with checked ids to a stand-in Roku ECP server and a stand-in Samsung TV on 127.0.0.1, and answer what the TV itself reported afterwards.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-front.test.mjs
+    expected:
+      - A Roku opens an installed application with POST /launch/<digits> after reading /query/apps, and the answer reads /query/active-app until that application is in front; one that stays behind is said, not assumed.
+      - A Roku title is sent as contentId and mediaType in the launch path; a web address, a space, a separator, an unknown media type or a media type with no content id sends nothing.
+      - A Roku's active_app names the application in front, the home screen, a screensaver over it and its player's state from two reads; list_apps answers the applications with digit ids and only counts a TV input.
+      - A Samsung TV opens an application with POST /api/v2/applications/<id> and answers running and visible from GET; when that POST is refused it sends ed.apps.launch on the paired remote channel, after Allow, and the pairing token never appears in an answer.
+      - A Samsung TV's active_app reads one named application and asks nothing when none is named; list_apps answers what ed.installedApp.get lists and says so when the TV lists nothing; a title on a Samsung TV is refused in words.
+      - An id outside its closed shape reaches no TV; an application the TV does not have answers app_not_installed; a Roku that refuses network control answers roku_control_off in words; an Android TV answers roku_samsung_only and no adb command runs.
+    prerequisites:
+      - runner:node-test
+      - runtime:python3
+      - runtime:openssl
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: The throwaway home, token folder, certificate and loopback stand-ins are removed when the suite ends; no TV, adb or network beyond 127.0.0.1 is contacted.
+    limits:
+      timeoutMs: 240000
+      maxMemoryMb: 256
     installation: never
   - id: phone-control-inventory
     name: What a TV can play, kept in the person's device inventory
@@ -351,8 +459,6 @@ cases:
     limits:
       timeoutMs: 120000
     installation: never
-    regressionTests:
-      - { level: integration, file: tests/phone-control-lan.test.mjs }
 
   - id: phone-control-ble-pairing
     name: Bluetooth pairing asks first and trusts only what the person allowed
@@ -380,8 +486,6 @@ cases:
     limits:
       timeoutMs: 120000
     installation: never
-    regressionTests:
-      - { level: integration, file: tests/phone-control-ble-pairing.test.mjs }
 
   - id: phone-control-connect-ui
     name: Every Connect press answers, non-admin card, and TV remote in Chromium
@@ -405,6 +509,49 @@ cases:
     limits:
       timeoutMs: 60000
     installation: never
-    regressionTests:
-      - { level: browser, file: tests/phone-control-connect-ui.test.cjs }
 
+  - id: phone-control-native-orbit-setup
+    name: Native Orbit setup and optional Linux bridge
+    purpose: Show current Orbit downloads and exact registered-device links before optional Linux bridge setup while preserving direct device sessions.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-home-tree.test.mjs
+        - tests/phone-control-connect-ui.test.cjs
+        - tests/phone-control-ux-batch7.test.cjs
+    expected:
+      - Windows and Android devices remain directly selectable by exact identifiers with separately reported connection and control states.
+      - Native setup links to this installation's current downloads page without sending a device command.
+      - Only an explicitly reported Linux host can offer bridge setup; fresh platform changes invalidate an old selection.
+    prerequisites:
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 120000
+    installation: never
+
+  - id: phone-control-one-chat-window
+    name: Device Concierge, Connection Concierge and Today mount the kernel's one chat window
+    purpose: Verify in Chromium at 1440x900 and 412x915 (touch) over the real phone-control router and a kernel platform export that Device Concierge, Connection Concierge and Today's Phone & Device Control screen open the kernel's one chat window as device-concierge with live screen_state and zero bespoke /concierge/turn requests.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-one-chat-window.test.cjs
+    expected:
+      - Device Concierge and Connection Concierge mount iframe.jarvis-chat-frame as phone-control / device-concierge with model menu, conversations, Files, Tap to talk and Keep trying.
+      - Sending a turn carries the picked rail and live device or setup screen_state with zero POST /api/phone-control/concierge/turn requests.
+      - Today (/cockpit/?app=phone-control&screen=phone-control-execution) opens #chatWorkspaceFrame with device-concierge.
+    prerequisites:
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 120000
+    installation: never

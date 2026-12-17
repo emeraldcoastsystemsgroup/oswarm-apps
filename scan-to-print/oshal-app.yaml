@@ -16,7 +16,7 @@ description: >-
   turned auto-start on. The geometry is deterministic — silhouettes carve a voxel
   grid, the grid becomes the mesh and the drawing — and the same occupancy grid
   accepts depth and LiDAR input, so it is the building block a scanner plugs into.
-version: 0.10.1
+version: 0.10.14
 status: active
 scope: person
 
@@ -42,6 +42,10 @@ smoke:
     requiresAi: false
 
 artifacts:
+  provides:
+    - label: Scan to Print
+      types: [model/stl, image/svg+xml, model/obj]
+      list: /api/scan-to-print/artifacts
   accepts:
     - id: photo
       label: Scan in Scan to Print
@@ -194,7 +198,7 @@ tools:
   - name: print-service-printer-status
     displayName: 3D Printer Status
     category: engineering
-    description: One printer's live state — idle, preparing, printing, paused, finished, failed or offline — with progress, layers, minutes left and, for a Bambu Lab printer, whether it accepts start commands from oshal (Developer Mode) and any health codes.
+    description: One printer's live state — idle, preparing, printing, paused, finished, failed or offline — with progress, layers, minutes left and, for a Bambu Lab printer, whether it accepts start commands from Open Swarm (Developer Mode) and any health codes.
     executor: { executorType: builtin, builtinKey: package }
     authGroup: scan-to-print
     defaultAuthMode: auto

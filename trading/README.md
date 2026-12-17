@@ -1265,6 +1265,19 @@ current caller's account and returns normalized fills plus explicit unsupported 
 Failed reads and ambiguous history cannot certify a clean ledger. This endpoint does
 not place orders, arm accounts or apply historical corrections.
 
+Execution file (1.62.11): `GET /api/trading/reconciliation/history/export` (the receipt) and
+`GET /api/trading/reconciliation/history/download` (the file) take the same `accountId` and
+`connection`, one exact window (`from`/`to` as ISO timestamps, at most a year) and the
+account's shown `digits` for the file name, and the `sha256` digest of the exact CSV the
+person reviewed on the page. Both later reads hash their actual bytes and refuse content
+changes, including fills whose new values have the same count and byte length. The
+receipt includes the digest and binds it into the final download link. Both read that window through the same
+account-bound history read in 55-day chunks, verify it as the history page does and build
+its 15 CSV columns; they answer the signed-in caller only, with `Cache-Control: no-store`, and
+a failed, foreign or inconsistent read makes no file. The page saves the file from this link
+(a page inside the cockpit frame saves no Blob download). The saved report works the same way:
+`GET /api/trading/paper/reports/:reportId/export` and `/download`.
+
 History status (1.33.5): a completed or failed history read replaces the loading sentence.
 
 

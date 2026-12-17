@@ -1,6 +1,7 @@
 import {test,before,after} from 'node:test';import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import fixtureModule from './routes-core.fixture.js';
-const{startFixture,photo,coreRequire}=fixtureModule;const{chromium}=coreRequire('playwright');let browser;
+const{startFixture,json,photo,readyJob,coreRequire}=fixtureModule;const{chromium}=coreRequire('playwright');let browser;
 before(async()=>{browser=await chromium.launch({headless:true});});after(async()=>{await browser?.close();});
 const PHONE={viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2.5};
 async function capture(page){const primary=page.locator('.ef-viewport .ef-start .ef-primary');await primary.waitFor();const chooser=page.waitForEvent('filechooser');await primary.tap();
@@ -68,4 +69,180 @@ test('a reload reopens the object, choosing an object closes the Objects sheet, 
  await page.locator('#ask-yes').tap();await page.waitForFunction(()=>document.querySelectorAll('#image-grid .image-card').length===2);
  assert.deepEqual(dialogs,[],'no native dialog');
  assert.deepEqual(errors,[]);
+});
+
+
+test('Choose photos opens before an object write and creates only after file selection', {timeout:45000}, async t=>{
+ const fixture=await startFixture(),context=await browser.newContext(PHONE);
+ let releaseCreate,markCreate;
+ const held=new Promise(resolve=>{releaseCreate=resolve;});
+ const creating=new Promise(resolve=>{markCreate=resolve;});
+ t.after(async()=>{releaseCreate();await context.close();await fixture.close();});
+ const page=await context.newPage();
+ let posts=0;
+ await context.route('**/api/scan-to-print/jobs', async route=>{
+  if(route.request().method()!=='POST'){await route.fallback();return;}
+  posts++;
+  markCreate();
+  await held;
+  await route.continue();
+ });
+ await page.goto(fixture.base+'/app');
+ const choose=page.getByRole('button',{name:'Choose photos',exact:true});
+ await choose.waitFor();
+ const open=page.waitForEvent('filechooser',{timeout:2500});
+ await choose.tap();
+ const picker=await open;
+ assert.equal(posts,0,'opening the picker has not written a blank scan');
+ const image=await photo(60,30);
+ await picker.setFiles({name:'front.png',mimeType:'image/png',buffer:image});
+ await creating;
+ assert.equal(posts,1,'one object starts after the file selection');
+ releaseCreate();
+ await page.locator('#image-grid img').waitFor({timeout:15000});
+ assert.equal(await page.locator('#image-grid img').count(),1);
+});
+
+test('first selected photo uploads before a held object-list refresh', {timeout:45000}, async t=>{
+ const fixture=await startFixture(),context=await browser.newContext(PHONE);
+ let releaseReads,createdId;
+ const held=new Promise(resolve=>{releaseReads=resolve;});
+ t.after(async()=>{releaseReads();await context.close();await fixture.close();});
+ const page=await context.newPage();
+ await context.route('**/api/scan-to-print/jobs', async route=>{
+  if(route.request().method()==='POST'){
+   const response=await route.fetch();
+   createdId=(await response.json()).job.job_id;
+   await route.fulfill({response});
+   return;
+  }
+  if(createdId)await held;
+  await route.continue();
+ });
+ await page.goto(fixture.base+'/app');
+ const choose=page.getByRole('button',{name:'Choose photos',exact:true});
+ await choose.waitFor();
+ const chooser=page.waitForEvent('filechooser',{timeout:3000});
+ await choose.tap();
+ const image=await photo(60,30);
+ const startUpload=page.waitForRequest(request=>request.method()==='POST'&&/\/jobs\/[^/]+\/images$/.test(request.url()),{timeout:5000});
+ await (await chooser).setFiles({name:'front.png',mimeType:'image/png',buffer:image});
+ const upload=await startUpload;
+ assert.ok(createdId);
+ assert.equal(new URL(upload.url()).pathname,'/api/scan-to-print/jobs/'+createdId+'/images');
+ releaseReads();
+ await page.locator('#image-grid img[alt="front.png"]').waitFor({timeout:15000});
+ assert.equal(await page.locator('#image-grid img').count(),1);
+});
+
+
+test('same-name saved objects have distinguishable labels and open the exact object', async t => {
+  const fixture = await startFixture();
+  const context = await browser.newContext({ ...PHONE, timezoneId: 'UTC' });
+  t.after(async () => { await context.close(); await fixture.close(); });
+  const title = 'Object · Nov 30';
+  const first = await fixture.call('/jobs', json('POST', { title }));
+  const second = await fixture.call('/jobs', json('POST', { title }));
+  const unique = await fixture.call('/jobs', json('POST', { title: 'Unique test object' }));
+  assert.equal(first.status, 201);
+  assert.equal(second.status, 201);
+  assert.equal(unique.status, 201);
+  fixture.pool.tables.scan_print_job.forEach(job => { job.created_at = '2026-11-30T22:06:00Z'; });
+
+  const page = await context.newPage();
+  await page.goto(fixture.base + '/app');
+  await page.getByRole('button', { name: 'Objects', exact: true }).tap();
+  const list = page.locator('#job-list');
+  await list.getByRole('button', { name: 'Unique test object capturing', exact: true }).waitFor();
+  const firstId = first.body.job.job_id;
+  const secondId = second.body.job.job_id;
+  const choices = await list.getByRole('button', { name: /Object · Nov 30/ }).allTextContents();
+  assert.equal(new Set(choices).size, 2, 'two same-title jobs need two human-readable choices');
+  const firstChoice = list.getByRole('button', { name: new RegExp('#' + firstId.slice(0, 8)) });
+  const secondChoice = list.getByRole('button', { name: new RegExp('#' + secondId.slice(0, 8)) });
+  assert.match(await firstChoice.innerText(), /Created Nov 30/);
+  assert.match(await secondChoice.innerText(), /Created Nov 30/);
+  const opened = page.waitForResponse(res => res.url().endsWith('/jobs/' + secondId));
+  await secondChoice.tap();
+  assert.equal((await opened).status(), 200);
+  await page.waitForFunction(() => document.querySelector('.ef-editor').dataset.editorPanel === '');
+});
+
+
+test('APP-SCAN-PHOTO-REFUSAL-001 the phone picker refuses a malformed PNG and keeps the existing STL', {timeout:45000}, async t => {
+  const fixture = await startFixture();
+  await readyJob(fixture);
+  const context = await browser.newContext(PHONE);
+  t.after(async () => { await context.close(); await fixture.close(); });
+  const page = await context.newPage();
+  await page.goto(fixture.base + '/app');
+  await page.locator('.ef-panes').getByRole('button', { name:'Objects', exact:true }).tap();
+  await page.locator('#job-list .job-item').filter({ hasText:'Synthetic box' }).tap();
+  const download = page.locator('#download-stl');
+  await download.waitFor();
+  const savedLink = await download.getAttribute('href');
+  const original = await fetch(new URL(savedLink, fixture.base));
+  assert.equal(original.status, 200);
+  const originalBytes = Buffer.from(await original.arrayBuffer());
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('label:has(#photos)').tap();
+  await (await chooser).setFiles({name:'malformed.png', mimeType:'image/png', buffer:Buffer.from('Synthetic text, not a PNG')});
+  await page.locator('#toast').filter({hasText: /Could not read "malformed[.]png" as a photo/}).waitFor();
+  assert.equal(await download.getAttribute('href'), savedLink);
+  assert.equal(await download.isVisible(), true);
+  const retained = await fetch(new URL(savedLink, fixture.base));
+  assert.equal(retained.status, 200);
+  assert.deepEqual(Buffer.from(await retained.arrayBuffer()), originalBytes);
+  assert.equal(await page.locator('#image-grid img').count(), 3);
+});
+
+test('APP-SCAN-INCREMENTAL-PHOTO-001 a fourth phone photo rebuilds the same saved model', {timeout:60000}, async t => {
+  const fixture = await startFixture();
+  const context = await browser.newContext(PHONE);
+  t.after(async () => { await context.close(); await fixture.close(); });
+  const { id } = await readyJob(fixture);
+  const page = await context.newPage();
+  await page.goto(fixture.base + '/app');
+  await page.locator('.ef-panes').getByRole('button', {name:'Objects', exact:true}).tap();
+  await page.locator('#job-list .job-item').filter({hasText:'Synthetic box'}).tap();
+
+  const download = page.locator('#download-stl');
+  await download.waitFor();
+  const oldUrl = new URL(await download.getAttribute('href'), fixture.base);
+  const original = await context.request.get(oldUrl.href);
+  assert.equal(original.status(), 200);
+  assert.ok((await original.body()).length > 84);
+
+  const [picker] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.locator('label:has(#photos)').tap(),
+  ]);
+  await picker.setFiles({name:'back.png', mimeType:'image/png', buffer:await photo(60, 30)});
+  const image = page.locator('#image-grid .image-card').filter({hasText:'back.png'});
+  await image.getByRole('img', {name:'back.png', exact:true}).waitFor();
+  await download.waitFor({state:'hidden'});
+  assert.equal((await context.request.get(oldUrl.href)).status(), 409);
+
+  await image.locator('select').selectOption('back');
+  await page.locator('#assigned-summary').filter({hasText:/^Placed: [^.]*\bback\b/}).waitFor();
+  const [rebuilt] = await Promise.all([
+    page.waitForResponse(response => response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === '/api/scan-to-print/jobs/' + id + '/reconstruct'),
+    page.locator('#make-model').tap(),
+  ]);
+  assert.equal(rebuilt.status(), 200);
+  const {report} = await rebuilt.json();
+  assert.deepEqual([...report.viewsUsed].sort(), ['back', 'front', 'right', 'top']);
+  await download.waitFor();
+  const [saved] = await Promise.all([page.waitForEvent('download'), download.tap()]);
+  const rebuiltUrl = new URL(await download.getAttribute('href'), fixture.base);
+  const artifact = await context.request.get(rebuiltUrl.href);
+  assert.equal(artifact.status(), 200);
+  assert.deepEqual(await readFile(await saved.path()), await artifact.body());
+
+  await page.reload();
+  await page.locator('#job-heading').filter({hasText:'Synthetic box'}).waitFor();
+  await image.getByRole('img', {name:'back.png', exact:true}).waitFor();
+  assert.equal(await page.locator('#image-grid .image-card').count(), 4);
+  assert.equal(await image.locator('select').inputValue(), 'back');
 });

@@ -40,7 +40,7 @@ description: >-
   against the S&P 500; research stocks; and test strategies in a separate paper book,
   with a decision trail from signals to orders. Trading actions follow the connected
   account's supported controls. Cash equities. No crypto.
-version: 1.55.0
+version: 1.62.12
 lastingStorage: true
 status: active
 
@@ -67,7 +67,7 @@ dependencies:
     tools: []
     connectors: []
   optional:
-    apps: [world, futures-research]   # optional World surface and opt-in scheduled Futures reviewer
+    apps: [world, futures-research, print-ingest]
     tools: []
     connectors: [finnhub]   # Optional company news; the kernel retains the caller's key.
 
@@ -77,13 +77,36 @@ uses:
   - futures-forward-receipts
   - futures-archive-import
   - world-data
+  - rag
   - specialist-context
   - test-catalog
 
+ragBindings:
+  - alias: quant-library
+    owner: print-ingest
+    collection: quant-library
+    scope: tenant
+    resource: rag.bot
+    bot: {app: intelligent-trades, name: trading-concierge}
+  - alias: my-knowledge
+    owner: print-ingest
+    collection: my-knowledge
+    scope: own
+    resource: rag.private
+    bot: {app: intelligent-trades, name: trading-concierge}
+
 orderAuthority:
-  sources:
-    - routes/trading-native-management.js
-    - routes/live/management.js
+  versions:
+    "1":
+      sources:
+        - routes/trading-native-management.js
+        - routes/live/management.js
+    "2":
+      sources:
+        - routes/trading-native-management.js
+        - routes/live/management.js
+        - routes/live/continuity/monitor.js
+        - routes/live/continuity/execution.js
 
 testing:
   version: 1
@@ -94,6 +117,8 @@ egress:
   - host: data.sec.gov
   - host: finnhub.io
     credential: { connector: finnhub, header: x-finnhub-token }
+  - host: mba.tuck.dartmouth.edu
+  - host: home.treasury.gov
 
 theme: light-blue
 
@@ -204,54 +229,6 @@ tools:
     skills: [trading]
     tags: [intelligent-trades]
 
-  - name: trading_autopilot
-    displayName: Trading Autopilot Control
-    type: cli
-    category: trading
-    description: >-
-      Turn the autopilot knob: enable (start the every-5-min multi-timeframe paper advisor plus
-      its research/fast/assess/review legs), disable (stop all legs), or status. Paper-only.
-      Input: {action: "enable"|"disable"|"status", cron?, universe?}.
-    executor:
-      executorType: cli
-      cliCommand: node /app/scripts/oshal-trade-ops.js autopilot {input}
-    defaultAuthMode: auto
-    requiresApproval: true
-    inputSchema:
-      type: object
-      properties:
-        action: { type: string, enum: [enable, disable, status], description: "enable | disable | status" }
-        cron: { type: string, description: "override cadence (default */5 * * * *)" }
-        universe: { type: array, items: { type: string }, description: "symbols to PIN; omit it and every leg tracks the engine's own default universe as it grows. A list over TRADING_UNIVERSE_MAX_PIN is refused, never truncated" }
-      required: [action]
-    usageInstructions: "{action:'enable'} starts autonomous paper trading; {action:'disable'} stops it. Confirm with the user before enabling or disabling."
-    routingTags: [trading, autopilot, control]
-    skills: [trading]
-    tags: [intelligent-trades]
-
-  - name: trading_scan
-    displayName: Trading Signal Scan
-    type: cli
-    category: trading
-    description: >-
-      Run the deterministic engine (momentum / gravity / donchian / mean-rev + ensemble) over a
-      watchlist — reproducible from market data, no LLM. Returns per-symbol signals + the ensemble
-      action/score. Input: {symbols: string[] or "A,B,C"}.
-    executor:
-      executorType: cli
-      cliCommand: node /app/scripts/oshal-trade-ops.js scan {input}
-    defaultAuthMode: auto
-    requiresApproval: false
-    timeoutMs: 60000
-    inputSchema:
-      type: object
-      properties:
-        symbols: { type: array, items: { type: string }, description: "tickers to score" }
-      required: [symbols]
-    routingTags: [trading, scan, signals, algos]
-    skills: [trading]
-    tags: [intelligent-trades]
-
   - name: trading_positions
     displayName: Trading Positions
     type: api
@@ -303,29 +280,6 @@ tools:
       properties: {}
     usageInstructions: Call with {} for the person's Schwab accounts and what they hold; trading_account and trading_positions read only the selected (paper) book.
     routingTags: [trading, accounts, schwab, holdings]
-    skills: [trading]
-    tags: [intelligent-trades]
-
-  - name: trading_trade
-    displayName: Place Paper Trade
-    type: cli
-    category: trading
-    description: >-
-      Decide one symbol with the deterministic ensemble and, if actionable, place the resulting
-      PAPER order (never live). Returns the decision + order status. Input: {symbol}.
-    executor:
-      executorType: cli
-      cliCommand: node /app/scripts/oshal-trade-ops.js trade {input}
-    defaultAuthMode: auto
-    requiresApproval: true
-    timeoutMs: 60000
-    inputSchema:
-      type: object
-      properties:
-        symbol: { type: string, description: "ticker to trade" }
-      required: [symbol]
-    usageInstructions: Places a PAPER order only (never live). Confirm with the user before trading.
-    routingTags: [trading, order, paper]
     skills: [trading]
     tags: [intelligent-trades]
 
@@ -462,18 +416,51 @@ tools:
     type: api
     category: trading
     description: >-
-      The caller's saved portfolio strategies (id, name, model and assets), their completed account
-      backtests (total return, max drawdown, the SPY return over the same days and the excess return),
-      the versioned strategyPresets for saving a new model, and each account's assigned strategy
-      (accountId, connectionKey, label, strategyId). Read-only and
-      owner-scoped. Input: {}.
-    executor: { executorType: api, apiEndpoint: "GET /api/trading/portfolio/research" }
+      The caller's saved portfolio strategies, one row each (id, name, when saved, model and version; for a
+      daily model its accountClass, the saved account class of a daily strategy, and the preset it was recorded
+      from; for an older model its borrowing rule as borrowing and accountRule; and its config: assets with
+      weights and every chosen setting), the newest 20 account backtests (status, window, metrics with total return, max
+      drawdown, the SPY return over the same days and the excess return, costs, validation) with runsTotal,
+      the complete versioned strategyPresets for saving a new model, and each account's assigned strategy
+      (accountId, connectionKey, label, strategyId). Held to what a bot can read: when the records outgrow it,
+      fewer runs and then fewer strategy details are shown, and `trimmed` says how many were kept and left out.
+      Read-only and owner-scoped. Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/portfolio/research?view=brief" }
     defaultAuthMode: auto
     requiresApproval: false
     inputSchema:
       type: object
       properties: {}
-    usageInstructions: Call first to see what exists and which strategy each account runs before proposing or comparing one.
+    usageInstructions: >-
+      Call first to see what exists and which strategy each account runs before proposing or comparing one.
+      Copy a preset's fixed settings from strategyPresets exactly. accountClass is the saved account class of a
+      daily strategy; an older strategy has none: state its accountRule, and never say it suits or is for a
+      cash retirement account. For one strategy's full saved record and all
+      of its backtests, or when `trimmed` says a strategy's settings were left out, call trading_strategy_detail
+      with its id.
+    routingTags: [trading, strategy, backtest, research]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_strategy_detail
+    displayName: One Saved Strategy
+    type: api
+    category: trading
+    description: >-
+      One of the caller's saved portfolio strategies in full (name, when saved, its complete config, the
+      strategy it revises, and for a Congress basket its filing evidence) with every backtest run of it, newest
+      first (window, metrics, costs, validation) and runsTotal. Held to what a bot can read: very large filing
+      evidence is summarized and the oldest runs left out, and `trimmed` says so. Read-only and owner-scoped.
+      Input: {"id":"<a saved strategy id from trading_strategies>"}. An unknown id answers not found.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/portfolio/research?view=strategy&id={input.id}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string, description: "a saved strategy id from trading_strategies or trading_strategy_save" }
+    usageInstructions: Call with a strategy id from trading_strategies when the person asks about one strategy's settings or backtests, or before revising it.
     routingTags: [trading, strategy, backtest, research]
     skills: [trading]
     tags: [intelligent-trades]
@@ -743,8 +730,12 @@ tools:
     type: api
     category: trading
     description: >-
-      Run one bounded pass of scoring now (up to about a minute). The reply gives the phase and how many stocks have
-      been read; call it again until the status is done. Finished work is not repeated. Research only. Input: {}.
+      Starts the Quant desk's own scoring pass over its nightly stock list, inside Trading's single process: up to about
+      a minute, it needs a connected Schwab login, and the rest of Trading waits while it runs. It answers no question:
+      a question about a stock, a portfolio, a pair, an option or an idea is answered at once by trading_quant_stock,
+      trading_quant_portfolio, trading_quant_pair, trading_quant_options, trading_quant_calculate or
+      trading_quant_explain, with or without Schwab. The reply gives the phase and how many stocks have been read; call
+      it again until the status is done. Research only. Input: {}.
     executor: { executorType: api, apiEndpoint: "POST /api/trading/quant/run" }
     defaultAuthMode: auto
     requiresApproval: false
@@ -752,8 +743,216 @@ tools:
     inputSchema:
       type: object
       properties: {}
-    usageInstructions: Use when there is no list yet or the person asks for a fresh one.
+    usageInstructions: Only when the person asks to run or refresh the Quant desk's list, or trading_quant_today says there is no list yet. Never to answer a question about a stock, a portfolio or an idea, and never to load prices or rates for an answer.
     routingTags: [trading, quant, run]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_quant_explain
+    displayName: Explain a Quant Idea
+    type: api
+    category: trading
+    description: >-
+      Call this first for every "what is" or "explain" question about an investing, trading or quant idea. It returns
+      the idea in plain words: what it is, when it helps, which tool applies it and its pitfalls. It computes nothing:
+      when the question also names a stock, a portfolio or numbers, call the tool it names next.
+      Covers expected value, random walk, the square-root-of-time rule, the bell curve, returns and compounding, present
+      value, volatility, the Sharpe ratio, volatility drag, correlation, diversification, the efficient frontier, beta,
+      the CAPM, the Kelly criterion, Monte Carlo, fat tails, value at risk, backtesting, regression, hypothesis tests, mean
+      reversion, momentum, the value and size factors, Fama-French, the low-volatility anomaly, factor models,
+      Black-Scholes, implied volatility, put-call parity, delta hedging, the Greeks, the bid-ask spread, binomial pricing,
+      the volatility smile, GARCH, GJR-GARCH, volatility targeting, risk parity, Black-Litterman, arbitrage pricing theory,
+      statistical arbitrage, backtest overfitting, market makers and their inventory risk, informed traders, how spreads
+      are set, market impact and the Kalman filter. Input: {concept}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/quant/lab/explain/{input.concept}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [concept]
+      properties:
+        concept: { type: string, description: "the idea's name, for example sharpe ratio, kelly criterion, garch or volatility smile" }
+    usageInstructions: Always call it before explaining any quant or trading idea, even one you think you know. Then, when the question names a stock, a portfolio or numbers, call the tool it names (trading_quant_stock, trading_quant_calculate and the others) before answering, and say it all in plain words.
+    routingTags: [trading, quant, explain, learn]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_quant_calculate
+    displayName: Quant Calculator
+    type: api
+    category: trading
+    description: >-
+      The quant's math on numbers the person gives, with no price read. kind is one of expected-value, present-value, npv,
+      annuity, returns, sqrt-time, volatility-drag, normal, kelly, capm, var, black-scholes (with the Greeks), binomial,
+      implied-volatility, put-call-parity, delta-hedge, smile, market-maker, glosten-milgrom, kyle, impact, almgren-chriss,
+      deflated-sharpe, min-backtest-length, monte-carlo, t-test or correlation; inputs holds that kind's numbers (rates and
+      volatility as decimals, 0.05 for 5%, or "5%"). The answer carries the formula. Input: {kind, inputs}.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/quant/lab/calculate" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [expected-value, present-value, npv, annuity, returns, sqrt-time, volatility-drag, normal, kelly, capm, var, black-scholes, binomial, implied-volatility, put-call-parity, delta-hedge, smile, market-maker, glosten-milgrom, kyle, impact, almgren-chriss, deflated-sharpe, min-backtest-length, monte-carlo, t-test, correlation] }
+        inputs: { type: object, description: "the kind's numbers, for example black-scholes {S, K, T, r, sigma, type}, kelly {p, b} or {mu, sigma}, var {sd, confidence, horizon, skew, excessKurtosis}, expected-value {outcomes:[{probability, value}]}" }
+    usageInstructions: Use whenever the person gives numbers for a formula (an option price, a Kelly bet, the spread a market maker sets against informed traders, market impact); never work those numbers out yourself. For a real stock use trading_quant_stock.
+    routingTags: [trading, quant, calculate, options]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_quant_stock
+    displayName: Quant Analysis of a Stock
+    type: api
+    category: trading
+    description: >-
+      One real stock's daily prices through one lens. view risk: returns (simple, log, compound), volatility and the
+      square-root-of-time rule, Sharpe ratio, volatility drag, drawdown, value at risk four ways and fat tails. behavior:
+      random-walk, mean-reversion (Dickey-Fuller, half-life, Hurst) and momentum. volatility: EWMA, high-low estimators,
+      GARCH and GJR-GARCH with a forecast and volatility targeting. liquidity: the bid-ask spread, Roll and Corwin-Schultz
+      spreads, Amihud and the square-root impact of an order of `shares`. factors: beta, the CAPM, the official daily
+      Fama-French three factors (Kenneth R. French Data Library) and a three-factor regression on ETF proxies, and APT
+      on chosen ETFs. Input: {symbol, view, days?, confidence?, horizonDays?, riskFree?,
+      targetVolatility?, shares?, apt?}.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/quant/lab/stock" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [symbol, view]
+      properties:
+        symbol: { type: string, description: "ticker" }
+        view: { type: string, enum: [risk, behavior, volatility, liquidity, factors] }
+        days: { type: number, description: "trading days of history, 20 to 2520 (defaults: risk 504, behavior 756, volatility 1260, liquidity 63, factors 504)" }
+        confidence: { type: number, description: "VaR confidence, for example 0.95 or 0.99" }
+        horizonDays: { type: number, description: "VaR horizon (risk) or forecast horizon (volatility), in trading days" }
+        riskFree: { type: number, description: "annual risk-free rate as a decimal; the latest 3-month Treasury bill rate unless the person gives one" }
+        targetVolatility: { type: number, description: "annual volatility to target, for example 0.15" }
+        shares: { type: number, description: "order size to cost (liquidity view)" }
+        apt: { type: array, items: { type: string }, description: "up to three ETF tickers as extra factors (factors view)" }
+    usageInstructions: Call for any question about one stock's risk, Sharpe ratio, value at risk, behavior (random walk, mean reversion, trend), volatility, trading cost or factor exposure, with or without Schwab (without it the answer uses the World archive's recorded day prices); quote the answer's source and say which figures were unavailable and why.
+    routingTags: [trading, quant, stock, risk, volatility]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_quant_portfolio
+    displayName: Quant Portfolio Builder
+    type: api
+    category: trading
+    description: >-
+      Two to six real stocks together: correlations and method diversification (portfolio volatility, each holding's share
+      of risk), frontier (minimum variance, tangency, long-only, the efficient frontier), risk-parity, black-litterman
+      (views as [{symbol, expectedReturn}]), kelly or vol-target. Weights from past returns are fragile; the answer says so.
+      Input: {symbols, method, days?, riskFree?, weights?, views?, targetVolatility?}.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/quant/lab/portfolio" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [symbols, method]
+      properties:
+        symbols: { type: array, items: { type: string }, description: "two to six tickers" }
+        method: { type: string, enum: [diversification, frontier, risk-parity, black-litterman, kelly, vol-target] }
+        days: { type: number, description: "trading days of history, 20 to 2520 (504)" }
+        riskFree: { type: number, description: "annual risk-free rate as a decimal" }
+        weights: { type: array, items: { type: number }, description: "weights in the symbols' order, for diversification, black-litterman and vol-target" }
+        views: { type: array, items: { type: object }, description: "black-litterman views, for example [{symbol: XOM, expectedReturn: 0.12}]" }
+        targetVolatility: { type: number, description: "annual volatility to target (vol-target)" }
+    usageInstructions: Use for how stocks combine, how to weight them by risk, and what Kelly or a volatility target would hold.
+    routingTags: [trading, quant, portfolio, diversification]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_quant_pair
+    displayName: Quant Pair Check
+    type: api
+    category: trading
+    description: >-
+      Two real stocks as a statistical-arbitrage pair: return correlation, Engle-Granger cointegration, the spread's
+      half-life and z-score, and a Kalman filter's drifting hedge ratio. Input: {a, b, days?}.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/quant/lab/pair" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [a, b]
+      properties:
+        a: { type: string, description: "first ticker" }
+        b: { type: string, description: "second ticker" }
+        days: { type: number, description: "trading days of history, 20 to 2520 (504)" }
+    usageInstructions: Use for pairs trading, cointegration, mean reversion between two names, or a hedge ratio.
+    routingTags: [trading, quant, pair, arbitrage]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_quant_simulate
+    displayName: Quant Monte Carlo
+    type: api
+    category: trading
+    description: >-
+      Monte Carlo of where one real stock could be after horizonDays: method gbm (geometric Brownian motion with its own
+      historical drift and volatility) or bootstrap (resampled blocks of its actual days, keeping fat tails). Percentile
+      bands, the chance of ending below today and the exact GBM moments. Input: {symbol, horizonDays, method?, paths?, days?}.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/quant/lab/simulate" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [symbol, horizonDays]
+      properties:
+        symbol: { type: string, description: "ticker" }
+        horizonDays: { type: number, description: "trading days ahead, 1 to 756" }
+        method: { type: string, enum: [gbm, bootstrap] }
+        paths: { type: number, description: "simulated paths, 100 to 20000 (5000)" }
+        days: { type: number, description: "trading days of history to learn from, 20 to 2520 (756)" }
+    usageInstructions: Use for the range of outcomes, the chance of a loss over a horizon, and expected value of a holding.
+    routingTags: [trading, quant, monte carlo, simulation]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_quant_options
+    displayName: Quant Option Chain
+    type: api
+    category: trading
+    description: >-
+      A real option chain from the caller's own Schwab connection: for each of the nearest expirations, the at-the-money
+      implied volatility and the expected move it prices, the volatility smile, put-call parity on every strike quoted both
+      ways, and the at-the-money call and put with their market Greeks; then implied against the stock's own historical
+      volatility. With no Schwab connection, or on a kernel without the chain read, it says so and shows no chain.
+      Input: {symbol, fromDate?, toDate?, strikeCount?, riskFree?}.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/quant/lab/options" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [symbol]
+      properties:
+        symbol: { type: string, description: "ticker" }
+        fromDate: { type: string, description: "first expiration date to read, YYYY-MM-DD (default today)" }
+        toDate: { type: string, description: "last expiration date to read, YYYY-MM-DD (default 45 days on)" }
+        strikeCount: { type: number, description: "strikes around the money, 1 to 30 (10)" }
+        riskFree: { type: number, description: "annual risk-free rate as a decimal; the latest 3-month bill rate unless given" }
+    usageInstructions: Always call it for implied volatility, the volatility smile, put-call parity, market Greeks or the move the options market prices, even when you think no Schwab login is connected; its answer says so, and only then price options from numbers the person gives.
+    routingTags: [trading, quant, options, volatility]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_quant_overfitting
+    displayName: Quant Backtest Overfitting Check
+    type: api
+    category: trading
+    description: >-
+      Backtest overfitting over the Quant desk's own history test: each signal's Sharpe ratio over the list, the chance it
+      is above zero, the deflated Sharpe ratio after counting every signal tried, and the probability of backtest
+      overfitting (PBO) by cross-validation. Reads the stored test only. Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/quant/lab/overfitting" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+    usageInstructions: Call with trading_quant_scoreboard whenever a backtest result is discussed, so luck from many tries is counted.
+    routingTags: [trading, quant, backtest, overfitting]
     skills: [trading]
     tags: [intelligent-trades]
 
@@ -913,8 +1112,8 @@ schedules:
     method: POST
     body: {}
     timeoutSeconds: 120
-    description: Save your private OSHAL report from current account snapshots, local simulated results and assigned research. No publication, generation spend or broker orders.
-    offer: Prepare my private OSHAL report after the market closes.
+    description: Save your private Open Swarm report from current account snapshots, local simulated results and assigned research. No publication, generation spend or broker orders.
+    offer: Prepare my private Open Swarm report after the market closes.
   - id: report-video
     cron: "20-55/5 17 * * 1-5"
     timezone: America/Chicago
@@ -924,8 +1123,8 @@ schedules:
     method: POST
     body: {}
     timeoutSeconds: 60
-    description: Film the saved OSHAL report inside Trading - one video per connected account, with the day's fills, positions and strategy, narrated by the installation's own voice beside your silent presenter clip; each pass films the next account. No broker call, no external upload, no model spend.
-    offer: Film my OSHAL report after each close, one video per account.
+    description: Film the saved Open Swarm report inside Trading - one video per connected account, with the day's fills, positions and strategy, narrated by the installation's own voice beside your silent presenter clip; each pass films the next account. No broker call, no external upload, no model spend.
+    offer: Film my Open Swarm report after each close, one video per account.
   - id: portfolio-watcher
     cron: "* * * * *"
     timezone: America/New_York
@@ -1003,6 +1202,10 @@ summary:
   tilesPointer: /tiles
   metricsPointer: /metrics
   itemsPointer: /items
+
+approvals:
+  path: /api/trading/approvals-queue
+  itemsPointer: /approvals
 integrations:
   offers:
     - id: review-finance

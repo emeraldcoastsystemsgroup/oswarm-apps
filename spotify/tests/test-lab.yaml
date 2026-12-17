@@ -76,3 +76,59 @@ cases:
     limits:
       timeoutMs: 15000
     installation: never
+  - id: one-chat-window
+    name: The Music Concierge is the kernel's one chat window
+    purpose: >-
+      In Chromium at 1440x900 and 412x915 the shipped Spotify page over the compiled router (a connected Spotify double under
+      the native kernel), beside the kernel's one chat window served from a kernel platform export with its stand-in kernel.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/spotify-one-chat-window.test.cjs
+    expected:
+      - The Music Concierge box under the tracks holds the window (concierge=spotify, bot=spotify-concierge) with its model menu, Files, Tap to talk, Keep trying and conversations.
+      - A turn reaches spotify-concierge with context.app spotify, the picked model and the screen (what is playing, the tracks with their URIs, the track picked for a playlist and its name, the playlists); no POST /api/spotify/chat and no message box on the page.
+      - The window and its message box sit inside the box and on the screen, and nothing scrolls sideways.
+      - A playlist the concierge proposes is created only when its card is approved, once, with the card's tracks, and Your playlists shows it without a reload.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+      - harness:kernel-platform-export
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/spotify-routes-harness.cjs
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: concierge-tools
+    name: The Music Concierge's tools are routes this router answers
+    purpose: >-
+      Read the manifest and persona and drive the compiled routes: what the page's chat route did for the page is the concierge's tools.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/spotify-tools.test.cjs
+        - tests/spotify-routes-harness.cjs
+    expected:
+      - Every tool the manifest declares names a method and path the compiled router answers, and the persona names each one.
+      - top-tracks returns the listener's tracks with the URIs build-playlist takes.
+      - GET /notes returns the listener's remembered notes and the profile's tastes, and no other listener's.
+      - POST /notes keeps a taste the listener states in their own words, once; one they did not state is not kept; a call without a note or words is refused.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/spotify-routes-harness.cjs
+    limits:
+      timeoutMs: 15000
+    installation: never

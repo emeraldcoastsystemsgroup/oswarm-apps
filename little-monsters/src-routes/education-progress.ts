@@ -24,6 +24,7 @@ export const XP_TABLE: Readonly<Record<string, number>> = {
   study_session: 40,
   game_warmup: 10,
   game_played: 15,
+  drill_completed: 25,
 };
 
 /** Calculate a level using the exponential `100 * 1.5^(level - 1)` curve. */

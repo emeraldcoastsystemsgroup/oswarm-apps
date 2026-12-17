@@ -87,7 +87,25 @@ $('responses').addEventListener('change',buildAnswers);
 $('addAnswer').onclick=()=>{$('answerRows').append(answerRow({prompt:'',say:''},$('answerRows').children.length+Date.now()));writeAnswers();};
 for(const id of ['calls','settings'])$('tab-'+id).onclick=()=>setView(id);
 setView(/(^|[#&])view=settings\b/.test(location.hash)?'settings':'calls');
-$('checkTwilio').onclick=()=>busy($('checkTwilio'),async()=>{$('checkResult').textContent='Checking…';await load();$('checkResult').textContent=$('noTwilio').hidden?'':'Still no Twilio connection.';});
+async function checkTwilio() {
+  const button = $('checkTwilio');
+  const status = $('checkResult');
+  if (button.getAttribute('aria-disabled') === 'true') return;
+  button.setAttribute('aria-disabled', 'true');
+  status.textContent = 'Checking…';
+  try {
+    const data = await api('/config');
+    const returnFocus = document.activeElement === button;
+    renderConfig(data);
+    status.textContent = data.connections.length ? '' : 'Still no Twilio connection.';
+    if (returnFocus && data.connections.length) $('tab-calls').focus();
+  } catch {
+    status.textContent = 'Could not check the Twilio connection. Try again.';
+  } finally {
+    button.removeAttribute('aria-disabled');
+  }
+}
+$('checkTwilio').onclick = checkTwilio;
 load().catch(e=>message(e.message.replaceAll('_',' ')));
 }
 })();

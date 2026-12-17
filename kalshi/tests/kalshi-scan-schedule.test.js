@@ -274,9 +274,11 @@ test('the page says how old the calibration table is, and that none is installed
   const ctx = {};
   vm.runInNewContext(`${pageFunction(html, 'calibrationLabel')}\nthis.f = calibrationLabel;`, ctx);
   const now = Date.parse('2026-10-11T12:00:00Z');
-  assert.match(ctx.f('2026-07-13T05:39:26.578Z', now), /^calibration table from .*2026 \(90 days old\)$/);
-  assert.match(ctx.f(null, now), /none installed/);
-  assert.match(html, /calibrationLabel\(p\.calibrationGeneratedAt, Date\.now\(\)\)/, 'the header line uses it');
+  assert.match(ctx.f('2026-07-13T05:39:26.578Z', now), /^model from \S+ 1?\d, 90 days old$/);
+  assert.match(ctx.f('2025-07-13T05:39:26.578Z', now), /^model from .*2025, 455 days old$/, 'the year once it is not this one');
+  assert.match(ctx.f(null, now), /no model data installed/);
+  assert.match(html, /calibrationLabel\(p && p\.calibrationGeneratedAt, nowMs\)/, 'the line under the account uses it');
+  assert.match(html, /renderFreshLine\(p, Date\.now\(\)\)/, 'on every read of the scan');
 });
 
 /** A pool that records every statement, answers no rows, and grants the scan lease. */
@@ -313,4 +315,39 @@ test('on the native kernel a due tick scans: the kernel, not swarm_applications,
   const pool = recordingPool();
   assert.equal(await engine.appIsActive(pool), false);
   assert.ok(pool.sql.some((s) => /swarm_applications/.test(s)), 'the registry is asked');
+});
+
+test('the scan ledger reads which hands are recorded once per strategy and inserts only the new ones, never ON CONFLICT', async () => {
+  const { engine } = loadPackage(NATIVE_PREDICTION_MARKETS);
+  const sql = [];
+  const inserted = [];
+  const pool = {
+    query: async (text, params) => {
+      const s = String(text).replace(/\s+/g, ' ').trim();
+      sql.push(s);
+      if (/^SELECT ticker FROM kalshi_predictions WHERE strategy = \$1 AND ticker IN \(/.test(s)) {
+        // The ledger already holds A for the scan strategy; nothing for the contrarian one.
+        return { rows: params[0] === 'calibration' ? [{ ticker: 'A' }] : [], rowCount: 0 };
+      }
+      if (/^INSERT INTO kalshi_predictions/.test(s)) {
+        // One statement may carry several rows (eleven parameters each); like PostgreSQL, one refused row refuses them all.
+        const rows = [];
+        for (let i = 0; i < params.length; i += 11) rows.push(params.slice(i, i + 11));
+        if (rows.some((r) => r[1] === 'C')) throw Object.assign(new Error('duplicate key value violates unique constraint "uq_kalshi_prediction"'), { code: '23505' });
+        if (rows.some((r) => r[1] === 'D')) throw new Error('store unavailable');
+        for (const r of rows) inserted.push(r[0] + ':' + r[1]);
+        return { rows: [], rowCount: rows.length };
+      }
+      throw new Error('unexpected statement ' + s);
+    },
+  };
+  const row = (strategy, ticker) => [strategy, ticker, 'E', 'S', 0.6, 0.5, 0.05, 0, 'yes', '{}', '2026-12-01T00:00:00Z'];
+  const written = await engine.recordPredictions(pool, [
+    row('calibration', 'A'), row('calibration', 'B'), row('calibration', 'B'), row('calibration', 'C'), row('calibration', 'D'),
+    row('contrarian-extreme', 'A'),
+  ]);
+  assert.equal(sql.filter((s) => /ON CONFLICT/i.test(s)).length, 0, 'no ON CONFLICT insert: the kernel would load the whole ledger for each');
+  assert.equal(sql.filter((s) => /^SELECT ticker FROM kalshi_predictions/.test(s)).length, 2, 'one read per strategy');
+  assert.deepEqual(inserted, ['calibration:B', 'contrarian-extreme:A'], 'a recorded hand keeps its first-seen row; a repeated ticker is written once');
+  assert.equal(written, 2, 'a duplicate from a concurrent scan and a failed write are not counted and do not stop the scan');
 });

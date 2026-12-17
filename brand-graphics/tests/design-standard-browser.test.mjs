@@ -8,8 +8,8 @@ const NAME=APP==='brand-graphics'?'Brand Graphics':'Creative Studio';
 let browser;before(async()=>{browser=await chromium.launch({headless:true});});after(async()=>{await browser?.close();});
 
 /** The page on loopback, framed by a Today-like page (its .tool-view-header names the app), with recorded routes. */
-async function fixture(t,{width=1440,height=900,phone=false,vids=null,builds=0,project=null,kit=null,artifact=null,items=null}={}){
- const app=express(),requests=[];app.use(express.json());app.use((req,_res,next)=>{requests.push(req.method+' '+req.path);next();});
+async function fixture(t,{width=1440,height=900,phone=false,vids=null,builds=0,project=null,kit=null,artifact=null,items=null,localRenders=false}={}){
+ const app=express(),requests=[],renders=[];app.use(express.json());app.use((req,_res,next)=>{requests.push(req.method+' '+req.path);next();});
  let saved=project;
  app.get('/today',(_q,res)=>res.type('html').send(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0"><div class="tool-view-container"><div class="tool-view-header" style="height:56px">${NAME}</div><iframe id="app" src="/api/${APP}/review" style="border:0;width:100vw;height:calc(100vh - 56px)"></iframe></div></body></html>`));
  app.get('/api/'+APP+'/review',(_q,res)=>res.sendFile(resolve(root,'tools/review.html')));
@@ -21,6 +21,10 @@ async function fixture(t,{width=1440,height=900,phone=false,vids=null,builds=0,p
  app.get('/api/create/brand-kit',(_q,res)=>typeof kit==='number'?res.status(kit).json({error:'fixture_refusal'}):kit?res.json(kit):res.status(404).json({error:'not_installed'}));
  app.get('/api/vids/jobs/:job/artifact',(req,res)=>artifact?res.json(artifact(req.params.job)):res.status(404).json({error:'not_installed'}));
  app.get('/api/vids/jobs/:job/artifact/video.mp4',(_q,res)=>res.type('video/mp4').send(Buffer.from('fixture-mp4-bytes')));
+ if(localRenders){
+  app.get('/api/'+APP+'/renders',(_q,res)=>res.json({capabilities:{available:true},jobs:[]}));
+  app.post('/api/'+APP+'/renders',(req,res)=>{renders.push(req.body);res.status(201).json({ok:true});});
+ }
  app.get('/api/vids/jobs',(_q,res)=>vids?res.json(vids):res.status(404).json({error:'not_installed'}));
  app.post('/api/vids/brand',(_q,res)=>res.status(503).json({error:'No Vids worker is registered.'}));
  app.use('/shared/ui',express.static(resolve(platform,'src/shared/ui')));app.use('/cockpit',express.static(resolve(platform,'src/pages/cockpit')));
@@ -29,7 +33,7 @@ async function fixture(t,{width=1440,height=900,phone=false,vids=null,builds=0,p
  const context=await browser.newContext({viewport:{width,height},isMobile:phone,hasTouch:phone});t.after(async()=>{await context.close();server.closeAllConnections();await new Promise(done=>server.close(done));});
  const page=await context.newPage(),errors=[],dialogs=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>{dialogs.push(d.type()+': '+d.message());d.dismiss();});page.setDefaultTimeout(8000);
  await page.goto('http://127.0.0.1:'+server.address().port+'/today');const frame=page.frame({url:/\/review$/});await frame.locator('.ef-shell').waitFor();await frame.locator('.source-project-actions').waitFor();await frame.waitForTimeout(300);
- return{page,frame,requests,errors,dialogs};
+ return{page,frame,requests,errors,dialogs,renders};
 }
 /** The browser's Back: the history entry belongs to the frame, so the top page never navigates and goBack's wait is not an error (the design audit's DS-39 step presses Back the same way). */
 const back=page=>page.goBack({timeout:1500}).catch(()=>{}).then(()=>page.waitForTimeout(300));
@@ -72,6 +76,28 @@ test('Vids answers with no render computer online: the one primary stays and a p
  await frame.locator('#title').fill('Launch');await frame.locator('#notes').fill('An intro for the launch');
  await frame.getByRole('button',{name:'Render this brand brief',exact:true}).click();await frame.locator('#status').filter({hasText:'No render computer is online'}).waitFor();
  assert.equal(requests.filter(r=>r==='POST /api/vids/brand').length,0,'nothing was sent to render');assert.deepEqual(errors,[]);
+});
+
+test('MEDIA-BRAND-DURATION-FEEDBACK-001 identifies invalid clip lengths before submitting the storyboard',async t=>{
+ if(APP!=='brand-graphics')return;
+ const {frame,renders,errors}=await fixture(t,{localRenders:true});
+ await frame.locator('#title').fill('Example brand clip');
+ await frame.locator('#notes').fill('Now showing');
+ const add=frame.getByRole('button',{name:'Add scene',exact:true});
+ await add.click();await add.click();
+ const length=frame.getByLabel('Length (s)'),message=frame.locator('#durationError');
+ const render=frame.getByRole('button',{name:'Render this brand brief',exact:true});
+ await length.fill('4');
+ assert.match(await message.innerText(),/whole number from 5 to 60/);
+ await render.click();assert.equal(renders.length,0);
+ await length.fill('6');
+ assert.match(await message.innerText(),/scenes total 10 seconds/);
+ await render.click();assert.equal(renders.length,0);
+ await length.fill('10');
+ await render.click();await frame.locator('#status').filter({hasText:'Brand clip rendered'}).waitFor();
+ assert.equal(renders.length,1);assert.equal(renders[0].durationSec,10);
+ assert.deepEqual(renders[0].scenes,[{title:'Scene 1',text:'',duration:5},{title:'Scene 2',text:'',duration:5}]);
+ assert.equal(await message.innerText(),'');assert.deepEqual(errors,[]);
 });
 
 test('Back closes the ⋯ menu; replacing an unsaved brief asks in the page; no native dialog',async t=>{

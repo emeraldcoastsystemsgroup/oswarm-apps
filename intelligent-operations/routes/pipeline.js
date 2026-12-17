@@ -106,7 +106,8 @@ async function previewPolicy(pool, engine, owner, source, input, deliveryIds) {
     return { policyId: policy.id, sourceId: source.id, savedCandidate: true, activationChanged: false, decisionsCommitted: false, evidenceReserved: false, complete: true, results, summary: { observations: results.length, matched: results.filter(r => r.outcome === 'matched').length, filtered: results.filter(r => r.outcome === 'unmatched').length } };
 }
 async function failureAttempt(pool, owner, id, error) { const record = { id: (0, node_crypto_1.randomUUID)(), deliveryId: id, outcome: 'evaluation-failed', reason: error.status ? error.message : 'Detection storage or engine is unavailable.', at: new Date().toISOString() }; await pool.query('INSERT INTO operations_processing_attempts(user_sub,id,record,created_at) VALUES($1,$2,$3,$4)', [owner, record.id, JSON.stringify(record), record.at]); }
-async function evaluateDelivery(pool, engine, owner, id, clock = () => new Date().toISOString(), fence = null, quiet = false) {
+/** @description Evaluate one admitted delivery against its source's published policy and reduce it into a symptom, in one transaction. A decision already on record is answered as a retry; under the worker's lease that is asked inside the transaction only (1.9.13: each statement is a whole-table read on the native kernel). @param memo Optional Map shared by one worker pass: a source's binding and its policy are read once (the binding's revision is still checked under lock, and a policy's id is its content). @returns The filter decision. */
+async function evaluateDelivery(pool, engine, owner, id, clock = () => new Date().toISOString(), fence = null, quiet = false, memo = null) {
     requireOwner(owner);
     if (!idValid(id))
         (0, topology_model_1.fail)(400, 'Select a recorded delivery.');
@@ -116,16 +117,22 @@ async function evaluateDelivery(pool, engine, owner, id, clock = () => new Date(
             (0, topology_model_1.fail)(404, 'Delivery is unavailable in your scope.');
         if (record.decision !== 'validated')
             (0, topology_model_1.fail)(400, 'Only validated deliveries can enter filtering.');
-        const binding = (await pool.query('SELECT record FROM operations_policy_bindings WHERE user_sub=$1 AND id=$2', [owner, record.sourceId])).rows[0]?.record;
+        const once = async (key, read) => { if (memo?.has(key))
+            return memo.get(key); const value = await read(); if (value && memo)
+            memo.set(key, value); return value; };
+        const binding = await once('binding:' + record.sourceId, async () => (await pool.query('SELECT record FROM operations_policy_bindings WHERE user_sub=$1 AND id=$2', [owner, record.sourceId])).rows[0]?.record);
         if (!binding)
             (0, topology_model_1.fail)(409, 'No published policy is active for this source revision.');
-        const policy = (await pool.query('SELECT record FROM operations_policies WHERE user_sub=$1 AND id=$2', [owner, binding.policyId])).rows[0]?.record;
+        const policy = await once('policy:' + binding.policyId, async () => (await pool.query('SELECT record FROM operations_policies WHERE user_sub=$1 AND id=$2', [owner, binding.policyId])).rows[0]?.record);
         if (!policy)
             (0, topology_model_1.fail)(503, 'The published policy is unavailable.');
         const decisionId = (0, intake_1.hash)(['filter-v1', id, policy.id]);
-        const existing = (await pool.query('SELECT record FROM operations_filter_decisions WHERE user_sub=$1 AND id=$2', [owner, decisionId])).rows[0];
-        if (existing)
-            return { ...existing.record, retry: true };
+        // The worker holds a lease on undecided work, so only a direct evaluation asks first whether the decision is already on record (and answers it without the engine).
+        if (!fence) {
+            const existing = (await pool.query('SELECT record FROM operations_filter_decisions WHERE user_sub=$1 AND id=$2', [owner, decisionId])).rows[0];
+            if (existing)
+                return { ...existing.record, retry: true };
+        }
         const result = await engine('match', owner, { revision: policy.id, document: document(record) });
         if (result.complete !== true || result.revision !== policy.id || !Array.isArray(result.matches) || result.matches.length !== result.total || new Set(result.matches).size !== result.matches.length || result.matches.some(id => !policy.rules.some(r => r.id === id && r.enabled)))
             (0, topology_model_1.fail)(503, 'Percolation did not return a complete, valid rule match set.');

@@ -29,7 +29,7 @@ async function page(run,{shapes={},viewport={width:390,height:844},prefs=[],refu
    if(url.pathname.startsWith(prefix)&&!route.startsWith('/assets/')&&route!=='/app'){
     if(route==='/desks')return json(catalog());
     const m=/^\/desks\/([a-z-]+)(\/policy)?$/.exec(route);
-    if(m){const desk=DESKS.find(d=>d.id===m[1]);if(!desk)return json({error:'no such desk'},404);if(refuse[desk.id])return json({error:'Your current OSHAL role does not permit this operation.'},refuse[desk.id]);
+    if(m){const desk=DESKS.find(d=>d.id===m[1]);if(!desk)return json({error:'no such desk'},404);if(refuse[desk.id])return json({error:'Your current Open Swarm role does not permit this operation.'},refuse[desk.id]);
      if(m[2]){const body=JSON.parse(raw);saved.push({desk:desk.id,body});return json({policy:{id:'c'.repeat(64),name:desk.sourceName+' checks',rules:body.rules||[]},binding:{sourceId:'a'.repeat(64),policyId:'c'.repeat(64),revision:(body.expectedRevision||0)+1}});}
      return json(summary(desk,shapes[desk.id]||'empty'));}
     if(route==='/records')return json({sources:[],events:[],inventory:[],processing:[],attempts:[]});if(route==='/pipeline')return json({policies:[],bindings:[],decisions:[],symptoms:[],evidenceWork:[],correlations:[]});if(route==='/investigations')return json({items:[]});if(route==='/topology')return json({asOf:new Date().toISOString(),assets:[],relationships:[],collections:[]});if(route==='/topology/discovery')return json({enabled:false});

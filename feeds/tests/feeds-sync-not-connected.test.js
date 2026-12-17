@@ -69,8 +69,10 @@ test('Sync now shows the not-connected answer, a refusal and a success on screen
   assert.equal(notConnected.button.disabled, false);
   assert.equal((await pressSync([500, { error: 'slack rate limited' }])).text, 'Sync failed: slack rate limited (HTTP 500).');
   const ok = await pressSync([200, { ok: true, stored: 3 }]);
-  assert.equal(ok.text, 'Synced: 3 new messages indexed.');
+  assert.equal(ok.text, 'Synced: 3 messages indexed.');
   assert.equal(ok.bad, false);
+  const partial = await pressSync([200, { ok: true, stored: 2, skipped: 1 }]);
+  assert.equal(partial.text, 'Synced: 2 messages indexed. Slack refused 1 conversation.');
 });
 
 test('the closed settings drawer is hidden and casts no shadow', () => {

@@ -63,6 +63,7 @@ const lora_cell_images_1 = require("./lora-cell-images");
 const lora_callback_grants_1 = require("./lora-callback-grants");
 const lora_authorization_1 = require("./lora-authorization");
 const lora_character_create_1 = require("./lora-character-create");
+const lora_read_queries_1 = require("./lora-read-queries");
 const request_identity_1 = require("@/shared/services/database/request-identity");
 const logger = (0, logger_1.createChildLogger)({ module: 'bot-lora-routes' });
 /** Package install dir — set by the loader on the context; env fallback for tool-style callers. */
@@ -347,25 +348,6 @@ async function ensureOwnerStarterCharacter(ctx, ownerSub) {
      ON CONFLICT (owner_sub, subject) DO NOTHING`, [ownerSub]);
 }
 /**
- * @description The caller's characters, oldest first, each with its latest version, version count
- * and latest overall score. Read only.
- * @param ctx - The app context whose pool runs as the caller.
- * @param ownerSub - The authenticated owner.
- * @returns The character rows GET /characters and POST /characters/starter answer with.
- */
-async function listOwnerCharacters(ctx, ownerSub) {
-    return (await ctx.pool.query(`SELECT c.subject, c.display_name, c.trigger_word, c.hero_image, c.base_model, c.ident_prompt,
-            'lora-' || replace(c.id::text, '-', '') AS storage_key,
-            c.negative_prompt, c.identity_structure, c.identity_violation,
-            c.autonomous, c.max_hours, c.plateau_epsilon, c.active_version, c.created_at,
-            (SELECT max(version) FROM oshal_lora_models m WHERE m.character_id = c.id) AS latest_version,
-            (SELECT count(*) FROM oshal_lora_models m WHERE m.character_id = c.id) AS version_count,
-            (SELECT s.overall FROM oshal_lora_scores s WHERE s.character_id = c.id ORDER BY s.version DESC LIMIT 1) AS latest_score
-     FROM oshal_lora_characters c
-     WHERE c.owner_sub = $1
-     ORDER BY c.created_at ASC`, [ownerSub])).rows;
-}
-/**
  * @description Creates the gated LoRA Studio routes (mounted behind requiresAuth). Read/data routes
  * for characters, versions, and scorecards; the box-dependent action routes return `box_required`
  * until the training dispatch lands (P3).
@@ -409,7 +391,7 @@ function createBotLoraRoutes(ctx) {
             return;
         }
         try {
-            res.json({ characters: await listOwnerCharacters(ctx, sub) });
+            res.json({ characters: await (0, lora_read_queries_1.listOwnerCharacters)(ctx, sub) });
         }
         catch (err) {
             logger.error({ err }, 'list characters failed');
@@ -422,7 +404,7 @@ function createBotLoraRoutes(ctx) {
             res.status(401).json({ error: 'not_authenticated' });
             return;
         }
-        res.json({ gpuWorker: (0, lora_train_dispatch_1.hasEdgeWorker)() });
+        res.json((0, lora_train_dispatch_1.edgeWorkerStatus)());
     });
     /**
      * POST /characters/starter — give the caller their own copy of the starter character, then answer
@@ -437,7 +419,7 @@ function createBotLoraRoutes(ctx) {
         }
         try {
             await ensureOwnerStarterCharacter(ctx, sub);
-            res.json({ characters: await listOwnerCharacters(ctx, sub) });
+            res.json({ characters: await (0, lora_read_queries_1.listOwnerCharacters)(ctx, sub) });
         }
         catch (err) {
             logger.error({ err }, 'add starter character failed');
@@ -467,7 +449,7 @@ function createBotLoraRoutes(ctx) {
     });
     // ADR-139 dataset destination: GET /dataset and POST /dataset/import (lora-dataset-ingest.ts).
     router.use((0, lora_dataset_ingest_1.createLoraDatasetRoutes)(ctx, { callerSub, loadCharacter, directorAgentId: LORA_DIRECTOR_AGENT_ID }));
-    /** GET /models?subject= — the version timeline (each version joined with its score). */
+    /** GET /models (optional ?subject=) — list all owned versions newest-first, or one character's timeline. */
     router.get('/models', async (req, res) => {
         const sub = callerSub(req);
         if (!sub) {
@@ -475,23 +457,13 @@ function createBotLoraRoutes(ctx) {
             return;
         }
         const subject = String(req.query.subject || '').trim();
-        if (!subject) {
-            res.status(400).json({ error: 'subject required' });
-            return;
-        }
         try {
-            const id = await characterId(ctx, subject, sub);
-            if (!id) {
+            const listed = await (0, lora_read_queries_1.listOwnerModels)(ctx, sub, subject);
+            if (!listed) {
                 res.status(404).json({ error: 'character not found' });
                 return;
             }
-            const rows = (await ctx.pool.query(`SELECT m.version, m.status, m.lora_path, m.base_model, m.dataset_count, m.network_dim, m.epochs,
-                m.steps, m.final_loss, m.duration_sec, m.parent_version, m.ticket_id, m.created_at,
-                s.overall, s.identity_mean, s.quality_mean, s.min_cell, s.weak_cells, s.gallery_url
-         FROM oshal_lora_models m
-         LEFT JOIN oshal_lora_scores s ON s.character_id = m.character_id AND s.version = m.version
-         WHERE m.character_id = $1 ORDER BY m.version DESC`, [id])).rows;
-            res.json({ subject, models: rows });
+            res.json(listed);
         }
         catch (err) {
             logger.error({ err }, 'list models failed');

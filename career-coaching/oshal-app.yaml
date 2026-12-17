@@ -1,0 +1,108 @@
+name: career-coaching
+suite: ai-knowledge   # ADR-097: primary catalog shelf, beside Intelligent Career
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features: []   # no model in the loop (T0)
+displayName: Career Coaching
+description: Share a summary of your job search with your career coach for a few days, and stop sharing whenever you like. Your coach sees counts by stage and, if you choose, your applications and next steps; never your résumé, documents, mail or saved searches. Coaches see what their clients shared with them.
+version: 0.1.3
+runtime: process
+status: active
+scope: person
+chatBot: oshal-assistant
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: career-coaching
+  ref: main
+
+uses:
+  - app-dependencies       # compatibility floor for the tiered dependencies block
+  - test-catalog           # installed scenario registration
+  - application-authorization
+  - experience-roles       # the two role templates below
+  - person-status.read     # the kernel read behind coach viewing: is this exact person of my organization still active
+
+authorization:
+  version: 1
+  catalog: authorization.yaml
+  roleTemplates:
+    - id: seeker
+      version: 1
+      label: Coaching client
+      members:
+        - app: career-coaching
+          role: seeker
+        - app: career-hunter
+          role: member
+    - id: coach
+      version: 1
+      label: Career coach
+      members:
+        - app: career-coaching
+          role: coach
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps:
+      - career-hunter
+    tools: []
+    connectors: []
+
+ui:
+  static:
+    - toolName: coaching-share
+      label: Share with a coach
+      icon: codicon codicon-person-add
+      iframeUrl: /api/career-coaching/?view=share
+      section: top
+    - toolName: coaching-shared-with-me
+      label: Shared with me
+      icon: codicon codicon-organization
+      iframeUrl: /api/career-coaching/?view=coach
+      section: top
+
+routes:
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/career-coaching/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+  - module: routes/coaching-routes.js
+    factory: createCareerCoachingRoutes
+    mountPath: /api/career-coaching
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+migrations:
+  - migrations/001-career-coaching.sql
+
+workflows:
+  - id: career-coaching:career-coaching-share
+    ticketType: career-coaching-share
+    name: Share a job search summary with a coach
+    phases:
+      - {name: approve-share, action: complete, approval: {approver: editor}}
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/career-coaching/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false

@@ -95,6 +95,11 @@ function statementHandlers(db) {
       return ok([{ tick_window: window }]);
     }],
     [SQL.TICKS_RECENT, ([sub]) => ok(mine('ticks', sub).sort((a, b) => (a.tick_window < b.tick_window ? 1 : -1)).slice(0, 20))],
+    [SQL.TICKS_KEEP, ([sub]) => ok(mine('ticks', sub).sort((a, b) => (a.tick_window < b.tick_window ? 1 : -1)).slice(0, 100).map((r) => ({ tick_window: r.tick_window })))],
+    [SQL.TICKS_PRUNE, ([sub, window]) => {
+      const before = db.ticks.length; db.ticks = db.ticks.filter((r) => !(r.user_sub === sub && r.tick_window < window));
+      return ok([], before - db.ticks.length);
+    }],
     [SQL.ORDER_INSERT, ([orderId, sub, window, decisionId, symbol, side, qty, price, notional, reason, realized, quoteAt, at]) => {
       if (db.orders.some((r) => r.order_id === orderId || (r.user_sub === sub && r.tick_window === window && r.symbol === symbol && r.side === side))) {
         throw new Error('duplicate key value violates unique constraint');

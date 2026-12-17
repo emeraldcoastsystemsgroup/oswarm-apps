@@ -53,7 +53,7 @@ test('the head block parses and reads only this package\x27s own routes', () => 
 
 const { createHelloRoutes } = require('../routes/hello.js');
 const MOUNT = '/api/hello-oshal';
-const MESSAGE = 'Hello from an installed OSHAL app package!';
+const MESSAGE = 'Hello from an installed Open Swarm app package!';
 
 /**
  * @description Serve one GET through the package's REAL route factory the way the loader mounts it: the mount path
@@ -114,13 +114,13 @@ test('on open the view reads the package route once, as a plain GET, and nothing
   assert.equal(opt.method, undefined, 'a GET');
   assert.equal(opt.body, undefined, 'no body');
   assert.equal(opt.credentials, 'same-origin');
-  assert.equal(view.config.escapeLabel, 'Open Hello OSHAL in the cockpit');
+  assert.equal(view.config.escapeLabel, 'Open Hello Open Swarm in the cockpit');
 });
 
 test('a responding route: its state, its own answer and what the package ships, from the real route', async () => {
   for (const [ctx, context] of [[{ synthetic: true }, 'Received'], [undefined, 'Not received']]) {
     const model = await loadCompany(realFetch(ctx)).company({});
-    assert.equal(model.kicker, 'Engineering · Hello OSHAL');
+    assert.equal(model.kicker, 'Engineering · Hello Open Swarm');
     assert.equal(model.title, 'The package route is responding');
     assert.match(model.lede, /^The minimal example package: one JSON route and this page\./);
     const rows = statRows(model);
@@ -165,7 +165,7 @@ test('the package list stays true to the manifest and the view sits on its first
   assert.deepEqual([...manifest.matchAll(/^\s+- module: (\S+)/gm)].map((m) => m[1]), ['routes/package-smoke.js', 'routes/hello.js']);
   const ping = route('/ping');
   assert.match(ping.type, /application\/json/);
-  assert.deepEqual(Object.keys(JSON.parse(ping.body)).sort(), ['app', 'at', 'contextAvailable', 'message', 'ok'], 'the fields the view reads');
+  assert.deepEqual(Object.keys(JSON.parse(ping.body)).sort(), ['app', 'at', 'contextAvailable', 'greeting', 'message', 'ok'], 'the fields the view reads');
 });
 
 /**

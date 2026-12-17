@@ -638,7 +638,10 @@ export function createHomeRoutes(ctx: AppContext): Router {
   router.post('/fridge-meal-plan', (req: Request, res: Response) => {
     const sub = callerSub(req);
     if (!sub) { res.status(401).json({ error: 'not_authenticated' }); return; }
-    res.json(mutateFridgeMealAndCart(sub, (req.body || {}) as Record<string, unknown>));
+    // home 1.9.0: a grocery action is refused (the list is Shopping's) and answers 409 with where it lives.
+    const out = mutateFridgeMealAndCart(sub, (req.body || {}) as Record<string, unknown>);
+    if ('refusal' in out) { res.status(409).json(out.refusal); return; }
+    res.json(out);
   });
 
   router.post('/fridge-refresh', async (req: Request, res: Response) => {

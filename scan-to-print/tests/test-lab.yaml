@@ -329,8 +329,12 @@ cases:
         - tests/surface-cad-handoff.test.js
     expected:
       - Only unchanged current contours create a CAD part with the captured source object identity.
+      - Creation offers a direct link to the returned model without programmatic top-frame navigation or a second write.
       - Changed, deleted or retired objects never send a delayed CAD write; late responses cannot navigate away from a newer edit.
       - Refused contour reads and unavailable or denied CAD responses never navigate or retry a write.
+      - MEDIA-SCAN-CAD-SLOW-001 preserves the original write and offers the CAD list until the exact model link arrives.
+      - MEDIA-SCAN-CAD-UNKNOWN-001 offers the CAD list after a lost save response without submitting twice.
+      - A timed-out outline read restores the create action and submits nothing.
     prerequisites:
       - runner:node-test
     sideEffects: none
@@ -546,6 +550,7 @@ cases:
       - Changing width from 60 to 80 mm retires all old artifacts; the next reconstructed STL has the updated extent.
       - Changed photos, views, settings and failed reconstruction retire old results; refused requests do not corrupt a current result.
       - Busy jobs reject conflicting work; stale or nonprintable models make no slicer or printer calls.
+      - APP-SCAN-PHOTO-REFUSAL-001 rejects malformed single and mixed batches without changing the saved image rows or STL bytes.
     prerequisites:
       - runner:node-test
       - fixture:core-checkout
@@ -922,6 +927,7 @@ cases:
     expected:
       - An 11 MiB .ply or a 42 MiB video is refused with its size, the 10 MiB limit and how to make it fit; nothing is sent and the outputs are not cleared.
       - Photos go in requests of at most 10 MiB and 12 files; an oversized photo is named and not sent; the note under Capture names the cap.
+      - APP-SCAN-PHOTO-REFUSAL-001 shows the photo refusal without reporting that the saved scan changed.
     prerequisites:
       - runner:node-test
     sideEffects: none
@@ -954,7 +960,7 @@ cases:
     name: The concierge names the screen's controls
     purpose: >-
       Read the served persona and page: the operator names the STL, OBJ, SVG, REPORT and GCODE links under 3 ·
-      Reconstruct, the 3D model viewer, Open in CAD Studio and Send to printer, and each is a control the page
+      Reconstruct, the 3D model viewer, Create CAD part, Open saved CAD part and Send to printer, and each is a control the page
       renders (sweep 8: it said 'look for the option to download the STL').
     level: unit
     runner:
@@ -964,7 +970,7 @@ cases:
         - tests/persona-controls.test.js
     expected:
       - >-
-        The persona names the STL, OBJ, SVG, REPORT and GCODE links, the 3D model viewer, Open in CAD Studio
+        The persona names the STL, OBJ, SVG, REPORT and GCODE links, the 3D model viewer, Create CAD part and Open saved CAD part
         and Send to printer.
       - >-
         Each named control is rendered by the served tools/scan-to-print.js or tools/scan-to-print.html.
@@ -1113,8 +1119,8 @@ cases:
   - id: phone-capture-browser
     name: Scan to Print on a phone, Take photos to Make 3D model
     purpose: >-
-      At 390x844 with touch, the empty state's one primary action Take photos creates the object and opens the photo picker
-      when no live camera answers; the photos show as thumbnails, placing Front, Top and Right fills the checklist and turns
+      At 390x844 with touch, the empty state opens the photo picker directly when no live camera is available and creates the
+      object after file selection. The photos show as thumbnails, placing Front, Top and Right fills the checklist and turns
       the primary action into Make 3D model; Advanced is closed and in the flow. Route fixture, real compiled routes.
     level: browser
     runner:
@@ -1124,6 +1130,11 @@ cases:
         - tests/phone-capture-browser.test.mjs
     expected:
       - One primary action on the first screen; three thumbnails with naturalWidth > 0; the checklist fills; Make 3D model appears.
+      - MEDIA-SCAN-PHOTO-PICK-FIRST-001 opens Choose photos before any object write and creates exactly once after selection.
+      - MEDIA-SCAN-UPLOAD-ORDER-001 attaches the selected photo to the exact new job even while the saved-object list read is delayed.
+      - MEDIA-SCAN-DUPLICATE-OBJECT-LABEL-001 distinguishes same-name objects and opens the saved ID the person chose.
+      - APP-SCAN-PHOTO-REFUSAL-001 names the unreadable PNG after phone selection and leaves the original saved STL available with the same bytes.
+      - APP-SCAN-INCREMENTAL-PHOTO-001 adds a valid back photo to the same saved scan, refuses its stale STL, builds with four views, downloads the current STL bytes and reopens with the back assignment retained.
       - "0.8.7 and 0.9.0: a 2 · Scale width field sits above Make 3D model, which waits for it; one width builds the model to Download STL; the app bar names the object, not the app; a reload reopens the object open in the tab; choosing an object closes the Objects sheet; removing a photo asks in an in-page sheet, never a native dialog."
     prerequisites:
       - runner:node
@@ -1132,7 +1143,7 @@ cases:
     sideEffects: fixture-write
     isolation:
       mode: disposable
-      cleanup: Remove only this run's unique fixture database, role, browser context and temporary paths; preserve the shared disposable PostgreSQL 35689.
+      cleanup: Close the owned Chromium context and loopback fixture and remove its temporary job files. The fixture uses a recording SQL adapter and no device.
     installation: never
     limits:
       timeoutMs: 120000
@@ -1194,6 +1205,92 @@ cases:
     expected:
       - Share links enforce forced two-arm RLS, serve read-only 3D/AR artifacts while active, refuse foreign revocation, and return 410 once revoked.
       - Mesh crop persists updated extents and Undo restores the prior mesh; QR encoder emits valid SVG finder and data modules.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: quick-wins-b1-b4-b9-b11-b13
+    name: Depth upload UI, artifact picker source, printable face markers, symmetry, and print-check settings
+    purpose: Prove B1 depth-map upload UI controls/wiring, B4 artifacts.provides manifest + caller-scoped GET /artifacts pagination, B9 GET /markers printable 6-face SVG sheet and UI link, B11 symmetry parameter parsing/UI, and B13 nozzleMm/layerHeightMm/perimeters bounds/UI.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/quick-wins-b1-b4-b9-b11-b13.test.js
+    expected:
+      - GET /artifacts enforces caller scoping and cursor pagination; GET /markers serves a valid 6-face sheet or single face and rejects invalid views or sizes.
+      - parseSettings validates symmetry and nozzleMm/layerHeightMm/perimeters bounds; scan-to-print.html and scan-to-print-tools.js expose depth upload, markers download, symmetry, and print-check controls.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: wave-c2-b5-b7-b12
+    name: Print progress read-back (B5), one-sided LiDAR base sealing (B7), and video square-on frame suggestion (B12)
+    purpose: Prove live printer progress read-back attached to latest submissions on read and rendered as `printing 43 %` across OctoPrint, Moonraker, PrusaLink, and Bambu with bounded offline fallback, bed-contact band base sealing for one-sided dome and jittered-rim point clouds (preserving bed-touching arch leak controls), and deterministic rotating-box video frame suggestions with automatic one-click confirmation proposals.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/wave-c2-b5-b7-b12.test.js
+    expected:
+      - OctoPrint, Moonraker, PrusaLink, and Bambu status reads return rounded integer progress; GET /jobs/:id/submissions and GET /submissions attach bounded liveStatus to index 0 only; offline or hung printers degrade safely without stalling; surface renders `printing 43 %`.
+      - Open-bottom dome and 1-voxel jittered-rim scans close watertight with sealBase:true while a bed-touching arch still leaks; seal base sits directly in the LiDAR mode tab.
+      - Synthetic rotating-box video frames rank the three axis-aligned frames as top suggestions via GET /jobs/:id/frame-suggestions, and video upload surfaces proposals without auto-assigning before confirmation.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: engine-fiducial
+    name: Deterministic fiducial square detector and automatic scale anchor (B3)
+    purpose: Prove a deterministic high-contrast square fiducial detector (zero ML model) recovers pixel side length beside an object, anchors view registration scale within 1 voxel without manual ruler entry, emits `fiducial` in `dimensionSources` and drawing notes, isolates small objects via `excludeBoxes`, and produces zero false positives on plain objects or flat/clipped/ambiguous frames.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-fiducial.test.js
+    expected:
+      - Concentric fiducial square and orientation-cube markers beside a synthetic box recover 60 x 40 x 30 mm within 1 voxel with zero ruler dimensions and `dimensionSources` reporting `fiducial`.
+      - Solid dark objects, discs, flat frames, border-clipped squares, tiny markers, and dual ambiguous squares produce zero false positives and fall back cleanly to ruler scale.
+      - Printable fiducial SVG, `fiducialMm` route validation, and `#fiducial-mm` surface wiring hold.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: engine-gcode-slicer
+    name: Generic STL-to-G-code slicing via package slicer engine (B16 Option C)
+    purpose: Prove the package slicer engine (`slice_gcode`) slices generic STL inputs to validated Marlin/Klipper G-code over `engine.exchange` and TCP, enforces bounded print settings and SHA-256 integrity, falls back cleanly behind `SCAN_TO_PRINT_SLICER_CMD`, and matches `engine/slicer_worker.py` over stdio JSON-lines.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-gcode-slicer.test.js
+    expected:
+      - resolveSlicerBackend prioritizes SCAN_TO_PRINT_SLICER_CMD, falls back to the package engine when configured, and otherwise reports none.
+      - sliceToGcode validates SHA-256 integrity, rejects tampered payloads and older engines lacking slice_gcode, and matches real slicer_worker.py hello and slice_gcode responses.
     prerequisites:
       - runner:node-test
     sideEffects: none

@@ -298,18 +298,47 @@ function returnRoutes(router, ctx, guarded) {
         });
     }));
 }
+/**
+ * Run a calendar lookup, turning a year the table does not hold into words.
+ * Anything other than a coverage refusal is a real fault and is rethrown.
+ */
+function answerOrRefusal(fn) {
+    try {
+        return { value: fn(), refusal: '', error: null };
+    }
+    catch (err) {
+        if (!(0, payroll_calendar_1.isCalendarCoverageError)(err))
+            throw err;
+        return { value: null, refusal: err.message, error: err };
+    }
+}
 /** Register the calendar, filing and check routes. */
 function settlementArtifactRoutes(router, ctx, guarded) {
-    /** GET /calendar/holidays — both calendars, because they disagree. */
+    /**
+     * GET /calendar/holidays — both calendars, because they disagree.
+     *
+     * Each calendar answers for itself: K.8 prints 2026 to 2030 while an IRS
+     * list is held for fewer years, so one may answer where the other refuses.
+     * A refusal travels as words beside the calendar that could answer; only
+     * when neither holds the year is the whole request refused (422).
+     */
     router.get('/calendar/holidays', guarded('calendar.holidays', async (req, res) => {
         const year = Number(String(req.query.year || payroll_tax_tables_1.TAX_YEAR).replace(/\D/g, '')) || payroll_tax_tables_1.TAX_YEAR;
-        const irs = (0, payroll_calendar_1.irsLegalHolidays)(year);
+        const fed = answerOrRefusal(() => (0, payroll_calendar_1.fedBankingClosures)(year));
+        const irs = answerOrRefusal(() => (0, payroll_calendar_1.irsLegalHolidays)(year));
+        if (fed.refusal && irs.refusal)
+            throw fed.error;
         res.json({
             year,
-            federalReserve: (0, payroll_calendar_1.fedBankingClosures)(year),
-            irs: irs.holidays,
-            irsVerified: irs.verified,
-            irsNote: irs.note,
+            federalReserve: fed.value || [],
+            federalReserveRefusal: fed.refusal,
+            irs: irs.value ? irs.value.holidays : [],
+            irsRefusal: irs.refusal,
+            irsVerified: irs.value ? irs.value.verified : false,
+            irsBasis: irs.value ? irs.value.basis : '',
+            irsSource: irs.value ? irs.value.source : '',
+            irsNote: irs.value ? irs.value.note : '',
+            coverage: (0, payroll_calendar_1.calendarCoverage)(),
             note: 'These deliberately differ. The Federal Reserve calendar decides whether payroll funds; '
                 + 'the IRS calendar decides when a deposit is due.',
         });
@@ -318,11 +347,10 @@ function settlementArtifactRoutes(router, ctx, guarded) {
     router.get('/calendar/pay-date', guarded('calendar.paydate', async (req, res, sub) => {
         const date = (0, payroll_store_1.isoDate)(req.query.date || new Date());
         const company = await (0, payroll_store_1.getCompany)(ctx.pool, sub);
+        // A year K.8 does not print throws here and the guard answers 422.
         const check = (0, payroll_calendar_1.resolvePayDate)(date, req.query.direction === 'later' ? 'later' : 'earlier');
-        res.json({
-            ...check,
-            deposit: (0, payroll_calendar_1.depositDueDate)(check.payDate, String(company.depositor_status || 'monthly')),
-        });
+        const deposit = answerOrRefusal(() => (0, payroll_calendar_1.depositDueDate)(check.payDate, String(company.depositor_status || 'monthly')));
+        res.json({ ...check, deposit: deposit.value || null, depositRefusal: deposit.refusal });
     }));
     /** GET /forms/rt6 — the Florida quarterly reemployment return. */
     router.get('/forms/rt6', guarded('forms.rt6', async (req, res, sub) => {

@@ -1,5 +1,6 @@
 /** Existing Create starters, owned artifact files and connected research briefs become editable structured drafts.
  */
+import{receiveHandoff}from'/cockpit/js/app-handoff.js';
 import{initial,uid,paragraph,style,validate}from'./model.mjs';
 import{newObject}from'./operations.mjs';
 import{state,adopt,status,parseCell}from'./state.mjs';
@@ -21,4 +22,20 @@ export async function openPreviousFile(name,{initial=false}={}){
 }
 function withTheme(model,theme){const hex=value=>/^#?[a-f0-9]{6}$/i.test(value??'')?'#'+value.replace(/^#/,''):null;const ink=hex(theme.colors?.ink)||'#172033',accent=hex(theme.colors?.accent)||'#2563eb',canvas=hex(theme.colors?.canvas)||'#ffffff';if(model.kind==='pptx')for(const page of model.pages){page.background=canvas;for(const[item,index]of page.objects.map((item,index)=>[item,index]))for(const cell of item.runs?[item.runs]:item.rows?.flat()??[])for(const run of cell){run.style={...run.style,fontFamily:index===0?theme.fonts?.heading||run.style.fontFamily:theme.fonts?.body||run.style.fontFamily,color:index===0?accent:ink};}}else if(model.kind==='docx')for(const block of model.pages[0].blocks)for(const cell of block.runs?[block.runs]:block.rows?.flat()??[])for(const run of cell){const heading=block.type==='paragraph'&&block.style!=='normal';run.style={...run.style,fontFamily:heading?theme.fonts?.heading||run.style.fontFamily:theme.fonts?.body||run.style.fontFamily,color:heading?accent:theme.darkCanvas?'#172033':ink};}else for(const sheet of model.sheets)for(const[key,cell]of Object.entries(sheet.cells)){const header=/^[A-Z]+1$/.test(key);cell.style={...cell.style,fontFamily:theme.fonts?.body||'Arial',fill:header?hex(theme.colors?.deep)||accent:canvas,color:header?hex(theme.colors?.deepInk)||'#ffffff':ink};}return validate(model);}
 export async function acceptStarter(){const parameters=new URL(location.href).searchParams,id=parameters.get('starter'),topic=parameters.get('topic')?.trim().slice(0,120),chosenTheme=parameters.get('theme');if(!id&&!topic&&!chosenTheme)return false;let starter;if(id){const response=await fetch('/api/presentations/sections/starters',{credentials:'same-origin',signal:AbortSignal.timeout(30000)});if(!response.ok)throw new Error('The Office starter catalog is unavailable.');const result=await response.json();starter=(result.starters??[]).find(value=>value.id===id);if(!starter)throw new Error('This Office starter is unavailable.');}let model=starter?fromOutline(starter.kind,topic||starter.title,starter.outline):initial(state.model.kind,topic||'Untitled document');if(!starter&&topic){if(model.kind==='pptx')model.pages[0].objects[0].runs[0].text=topic;else if(model.kind==='docx')model.pages[0].blocks[0].runs[0].text=topic;else model.sheets[0].cells.A1={value:topic,style:{bold:true}};}const themeId=chosenTheme||starter?.theme;if(themeId){const response=await fetch('/api/presentations/sections/themes',{credentials:'same-origin',signal:AbortSignal.timeout(30000)});if(!response.ok)throw new Error('The chosen Office look is unavailable.');const result=await response.json(),theme=(result.themes??[]).find(value=>value.id===themeId);if(!theme)throw new Error('This Office look is unavailable.');model=withTheme(model,theme);}adopt({model,id:null,revision:0});status(starter?'Opened '+starter.name+' as editable text and tables. Ask the Office concierge to develop this document; every change stays editable.':'Opened your editable document with the chosen title and look.');return true;}
-export async function bindIntegrations(){try{const{receiveHandoff}=await import('/cockpit/js/app-handoff.js');receiveHandoff({app:'presentations',action:'prepare-brief',contextType:'research-brief',version:1,fields:['title','notes','sourceUrl']},async context=>{if(!await mayReplace())return;adopt({model:fromOutline(state.model.kind,context.title||'Research brief',[context.title,context.notes,context.sourceUrl?'Source: '+context.sourceUrl:''].filter(Boolean).join('\n')),id:null,revision:0});status('Research brief opened as an editable draft.');});}catch{console.warn('Connected application handoffs are unavailable in this workspace.');}}
+async function openBrief(context) {
+ if (!await mayReplace()) return;
+ const title = context.title || 'Research brief';
+ const outline = [title, context.notes, context.sourceUrl ? 'Source: ' + context.sourceUrl : ''].filter(Boolean).join('\n');
+ const model = fromOutline(state.model.kind, title, outline);
+ state.reading = false;
+ state.design.setView('document');
+ adopt({model, id:null, revision:0});
+ status('Research brief opened as an editable draft.');
+ if (model.kind === 'docx') state.design.focusFirstLine();
+}
+export function bindIntegrations(ready) {
+ const contract = {app:'presentations', action:'prepare-brief', contextType:'research-brief', version:1, fields:['title','notes','sourceUrl']};
+ receiveHandoff(contract, context => {
+  void ready.then(() => openBrief(context)).catch(error => status(error.message, true));
+ });
+}

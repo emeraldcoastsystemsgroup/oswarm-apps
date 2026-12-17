@@ -40,6 +40,8 @@ bindings:
     - { id: app-script-camera, method: GET, path: /assets/scan-to-print-camera.js, allOf: [app.open] }
     - { id: app-script-tools, method: GET, path: /assets/scan-to-print-tools.js, allOf: [app.open] }
     - { id: capabilities, method: GET, path: /capabilities, allOf: [scan.read] }
+    - { id: list-artifacts, method: GET, path: /artifacts, allOf: [scan.read] }
+    - { id: printable-markers, method: GET, path: /markers, allOf: [scan.read] }
     - { id: list-jobs, method: GET, path: /jobs, allOf: [scan.read] }
     - { id: create-job, method: POST, path: /jobs, allOf: [scan.source.change] }
     - { id: read-calibration, method: GET, path: /jobs/:jobId/calibration, allOf: [scan.read] }

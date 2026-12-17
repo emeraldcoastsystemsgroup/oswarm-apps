@@ -97,3 +97,18 @@ test('the application opens on its own queue screen, never the framework Tickets
   assert.ok(tools.includes(manifest.ribbon.defaultView), 'defaultView names a declared tile');
   assert.notEqual(manifest.ribbon.defaultView, 'tickets');
 });
+
+
+test('filing feedback distinguishes a held ticket, queued dispatch, and refusal', () => {
+  const context = vm.createContext({});
+  vm.runInContext(fs.readFileSync(path.join(root, 'ui', 'queue-model.js'), 'utf8'), context);
+  const { filingNotice } = context.IntelligentProcessingQueue;
+  const refused = filingNotice(true, { start: { status: 'refused', detail: 'Worker access is unavailable' } });
+  assert.equal(refused.error, true);
+  assert.match(refused.message, /filed.*did not start.*worker access is unavailable/i);
+  assert.match(filingNotice(true, { start: { status: 'refused', refused: 'deny_tier' } }).message, /Intelligent Operations Reader/);
+  assert.match(filingNotice(false, {}).message, /waits in the queue/);
+  assert.match(filingNotice(true, { start: { status: 'queued' } }).message, /Investigation queued/);
+  assert.match(filingNotice(true, { start: { status: 'awaiting_approval' } }).message, /waiting for approval/);
+  assert.equal(filingNotice(true, {}).error, true);
+});

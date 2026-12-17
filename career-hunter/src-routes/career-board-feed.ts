@@ -31,6 +31,9 @@ import { FTS_TABLE, ftsExpressionFor, hasFullText } from './career-browse-feed';
 const pay = require('../lib/career-pay');
 const fit = require('../lib/career-fit');
 const feedback = require('../lib/career-job-feedback');
+const place = require('../lib/career-job-place');
+const jobAge = require('../lib/career-job-age');
+const APPLIED_FEED_STATUS = new Set(['tracked', 'applied', 'interview', 'offer', 'rejected']);
 
 interface SqliteStatement {
   all(...params: unknown[]): unknown[];
@@ -52,7 +55,7 @@ export const HIGH_WIN = 'NULL';
 export const SORT_MAP: Record<string, string> = {
   ai: 's.ai_fit_score DESC, s.posting_id ASC',
   keyword: 'COALESCE(s.fit_score,0) DESC, s.posting_id ASC',
-  salary: 'COALESCE(p.salary_max,0) DESC, s.posting_id ASC',
+  salary: `${pay.annualUsdPayExpr('p.')} DESC, COALESCE(p.salary_max,p.salary_min,0) DESC, s.posting_id ASC`,
   company: 'c.name ASC, s.ai_fit_score DESC, s.posting_id ASC',
   posted: 'p.posted_date DESC NULLS LAST, s.posting_id ASC',
   recent: 'p.first_seen_at DESC, s.posting_id ASC',
@@ -83,15 +86,26 @@ const ALIGNED_SORTS = new Set(Object.keys(POOL_ORDER));
  */
 const POOL_STEPS = [4000, 25000];
 
+/** The jobs the nightly pass could not read carry this mark in ai_model and no AI fit; the literal matches the index. */
+const NEEDS_DETAILS = `s.ai_fit_score IS NULL AND s.ai_model GLOB '{"needsDetails":*'`;
+const NEEDS_DETAILS_INDEX = 'idx_user_needs_details';
+
 /** Signal columns the CTE must carry so the outer SELECT and the scoring expressions still work. */
 const CAND_COLS = 'posting_id, fit_score, ai_fit_score, ai_fit_rationale, ai_scored_at, ai_model, ai_input_fingerprint, status, applied_at, '
   + 'promoted_at, generated_at, notes, resume_path, cover_path, confirmation_path, '
   + 'application_source, application_task_id';
 
+/** Where the job is: the posting's own city point, the values Find jobs maps (1.67.4). */
+const PLACE_COLS = 'p.city, p.lat, p.lon';
+/** The same three, unknown, for a corpus published before it had them. */
+const NO_PLACE_COLS = 'NULL AS city, NULL AS lat, NULL AS lon';
+/** SQLite's words for a statement that names a place column the attached corpus does not have. */
+const MISSING_PLACE = /no such column: p\.(?:city|lat|lon)\b/;
+
 /** The board card's column list. Deliberately excludes `p.description` (1.1GB of the corpus). */
 const SELECT_COLS = `p.id, p.title, c.name AS company, p.location, p.url, p.posted_date, p.first_seen_at,
         p.job_type, CASE WHEN ${fullyRemoteSql()} THEN 1 ELSE 0 END AS remote,
-        p.state, p.salary_min, p.salary_max, p.salary_currency, p.salary_period, p.salary_source, p.target_role,
+        p.state, ${PLACE_COLS}, p.salary_min, p.salary_max, p.salary_currency, p.salary_period, p.salary_source, p.target_role,
         COALESCE(c.referral,0) AS referral, c.industry,
         s.fit_score, s.ai_fit_score, s.ai_fit_rationale, s.ai_scored_at, s.ai_model, s.ai_input_fingerprint,
         s.status, s.applied_at, s.promoted_at, s.generated_at, s.notes,
@@ -131,9 +145,15 @@ function param(query: BoardQuery, key: string): string {
  * @param query - The board request query.
  * @returns The composed corpus predicate and its positional bind arguments.
  */
-function corpusFilters(query: BoardQuery, scope?: JobSearchScope | null, exclusions?: unknown[]): { sql: string; args: unknown[] } {
+function corpusFilters(query: BoardQuery, scope?: JobSearchScope | null, exclusions?: unknown[], failedQueueIds: number[] = []): { sql: string; args: unknown[] } {
   const g = (k: string) => param(query, k);
   const where = [g('status') ? '1=1' : 'p.active = 1']; const args: unknown[] = [];
+  if (!APPLIED_FEED_STATUS.has(g('status'))) {
+    if (g('status') === 'queue' && failedQueueIds.length) {
+      where.push(`(${jobAge.sqlWithinActiveAge('p')} OR p.id IN (${failedQueueIds.map(() => '?').join(',')}))`);
+      args.push(...failedQueueIds);
+    } else where.push(jobAge.sqlWithinActiveAge('p'));
+  }
   if(!g('status')){const hidden=feedback.predicate(exclusions);if(hidden.sql){where.push(hidden.sql);args.push(...hidden.args);}}
   if (scope && !g('status')) where.push(jobSearchScopeSql(scope));
   if (!g('status') && g('lane') !== 'all') where.push('p.target_role = 1');
@@ -168,9 +188,9 @@ function corpusFilters(query: BoardQuery, scope?: JobSearchScope | null, exclusi
  * @param query - The board request query.
  * @returns The three predicate groups with their bind arguments.
  */
-export function splitBoardFilters(query: BoardQuery, scope?: JobSearchScope | null, exclusions?: unknown[]): BoardFilterParts {
+export function splitBoardFilters(query: BoardQuery, scope?: JobSearchScope | null, exclusions?: unknown[], failedQueueIds: number[] = []): BoardFilterParts {
   const g = (k: string) => param(query, k);
-  const corp = corpusFilters(query, scope, exclusions);
+  const corp = corpusFilters(query, scope, exclusions, failedQueueIds);
   const scored: string[] = []; const scoredArgs: unknown[] = [];
   const tail: string[] = []; const tailArgs: unknown[] = [];
 
@@ -179,10 +199,22 @@ export function splitBoardFilters(query: BoardQuery, scope?: JobSearchScope | nu
     scored.push('s.ai_fit_score >= ?'); scoredArgs.push(minScore);
     tail.push('COALESCE(s.fit_score,0) >= ?'); tailArgs.push(minScore);
   }
-  if (g('status') === 'queue' || g('status') === 'tracked') {
-    const states = g('status') === 'queue' ? "'promoted','generated','deferred'" : "'applied','interview','offer','rejected'";
+  if (g('status') === 'queue') {
+    const basePred = "s.status IN ('promoted','generated','deferred') AND CASE WHEN s.status = 'generated' THEN 1 WHEN COALESCE(s.resume_path,'') <> '' THEN 1 ELSE 0 END = 1";
+    if (failedQueueIds.length) {
+      const pred = `((${basePred}) OR (s.posting_id IN (${failedQueueIds.map(() => '?').join(',')}) AND COALESCE(s.status,'') NOT IN ('applied','interview','offer','rejected','dismissed')))`;
+      scored.push(pred); scoredArgs.push(...failedQueueIds);
+      tail.push(pred); tailArgs.push(...failedQueueIds);
+    } else {
+      scored.push(basePred); tail.push(basePred);
+    }
+  } else if (g('status') === 'tracked') {
+    const states = "'applied','interview','offer','rejected'";
     scored.push(`s.status IN (${states})`); tail.push(`s.status IN (${states})`);
-  } else if (g('status') && g('status') !== 'saved') {
+  } else if (g('status') === 'saved') {
+    const pred = "COALESCE(s.status,'') NOT IN ('generated','applied','interview','offer','rejected','dismissed') AND COALESCE(s.resume_path,'') = ''";
+    scored.push(pred); tail.push(pred);
+  } else if (g('status')) {
     scored.push('s.status = ?'); scoredArgs.push(g('status'));
     tail.push('s.status = ?'); tailArgs.push(g('status'));
   } else {
@@ -218,8 +250,8 @@ function savedIds(ids: number[]): number[] { return [...new Set(ids.filter(id=>N
 function actionableMatches(query: BoardQuery): boolean { return param(query,'matches')==='1'&&!param(query,'status'); }
 
 /** @description Compose the same personal eligibility for match pages and counts. @param query Board query. @param scope Saved matching area. @param exclusions Owner feedback. @param favorites Owner saved IDs. @returns Composed predicates and bindings. */
-function feedFilters(query: BoardQuery, scope?: JobSearchScope | null, exclusions?: unknown[], favorites: number[] = []): BoardFilterParts {
-  const parts=splitBoardFilters(query,scope,exclusions);
+function feedFilters(query: BoardQuery, scope?: JobSearchScope | null, exclusions?: unknown[], favorites: number[] = [], failedQueueIds: number[] = []): BoardFilterParts {
+  const parts=splitBoardFilters(query,scope,exclusions,failedQueueIds);
   if(actionableMatches(query)){
     parts.scoredWhere+=" AND COALESCE(s.status,'') IN ('','new')";
     parts.tailWhere+=' AND 0=1';
@@ -231,12 +263,34 @@ function feedFilters(query: BoardQuery, scope?: JobSearchScope | null, exclusion
 /** @description Count the exact actionable match set, separately from saved, pipeline and dated scoring activity. @param db Owner SQLite connection. @param query Match filters. @param scope Saved area. @param favorites Saved IDs. @param exclusions Owner feedback. @returns Exact eligible count. */
 export function countNewMatches(db: SqliteDb, query: BoardQuery, scope?: JobSearchScope | null, favorites: number[] = [], exclusions?: unknown[]): number {
   const matched={...query,status:'',matches:'1'},saved=savedIds(favorites),expression=ftsExpressionFor({q:param(query,'q')});
+  const unread=hasNeedsDetailsIndex(db);
   if(expression&&hasFullText(db)){
     const parts=feedFilters({...matched,q:''},scope,exclusions,saved);
-    const row=db.prepare(keywordSelection(parts,false,null,'COUNT(*) AS n')).get(expression,'%'+param(query,'q')+'%',...parts.scoredArgs,...parts.corpArgs) as {n:number};
+    const row=db.prepare(keywordSelection(parts,false,null,'COUNT(*) AS n',unread)).get(expression,'%'+param(query,'q')+'%',...parts.scoredArgs,...parts.corpArgs) as {n:number};
     return row?.n??0;
   }
-  return countScored(db,feedFilters(matched,scope,exclusions,saved));
+  const parts=feedFilters(matched,scope,exclusions,saved);
+  return countScored(db,parts)+(unread?countNeedsDetails(db,parts):0);
+}
+
+/** @description Whether this owner generation has the index New matches reads its details-needed jobs through. @param db Owner database. @returns True when idx_user_needs_details exists. */
+function hasNeedsDetailsIndex(db: SqliteDb): boolean {
+  const found=db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name=?").get(NEEDS_DETAILS_INDEX) as {name:string}|undefined;
+  return !!found;
+}
+
+/** @description Count the details-needed jobs a New matches page would list. @param db Owner database. @param parts Match eligibility. @returns Their number. */
+function countNeedsDetails(db: SqliteDb, parts: BoardFilterParts): number {
+  const sql = `WITH cand AS (
+        SELECT posting_id FROM user_signals s INDEXED BY ${NEEDS_DETAILS_INDEX}
+         WHERE ${NEEDS_DETAILS} AND ${parts.scoredWhere})
+      SELECT COUNT(*) AS n
+        FROM cand s
+        CROSS JOIN corpus.postings_corpus p ON p.id = s.posting_id
+        CROSS JOIN corpus.companies c ON c.id = p.company_id
+       WHERE ${parts.corpWhere}`;
+  const row = db.prepare(sql).get(...parts.scoredArgs, ...parts.corpArgs) as { n: number };
+  return row?.n ?? 0;
 }
 
 /** @description One board page plus facts explaining whether its ranking used a bounded pool. */
@@ -267,16 +321,25 @@ export interface BoardPage {
 function runPooled(
   db: SqliteDb,
   parts: BoardFilterParts,
-  plan: { order: string; poolOrder: string; poolN: number | null; limit: number; offset: number },
+  plan: { order: string; poolOrder: string; poolN: number | null; limit: number; offset: number; unread?: boolean },
 ): Record<string, unknown>[] {
   const bound = plan.poolN === null ? '' : `LIMIT ${plan.poolN}`;
   // Keep private signals outermost even after escalation. An ordinary join on a deep
   // or exhausted page can scan the entire description-heavy corpus through its active index.
   const join = 'CROSS JOIN';
-  const sql = `WITH cand AS (
+  // New matches: the details-needed jobs join the scored pool, read through their own small index.
+  const cte = plan.unread ? `WITH scored AS (
         SELECT ${CAND_COLS} FROM user_signals s
          WHERE s.ai_fit_score IS NOT NULL AND ${parts.scoredWhere}
-         ORDER BY ${plan.poolOrder} ${bound})
+         ORDER BY ${plan.poolOrder} ${bound}),
+      unread AS (
+        SELECT ${CAND_COLS} FROM user_signals s INDEXED BY ${NEEDS_DETAILS_INDEX}
+         WHERE ${NEEDS_DETAILS} AND ${parts.scoredWhere}),
+      cand AS (SELECT * FROM scored UNION ALL SELECT * FROM unread)` : `WITH cand AS (
+        SELECT ${CAND_COLS} FROM user_signals s
+         WHERE s.ai_fit_score IS NOT NULL AND ${parts.scoredWhere}
+         ORDER BY ${plan.poolOrder} ${bound})`;
+  const sql = `${cte}
       SELECT ${SELECT_COLS}
         FROM cand s
         ${join} corpus.postings_corpus p ON p.id = s.posting_id
@@ -285,7 +348,7 @@ function runPooled(
        ORDER BY ${plan.order}
        LIMIT ? OFFSET ?`;
   return db.prepare(sql).all(
-    ...parts.scoredArgs, ...parts.corpArgs, plan.limit, plan.offset,
+    ...parts.scoredArgs, ...(plan.unread ? parts.scoredArgs : []), ...parts.corpArgs, plan.limit, plan.offset,
   ) as Record<string, unknown>[];
 }
 
@@ -380,6 +443,7 @@ function runDateBounded(
   per: number,
   offset: number,
   days: number,
+  unread = false,
 ): Record<string, unknown>[] {
   // The geographic OR and active predicate can make SQLite choose idx_corpus_geo's active
   // prefix over the dates, scanning every active posting. Keep the disjoint dated/undated
@@ -395,13 +459,16 @@ function runDateBounded(
         CROSS JOIN corpus.postings_corpus p ON p.id = r.id
         CROSS JOIN user_signals s ON s.posting_id = p.id
         CROSS JOIN corpus.companies c ON c.id = p.company_id
-       WHERE ${parts.corpWhere} AND s.ai_fit_score IS NOT NULL AND ${parts.scoredWhere}
+       WHERE ${parts.corpWhere} AND ${unread ? `(s.ai_fit_score IS NOT NULL OR (${NEEDS_DETAILS}))` : 's.ai_fit_score IS NOT NULL'} AND ${parts.scoredWhere}
        ORDER BY ${order}
        LIMIT ? OFFSET ?`;
   return db.prepare(sql).all(
     `-${days} days`, `-${days} days`, ...parts.corpArgs, ...parts.scoredArgs, per, offset,
   ) as Record<string, unknown>[];
 }
+
+/** @description The near-me part of a request (lib/career-job-place.js nearQuery): a corpus predicate and an order, each ''. */
+interface NearPlan { where: string; order: string; places?: boolean }
 
 /**
  * @description Plans and runs the board feed for one request. Walks the pool ladder until the page
@@ -410,30 +477,92 @@ function runDateBounded(
  * @param query - The board request query (filters, `sort`, `per`, `page`).
  * @returns The page of job cards plus the plan that produced it.
  */
+/** Return eligible pinned postings for the active stage/filters in exact `pinnedOrder` sequence. */
+function stagePinnedRows(db: SqliteDb, query: BoardQuery, scope: JobSearchScope | null | undefined, selectedIds: number[] | undefined, exclusions: unknown[] | undefined, favorites: number[], near: NearPlan, pinnedOrder: number[], stageExcluded: number[] = [], failedQueueIds: number[] = []): Record<string, unknown>[] {
+  if (!pinnedOrder.length) return [];
+  const omitted = stageExcluded.length ? new Set(stageExcluded) : null;
+  const allowed = Array.isArray(selectedIds) ? new Set(savedIds(selectedIds)) : null;
+  const candidateIds = pinnedOrder.filter((id) => (!allowed || allowed.has(id)) && (!omitted || !omitted.has(id)));
+  if (!candidateIds.length) return [];
+  const parts = feedFilters(query, scope, exclusions, favorites, failedQueueIds);
+  if (near.where) parts.corpWhere += ' AND ' + near.where;
+  const workflow = !!param(query, 'status');
+  const unread = actionableMatches(query) && hasNeedsDetailsIndex(db);
+  const scorePred = workflow ? '1=1' : unread ? `(s.ai_fit_score IS NOT NULL OR (${NEEDS_DETAILS}))` : 's.ai_fit_score IS NOT NULL';
+  const rows = db.prepare(`SELECT ${SELECT_COLS} FROM user_signals s
+    CROSS JOIN corpus.postings_corpus p ON p.id=s.posting_id
+    CROSS JOIN corpus.companies c ON c.id=p.company_id
+    WHERE s.posting_id IN (${candidateIds.map(() => '?').join(',')})
+      AND ${scorePred} AND ${parts.scoredWhere} AND ${parts.corpWhere}`).all(...candidateIds, ...parts.scoredArgs, ...parts.corpArgs) as Record<string, unknown>[];
+  const rank = new Map(candidateIds.map((id, i) => [id, i]));
+  rows.sort((a, b) => (rank.get(Number(a.id)) ?? 0) - (rank.get(Number(b.id)) ?? 0));
+  return rows;
+}
+
 /** Starred openings are a stable prefix across the entire paginated board, including pending scores. */
-export function fetchBoardPage(db: SqliteDb, query: BoardQuery, scope?: JobSearchScope | null, selectedIds?: number[], exclusions?: unknown[], favoriteIds: number[] = []): BoardPage {
-  const favorites=savedIds(favoriteIds);
-  let result: BoardPage;
+function boardPage(db: SqliteDb, query: BoardQuery, scope: JobSearchScope | null | undefined, selectedIds: number[] | undefined, exclusions: unknown[] | undefined, favorites: number[], near: NearPlan, pinnedOrder: number[] = [], stageExcluded: number[] = [], failedQueueIds: number[] = []): BoardPage {
+  if ((param(query, 'status') || actionableMatches(query)) && pinnedOrder.length) {
+    const pinnedRows = stagePinnedRows(db, query, scope, selectedIds, exclusions, favorites, near, pinnedOrder, stageExcluded, failedQueueIds);
+    if (pinnedRows.length) {
+      const per = Math.min(Math.max(Math.trunc(Number(query.per)) || 120, 1), 300), page = Math.max(1, Math.trunc(Number(query.page)) || 1), offset = (page - 1) * per;
+      const head = pinnedRows.slice(offset, offset + per), remaining = per - head.length;
+      const tail = fetchBoardPageRaw(db, query, scope, selectedIds, exclusions, { offset: Math.max(0, offset - pinnedRows.length), per: remaining + 1, exclude: [...new Set([...pinnedRows.map((j) => Number(j.id)), ...stageExcluded])] }, favorites, near, failedQueueIds);
+      return { ...tail, jobs: [...head, ...tail.jobs.slice(0, remaining)], page, per,
+        exhausted: offset + per >= pinnedRows.length && tail.jobs.length <= remaining };
+    }
+  }
   if(!param(query,'status')&&!actionableMatches(query)&&favorites.length){
+    const omitted = stageExcluded.length ? new Set(stageExcluded) : null;
+    const favFiltered = omitted ? favorites.filter((id) => !omitted.has(id)) : favorites;
     const per=Math.min(Math.max(Math.trunc(Number(query.per))||120,1),300),page=Math.max(1,Math.trunc(Number(query.page))||1),offset=(page-1)*per;
     // Explicit saves remain visible outside the matching area's age/radius defaults.
     // Keyword, pay and workplace filters still apply; application history stays in Status.
     const parts=splitBoardFilters({...query,days:''},null,exclusions);
-    const order=SORT_MAP[String(query.sort)]||SORT_MAP.ai;
-    const pinned=db.prepare(`SELECT ${SELECT_COLS} FROM user_signals s
+    if(near.where)parts.corpWhere+=' AND '+near.where;
+    const order=near.order||SORT_MAP[String(query.sort)]||SORT_MAP.ai;
+    const pinned=favFiltered.length ? db.prepare(`SELECT ${SELECT_COLS} FROM user_signals s
       CROSS JOIN corpus.postings_corpus p ON p.id=s.posting_id
       CROSS JOIN corpus.companies c ON c.id=p.company_id
-      WHERE s.posting_id IN (${favorites.map(()=>'?').join(',')})
+      WHERE s.posting_id IN (${favFiltered.map(()=>'?').join(',')})
         AND COALESCE(s.status,'') NOT IN ('dismissed','applied','interview','offer','rejected')
         AND ${parts.scoredWhere} AND ${parts.corpWhere}
-      ORDER BY ${order}`).all(...favorites,...parts.scoredArgs,...parts.corpArgs) as Record<string,unknown>[];
+      ORDER BY ${order}`).all(...favFiltered,...parts.scoredArgs,...parts.corpArgs) as Record<string,unknown>[] : [];
+    if (pinnedOrder.length) {
+      const pRank = new Map(pinnedOrder.map((id, i) => [id, i]));
+      pinned.sort((a, b) => (pRank.has(Number(a.id)) ? (pRank.has(Number(b.id)) ? (pRank.get(Number(a.id))! - pRank.get(Number(b.id))!) : -1) : (pRank.has(Number(b.id)) ? 1 : 0)));
+    }
     const head=pinned.slice(offset,offset+per),remaining=per-head.length;
-    const tail=fetchBoardPageRaw(db,query,scope,selectedIds,exclusions,{offset:Math.max(0,offset-pinned.length),per:remaining+1,exclude:pinned.map(j=>Number(j.id))},favorites);
-    result={...tail,jobs:[...head,...tail.jobs.slice(0,remaining)],page,per,
+    const tail=fetchBoardPageRaw(db,query,scope,selectedIds,exclusions,{offset:Math.max(0,offset-pinned.length),per:remaining+1,exclude:[...new Set([...pinned.map(j=>Number(j.id)),...stageExcluded])]},favFiltered,near);
+    return {...tail,jobs:[...head,...tail.jobs.slice(0,remaining)],page,per,
       exhausted:offset+per>=pinned.length&&tail.jobs.length<=remaining,
       starredFirst:true,starredCount:pinned.length};
-  }else result=fetchBoardPageRaw(db,query,scope,selectedIds,exclusions,undefined,favorites);
-  result.jobs=result.jobs.map(job=>fit.decorateFit(pay.decoratePay(job,query)));
+  }
+  return fetchBoardPageRaw(db,query,scope,selectedIds,exclusions,stageExcluded.length?{offset:undefined as unknown as number,per:undefined as unknown as number,exclude:stageExcluded}:undefined,favorites,near,failedQueueIds);
+}
+
+/** @description The same database, with every card statement reading the place columns as unknown. @param db Owner database. @returns A prepare-only view of it. */
+function withoutPlaces(db: SqliteDb): SqliteDb {
+  return {prepare:(sql:string)=>db.prepare(sql.split(PLACE_COLS).join(NO_PLACE_COLS))};
+}
+
+/**
+ * @description One page of the board, each job carrying where it is (lib/career-job-place.js decorate). A corpus that has
+ *   no place columns is read again without them; a distance filter or sort asked of it is refused, never widened.
+ * @param db - The user's signals DB with the shared corpus ATTACHed.
+ * @param query - The board request query (filters, `within`, `sort`, `per`, `page`).
+ * @param scope - The person's saved Matching area: their home for distances, and the hunt scope of new matches.
+ * @returns The page of job cards plus the plan that produced it.
+ */
+export function fetchBoardPage(db: SqliteDb, query: BoardQuery, scope?: JobSearchScope | null, selectedIds?: number[], exclusions?: unknown[], favoriteIds: number[] = [], pinnedIds: number[] = [], excludedIds: number[] = [], failedQueueIds: number[] = []): BoardPage {
+  const favorites=savedIds(favoriteIds),pinnedOrder=savedIds(pinnedIds),stageExcluded=savedIds(excludedIds),failedQueue=savedIds(failedQueueIds),near=place.nearQuery(query,scope) as NearPlan;
+  let result: BoardPage;
+  try { result=boardPage(db,query,scope,selectedIds,exclusions,favorites,near,pinnedOrder,stageExcluded,failedQueue); }
+  catch (err) {
+    if(!MISSING_PLACE.test(String((err as Error)?.message)))throw err;
+    if(near.places)throw new place.PlaceFilterError('places_unavailable','This installation\'s jobs have no map points yet, so Career cannot tell how far they are.');
+    result=boardPage(withoutPlaces(db),query,scope,selectedIds,exclusions,favorites,near,pinnedOrder,stageExcluded,failedQueue);
+  }
+  result.jobs=result.jobs.map(job=>place.decorate(fit.decorateFit(pay.decoratePay(job,query)),scope));
   return result;
 }
 
@@ -441,10 +570,12 @@ export function fetchBoardPage(db: SqliteDb, query: BoardQuery, scope?: JobSearc
 interface PagePlan {
   sort: string; order: string; poolOrder: string; per: number; page: number; offset: number;
   includeUnscored: boolean; selected: number[] | null; workflow: boolean;
+  /** New matches with this generation's details-needed index: those jobs are listed too. */
+  unread: boolean;
 }
 
 /** @description The exact indexed keyword set shared by page selection and counting. @param parts Eligibility. @param workflow Whether this is named history. @param selected Explicit selected IDs. @param columns Selected columns. @returns Unordered keyword SQL. */
-function keywordSelection(parts: BoardFilterParts, workflow: boolean, selected: number[] | null, columns: string): string {
+function keywordSelection(parts: BoardFilterParts, workflow: boolean, selected: number[] | null, columns: string, unread = false): string {
   const selectedSql=selected?` AND s.posting_id IN (${selected.map(()=>'?').join(',')})`:'';
   return `WITH keywords AS MATERIALIZED (
         SELECT rowid AS posting_id FROM corpus.${FTS_TABLE} WHERE ${FTS_TABLE} MATCH ? UNION SELECT p.id FROM corpus.companies c CROSS JOIN corpus.postings_corpus p ON p.company_id=c.id WHERE c.name LIKE ?)
@@ -453,22 +584,33 @@ function keywordSelection(parts: BoardFilterParts, workflow: boolean, selected: 
         CROSS JOIN user_signals s ON s.posting_id = k.posting_id
         CROSS JOIN corpus.postings_corpus p ON p.id = s.posting_id
         CROSS JOIN corpus.companies c ON c.id = p.company_id
-       WHERE ${workflow?'1=1':'s.ai_fit_score IS NOT NULL'} AND ${parts.scoredWhere} AND ${parts.corpWhere}${selectedSql}`;
+       WHERE ${workflow?'1=1':unread?`(s.ai_fit_score IS NOT NULL OR (${NEEDS_DETAILS}))`:'s.ai_fit_score IS NOT NULL'} AND ${parts.scoredWhere} AND ${parts.corpWhere}${selectedSql}`;
 }
 
 /** @description Execute the indexed keyword strategy using the composed feed eligibility. @param db Owner database. @param parts Eligibility. @param plan Page geometry. @param expression Full-text query. @param keyword Original text. @returns Exact keyword page. */
 function keywordPage(db: SqliteDb, parts: BoardFilterParts, plan: PagePlan, expression: string, keyword: string): BoardPage {
-  const {workflow,selected,order,per,page,offset}=plan;
-  const sql=keywordSelection(parts,workflow,selected,SELECT_COLS)+` ORDER BY ${order} LIMIT ? OFFSET ?`;
+  const {workflow,selected,order,per,page,offset,unread}=plan;
+  const sql=keywordSelection(parts,workflow,selected,SELECT_COLS,unread)+` ORDER BY ${order} LIMIT ? OFFSET ?`;
   const jobs=db.prepare(sql).all(expression,'%'+keyword+'%',...parts.scoredArgs,...parts.corpArgs,...(selected||[]),per,offset) as Record<string,unknown>[];
   return {jobs,page,per,poolSize:null,exhausted:jobs.length<per,pooled:false,scoredOnly:!workflow};
+}
+
+/** Use an exact partial ordering index only when this published owner generation has it. */
+function paramWorkflowIndex(db: SqliteDb, plan: PagePlan, parts: BoardFilterParts): string {
+  const index=plan.order.startsWith('MAX(')&&!parts.scoredWhere.includes(' OR ')?'idx_user_queue_order'
+    :plan.order===SORT_MAP.applied&&parts.scoredWhere.includes("s.status IN ('applied','interview','offer','rejected')")?'idx_user_tracked_order':'';
+  if(!index)return '';
+  // An exact partial predicate is required; applied/interview-only tabs keep their existing plans.
+  const found=db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name=?").get(index) as {name:string}|undefined;
+  return found?.name||'';
 }
 
 /** @description Read a named saved/preparation/application view without restricting it to new matches. @param db Owner database. @param parts Eligibility. @param plan Page geometry. @returns History page. */
 function workflowPage(db: SqliteDb, parts: BoardFilterParts, plan: PagePlan): BoardPage {
   const {selected,order,per,page,offset}=plan;
   const selectedSql=selected?` AND s.posting_id IN (${selected.map(()=>'?').join(',')})`:'';
-  const sql=`SELECT ${SELECT_COLS} FROM user_signals s
+  const index=paramWorkflowIndex(db,plan,parts);
+  const sql=`SELECT ${SELECT_COLS} FROM user_signals s${index?' INDEXED BY '+index:''}
     CROSS JOIN corpus.postings_corpus p ON p.id=s.posting_id
     CROSS JOIN corpus.companies c ON c.id=p.company_id
     WHERE ${parts.scoredWhere} AND ${parts.corpWhere}${selectedSql}
@@ -485,8 +627,11 @@ function rankedPage(db: SqliteDb, parts: BoardFilterParts, plan: PagePlan): Boar
   if(ALIGNED_SORTS.has(sort))ladder.push(null);
   let jobs:Record<string,unknown>[]=[],poolSize:number|null=ladder[0];
   for(const poolN of ladder){
-    poolSize=poolN;jobs=runPooled(db,parts,{order,poolOrder,poolN,limit:per,offset});
-    if(jobs.length>=per||poolN===null||!poolSaturated(db,parts,poolN))break;
+    poolSize=poolN;
+    // Details-needed jobs join only a rung that holds every scored match, so none can stand in for a deeper one.
+    const whole=plan.unread&&(poolN===null||!poolSaturated(db,parts,poolN));
+    jobs=runPooled(db,parts,{order,poolOrder,poolN,limit:per,offset,unread:whole});
+    if(jobs.length>=per||poolN===null||(plan.unread?whole:!poolSaturated(db,parts,poolN)))break;
   }
   const exhausted=jobs.length<per;
   // Match mode never scans the unscored corpus; other callers retain their explicit opt-in.
@@ -498,22 +643,24 @@ function rankedPage(db: SqliteDb, parts: BoardFilterParts, plan: PagePlan): Boar
 }
 
 /** @description Choose the existing query strategy using one resolved set of caller filters. @param db Owner database. @param query Board query. @param scope Saved matching area. @param selectedIds Explicit history IDs. @param exclusions Owner feedback. @param window Pinned-prefix page offset. @param favorites Owner saved IDs. @returns One exact page. */
-function fetchBoardPageRaw(db: SqliteDb, query: BoardQuery, scope?: JobSearchScope | null, selectedIds?: number[], exclusions?: unknown[], window?: {offset:number;per:number;exclude:number[]}, favorites: number[] = []): BoardPage {
+function fetchBoardPageRaw(db: SqliteDb, query: BoardQuery, scope?: JobSearchScope | null, selectedIds?: number[], exclusions?: unknown[], window?: {offset:number;per:number;exclude:number[]}, favorites: number[] = [], near: NearPlan = {where:'',order:''}, failedQueueIds: number[] = []): BoardPage {
   const requestedSort=String(query.sort||'ai'),sort=['prob','highwin'].includes(requestedSort)?'ai':requestedSort;
-  const order=param(query,'status')==='queue'&&sort==='generated'?"MAX(COALESCE(julianday(s.promoted_at),0),COALESCE(julianday(s.generated_at),0)) DESC, s.posting_id DESC":SORT_MAP[sort]||SORT_MAP.ai;
+  const order=near.order||(param(query,'status')==='queue'&&sort==='generated'?"MAX(COALESCE(julianday(s.promoted_at),0),COALESCE(julianday(s.generated_at),0)) DESC, s.posting_id DESC":SORT_MAP[sort]||SORT_MAP.ai);
   const poolOrder=POOL_ORDER[sort]||POOL_ORDER.ai,per=window?.per??Math.min(Math.max(Number(query.per)||120,1),300),page=Math.max(1,Number(query.page)||1),offset=window?.offset??(page-1)*per;
   const includeUnscored=!actionableMatches(query)&&param(query,'include_unscored')==='1',expression=ftsExpressionFor({q:param(query,'q')});
-  const indexedKeywords=!includeUnscored&&!!expression&&hasFullText(db)&&selectedIds===undefined;
-  const parts=feedFilters(indexedKeywords?{...query,q:''}:query,scope,exclusions,favorites);
+  const indexedKeywords=!includeUnscored&&!!expression&&hasFullText(db)&&selectedIds==null;
+  const parts=feedFilters(indexedKeywords?{...query,q:''}:query,scope,exclusions,favorites,failedQueueIds);
+  if(near.where)parts.corpWhere+=' AND '+near.where;
   if(window?.exclude.length){const omit=`s.posting_id NOT IN (${window.exclude.map(()=>'?').join(',')})`;parts.scoredWhere+=' AND '+omit;parts.scoredArgs.push(...window.exclude);parts.tailWhere+=' AND '+omit.replace(/s\.posting_id/g,'p.id');parts.tailArgs.push(...window.exclude);}
-  const workflow=!!param(query,'status'),selected=selectedIds===undefined?null:savedIds(selectedIds);
-  const plan={sort,order,poolOrder,per,page,offset,includeUnscored,selected,workflow};
+  const workflow=!!param(query,'status'),selected=selectedIds==null?null:savedIds(selectedIds);
+  const unread=actionableMatches(query)&&selected===null&&hasNeedsDetailsIndex(db);
+  const plan={sort,order,poolOrder,per,page,offset,includeUnscored,selected,workflow,unread};
   if(selected&&selected.length===0)return {jobs:[],page,per,poolSize:null,exhausted:true,pooled:false,scoredOnly:false};
   if(indexedKeywords)return keywordPage(db,parts,plan,expression,param(query,'q'));
   if(workflow)return workflowPage(db,parts,plan);
   const days=parseInt(param(query,'days'),10);
   if(days>0&&!includeUnscored){
-    const jobs=runDateBounded(db,parts,order,per,offset,days);
+    const jobs=runDateBounded(db,parts,order,per,offset,days,unread);
     return {jobs,page,per,poolSize:null,exhausted:jobs.length<per,pooled:false,scoredOnly:true};
   }
   return rankedPage(db,parts,plan);

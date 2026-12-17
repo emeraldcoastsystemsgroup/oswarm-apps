@@ -21,7 +21,7 @@
     if(computer.can_control){const work=document.createElement('a');work.href=workHref(computer.id);work.target='_top';work.textContent='Work on it';action.append(work);}
     row.append(name,status,action);list.append(row);
    }
-   say(computers.length?'Your own computers. Nobody else can see or reach them.':'You have no computers connected yet. Install OSHAL Node on a computer, sign in there and press Allow when it asks whether Jarvis may control it.');
+   say(computers.length?'Your own computers. Nobody else can see or reach them.':'You have no computers connected yet. Install Orbit on a computer, sign in there and press Allow when it asks whether Jarvis may control it.');
   }
   async function load(){
    const mine=++generation;say('Reading your computers…');
@@ -29,7 +29,7 @@
     const r=await fetch('/api/computers',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
     const body=await r.json().catch(()=>({}));
     if(mine!==generation)return;
-    if(r.status===401||r.status===403){clear();onRefused();say(r.status===401?'Sign in through OSHAL to continue, then press Refresh.':'Your current OSHAL role does not permit this operation.');return;}
+    if(r.status===401||r.status===403){clear();onRefused();say(r.status===401?'Sign in through Open Swarm to continue, then press Refresh.':'Your current Open Swarm role does not permit this operation.');return;}
     if(!r.ok)throw new Error(typeof body.detail==='string'?body.detail:'Refused (HTTP '+r.status+').');
     render(Array.isArray(body.computers)?body.computers:[]);
    }catch(error){if(mine===generation){$('computers-list').replaceChildren();say('Your computers could not be read: '+error.message);}}

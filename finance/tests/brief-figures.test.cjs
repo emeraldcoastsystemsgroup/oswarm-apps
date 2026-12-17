@@ -20,6 +20,7 @@ function aggregate() {
   return { generatedAt: '2026-10-12T00:00:00Z', currency: 'USD', netWorth: { assets: 1, liabilities: 2, net: -1 },
     accounts: ACCOUNTS, holdings: [{ name: 'Fund', value: 1000.1 }, { name: 'Stock', value: 2000.2 }],
     topSpending: [{ category: 'Groceries', total: 412.5, count: 9 }], spendByMonth: [{ month: '2026-09', spend: 1200, income: 3000 }, { month: '2026-10', spend: 1450, income: 3000 }],
+    transactionsComplete: true, transactionCoverage: { state: 'complete', returned: 30, total: 30, institutions: [{ institution: 'Example Bank', state: 'complete', returned: 30, total: 30, pages: 1, reason: null }] },
     recentTransactions: [], transactionWindowDays: 90, notes: [] };
 }
 
@@ -190,4 +191,44 @@ test('the analyst is told the buffer is cash and deposits as a whole and no hold
   const served = persona.slice(persona.indexOf('\nperspective:'), persona.indexOf('\nselector_descriptor:'));
   assert.doesNotMatch(served, /note that they are out of scope/);
   assert.match(served, /never call it out of scope/);
+});
+
+
+test('mixed-currency figures retain units but commentary cannot relabel or sum money', () => {
+  const agg = aggregate();
+  agg.accounts = [{ name: 'Dollar cash', type: 'depository', balance: 100, currency: 'USD' }, { name: 'Euro cash', type: 'depository', balance: 80, currency: 'EUR' }];
+  const totals = { currency: 'USD', mixedCurrencies: true, accountCount: 2, netWorth: null, totalAssets: null, totalLiabilities: null };
+  const figures = brief.briefFigures(agg, totals), allowed = brief.quotableAmounts(agg, totals);
+  assert.match(figures, /Dollar cash: \$100.00/); assert.match(figures, /Euro cash: €80.00/);
+  assert.deepEqual(allowed, []);
+  const prompt = brief.buildCommentaryPrompt(agg, figures, allowed);
+  assert.match(prompt, /do not write any money amounts or combine currencies/);
+  const output = brief.composeBrief(figures, '## The story\nYour euro cash is $80.00.\nYou can combine the accounts for $180.00.', allowed);
+  assert.doesNotMatch(output, /euro cash is \$80|for \$180/);
+});
+
+test('negative asset balances stay signed and missing-unit money remains unknown', () => {
+  const agg = aggregate(); agg.accounts = [{ name: 'Overdrawn', type: 'depository', balance: -25, currency: 'USD' }, { name: 'Unknown unit', type: 'depository', balance: 100, currency: null }];
+  const figures = brief.briefFigures(agg, { currency: 'USD', mixedCurrencies: false, netWorth: null, totalAssets: null, totalLiabilities: null });
+  assert.match(figures, /Overdrawn: -\$25.00/); assert.match(figures, /Unknown unit: Unknown/);
+  assert.deepEqual(brief.quotableAmounts(agg, { mixedCurrencies: false }), []);
+});
+
+
+for (const state of ['partial', 'unknown', 'legacy']) test(`new analysis excludes ${state} full-window rollups from quotes and context`, () => {
+  const agg = aggregate();
+  agg.topSpending = [{ category: 'Incomplete category', total: 9173.49, count: 2000 }];
+  agg.spendByMonth = [{ month: '2026-10', spend: 9173.49, income: 8261.37 }];
+  agg.recentTransactions = [{ date: '2026-10-01', name: 'Available transaction', amount: 12.5, currency: 'USD' }];
+  agg.transactionsComplete = state === 'legacy' ? undefined : false;
+  agg.transactionCoverage = state === 'legacy' ? undefined : { state, returned: 2000, total: state === 'partial' ? 2501 : null, institutions: [{ institution: 'Example', state, returned: 2000, total: state === 'partial' ? 2501 : null, pages: 4, reason: state === 'partial' ? 'page_limit' : 'unknown_total' }] };
+  const totals = { currency: 'USD', mixedCurrencies: false, netWorth: 1, totalAssets: 2, totalLiabilities: 1 };
+  const allowed = brief.quotableAmounts(agg, totals), figures = brief.briefFigures(agg, totals);
+  assert.equal(allowed.some(a => /spending| spend| income/.test(a.label)), false);
+  assert.equal(allowed.find(a => a.label === 'Available transaction on 2026-10-01').cents, 1250);
+  assert.match(figures, /Transaction coverage.*(?:partial|unknown)/i);
+  const prompt = brief.buildCommentaryPrompt(agg, figures, allowed);
+  assert.doesNotMatch(prompt, /9173\.49|8261\.37/);
+  assert.match(prompt, /Full-window spending, income and trends are unavailable/);
+  assert.equal(agg.topSpending[0].total, 9173.49, 'reading analysis inputs never rewrites a saved snapshot');
 });

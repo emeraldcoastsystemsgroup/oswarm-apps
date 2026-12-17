@@ -50,7 +50,7 @@ test('every bot the package declares is bound, and an undeclared bot is still re
 
 test('each route-backed tool carries exactly the permissions of the route it calls', () => {
   const tools = manifest.tools.filter((tool) => tool.executor?.executorType === 'api');
-  assert.equal(tools.length, 12);
+  assert.equal(tools.length, 15);
   for (const tool of tools) {
     const [method, endpoint] = tool.executor.apiEndpoint.split(' ');
     assert.ok(endpoint.startsWith(MOUNT + '/'), tool.name);
@@ -60,6 +60,19 @@ test('each route-backed tool carries exactly the permissions of the route it cal
     assert.deepEqual(bound.allOf, route.allOf, `${tool.name} matches ${route.id}`);
   }
   assert.equal(catalog.bindings.tools.length, tools.length, 'no tools binding names an undeclared tool');
+});
+
+test('media listing and revision history/restore tools use existing own editor permissions with proper approval modes', () => {
+  const listMedia = manifest.tools.find((t) => t.name === 'video-list-media');
+  const listRev = manifest.tools.find((t) => t.name === 'video-list-revisions');
+  const restoreRev = manifest.tools.find((t) => t.name === 'video-restore-revision');
+  assert.equal(listMedia.defaultAuthMode, 'auto'); assert.equal(listMedia.requiresApproval, false);
+  assert.equal(listRev.defaultAuthMode, 'auto'); assert.equal(listRev.requiresApproval, false);
+  assert.equal(restoreRev.defaultAuthMode, 'ask'); assert.equal(restoreRev.requiresApproval, true);
+  assert.ok(String(restoreRev.cardText).length > 10, 'restore tool has clear cardText');
+  assert.deepEqual(catalog.bindings.tools.find((b) => b.id === 'video-list-media').allOf, ['editor.view', 'editor.read']);
+  assert.deepEqual(catalog.bindings.tools.find((b) => b.id === 'video-list-revisions').allOf, ['editor.view', 'editor.read']);
+  assert.deepEqual(catalog.bindings.tools.find((b) => b.id === 'video-restore-revision').allOf, ['editor.view', 'editor.read', 'editor.change']);
 });
 
 test('an owner deletes their own editor projects and uploads; nothing reaches beyond their own rows', () => {

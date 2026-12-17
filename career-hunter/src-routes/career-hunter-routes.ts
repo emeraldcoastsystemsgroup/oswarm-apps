@@ -29,6 +29,8 @@ import { registerCareerMasterRecordRoutes } from './career-master-record-routes'
 import { registerCareerOnboardingRoutes } from './career-onboarding-routes';
 import { registerCareerProfileStudio } from './career-profile-studio-routes';
 import { registerCareerRecruiterRoutes } from './career-recruiter-routes';
+import { registerCareerRecruiterOutreachRoutes } from './career-recruiter-outreach-routes';
+import { registerCareerDownloadRoutes } from './career-download-routes';
 import { registerCareerResumeStudio } from './career-resume-studio-routes';
 import { registerCareerResumeUpload } from './career-resume-upload';
 import { registerCareerRunRoutes, startCareerCron } from './career-run-routes';
@@ -85,6 +87,8 @@ function registerExtractedRouteFamilies(router: Router, ctx: AppContext): void {
   registerCareerBrowseRoutes(router);
   registerCareerSearchMemoryRoutes(router);
   registerCareerRecruiterRoutes(router);
+  registerCareerRecruiterOutreachRoutes(router, ctx);
+  registerCareerDownloadRoutes(router);
   registerCareerStrengthenRoutes(router, ctx);
   registerCareerApplicationMutationRoutes(router, ctx);
   registerCareerTestLabApplicationRoutes(router, ctx);

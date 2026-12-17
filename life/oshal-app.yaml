@@ -8,7 +8,7 @@ description: >-
   One desk for everything lifestyle: movies & TV, music, food delivery, rides, shopping,
   travel, payments, and the weekly AI Bake-Off — each already its own app, gathered here
   so you don't have to hunt the full catalog for them.
-version: 1.0.2
+version: 1.0.3
 status: active
 scope: public
 theme: sakura
@@ -75,6 +75,7 @@ dependencies:
 
 uses:
   - app-dependencies
+  - test-catalog
 
 ui:
   static:

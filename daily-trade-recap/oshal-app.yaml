@@ -17,7 +17,7 @@ description: >-
   briefing collection reads its report journal and does not generate reports or trade.
 scope: public
 ticketType: daily-trade-recap
-version: 1.3.9
+version: 1.3.11
 
 uses: [jarvis-briefings, test-catalog, app-dependencies]
 testing:
@@ -99,83 +99,6 @@ dependencies:
     apps: []
     tools: []
     connectors: []
-
-tools:
-  - name: trade_recap_pipeline
-    displayName: Produce + publish the daily trade recap (agent-driven)
-    type: cli
-    category: media
-    description: >-
-      Hand the daily recap GOAL + the day's authoritative data to the video PC's LOCAL
-      AGENT (the node's claude/codex CLI) and let it DRIVE Google Vids itself per the
-      operator SOP (packages/oshal-vids-operator/RECAP-SOP.md): regenerate + reconcile the
-      numbers, build the deck, generate fresh Jamie Lee clips (Veo "Animate an image",
-      Nyx voice), assemble, archive the dated MP4+deck, publish to the configured sites,
-      verify, and report. This is the monitored, swarm-connected bot — not a rigid build and
-      not a click list. Never fabricates: surfaces the real error + failed step.
-    executor:
-      executorType: cli
-      cliCommand: node /opt/oshal/scripts/oshal-recap-agent-remote.js {input}
-    defaultAuthMode: auto
-    timeoutMs: 2400000
-    inputSchema:
-      type: object
-      properties:
-        node: { type: string, description: "Override video/render node (clientId or name); default auto-picks it" }
-        date: { type: string, description: "Trading day YYYY-MM-DD; default today" }
-        dryRun: { type: boolean, description: "Produce + archive but do NOT publish to the sites (for a supervised first run)" }
-        publish: { type: boolean, description: "Publish to both sites (default true unless dryRun)" }
-        cli: { type: string, description: "Force the node agent CLI: claude | codex (default: claude if signed in)" }
-    usageInstructions: >-
-      Call after the close. With no arguments ({}) it produces + publishes TODAY's recap by
-      driving the node's local agent, polling until it finishes (~15-30 min). Pass
-      { dryRun: true } for a supervised first run (produces + archives, no publish). Returns
-      the agent's own JSON summary (date, dayPct, dayPl, clips, archived, published, notes).
-    routingTags: [trade, recap, video, report, daily, trading]
-    skills: [trade-recap, trade-recap-pipeline]
-    tags: [daily-trade-recap]
-
-  - name: trade_recap_render
-    displayName: Render the recap video on the remote node
-    type: cli
-    category: media
-    description: >-
-      Dispatch the daily trade-recap RENDER to the framework render node over A2A
-      (shell.exec). Builds real Alpaca data -> PowerPoint deck -> narrated MP4 + a
-      compressed copy. Returns the paths + the day's numbers. Never fabricates.
-    executor:
-      executorType: cli
-      cliCommand: node /opt/oshal/scripts/oshal-recap-render-remote.js {input}
-    defaultAuthMode: auto
-    timeoutMs: 600000
-    inputSchema:
-      type: object
-      properties:
-        node: { type: string, description: "Override render node (clientId or name)" }
-    routingTags: [trade, recap, video, render, build]
-    skills: [trade-recap]
-    tags: [daily-trade-recap]
-
-  - name: trade_recap_email
-    displayName: Email the daily trade recap
-    type: cli
-    category: communication
-    description: >-
-      Email the daily trade-recap (numbers in the body + the compressed video attached)
-      via the operator's Google connection. Reads the day's deck-data.json (falling back
-      to recap-data.json) + the recap-email.mp4 produced by the render step.
-    executor:
-      executorType: cli
-      cliCommand: node /opt/oshal/scripts/oshal-recap-email.js {input}
-    defaultAuthMode: auto
-    timeoutMs: 120000
-    inputSchema:
-      type: object
-      properties:
-        to: { type: string, description: "Recipient (default owner@example.com)" }
-    routingTags: [recap, email, notify]
-    skills: [trade-recap]
-    tags: [daily-trade-recap]
 
 workflow:
   name: Daily Trade Recap

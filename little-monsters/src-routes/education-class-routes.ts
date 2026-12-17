@@ -9,6 +9,7 @@
 import { randomUUID } from 'crypto';
 import { isNativeSchoolStore, schoolTransaction } from './education-transactions';
 import { deleteNativeClassRows } from './education-native-class-deletion';
+import { removeClassStudyPackage } from './education-study-package-records';
 import fs from 'fs';
 import path from 'path';
 import { Router, type Request, type Response } from 'express';
@@ -195,6 +196,7 @@ async function deleteClassMaterialArtifacts(materials: StoredMaterialRow[]): Pro
 
 /** Delete relational dependents inside the same transaction as the class row. */
 async function deleteClassDependents(client: PoolClient, classId: string): Promise<void> {
+  await removeClassStudyPackage(client, classId);
   await client.query('DELETE FROM lm_materials WHERE class_id = $1', [classId]);
   await client.query(
     'DELETE FROM lm_flashcards WHERE set_id IN (SELECT set_id FROM lm_flashcard_sets WHERE class_id = $1)',

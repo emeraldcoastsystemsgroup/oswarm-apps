@@ -20,7 +20,7 @@ description: >-
   engine's evidence line and the artifact revision. The design partner on the
   right rail works through the chain with you. The spider is the first product;
   a lifting machine is the first whose plant is generated from its own design.
-version: 0.4.10
+version: 0.4.17
 status: active
 scope: person
 lastingStorage: true
@@ -170,7 +170,7 @@ tools:
       required: [projectId, phase, artifact]
     defaultAuthMode: auto
     requiresApproval: false
-    usageInstructions: Put only numbers you READ from an engine's tool reply in artifact.read, with the route and the moment; never a number from memory. Each bind is a new revision of that phase's binding.
+    usageInstructions: Put only numbers you READ from an engine's tool reply in artifact.read, with the route and the moment; never a number from memory. Each bind is a new revision of that phase's binding. A part a cad-create order built is bound by that order; never bind it again (a bind on Design that leaves out the modelIds list while parts are bound is refused).
     routingTags: [design, bind, artifact]
     tags: [design-studio, route-backed]
 
@@ -206,7 +206,7 @@ tools:
       {modelId}, circuit-contract, circuit-examples, circuit-drivers, circuit-designs, circuit-design {designId},
       motor-catalog, physics-status, physics-reports, printers. action cad-create, input {name, base, features} -
       builds a part on the CAD kernel and binds it to Design; the reply's design.partId is the id design-set-mechanism names it by. action cad-edit, input {modelId, op add|update|remove,
-      featureId, feature}. action circuit-create, input {example} or {title, parts, wires} - solves it and binds it to
+      featureId, feature} or {modelId, features:[...]} to apply up to 25 feature edits in one order. action circuit-create, input {example} or {title, parts, wires} - solves it and binds it to
       Electrical. action circuit-edit, input {designId, op add_part|update_part|remove_part|connect|disconnect|run,
       partId, wireId, body}. action press, input {phase, button} - Create the parts in CAD Studio, Build the plant, Run
       the baselines, Train the policy, Certify or Make the print set. The reply is the engine's own answer.

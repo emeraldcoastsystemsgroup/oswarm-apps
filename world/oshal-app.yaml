@@ -16,11 +16,11 @@ rating:
 displayName: World Intelligence
 description: >-
   Shared world intelligence — multi-source news feeds classified into a bias-aware
-  sentiment graph read through oshal's own observed outlet ratings (each source's lean
+  sentiment graph read through Open Swarm's own observed outlet ratings (each source's lean
   and reliability against the other sources, with the counts and dates behind it),
   entity co-mention graph, and historical series. Ask the analyst "what's the press
   saying about X" and get a structured, bias-contextualized read, not a misleading average.
-version: 1.4.8
+version: 1.4.11
 
 testing:
   version: 1
@@ -89,37 +89,6 @@ bots:
       - bias-analysis
 
 tools:
-  - name: world_sentiment
-    displayName: World Sentiment (bias-aware)
-    type: cli
-    category: intelligence
-    description: >-
-      Bias-aware sentiment for a world subject, read through oshal's own observed outlet
-      ratings. Returns the structure a naive average destroys: the lean axis (byLean
-      below/near/above: sources that usually read below, near or above the other sources),
-      balanced, consensus, reliability-weighted, and per-source values each with its rating
-      (lean, reliability, compared subject-days, subjects, date range) or insufficient
-      data, plus the rating method. Input: {entity, days?}.
-    executor:
-      executorType: cli
-      cliCommand: node /app/scripts/oshal-world.js sentiment {input}
-    defaultAuthMode: auto
-    requiresApproval: false
-    inputSchema:
-      type: object
-      properties:
-        entity: { type: string, description: "world:<type>:<key>, e.g. world:company:nvidia" }
-        days: { type: integer, description: "lookback window (default 90)" }
-      required: [entity]
-    usageInstructions: >-
-      Call with {entity, days?}. Read the lean axis and consensus: whether sources that
-      usually read below, near and above the others agree is the signal. Quote a source's
-      rating with its counts and date range; an insufficient source has no rating. A lean
-      is not political left or right. Never report `naive` as "the sentiment".
-    routingTags: [world, sentiment, bias, news]
-    skills: [world-graph, sentiment, bias-analysis]
-    tags: [world-intelligence]
-
   - name: world_ingest
     displayName: Ingest World News
     type: cli
@@ -146,126 +115,10 @@ tools:
       required: [q, entity]
     usageInstructions: >-
       Call with {q, entity, label?}. Returns per-source fetched/unique/new counts and
-      usedLlm. After ingesting, read with world_sentiment / world_neighbors.
+      usedLlm. After ingesting, read with world-sentiment / world-neighbors.
     routingTags: [world, news, ingest, feeds]
     skills: [world-graph, news-aggregation]
     tags: [world-intelligence]
-
-  - name: world_neighbors
-    displayName: World Entity Graph
-    type: cli
-    category: intelligence
-    description: >-
-      Graph neighbourhood of a world entity — the people, orgs, tickers, places, and
-      outlets co-mentioned with it. Input: {id (or entity), depth?}.
-    executor:
-      executorType: cli
-      cliCommand: node /app/scripts/oshal-world.js neighbors {input}
-    defaultAuthMode: auto
-    requiresApproval: false
-    inputSchema:
-      type: object
-      properties:
-        id: { type: string, description: "world entity id" }
-        depth: { type: integer, description: "traversal depth (default 1)" }
-      required: [id]
-    routingTags: [world, graph, entities]
-    skills: [world-graph, entity-extraction]
-    tags: [world-intelligence]
-
-  - name: world_metric
-    displayName: World Metric Trend
-    type: cli
-    category: intelligence
-    description: >-
-      Historical average of a world metric (sentiment, *_mention) for an entity over N
-      days — the time-series the reasoner joins against. Input: {entity, metric?, days?}.
-    executor:
-      executorType: cli
-      cliCommand: node /app/scripts/oshal-world.js metric {input}
-    defaultAuthMode: auto
-    requiresApproval: false
-    inputSchema:
-      type: object
-      properties:
-        entity: { type: string }
-        metric: { type: string, description: "default 'sentiment'" }
-        days: { type: integer }
-      required: [entity]
-    routingTags: [world, metric, trend]
-    skills: [world-graph, time-series]
-    tags: [world-intelligence]
-
-  - name: world_pulls
-    displayName: World Pull-Rate
-    type: cli
-    category: intelligence
-    description: >-
-      Pull-rate accounting for a subject — per source: fetched vs unique vs new, and
-      freshness. Input: {entity, days?}.
-    executor:
-      executorType: cli
-      cliCommand: node /app/scripts/oshal-world.js pulls {input}
-    defaultAuthMode: auto
-    requiresApproval: false
-    inputSchema:
-      type: object
-      properties:
-        entity: { type: string }
-        days: { type: integer }
-      required: [entity]
-    routingTags: [world, pulls, freshness]
-    skills: [world-graph]
-    tags: [world-intelligence]
-
-  - name: world_entities
-    displayName: World Subjects
-    type: cli
-    category: intelligence
-    description: >-
-      List the world subjects already tracked (ingested) with their item counts — so you
-      know what coverage exists before reading or ingesting. Input: {limit?}.
-    executor:
-      executorType: cli
-      cliCommand: node /app/scripts/oshal-world.js entities {input}
-    defaultAuthMode: auto
-    requiresApproval: false
-    inputSchema:
-      type: object
-      properties:
-        limit: { type: integer, description: "max subjects (default 50)" }
-    routingTags: [world, entities, catalog]
-    skills: [world-graph]
-    tags: [world-intelligence]
-
-  - name: world_contribute
-    displayName: Contribute to World Knowledge
-    type: cli
-    category: intelligence
-    description: >-
-      WORLD KNOWLEDGE — the universal inbound. Push structured knowledge (entities + edges + facts, with
-      provenance) into the SHARED world graph that the whole swarm reads. Any bot, app, or external source
-      contributes here — not just news; this is where everyone sends their data. Input: a WorldContribution
-      {source, entities:[{id,type,label,props?}], edges?:[{from,to,type,props?}], facts?:[{entity,metric,value,at}]}.
-    executor:
-      executorType: cli
-      cliCommand: node /app/scripts/oshal-world.js contribute {input}
-    defaultAuthMode: auto
-    requiresApproval: false
-    inputSchema:
-      type: object
-      properties:
-        source: { type: string, description: "provenance — who is contributing (bot/app/source id)" }
-        entities: { type: array, items: { type: object }, description: "nodes to upsert" }
-        edges: { type: array, items: { type: object }, description: "relationships (optional)" }
-        facts: { type: array, items: { type: object }, description: "time-series points (optional)" }
-      required: [source, entities]
-    usageInstructions: >-
-      Use to write durable knowledge other bots can query — facts, relationships, observations. Always set
-      `source` so the contribution is attributable. Reads come back via world_sentiment/_metric/_neighbors.
-    routingTags: [world, knowledge, contribute, ingest]
-    skills: [world-graph]
-    tags: [world-intelligence, world-knowledge]
 
   - name: world-entities
     displayName: Tracked World Subjects
@@ -282,7 +135,7 @@ tools:
     displayName: World Sentiment (bias-aware)
     type: api
     category: intelligence
-    description: Bias-aware sentiment for one tracked subject over the last 3 days, read through oshal's observed outlet ratings (a longer window exceeds what one tool answer may carry).
+    description: Bias-aware sentiment for one tracked subject over the last 3 days, read through Open Swarm's observed outlet ratings (a longer window exceeds what one tool answer may carry).
     executor: { executorType: api, apiEndpoint: "GET /api/world/sentiment?entity={input.entity}&days=3" }
     defaultAuthMode: auto
     requiresApproval: false

@@ -84,29 +84,91 @@ function track(p, ms) {
     p.newestMs = p.newestMs === null ? ms : Math.max(p.newestMs, ms);
     p.oldestMs = p.oldestMs === null ? ms : Math.min(p.oldestMs, ms);
 }
-/** Store the messages of one id page that are not stored yet; stop at the deadline. */
-async function storePage(db, sub, reader, ids, deadline, p) {
-    for (const id of ids) {
-        if (Date.now() >= deadline) {
-            p.stopped = true;
-            return;
-        }
-        const have = (await db.query('SELECT received_at FROM oshal_email_messages WHERE msg_key = $1', [messageKey(sub, 'google', id)])).rows[0];
-        if (have) {
-            track(p, toMs(have.received_at));
-            continue;
-        }
-        const row = gmailRow(sub, id, await reader.metadata(id));
+/** Message keys one existence read names at most (a Gmail id page is 100). */
+const LOOKUP_KEYS = 100;
+/** Rows one INSERT writes at most. */
+const INSERT_ROWS = 50;
+const INSERT_COLUMNS = 10;
+/** One INSERT of `rows` messages, parameters numbered row by row in INSERT's column order. */
+function insertRowsSql(rows) {
+    const values = Array.from({ length: rows }, (_, r) => '(' + Array.from({ length: INSERT_COLUMNS }, (_, c) => '$' + String(r * INSERT_COLUMNS + c + 1)).join(', ') + ')');
+    return INSERT.slice(0, INSERT.indexOf('VALUES')) + 'VALUES ' + values.join(', ');
+}
+/** The stored time of each of these messages that is stored already, read in statements of LOOKUP_KEYS keys. */
+async function storedTimes(db, sub, ids) {
+    const times = new Map();
+    for (let at = 0; at < ids.length; at += LOOKUP_KEYS) {
+        const keys = ids.slice(at, at + LOOKUP_KEYS).map((id) => messageKey(sub, 'google', id));
+        const marks = keys.map((_, i) => '$' + String(i + 1)).join(', ');
+        const { rows } = await db.query(`SELECT msg_key, received_at FROM oshal_email_messages WHERE msg_key IN (${marks})`, keys);
+        for (const row of rows)
+            times.set(String(row.msg_key), toMs(row.received_at));
+    }
+    return times;
+}
+/** Write new rows in INSERTs of INSERT_ROWS; a statement refused for a duplicate is written row by row, skipping duplicates. */
+async function insertRows(db, rows) {
+    let inserted = 0;
+    for (let at = 0; at < rows.length; at += INSERT_ROWS) {
+        const chunk = rows.slice(at, at + INSERT_ROWS);
         try {
-            await db.query(INSERT, row.params);
-            p.inserted += 1;
+            await db.query(insertRowsSql(chunk.length), chunk.flatMap((row) => row.params));
+            inserted += chunk.length;
         }
         catch (err) {
             if (!duplicate(err))
                 throw err;
+            for (const row of chunk) {
+                try {
+                    await db.query(INSERT, row.params);
+                    inserted += 1;
+                }
+                catch (rowErr) {
+                    if (!duplicate(rowErr))
+                        throw rowErr;
+                }
+            }
         }
-        track(p, row.receivedMs);
     }
+    return inserted;
+}
+/**
+ * Store the messages of one id page that are not stored yet; stop at the deadline. Which are stored is one read for
+ * the page and the new ones are written together: on the native kernel every statement on this table reads the whole
+ * table, so a statement per message made a pass's time grow with the copy. What was read before a Gmail failure is
+ * still written, then the failure is rethrown.
+ */
+async function storePage(db, sub, reader, ids, deadline, p) {
+    if (Date.now() >= deadline) {
+        p.stopped = true;
+        return;
+    }
+    const stored = await storedTimes(db, sub, ids);
+    const fresh = [];
+    let failure = null;
+    for (const id of ids) {
+        if (Date.now() >= deadline) {
+            p.stopped = true;
+            break;
+        }
+        const at = stored.get(messageKey(sub, 'google', id));
+        if (at !== undefined) {
+            track(p, at);
+            continue;
+        }
+        try {
+            fresh.push(gmailRow(sub, id, await reader.metadata(id)));
+        }
+        catch (err) {
+            failure = err;
+            break;
+        }
+    }
+    p.inserted += await insertRows(db, fresh);
+    for (const row of fresh)
+        track(p, row.receivedMs);
+    if (failure)
+        throw failure;
 }
 /** Walk every page of one Gmail search, storing as it goes; true when the search was exhausted. */
 async function walk(db, sub, reader, q, deadline, p) {
@@ -478,5 +540,5 @@ async function storedMessage(db, sub, id) {
     if (!r)
         return null;
     const message = toMessage(r);
-    return { ...message, to: '', body: message.snippet };
+    return { ...message, to: '', body: message.snippet, links: [], attachments: [] };
 }

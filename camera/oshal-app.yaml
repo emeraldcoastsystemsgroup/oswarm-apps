@@ -17,7 +17,7 @@ description: >-
   real GoPro (Open GoPro HTTP) at the camera node. Does not read SmartThings
   devices, smart-home cameras, or refrigerator/appliance interior cameras (Smart
   Home handles those).
-version: 1.2.1
+version: 1.2.10
 testing:
   version: 1
   catalog: tests/test-lab.yaml
@@ -57,6 +57,7 @@ uses:
 bots:
   - agentId: b0200000-0000-0000-0000-000000000001
     name: camera-operator
+    posture: inline
     persona: personas/camera-operator.yaml
     role: devices/camera-control
     capabilities:
@@ -73,6 +74,7 @@ tools:
     executor: { executorType: api, apiEndpoint: "GET /api/camera/state" }
     defaultAuthMode: auto
     requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
     usageInstructions: >-
       Read-only. Use the returned telemetry as the only source of camera state.
     routingTags: [camera, status, telemetry]
@@ -87,6 +89,7 @@ tools:
     executor: { executorType: api, apiEndpoint: "GET /api/camera/fleet" }
     defaultAuthMode: auto
     requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
     usageInstructions: >-
       Read-only. The fleet listing is the only source of which cameras exist and which are reachable.
     routingTags: [camera, fleet, status]
@@ -169,6 +172,8 @@ routes:
     auth: service-or-oidc   # what core server.ts mounted (ADR-085 D2)
     requiresAuth: true
     requiresContext: true
+
+chatBot: camera-operator
 
 ribbon:
   hideFrameworkItems:

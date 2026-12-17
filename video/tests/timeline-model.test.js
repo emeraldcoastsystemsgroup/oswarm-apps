@@ -216,3 +216,30 @@ test('v2 track, clip, keyframe and timed text bounds refuse malformed documents 
   const caption = multi.applyMultitrack(animated, { type: 'text', track: 'captions', entry: { text: 'Real caption', start: 10, end: 50, position: 'bottom', size: 'small' } });
   assert.equal(caption.captions[0].text, 'Real caption'); assert.equal(validation.timelineFrames(caption), 150);
 });
+
+test('MEDIA-VIDEO-PREVIEW-CLOCK-001 keeps the first preview frame at zero', async t => {
+  const { createPlayer } = await load('editor-player.mjs');
+  const { document } = await twoClips();
+  const beforeAnimationFrame = globalThis.requestAnimationFrame;
+  const beforeCancel = globalThis.cancelAnimationFrame;
+  let scheduled;
+  globalThis.requestAnimationFrame = callback => { scheduled = callback; return 1; };
+  globalThis.cancelAnimationFrame = () => {};
+  t.after(() => {
+    if (beforeAnimationFrame) globalThis.requestAnimationFrame = beforeAnimationFrame;
+    else delete globalThis.requestAnimationFrame;
+    if (beforeCancel) globalThis.cancelAnimationFrame = beforeCancel;
+    else delete globalThis.cancelAnimationFrame;
+  });
+  const viewer = { src: '', style: {}, addEventListener() {}, pause() {}, play: async () => {} };
+  const nodes = { viewer, noPicture: {}, playhead: {}, clock: {}, overlay: {}, play: {}, bed: { pause() {} } };
+  const player = createPlayer(nodes, () => document, () => {});
+  const displayFrame = performance.now() - 1;
+  player.toggle();
+  scheduled(displayFrame);
+  assert.equal(player.frame(), 0);
+  assert.match(nodes.clock.value, /^0:00\.00 \//);
+  scheduled(displayFrame + 1000);
+  assert.ok(player.frame() > 0);
+  player.pause();
+});

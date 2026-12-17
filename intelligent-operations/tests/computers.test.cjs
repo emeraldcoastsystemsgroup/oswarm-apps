@@ -56,7 +56,7 @@ test('a refusal clears the rows and names the way back',async()=>{
  const f=await fixture();try{
   f.deny(401);
   await f.page.getByRole('button',{name:'Refresh records',exact:true}).click();
-  await f.page.getByText('Sign in through OSHAL to continue',{exact:false}).waitFor();
+  await f.page.getByText('Sign in through Open Swarm to continue',{exact:false}).waitFor();
   assert.equal(await f.page.locator('#computers-list tr').count(),0,'nothing of the earlier read stays on screen');
   f.deny(403);
   await f.page.getByRole('button',{name:'Refresh records',exact:true}).click();

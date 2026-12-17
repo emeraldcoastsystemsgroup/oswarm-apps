@@ -1,0 +1,10 @@
+# Render one private Vids clip and reopen it in Video
+
+Test Lab case `vids:installed-worker-render-handoff`. Evidence marker `MEDIA-VIDS-INSTALLED-WORKER-RENDER-003`. Its receiver case is `video:document-handoff`.
+
+Start on the approved Blue installation with the recorded Vids and Video versions. Verify the dedicated worker has a current lease, a supported native executor and the approved provider session. Record the approved job budget. Use one disposable owner with the Vids app's execution role and Video creator/editor roles, and a separate ungranted identity. The person signs into the provider on the designated workstation. Keep provider credentials on that workstation.
+
+1. Open **New brief** in Vids and save a short synthetic landscape clip brief. Reload, reopen the same brief revision and confirm its text and orientation. Start one generation from the Vids controls. Follow the exact job and worker claim until a real provider render completes. If the worker or provider is unavailable, record the reason and keep the render phase open.
+2. Export the actual completed clip from the provider's normal control. Choose the job's **Finished export** attachment action and select its MP4. Reopen the same Vids job and play the protected clip to the end. Independently retrieve and decode it with FFmpeg, record its full SHA-256, duration and frame count, and verify the ungranted identity is refused. Keep the clip private.
+3. On the finished clip, choose **Edit or send clip… → Edit clip in Video**. Name and save the receiving timeline, reload and reopen its exact saved revision. Play it and verify that its protected source matches the provider file and Vids attachment byte-for-byte. Independently decode the receiver file too.
+4. Retain separate render and handoff receipts. A previously completed authorized private clip can exercise the handoff with its own source evidence while generation is unavailable. Record its actual originating job. Retire the fixture job, export, receiving project, worker grant and browser sessions using their supported cleanup paths. Close only the fixture tabs and verify that the old fixture token is refused.

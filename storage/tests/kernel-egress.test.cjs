@@ -17,6 +17,7 @@ const nativeFiles = [];
 const prefs = { files: 'oshal-local' };
 // Framework modules the compiled routes import at load; the broker records every token lookup.
 const brokerCalls = [];
+const savedPrefs = [];
 const broker = { getValidAccessToken: async (_pool, sub, provider) => { brokerCalls.push([sub, provider]); return broker.token; }, token: null };
 const bot = { reply: '{}' };
 const STUBS = {
@@ -25,7 +26,7 @@ const STUBS = {
   '@/app/routes/connectors-routes': broker,
   '@/app/routes/storage-target': {
     getStoragePrefs: async () => ({ code: { provider: 'github' }, files: { provider: prefs.files, repo: prefs.files === 'github' ? 'alice/site' : undefined } }),
-    setStoragePrefs: async () => undefined, ensureStoragePrefsSchema: async () => undefined, sanitizeSubfolder: (v) => String(v || ''),
+    setStoragePrefs: async (_ctx, sub, next) => { savedPrefs.push({ sub, next }); }, ensureStoragePrefsSchema: async () => undefined, sanitizeSubfolder: (v) => String(v || ''),
   },
   '@/features/agent-management': { BotNodeClient: class {}, createRegistryEndpointResolver: () => ({}) },
   '@/app/routes/inline-bot-execution': { executeBotOrInline: async () => ({ response: bot.reply }) },
@@ -100,7 +101,7 @@ test('kernel GitHub repo list and create use the declared host with no auth head
     assert.deepEqual(out.body, { ok: true, name: 'new-app', fullName: 'alice/new-app', url: 'https://github.com/alice/new-app' });
     assertKernelRequest(calls[0], 'POST', 'api.github.com', '/user/repos');
     assert.deepEqual(calls[0].init.headers, { Accept: 'application/vnd.github+json', 'User-Agent': 'OSHAL', 'Content-Type': 'application/json' });
-    assert.deepEqual(JSON.parse(calls[0].init.body), { name: 'new-app', private: true, description: 'Created by OSHAL', auto_init: true });
+    assert.deepEqual(JSON.parse(calls[0].init.body), { name: 'new-app', private: true, description: 'Created by Open Swarm', auto_init: true });
   });
   assert.equal(intents.length, 2);
   assert.deepEqual(brokerCalls, [], 'the legacy broker is never asked under the kernel');
@@ -244,7 +245,7 @@ test('list_files lists the store the Files bucket points at, and OSHAL local nev
   await withFetch(true, new Error('no provider call expected'), async (calls) => {
     const empty = res();
     await r['POST /assistant'](req({ message: 'List my files' }), empty);
-    assert.deepEqual(empty.body, { reply: 'Your files save to OSHAL local, and there are no files there yet.', data: { provider: 'oshal-local', files: [] } });
+    assert.deepEqual(empty.body, { reply: 'Your files save to Open Swarm local, and there are no files there yet.', data: { provider: 'oshal-local', files: [] } });
     // A file in the sandbox directory is not in the kernel's store: under the kernel it is never listed.
     fs.mkdirSync(path.join(store, 'nested'), { recursive: true });
     fs.writeFileSync(path.join(store, 'sandbox-only.txt'), 'z');
@@ -252,7 +253,7 @@ test('list_files lists the store the Files bucket points at, and OSHAL local nev
     const listed = res();
     await r['POST /assistant'](req({ message: 'List my files' }), listed);
     assert.deepEqual(listed.body.data, { provider: 'oshal-local', files: ['deck.pptx', 'notes.md'] });
-    assert.equal(listed.body.reply, 'Your files save to OSHAL local. You have 2 file(s) there: deck.pptx, notes.md.');
+    assert.equal(listed.body.reply, 'Your files save to Open Swarm local. You have 2 file(s) there: deck.pptx, notes.md.');
     assert.doesNotMatch(listed.body.reply, /Dropbox/);
     const route = res();
     await r['GET /local/list'](req(), route);
@@ -272,4 +273,27 @@ test('list_files lists the store the Files bucket points at, and OSHAL local nev
   await r['GET /local/list'](req(), legacy);
   assert.deepEqual(legacy.body.files.map((f) => f.name), ['sandbox-only.txt']);
   nativeFiles.length = 0;
+});
+
+test('PUT /prefs (storage-set-targets) validates and persists { code, files } targets', async () => {
+  savedPrefs.length = 0;
+  const { r } = routes(connected);
+  const ok = res();
+  await r['PUT /prefs'](req({ code: { provider: 'github', repo: 'alice/site' }, files: { provider: 'oshal-local' } }), ok);
+  assert.equal(ok.statusCode, 200);
+  assert.equal(ok.body.ok, true);
+  assert.equal(ok.body.prefs.code.provider, 'github');
+  assert.equal(ok.body.prefs.files.provider, 'oshal-local');
+  assert.equal(savedPrefs.length, 1);
+  assert.equal(savedPrefs[0].sub, SUB);
+
+  const bad = res();
+  await r['PUT /prefs'](req({ code: { provider: 'invalid' }, files: { provider: 'oshal-local' } }), bad);
+  assert.equal(bad.statusCode, 400);
+  assert.equal(savedPrefs.length, 1);
+
+  const anonOut = res();
+  await r['PUT /prefs']({ oidc: null, body: { code: { provider: 'oshal-local' }, files: { provider: 'oshal-local' } } }, anonOut);
+  assert.equal(anonOut.statusCode, 401);
+  assert.equal(savedPrefs.length, 1);
 });

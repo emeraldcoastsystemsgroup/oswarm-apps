@@ -81,9 +81,9 @@ async function sourceArtifact(ref) {
 
 async function chooseArtifact() {
   const current = imageTarget();
-  if (typeof window.oshalPickArtifact !== 'function') throw new Error('The OSHAL file picker is unavailable. You can still upload an image.');
+  if (typeof window.oshalPickArtifact !== 'function') throw new Error('The Open Swarm file picker is unavailable. You can still upload an image.');
   const selected = await window.oshalPickArtifact({ accept: ['image/png', 'image/jpeg', 'image/webp'], maxBytes: 8388608, title: 'Add an image layer' });
-  if (selected && current()) await addArtifact(selected.ref, selected.name || 'OSHAL image', current);
+  if (selected && current()) await addArtifact(selected.ref, selected.name || 'Open Swarm image', current);
 }
 
 /** A late read failure belongs to its original canvas just as the bytes do. */
@@ -92,23 +92,57 @@ async function addArtifact(ref, name, current = imageTarget()) {
   catch (failure) { if (current()) throw failure; }
 }
 
-function download(blob, extension) {
-  const url = URL.createObjectURL(blob), link = document.createElement('a'); link.href = url;
-  link.download = (state.project.name.replace(/[^\p{L}\p{N} _-]/gu, '').slice(0, 100) || 'image') + extension;
-  link.click(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+const EXPORT_LABELS = { 'image/png': 'PNG', 'image/jpeg': 'JPEG', svg: 'SVG', json: 'editable project' };
+const EXPORT_EXTENSIONS = { 'image/png': '.png', 'image/jpeg': '.jpg', svg: '.svg', json: '.create.json' };
+
+function clearPreparedDownload() {
+  const link = $('exportDownload');
+  link.hidden = true; link.onclick = null;
+  for (const attribute of ['href','download','target','rel']) link.removeAttribute(attribute);
+}
+
+function downloadStandalone(blob, filename) {
+  const link = document.createElement('a');
+  const url = URL.createObjectURL(blob);
+  link.href = url; link.download = filename; link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  $('exportMenu').open = false;
+}
+
+function showStandaloneDownload(type, current) {
+  const link = $('exportDownload');
+  const query = new URLSearchParams({project:state.id,exportRevision:String(state.revision),format:type});
+  link.href = '/api/create/editor?' + query;
+  link.target = '_blank'; link.rel = 'noopener';
+  link.textContent = 'Open ' + EXPORT_LABELS[type] + ' download in new tab';
+  link.hidden = false;
+  link.onclick = handle(event => {
+    if (current()) return;
+    event.preventDefault();
+    clearPreparedDownload();
+    throw new Error('The open image changed. Export the current image again.');
+  });
+  $('exportMenu').open = true;
+  link.focus({ preventScroll: true });
 }
 
 /** Server export admission is checked before fetching or flattening a saved snapshot. */
 async function exportFile(type) {
+  clearPreparedDownload();
   if (!state.id || dirty()) await saveProject();
+  const current = imageTarget();
   const { document } = await api(`/projects/${state.id}/export`);
-  if (serializeProject(document) !== state.saved || dirty()) throw new Error('The saved project changed. Reopen it before exporting.');
+  if (!current() || serializeProject(document) !== state.saved || dirty()) throw new Error('The saved project changed. Reopen it before exporting.');
+  if (window.frameElement?.hasAttribute('sandbox')) { showStandaloneDownload(type,current); return; }
+  const filename = (document.name.replace(/[^\p{L}\p{N} _-]/gu, '').slice(0, 100) || 'image') + EXPORT_EXTENSIONS[type];
   state.loading = true; notify();
   try {
-    if (type === 'json') download(new Blob([serializeProject(await makePortableProject(document))], { type: 'application/json' }), '.create.json');
-    else if (type === 'svg') download(new Blob([exportVectorSvg(document)], { type: 'image/svg+xml' }), '.svg');
-    else download(await exportProjectImage(document, { type }), type === 'image/png' ? '.png' : '.jpg');
-    $('exportMenu').open = false;
+    let blob;
+    if (type === 'json') blob = new Blob([serializeProject(await makePortableProject(document))], { type: 'application/json' });
+    else if (type === 'svg') blob = new Blob([exportVectorSvg(document)], { type: 'image/svg+xml' });
+    else blob = await exportProjectImage(document, { type });
+    if (!current()) throw new Error('The open image changed. Export the current image again.');
+    downloadStandalone(blob,filename);
   } finally { state.loading = false; notify(); }
 }
 
@@ -151,6 +185,7 @@ export function bindFiles() {
   $('importProject').onclick = () => $('projectFile').click();
   $('projectFile').onchange = handle(async () => { const file = $('projectFile').files[0]; $('projectFile').value = ''; if (file) await importProject(file); });
   for (const [id, type] of [['exportPng', 'image/png'], ['exportJpeg', 'image/jpeg'], ['exportJson', 'json'], ['exportSvg', 'svg']]) $(id).onclick = handle(() => exportFile(type));
+  $('exportMenu').addEventListener('toggle', () => { if (!$('exportMenu').open) clearPreparedDownload(); });
   document.addEventListener('paste', handle(async event => {
     if (event.target.closest('input,textarea,[contenteditable]') || document.querySelector('dialog[open]') || !canEdit()) return;
     const file = Array.from(event.clipboardData?.files ?? []).find(item => item.type.startsWith('image/'));

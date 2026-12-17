@@ -4,6 +4,9 @@
  * @module career-insights
  */
 
+const jobAge = require('../lib/career-job-age');
+/** Covering-index safe 60-day age predicate on posted_date (idx_corpus_insights covers posted_date, not first_seen_at). */
+const INSIGHTS_ACTIVE_AGE_SQL = `(posted_date IS NULL OR posted_date = '' OR posted_date >= date('now', '-${jobAge.MAX_ACTIVE_AGE_DAYS} days'))`;
 /** The covering index every Insights read plans against (engine/jobhunter/db.py CORPUS_SCHEMA). */
 export const INSIGHTS_INDEX = 'idx_corpus_insights';
 
@@ -65,7 +68,7 @@ function laneScores(db: any): Map<number, number> {
   const rows = db.prepare(
     `SELECT posting_id AS id, COALESCE(ai_fit_score, fit_score, 0) AS score FROM user_signals
       WHERE +posting_id IN (SELECT id FROM corpus.postings_corpus INDEXED BY ${INSIGHTS_INDEX}
-                             WHERE active=1 AND target_role=1)`,
+                             WHERE active=1 AND target_role=1 AND ${INSIGHTS_ACTIVE_AGE_SQL})`,
   ).all() as { id: number; score: number }[];
   return new Map(rows.map((row) => [Number(row.id), Number(row.score) || 0]));
 }
@@ -110,7 +113,7 @@ export function readAnalytics(db: any, windowDays?: number): Record<string, unkn
   requireIndex(db);
   const lane = db.prepare(
     `SELECT id, company_id, posted_date, state, salary_max FROM corpus.postings_corpus INDEXED BY ${INSIGHTS_INDEX}
-      WHERE active=1 AND target_role=1`,
+      WHERE active=1 AND target_role=1 AND ${INSIGHTS_ACTIVE_AGE_SQL}`,
   ).all() as LaneRow[];
   const scores = laneScores(db);
   const fresh = (db.prepare("SELECT date('now','-7 days') AS d").get() as { d: string }).d;

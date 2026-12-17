@@ -29,6 +29,7 @@ interface DashboardData {
   quizAverage: number;
   quizCount: number;
   flashcardsReviewed: number;
+  drillsDone: number;
 }
 
 /** Map an EducationAccessError to its intentional client response. */
@@ -149,6 +150,20 @@ async function loadFlashcardStats(pool: Pool, viewer: AuthedStudent, scope: Dash
   )).rows[0];
 }
 
+/** Distinct Code drills the learner finished; owner records only, so another viewer sees 0. */
+async function loadDrillStats(pool: Pool, viewer: AuthedStudent, studentId: string): Promise<number> {
+  if (viewer.studentId !== studentId) return 0;
+  try {
+    const result = await pool.query(
+      `SELECT drill_id FROM lm_study_events WHERE student_id = $1 AND tenant_id = $2 AND kind = 'drill_done'`,
+      [studentId, viewer.tenantId]);
+    return new Set(result.rows.map((r: any) => String(r.drill_id))).size;
+  } catch (err) {
+    logger.error({ err }, 'Drill progress could not be read; the dashboard shows the rest');
+    return 0;
+  }
+}
+
 /** Load the complete dashboard response data after the role decision has succeeded. */
 async function loadDashboardData(
   pool: Pool,
@@ -156,11 +171,12 @@ async function loadDashboardData(
   studentId: string,
 ): Promise<DashboardData> {
   const scope = dashboardScope(viewer, studentId);
-  const [classes, upcoming, quiz, flashcards] = await Promise.all([
+  const [classes, upcoming, quiz, flashcards, drillsDone] = await Promise.all([
     loadDashboardClasses(pool, scope),
     loadUpcomingAssignments(pool, scope),
     loadQuizStats(pool, viewer, scope),
     loadFlashcardStats(pool, viewer, scope),
+    loadDrillStats(pool, viewer, studentId),
   ]);
   return {
     classes,
@@ -168,6 +184,7 @@ async function loadDashboardData(
     quizAverage: Math.round(quiz.avg_score),
     quizCount: parseInt(quiz.quiz_count),
     flashcardsReviewed: parseInt(flashcards.reviewed),
+    drillsDone,
   };
 }
 
@@ -205,6 +222,7 @@ async function getStudentDashboard(
         quizAverage: data.quizAverage,
         quizCount: data.quizCount,
         flashcardsReviewed: data.flashcardsReviewed,
+        drillsDone: data.drillsDone,
       },
     });
   } catch (err: any) {

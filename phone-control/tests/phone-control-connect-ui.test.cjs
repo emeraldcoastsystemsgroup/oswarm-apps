@@ -60,8 +60,8 @@ function buildBridgeLine(cmd) {
   if (cmd.includes(' mirror-start')) {
     mode.mirrorRunning = true;
     return JSON.stringify({
-      ok: true, verb: 'mirror-start', pid: 4242, receiverName: 'OSHAL Mirror (Spark)',
-      mirror: { ready: true, version: '1.68.2', running: true, receiverName: 'OSHAL Mirror (Spark)', hasFrame: true, message: 'AirPlay receiver on as OSHAL Mirror (Spark)' }
+      ok: true, verb: 'mirror-start', pid: 4242, receiverName: 'Open Swarm Mirror (Spark)',
+      mirror: { ready: true, version: '1.68.2', running: true, receiverName: 'Open Swarm Mirror (Spark)', hasFrame: true, message: 'AirPlay receiver on as Open Swarm Mirror (Spark)' }
     });
   }
   if (cmd.includes(' mirror-stop')) {
@@ -81,7 +81,7 @@ function buildBridgeLine(cmd) {
   return JSON.stringify({
     ok: true, verb: 'status', version: '1.4.1', adb: { ready: true, version: '34.0.4', devices: [] },
     bluetooth: { ready: false, message: 'No Bluetooth adapter on this computer.' }, ble: null,
-    mirror: { ready: true, version: '1.68.2', running: mode.mirrorRunning, receiverName: 'OSHAL Mirror (Spark)', hasFrame: false, message: 'AirPlay receiver ready' },
+    mirror: { ready: true, version: '1.68.2', running: mode.mirrorRunning, receiverName: 'Open Swarm Mirror (Spark)', hasFrame: false, message: 'AirPlay receiver ready' },
     ffmpeg: true, readAt: Date.now()
   });
 }
@@ -147,30 +147,30 @@ after(async () => {
   fs.rmSync(work, { recursive: true, force: true });
 });
 
-test('Use this computer explains disconnected, control-off and Windows rows, and busy Connect answers in its own card', async () => {
+test('Linux bridge choices explain offline and control-off state, Windows stays direct, and busy Connect answers in its own card', async () => {
   mode = { denyDevices: false, holdRun: null, mirrorRunning: false };
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await page.goto(`${base}/api/phone-control/config/ui`, { waitUntil: 'networkidle' });
   assert.equal(await page.locator('#connectSheet').isHidden(), false);
   const buttons = page.locator('#computersBody button', { hasText: 'Use this computer' });
   await assert.doesNotReject(() => buttons.nth(0).waitFor());
-  assert.equal(await buttons.count(), 4);
+  assert.equal(await buttons.count(), 3);
 
   await buttons.nth(0).click();
-  assert.match(await page.locator('#computersStatus').textContent(), /Offline Box is not connected.*open oshal Node/i);
+  assert.match(await page.locator('#computersStatus').textContent(), /Offline Box is not connected.*open Orbit/i);
   assert.equal(await page.locator('#setupCard').isHidden(), true);
 
   await buttons.nth(1).click();
   assert.match(await page.locator('#computersStatus').textContent(), /Let Jarvis control this computer/);
   assert.equal(await page.locator('#setupCard').isHidden(), true);
 
-  await buttons.nth(2).click();
-  assert.match(await page.locator('#computersStatus').textContent(), /Desk PC runs Windows.*Linux computer only/);
-  assert.equal(await page.locator('#setupCard').isHidden(), true);
+  const desktop = page.locator('#nativeDevicesList > li').filter({ hasText: 'Desk PC' });
+  assert.match(await desktop.innerText(), /Connected.*Control on/s);
+  assert.equal(await desktop.getByRole('link', { name: 'View device', exact: true }).getAttribute('href'), '/cockpit/tools/devices.html?device=device%3A33333333-3333-4333-8333-333333333333');
 
   let releaseRun;
   mode.holdRun = new Promise((resolve) => { releaseRun = resolve; });
-  await buttons.nth(3).click();
+  await buttons.nth(2).click();
   assert.equal(await page.locator('#setupCard').isHidden(), false);
   assert.equal(await page.locator('#tvCard').isHidden(), false);
 

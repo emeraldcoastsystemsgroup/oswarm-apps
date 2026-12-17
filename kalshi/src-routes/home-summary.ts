@@ -1,6 +1,7 @@
 /** Saved personal alerts and placement records; no scan, forecast, trade or provider refresh. */
 import { Router } from 'express';
 import type { AppContext } from '@/app/composition/app-context';
+const RATED: Record<string, string> = { monster: 'Big edge', strong: 'Good edge', playable: 'Small edge', fold: 'No edge', 'not-evaluable': 'No estimate' };
 const clip = (value: unknown, cap = 400) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, cap);
 export function createHomeSummaryRoutes(ctx: AppContext): Router {
   const router = Router();
@@ -23,7 +24,7 @@ export function createHomeSummaryRoutes(ctx: AppContext): Router {
     }));
     const actions = (title: string, notes: string) => ['review-finance','prepare-document','review-research'].map(integration => ({ integration, context: { title, notes } }));
     const items: any[] = alerts.status === 'fulfilled' ? alerts.value.rows.map((a: any) => {
-      const notes = clip(`Recorded market alert ${a.ticker}, strength ${a.strength || 'not recorded'}, first seen ${new Date(a.created_at).toISOString()}. ${a.delivered ? 'Marked delivered.' : 'Delivery not confirmed.'} This alert is a research signal, not an order, position, settlement or realized profit.`, 2000);
+      const notes = clip(`Recorded market alert ${a.ticker}, ${a.strength ? 'rated ' + (RATED[a.strength] || RATED['not-evaluable']) : 'rating not recorded'}, first seen ${new Date(a.created_at).toISOString()}. ${a.delivered ? 'Marked delivered.' : 'Delivery not confirmed.'} This alert is a research signal, not an order, position, settlement or realized profit.`, 2000);
       return { text: clip(a.ticker, 120), detail: clip(notes), tone: 'neutral', fix: 'kalshi-home', actions: actions('Research a recorded market alert', notes) };
     }) : [];
     if (orders.status === 'fulfilled') for (const o of orders.value.rows) {

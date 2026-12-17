@@ -78,8 +78,8 @@ function validateDocument(value, validate) {
     try {
         return validate(JSON.parse(serialized), { assetMode: 'reference' });
     }
-    catch {
-        throw new create_project_types_1.ProjectError(400, 'invalid_project_document');
+    catch (error) {
+        throw new create_project_types_1.ProjectError(400, 'invalid_project_document', error instanceof TypeError ? error.message.slice(0, 200) : undefined);
     }
 }
 /** Validate create/save envelopes independently of Express body-parser configuration. */

@@ -87,9 +87,10 @@ function surfaceList(source, name) {
   return vm.runInNewContext('(' + m[1] + ')');
 }
 
-/** The single incoming handoff belongs inside the resolved access gate, before ordinary data probes. */
+/** Incoming images wait for Create access before handing off, while summaries still wait for studio access. */
 function assertAccessBoot(source) {
-  assert.match(source, /Promise\.all\(STUDIOS\.map\(function \(s\) \{ return accessFor\(s\.app\)[\s\S]*?\}\)\)\.then\(function \(\) \{\s*applyAccess\(\);\s*openIncomingArtifact\(\);\s*loadProfile\(\);\s*loadSummaries\(\);/);
+  assert.match(source, /accessFor\('create'\)\.then\(function \(state\) \{\s*ACCESS\.create = state;\s*openIncomingArtifact\(\);/);
+  assert.match(source, /Promise\.all\(STUDIOS\.map\([\s\S]*?\)\.then\(function \(\) \{\s*applyAccess\(\);\s*loadProfile\(\);\s*loadSummaries\(\);/);
   assert.equal([...source.matchAll(/\bopenIncomingArtifact\(\);/g)].length, 1, 'one access-gated boot handoff');
 }
 
@@ -218,9 +219,9 @@ test('the home asks access first, locks a studio that is not provisioned, and ne
   const beforeAccess = source.replace(/^([ \t]*)Promise\.all\(STUDIOS\.map/m, '$1openIncomingArtifact();\n$1Promise.all(STUDIOS.map');
   assert.notEqual(beforeAccess, source);
   assert.throws(() => assertAccessBoot(beforeAccess), 'an extra handoff before access must fail');
-  const beforeStarters = source.replace(/applyAccess\(\);\s*openIncomingArtifact\(\);/, 'openIncomingArtifact();\n    applyAccess();');
-  assert.notEqual(beforeStarters, source);
-  assert.throws(() => assertAccessBoot(beforeStarters), 'a handoff before starter gating must fail');
+  const beforeCreate = source.replace(/ACCESS\.create = state;\s*openIncomingArtifact\(\);/, 'openIncomingArtifact();\n    ACCESS.create = state;');
+  assert.notEqual(beforeCreate, source);
+  assert.throws(() => assertAccessBoot(beforeCreate), 'a handoff before current Create access must fail');
   assert.match(source, /a\.href = '\/access\?app=' \+ encodeURIComponent\(app\)/);
 });
 
@@ -243,4 +244,19 @@ test('Home is your work with one New: no hero, no section pills, no quick-start 
   assert.match(source, /<dialog class="sheet" id="newSheet"/, 'New opens a top-layer sheet/dialog');
   assert.match(source, /document\.getElementById\('newBtn'\)\.addEventListener\('click', function \(\) \{ openNew\(\{\}\); \}\);/);
   assert.doesNotMatch(source, /tool: 'create-new'|go\('create-new'/, 'Home never navigates to a create-new tile');
+});
+
+test('the description leads with what Create makes itself and gives each studio\'s work to that studio', () => {
+  const block = manifest().match(/^description: >-\n((?:  .*\n)+)/m);
+  assert.ok(block, 'the manifest declares a folded description');
+  const text = block[1].split(/\s+/).filter(Boolean).join(' ');
+  assert.match(text, /^Generate a picture from a sentence, or draw one in editable layers\. Create is also the front door to the studios you already have:/, text);
+  assert.match(text, /a single home page that shows what you were working on and one tap to pick up where you left off in each\./, text);
+  assert.match(text, /The studios do their own work, not Create:/, text);
+  // Each kind of work is said of the studio the Home page opens for it, never of Create.
+  for (const owned of ['AI Office makes decks, documents and workbooks', 'Portrait Studio portraits from your photos',
+    'Video Studio short videos', 'Creative Studio story episodes', 'LoRA Studio LoRA characters', 'Scan to Print 3D scans',
+    'Brand Graphics brand intro clips']) assert.ok(text.includes(owned), owned);
+  assert.doesNotMatch(text, /One studio for everything you make/, 'Create no longer lists the studios\' work as its own');
+  assert.ok(text.split(/\s+/).length <= 100, 'a product description, not a word list');
 });

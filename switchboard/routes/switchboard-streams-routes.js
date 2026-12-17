@@ -293,7 +293,8 @@ function registerList(router, ctx) {
             const counts = Object.fromEntries(switchboard_streams_model_1.STATES.map((s) => [s, 0]));
             for (const c of countRows)
                 counts[c.state] = c.n;
-            res.json({ posts: rows.map((r) => mapPost(r, byPost.get(r.post_id) || [], Number(r.revision_count) || 0)), counts });
+            const mapped = rows.map((r) => mapPost(r, byPost.get(r.post_id) || [], Number(r.revision_count) || 0));
+            res.json({ posts: mapped, counts, approvals: (0, switchboard_streams_model_1.formatStreamApprovals)(mapped) });
         }
         catch (err) {
             logger.error({ err }, 'Streams list failed');

@@ -53,3 +53,14 @@ test('no screen points at a platform-only route', () => {
     assert.ok(!PLATFORM_ONLY.some(prefix => tile.iframeUrl.startsWith(prefix)), tile.iframeUrl);
   }
 });
+
+test('the person-scoped workflow and Cockpit use the package’s own proposal concierge', () => {
+  assert.equal(manifest.scope, 'person');
+  const bot = manifest.bots.find(bot => bot.name === manifest.chatBot);
+  assert.ok(bot, 'the person can use a bot owned by this package');
+  assert.equal(manifest.workflow.phases[0].bot, bot.name);
+  assert.deepEqual(imported, []);
+  const persona = yaml.load(fs.readFileSync(path.join(root, bot.persona), 'utf8'));
+  assert.equal(persona.scope, 'user');
+  assert.equal(persona.authorizations, undefined);
+});

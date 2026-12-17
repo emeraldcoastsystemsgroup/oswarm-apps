@@ -48,7 +48,12 @@ bindings:
     - { id: fx-assumption-create, method: POST, path: /ventures/:id/fx-assumptions, allOf: [venture.change] }
     - { id: quotes, method: GET, path: /ventures/:id/quotes, allOf: [venture.read] }
     - { id: quote-create, method: POST, path: /ventures/:id/quotes, allOf: [venture.change] }
+    - { id: quote-inbox, method: GET, path: /ventures/:id/quote-inbox, allOf: [venture.read] }
+    - { id: quote-inbox-create, method: POST, path: /ventures/:id/quote-inbox, allOf: [venture.change] }
+    - { id: quote-inbox-promote, method: POST, path: /ventures/:id/quote-inbox/:itemId/promote, allOf: [venture.change] }
+    - { id: quote-inbox-dismiss, method: POST, path: /ventures/:id/quote-inbox/:itemId/dismiss, allOf: [venture.change] }
     - { id: scenarios, method: GET, path: /ventures/:id/scenarios, allOf: [venture.read] }
+    - { id: scenario-compare, method: GET, path: /ventures/:id/scenarios/compare, allOf: [app.open, venture.read] }
     - { id: scenario-create, method: POST, path: /ventures/:id/scenarios, allOf: [venture.change] }
     - { id: scenario-update, method: PATCH, path: /ventures/:id/scenarios/:scenarioId, allOf: [venture.change] }
     - { id: model-compute, method: POST, path: /ventures/:id/model, allOf: [venture.change] }

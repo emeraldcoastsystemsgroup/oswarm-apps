@@ -67,11 +67,12 @@ cases:
 
   - id: durable-source-projects
     name: Durable owned source and assistant handoff
-    purpose: Drive real Chromium through the package typed HTTP routes into disposable application-owned FORCE-RLS PostgreSQL.
+    purpose: Drive real Chromium through the package typed HTTP routes (including brand-graphics-source-list and brand-graphics-source-read) into disposable application-owned FORCE-RLS PostgreSQL.
     level: browser
     runner: {kind: node-test, scope: package, files: [tests/source-projects-browser.test.mjs]}
     expected:
-      - Focused edits save and reopen with stable source object IDs and immutable revisions.
+      - The saved brief restores its spoken line, music, brand look, clip length and aspect ratio in the browser.
+      - Focused edits save and reopen with stable source object IDs and immutable revisions, covering brand-graphics-source-list (GET /api/brand-graphics/source-projects) and brand-graphics-source-read (GET /api/brand-graphics/source-projects/{id}).
       - Assistant edits refresh the same document while concurrent browser drafts remain untouched.
       - The AI panel sends actual saved identity and selection and reports an unavailable provider honestly.
       - Original grants and owner isolation remain enforced; generation is never invoked by saving source.
@@ -87,11 +88,11 @@ cases:
 
   - id: bounded-source-contract
     name: Bounded native source operation contract
-    purpose: Execute the actual closed operation examples and keep model-facing contract responses within an 8KiB observation budget.
+    purpose: Execute the actual closed operation examples and brand-graphics-source-contract (GET /api/brand-graphics/source-projects/contract) while keeping model-facing contract responses within an 8KiB observation budget.
     level: unit
     runner: {kind: node-test, scope: package, files: [tests/source-contract.test.mjs]}
     expected:
-      - Contract and native held-tool description examples execute through the actual package validator.
+      - Contract (brand-graphics-source-contract) and native held-tool description examples execute through the actual package validator.
       - Invented operation aliases, type discriminators and unrelated fields remain refused.
       - Comment threads add, reply, resolve, reopen, remove and replace as typed operations; an older model without comments validates; duplicates, blank text, bad times, unknown fields and the limits are refused.
     prerequisites: [runner:node, runtime:canonical-store-toolchain]
@@ -125,6 +126,7 @@ cases:
     level: browser
     runner: {kind: node-test, scope: package, files: [tests/design-standard-browser.test.mjs]}
     expected:
+    - MEDIA-BRAND-DURATION-FEEDBACK-001 shows an inline length error, checks scene totals, and sends ordered scene data only once the duration is valid.
       - The page declares category editor and first action type, and the brief text is inside data-ds-work.
       - Exactly one primary is visible and the app row is one row; the Today bar's name is not repeated.
       - With no render computer online a Render press says why and sends no render request.
@@ -144,4 +146,84 @@ cases:
       mode: disposable
       cleanup: Close the exact owned browser and loopback fixture. Only synthetic data is used.
     limits: {timeoutMs: 120000, maxMemoryMb: 1536}
+    installation: never
+  - id: product-name
+    name: Person-facing Brand Graphics text names the product Open Swarm
+    purpose: Check the manifest tool labels, persona role and naming rules, routes, TypeScript route sources and tools outside comments.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/product-name.test.cjs
+    expected:
+      - Manifest tool labels and descriptions name Open Swarm and retire the Oh-shal pronunciation rule.
+      - The persona role, look, naming section and routing keywords name Open Swarm and carry no Oh-shal rule.
+      - Shipped manifest, persona, routes, TypeScript route sources and tools files contain no product-name OSHAL or oshal outside comments.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: tool-parity
+    name: Tool parity for API render, job status, brand kits, and MP4 preview
+    purpose: >-
+      Verify CREATE-TOOL-BRAND-04, -05, -06, and -07 across the manifest, authorization catalog, real ffmpeg
+      rendering with ffprobe checks, two-owner brand-kit isolation, no-worker refusal queuing nothing, and
+      real Chromium 1440x900 and 412x915 rendering of controls, inline video preview, and MP4 download.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/tool-parity.test.mjs
+    expected:
+      - "Manifest declares api brand_graphic (held for approval) and read-only brand-graphics-job-status with lastingStorage."
+      - "Without a renderer or worker, POST /api/brand-graphics/renders returns 503 worker_unavailable and queues nothing."
+      - "A 9x16 10-second render saves title, sourceLink, voiceover, and music and produces a valid 720x1280 MP4 verified by ffprobe."
+      - "Two owners with distinct brand kits produce distinct branded clips with strict per-owner isolation."
+      - "Real Chromium at 1440x900 and 412x915 renders all new controls, inline video preview, and Download MP4 with zero overflow."
+    prerequisites:
+      - runner:node
+      - browser:chromium
+      - runtime:canonical-store-toolchain
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the exact owned browser and loopback fixture and delete temporary data directories.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1536
+    installation: never
+  - id: render-output-semantics
+    name: Decoded clip visibly moves and responds to its voiceover script
+    purpose: Run node brand-graphics/tests/render-output-acceptance.mjs --execute. Actual local package rendering
+      creates two script variants and a silent control; independent FFmpeg decoding compares RGB frames and PCM. OSHAL_BRAND_ACCEPTANCE_OUTPUT
+      optionally retains unique artifacts. Covers MEDIA-BRAND-MOTION-001 and MEDIA-BRAND-VOICEOVER-001. Audio sensitivity detects ignored text, not correct spoken words.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+      - tests/render-output-acceptance.mjs
+    expected:
+    - The first card holds until its declared scene boundary and the second card changes the decoded frame.
+    - Changing the voiceover words changes decoded PCM; no voiceover or music stays silent.
+    - Actual decoded output sizes are validated and any failure remains nonzero. Correct spoken words still need independent
+      recognition or native listening.
+    prerequisites:
+    - runner:node
+    - runtime:ffmpeg
+    - runtime:ffprobe
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Remove only the unique temporary directory unless an explicit output root retains its new unique child.
+        No account, database or provider is used.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1024
     installation: never

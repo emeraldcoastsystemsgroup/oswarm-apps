@@ -89,13 +89,13 @@ exports.CHANNEL_CONSTRAINTS = {
     linkedin: 'LinkedIn member post: professional tone, 700-1200 characters, at most 3 hashtags.',
     mastodon: 'Mastodon status: at most 500 characters, conversational, at most 2 hashtags.',
     bluesky: 'Bluesky post: at most 300 characters, plain text, no hashtag spam.',
-    email: 'Email: first line is the subject, then a blank line, then a short plain-text body under 200 words.',
+    email: 'Email: draft into the selected built-in template (announcement, newsletter, or launch) — first line "Subject: …", blank line, then concise plain copy under 200 words (never raw HTML; the template injects the HTML layout, plain-text alternative, postal footer, and unsubscribe link).',
 };
 /** @description The honesty rules appended to every bot prompt. */
 exports.HONESTY_RULES = 'Rules: use ONLY the data provided above — never invent metrics, quotes, customer names, or reviews. '
-    + 'No competitive absolutes ("only", "no one else", "unique"). The product name is lowercase "oshal".';
+    + 'No competitive absolutes ("only", "no one else", "unique"). The product name is "Open Swarm".';
 /** @description JSONB campaign columns (patched values are stringified + cast). */
-exports.JSONB_COLS = new Set(['icp', 'message_map', 'channels']);
+exports.JSONB_COLS = new Set(['icp', 'message_map', 'channels', 'channel_allocations']);
 /** Lazy-DDL mirror of migrations/001-marketing-core.sql (the ops module mirrors 002). */
 const CORE_TABLE_DDL = [
     `CREATE TABLE IF NOT EXISTS oshal_marketing_campaigns (

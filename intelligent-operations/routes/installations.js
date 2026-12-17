@@ -1,9 +1,11 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.CONFIRM_MS = exports.GAP_MS = exports.SILENT_MS = exports.LATE_MS = exports.SILENT = exports.HEARTBEAT = void 0;
+exports.CONFIRM_MS = exports.silentOf = exports.lateOf = exports.GAP_MS = exports.SILENT_MS = exports.LATE_MS = exports.SILENT = exports.HEARTBEAT = void 0;
+exports.moveDays = moveDays;
 exports.readingsOf = readingsOf;
 exports.thresholdsOf = thresholdsOf;
 exports.assess = assess;
+exports.nextCloseAt = nextCloseAt;
 exports.installationScan = installationScan;
 exports.recordBeat = recordBeat;
 exports.recoveryDoubted = recoveryDoubted;
@@ -30,9 +32,13 @@ exports.installationRecords = installationRecords;
 const pipeline_1 = require("./pipeline");
 const telemetry_store_1 = require("./telemetry-store");
 const topology_store_1 = require("./topology-store");
+const system_checks_1 = require("./system-checks");
 exports.HEARTBEAT = 'InstallationHeartbeat', exports.SILENT = 'InstallationSilent';
 /** Late on screen after 3 minutes; silent after 10, so a Spark restart or a dropped delivery never pages anyone. */
 exports.LATE_MS = 180000, exports.SILENT_MS = 600000, exports.GAP_MS = 300000;
+/** A row whose producer says it reports less often (heartbeat_seconds, system-checks.ts cadenceMs) is late after one and a half of its own intervals and silent after three, never sooner than the defaults. */
+const lateOf = row => Math.max(exports.LATE_MS, 1.5 * (0, system_checks_1.cadenceMs)(row?.readings?.values)), silentOf = row => Math.max(exports.SILENT_MS, 3 * (0, system_checks_1.cadenceMs)(row?.readings?.values));
+exports.lateOf = lateOf, exports.silentOf = silentOf;
 /** For a heartbeat that does not carry what Prometheus is firing: a held resolve waits this long after reports resume, the longest critical `for` (10 minutes) plus Alertmanager's 5-minute group, with room to spare. */
 exports.CONFIRM_MS = 1200000;
 /** Prometheus has evaluated every rule group by then. An alert must also stay unlisted this long before the watch clears it, because a heartbeat can be about 90 s older than an alert that fires with no `for`. */
@@ -41,7 +47,7 @@ const SETTLED_S = 120, UNLISTED_MS = 180000;
 const UPTIME_STALE_MS = 170000;
 /** A dead one of these leaves alerts unable to say anything; a dead kernel is itself the fault being watched. */
 const BLINDING = ['site', 'postgres', 'node'];
-const SCAN_MS = 600000, SCAN_KEEP_MS = 2 * 86400000, STALE_ALERT_MS = 9 * 3600000, BUCKET_MS = 900000, KEEP_DAYS = 14, MAX_ALERTS = 64, MAX_NOTICES = 8, MAX_OWED = 4, NOTICE_MS = 3600000;
+const SCAN_MS = 600000, SCAN_KEEP_MS = 2 * 86400000, REFRESH_KEEP_MS = 2 * 3600000, PRUNE_MS = 3600000, STALE_ALERT_MS = 9 * 3600000, BUCKET_MS = 900000, KEEP_DAYS = 14, MAX_ALERTS = 64, MAX_NOTICES = 8, MAX_OWED = 4, NOTICE_MS = 3600000;
 /** A blind one of these keeps the overall health from saying healthy. Off-site and updates have their own meaning when absent; a missing backup is already a problem. */
 const CORE = ['site', 'kernel', 'postgres', 'containers', 'disk', 'memory'];
 const NUMBERS = ['site_up', 'site_seconds', 'kernel_up', 'postgres_up', 'pg_connections', 'pg_bytes', 'restarts', 'disk_used', 'memory_used', 'cpu_used', 'load5', 'cpus', 'boot_seconds', 'http_rate', 'http_errors', 'backup_age_hours', 'backup_bytes', 'offsite_age_hours', 'offsite_bytes', 'reboot_required', 'security_updates', 'updates_pending', 'facts_age_seconds', 'prom_uptime'];
@@ -50,6 +56,8 @@ const CHARTED = ['site_seconds', 'site_up', 'disk_used', 'memory_used', 'cpu_use
 /** At most 13 a minute keeps a 15-minute evidence window inside its 200 observations; these are the eight an investigation reads. A packet seals them as one series per reading (telemetry-store.ts), so a full window costs a few KB of its 64 KiB. */
 const STREAMED = { site_up: ['site.up', '1'], site_seconds: ['site.response', 's'], disk_used: ['host.disk.used', '%'], memory_used: ['host.memory.used', '%'], cpu_used: ['host.cpu.used', '%'], load5: ['host.load.5m', '1'], pg_connections: ['postgres.connections', '1'], containers_running: ['host.containers.running', '1'] };
 const WATCH = 'installation-watch';
+/** The config table holds small keyed settings; an installation's day history has its own table (1.9.9), because the native kernel reads a whole table for most statements. */
+const CONFIG = 'operations_processing_config', DAYS = 'operations_installation_days';
 const stateKey = sourceId => 'installation:' + sourceId;
 const dayKey = (sourceId, day) => 'installation-day:' + sourceId + ':' + day;
 const dayOf = ms => new Date(ms).toISOString().slice(0, 10);
@@ -59,12 +67,36 @@ const ownerRequired = owner => { if (typeof owner !== 'string' || !owner)
 const bounded = (value, max) => typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : null;
 const round = value => Math.round(value * 1000) / 1000;
 const FORBIDDEN = new Set(['__proto__', 'constructor', 'prototype']);
-async function held(c, owner, id) { return (await c.query('SELECT record FROM operations_processing_config WHERE user_sub=$1 AND id=$2 FOR UPDATE', [owner, id])).rows[0]?.record || null; }
-async function put(c, owner, id, exists, record) {
+async function held(c, owner, id, table = CONFIG) { return (await c.query('SELECT record FROM ' + table + ' WHERE user_sub=$1 AND id=$2 FOR UPDATE', [owner, id])).rows[0]?.record || null; }
+async function put(c, owner, id, exists, record, table = CONFIG) {
     if (exists)
-        await c.query('UPDATE operations_processing_config SET record=$3 WHERE user_sub=$1 AND id=$2', [owner, id, JSON.stringify(record)]);
+        await c.query('UPDATE ' + table + ' SET record=$3 WHERE user_sub=$1 AND id=$2', [owner, id, JSON.stringify(record)]);
     else
-        await c.query('INSERT INTO operations_processing_config(user_sub,id,revision,record) VALUES($1,$2,1,$3)', [owner, id, JSON.stringify(record)]);
+        await c.query('INSERT INTO ' + table + '(user_sub,id,revision,record) VALUES($1,$2,1,$3)', [owner, id, JSON.stringify(record)]);
+}
+/** Old day rows moved after one report; the rest wait for the next report. */
+const MOVE_BATCH = 10;
+/** @description Move up to MOVE_BATCH of the person's day rows still in the config table (written before 1.9.9) into their own table, in plain statements after a report has committed, and drop the days past KEEP_DAYS (also those of removed sources). A day already in the new table keeps its buckets and takes the old row's other buckets. Once nothing is left it costs one read. @param pool Owner-scoped SQL. @param owner The caller. @param now Milliseconds now. @param limit Rows per call. @returns How many old rows it handled. */
+async function moveDays(pool, owner, now, limit = MOVE_BATCH) {
+    const old = (await pool.query("SELECT id, record FROM " + CONFIG + " WHERE user_sub=$1 AND id LIKE 'installation-day:%' ORDER BY id LIMIT " + Math.max(1, Math.min(limit, 50)), [owner])).rows;
+    if (!old.length)
+        return 0;
+    const ids = old.map(r => r.id), list = ids.map((_, i) => '$' + (i + 2)).join(','), cutoff = dayOf(now - KEEP_DAYS * 86400000);
+    const kept = new Map((await pool.query('SELECT id, record FROM ' + DAYS + ' WHERE user_sub=$1 AND id IN (' + list + ')', [owner, ...ids])).rows.map(r => [r.id, r.record]));
+    for (const row of old) {
+        if (String(row.id).split(':').pop() < cutoff)
+            continue;
+        const current = kept.get(row.id);
+        if (!current) {
+            await put(pool, owner, row.id, false, row.record, DAYS);
+            continue;
+        }
+        const buckets = { ...(row.record?.buckets || {}), ...(current.buckets || {}) };
+        if (Object.keys(buckets).length > Object.keys(current.buckets || {}).length)
+            await put(pool, owner, row.id, true, { ...current, buckets }, DAYS);
+    }
+    await pool.query('DELETE FROM ' + CONFIG + ' WHERE user_sub=$1 AND id IN (' + list + ')', [owner, ...ids]);
+    return old.length;
 }
 function pairs(raw, max = 32) {
     const out = {};
@@ -94,7 +126,7 @@ catch {
 /** @description The heartbeat's annotations as bounded readings: known keys only, finite numbers only, a missing or malformed value simply absent, so a check says "not reported" and never invents one. @param annotations The alert's annotations, producer-supplied. @returns Numbers, containers, targets, the host name and the public origin. */
 function readingsOf(annotations) {
     const a = annotations && typeof annotations === 'object' && !Array.isArray(annotations) ? annotations : {}, values = {};
-    for (const key of NUMBERS) {
+    for (const key of [...NUMBERS, ...system_checks_1.SYSTEM_NUMBERS]) {
         const raw = a[key];
         if (typeof raw !== 'string' || !raw.trim())
             continue;
@@ -105,10 +137,11 @@ function readingsOf(annotations) {
     const containers = pairs(a.containers);
     if (Object.keys(containers).length)
         values.containers_running = Object.values(containers).filter(v => v === 1).length;
-    return { values, containers, targets: pairs(a.targets), alerts: alertList(a.alerts), host: bounded(a.host, 128), url: origin(a.site_url), ...(typeof a.reports === 'string' ? { reports: reportedChecks(a.reports) } : {}) };
+    const system = (0, system_checks_1.systemText)(a);
+    return { values, containers, targets: pairs(a.targets), alerts: alertList(a.alerts), host: bounded(a.host, 128), url: origin(a.site_url), ...(typeof a.reports === 'string' ? { reports: reportedChecks(a.reports) } : {}), ...(system ? { system } : {}) };
 }
 /** The checks a heartbeat says its producer reads: known check ids only, each once. */
-const CHECK_IDS = ['site', 'kernel', 'postgres', 'containers', 'disk', 'memory', 'processor', 'backup', 'offsite', 'updates', 'monitoring'];
+const CHECK_IDS = ['site', 'kernel', 'postgres', 'containers', 'disk', 'memory', 'processor', 'backup', 'offsite', 'updates', 'monitoring', ...system_checks_1.SYSTEM_CHECKS];
 function reportedChecks(raw) { return [...new Set(raw.trim().split(/\s+/).filter(id => CHECK_IDS.includes(id)))]; }
 const THRESHOLDS_MAX = 4096;
 /** @description The probe's threshold file as one heartbeat reported it: the thresholds annotation parsed as a JSON object (at most 4 KiB, scalars and one level of objects, no hostile keys) and thresholds_file as the path it was read from. Anything else is null: the package never reads a host file and never invents a threshold. @param annotations The alert's annotations. @param at When the beat arrived. @returns {reportedAt,file,body} or null. */
@@ -167,11 +200,16 @@ function assess(readings) {
         for (const c of checks)
             if (!reads.has(c.id))
                 Object.assign(c, { state: 'unknown', reading: 'Not reported by its collector' });
+    // A system's own checks (system-checks.ts) follow, and a check its producer could not read is a problem with the reason.
+    // A system the fleet check reports says which checks it reads; the ones it does not read are left off its card.
+    const systemRow = Boolean(reads) && system_checks_1.SYSTEM_CHECKS.some(id => reads.has(id));
+    const all = (0, system_checks_1.unanswered)([...(systemRow ? checks.filter(c => (0, system_checks_1.keptOnSystemCard)(c, reads, readings)) : checks), ...(0, system_checks_1.systemChecks)(readings, reads)], readings);
     const core = c => CORE.includes(c.id) && (!reads || reads.has(c.id));
-    return { health: checks.some(x => x.state === 'bad') ? 'degraded' : checks.every(x => x.state === 'unknown') || checks.some(x => x.state === 'unknown' && core(x)) ? 'unknown' : 'healthy', checks };
+    return { health: all.some(x => x.state === 'bad') ? 'degraded' : all.every(x => x.state === 'unknown') || all.some(x => x.state === 'unknown' && core(x)) ? 'unknown' : 'healthy', checks: all };
 }
-function addToHistory(row, now, values) {
-    const date = new Date(now), minute = Math.floor((date.getUTCHours() * 60 + date.getUTCMinutes()) / 15) * 15, bucket = row.buckets[minute] || (row.buckets[minute] = { n: 0, m: {} });
+/** The 15-minute slot a moment falls in: its UTC day and the slot's first minute of that day. */
+function slotOf(ms) { const date = new Date(ms); return { day: dayOf(ms), minute: Math.floor((date.getUTCHours() * 60 + date.getUTCMinutes()) / 15) * 15 }; }
+function addToBucket(bucket, values) {
     bucket.n++;
     for (const name of CHARTED) {
         const v = values[name];
@@ -188,16 +226,75 @@ function addToHistory(row, now, values) {
             bucket.m[name] = [round(v), round(v), round(v), 1];
     }
 }
-async function recordHistory(c, owner, sourceId, now, values) {
-    const day = dayOf(now), id = dayKey(sourceId, day), row = await held(c, owner, id), next = row || { sourceId, day, buckets: {} };
-    addToHistory(next, now, values);
-    await put(c, owner, id, Boolean(row), next);
-    if (!row)
-        await c.query('DELETE FROM operations_processing_config WHERE user_sub=$1 AND id LIKE $2 AND id<$3', [owner, dayKey(sourceId, '%'), dayKey(sourceId, dayOf(now - KEEP_DAYS * 86400000))]);
+/** Two summaries of one slot as one: low of the lows, high of the highs, the sums and counts added. */
+function mergeBuckets(a, b) {
+    const m = { ...a.m };
+    for (const [name, [min, max, sum, count]] of Object.entries(b.m || {})) {
+        const s = m[name];
+        m[name] = s ? [Math.min(s[0], min), Math.max(s[1], max), round(s[2] + sum), s[3] + count] : [min, max, sum, count];
+    }
+    return { n: (a.n || 0) + (b.n || 0), m };
+}
+/** @description Close open buckets into their day rows, inside the caller's transaction: one read and one write per day, however many buckets. A slot the day row already holds is merged, so a slot that spans a release keeps every report. Today's row written before 1.9.9 is carried out of the config table; a new day row drops the source's days past KEEP_DAYS, and a bucket that is itself past them is dropped. @param c Transaction client. @param owner The caller. @param sourceId The installation's source. @param buckets Open buckets {day, minute, n, m}. @param now Milliseconds now. */
+async function closeBuckets(c, owner, sourceId, buckets, now) {
+    const cutoff = dayOf(now - KEEP_DAYS * 86400000), days = new Map();
+    for (const b of buckets)
+        if (b?.n && b.day && b.day >= cutoff)
+            days.set(b.day, [...(days.get(b.day) || []), b]);
+    for (const [day, list] of days) {
+        const id = dayKey(sourceId, day), row = await held(c, owner, id, DAYS), carried = row ? null : await held(c, owner, id, CONFIG);
+        const next = row || carried || { sourceId, day, buckets: {} };
+        next.buckets = { ...next.buckets };
+        for (const open of list) {
+            const slot = String(open.minute), bucket = { n: open.n, m: open.m || {} };
+            next.buckets[slot] = next.buckets[slot] ? mergeBuckets(next.buckets[slot], bucket) : bucket;
+        }
+        await put(c, owner, id, Boolean(row), next, DAYS);
+        if (carried)
+            await c.query('DELETE FROM ' + CONFIG + ' WHERE user_sub=$1 AND id=$2', [owner, id]);
+        if (!row)
+            await c.query('DELETE FROM ' + DAYS + ' WHERE user_sub=$1 AND id LIKE $2 AND id<$3', [owner, dayKey(sourceId, '%'), dayKey(sourceId, cutoff)]);
+    }
+}
+/** Open buckets close into the day table once an hour, at a moment of the hour set by the installation's source id (1.9.15). 1.9.12 closed a bucket on the first report of each new slot, so every installation wrote its day row in the same minute four times an hour; on the owner's production kernel six such closes of about 20 s each (the day row's read and write over a 1.6 MB table) held Operations' one slot through 01:29-01:32Z on 2026-12-01 and three ticks were refused. At most MAX_OPEN buckets stay open whatever the clock does. */
+const CLOSE_EVERY_MS = 3600000, MAX_OPEN = 6;
+/** @description When this installation's open buckets next close: the first moment after now at its own offset in the hour. @param sourceId The source id (its first hex digits set the offset). @param now Milliseconds now. @returns Milliseconds. */
+function nextCloseAt(sourceId, now) {
+    const n = parseInt(String(sourceId).slice(0, 8), 16), phase = Number.isFinite(n) ? n % CLOSE_EVERY_MS : 0;
+    let at = Math.floor(now / CLOSE_EVERY_MS) * CLOSE_EVERY_MS + phase;
+    if (at <= now)
+        at += CLOSE_EVERY_MS;
+    return at;
+}
+const openOf = row => (Array.isArray(row?.openBuckets) ? row.openBuckets : row?.openBucket ? [row.openBucket] : []).filter(b => b && b.day && Number.isFinite(Number(b.minute)));
+/** @description Add one report to its 15-minute bucket among the installation's open buckets, kept in its own row; the day table is touched only when the installation's hourly close is due (or MAX_OPEN would be passed), and then the buckets before the current slot close in one write per day. The native kernel loads a whole table for each statement, and the day table is the largest a heartbeat touches. @param c Transaction client. @param owner The caller. @param sourceId The source. @param previous The installation's row before this report, or null. @param now Milliseconds now. @param values The report's readings. @returns The open buckets and next close to keep, and whether buckets were closed. */
+async function recordHistory(c, owner, sourceId, previous, now, values) {
+    const slot = slotOf(now);
+    let open = openOf(previous).map(b => ({ ...b, minute: Number(b.minute), m: Object.fromEntries(Object.entries(b.m || {}).map(([k, v]) => [k, [...v]])) }));
+    let current = open.find(b => b.day === slot.day && b.minute === slot.minute);
+    if (!current) {
+        current = { ...slot, n: 0, m: {} };
+        open.push(current);
+    }
+    addToBucket(current, values);
+    let due = Number(previous?.nextCloseAt);
+    if (!Number.isFinite(due))
+        due = nextCloseAt(sourceId, now);
+    const earlier = open.filter(b => b !== current);
+    let closed = false;
+    if (earlier.length && (now >= due || open.length > MAX_OPEN)) {
+        await closeBuckets(c, owner, sourceId, earlier, now);
+        open = [current];
+        closed = true;
+    }
+    if (now >= due || closed)
+        due = nextCloseAt(sourceId, now);
+    return { openBuckets: open, nextCloseAt: due, closed };
 }
 function signature(record, health) { const c = record.readings?.containers || {}; return [health, ...Object.keys(c).sort().map(n => n + '=' + c[n])].join(' '); }
 /** @description The droplet and its containers as one complete topology scan: Systems shows them, alerts naming this host attach to it, and an evidence packet's inventory facts find it. */
-function installationScan(source, record, health, at) {
+/** @description The droplet and its containers as one complete topology scan. A scan that records a change (health or containers differ from the last scan, or the first one) is marked installation-change-, a periodic refresh of the same content installation- (1.9.14), so a refresh can be pruned sooner than a change. @param change Whether this scan records a change. */
+function installationScan(source, record, health, at, change = false) {
     const scope = record.scope, host = { provider: 'import', scope, kind: 'host', nativeId: record.resourceId }, r = record.readings || {};
     const properties = Object.fromEntries(Object.entries({ hostName: r.host, publicAddress: r.url, monitoredBy: 'InstallationHeartbeat' }).filter(([, v]) => v));
     const assets = [{ ...host, name: source.name, health, properties }], relationships = [];
@@ -206,25 +303,33 @@ function installationScan(source, record, health, at) {
         assets.push({ ...c, name, health: health === 'unknown' ? 'unknown' : running === 1 ? 'healthy' : 'degraded', properties: { running: running === 1 } });
         relationships.push({ type: 'RUNS_ON', from: c, to: host, evidence: "Reported by this installation's heartbeat." });
     }
-    return { scanId: 'installation-' + at.replace(/[^0-9]/g, ''), collectionId: 'installation:' + scope, observedAt: at, complete: true, failures: [], assets, relationships };
+    return { scanId: (change ? 'installation-change-' : 'installation-') + at.replace(/[^0-9]/g, ''), collectionId: 'installation:' + scope, observedAt: at, complete: true, failures: [], assets, relationships };
+}
+/** @description Write one installation scan and, at most hourly, prune its scans past SCAN_KEEP_MS. The scan is stamped with this moment, so it skips the duplicate reads (the table's keys still refuse a repeat); the prune is a whole-table statement on the native kernel (8-31 s on the owner's 7.5 MB of scans, 2026-11-30), and an hour more of ten-minute scans is a few rows. @returns What the installation's row records about it. */
+async function writeInstallationScan(pool, owner, source, record, health, now) {
+    const at = new Date(now).toISOString(), collection = 'installation:' + record.scope, pruned = Date.parse(record.lastScanPrunedAt), change = record.lastScanSignature !== signature(record, health);
+    await (0, topology_store_1.saveScan)(pool, owner, source, installationScan(source, record, health, at, change), { fresh: true });
+    const prune = !Number.isFinite(pruned) || now - pruned >= PRUNE_MS || pruned > now;
+    // A refresh is gone after REFRESH_KEEP_MS, a change after SCAN_KEEP_MS; scans written before 1.9.14 carry no mark and go as refreshes.
+    if (prune)
+        await pool.query("DELETE FROM operations_topology_scans WHERE user_sub=$1 AND source_uri=$2 AND collection_id=$3 AND observed_at<$4 AND (observed_at<$5 OR record->>'scanId' NOT LIKE 'installation-change-%')", [owner, source.source, collection, new Date(now - REFRESH_KEEP_MS).toISOString(), new Date(now - SCAN_KEEP_MS).toISOString()]);
+    return { lastScanAt: at, lastScanSignature: signature(record, health), ...(prune ? { lastScanPrunedAt: at } : {}) };
 }
 async function saveInstallationScan(pool, owner, source, record, health, now) {
-    const at = new Date(now).toISOString(), collection = 'installation:' + record.scope;
-    await (0, topology_store_1.saveScan)(pool, owner, source, installationScan(source, record, health, at));
-    await pool.query('DELETE FROM operations_topology_scans WHERE user_sub=$1 AND source_uri=$2 AND collection_id=$3 AND observed_at<$4', [owner, source.source, collection, new Date(now - SCAN_KEEP_MS).toISOString()]);
+    const marks = await writeInstallationScan(pool, owner, source, record, health, now);
     await (0, pipeline_1.processingTransaction)(pool, async (c) => { const row = await held(c, owner, stateKey(source.id)); if (row)
-        await put(c, owner, stateKey(source.id), true, { ...row, lastScanAt: at, lastScanSignature: signature(record, health) }); });
+        await put(c, owner, stateKey(source.id), true, { ...row, ...marks }); });
 }
-/** The beat's readings as OTLP gauges through the same ingest as any telemetry source; the stream is configured once, on the first beat. */
+/** The beat's readings as OTLP gauges through the same ingest as any telemetry source; the stream is configured once, on the first beat that has readings. A beat with none (a desk's) reads nothing. Its readings are stamped with this moment, so the ingest skips the duplicate reads. */
 async function feedTelemetry(pool, owner, source, mapping, resourceId, readings, now) {
+    const metrics = Object.entries(STREAMED).filter(([key]) => Number.isFinite(readings.values[key])).map(([key, [name, unit]]) => ({ name, unit, gauge: { dataPoints: [{ timeUnixNano: String(BigInt(now) * 1000000n), asDouble: readings.values[key] }] } }));
+    if (!metrics.length)
+        return null;
     const state = (await pool.query('SELECT record FROM operations_streams WHERE user_sub=$1 AND id=$2', [owner, source.id])).rows[0]?.record;
     const config = state?.config || (await (0, telemetry_store_1.configureStream)(pool, owner, source, { resourceKind: mapping.resourceKind, idAttribute: 'host.id', scopeAttribute: 'site.id' }, 0)).config;
     if (config.resourceKind !== mapping.resourceKind)
         return 'This source is mapped for another kind of resource; its readings stay out of the telemetry banks.';
-    const metrics = Object.entries(STREAMED).filter(([key]) => Number.isFinite(readings.values[key])).map(([key, [name, unit]]) => ({ name, unit, gauge: { dataPoints: [{ timeUnixNano: String(BigInt(now) * 1000000n), asDouble: readings.values[key] }] } }));
-    if (!metrics.length)
-        return null;
-    await (0, telemetry_store_1.ingestTelemetry)(pool, owner, source, 'otlp-metrics', { resourceMetrics: [{ resource: { attributes: [{ key: config.idAttribute, value: { stringValue: resourceId } }, { key: config.scopeAttribute, value: { stringValue: mapping.scope } }] }, scopeMetrics: [{ metrics }] }] }, () => new Date(now).toISOString());
+    await (0, telemetry_store_1.ingestTelemetry)(pool, owner, source, 'otlp-metrics', { resourceMetrics: [{ resource: { attributes: [{ key: config.idAttribute, value: { stringValue: resourceId } }, { key: config.scopeAttribute, value: { stringValue: mapping.scope } }] }, scopeMetrics: [{ metrics }] }] }, () => new Date(now).toISOString(), { fresh: true });
     return null;
 }
 /** @description One heartbeat. The time and readings commit first; the telemetry feed and the topology scan follow and only note a failure, because a full bank must never make a live droplet look dead. @param pool Owner-scoped SQL. @param owner The token's owner. @param source Saved source revision. @param mapping Its Alertmanager mapping. @param alert The InstallationHeartbeat alert. @param clock Milliseconds now. @returns What changed: a silence this beat ended, and any feed failure. */
@@ -237,16 +342,23 @@ async function recordBeat(pool, owner, source, mapping, alert, clock = Date.now)
         return { recorded: false, reason: "This installation's Prometheus stopped sending its heartbeat; its Alertmanager said so." };
     }
     const label = alert?.labels?.[mapping.idLabel], resourceId = typeof label === 'string' && label ? label : mapping.scope, readings = readingsOf(alert?.annotations), { health } = assess(readings);
-    const { record, silence } = await (0, pipeline_1.processingTransaction)(pool, async (c) => {
-        const previous = await held(c, owner, id), resumed = previous?.lastHeardAt && (previous.state === 'silent' || previous.heartbeatEndedAt || now - Date.parse(previous.lastHeardAt) >= exports.LATE_MS), silence = previous?.state === 'silent' ? { fingerprint: previous.silenceFingerprint, since: previous.silentSince, resourceId: previous.resourceId, minutes: Math.max(1, Math.round((now - Date.parse(previous.silentSince)) / 60000)), endedAt: new Date(now - 1).toISOString() } : null;
+    const { record, silence, closed } = await (0, pipeline_1.processingTransaction)(pool, async (c) => {
+        const previous = await held(c, owner, id), resumed = previous?.lastHeardAt && (previous.state === 'silent' || previous.heartbeatEndedAt || now - Date.parse(previous.lastHeardAt) >= (0, exports.lateOf)(previous)), silence = previous?.state === 'silent' ? { fingerprint: previous.silenceFingerprint, since: previous.silentSince, resourceId: previous.resourceId, minutes: Math.max(1, Math.round((now - Date.parse(previous.silentSince)) / 60000)), endedAt: new Date(now - 1).toISOString() } : null;
         const notices = [...(previous?.notices || []).filter(n => !(silence && String(n.id).startsWith('silent-'))), ...(silence ? [{ id: 'recovered-' + at, at, text: source.name + ' is reporting again after ' + silence.minutes + ' minutes of silence.' }] : [])].slice(-MAX_NOTICES);
         const owedResolves = [...(previous?.owedResolves || []), ...(silence ? [{ fingerprint: silence.fingerprint, since: silence.since, resourceId: silence.resourceId, endedAt: silence.endedAt }] : [])].slice(-MAX_OWED);
-        const record = { sourceId: source.id, name: source.name, scope: mapping.scope, resourceId, firstHeardAt: previous?.firstHeardAt || at, lastHeardAt: at, beats: (previous?.beats || 0) + 1, state: 'reporting', silentSince: null, silenceFingerprint: null, alarmOwed: false, silenceDeliveryId: null, heartbeatEndedAt: null, resumedAt: resumed ? at : previous?.resumedAt || null, uptimeMovedAt: readings.values.prom_uptime !== previous?.readings?.values?.prom_uptime ? at : previous?.uptimeMovedAt || at, readings, health, alerts: previous?.alerts || {}, notices, owedResolves, lastScanAt: previous?.lastScanAt || null, lastScanSignature: previous?.lastScanSignature || null, feedError: previous?.feedError || null, thresholds: thresholdsOf(alert?.annotations, at) || previous?.thresholds || null };
+        const record = { sourceId: source.id, name: source.name, scope: mapping.scope, resourceId, firstHeardAt: previous?.firstHeardAt || at, lastHeardAt: at, beats: (previous?.beats || 0) + 1, state: 'reporting', silentSince: null, silenceFingerprint: null, alarmOwed: false, silenceDeliveryId: null, heartbeatEndedAt: null, resumedAt: resumed ? at : previous?.resumedAt || null, uptimeMovedAt: readings.values.prom_uptime !== previous?.readings?.values?.prom_uptime ? at : previous?.uptimeMovedAt || at, readings, health, alerts: previous?.alerts || {}, notices, owedResolves, lastScanAt: previous?.lastScanAt || null, lastScanSignature: previous?.lastScanSignature || null, lastScanPrunedAt: previous?.lastScanPrunedAt || null, feedError: previous?.feedError || null, thresholds: thresholdsOf(alert?.annotations, at) || previous?.thresholds || null };
+        const { openBuckets, nextCloseAt: closeAt, closed } = await recordHistory(c, owner, source.id, previous, now, readings.values);
+        Object.assign(record, { openBuckets, nextCloseAt: closeAt });
         await put(c, owner, id, Boolean(previous), record);
-        await recordHistory(c, owner, source.id, now, readings.values);
-        return { record, silence };
+        return { record, silence, closed };
     });
-    let feedError = null;
+    // Day rows written before 1.9.9 move a few at a time after a bucket has closed (at most every 15 minutes); a failure leaves them for the next, and a chart reads them where they are.
+    if (closed)
+        try {
+            await moveDays(pool, owner, now);
+        }
+        catch { }
+    let feedError = null, marks = null;
     try {
         feedError = await feedTelemetry(pool, owner, source, mapping, resourceId, readings, now);
     }
@@ -256,14 +368,15 @@ async function recordBeat(pool, owner, source, mapping, alert, clock = Date.now)
     const scanDue = !record.lastScanAt || now - Date.parse(record.lastScanAt) >= SCAN_MS || record.lastScanSignature !== signature(record, health);
     if (scanDue)
         try {
-            await saveInstallationScan(pool, owner, source, record, health, now);
+            marks = await writeInstallationScan(pool, owner, source, record, health, now);
         }
         catch (error) {
             feedError = feedError || String(error.message || error).slice(0, 240);
         }
-    if (feedError !== record.feedError)
+    // One write for the scan's marks and the feed's note, and none when neither changed.
+    if (marks || feedError !== record.feedError)
         await (0, pipeline_1.processingTransaction)(pool, async (c) => { const row = await held(c, owner, id); if (row)
-            await put(c, owner, id, true, { ...row, feedError }); });
+            await put(c, owner, id, true, { ...row, ...marks, feedError }); });
     return { recorded: true, health, beats: record.beats, silence, owed: record.owedResolves, ...(feedError ? { feedError } : {}) };
 }
 const listedNow = row => row?.readings?.alerts || null;
@@ -272,7 +385,7 @@ const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 /** Prometheus can be believed: reports are arriving and it is seen moving, it has been up long enough to have evaluated every rule, it lists at least its own heartbeat, and every exporter answers. */
 function promLooking(row, now) {
     const targets = row?.readings?.targets || {}, uptime = row?.readings?.values?.prom_uptime;
-    return Object.keys(row?.readings?.alerts || {}).length > 0 && now - Date.parse(row?.uptimeMovedAt) < UPTIME_STALE_MS && Number.isFinite(uptime) && uptime >= SETTLED_S && !BLINDING.some(job => targets[job] === 0) && row.state !== 'silent' && !row.heartbeatEndedAt && now - Date.parse(row.lastHeardAt) < exports.LATE_MS;
+    return Object.keys(row?.readings?.alerts || {}).length > 0 && now - Date.parse(row?.uptimeMovedAt) < UPTIME_STALE_MS && Number.isFinite(uptime) && uptime >= SETTLED_S && !BLINDING.some(job => targets[job] === 0) && row.state !== 'silent' && !row.heartbeatEndedAt && now - Date.parse(row.lastHeardAt) < (0, exports.lateOf)(row);
 }
 /** @description Whether a resolve delivered now can be believed. When Prometheus dies or restarts Alertmanager times out its alerts about 4 minutes later and delivers them as resolved, whatever the site is doing, and past that an exporter that stays dead ends what it held. So a heartbeat carrying what Prometheus has firing or pending decides: the alert must be off that list, from a Prometheus that is settled and reads every exporter. A heartbeat without the list can only say Prometheus stopped; a row with no heartbeat has nothing to doubt with. @param row The installation's row. @param now Milliseconds now. @param alert The delivered resolve. @returns True when the resolve must wait. */
 function recoveryDoubted(row, now, alert) {
@@ -281,7 +394,7 @@ function recoveryDoubted(row, now, alert) {
     const listed = listedNow(row);
     if (listed)
         return !promLooking(row, now) || has(listed, alertKey(alert?.labels?.alertname, alert?.labels?.service));
-    return row.state === 'silent' || Boolean(row.heartbeatEndedAt) || now - Date.parse(row.lastHeardAt) >= exports.LATE_MS;
+    return row.state === 'silent' || Boolean(row.heartbeatEndedAt) || now - Date.parse(row.lastHeardAt) >= (0, exports.lateOf)(row);
 }
 /** @description Keep what is firing on this installation from the alerts just delivered: a repeat refreshes it, a resolve removes it, and an alert no repeat refreshed for 9 hours (the repeat is every 4) falls off when read. A resolve for a row that does not exist makes no card: stop watching had removed it and the server has nothing to say. @param alerts The delivered non-heartbeat alerts. @param results Their intake results, index for index. */
 async function noteAlerts(pool, owner, source, mapping, alerts, results, clock = Date.now) {
@@ -333,7 +446,7 @@ async function clearedAlerts(pool, owner, source, mapping, row, now) {
         return [];
     const ready = (fingerprint, a) => ({ fingerprint, seenAt: a.lastSeenAt, alert: closingAlert(mapping, row, fingerprint, a, now) });
     if (!listed) {
-        if (!row.lastHeardAt || row.state === 'silent' || row.heartbeatEndedAt || now - Date.parse(row.lastHeardAt) >= exports.LATE_MS)
+        if (!row.lastHeardAt || row.state === 'silent' || row.heartbeatEndedAt || now - Date.parse(row.lastHeardAt) >= (0, exports.lateOf)(row))
             return [];
         const back = Date.parse(row.resumedAt) || 0;
         return entries.filter(([, a]) => a.heldResolve && now - Math.max(Date.parse(a.heldResolve.at), back) >= exports.CONFIRM_MS).map(([f, a]) => ready(f, a));
@@ -389,7 +502,7 @@ async function watchClock(pool, owner, now) {
         return graceUntil;
     });
 }
-const owedAlarm = (row, now) => Boolean(row?.lastHeardAt) && (row.state === 'silent' ? row.alarmOwed === true : now - Date.parse(row.lastHeardAt) >= exports.SILENT_MS);
+const owedAlarm = (row, now) => Boolean(row?.lastHeardAt) && (row.state === 'silent' ? row.alarmOwed === true : now - Date.parse(row.lastHeardAt) >= (0, exports.silentOf)(row));
 /** @description Mark one installation silent once, and keep answering with it until its event is on record: the claim commits first so the card and the notice never depend on the event, and settleSilence ends the debt. Read outside a transaction first, so a tick that owes nothing writes nothing. @returns The record while its alarm is owed, else null. */
 async function claimSilence(pool, owner, source, now, fingerprintOf) {
     if (!owedAlarm(await installationRow(pool, owner, source.id), now))
@@ -436,7 +549,7 @@ async function clearNotices(pool, owner, sourceId, ids) {
         await put(c, owner, id, true, { ...row, notices: (row.notices || []).filter(n => !ids.includes(n.id)) }); });
 }
 /** @description Forget one installation (a retired server): its state, history, readings in the telemetry banks and its host in Systems go; its source, its alerts and their investigations stay, and an evidence packet already pinned keeps its copy. With keepHistory (Disconnect) only the card, its alert clocks and its host go; the charts and readings stay for the same source enrolled again. @returns The record that was forgotten, or null. */
-async function forgetInstallation(pool, owner, source, scope, { keepHistory = false } = {}) {
+async function forgetInstallation(pool, owner, source, scope, { keepHistory = false, now = Date.now() } = {}) {
     ownerRequired(owner);
     return (0, pipeline_1.processingTransaction)(pool, async (c) => {
         const row = await held(c, owner, stateKey(source.id));
@@ -445,9 +558,15 @@ async function forgetInstallation(pool, owner, source, scope, { keepHistory = fa
         await c.query('DELETE FROM operations_processing_config WHERE user_sub=$1 AND id=$2', [owner, 'otlp-evaluation:' + source.id]);
         if (scope)
             await c.query('DELETE FROM operations_topology_scans WHERE user_sub=$1 AND source_uri=$2 AND collection_id=$3', [owner, source.source, 'installation:' + scope]);
-        if (keepHistory)
+        // The open bucket lives in the row: history that is kept keeps its last 15 minutes too.
+        if (keepHistory) {
+            const open = openOf(row);
+            if (open.length)
+                await closeBuckets(c, owner, source.id, open, now);
             return row;
-        await c.query('DELETE FROM operations_processing_config WHERE user_sub=$1 AND id LIKE $2', [owner, dayKey(source.id, '%')]);
+        }
+        for (const table of [DAYS, CONFIG])
+            await c.query('DELETE FROM ' + table + ' WHERE user_sub=$1 AND id LIKE $2', [owner, dayKey(source.id, '%')]);
         for (const table of ['operations_telemetry_0', 'operations_telemetry_1', 'operations_telemetry_2'])
             await c.query('DELETE FROM ' + table + ' WHERE user_sub=$1 AND source_id=$2', [owner, source.id]);
         await c.query('DELETE FROM operations_streams WHERE user_sub=$1 AND id=$2', [owner, source.id]);
@@ -478,7 +597,7 @@ function series(rows, days) {
 /** The standing every reader agrees on: computed from the age, so the card does not wait for the tick. */
 function standing(record, now) {
     const last = Date.parse(record.lastHeardAt), age = Number.isFinite(last) ? Math.max(0, now - last) : null;
-    return { age, state: age === null ? 'never' : record.state === 'silent' || age >= exports.SILENT_MS ? 'silent' : age >= exports.LATE_MS ? 'late' : 'reporting' };
+    return { age, state: age === null ? 'never' : record.state === 'silent' || age >= (0, exports.silentOf)(record) ? 'silent' : age >= (0, exports.lateOf)(record) ? 'late' : 'reporting' };
 }
 /** @description What a row reads as now: reporting, late, silent or never. Stopping the watch asks this, not the page. */
 function installationState(record, now) { return standing(record, now).state; }
@@ -489,7 +608,7 @@ function firingOf(record, name, state, now) {
 }
 function view(record, source, now, history, days) {
     const { age, state } = standing(record, now), assessed = assess(record.readings);
-    return { sourceId: source.id, name: source.name, environment: source.environment, state, lastHeardAt: record.lastHeardAt || null, ageSeconds: age === null ? null : Math.round(age / 1000), lateAfterSeconds: exports.LATE_MS / 1000, silentAfterSeconds: exports.SILENT_MS / 1000, firstHeardAt: record.firstHeardAt || null, reports: record.beats || 0, silentSince: record.silentSince || (state === 'silent' ? record.lastHeardAt : null), heartbeatEndedAt: record.heartbeatEndedAt || null, host: record.readings?.host || null, url: record.readings?.url || null, health: state === 'silent' || state === 'never' ? 'unknown' : assessed.health, checks: state === 'never' ? assessed.checks.map(c => ({ ...c, state: 'unknown', reading: 'Not reported' })) : assessed.checks, uptimeSeconds: record.readings?.values?.boot_seconds ?? null, feedError: record.feedError || null, thresholds: record.thresholds || null,
+    return { sourceId: source.id, name: source.name, environment: source.environment, state, lastHeardAt: record.lastHeardAt || null, ageSeconds: age === null ? null : Math.round(age / 1000), lateAfterSeconds: (0, exports.lateOf)(record) / 1000, silentAfterSeconds: (0, exports.silentOf)(record) / 1000, firstHeardAt: record.firstHeardAt || null, reports: record.beats || 0, silentSince: record.silentSince || (state === 'silent' ? record.lastHeardAt : null), heartbeatEndedAt: record.heartbeatEndedAt || null, host: record.readings?.host || null, url: record.readings?.url || null, health: state === 'silent' || state === 'never' ? 'unknown' : assessed.health, checks: state === 'never' ? assessed.checks.map(c => ({ ...c, state: 'unknown', reading: 'Not reported' })) : assessed.checks, uptimeSeconds: record.readings?.values?.boot_seconds ?? null, feedError: record.feedError || null, thresholds: record.thresholds || null,
         firing: firingOf(record, source.name, state, now),
         history: { days, bucketMinutes: 15 * days, since: now - days * 86400000, now, series: series(history, days) } };
 }
@@ -506,6 +625,12 @@ async function installationStanding(pool, owner, clock = Date.now, removed = new
     const rows = (await pool.query("SELECT record FROM operations_processing_config WHERE user_sub=$1 AND id LIKE 'installation:%' LIMIT 64", [owner])).rows.map(r => r.record).filter(record => !removed.has(record?.sourceId));
     return rows.map(record => { const { age, state } = standing(record, now), name = record.name || record.scope || 'an installation'; return { name, state, ageSeconds: age === null ? null : Math.round(age / 1000), health: state === 'silent' || state === 'never' ? 'unknown' : assess(record.readings).health, firing: firingOf(record, name, state, now).map(({ alertType, severity, service, summary, clearing }) => ({ alertType, severity, service: service || null, summary: summary || null, ...(clearing ? { clearing: true } : {}) })) }; }).sort((a, b) => a.name.localeCompare(b.name));
 }
+/** @description The day rows of these ids: the day table first, and the config table only for a day not moved there yet (written before 1.9.9). @param pool Owner-scoped SQL. @param owner The caller. @param ids Day keys. @returns Records. */
+async function dayRows(pool, owner, ids) {
+    const read = async (table, keys) => (await pool.query('SELECT id, record FROM ' + table + ' WHERE user_sub=$1 AND id IN (' + keys.map((_, i) => '$' + (i + 2)).join(',') + ')', [owner, ...keys])).rows;
+    const found = await read(DAYS, ids), missing = ids.filter(id => !found.some(r => r.id === id));
+    return [...found, ...(missing.length ? await read(CONFIG, missing) : [])].map(r => r.record);
+}
 /** @description Each monitored installation as Systems shows it, computed now, with its charts over the chosen days (1, 7 or 14, in about 96 points whichever). Read-only: a GET route serves it. @param sources Saved source revisions. @param days The chart range. @returns One view per source that has ever reported or alerted. */
 async function installationRecords(pool, owner, sources, days = 1, clock = Date.now) {
     ownerRequired(owner);
@@ -519,7 +644,11 @@ async function installationRecords(pool, owner, sources, days = 1, clock = Date.
         if (!record)
             continue;
         const ids = Array.from({ length: range + 1 }, (_, i) => dayKey(source.id, dayOf(now - i * 86400000)));
-        const rows = (await pool.query('SELECT record FROM operations_processing_config WHERE user_sub=$1 AND id IN (' + ids.map((_, i) => '$' + (i + 2)).join(',') + ')', [owner, ...ids])).rows.map(r => r.record);
+        const rows = await dayRows(pool, owner, ids);
+        // The last hour or so is still in the installation's row (recordHistory); a day row may hold earlier reports of a slot, and the charts merge both.
+        for (const open of openOf(record))
+            if (open.n)
+                rows.push({ sourceId: source.id, day: open.day, buckets: { [open.minute]: { n: open.n, m: open.m || {} } } });
         const since = now - range * 86400000;
         out.push(view(record, source, now, rows.map(r => ({ ...r, buckets: Object.fromEntries(Object.entries(r.buckets || {}).filter(([minute]) => Date.parse(r.day + 'T00:00:00.000Z') + Number(minute) * 60000 >= since)) })), range));
     }

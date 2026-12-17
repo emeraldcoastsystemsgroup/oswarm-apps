@@ -82,3 +82,18 @@ test('comment threads are typed operations with replies and resolve; older model
  assert.throws(()=>apply(full,[{op:'reply-comment',id:c,reply:{id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',text:'one too many',at}}]));
  for(const name of ['add-comment','reply-comment','resolve-comment','remove-comment','replace-comments'])assert.equal(CONTRACT.operations[name].op,name,'the published contract names '+name);
 });
+
+test('owned render choices survive save operations alongside old source models', () => {
+ const before = initial();
+ assert.equal(before.renderSettings, undefined);
+ const settings = {voiceover:'Copper gardens open at noon.',music:'none',brandStyle:'oshal',durationSec:5,aspect:'9:16',format:'mp4'};
+ const written = apply(before, [{op:'set-render-settings',settings}]);
+ assert.deepEqual(written.renderSettings, settings);
+ assert.equal(before.renderSettings, undefined);
+ assert.deepEqual(validate({...before,renderSettings:settings}).renderSettings, settings);
+ assert.equal(apply(written, [{op:'set-brief',values:{notes:'New notes'}}]).renderSettings.voiceover, settings.voiceover);
+ assert.equal(validate({...before,renderSettings:{...settings,durationSec:null}}).renderSettings.durationSec, null);
+ for (const invalid of [{durationSec:61},{music:'unused'},{aspect:'3:2'},{storageKey:'foreign'},{voiceover:'a'.repeat(1001)}]) {
+  assert.throws(() => apply(before, [{op:'set-render-settings',settings:{...settings,...invalid}}]));
+ }
+});

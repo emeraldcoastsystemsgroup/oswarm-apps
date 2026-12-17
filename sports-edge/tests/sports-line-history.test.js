@@ -138,8 +138,10 @@ function fakePool(standing) {
     async query(sql, params) {
       queries.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params });
       if (/^SELECT \* FROM sports_line_history/i.test(String(sql).trim())) {
-        return { rows: standing ? [standing] : [] };
+        return { rows: standing ? [].concat(standing) : [] };
       }
+      // No poll-state row is stored yet, so the UPDATE by key changes nothing and the writer inserts.
+      if (/^UPDATE sports_line_poll_state/i.test(String(sql).trim())) return { rows: [], rowCount: 0 };
       return { rows: [], rowCount: 1 };
     },
   };
@@ -173,7 +175,7 @@ test('a moved line INSERTS instead of updating', async () => {
   const pool = fakePool(STORED);
   assert.equal(await captureQuote(pool, GAME, { ...SAME, homeSpread: -4 }), 'moved');
   assert.ok(pool.queries.some((q) => /^INSERT/i.test(q.sql)), 'a move is a new row');
-  assert.equal(pool.queries.some((q) => /^UPDATE/i.test(q.sql)), false, 'and must not extend the old one');
+  assert.equal(pool.queries.some((q) => /^UPDATE sports_line_history/i.test(q.sql)), false, 'and must not extend the old one');
 });
 
 test('the first sighting of a game inserts and reports first-capture', async () => {
@@ -182,8 +184,59 @@ test('the first sighting of a game inserts and reports first-capture', async () 
   assert.ok(pool.queries.some((q) => /^INSERT/i.test(q.sql)));
 });
 
-test('a priceless quote touches the database at ALL — not even a SELECT', async () => {
+test('a priceless quote never touches sports_line_history and records an absent poll in sports_line_poll_state', async () => {
   const pool = fakePool(STORED);
   assert.equal(await captureQuote(pool, GAME, { book: 'DraftKings' }), 'no-price');
-  assert.equal(pool.queries.length, 0, 'no price means nothing to compare and nothing to store');
+  assert.equal(
+    pool.queries.filter((q) => /sports_line_history/i.test(q.sql)).length,
+    0,
+    'no price means nothing is read or stored in sports_line_history',
+  );
+  const pollWrite = pool.queries.find((q) => /INSERT INTO sports_line_poll_state/i.test(q.sql));
+  assert.ok(pollWrite, 'absent poll is recorded in sports_line_poll_state for confirmed-open tracking');
+  assert.equal(pollWrite.params[4], false, 'had_price is recorded as false');
+});
+
+test('a capture sends no ORDER BY and no ON CONFLICT: the native kernel loads the whole table for either', async () => {
+  const older = { ...STORED, id: 4241, home_spread: '-2.5', first_seen: '2026-09-08 05:01:59.133599+00' };
+  for (const [quote, standing, expected] of [[SAME, [older, STORED], 'unchanged'], [{ ...SAME, homeSpread: -4 }, [STORED, older], 'moved'],
+    [SAME, null, 'first-capture'], [{ book: 'DraftKings' }, STORED, 'no-price']]) {
+    const pool = fakePool(standing);
+    assert.equal(await captureQuote(pool, GAME, quote), expected, 'the newest stored row is the standing quote, whatever order the store returns');
+    for (const q of pool.queries) {
+      assert.doesNotMatch(q.sql, /ORDER BY/i, q.sql);
+      assert.doesNotMatch(q.sql, /ON CONFLICT/i, q.sql);
+    }
+    const pollUpdate = pool.queries.findIndex((q) => /^UPDATE sports_line_poll_state .* WHERE event_id = \$1 AND book = \$2$/i.test(q.sql));
+    const pollInsert = pool.queries.findIndex((q) => /^INSERT INTO sports_line_poll_state/i.test(q.sql));
+    assert.ok(pollUpdate >= 0 && pollInsert > pollUpdate, 'the poll state is updated by key, and inserted only when nothing was updated');
+  }
+  const kept = fakePool(STORED);
+  kept.query = async (sql, params) => { kept.queries.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params });
+    if (/^SELECT \* FROM sports_line_history/i.test(String(sql).trim())) return { rows: [STORED] };
+    return { rows: [], rowCount: 1 }; };
+  await captureQuote(kept, GAME, SAME);
+  assert.equal(kept.queries.filter((q) => /^INSERT INTO sports_line_poll_state/i.test(q.sql)).length, 0, 'a stored poll state is updated, never inserted again');
+  const unchanged = kept.queries.find((q) => /^UPDATE sports_line_history/i.test(q.sql));
+  assert.match(unchanged.sql, /WHERE id = \$1 AND event_id = \$3$/, 'the store is asked for the game\'s rows only');
+});
+
+test('the schema bootstrap sends no DDL on the native kernel and all of it elsewhere', async () => {
+  const { ensureLineSchema } = require('../routes/sports-line-store.js');
+  const { ensureSchema } = require('../routes/sports-store.js');
+  const before = process.env.OSHAL_EGRESS;
+  try {
+    process.env.OSHAL_EGRESS = 'kernel';
+    const native = fakePool(null);
+    await ensureLineSchema(native);
+    await ensureSchema(native);
+    assert.equal(native.queries.length, 0, 'migrations provision the tables on the native kernel');
+    delete process.env.OSHAL_EGRESS;
+    const docker = fakePool(null);
+    await ensureLineSchema(docker);
+    await ensureSchema(docker);
+    assert.ok(docker.queries.length > 0 && docker.queries.every((q) => /^(CREATE|ALTER)/i.test(q.sql)));
+  } finally {
+    if (before === undefined) delete process.env.OSHAL_EGRESS; else process.env.OSHAL_EGRESS = before;
+  }
 });

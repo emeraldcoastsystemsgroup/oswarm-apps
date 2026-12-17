@@ -69,6 +69,8 @@ export function applyContent(model,operation,sources,fail=refuse,assets=[]){
 }
 
 const messages=new Map([
+ ['pdf_input_limit_or_format','Choose a readable PDF within the upload size limit.'],
+ ['pdf_upload_limit','Choose one PDF within the upload size limit.'],
  ['pdf_content_geometry','Keep the object inside the page with a positive width and height.'],
  ['pdf_content_number','Use a value within the supported range for this property.'],
  ['pdf_content_text_unsupported','Use1–4000 printable Latin-1 characters for this PDF text object.'],

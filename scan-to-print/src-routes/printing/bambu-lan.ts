@@ -270,7 +270,7 @@ async function startOnSession(s: BambuMqttSession, profile: BambuProfile, fileNa
   const state = await pushAll(s, io.statusTimeoutMs ?? 10_000);
   if (!state) return { started: false, message: 'the printer did not report its state, so nothing was started', state: null };
   if (state.signatureRequired) {
-    return { started: false, state, message: 'the file is on the printer, but this printer only accepts start commands signed by the vendor\'s own apps — start it from the printer screen, or turn on LAN-only mode with Developer Mode to let oshal start prints' };
+    return { started: false, state, message: 'the file is on the printer, but this printer only accepts start commands signed by the vendor\'s own apps — start it from the printer screen, or turn on LAN-only mode with Developer Mode to let Open Swarm start prints' };
   }
   if (BUSY.has(state.state)) return { started: false, state, message: `the file is on the printer, but the printer is ${state.state}; nothing was started` };
   const choice = chooseTray(state.trays, filamentType);

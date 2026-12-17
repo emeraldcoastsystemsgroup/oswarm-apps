@@ -30,7 +30,7 @@ description: >-
   mail is a single explicit-confirm gated action; every social publish goes out
   on the person's own connection through the kernel. The bot does the reasoning
   on its own harness/model with cost captured per user.
-version: 1.8.1
+version: 1.8.6
 testing:
   version: 1
   catalog: tests/test-lab.yaml
@@ -172,7 +172,7 @@ tools:
     displayName: Read Message
     type: api
     category: communication
-    description: One full message from the person's mailbox by its id.
+    description: One full message from the person's mailbox by its id, including plain-text body, safe extracted HTML links (label and url), and attachment metadata (filename, mimeType, size, attachmentId).
     executor: { executorType: api, apiEndpoint: "GET /api/email/message/{input.id}" }
     defaultAuthMode: auto
     requiresApproval: false
@@ -181,7 +181,10 @@ tools:
       properties:
         id: { type: string }
       required: [id]
-    usageInstructions: Call with {id} taken from email-messages or email-digest; never guess an id.
+    usageInstructions: >-
+      Call with {id} taken from email-messages or email-digest; never guess an id. The response includes body,
+      links ([{label, url}] extracted from HTML anchors such as payment, invoice, portal or action links), and
+      attachments ([{filename, mimeType, size, attachmentId}]). Include relevant exact links verbatim in your reply and hand-off summary.
     tags: [email, route-backed]
 
   - name: email-send
@@ -365,7 +368,7 @@ schedules:
   - id: mail-copy
     startsItself: true
     startsWhenConnected: google
-    cron: "*/10 * * * *"
+    cron: "2,12,22,32,42,52 * * * *"
     runsAs: user
     target: service-route
     route: /api/email/sync

@@ -1,0 +1,45 @@
+version: 1
+resources:
+  coaching-share: { scopes: [own] }
+  coaching-card: { scopes: [own] }
+  coaching-summary:
+    scopes: [own]
+    fieldSets:
+      summary-v1: [alias, schema, label, sourceAsOf, publishedAt, expiresAt, pipeline, activity, applications, nextSteps]
+permissions:
+  app.open: { resource: coaching-share, effect: read, minimumTier: viewer }
+  coaching.share.read: { resource: coaching-share, effect: read, minimumTier: viewer }
+  coaching.share.change: { resource: coaching-share, effect: write, minimumTier: editor }
+  coaching.share.confirm: { resource: coaching-share, effect: execute, minimumTier: editor }
+  coaching.card.read: { resource: coaching-card, effect: read, minimumTier: viewer }
+  coaching.card.change: { resource: coaching-card, effect: write, minimumTier: editor }
+  coaching.summary.read: { resource: coaching-summary, effect: read, minimumTier: viewer }
+roles:
+  seeker:
+    tier: editor
+    grants:
+      - { permission: app.open, scope: own }
+      - { permission: coaching.share.read, scope: own }
+      - { permission: coaching.share.change, scope: own }
+      - { permission: coaching.share.confirm, scope: own }
+  coach:
+    tier: editor
+    grants:
+      - { permission: app.open, scope: own }
+      - { permission: coaching.card.read, scope: own }
+      - { permission: coaching.card.change, scope: own }
+      - { permission: coaching.summary.read, scope: own, fields: summary-v1 }
+bindings:
+  http:
+    - { id: page, method: GET, path: /, allOf: [app.open] }
+    - { id: static-file, method: GET, path: /static/:file, allOf: [app.open] }
+    - { id: card-read, method: GET, path: /card, allOf: [coaching.card.read] }
+    - { id: card-publish, method: POST, path: /card, allOf: [coaching.card.change] }
+    - { id: card-off, method: DELETE, path: /card, allOf: [coaching.card.change] }
+    - { id: shares-read, method: GET, path: /shares, allOf: [coaching.share.read] }
+    - { id: preview, method: POST, path: /previews, allOf: [coaching.share.change] }
+    - { id: preview-prepare, method: POST, path: /previews/:previewId/prepare, allOf: [coaching.share.change, coaching.share.confirm] }
+    - { id: preview-activate, method: POST, path: /previews/:previewId/activate, allOf: [coaching.share.change, coaching.share.confirm] }
+    - { id: share-revoke, method: POST, path: /shares/:linkId/revoke, allOf: [coaching.share.change] }
+    - { id: shared-read, method: GET, path: /shared-with-me, allOf: [coaching.summary.read] }
+    - { id: shared-stop, method: POST, path: /shared-with-me/:linkId/stop, allOf: [coaching.card.change] }

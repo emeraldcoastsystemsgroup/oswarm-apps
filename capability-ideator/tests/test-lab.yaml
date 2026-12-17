@@ -83,6 +83,7 @@ cases:
     expected:
       - The page opens on Brief with the composer first and one primary per view; Reload on the directory keeps it.
       - Develop this idea posts the brief to the concierge (app-ask) and an empty brief is refused in words; Save draft keeps it on this device.
+      - APP-IDEATOR-STANDALONE-HANDOFF-001 preserves the exact brief, opens Cockpit and gives no false send receipt, including when browser storage is unavailable.
       - The directory lists each application once with de-duplicated action chips, filters by search and suite, and Use in a brief fills the composer and opens Brief.
     prerequisites:
       - runner:node-test
@@ -91,4 +92,30 @@ cases:
       mode: none
     limits:
       timeoutMs: 15000
+    installation: never
+  - id: native-proposal-browser
+    name: Develop a complete proposal and revisit its follow-up
+    purpose: Verify the ordinary operator flow from the standalone brief to the Capability Ideator concierge with deterministic loopback inference on disposable Native.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/ideator-native-proposal-browser.mjs
+    expected:
+      - APP-IDEATOR-NATIVE-PROPOSAL-001 labels the standalone navigation Open in Cockpit and preserves the full brief. Develop this idea then sends it once to the selected concierge.
+      - The complete proposal includes its trigger, outcome, workflow, dependencies and measure. A coordinator approving the proposed workflow stays part of the draft and creates no approval prompt.
+      - A follow-up uses the retained proposal context, and both answers reopen after reload. A separate non-operator cannot open this operator application or read the saved answer.
+    prerequisites:
+      - runner:node
+      - runner:playwright
+      - browser:chromium
+      - fixture:store-toolchain
+      - fixture:disposable-native-operator-and-loopback-inference
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the browser sessions and retire the temporary database, token journal and loopback inference process.
+    limits:
+      timeoutMs: 145000
     installation: never

@@ -133,7 +133,7 @@ function replyForBridgeCall(verb, args) {
     adb: { ready: true, version: '34.0.4', devices: [{ serial: '192.168.1.60:5555', state: 'device', model: 'AFTMD001', wireless: true }] },
     bluetooth: { ready: true, adapter: { address: 'AA:BB:CC:DD:EE:FF', name: 'Spark' }, bluez: '5.72' },
     ble: { registered: true, advertising: true, phones: [{ address: '7C:4B:26:2B:6C:02', name: 'iPhone', paired: true, connected: true }] },
-    mirror: { ready: true, version: '1.68.2', running: false, receiverName: 'OSHAL Mirror (Spark)', hasFrame: false, message: 'AirPlay ready' },
+    mirror: { ready: true, version: '1.68.2', running: false, receiverName: 'Open Swarm Mirror (Spark)', hasFrame: false, message: 'AirPlay ready' },
     tvApk: { file: 'Open-Swarm-FireTV-0.7.3-arm64-v8a.apk', bytes: 5120000, sha256: 'abcd1234' },
     ffmpeg: true, readAt: Date.now()
   };
@@ -344,7 +344,7 @@ test('computer-link supports pre-mirror touchpad gestures, protectedSurface fram
 async function assertPinnedStudioRail(page) {
   const railMetrics = await page.evaluate(() => {
     const rail = document.getElementById('sideColumn');
-    const composer = document.getElementById('conciergeComposer');
+    const composer = document.getElementById('phoneConciergeWindow');
     const railRect = rail.getBoundingClientRect();
     const composerRect = composer.getBoundingClientRect();
     return {
@@ -386,7 +386,7 @@ test('iPhone AI Office studio workspace (1440x900): pinned-bottom composer (<=20
   assert.equal(await page.locator('#iosMirrorBar').isHidden(), true);
   assert.equal(await page.locator('#quickMirrorBtn').isHidden(), true);
   assert.equal((await page.locator('#sessionMirrorBtn').textContent()).trim(), 'Start mirroring');
-  await page.waitForFunction(() => (document.getElementById('iosStageGuide')?.textContent || '').includes('OSHAL Mirror (Spark)'));
+  await page.waitForFunction(() => (document.getElementById('iosStageGuide')?.textContent || '').includes('Open Swarm Mirror (Spark)'));
   assert.equal(await page.locator('#iosStageGuide').isHidden(), false);
   assert.match(await page.locator('#iosStageGuide').textContent(), /Step 1 \(See Screen\)/);
   assert.match(await page.locator('#iosStageGuide').textContent(), /OSHAL-KB/);

@@ -1,5 +1,6 @@
 import {createRequire} from 'node:module';
 import {MotionRenderJobs,jobId,renderContinuationDiagnostic} from './render-jobs.mjs';
+import {RENDER_LIMITS} from './render-export.mjs';
 import {bindRequest} from './authorization.mjs';
 import {MotionError} from './project-store.mjs';
 const require=createRequire(import.meta.url);
@@ -9,7 +10,7 @@ export function mountRenderRoutes(router,run,packageCtx,contextStore){
  router.post('/render-jobs',run('export',async(req,store,ctx)=>{
   const jobs=service(ctx,store),result=await jobs.begin(req.body);
   if(result.created){
-   let runs;try{runs=require('@/shared/package-runs');await runs.keepRunAlive(result.render.id,300,'engine');}catch(error){await jobs.abandonQueued('motion_render_continuation_unavailable').catch(()=>{});throw new MotionError(503,'motion_render_continuation_unavailable');}
+   let runs;try{runs=require('@/shared/package-runs');await runs.keepRunAlive(result.render.id, Math.ceil(RENDER_LIMITS.deadlineMs / 1000) + 15, 'engine');}catch(error){await jobs.abandonQueued('motion_render_continuation_unavailable').catch(()=>{});throw new MotionError(503,'motion_render_continuation_unavailable');}
    // Enter only after the route can answer. Each action binds current original authority anew.
    setImmediate(()=>{void runs.run(result.render.id,async()=>{try{renderContinuationDiagnostic(packageCtx,'entered');const fresh=bindRequest(packageCtx),freshStore=contextStore(fresh);renderContinuationDiagnostic(fresh,'bound');await service(fresh,freshStore).produce(result.render.id);renderContinuationDiagnostic(fresh,'completed');}catch(error){renderContinuationDiagnostic(packageCtx,'failed',error);throw error;}}).then(()=>runs.runFinished(result.render.id,0),async()=>{await runs.runFinished(result.render.id,1);}).catch(()=>{});});
   }

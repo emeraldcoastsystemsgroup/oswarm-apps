@@ -9,6 +9,7 @@ const test = require('node:test');
 const root = path.join(__dirname, '..');
 const store = path.join(root, '..');
 const migration = fs.readFileSync(path.join(root, 'migrations', '006-owner-rls.sql'), 'utf8');
+const packageJoinMigration = fs.readFileSync(path.join(root, 'migrations', '007-package-join-setting.sql'), 'utf8');
 const service = fs.readFileSync(path.join(root, 'lib', 'dnd-campaign-service.js'), 'utf8');
 const manifest = fs.readFileSync(path.join(root, 'oshal-app.yaml'), 'utf8');
 const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
@@ -24,6 +25,7 @@ function manifestVersion() {
 
 test('the released package installs the idempotent SEC-04 owner migration', () => {
   assert.match(manifest, /migrations\/006-owner-rls\.sql/);
+  assert.match(manifest, /migrations\/007-package-join-setting\.sql/);
   assert.match(readme, /migrations\/006-owner-rls\.sql/);
   assert.match(readme, /RLS hardening\.\*\*~~ \*\*Shipped in v0\.19\.1/);
   assert.doesNotMatch(readme, /add\s+per-request GUC RLS policies as defense-in-depth/);
@@ -62,12 +64,15 @@ test('campaign membership is non-recursive and private characters stay exact-own
 });
 
 test('join admission arms only a validated transaction-local code before protected reads', () => {
-  const arm = service.indexOf("SELECT set_config('oshal.dnd_join_code', $1, true)");
+  const arm = service.indexOf("SELECT set_config('dnd.join_code', $1, true)");
   const lookup = service.indexOf('JOIN dnd_encounters e ON e.campaign_id=c.campaign_id', arm);
   assert.ok(arm >= 0 && lookup > arm);
   assert.match(service, /if \(!transactional\)[\s\S]+JOIN_TRANSACTION_REQUIRED/);
   assert.match(service, /if \(!\/\^\[A-F0-9\]\{6\}\$\/\.test\(code\)\)/);
   assert.match(migration, /join_code = NULLIF\(current_setting\('oshal\.dnd_join_code', true\), ''\)/);
+  assert.equal((packageJoinMigration.match(/current_setting\('dnd\.join_code', true\)/g) || []).length, 3);
+  assert.equal((packageJoinMigration.match(/current_setting\('oshal\.dnd_join_code', true\)/g) || []).length, 3);
+  assert.doesNotMatch(packageJoinMigration, /DROP POLICY|DISABLE ROW LEVEL SECURITY/i);
   assert.doesNotMatch(service, /set_config\('oshal\.current_sub'/);
 });
 

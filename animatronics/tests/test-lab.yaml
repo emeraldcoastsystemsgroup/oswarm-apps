@@ -222,6 +222,7 @@ cases:
       files:
         - tests/surface.core.spec.mjs
     expected:
+      - Pose and scenario naming are in-page forms. Invalid names retain the field and send nothing; valid names save and select the new scenario.
       - Arm writes `H*48`, seven `L` lines and `F 0 0=1450,1=1450,2=1450,3=1450,4=1500,5=1500,6=1500`; TALK streams 66 frames; the last line written after E-STOP is `E*45`; zero page errors.
     prerequisites:
       - runner:playwright
@@ -281,6 +282,27 @@ cases:
       - On a phone the rig view stays and jog, poses, scenarios, look-at, talk and one Log open as bottom-bar sheets; the toast sits above the bar.
       - New rig and Play are the only primaries; E-STOP is in the header.
       - Pose actions are 44px with delete in a row menu; Delete rig confirms in the page; Save calibration says it disarms the rig; headings carry no inline sentences.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: animatronics-bot-tools-contract
+    name: Inline concierge posture, tool schemas, tool_call fence, and route principal execution
+    purpose: 'Verify animatronics-director declares explicit inline posture, chatBot binding, object inputSchemas on all twelve tools, plain-prose + ```tool_call {"tool": ...} syntax, and route execution under caller principal.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/bot-tools-contract.test.js
+    expected:
+      - animatronics-director declares posture inline and chatBot animatronics-director with object inputSchemas on all twelve tools.
+      - personas/animatronics-director.yaml teaches plain prose and ```tool_call with "tool" naming all twelve tools.
+      - GET /capabilities and GET /rigs execute cleanly under caller principal.
     prerequisites:
       - runner:node-test
     sideEffects: none

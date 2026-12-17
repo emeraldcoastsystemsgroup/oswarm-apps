@@ -63,7 +63,9 @@ export function createPortraitAuthorizationRoutes(ctx: AppContext): Router {
       const actor = portraitActor(ctx);
       await requirePortraitPermission(ctx, 'change', req.params.id);
       const title = req.body?.title;
-      if (typeof title !== 'string' || title.trim().length > 120 || Object.keys(req.body).some(key => key !== 'title')) {
+      const bodyId = req.body?.id;
+      const extraKeys = Object.keys(req.body || {}).filter(key => key !== 'title' && key !== 'id');
+      if (typeof title !== 'string' || title.trim().length > 120 || extraKeys.length > 0 || (bodyId !== undefined && String(bodyId) !== req.params.id)) {
         res.status(400).json({ error: 'Only a title of at most 120 characters may be changed' }); return;
       }
       const result = await ctx.pool.query(

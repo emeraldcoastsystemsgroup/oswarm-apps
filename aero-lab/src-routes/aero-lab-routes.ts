@@ -532,6 +532,19 @@ export function nativeExchange(ctx: unknown): AeroEngineAdapterOptions['exchange
   return async (request, timeoutMs) => (await intent('engine.exchange', { request, timeoutMs })) as NativeExchange;
 }
 
+/**
+ * @description The native kernel's `engine.status` probe, requesting lazy image preparation
+ * without starting a container on first use (Item E).
+ * @param ctx - The package context.
+ * @returns The status probe function, or undefined off the native kernel.
+ */
+export function nativeStatus(ctx: unknown): AeroEngineAdapterOptions['readStatus'] {
+  const c = ctx as { pool?: { storageModel?: unknown }; intent?: (name: string, input: unknown) => Promise<unknown> } | undefined;
+  if (c?.pool?.storageModel !== 'kernel-scoped-documents' || typeof c.intent !== 'function') return undefined;
+  const intent = c.intent;
+  return async () => intent('engine.status', {});
+}
+
 /** Optional overrides for tests + the app context (orchestrator for /chat). */
 export interface AeroLabRouteOpts { adapter?: AeroEngineAdapter; ctx?: unknown }
 
@@ -548,7 +561,11 @@ export function createAeroLabRoutes(arg: AeroLabRouteOpts | Record<string, unkno
   const isOpts = arg !== null && typeof arg === 'object' && ('adapter' in arg || 'ctx' in arg);
   const opts: AeroLabRouteOpts = isOpts ? (arg as AeroLabRouteOpts) : { ctx: arg };
   const appPackageDir = (opts.ctx as { appPackageDir?: string } | undefined)?.appPackageDir;
-  const adapter = opts.adapter ?? new AeroEngineAdapter({ appPackageDir, exchange: nativeExchange(opts.ctx) });
+  const adapter = opts.adapter ?? new AeroEngineAdapter({
+    appPackageDir,
+    exchange: nativeExchange(opts.ctx),
+    readStatus: nativeStatus(opts.ctx),
+  });
   const exports = new Map<string, ExportRecord>();
   const router = Router();
 
@@ -563,10 +580,14 @@ export function createAeroLabRoutes(arg: AeroLabRouteOpts | Record<string, unkno
     void (async (): Promise<void> => {
       const started = Date.now();
       const status = adapter.engineStatus();
+      const lifecycle = typeof adapter.refreshNativeStatus === 'function'
+        ? await adapter.refreshNativeStatus().catch(() => null)
+        : null;
       const engine = {
         present: status.present, transport: status.transport || 'local', engineAddr: status.engineAddr ?? null,
         installHint: status.installHint ?? null, engineDir: status.engineDir, python: status.python,
         venvOk: status.venvOk, version: null as string | null,
+        ...(lifecycle !== null ? { lifecycle } : {}),
       };
       if (!status.present) {
         const reason = !status.venvOk
@@ -729,6 +750,55 @@ export function createAeroLabRoutes(arg: AeroLabRouteOpts | Record<string, unkno
       res.json(env);
     })();
   });
+
+  // ── Draft with AI in the kernel's one chat window (1.4.6) ──────────────────────
+  // The page tells this route the design on its sliders before each concierge turn; the concierge offers a draft with
+  // its propose-aero-draft tool; the page reads the offered draft after the answer and shows it with Apply to sliders.
+  // Both are kept in memory per person for the visit: a draft is shown, applied or dismissed, and nothing runs the engine.
+  const designs = new Map<string, Record<string, number>>();
+  const drafts = new Map<string, { say: string; draft: Record<string, number>; changes: DesignChange[] }>();
+  const person = (req: Request): string => String((req as unknown as { oidc?: { user?: { sub?: string } } }).oidc?.user?.sub || 'operator');
+
+  /** POST /draft/design — the page's sliders before a turn ({design}); an earlier offered draft is cleared with it. */
+  router.post('/draft/design', (req: Request, res: Response) => {
+    const checked = validateDesign((req.body || {}).design, null);
+    if ('error' in checked) { res.status(400).json({ error: checked.error }); return; }
+    designs.set(person(req), checked.design);
+    drafts.delete(person(req));
+    res.json({ ok: true });
+  });
+
+  /** POST /draft — the concierge's draft ({draft, moves, say?, said?}), checked against the design on the person's sliders. */
+  router.post('/draft', (req: Request, res: Response) => {
+    void (async (): Promise<void> => {
+      const body = (req.body || {}) as Record<string, unknown>;
+      const current = designs.get(person(req)) ?? null;
+      if (!current) {
+        res.status(409).json({ error: 'no_design', message: 'The Aero Lab screen has not sent the design on its sliders, so no draft can be checked. Ask the person to ask from the Aero Lab window.' });
+        return;
+      }
+      let caps: WorkerCaps | null = null;
+      try { caps = (await adapter.capabilities()) as WorkerCaps; } catch (err) {
+        logger.warn({ error: (err as Error).message }, 'capabilities unavailable for a window draft — sanity bounds only');
+      }
+      const hybridOk = !!(caps?.capabilities as { hybrid?: boolean } | undefined)?.hybrid;
+      const envelope = JSON.stringify({ say: String(body.say || '').slice(0, 2000), draft: body.draft, moves: body.moves });
+      const named = namedMission(String(body.said || '').slice(0, 4000), current.latitude_deg);
+      const result = holdNamedMission(parseAeroDesignerEnvelope(envelope, hybridOk, caps?.bounds ?? null, current), named, current, caps?.bounds ?? null);
+      if (!result.draft) {
+        res.status(422).json({ error: 'draft_withheld', message: result.say });
+        return;
+      }
+      drafts.set(person(req), { say: result.say, draft: result.draft, changes: result.changes });
+      res.json({ offered: true, changes: result.changes, note: 'The draft is on the Aero Lab screen with Apply to sliders. Nothing runs until the person presses Run.' });
+    })();
+  });
+
+  /** GET /draft — the draft offered for the person's sliders, or null. */
+  router.get('/draft', (req: Request, res: Response) => { res.json({ draft: drafts.get(person(req)) ?? null }); });
+
+  /** DELETE /draft — the person applied or dismissed the draft. */
+  router.delete('/draft', (req: Request, res: Response) => { drafts.delete(person(req)); res.json({ ok: true }); });
 
   return router;
 }

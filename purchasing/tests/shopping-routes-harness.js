@@ -14,7 +14,7 @@ const CATALOG = [
 
 /** An in-memory pool answering the Shopping route SQL; every statement is recorded. */
 function fakePool(seed = {}) {
-  const t = { lists: [...(seed.lists || [])], items: [...(seed.items || [])], history: [], messages: [], conversations: [], feedback: [], prefs: [] };
+  const t = { lists: [...(seed.lists || [])], items: [...(seed.items || [])], history: [], messages: [], conversations: [], feedback: [], prefs: [...(seed.prefs || [])] };
   const sql = [];
   let n = 0;
   const id = (p) => `${p}-${++n}`;
@@ -30,6 +30,7 @@ function fakePool(seed = {}) {
     [/^INSERT INTO shop_list_items/, (p) => { const r = { item_id: id('item'), list_id: p[0], user_sub: p[1], retailer: p[2], product_id: p[3], title: p[4], brand: p[5], image_url: p[6], product_url: p[7], quantity: p[8], unit_price: p[9] === null ? null : Number(p[9]).toFixed(2), reason: p[10], status: 'pending' }; t.items.push(r); return rows([r]); }],
     [/^INSERT INTO shop_preferences/, (p) => { t.prefs.push(p); return rows([]); }],
     [/^UPDATE shop_list_items SET quantity = COALESCE\(\$4, quantity\), status = COALESCE\(\$5, status\)/, (p) => rows(t.items.filter((i) => i.item_id === p[0] && i.list_id === p[1] && i.user_sub === p[2] && i.status !== 'removed').map((i) => { if (p[3] !== null) i.quantity = p[3]; if (p[4] !== null) i.status = p[4]; return i; }))],
+    [/^UPDATE shop_list_items SET status = 'removed' WHERE item_id = \$1 AND user_sub = \$2/, (p) => rows(t.items.filter((i) => i.item_id === p[0] && i.user_sub === p[1]).map((i) => Object.assign(i, { status: 'removed' })))],
     [/^SELECT \* FROM shop_list_items WHERE list_id = \$1 AND user_sub = \$2 AND status = 'pending'/, (p) => rows(t.items.filter((i) => i.list_id === p[0] && i.user_sub === p[1] && i.status === 'pending'))],
     [/^SELECT product_id, title, quantity, unit_price FROM shop_list_items/, (p) => rows(t.items.filter((i) => i.list_id === p[0] && i.user_sub === p[1] && i.status === 'pending'))],
     [/^INSERT INTO shop_purchase_history/, (p) => { t.history.push({ user_sub: p[0], order_ref: p[1], items: p[2], total: p[3], handoff_url: p[4] }); return rows([]); }],
@@ -41,7 +42,12 @@ function fakePool(seed = {}) {
     [/^SELECT note FROM shop_feedback/, () => rows([])],
     [/^INSERT INTO shop_feedback/, (p) => { t.feedback.push(p[1]); return rows([]); }],
     [/^SELECT \* FROM shop_profile/, () => rows([])],
-    [/^SELECT item_key, title, brand, retailer, product_id, last_unit_price, buy_count, updated_at/, () => rows([])],
+    [/^SELECT item_key, title, brand, retailer, product_id, last_unit_price, buy_count, updated_at/, (p) => rows(
+      t.prefs
+        .filter((r) => r && r.user_sub === p[0] && Number(r.buy_count) >= 1)
+        .sort((a, b) => (Number(b.buy_count) - Number(a.buy_count)) || String(a.updated_at || '').localeCompare(String(b.updated_at || '')))
+        .slice(0, 8),
+    )],
     [/^UPDATE shop_conversations SET updated_at/, () => rows([])],
     [/^SELECT 1 FROM oshal_connections WHERE provider='walmart'/, () => rows([])],
     [/^SELECT item_key, retailer, product_id, title, brand, last_quantity/, () => rows([])],

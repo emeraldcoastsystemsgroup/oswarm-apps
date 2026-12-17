@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
  *
- * Usage (from a core or store checkout, with the api reachable):
- *   OSHAL_VERIFY_BASE_URL=http://localhost:35457 OSHAL_VERIFY_ENV_FILE=<box .env> node video/tests/editor-live-acceptance.mjs
+ * Usage (from a store checkout, with a native oshal slot reachable):
+ *   OSHAL_VERIFY_BASE_URL=http://127.0.0.1:38798 OSHAL_VERIFY_ENV_FILE=<slot oshald.env> node video/tests/editor-live-acceptance.mjs
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,15 +49,37 @@ export function editorApi(base, token, fetchImpl = fetch) {
 
 function expect(ok, detail) { if (!ok) throw new Error(detail); }
 
-async function uploadClip(call) {
+async function uploadClipNative(call, bytes, chunkBytes) {
+  const begin = await call('POST', '/media?kind=video', { op: 'begin', bytes: bytes.length });
+  expect(begin.status === 201 && typeof begin.json.id === 'string' && begin.json.chunkBytes === chunkBytes,
+    `native upload begin answered ${begin.status} ${begin.json.error ?? ''}`);
+  for (let offset = 0; offset < bytes.length; offset += chunkBytes) {
+    const piece = bytes.subarray(offset, offset + chunkBytes);
+    const sha256 = createHash('sha256').update(piece).digest('hex');
+    const chunk = await call('POST', '/media?kind=video', { op: 'chunk', id: begin.json.id, offset, data: piece.toString('base64'), sha256 });
+    expect(chunk.status === 200, `native upload chunk at ${offset} answered ${chunk.status} ${chunk.json.error ?? ''}`);
+  }
+  const finished = await call('POST', '/media?kind=video', { op: 'finish', id: begin.json.id });
+  expect(finished.status === 201, `native upload finish answered ${finished.status} ${finished.json.error ?? ''}`);
+  return finished.json.media;
+}
+
+async function uploadClipMultipart(call, bytes) {
   const form = new FormData();
-  form.append('media', new Blob([fs.readFileSync(CLIP)], { type: 'video/mp4' }), 'editor-acceptance-clip.mp4');
+  form.append('media', new Blob([bytes], { type: 'video/mp4' }), 'editor-acceptance-clip.mp4');
   const response = await call('POST', '/media?kind=video', form);
   expect(response.status === 201, `upload answered ${response.status} ${response.json.error ?? ''}`);
-  const media = response.json.media;
+  return response.json.media;
+}
+
+async function uploadClip(call, nativeMedia) {
+  const bytes = fs.readFileSync(CLIP);
+  const chunkBytes = Number.isInteger(nativeMedia?.chunkBytes) && nativeMedia.chunkBytes > 0 && nativeMedia.chunkBytes <= 131072
+    ? nativeMedia.chunkBytes : null;
+  const media = chunkBytes ? await uploadClipNative(call, bytes, chunkBytes) : await uploadClipMultipart(call, bytes);
   expect(media.frames === 30 && media.width === 160 && media.height === 90 && media.hasAudio === true && media.videoCodec === 'h264',
     `the box measured the clip as ${JSON.stringify({ frames: media.frames, width: media.width, height: media.height, hasAudio: media.hasAudio })}`);
-  return media;
+  return { media, uploadTransport: chunkBytes ? 'native-chunked' : 'multipart' };
 }
 
 function timeline(name, media, out) {
@@ -105,9 +127,12 @@ export async function runEditorAcceptance({ base, token, fetchImpl = fetch }) {
   const call = editorApi(base, token, fetchImpl), tag = `oshal-acceptance-${randomUUID().slice(0, 8)}`, created = {}, evidence = { tag };
   let failure = null;
   try {
-    const permissions = (await call('GET', '/permissions')).json.permissions ?? {};
+    const permBody = (await call('GET', '/permissions')).json ?? {};
+    const permissions = permBody.permissions ?? {};
     expect(['create', 'change', 'delete', 'export'].every(action => permissions[action]), `the automation identity lacks editor permissions: ${JSON.stringify(permissions)}`);
-    const media = await uploadClip(call); created.media = media.id; evidence.media = { frames: media.frames, durationMs: media.durationMs };
+    const { media, uploadTransport } = await uploadClip(call, permBody.nativeMedia);
+    created.media = media.id; evidence.uploadTransport = uploadTransport;
+    evidence.media = { frames: media.frames, durationMs: media.durationMs };
     const project = await call('POST', '/projects', { title: tag, document: timeline(tag, media, 30) });
     expect(project.status === 201, `create answered ${project.status} ${project.json.error ?? ''}`); created.project = project.json.project;
     const saved = await call('POST', `/projects/${created.project.id}/revisions`, { baseRevision: 1, title: tag, document: timeline(tag, media, 20) });
@@ -124,7 +149,7 @@ export async function runEditorAcceptance({ base, token, fetchImpl = fetch }) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const base = String(process.env.OSHAL_VERIFY_BASE_URL || 'http://localhost:35457').replace(/\/+$/, ''), token = readOperatorPat(process.env);
+  const base = String(process.env.OSHAL_VERIFY_BASE_URL || 'http://127.0.0.1:38798').replace(/\/+$/, ''), token = readOperatorPat(process.env);
   if (!token) { process.stdout.write(`RESULT ${JSON.stringify({ case: CASE_ID, state: 'fail', failure: `${PAT_ENV} is not set` })}\n`); process.exit(1); }
   const result = await runEditorAcceptance({ base, token });
   process.stdout.write(`RESULT ${JSON.stringify(result)}\n`);

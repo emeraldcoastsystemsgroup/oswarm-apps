@@ -51,12 +51,18 @@ after(async () => {
 
 beforeEach(async () => { await resetPostgres(database.admin); });
 
-test('RP-VID-02, RP-VID-07, RP-VID-10: real voice TTS, CC0 sound library and acoustic auto-captions (honest empty on silence)', async t => {
-  const api = await startApi(t, database.pool, { prober: probeWithFfprobe, exports: { fontFile: FONT_FILE } });
+test('RP-VID-02, RP-VID-07, RP-VID-10: real voice TTS, CC0 sound library and measured auto-captions', async t => {
+  const speechInputs = [];
+  const intent = async (name, input) => {
+    assert.equal(name, 'voice.transcribe');
+    speechInputs.push(Buffer.from(input.audioBase64, 'base64'));
+    return { segments: [{ startTime: 0.2, endTime: 0.7, text: 'Measured fixture words' }] };
+  };
+  const api = await startApi(t, database.pool, { prober: probeWithFfprobe, exports: { fontFile: FONT_FILE }, intent });
   const lib = await api.call('/editor/sound-library');
   assert.equal(lib.status, 200);
   assert.equal(lib.body.items.length, 8);
-  assert.ok(lib.body.items.every(item => item.license === 'CC0-1.0' && item.attribution === 'OSHAL-Procedural'));
+  assert.ok(lib.body.items.every(item => item.license === 'CC0-1.0' && item.attribution === 'Open Swarm Procedural'));
 
   const preview = await api.call('/editor/sound-library/chime-ding/preview');
   assert.equal(preview.status, 200);
@@ -80,7 +86,7 @@ test('RP-VID-02, RP-VID-07, RP-VID-10: real voice TTS, CC0 sound library and aco
     v1: { kind: 'video', asset: upSilent.body.media.id, name: 'Plate', frames: 60, width: 320, height: 180, audio: false },
     m1: { kind: 'audio', asset: voice.body.media.id, name: 'Narration', frames: voice.body.media.frames },
   }, [{ id: 's1', source: 'v1', in: 0, out: 60, volume: 0 }]));
-  const voiceDocWithClip = applyMultitrack(voiceDoc, { type: 'addClip', track: 'audio1', source: 'm1', start: 0, in: 0, out: Math.min(60, voice.body.media.frames) });
+  const voiceDocWithClip = applyMultitrack(voiceDoc, { type: 'addClip', track: 'audio1', source: 'm1', start: 0, in: 0, out: voice.body.media.frames });
   const voiceCaptions = await api.call('/editor/auto-captions', 'POST', { document: voiceDocWithClip });
   assert.equal(voiceCaptions.status, 200);
   assert.ok(voiceCaptions.body.cues.length >= 1);
@@ -91,7 +97,11 @@ test('RP-VID-02, RP-VID-07, RP-VID-10: real voice TTS, CC0 sound library and aco
   }, [{ id: 's1', source: 'v1', in: 0, out: upSpoken.body.media.frames, volume: 100 }]);
   const acousticCues = await api.call('/editor/auto-captions', 'POST', { document: spokenDoc });
   assert.equal(acousticCues.status, 200);
-  assert.ok(acousticCues.body.cues.length >= 1, 'real voiced speech produces acoustic caption segments');
+  assert.deepEqual(acousticCues.body.cues.map(({text,start,end}) => ({text,start,end})), [{text:'Measured fixture words',start:6,end:21}]);
+  assert.equal(speechInputs.length, 1);
+  assert.equal(speechInputs[0].toString('ascii', 0, 4), 'RIFF');
+  assert.equal(speechInputs[0].readUInt16LE(22), 1);
+  assert.equal(speechInputs[0].readUInt32LE(24), 16000);
 
   const silentDoc = timeline('Silent test', {
     v1: { kind: 'video', asset: upSilent.body.media.id, name: 'Silent clip', frames: upSilent.body.media.frames, width: 320, height: 180, audio: true },
@@ -99,6 +109,11 @@ test('RP-VID-02, RP-VID-07, RP-VID-10: real voice TTS, CC0 sound library and aco
   const silentCues = await api.call('/editor/auto-captions', 'POST', { document: silentDoc });
   assert.equal(silentCues.status, 200);
   assert.deepEqual(silentCues.body.cues, [], 'silent audio honestly returns zero caption cues');
+  assert.equal(speechInputs.length, 1);
+  const unconfigured = await startApi(t, database.pool, { prober: probeWithFfprobe, dataRoot: api.dataRoot });
+  const refused = await unconfigured.call('/editor/auto-captions', 'POST', { document: spokenDoc });
+  assert.equal(refused.status, 503);
+  assert.equal(refused.body.error, 'video_edit_caption_service_unavailable');
 });
 
 test('RP-VID-01, 03, 04, 05, 06, 08, 09: real FFmpeg 1080p60 multitrack export with speed+atempo, looks, chroma-key, remove-bg, stabilize & stickers', async t => {

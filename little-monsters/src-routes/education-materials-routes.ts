@@ -290,7 +290,7 @@ async function insertMaterialRow(
 }
 
 /** Serialize the student's daily quota and row creation around the exclusive file write. */
-async function insertUploadedMaterial(
+export async function insertUploadedMaterial(
   ctx: AppContext,
   caller: AuthedStudent,
   classId: string,
@@ -368,7 +368,7 @@ async function ensureMaterialGrounding(
 }
 
 /** Revalidate an uploaded row before its content enters the retrieval system. */
-async function groundUploadedMaterial(
+export async function groundUploadedMaterial(
   ctx: AppContext,
   caller: AuthedStudent,
   materialId: string,
@@ -782,6 +782,16 @@ async function deleteLockedMaterial(
   await deleteStoredMaterial(transaction.row, transaction.client as any);
   await deleteAuthorizedMaterialRow(transaction, caller);
   return transaction.row;
+}
+
+/**
+ * @description Delete one material as the caller, under the same locks and owner/teacher rule as DELETE /materials/:materialId.
+ * @param ctx Package context.
+ * @param caller The signed-in actor.
+ * @param materialId The material to remove.
+ */
+export async function deleteMaterialAsCaller(ctx: AppContext, caller: AuthedStudent, materialId: string): Promise<void> {
+  await runLockedMaterialTransaction(ctx, caller, materialId, transaction => deleteLockedMaterial(transaction, caller));
 }
 
 /** Delete material artifacts only after locking and revalidating live authority. */

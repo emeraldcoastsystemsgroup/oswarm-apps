@@ -1,6 +1,15 @@
 # Career Hunter — oshal app package
 
-## Current guides and intended buyers (1.58)
+## Current guides and intended buyers (1.60.9)
+
+With saved-job preparation off, Prepare application records the selected job once and opens its tailoring workspace.
+Open application returns to prepared work. An uncertain write offers a read-only
+Check preparation; another preparation attempt requires a separate press.
+
+Removing a Career pick moves it to Removed and clears Saved. Its application and
+native ticket history are kept; removal does not cancel a running native workflow.
+
+Home and navigation paint independently of optional background reads. New matches waits at most two seconds for an unknown résumé-status read; a known or late no-résumé/indexing reply retains the actual gate. Late replies cannot restore a page after it closes.
 
 Career gives a job seeker an individual workspace for finding jobs, preparing
 applications and recording what happened. Prospective buyers include
@@ -18,12 +27,42 @@ The current roles are **Job seeker** and **Job source administrator**. A coach
 role, seeker-approved sharing and a shared client pipeline are unbuilt; the
 administrator role does not grant access to another seeker's private search.
 Optional applications and automatic submission require their own available,
-authorized setup. The guides describe the 1.58 candidate, not a claim that it has
+authorized setup. The guides describe the current package, not a claim that it has
 been installed or verified on every device.
 
 The versioned sections below retain engineering and release history, including
 older page names and workflows. Use the current guides for user and deployment
 instructions.
+
+## Source readers (1.60.13)
+
+Oracle boards are read to their stated count with bounded retries and facet searches that reach
+past their 10,000-result search window. Resolve verifies an actual sample promptly; the same pull
+still enumerates the replacement source in full. Workday saves completed facet searches inside the ingest's
+private scratch directory, so a restarted pull can reuse recent searches whose counts still
+match. The anonymous page reader can finish AWS browser checks and follow Avature's next-page
+controls. Failed, empty and incomplete reads retain existing jobs.
+
+See Source reader recovery for source changes, limits and checks.
+
+## Source decisions (1.59)
+
+A Job source administrator can review an unresolved employer source in
+**Companies → Needs you**. Career keeps one native ticket for that administrator
+and exact source decision. **Archive** approves that ticket; **Keep trying**
+cancels it. The application's native confirmation requires that original
+person's current source-administrator authority. No worker or model is
+dispatched by this decision workflow.
+
+A confirmed choice is queued for the next source pull. It is shown as applied
+only after the writer reports the matching result. A changed, recovered or
+already answered source refuses an old decision. An uncertain acknowledgement
+keeps the original ticket and reports the uncertainty. A Done or Cancelled
+status without the matching native owner-decision receipt stays on hold.
+
+The existing maintenance job can prepare the same decisions for its original
+administrator after normal activation review. This update does not activate a
+job. See source maintenance.
 
 ## Page names and roles (1.55.0)
 
@@ -60,25 +99,28 @@ per score pass, the AI model, the Firecrawl key) only to a person the Companies 
 under Check for new jobs now (`tests/career-settings-administrator.test.mjs`). That is presentation: no route or binding
 changed.
 
-## Job search workflow (1.30.0)
+## Job search workflow (1.60.3)
 
-Search Jobs exposes keywords, title, description and company above the results.
-**Add to Job Board** saves and stars a selected opening, then scores that exact job against your
-saved resume. **Promote to submission queue** prepares the tailored resume and cover letter.
-The queue offers document previews, PDFs and customization before an explicit submission action.
-Stars are independent of application status; saved jobs and queue/history views keep explicitly
-chosen postings visible even outside the current match area or after a posting closes.
+**Find jobs** searches public openings. **Save** keeps a selected opening in **My jobs → Saved** after its favorite write is acknowledged; with saved-job preparation off, it starts no scoring request or score poll. Existing scores remain visible and missing scores read **Not scored yet**. Choose **Check my fit** for an assessment, or **Prepare application** to open the job's draft and request documents with **Generate**.
 
-A desktop submission ticket does not mean an application has been submitted. The worker's
-recorded outcome moves it to Application status. For applications completed outside OSHAL,
-**Mark submitted manually** retains the manual-assertion provenance.
+The queue offers document previews, PDFs and customization before an explicit submission action. Stars stay independent of application status; Saved and application views retain explicitly chosen jobs outside the current matching area or after a posting closes.
+
+A desktop submission ticket does not mean an application was submitted. The recorded worker outcome supplies that evidence. For applications completed elsewhere, **I applied** retains the manual-assertion provenance.
 
 Application status activates the original person's `career-application-updates` schedule, every
 15 minutes. It reads the connected Gmail mailbox through native credential custody and requires
 that mailbox to match the resume's submission email. The monitor starts with the past seven days
 of submitted applications, retains those applications for later updates, and never reads other
 owners' stores, sends mail or submits jobs. Exact employer/title matches can record acknowledgements,
-interviews, offers or rejections. Ambiguous matches remain for review. Email receipts do not upgrade
+interviews, offers or rejections. An employer's confirmation that names the employer and no job is
+linked to the one application there whose applied_at is from an hour before the message to five
+minutes after it; a rejection, interview or offer still needs the title. An employer's receipt, a
+message whose subject or opening thanks the person for applying or says the application was received,
+keeps its job Applied however much of it describes the interviews and offer to come. An interview needs
+an invitation to the person: words that ask them to interview, to choose a time or to share their
+availability, a link to a scheduling page, a calendar invitation, or interview words in the subject;
+outside a receipt the interview words count anywhere. Ambiguous matches remain
+for review. Email receipts do not upgrade
 manual submission provenance to verified employer acceptance. Connection failures remain visible;
 open **Settings → Accounts** to connect or reconnect Gmail through native authorization.
 Saved authorization metadata does not prove mail-read access: the same section shows the dated
@@ -95,20 +137,68 @@ an explicit failed receipt; a completed engine process alone never means documen
 
 The native `career-nightly-matches` owner schedule checks every 30 minutes in America/Chicago.
 Enable or pause it in Career Settings. It runs against the published shared corpus, after the
-installation's separate 18:00 Central pull succeeds. The ingest's private working copy is never read.
+installation's separate shared pull succeeds. The ingest's private working copy is never read.
 
 One kept owner run keyword-matches the recent 14-day window to the saved resume, then AI-scores
 up to 50 previously unscored target-title jobs posted in the last seven days (first-seen fallback
 for undated jobs). The saved local-radius/remote preference applies to AI selection. Matching and
 scoring share the owner's existing score lease. The job creates no application submissions.
 
+On the native kernel the AI selection leaves out a job nothing there can describe (1.62.3): no
+listing text, no saved private copy, and no posting the Career rail can read through the kernel's
+egress. Such a job could only be skipped, and because the nightly pass takes pending jobs newest
+first, it took one of the 50 slots again every night ahead of jobs that could be scored. The rail
+reads a Workday posting, and since 1.63.0 an Oracle Recruiting Cloud requisition (on the
+candidate-site hosts `*.fa.oraclecloud.com`, `*.fa.us2.oraclecloud.com`, `*.fa.us6.oraclecloud.com`
+and `*.fa.ocs.oraclecloud.com`) and a SmartRecruiters posting (`api.smartrecruiters.com`), each by
+one documented anonymous GET (`lib/career-employer-detail.js`). A job whose read is refused, for
+example by Workday's maintenance redirect (`303`) or a closed posting, is skipped after that one
+read and tried again the next night.
+
+Since 1.64.0 most other jobs are selected and scored too, with no request at scoring time: the
+full pull keeps their descriptions in the corpus's listing text. Google's results page already
+carries every job's description; for Eightfold, Experis and other listed boards, Radancy,
+SuccessFactors, iCIMS, Avature, Webflow and employers' own sites, a description stage after every
+list is read fetches the job's own page on the list's site, under caps an administrator can change
+or turn off without a release (`engine/jobhunter/pull_details.py`; see the operations guide,
+"Descriptions the pull keeps"). Sites behind a browser check (Jacobs, CBRE, Delta, Regeneron, SAIC,
+Verizon) are not read.
+
 `nightly-match-success.json` is private to the owner and publishes with their scores only after
 the child succeeds. The published corpus version prevents repeating a finished pass; each corpus
-belongs to the most recent 18:00 America/Chicago refresh cycle, with one successful pass per cycle.
-A midday catch-up therefore cannot consume the coming evening's new publication. Failed runs remain eligible
-at a later check. The native job receipt records dispatch; Career Settings separately shows the
+belongs to the pull cycle that began at the most recent pull time in America/Chicago, with one successful
+pass per cycle. A catch-up publication inside the same cycle therefore cannot consume the next pull's
+publication. The pull time comes from the per-package setting `CAREER_INGEST_CRON`, which the operator sets
+to the same plain daily `minute hour * * *` cadence as `OSHAL_CAREER_INGEST_CRON` (in `oshald.env`, as
+`OSHAL_PACKAGE_ENV_CAREER_HUNTER__CAREER_INGEST_CRON`): the kernel clears the package's environment, so the
+pull's own variable never reaches the route. With no setting, or any other shape, cycles begin at 18:00.
+Failed runs remain eligible at a later check. The native job receipt records dispatch; Career Settings separately shows the
 completed keyword/scoring counts. Enabling the schedule does not enable auto-submit or change
 draft generation settings.
+
+**Settled nightly scoring (1.65.0, off unless the installation sets `CAREER_NIGHTLY_SETTLE=1`).** Each job is
+asked three times on byte-identical input and keeps the median only when all three runs share one side of 70
+and the median is outside 64 to 75; a close call is left undecided (no score, asked again the next night once,
+then left to Check my fit), because a package cannot send one call of a kept scheduled run to a stronger model
+order. Fewer than two valid runs score nothing (Not scored yet, pending); an answer with no text is one unanswered
+try and never ends the pass. Up to `CAREER_NIGHTLY_LIMIT` (400) jobs a night, best candidates first (saved titles in the title, the
+keyword match, the newest), at most three calls at once, in kept runs of at most 20 minutes continued by the next
+half-hourly checks until `CAREER_NIGHTLY_BUDGET_MINUTES` (60) is spent. Its receipt is version 2 (scored,
+undecided, unreadable, failed, not reached). Off, the pass, its inputs and its receipt are 1.63.0's. Settings,
+what the kernel would need for close calls, and how to switch it: docs/operations.md;
+the measurement: docs/settled-scoring-measurement.md.
+
+**Jobs Career cannot read still reach New matches (1.66.0).** A job of the person's nightly selection whose
+description cannot be had is marked "details needed" in their store (no score, no model call): on the native
+kernel the jobs no reader there can describe, with no read, best title and keyword matches first, at most 200 a
+night; a job whose one read is refused, after that read. New matches lists them as **Details needed** with the
+warning and **Open the posting**. In **Prepare application**, step **1 · Tailor** takes the description the
+person pastes from the posting (200 to 20,000 characters), kept as their own copy of that job (never the shared
+corpus) and used for **Check my fit** and generation; **Generate résumé & cover letter** waits for it, and
+`POST /jobs/:id/generate` refuses such a job with nothing pasted (`job_details_needed`), so Jarvis and the
+Concierge say where to paste it. Since 1.66.1 a job the nightly pass did not mark whose preparation stopped for
+missing details reads the same: `GET /jobs/:id` carries `details_needed` with those words, and the off
+**Generate** is drawn off (greyed, `aria-disabled`). Details: docs/operations.md, "Jobs listed without a description".
 
 ## Nightly source review (1.47.6)
 
@@ -666,6 +756,16 @@ identity-marked encoded directory only while every Career process is stopped, th
 stored absolute artifact paths to the new prefix before restart.
 
 
+## Client engagements under an employer
+
+Career 1.68.12 lets you place an existing Work history entry under its employer. Edit the client entry, choose the employer, and save. Each entry keeps its own title, dates, bullets and story. Removing the relationship makes the entry independent again; Undo restores the previous saved revision. Choose the optional **Selected Client Engagements** heading on the employer when useful.
+
+The employer stays at the main left margin. Client headings sit a quarter inch inward, their bullet text a further 0.175 inch inward, and dates share the original right margin. The saved relationship carries through My résumé, tailored packets, Word, PDF and plain text. Grouping comes from your explicit choice.
+
+Deploy AI Office 2.20.9 before Career 1.68.12 so its document model and exporters preserve the indentation and heading continuity. Existing entries remain flat until you group them.
+
+Career 1.68.13 adds **Tab in**, **Tab out** and **Add sub-engagement** beside each Work history entry’s existing actions. Tab in places an entry under the preceding employer group; Tab out makes it independent again. Add sub-engagement opens a separate entry under that employer. While editing, these controls update the form until you Save; Cancel retains the previous saved relationship. Existing dates, bullets and Undo remain available. An ambiguous or unavailable parent is explained instead of silently choosing another entry.
+
 <!-- oshal-rating:start -->
 ## Models and requirements
 
@@ -685,6 +785,7 @@ Container memory, MiB low / high: **64 / 256 (declared)**.
 | linkedin-profile-draft | profile draft turn | T2 | none | disable | not yet measured | none recorded |
 | profile-ingest | resume or artifact ingest | T2 | none | disable | not yet measured | none recorded |
 | story-review | story review answer | T2 | none | template | not yet measured | none recorded |
+| application-answers | written application answer draft | T2 | none | disable | not yet measured | none recorded |
 <!-- oshal-rating:end -->
 
 ### Interview preparation and practice
@@ -858,6 +959,45 @@ They retain the existing read/change/open permissions. `career_experience_bank`
 provides summary IDs and revision to Jarvis; `career_draft` accepts explicitly
 selected IDs/revision. The legacy portfolio draft tool remains an opt-in alias.
 
+### The saved portfolio's Edit form (1.68.7)
+
+The saved portfolio (`oss_portfolio` in the main résumé, the `saved-portfolio` entry the list makes from it) is
+what job scoring reads, and what a résumé or letter uses when the person ticks the entry. Before 1.68.7 nothing
+changed it: the list's own form saved a copy into the Other experience file, which résumés then used while job
+scoring kept the old portfolio. Now:
+
+- Opening the entry on Other experience shows its own form (`tools/career-experience-portfolio.js`): organization or
+  product, your role, dates, your site, product site, product link, bullets, technology, applications and skills one
+  per line, the summary for job scoring, a short label and a private note.
+- The form reads the portfolio whole with the main résumé's exact revision (`GET /resume/master-section?field=portfolio`,
+  engine `portfolio.read_section`), and **Save portfolio** sends it whole as one main-résumé edit
+  (`POST /resume/master-edit` with `{op: 'set', field: 'portfolio', value}`, engine `portfolio.apply_edit`). Every field is
+  checked first (at most 20 bullets of 1,500 characters, 60 items of 100 characters per list, http or https links, no
+  control characters), then one write goes through the same backup, audit and atomic publish as every main-résumé edit.
+  An empty text removes its key; keys the form does not show are kept. With no portfolio saved yet, the same edit
+  writes one when the form holds anything (the list then offers it); the page offers the form only for a saved one.
+  A main résumé that moved since the form read it
+  is refused (409) and read again, and a save that would grow the main résumé past what job scoring reads (128 KB) is
+  refused in words. **Undo** puts the earlier version back (`POST /resume/master-undo`).
+- No new route and no new binding: the read and the save use the existing `career.read` and `career.change` routes.
+- The list's own form no longer saves the entry while it still comes from the main résumé (409, "has its own Edit
+  form"). A copy saved there before 1.68.7 keeps that form, and the portfolio form refuses a save that would leave the
+  two apart.
+
+Guarded by `tests/career-portfolio-edit.test.mjs` (Test Lab case `portfolio-edit`; red on store main 6467ca6d).
+
+### Concierge pressed early (1.68.8)
+
+Career's bar draws **Concierge** before Career's concierge has mounted: `tools/career-concierge.mjs` and the kernel's
+shared assistant are still on their way, which on a busy or just-started installation takes seconds. Until 1.68.8 a
+press in that window reached no handler and the button did nothing (the coordinator's one-chat-window live check on the
+test slot, at 412 right after a restart). Now `tools/career-frame.js` keeps such a press
+(`data-career-concierge="wanted"`, the button `aria-busy`) and the concierge opens as soon as it mounts.
+
+Guarded by `tests/career-concierge-early-press.test.mjs` (Test Lab case `concierge-early-press`; red on 1.68.7) and, on
+the test slot, by the kernel's `ops/audit/one_chat_window_live.cjs`, which presses Concierge at 412 while Career's
+concierge module is still held back.
+
 ## Master record (1.51.0)
 
 **Master record** (Resume, next to Additional experience; Resume Studio's **⋯** (More) menu, "Master record
@@ -895,3 +1035,46 @@ rather than pasting the record. The page (`GET /master-record-ui`) is bound to `
 the tool to `career.read`: no permission or role changed. Guards: `tests/career-master-record.test.mjs`,
 `tests/career-master-record-routes.test.mjs`, `tests/browser/career-master-record-proof.mjs`,
 `tests/career-persona-wording.test.mjs`, `tests/career-catalog-route-bindings.test.mjs`.
+
+
+Saved-job preparation in 1.60.6 is OFF by default. Settings offers per-application
+review or automatic preparation to Ready to submit; both use the person's own
+records and stop before sending. Failures stay in Getting ready with a reason.
+See the user guide for the working
+controls and deployment for the
+owner writer, background batch and authorization bindings.
+
+
+
+Career 1.60.7 serves existing private match rows. Nightly matching scores only
+previously unmatched jobs, including entries missed by a failed night; existing AI
+fits are retained. Explicit fit checks still refresh selected evidence. Saved now
+offers **Remove**: it hides the row immediately and retains a relationship tombstone
+so the next nightly pass cannot bring that posting identity back. A refused command
+restores the row for an explicit retry. Preparation records remain available.
+Owner-only pipeline ordering indexes migrate on a writable owner open or nightly
+pass; read-only older generations retain their existing query plans.
+
+
+## Concierge résumé check (1.60.8)
+
+Career uses the shared `/shared/ui/js/editor-assistant.js` panel used beside AI Office's
+Word document. The native shell and cockpit yield their old rail and application strip
+while Career owns the frame. The document's own Concierge remains the editor on My résumé.
+
+`career_resume_read` now returns presence, revision, populated section headings and the
+My résumé destination from the original caller's `career_db.json`, without an engine
+launch or résumé text. `career_resume_section` still returns requested text. The ordinary
+`GET /resume/doc?id=master` editor read is unchanged; the tool uses `&view=status`.
+Automatic facts preserve a saved profile even before a corpus or owner SQLite exists.
+AI Office's separately saved document does not automatically replace the Career master.
+
+Synthetic replay counts: one tool call and two scripted model completions before/after;
+status removes one engine launch and the full-content observation. No live model timing
+or installed identity acceptance is claimed. See the Test Lab concierge cases.
+
+
+## Concierge module served (1.60.9)
+
+The shared concierge that 1.60.8 introduced is a module script (`career-concierge.mjs`). Career's `/static` route now serves `.mjs` files as it serves `.js`, so the concierge opens on a deployed kernel; in 1.60.8 the route refused it and the concierge did not load. Every module script a shipped page imports from `/static` is checked by `tests/career-native-surface-contract.test.mjs`.
+

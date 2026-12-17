@@ -3,6 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.sharedReaderFor = sharedReaderFor;
 exports.loadDriverCatalog = loadDriverCatalog;
 exports.listDrivers = listDrivers;
 const node_fs_1 = __importDefault(require("node:fs"));
@@ -17,6 +18,8 @@ const OWNED_FIELDS = ['name', 'massG', 'approxUsd', 'source'];
 const OWNED_SERVO_PROPS = ['minPulseMs', 'maxPulseMs', 'travelDeg', 'noLoadDegPerS', 'stallTorqueMnm', 'idleAmps', 'runAmps', 'stallAmps'];
 /** Nameplate fields a serial-bus servo's owner supplies through its jointDrive block: the rated stall torque and the rated no-load speed. */
 const OWNED_BUS_SERVO_PROPS = ['stallTorqueMnm', 'noLoadDegPerS'];
+/** Nameplate fields a shared stepper's owner supplies: step geometry, winding impedance, rated phase current and holding torque. */
+const OWNED_STEPPER_PROPS = ['stepsPerRev', 'phaseOhms', 'phaseMh', 'ratedAmps', 'holdingTorqueMnm'];
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 /** One kg*cm of torque in mN*m. */
 const KGCM_TO_MNM = 98.0665;
@@ -178,6 +181,31 @@ function readMotorPart(row, local) {
     return { shared, kv, props: { noLoadRpm: Math.round(kv * local.nominalVolts) } };
 }
 /**
+ * @description Read a stepper motor an owner publishes, either as flat fields on the owner row or
+ * inside a `stepper` block. The owner gives identity (name, mass, price, source) and the core
+ * datasheet specs (stepsPerRev, phaseOhms, phaseMh, ratedAmps, holdingTorqueMnm); this lab keeps
+ * its own modelling defaults (detentTorqueMnm, rotorInertiaGcm2, dampingRatio).
+ * @param row - The owner's raw row.
+ * @returns The owner's identity block and stepper nameplate fields, or the reason it cannot be used.
+ */
+function readStepperPart(row) {
+    const shared = readIdentity(row);
+    if ('reason' in shared)
+        return shared;
+    if (row.stepper !== undefined && !isObj(row.stepper))
+        return { reason: 'the owner row has an invalid stepper block' };
+    const spec = isObj(row.stepper) ? row.stepper : row;
+    const prefix = isObj(row.stepper) ? 'stepper.' : '';
+    const props = {};
+    for (const key of OWNED_STEPPER_PROPS) {
+        const v = ownerNumber(spec, key);
+        if (typeof v !== 'number')
+            return { reason: `the owner row is missing a usable ${prefix}${v.bad}` };
+        props[key] = v;
+    }
+    return { shared, props };
+}
+/**
  * The part types this lab knows how to read from another package's catalog, and what each one owns.
  * A key is the type, or `type/kind` for a kind whose owner publishes a different block: a `servo` of
  * kind `bus-servo` is read from a jointDrive block, every other servo from the hobby pulse block.
@@ -186,6 +214,7 @@ const SHARED_READERS = {
     servo: { ownedRow: [], ownedProps: OWNED_SERVO_PROPS, localRequired: [], read: (row) => readServoPart(row) },
     'servo/bus-servo': { ownedRow: [], ownedProps: OWNED_BUS_SERVO_PROPS, localRequired: ['nominalVolts', 'stallAmps', 'runAmps', 'idleAmps', 'rotorInertiaGcm2'], read: (row) => readBusServoPart(row) },
     motor: { ownedRow: ['kv'], ownedProps: ['noLoadRpm'], localRequired: ['nominalVolts'], read: readMotorPart },
+    stepper: { ownedRow: [], ownedProps: OWNED_STEPPER_PROPS, localRequired: [], read: (row) => readStepperPart(row) },
 };
 /**
  * @description The reader for a shared row: the one for its type and kind when the kind has its own

@@ -42,7 +42,7 @@ test('every shipped toolbar reference resolves once to its declared member rathe
 
 test('Career configuration and sources are a visible borrowed navigation band', () => {
   assert.equal(group.kind, 'group');
-  assert.equal(group.version, '1.1.12');
+  assert.equal(group.version, '1.1.15');
   assert.equal(group.chatBot, members.get('career-hunter').chatBot, 'the group\'s concierge is Career\'s own (1.1.12)');
   assert.deepEqual([...members.keys()], ['career-hunter', 'portrait-studio', 'social']);
   for (const surface of ['career-settings', 'career-companies']) {
@@ -64,12 +64,15 @@ test('the group manifest does not mention print-ingest', () => {
   assert.equal(content.includes('print-ingest'), false, 'no mention of print-ingest should remain');
 });
 
- test('Career opens on Home, then Search Jobs, and excludes the global Tickets workbench', () => {
+ test('Career opens on Home, then Goals, then Search Jobs, and excludes the global Tickets workbench', () => {
   assert.equal(group.ribbon.defaultView, 'career-hunter--career-home');
   assert.ok(group.ribbon.hideFrameworkItems.includes('tickets'));
   assert.equal(group.toolbar[0].surface, 'career-home');
   assert.equal(group.toolbar[0].group, undefined, 'Home leads the bar ungrouped');
-  assert.equal(group.toolbar[1].surface, 'career-search');
+  assert.equal(group.toolbar[1].surface, 'career-goals');
+  assert.equal(group.toolbar[1].group, undefined, 'Goals sits beside Home, ungrouped');
+  assert.ok(members.get('career-hunter').ui.static.some(item => item.toolName === 'career-goals'), 'a real member surface');
+  assert.equal(group.toolbar[2].surface, 'career-search');
   for (const surface of ['career-board','career-submission-activity']) assert.ok(group.toolbar.some(item => item.surface===surface));
   const search = members.get('career-hunter').ui.static.find(item => item.toolName === group.ribbon.defaultView.split('--')[1]);
   assert.equal(search?.iframeUrl, '/api/career-hunter/home');

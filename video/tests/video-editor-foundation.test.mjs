@@ -1,8 +1,11 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {mkdir} from 'node:fs/promises';import {createHash} from 'node:crypto';import {join} from 'node:path';
-import {startPostgres} from './video-editor-postgres.fixture.mjs';import {chromium,openEditor} from './video-editor-browser.fixture.mjs';import {mediaBytes,clipProbe} from './video-editor.fixture.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {mkdir} from 'node:fs/promises';import {createHash} from 'node:crypto';import {join,resolve} from 'node:path';
+import {startPostgres} from './video-editor-postgres.fixture.mjs';import {chromium,openEditor} from './video-editor-browser.fixture.mjs';import {mediaBytes,clipProbe,packageRoot} from './video-editor.fixture.mjs';
+import {kernelPlatform,windowKernel,mountWindow,chatWindow,windowControls,pickModel} from '../../scripts/one-chat-window/kernel-window.mjs';
 test('common Video editor saves selected clip and title edits and retains v2 caption identity',{timeout:120000},async t=>{
+ // The window comes from the same platform as the shared UI (the browser fixture's own sibling default); none fails here.
+ const platform=kernelPlatform(resolve(packageRoot,'../../oshal-kernel/platform')),kernel=windowKernel();
  let cleanup;const database=await startPostgres(fn=>{cleanup=fn;}),browser=await chromium.launch({headless:true});t.after(async()=>{await browser.close();await cleanup();});
- const {page,api,errors}=await openEditor(t,browser,database);await page.locator('.ef-shell').waitFor();await page.locator('#addClip').setInputFiles({name:'Review.mp4',mimeType:'video/mp4',buffer:mediaBytes('video',clipProbe({seconds:5}))});await page.locator('#status').filter({hasText:'Review.mp4 added.'}).waitFor();
+ const {page,api,errors}=await openEditor(t,browser,database,{extend:app=>mountWindow(app,{platform,kernel})});await page.locator('.ef-shell').waitFor();await page.locator('#addClip').setInputFiles({name:'Review.mp4',mimeType:'video/mp4',buffer:mediaBytes('video',clipProbe({seconds:5}))});await page.locator('#status').filter({hasText:'Review.mp4 added.'}).waitFor();
  await page.locator('#track [data-segment]').click();const trim=page.locator('[data-editor-property="in"]');await trim.fill('15');await trim.press('Tab');await page.locator('[data-editor-property="volume"]').fill('75');await page.locator('[data-editor-property="volume"]').press('Tab');
  await page.locator('#titleText').evaluate(input=>{for(let node=input;node;node=node.parentElement)if(node.tagName==='DETAILS')node.open=true;});await page.locator('#titleText').fill('Original title');await page.locator('#titleForm button').click();await page.locator('[data-select-text]').first().click();await page.locator('[data-editor-property="text"]').fill('Edited title');await page.locator('[data-editor-property="text"]').press('Tab');
  await page.locator('#saveProject').click();await page.locator('#status').filter({hasText:'Saved · revision 1'}).waitFor();const id=new URL(page.url()).searchParams.get('project'),first=(await api.call('/editor/projects/'+id)).body.project;assert.equal(first.document.segments[0].in,15);assert.equal(first.document.segments[0].volume,75);assert.equal(first.document.titles[0].text,'Edited title');
@@ -19,9 +22,22 @@ test('common Video editor saves selected clip and title edits and retains v2 cap
  const uploaded=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/video/editor/media');await page.goto(api.origin+'/api/video/editor?artifact='+ref);await page.locator('html[data-editor-ready="true"]').waitFor();assert.equal((await(await uploaded).json()).media.sha256,sha256);await page.locator('#status').filter({hasText:'Imported verified clip'}).waitFor();await page.locator('#saveProject').click();await page.locator('#status').filter({hasText:'Saved · revision 1'}).waitFor();const importedId=new URL(page.url()).searchParams.get('project'),imported=(await api.call('/editor/projects/'+importedId)).body.project;assert.equal(imported.document.segments.length,1);assert.equal(Object.values(imported.document.sources)[0].name,'Owned render.mp4');assert.deepEqual(errors,[]);
 });
 
-// The unavailable provider is an explicit boundary seam; saving and document context use genuine app routes.
+// The unavailable provider is an explicit boundary seam (the bot's door answers 503); saving and document context use
+// genuine app routes. The concierge is the kernel's one chat window, framed in the editor's concierge pane.
 async function proveUnavailableAssistant(page,app,bot,recordId,revision){
- const requests=[];await page.route('**/api/swarm/bots/'+bot+'/ask',async route=>{requests.push(route.request().postDataJSON());await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'AI provider unavailable in this isolated review fixture. Your document is kept.'})});});
- if(!await page.locator('.ef-ai').isVisible())await page.getByRole('button',{name:'Concierge',exact:true}).click();await page.getByRole('textbox',{name:'Message to concierge'}).fill('Adjust the selected object.');await page.locator('.ef-assistant-form').getByRole('button',{name:'Send',exact:true}).click();await page.locator('.ef-assistant-notice').filter({hasText:'AI provider unavailable in this isolated review fixture. Your document is kept.'}).waitFor();
- assert.equal(requests.length,1);const context=requests[0].context;assert.equal(context.app,app);assert.equal(context.recordId,recordId);assert.equal(context.fields.revision,revision);assert.equal(context.selection.ids.length,1);assert.ok(context.selection.kind);assert.equal(await page.locator('.ef-assistant-reply,.ef-assistant-cards').count(),0);const properties=page.getByRole('button',{name:'Properties',exact:true});if(await properties.isVisible())await properties.click();await page.locator('.ef-inspector').waitFor({state:'visible'});
+ const requests=[],click=locator=>locator.click(),words='Adjust the selected object.';
+ await page.route('**/api/swarm/bots/'+bot+'/ask',async route=>{requests.push(route.request().postDataJSON());await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'AI provider unavailable in this isolated review fixture. Your document is kept.'})});});
+ assert.equal(await page.locator('.ef-ai').isVisible(),false,'the editor opens with its concierge closed');await page.getByRole('button',{name:'Concierge',exact:true}).click();
+ const pane=page.locator('.ef-ai'),chat=await chatWindow(pane);await windowControls(chat);
+ assert.match(await pane.locator('iframe.jarvis-chat-frame').getAttribute('src'),new RegExp(`[?&]concierge=${app}&bot=${bot}(&|$)`),'the concierge is the one chat window as this application\'s bot');
+ assert.equal(await pickModel(chat,click),'Picked model','the model picked for this request is shown on the control');
+ await chat.locator('#typein').fill(words);await click(chat.locator('#typer button[type=submit]'));
+ await chat.locator('#convo .msg.bot .err').filter({hasText:/unavailable/}).waitFor();
+ assert.equal(requests.length,1);const {message,context}=requests[0];assert.equal(message,words,'the person\'s words alone: the document travels on the context');
+ assert.equal(context.app,app);assert.equal(context.recordId,recordId);assert.equal(context.fields.revision,revision);assert.equal(context.selection.ids.length,1);assert.ok(context.selection.kind);
+ assert.deepEqual([context.provider,context.model],['picked','picked-model'],'the pick rides on that request');
+ assert.equal(await chat.locator('#typein').inputValue(),words,'the words stay in the box');
+ assert.equal(await chat.locator('#convo .msg.bot').count(),1,'no reply beside the refusal');assert.equal(await chat.locator('.jpt-panel').count(),0,'no card');
+ assert.equal(await page.locator('.ef-assistant-reply,.ef-assistant-user,.ef-assistant-cards').count(),0,'the page draws no conversation of its own');
+ const properties=page.getByRole('button',{name:'Properties',exact:true});if(await properties.isVisible())await properties.click();await page.locator('.ef-inspector').waitFor({state:'visible'});
 }

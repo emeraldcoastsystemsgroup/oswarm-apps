@@ -139,5 +139,6 @@ test('a Rides hand-off to an airport fills the flight From; any other destinatio
   p.t.switchTab('flight');
   assert.equal(p.el('f_origin').value, 'PNS', 'the flight From kept from the first hand-off');
   assert.equal(p.t.applyHandoffTrip({ notes: 'Plan dinner near the hotel' }), false, 'no destination named, nothing filled');
-  assert.match(html, /context => \{ applyHandoffTrip\(context\); set\('chatbox', brief\(context\)\);/, 'the receiver fills the form and the chat box');
+  assert.match(html, /context => \{ applyHandoffTrip\(context\); if\(window\.matchMedia && window\.matchMedia\('\(max-width:820px\)'\)\.matches && typeof toggleConcierge==='function'\) toggleConcierge\(true\); void window\.__travelChat\?\.then\(chat => chat\?\.focus\(brief\(context\)\)\); \}/,
+    'the receiver fills the form and puts the brief in the concierge window\'s message box');
 });

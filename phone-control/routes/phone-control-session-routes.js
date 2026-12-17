@@ -2,13 +2,8 @@
 'use strict';
 
 const path = require('node:path');
-
-let createRouter;
-try {
-  createRouter = require('express').Router;
-} catch {
-  createRouter = require('../lib/router.js').createRouter;
-}
+const createRouter = require('../lib/router.js').resolveRouter();
+const { captureNotFound, transferNotFound } = require('../lib/refusals.js');
 
 function refuse(res, error) {
   if (!error.status) throw error;
@@ -104,7 +99,7 @@ function mountCapturesRoutes(router, sessionStore, db) {
   });
   router.get('/captures/:id', (req, res) => {
     const found = sessionStore.readCaptureBytes(db, req.owner, req.params.id);
-    if (!found) return res.status(404).json({ error: 'capture_not_found' });
+    if (!found) return captureNotFound(res);
     res.setHeader('Content-Type', found.capture.mime);
     res.setHeader('Content-Disposition', `attachment; filename="${found.capture.fileName}"`);
     res.setHeader('Cache-Control', 'no-store');
@@ -112,7 +107,7 @@ function mountCapturesRoutes(router, sessionStore, db) {
   });
   router.delete('/captures/:id', (req, res) => (sessionStore.deleteCapture(db, req.owner, req.params.id)
     ? res.status(204).end()
-    : res.status(404).json({ error: 'capture_not_found' })));
+    : captureNotFound(res)));
 }
 
 function mountTransfersRoutes(router, sessionStore, db) {
@@ -132,7 +127,7 @@ function mountTransfersRoutes(router, sessionStore, db) {
   });
   router.get('/transfers/:id', (req, res) => {
     const found = sessionStore.readTransferBytes(db, req.owner, req.params.id);
-    if (!found) return res.status(404).json({ error: 'transfer_not_found' });
+    if (!found) return transferNotFound(res);
     res.setHeader('Content-Type', 'application/octet-stream');
     res.setHeader('Content-Disposition', `attachment; filename="${found.transfer.fileName}"`);
     res.setHeader('Cache-Control', 'no-store');
@@ -140,7 +135,7 @@ function mountTransfersRoutes(router, sessionStore, db) {
   });
   router.delete('/transfers/:id', (req, res) => (sessionStore.deleteTransfer(db, req.owner, req.params.id)
     ? res.status(204).end()
-    : res.status(404).json({ error: 'transfer_not_found' })));
+    : transferNotFound(res)));
 }
 
 function createPhoneControlSessionRoutes(ctx) {

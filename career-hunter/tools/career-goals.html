@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en" data-theme="midnight" data-career-surface="journey">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Goals</title>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css"><script src="/shared/ui/js/surface-theme.js"></script>
+<link rel="stylesheet" href="/api/career-hunter/static/career-journey.css"><link rel="stylesheet" href="/api/career-hunter/static/career-kit.css">
+<style>
+*{box-sizing:border-box}body{margin:0}.wrap{max-width:1180px;margin:auto;padding:22px 20px 60px}
+h1{margin:8px 0 4px}h2{font-size:18px;margin:0 0 10px}h3{font-size:16px;margin:0}.muted{color:var(--text-secondary,#8993a5)}
+.panel{padding:18px;border:1px solid var(--border-color,#39404f);border-radius:14px;margin:14px 0;background:var(--bg-card,transparent)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 14px;border:1px solid var(--border-color,#39404f);border-radius:10px;background:transparent;color:inherit;font:inherit;cursor:pointer;text-decoration:none}
+.btn.go{background:var(--accent-primary,#635bd7);color:var(--text-on-accent,#fff);border-color:transparent;font-weight:600}
+.btn:disabled{opacity:.55;cursor:wait}
+.goals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:14px}
+.goal{padding:14px;border:1px solid var(--border-color,#39404f);border-radius:12px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.goal.off{opacity:.7}.head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;border:1px solid var(--border-color,#39404f);white-space:nowrap}
+.badge.ok{border-color:var(--status-success,#2f9e6b)}.badge.attention{border-color:var(--status-warning,#b45309)}.badge.problem{border-color:var(--status-error,#e67d7d);font-weight:600}
+.summary{margin:0;overflow-wrap:anywhere}.small{font-size:13.5px;margin:0}ul.list{margin:0;padding-left:18px}ul.list li{margin:2px 0;overflow-wrap:anywhere}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+select,input,textarea{min-height:40px;max-width:100%;border-radius:10px;border:1px solid var(--border-color,#39404f);background:transparent;color:inherit;padding:6px 8px;font:inherit}
+textarea{width:100%;min-height:70px}
+ul.items{list-style:none;padding:0;margin:0}ul.items li{padding:12px 0;border-bottom:1px solid var(--border-color,#39404f)}ul.items li:last-child{border-bottom:0}
+table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--border-color,#39404f)}.scroll{overflow-x:auto}
+details summary{cursor:pointer}#state{min-height:22px}#error{color:var(--status-error,#e67d7d)}[hidden]{display:none!important}
+@media(max-width:600px){.wrap{padding:16px 12px 40px}.panel{padding:14px}select,input,textarea{font-size:16px}.tools .btn{flex:1 1 auto}}
+</style>
+<link rel="stylesheet" href="/api/career-hunter/static/career-frame.css"><script src="/api/career-hunter/static/career-frame.js"></script>
+</head><body><main class="wrap">
+<h1>Goals</h1>
+<p class="muted">Career's agent wakes every 15 minutes and checks each goal on its own schedule. It fixes what it safely can, asks you once for what only you know, and tells you: problems to your phone, a morning email to your own address, the Career card on Home, Jarvis, and calendar blocks you approve. It never approves, starts or sends an application.</p>
+<div class="tools"><button class="btn go" type="button" id="runAll">Run every goal now</button><span class="muted" id="wake"></span></div>
+<p id="state" role="status" aria-live="polite"></p><p id="error" role="alert"></p>
+<section class="panel" aria-labelledby="qHead"><h2 id="qHead">Questions for you</h2><ul class="items" id="questions"></ul></section>
+<section class="panel" aria-labelledby="gHead"><h2 id="gHead">Your goals</h2><div class="goals" id="goals"></div></section>
+<section class="panel" aria-labelledby="cHead"><h2 id="cHead">Calendar blocks</h2><p class="muted">Each waits on the Approvals page until you add it or say Not this one. Nothing is written to your calendar before that.</p><ul class="items" id="calendar"></ul><p><a class="btn" href="/cockpit/?screen=approvals" target="_top">Open Approvals</a></p></section>
+<section class="panel" aria-labelledby="sHead" id="studyPanel" hidden><h2 id="sHead">Study in Little Monsters</h2><ul class="items" id="study"></ul></section>
+<section class="panel" aria-labelledby="jHead" id="jobsPanel" hidden><h2 id="jHead">Career's background jobs</h2><p class="muted">As the installation runs them for you.</p><div class="scroll"><table><thead><tr><th>Job</th><th>On</th><th>Last run</th><th>Result</th><th>Next run</th></tr></thead><tbody id="jobs"></tbody></table></div></section>
+<section class="panel" aria-labelledby="aHead" id="answeredPanel" hidden><h2 id="aHead">Answered</h2><ul class="items" id="answered"></ul></section>
+</main><script src="/api/career-hunter/static/career-goals.js"></script></body></html>

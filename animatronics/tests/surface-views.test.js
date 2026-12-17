@@ -1,5 +1,6 @@
 /**
  *
+ *
  * Dependency-free `node --test` suite over the shipped page and script (the browser proof is surface.core.spec.mjs).
  */
 'use strict';
@@ -36,7 +37,7 @@ test('on a phone the rig view stays and the rest are bottom-bar sheets; rehearsa
 });
 
 test('one primary per view (New rig, Play) and E-STOP in the header on every view', () => {
-  assert.deepEqual([...body.matchAll(/<button id="([\w-]+)" class="primary"/g)].map((m) => m[1]), ['new-rig', 'play']);
+  assert.deepEqual([...body.slice(0, body.indexOf('<dialog')).matchAll(/<button id="([\w-]+)" class="primary"/g)].map((m) => m[1]), ['new-rig', 'play']);
   const header = body.slice(0, body.indexOf('</header>'));
   assert.match(header, /<button id="estop" class="estop"/);
 });
@@ -59,6 +60,6 @@ test('headings carry no inline sentences; Help holds them', () => {
 });
 
 test('every bar, sheet and menu the page added is opaque: the theme card tone over the page colour (light-blue cards are 62% white)', () => {
-  assert.match(html, /\.view-bar, \.menu\[popover\], dialog#help, \.toast \{ background: linear-gradient\(var\(--an-panel\), var\(--an-panel\)\), var\(--an-bg\); \}/);
+  assert.match(html, /\.view-bar, \.menu\[popover\], dialog#help, dialog#name-dialog, \.toast \{ background: linear-gradient\(var\(--an-panel\), var\(--an-panel\)\), var\(--an-bg\); \}/);
   assert.match(html, /\.sheet\.open, \.sheet\.open \.sheet-head, \.rig-view \{ background: linear-gradient/);
 });

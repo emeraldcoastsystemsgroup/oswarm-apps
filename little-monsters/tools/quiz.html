@@ -72,6 +72,7 @@
     <div id="review" class="lm-list review"></div>
     <div class="lm-hero-actions result-actions">
       <button type="button" class="lm-btn lm-btn-primary" onclick="location.reload()">Try another quiz</button>
+      <a class="lm-btn lm-btn-soft hide" id="backToClass" href="#">Back to the class</a>
       <a class="lm-btn lm-btn-ghost" href="/api/education/quiz">Pick a different class</a>
     </div>
   </div>
@@ -81,6 +82,7 @@
 <script>
 var classId = new URLSearchParams(location.search).get('classId') || '';
 var quizTopic = (new URLSearchParams(location.search).get('topic') || '').slice(0, 200);
+var studyTopicId = (new URLSearchParams(location.search).get('studyTopicId') || '').slice(0, 64);
 var questions = [], answers = [], idx = 0, answered = false, attemptId = '';
 
 function show(id) { ['loadCard', 'chooseCard', 'quizCard', 'resultCard'].forEach(function (k) { document.getElementById(k).classList.toggle('hide', k !== id); }); }
@@ -114,7 +116,9 @@ async function chooseClass() {
 async function start() {
   if (!classId) { chooseClass(); return; }
   try {
-    var resp = await fetch('/api/education/quiz/generate', {
+    var resp = studyTopicId
+      ? await fetch('/api/education/study-packages/topics/' + encodeURIComponent(studyTopicId) + '/quiz', { method: 'POST', headers: {'Content-Type':'application/json'}, body: '{}' })
+      : await fetch('/api/education/quiz/generate', {
       method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(quizTopic ? { classId: classId, count: 5, topic: quizTopic } : { classId: classId, count: 5 })
     });
     var data = await resp.json();
@@ -122,7 +126,9 @@ async function start() {
     questions = data.questions || [];
     attemptId = data.attemptId || '';
     if (!attemptId || !questions.length) { loadFail('The quiz attempt could not be started safely.'); return; }
-    document.getElementById('sub').innerHTML = (data.className ? escapeHtml(data.className) + ' · ' : '') + '<span class="lm-pill is-info">📖 Grounded in your textbook</span>';
+    document.getElementById('sub').innerHTML = (data.className ? escapeHtml(data.className) + ' · ' : '') + (studyTopicId
+      ? '<span class="lm-pill is-info">' + escapeHtml(data.topic || 'Topic quiz') + '</span>'
+      : '<span class="lm-pill is-info">📖 Grounded in your textbook</span>');
     show('quizCard');
     render();
   } catch (e) { loadFail('Error: ' + e.message); }
@@ -186,6 +192,7 @@ async function finish() {
 
 /** Render the answer key only after the server has consumed the attempt. */
 function showServerGrade(data) {
+  if (studyTopicId && classId) { var back = document.getElementById('backToClass'); back.href = '/api/education/class?classId=' + encodeURIComponent(classId) + '&tab=plan'; back.classList.remove('hide'); }
   var pct = data.scorePercent != null ? Number(data.scorePercent) : null;
   document.getElementById('scoreVal').textContent = pct != null ? pct + '%' : '—';
   document.getElementById('scoreMsg').textContent = data.correctAnswers + ' of ' + data.totalQuestions + ' correct — ' +

@@ -196,7 +196,7 @@ function titleBlock(input: DrawingInput, scale: number): string {
     ...cells,
     `<text x="${x + 2}" y="${y + SHEET.titleHeight - 2}" class="tb"><tspan class="tbk">PROJECTION</tspan> THIRD ANGLE</text>`,
     projectionSymbol(x + 52, y + SHEET.titleHeight - 4),
-    `<text x="${x + SHEET.titleWidth - 2}" y="${y + SHEET.titleHeight - 2}" class="tb" text-anchor="end">oshal scan-to-print</text>`,
+    `<text x="${x + SHEET.titleWidth - 2}" y="${y + SHEET.titleHeight - 2}" class="tb" text-anchor="end">Open Swarm Scan to Print</text>`,
   ].join('');
 }
 

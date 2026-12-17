@@ -28,11 +28,34 @@ RAIL_CONTENT_TYPE = "application/vnd.oshal.career-rail+json"
 _RAIL_HOSTS = ("http://127.0.0.1:", "http://localhost:", "http://[::1]:")
 _RAIL_LOCK = threading.Lock()
 _RAIL_FAILURE = None
+_LAST_META = threading.local()
+
+
+def resume_choice() -> dict[str, str]:
+    """Preferred model rail for tailored résumé/cover writing and review."""
+    return {
+        "provider": (os.environ.get("CAREER_RESUME_PROVIDER") or "").strip() or "antigravity-account",
+        "model": (os.environ.get("CAREER_RESUME_MODEL") or "").strip() or "gemini-3.8-flash-low",
+    }
+
+
+def last_completion_meta() -> dict | None:
+    """Metadata (`{provider, model}`) recorded by the most recent rail completion on this thread."""
+    meta = getattr(_LAST_META, "value", None)
+    return dict(meta) if isinstance(meta, dict) else None
 # The signed rail contract (lib/career-engine-runs.js): a grant is `<run id>.<secret>`; the key is
 # SHA-256("oshal-career-rail-grant-v1:" + secret); the signature is HMAC-SHA256(key,
 # "POST|<path>|<unix seconds>|<nonce>|<hex sha256(body)>"), sent as five headers.
 _RAIL_GRANT_RE = re.compile(r"^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.([A-Za-z0-9_-]{43})$", re.I)
 _RAIL_KEY_DOMAIN = b"oshal-career-rail-grant-v1:"
+
+
+class EmptyAnswer(Exception):
+    """The kernel refused one completion because the model's answer had no text (rail detail `empty-answer`).
+
+    Raised only to a caller that asked for it (complete_scoring(..., empty_is_unanswered=True), the settled nightly
+    pass): that one run is unanswered and the process keeps its rail. Every other caller trips the rail as before.
+    """
 
 
 class CareerWorkerUnavailable(RuntimeError):
@@ -169,8 +192,9 @@ def resolve_scoring_identity(model=None) -> ScoringIdentity:
                            primary['provider'], value['identity'])
 
 
-def _rail_completion(system, prompt, max_tokens, json_mode, identity=None):
-    """One completion on the dedicated Career bot through the package's worker rail."""
+def _rail_completion(system, prompt, max_tokens, json_mode, identity=None, empty_is_unanswered=False,
+                     bot=None, choice=None):
+    """One completion on a declared Career Swarm bot through the package's worker rail."""
     if _RAIL_FAILURE is not None:
         raise CareerWorkerUnavailable(_RAIL_FAILURE.reason, _RAIL_FAILURE.status)
     if not _rail_configured():
@@ -179,6 +203,10 @@ def _rail_completion(system, prompt, max_tokens, json_mode, identity=None):
         "system": system or "", "prompt": prompt or "",
         "maxTokens": int(max_tokens or 900), "jsonMode": bool(json_mode),
     }
+    if bot is not None:
+        document["bot"] = str(bot)
+    if isinstance(choice, dict) and choice.get("provider") and choice.get("model"):
+        document["choice"] = {"provider": str(choice["provider"]), "model": str(choice["model"])}
     if identity is not None:
         document['expectedModelIdentity'] = identity.expected
     body = json.dumps(document).encode('utf-8')
@@ -189,21 +217,28 @@ def _rail_completion(system, prompt, max_tokens, json_mode, identity=None):
                 or type(payload.get('fallback')) is not bool
                 or not payload['fallback'] and payload['provider'] != identity.provider):
             _rail_trip('model-identity-unavailable', status)
+        _LAST_META.value = {"provider": payload.get("provider"), "model": payload.get("model")}
         return payload
     error = payload.get("error")
+    if empty_is_unanswered and status == 503 and payload.get("detail") == "empty-answer":
+        raise EmptyAnswer("the model's answer had no text")
     _rail_trip(error if isinstance(error, str) and error else f"http-{status}", status or None)
     return ""  # unreachable: _rail_trip always raises
 
 
-def _complete_rail(system, prompt, max_tokens, json_mode) -> str:
-    return _rail_completion(system, prompt, max_tokens, json_mode)['text']
+def _complete_rail(system, prompt, max_tokens, json_mode, bot=None, choice=None) -> str:
+    return _rail_completion(system, prompt, max_tokens, json_mode, bot=bot, choice=choice)['text']
 
 
-def complete_scoring(system, prompt, *, max_tokens, model, identity: ScoringIdentity) -> ScoringAnswer:
-    """Keep attribution local to this completion; concurrent workers share no last-model state."""
+def complete_scoring(system, prompt, *, max_tokens, model, identity: ScoringIdentity,
+                     empty_is_unanswered=False) -> ScoringAnswer:
+    """Keep attribution local to this completion; concurrent workers share no last-model state.
+
+    With empty_is_unanswered, a native answer with no text raises EmptyAnswer instead of ending the run.
+    """
     if identity.expected is None:
         return ScoringAnswer(complete(system, prompt, max_tokens=max_tokens, model=model), identity.model)
-    payload = _rail_completion(system, prompt, max_tokens, True, identity)
+    payload = _rail_completion(system, prompt, max_tokens, True, identity, empty_is_unanswered)
     return ScoringAnswer(payload['text'], payload['model'], payload['provider'], payload['fallback'])
 
 SYSTEM = (
@@ -416,14 +451,15 @@ def _complete_cli(system, prompt, model):
 
 
 def complete(system: str, prompt: str, max_tokens: int = 900, json_mode: bool = True,
-             model: str | None = None) -> str | None:
+             model: str | None = None, bot: str | None = None, choice: dict | None = None) -> str | None:
     """Single LLM completion. In multi-user (OSHAL) mode: the Career worker rail, only — no
     subprocess, SDK or fallback is reachable, and a rail failure raises CareerWorkerUnavailable.
     Standalone: prefers the platform's configured codex credential (off the operator's Claude
     subscription); else a connected Anthropic key / OAuth (falling back to the `claude` CLI on
     rate-limit); else OpenAI."""
+    _LAST_META.value = None
     if _rail_mode():
-        return _complete_rail(system, prompt, max_tokens, json_mode)
+        return _complete_rail(system, prompt, max_tokens, json_mode, bot=bot, choice=choice)
     if _have_codex():
         return _complete_codex(system, prompt, json_mode=json_mode, max_tokens=max_tokens)
     if _have_raw_anthropic():
@@ -459,9 +495,22 @@ def parse_json(text: str) -> dict | None:
     if start < 0 or end < 0:
         return None
     try:
-        return json.loads(text[start:end + 1])
+        parsed = json.loads(text[start:end + 1])
+        if isinstance(parsed, dict):
+            return parsed
     except json.JSONDecodeError:
-        return None
+        pass
+    decoder = json.JSONDecoder()
+    pos = start
+    while 0 <= pos < len(text):
+        try:
+            parsed, _ = decoder.raw_decode(text, pos)
+            if isinstance(parsed, dict):
+                return parsed
+        except json.JSONDecodeError:
+            pass
+        pos = text.find("{", pos + 1)
+    return None
 
 
 _parse = parse_json  # backwards-compatible alias

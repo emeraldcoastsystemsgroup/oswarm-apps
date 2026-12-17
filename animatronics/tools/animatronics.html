@@ -219,8 +219,8 @@
   .confirm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px; margin: 6px 0; border: 1px solid var(--an-danger); border-radius: 8px; background: var(--an-panel2); }
   .confirm[hidden] { display: none; }
   button.danger-solid { background: var(--an-danger); color: #fff; border: 0; border-radius: 8px; min-height: 44px; padding: 0 16px; font-weight: 700; cursor: pointer; }
-  dialog#help { max-width: 560px; width: calc(100% - 32px); border: 1px solid var(--an-line); border-radius: 12px; background: var(--an-panel); color: var(--an-text); padding: 0 16px 16px; }
-  dialog#help::backdrop { background: rgba(0,0,0,.5); }
+  dialog#help, dialog#name-dialog { max-width: 560px; width: calc(100% - 32px); border: 1px solid var(--an-line); border-radius: 12px; background: var(--an-panel); color: var(--an-text); padding: 0 16px 16px; }
+  dialog#help::backdrop, dialog#name-dialog::backdrop { background: rgba(0,0,0,.5); }
   dialog#help .sheet-head { display: flex; align-items: center; justify-content: space-between; min-height: 56px; }
   dl.help dt { font-weight: 600; margin-top: 8px; } dl.help dd { margin: 2px 0 0; color: var(--an-muted); }
   @media (max-width: 760px) {
@@ -240,7 +240,7 @@
   }
   /* UX audit 2026-11-06 follow-up: the theme's card tone is translucent (light-blue --bg-card is 62% white), so every bar,
      sheet, menu and dialog this page added is that tone laid over the opaque page colour: nothing shows through (R3, R5). */
-  .view-bar, .menu[popover], dialog#help, .toast { background: linear-gradient(var(--an-panel), var(--an-panel)), var(--an-bg); }
+  .view-bar, .menu[popover], dialog#help, dialog#name-dialog, .toast { background: linear-gradient(var(--an-panel), var(--an-panel)), var(--an-bg); }
   @media (max-width: 760px) { .sheet.open, .sheet.open .sheet-head, .rig-view { background: linear-gradient(var(--an-panel), var(--an-panel)), var(--an-bg); } }
 </style>
 </head>
@@ -361,6 +361,16 @@
     </section>
   </aside>
 </div>
+<dialog id="name-dialog" aria-labelledby="name-heading">
+  <form id="name-form">
+    <h2 id="name-heading"></h2>
+    <p class="small" id="name-hint">Start with an uppercase letter. Use only uppercase letters, digits, or underscores.</p>
+    <label for="behavior-name">Name</label>
+    <input id="behavior-name" type="text" maxlength="40" autocomplete="off" aria-describedby="name-hint name-error" autofocus />
+    <p id="name-error" class="small" role="alert"></p>
+    <div class="row"><button id="name-submit" class="primary" type="submit">Save</button><button id="name-cancel" class="ghost" type="button">Cancel</button></div>
+  </form>
+</dialog>
 <dialog id="help" aria-labelledby="help-title">
   <div class="sheet-head"><strong id="help-title">How Animatronics works</strong><button type="button" class="link" id="help-close">Done</button></div>
   <dl class="help">

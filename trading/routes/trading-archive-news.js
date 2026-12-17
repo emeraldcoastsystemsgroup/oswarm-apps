@@ -55,7 +55,7 @@ async function readArchiveNews(ctx, symbol, now = new Date()) {
   }
   return { items, coverage: { source: 'World archive headlines', fetchedAt: now.toISOString(),
     from: new Date(now.getTime() - WINDOW_DAYS * 86400000).toISOString(), through: now.toISOString(), excluded,
-    note: 'Headlines oshal\'s World archive collected for this ticker from public news feeds over the last seven days; each shows its outlet and time. Repeated headlines are shown once.' } };
+    note: 'Headlines Open Swarm\'s World archive collected for this ticker from public news feeds over the last seven days; each shows its outlet and time. Repeated headlines are shown once.' } };
 }
 
 module.exports = { readArchiveNews };

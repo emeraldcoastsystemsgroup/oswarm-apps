@@ -414,7 +414,7 @@ function renderTvBleTable(ctx, phones, saveAndOpenPhone, openBleRemoveDialog) {
   body.replaceChildren(...phones.map((item) => {
     const row = document.createElement('tr');
     const before = item.paired && item.allowed === false;
-    const state = `${item.paired ? 'paired' : 'not paired'}, ${item.connected ? 'connected' : 'not connected'}${before ? ', paired before oshal asked' : ''}`;
+    const state = `${item.paired ? 'paired' : 'not paired'}, ${item.connected ? 'connected' : 'not connected'}${before ? ', paired before Open Swarm asked' : ''}`;
     for (const text of [`${item.name} (${item.address})`, state]) {
       const cell = document.createElement('td');
       cell.textContent = text;
@@ -549,18 +549,18 @@ async function installAndroidCompanionFromConnect(ctx, saveAndOpenPhone) {
   }
   const staged = await stageCompanionApk({ apk, bridge: ctx.bridge, nodeName: ctx.nodeName(), onProgress: (m) => ctx.say('androidStatus', m) });
   const serverUrl = installationOrigin();
-  ctx.say('androidStatus', `Installing oshal Orbit (${apk.file}) on ${serial}…`);
+  ctx.say('androidStatus', `Installing Orbit (${apk.file}) on ${serial}…`);
   const installed = await ctx.bridge('adb-install-apk', {
     serial, stageId: staged.stageId, sha256: staged.sha256, preferAndroid: true,
     launchPackage: 'com.oshal.remote', serverUrl
   }, 180000);
-  await ctx.remember('install apk', `Install oshal Orbit on ${serial}`, installed);
+  await ctx.remember('install apk', `Install Orbit on ${serial}`, installed);
   if (!installed.ok) { ctx.fail('androidStatus', 'android_apk', installed); return; }
   ctx.concierge.clearProblem();
   const info = await ctx.bridge('adb-info', { serial }, 30000);
   const name = info.ok && info.model ? `${info.manufacturer ? `${info.manufacturer} ` : ''}${info.model}` : serial;
   const device = await saveAndOpenPhone(ctx, 'android', serial, name);
-  ctx.say('androidStatus', `Installed oshal Orbit on ${device.name}.`);
+  ctx.say('androidStatus', `Installed Orbit on ${device.name}.`);
   await ctx.readStatus();
 }
 
@@ -584,7 +584,7 @@ export function mountRdpAndTvBle(ctx, saveAndOpenPhone, openBleRemoveDialog) {
     void ctx.run(() => connectRdpSession(ctx), 'rdpStatus', 'Connecting RDP');
   });
   $('pushAndroidApkBtn').addEventListener('click', () => {
-    void ctx.run(() => installAndroidCompanionFromConnect(ctx, saveAndOpenPhone), 'androidStatus', 'Installing oshal Companion');
+    void ctx.run(() => installAndroidCompanionFromConnect(ctx, saveAndOpenPhone), 'androidStatus', 'Installing Open Swarm Companion');
   });
   $('stagePushApkBtn').addEventListener('click', () => {
     void provisionStageAndroidApk(ctx);

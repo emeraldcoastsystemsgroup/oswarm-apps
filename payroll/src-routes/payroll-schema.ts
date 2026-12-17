@@ -124,7 +124,8 @@ export async function ensurePayrollSchema(pool: Pool): Promise<void> {
         contact_phone TEXT NOT NULL DEFAULT '',
         contact_email TEXT NOT NULL DEFAULT '',
         kind_of_employer TEXT NOT NULL DEFAULT 'N',
-        employment_code TEXT NOT NULL DEFAULT 'R'
+        employment_code TEXT NOT NULL DEFAULT 'R',
+        workweek_start_time TEXT NOT NULL DEFAULT '00:00'
       )`,
       // Legal identity — without these a W-2 cannot be issued, only previewed.
       // Monthly vs semiweekly decides WHEN a deposit is due — see the deposits report.
@@ -197,7 +198,9 @@ export async function ensurePayrollSchema(pool: Pool): Promise<void> {
         work_location TEXT NOT NULL DEFAULT '',
         pay_method TEXT NOT NULL DEFAULT 'check',
         pto_balance_hours NUMERIC NOT NULL DEFAULT 0,
-        sick_balance_hours NUMERIC NOT NULL DEFAULT 0
+        sick_balance_hours NUMERIC NOT NULL DEFAULT 0,
+        occupation TEXT NOT NULL DEFAULT '',
+        name_prefix TEXT NOT NULL DEFAULT ''
       )`,
       // Identity + classification + org placement (v2).
       // W-2 employee vs 1099 contractor — different forms, different taxes.
@@ -242,7 +245,15 @@ export async function ensurePayrollSchema(pool: Pool): Promise<void> {
         effective_to DATE,
         active BOOLEAN NOT NULL DEFAULT true,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        served_on DATE,
+        entered_on DATE,
+        priority_rank INTEGER,
+        order_pct NUMERIC,
+        levy_filing_status TEXT NOT NULL DEFAULT '',
+        levy_dependents INTEGER NOT NULL DEFAULT 0,
+        levy_additional_std INTEGER NOT NULL DEFAULT 0,
+        levy_statement_on DATE
       )`,
 
       /* ── runs ────────────────────────────────────────────────────────── */
@@ -334,7 +345,8 @@ export async function ensurePayrollSchema(pool: Pool): Promise<void> {
         gross_cents BIGINT NOT NULL DEFAULT 0,
         derived BOOLEAN NOT NULL DEFAULT false,
         memo TEXT NOT NULL DEFAULT '',
-        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        work_date DATE
       )`,
 
       /* ── per-check deduction rows ────────────────────────────────────── */
@@ -348,7 +360,8 @@ export async function ensurePayrollSchema(pool: Pool): Promise<void> {
         applied_cents BIGINT NOT NULL DEFAULT 0,
         arrears_added_cents BIGINT NOT NULL DEFAULT 0,
         reason TEXT NOT NULL DEFAULT '',
-        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        election_id TEXT NOT NULL DEFAULT ''
       )`,
 
       /* ── payment records ─────────────────────────────────────────────── */
@@ -444,11 +457,11 @@ export async function ensurePayrollSchema(pool: Pool): Promise<void> {
       { table: 'payroll_company', columns: ['user_sub', 'pay_frequency', 'legal_name', 'ein_encrypted', 'depositor_status', 'workweek_start_day', 'ach_odfi_routing', 'ach_company_id'] },
       { table: 'payroll_employees', columns: ['employee_id', 'user_sub', 'ssn_encrypted', 'ssn_last4', 'worker_type', 'flsa_exempt', 'department', 'pay_method'] },
       { table: 'payroll_bank_accounts', columns: ['account_id', 'user_sub', 'employee_id', 'routing_encrypted', 'split_order'] },
-      { table: 'payroll_deduction_elections', columns: ['election_id', 'user_sub', 'employee_id', 'code', 'arrears_cents'] },
+      { table: 'payroll_deduction_elections', columns: ['election_id', 'user_sub', 'employee_id', 'code', 'arrears_cents', 'served_on', 'priority_rank', 'levy_filing_status'] },
       { table: 'payroll_runs', columns: ['run_id', 'user_sub', 'kind', 'corrects_run_id', 'approved_by', 'suppress_voluntary'] },
       { table: 'payroll_run_lines', columns: ['run_id', 'employee_id', 'user_sub', 'net_cents', 'uses_earning_rows', 'workweek_hours', 'bonus_is_discretionary'] },
-      { table: 'payroll_line_earnings', columns: ['earning_id', 'user_sub', 'run_id', 'employee_id', 'code', 'workweek'] },
-      { table: 'payroll_line_deductions', columns: ['deduction_id', 'user_sub', 'run_id', 'employee_id', 'code', 'arrears_added_cents'] },
+      { table: 'payroll_line_earnings', columns: ['earning_id', 'user_sub', 'run_id', 'employee_id', 'code', 'workweek', 'work_date'] },
+      { table: 'payroll_line_deductions', columns: ['deduction_id', 'user_sub', 'run_id', 'employee_id', 'code', 'arrears_added_cents', 'election_id'] },
       { table: 'payroll_payments', columns: ['payment_id', 'user_sub', 'run_id', 'employee_id', 'method', 'status', 'ach_trace', 'return_code', 'returned_on'] },
       { table: 'payroll_audit', columns: ['user_sub', 'entity', 'entity_id', 'action', 'actor', 'before_json', 'after_json'] },
       { table: 'payroll_ach_events', columns: ['event_id', 'user_sub', 'kind', 'code', 'original_trace', 'payment_id', 'applied'] },

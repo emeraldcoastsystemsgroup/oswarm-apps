@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {draftSnapshot} from '../tools/office-assistant.mjs';
 
-test('proposal baseline detects outline, format, title and theme changes', () => {
-  const draft={kind:'pptx',title:'Review',outline:'Goal\nOriginal',theme:'aurora'};
+test('proposal baseline detects outline, format, title, subtitle and theme changes', () => {
+  const draft={kind:'pptx',title:'Review',subtitle:'Q3',outline:'Goal\nOriginal',theme:'aurora'};
   const before=draftSnapshot(draft);
   assert.equal(before,draftSnapshot({...draft}));
   for(const field of Object.keys(draft)) assert.notEqual(before,draftSnapshot({...draft,[field]:'changed'}));

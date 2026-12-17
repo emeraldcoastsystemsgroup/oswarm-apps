@@ -215,6 +215,47 @@ test('Child ▾ is a live household profile switcher at the left of the header w
   });
 });
 
+test('a delayed brief cannot replace the visible brief for a different child', async () => {
+  const children = [
+    { childId: 'aster', name: 'Aster', hasData: true, totalWatched: 2, hasBrief: true, brief: '## Paper craft' },
+    { childId: 'birch', name: 'Birch', hasData: true, totalWatched: 1, hasBrief: true, brief: '## Watercolor' },
+  ];
+  await withPage({ children }, async (page, server) => {
+    await page.goto(server.base + '/api/youtube-kids/');
+    await page.getByRole('heading', {name: 'Paper craft', exact: true}).waitFor();
+    const select = async (child) => {
+      await page.locator('#childPickerBtn').click();
+      await page.locator('[data-child-id="' + child + '"] .child-select').click();
+    };
+    await select('birch');
+    await page.getByRole('heading', {name: 'Watercolor', exact: true}).waitFor();
+    const requested = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    const path = url => url.pathname.endsWith('/brief') && url.searchParams.get('childId') === 'aster';
+    const delayed = page.waitForResponse(reply => path(new URL(reply.url())));
+    delayed.catch(() => {});
+    await page.route(path, async route => {
+      const actual = await route.fetch();
+      requested.resolve(actual.status());
+      await release.promise;
+      await route.fulfill({response: actual});
+    }, {times: 1});
+    try {
+      await select('aster');
+      assert.equal(await requested.promise, 200);
+      await select('birch');
+      await page.getByRole('heading', {name: 'Watercolor', exact: true}).waitFor();
+      release.resolve();
+      await (await delayed).finished();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await page.locator('#childPickerLabel').textContent(), 'Birch');
+      assert.equal(await page.locator('.brief h2').textContent(), 'Watercolor');
+    } finally {
+      release.resolve();
+    }
+  });
+});
+
 /**
  * @description Run the review template's module script (the part below the redirect) against stub elements and stub platform
  * modules, the way sports-edge/tests/review-page.test.js does. @param {'none'|'one'|'throws'} actions What the workflow module renders.

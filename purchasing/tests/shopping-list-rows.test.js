@@ -57,7 +57,7 @@ test('List is the one tile and the default view, and its Add an item field write
   assert.match(page, /api\('\/lists\/' \+ listId \+ '\/items', \{ method: 'POST', body: JSON\.stringify\(\{ title, quantity: 1 \}\) \}\)/);
   assert.match(page, /updateRow\(i, \{ checked: box\.checked \}\)/);
   assert.match(page, /updateRow\(i, \{ quantity: qty \+ 1 \}\)/);
-  assert.match(page, /\$\('#checkout'\)\.classList\.toggle\('hidden', !RAIL\);\s*\$\('#checkout'\)\.disabled = !pending\.length;/);
+  assert.match(page, /\$\('#order'\)\.disabled = !pending\.length;/, 'Order is ready while something is left to buy (1.5.0: it needs no rail)');
   assert.match(page, /font-size: 16px/, 'the field does not zoom on a phone');
 });
 

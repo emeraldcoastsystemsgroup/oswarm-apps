@@ -22,7 +22,7 @@ import { DEDUCTION_CODES, EARNINGS_CODES, deductionCode } from './payroll-codes'
 import { grossUp } from './payroll-grossup';
 import {
   auditTrail, createPayments, getDeductionRows, getLineEarnings, recomputeLineV2,
-  recordAudit, setLineEarnings,
+  recordAudit, setLineEarnings, type Queryable,
 } from './payroll-ledger';
 import {
   last4, maskAccount, maskSsn, normalizeEin, normalizeRouting, normalizeSsn,
@@ -30,6 +30,11 @@ import {
 } from './payroll-identity';
 import { deductionRegister, depositSchedule, laborDistribution, runJournal } from './payroll-reports';
 import { allocateTraceStart, buildAchFile } from './payroll-nacha';
+import { LookbackInputError, depositorStatusFromLookback, requireLookbackYear } from './payroll-deposits';
+import { isGarnishmentCode, orderFactsFromInput, type OrderFacts } from './payroll-garnish';
+import { assignWorkweeks, carriedWorkweeks } from './payroll-workweek';
+import { flsaRecords } from './payroll-flsa-records';
+import type { DeductionRow, EarningRow } from './payroll-payrun';
 import { form940, form941, w2Document } from './payroll-forms';
 import {
   DEFAULT_SUTA_RATE_PCT, DEFAULT_SUTA_WAGE_BASE_CENTS, PAY_PERIODS, TAX_YEAR, minimumWageCents,
@@ -52,9 +57,9 @@ async function owned(ctx: AppContext, table: string, idCol: string, id: string, 
   return r.rows[0] || null;
 }
 
-/** Engine options for one employee on one run. */
-async function engineOpts(ctx: AppContext, sub: string, run: Row, emp: Row) {
-  const company = await getCompany(ctx.pool, sub);
+/** Engine options for one employee on one run, read through any client (a pool, or approval's transaction). */
+async function engineOpts(q: Queryable, sub: string, run: Row, emp: Row) {
+  const company = await getCompany(q, sub);
   const payDate = isoDate(run.pay_date);
   const year = Number(payDate.slice(0, 4));
   return {
@@ -65,7 +70,7 @@ async function engineOpts(ctx: AppContext, sub: string, run: Row, emp: Row) {
       manualRatePct: num(emp.state_rate_pct),
       allowances: num(emp.state_allowances),
     },
-    ytd: await ytdBefore(ctx.pool, sub, emp, payDate, String(run.run_id)),
+    ytd: await ytdBefore(q, sub, emp, payDate, String(run.run_id)),
     employerTax: {
       sutaRatePct: num(company.suta_rate_pct, DEFAULT_SUTA_RATE_PCT),
       sutaWageBaseCents: money(company.suta_wage_base_cents, DEFAULT_SUTA_WAGE_BASE_CENTS),
@@ -73,7 +78,59 @@ async function engineOpts(ctx: AppContext, sub: string, run: Row, emp: Row) {
       minimumWageCents: minimumWageCents(String(emp.state_code || company.state_code || ''), payDate),
     },
     suppressVoluntaryDeductions: run.suppress_voluntary === true,
+    payDate,
   };
+}
+
+/**
+ * @description Recompute a line built from earning rows, with that engine, on any
+ * client. Approval passes this in so a paid line keeps its earning rows and its
+ * deduction elections instead of being recomputed from hours and rate.
+ * @param q - The approving transaction's client.
+ * @param sub - Owning OIDC sub.
+ * @param run - The run being approved.
+ * @param emp - The employee row.
+ * @returns The recomputed check, including any garnishment refusals.
+ */
+export async function recomputeEarningRowLine(q: Queryable, sub: string, run: Row, emp: Row) {
+  const empId = String(emp.employee_id);
+  const dated = await datedEarnings(q, sub, run, emp, await getLineEarnings(q, sub, String(run.run_id), empId));
+  const deductions = withSettings(emp, await getDeductionRows(q, sub, empId, isoDate(run.pay_date)));
+  return recomputeLineV2(q, sub, run, emp, dated.rows, deductions, { ...await engineOpts(q, sub, run, emp), ...dated.opts });
+}
+
+/**
+ * The deductions set on the employee form (401(k) and Roth percentages, health
+ * premium, other post-tax, the single garnishment amount) as rows, for every code
+ * no election already covers, so a line moved to earning rows (Hours by day)
+ * keeps the deductions the hours-and-rate line took. The single garnishment
+ * amount stays unused once garnishment orders are on file, as on that line.
+ */
+function withSettings(emp: Row, elections: DeductionRow[]): DeductionRow[] {
+  const has = new Set(elections.map((e) => e.code));
+  const out = [...elections];
+  const add = (row: DeductionRow) => { if (!has.has(row.code)) out.push(row); };
+  if (num(emp.k401_pct) > 0) add({ code: 'K401', amountCents: 0, percentOfGross: num(emp.k401_pct) });
+  if (num(emp.roth_pct) > 0) add({ code: 'ROTH401', amountCents: 0, percentOfGross: num(emp.roth_pct) });
+  if (money(emp.health_per_period_cents) > 0) add({ code: 'MED125', amountCents: money(emp.health_per_period_cents) });
+  if (money(emp.other_posttax_cents) > 0) add({ code: 'OTHER_POST', amountCents: money(emp.other_posttax_cents) });
+  if (money(emp.garnishment_cents) > 0 && !elections.some((e) => isGarnishmentCode(e.code))) {
+    add({ code: 'GARN_CREDITOR', amountCents: money(emp.garnishment_cents) });
+  }
+  return out;
+}
+
+/**
+ * Place dated rows in the company's workweeks and read what earlier paid checks
+ * recorded for a workweek this check shares (payroll-workweek). Undated rows
+ * pass through as entered.
+ */
+async function datedEarnings(q: Queryable, sub: string, run: Row, emp: Row, rows: EarningRow[]) {
+  const company = await getCompany(q, sub);
+  const placed = assignWorkweeks(rows, isoDate(run.period_start), isoDate(run.period_end), num(company.workweek_start_day));
+  if (placed.refusal || !Object.keys(placed.weekStarts).length) return { rows: placed.rows, opts: {}, refusal: placed.refusal };
+  const carried = await carriedWorkweeks(q, sub, String(emp.employee_id), String(run.run_id), placed.weekStarts, isoDate(run.period_start));
+  return { rows: placed.rows, opts: { carriedWorkweeks: carried, weekStarts: placed.weekStarts }, refusal: '' };
 }
 
 /** Register identity + PII routes. */
@@ -87,7 +144,7 @@ function identityRoutes(router: Router, ctx: AppContext, guarded: Guarded): void
       `UPDATE payroll_company SET legal_name=$2, trade_name=$3, address_line1=$4, address_line2=$5,
               city=$6, postal_code=$7, state_account_number=$8, depositor_status=$9,
               workweek_start_day=$10, ein_encrypted=COALESCE($11, ein_encrypted),
-              ein_last4=COALESCE($12, ein_last4), updated_at=now()
+              ein_last4=COALESCE($12, ein_last4), workweek_start_time=$13, updated_at=now()
         WHERE user_sub=$1 RETURNING *`,
       [sub, String(b.legalName || '').slice(0, 200), String(b.tradeName || '').slice(0, 200),
         String(b.addressLine1 || '').slice(0, 200), String(b.addressLine2 || '').slice(0, 200),
@@ -95,7 +152,9 @@ function identityRoutes(router: Router, ctx: AppContext, guarded: Guarded): void
         String(b.stateAccountNumber || '').slice(0, 40),
         b.depositorStatus === 'semiweekly' ? 'semiweekly' : 'monthly',
         Math.min(6, Math.max(0, Math.trunc(num(b.workweekStartDay)))),
-        ein ? await sealIdentifier(sub, ein) : null, ein ? last4(ein) : null]);
+        ein ? await sealIdentifier(sub, ein) : null, ein ? last4(ein) : null,
+        // 29 CFR 516.2(a)(5): the time of day the workweek begins, beside its day.
+        /^([01]\d|2[0-3]):[0-5]\d$/.test(String(b.workweekStartTime || '')) ? String(b.workweekStartTime) : '00:00']);
     await recordAudit(ctx.pool, sub, 'company', sub, 'update', sub, before, r.rows[0]);
     res.json({ company: scrubSecrets(r.rows[0]) });
   }));
@@ -204,29 +263,6 @@ function electionRoutes(router: Router, ctx: AppContext, guarded: Guarded): void
     res.json({ elections: normalizeRows(rows) });
   }));
 
-  router.post('/employees/:id/deductions', guarded('elections.create', async (req, res, sub) => {
-    const b = (req.body || {}) as Record<string, unknown>;
-    const id = String(req.params.id);
-    const code = String(b.code || '').toUpperCase();
-    if (!deductionCode(code)) {
-      res.status(400).json({ error: 'unknown_code', message: `Unknown deduction code ${code}.` }); return;
-    }
-    if (!await owned(ctx, 'payroll_employees', 'employee_id', id, sub)) { res.status(404).json({ error: 'not_found' }); return; }
-    const electionId = crypto.randomUUID();
-    const r = await ctx.pool.query(
-      `INSERT INTO payroll_deduction_elections (election_id, user_sub, employee_id, code, amount_cents,
-          percent_of_gross, annual_limit_cents, support_ccpa_pct, payee, case_number, effective_from, effective_to)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
-      [electionId, sub, id, code, money(b.amountCents),
-        b.percentOfGross === undefined ? null : num(b.percentOfGross),
-        b.annualLimitCents === undefined ? null : money(b.annualLimitCents),
-        b.supportCcpaPct === undefined ? null : Math.min(65, num(b.supportCcpaPct)),
-        String(b.payee || '').slice(0, 120), String(b.caseNumber || '').slice(0, 60),
-        b.effectiveFrom || null, b.effectiveTo || null]);
-    await recordAudit(ctx.pool, sub, 'deduction_election', electionId, 'create', sub, null, r.rows[0]);
-    res.json({ election: normalizeDates(r.rows[0]) });
-  }));
-
   router.delete('/employees/:id/deductions/:electionId', guarded('elections.delete', async (req, res, sub) => {
     const eid = String(req.params.electionId);
     const before = await owned(ctx, 'payroll_deduction_elections', 'election_id', eid, sub);
@@ -265,15 +301,18 @@ function earningsRoutes(router: Router, ctx: AppContext, guarded: Guarded): void
       res.status(400).json({ error: 'unknown_earnings_code', message: `Unknown code(s): ${[...new Set(unknown)].join(', ')}.` });
       return;
     }
-    const earnings = rows.map((r) => ({
+    const entered = rows.map((r) => ({
       code: String(r.code).toUpperCase(), hours: num(r.hours), rateCents: money(r.rateCents),
       amountCents: money(r.amountCents), workweek: Math.max(1, Math.trunc(num(r.workweek, 1)) || 1),
-      memo: String(r.memo || ''),
+      memo: String(r.memo || ''), ...(r.workDate ? { workDate: String(r.workDate).slice(0, 10) } : {}),
     }));
-    await setLineEarnings(ctx.pool, sub, runId, empId, earnings);
-    const deductions = await getDeductionRows(ctx.pool, sub, empId, isoDate(run.pay_date));
-    const check = await recomputeLineV2(ctx.pool, sub, run, emp, earnings, deductions,
-      await engineOpts(ctx, sub, run, emp));
+    // A dated row's workweek comes from its date (29 CFR 516.2(a)(7)), never from the typed index.
+    const dated = await datedEarnings(ctx.pool, sub, run, emp, entered);
+    if (dated.refusal) { res.status(422).json({ error: 'bad_work_date', message: dated.refusal }); return; }
+    await setLineEarnings(ctx.pool, sub, runId, empId, dated.rows);
+    const deductions = withSettings(emp, await getDeductionRows(ctx.pool, sub, empId, isoDate(run.pay_date)));
+    const check = await recomputeLineV2(ctx.pool, sub, run, emp, dated.rows, deductions,
+      { ...await engineOpts(ctx.pool, sub, run, emp), ...dated.opts });
     res.json({ ok: true, check, warnings: check.warnings });
   }));
 
@@ -296,11 +335,119 @@ function earningsRoutes(router: Router, ctx: AppContext, guarded: Guarded): void
       deductionsCents: money(emp.w4_deductions_cents),
       extraWithholdingCents: money(emp.w4_extra_withholding_cents),
       exempt: emp.w4_exempt === true,
-    }, await engineOpts(ctx, sub, run, emp));
+    }, await engineOpts(ctx.pool, sub, run, emp));
     res.json({
       grossCents: result.grossCents, achievedNetCents: result.achievedNetCents,
       exact: result.exact, iterations: result.iterations, warnings: result.warnings,
     });
+  }));
+}
+
+/** Insert one deduction election; a garnishment order's facts come checked from orderFactsFromInput. */
+async function insertElection(
+  ctx: AppContext, sub: string, employeeId: string, code: string, b: Record<string, unknown>, f?: OrderFacts,
+): Promise<{ electionId: string; row: Row }> {
+  const electionId = crypto.randomUUID();
+  const r = await ctx.pool.query(
+    `INSERT INTO payroll_deduction_elections (election_id, user_sub, employee_id, code, amount_cents,
+        percent_of_gross, annual_limit_cents, support_ccpa_pct, payee, case_number, effective_from, effective_to,
+        served_on, entered_on, priority_rank, order_pct, levy_filing_status, levy_dependents, levy_additional_std,
+        levy_statement_on)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING *`,
+    [electionId, sub, employeeId, code, f ? f.amountCents : money(b.amountCents),
+      b.percentOfGross === undefined || f ? null : num(b.percentOfGross),
+      b.annualLimitCents === undefined ? null : money(b.annualLimitCents),
+      f ? f.supportCcpaPct : (b.supportCcpaPct === undefined ? null : Math.min(65, num(b.supportCcpaPct))),
+      String(b.payee || '').slice(0, 120), String(b.caseNumber || '').slice(0, 60),
+      b.effectiveFrom || null, b.effectiveTo || null,
+      f ? f.servedOn : null, f ? f.enteredOn : null, f ? f.priorityRank : null, f ? f.orderPct : null,
+      f ? f.levyFilingStatus : '', f ? f.levyDependents : 0, f ? f.levyAdditionalStd : 0, f ? f.levyStatementOn : null]);
+  return { electionId, row: r.rows[0] };
+}
+
+/** Register the routes that create an election and correct a garnishment order's facts. */
+function orderRoutes(router: Router, ctx: AppContext, guarded: Guarded): void {
+  router.post('/employees/:id/deductions', guarded('elections.create', async (req, res, sub) => {
+    const b = (req.body || {}) as Record<string, unknown>;
+    const id = String(req.params.id);
+    const code = String(b.code || '').toUpperCase();
+    if (!deductionCode(code)) {
+      res.status(400).json({ error: 'unknown_code', message: `Unknown deduction code ${code}.` }); return;
+    }
+    // A garnishment order carries the facts its limit and priority depend on (payroll-garnish).
+    const order = isGarnishmentCode(code) ? orderFactsFromInput(code, b) : null;
+    if (order && order.message) { res.status(400).json({ error: 'bad_order', message: order.message }); return; }
+    if (!await owned(ctx, 'payroll_employees', 'employee_id', id, sub)) { res.status(404).json({ error: 'not_found' }); return; }
+    const { electionId, row } = await insertElection(ctx, sub, id, code, b, order?.facts);
+    await recordAudit(ctx.pool, sub, 'deduction_election', electionId, 'create', sub, null, row);
+    res.json({ election: normalizeDates(row) });
+  }));
+
+  /** PUT /employees/:id/deductions/:electionId/order — correct a garnishment order's facts; audited. */
+  router.put('/employees/:id/deductions/:electionId/order', guarded('elections.order', async (req, res, sub) => {
+    const eid = String(req.params.electionId);
+    const before = await owned(ctx, 'payroll_deduction_elections', 'election_id', eid, sub);
+    if (!before || String(before.employee_id) !== String(req.params.id)) { res.status(404).json({ error: 'not_found' }); return; }
+    const code = String(before.code);
+    if (!isGarnishmentCode(code)) { res.status(400).json({ error: 'not_an_order', message: 'Only a garnishment order has order facts.' }); return; }
+    const order = orderFactsFromInput(code, { ...(req.body || {}) as Record<string, unknown> });
+    if (!order.facts) { res.status(400).json({ error: 'bad_order', message: order.message }); return; }
+    const f = order.facts;
+    const r = await ctx.pool.query(
+      `UPDATE payroll_deduction_elections SET amount_cents=$3, order_pct=$4, support_ccpa_pct=$5, served_on=$6,
+          entered_on=$7, priority_rank=$8, levy_filing_status=$9, levy_dependents=$10, levy_additional_std=$11,
+          levy_statement_on=$12, updated_at=now()
+        WHERE election_id=$1 AND user_sub=$2 RETURNING *`,
+      [eid, sub, f.amountCents, f.orderPct, f.supportCcpaPct, f.servedOn, f.enteredOn, f.priorityRank,
+        f.levyFilingStatus, f.levyDependents, f.levyAdditionalStd, f.levyStatementOn]);
+    await recordAudit(ctx.pool, sub, 'deduction_election', eid, 'order-facts', sub, before, r.rows[0]);
+    res.json({ election: normalizeDates(r.rows[0]) });
+  }));
+}
+
+/** Register the 29 CFR 516.2 payroll record. */
+function recordRoutes(router: Router, ctx: AppContext, guarded: Guarded): void {
+  /** GET /reports/flsa-records/:employeeId?from&to — the FLSA record from stored rows; reads only. */
+  router.get('/reports/flsa-records/:employeeId', guarded('reports.flsa', async (req, res, sub) => {
+    const from = isoDate(req.query.from || `${TAX_YEAR}-01-01`);
+    const to = isoDate(req.query.to || `${TAX_YEAR}-12-31`);
+    const record = await flsaRecords(ctx.pool, sub, String(req.params.employeeId), from, to);
+    if (!record) { res.status(404).json({ error: 'not_found' }); return; }
+    res.json(record);
+  }));
+}
+
+/** Register the federal deposit schedule and the lookback status routes. */
+function depositRoutes(router: Router, ctx: AppContext, guarded: Guarded): void {
+  /**
+   * GET /reports/deposits — what each deposit period owes and when. A due date
+   * in a year the IRS calendar does not hold travels as words on that row.
+   */
+  router.get('/reports/deposits', guarded('reports.deposits', async (req, res, sub) => {
+    const year = Number(String(req.query.year || TAX_YEAR).replace(/\D/g, '')) || TAX_YEAR;
+    const company = await getCompany(ctx.pool, sub);
+    const status = String(company.depositor_status || 'monthly');
+    const schedule = await depositSchedule(ctx.pool, sub, year, status, isoDate(new Date()));
+    res.json({ ...schedule, depositorStatus: status });
+  }));
+
+  /**
+   * GET /deposits/lookback — monthly or semiweekly from the four lookback
+   * quarters the person enters. Computes only; nothing is saved here.
+   */
+  router.get('/deposits/lookback', guarded('deposits.lookback', async (req, res) => {
+    const year = Number(String(req.query.year || TAX_YEAR).replace(/\D/g, '')) || TAX_YEAR;
+    const filed944 = String(req.query.filed944 || '') === 'true';
+    const amounts = ['q1', 'q2', 'q3', 'q4'].map((k) => req.query[k]);
+    try {
+      // With no amounts yet, answer which quarters to look up; with all four, the status.
+      res.json(amounts.some((a) => a === undefined || a === '')
+        ? { year, filed944, period: requireLookbackYear(year, filed944) }
+        : { ...depositorStatusFromLookback(year, amounts.map((a) => String(a)), filed944), filed944 });
+    } catch (err) {
+      if (!(err instanceof LookbackInputError)) throw err;
+      res.status(422).json({ error: err.code, message: err.message });
+    }
   }));
 }
 
@@ -310,16 +457,6 @@ function reportRoutes(router: Router, ctx: AppContext, guarded: Guarded): void {
     const j = await runJournal(ctx.pool, sub, String(req.params.runId));
     if (!j) { res.status(404).json({ error: 'not_found' }); return; }
     res.json(j);
-  }));
-
-  router.get('/reports/deposits', guarded('reports.deposits', async (req, res, sub) => {
-    const year = Number(String(req.query.year || TAX_YEAR).replace(/\D/g, '')) || TAX_YEAR;
-    const company = await getCompany(ctx.pool, sub);
-    res.json({
-      year,
-      depositorStatus: String(company.depositor_status || 'monthly'),
-      obligations: await depositSchedule(ctx.pool, sub, year, String(company.depositor_status || 'monthly')),
-    });
   }));
 
   router.get('/reports/deduction-register', guarded('reports.deductions', async (req, res, sub) => {
@@ -497,8 +634,11 @@ function artifactRoutes(router: Router, ctx: AppContext, guarded: Guarded): void
 export function registerV2Routes(router: Router, ctx: AppContext, guarded: Guarded): void {
   identityRoutes(router, ctx, guarded);
   electionRoutes(router, ctx, guarded);
+  orderRoutes(router, ctx, guarded);
   earningsRoutes(router, ctx, guarded);
   reportRoutes(router, ctx, guarded);
+  depositRoutes(router, ctx, guarded);
+  recordRoutes(router, ctx, guarded);
   artifactRoutes(router, ctx, guarded);
 }
 

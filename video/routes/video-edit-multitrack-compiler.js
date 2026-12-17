@@ -52,11 +52,8 @@ function sourceInputs(graph, input, active) {
         const source = input.document.sources[key];
         if (!['video', 'audio'].includes(source.kind))
             failInvalid();
-        const file = Object.hasOwn(input.media, key) ? input.media[key] : null;
-        if (typeof file !== 'string' || !/^(?:\/|[A-Za-z]:[\\/])/.test(file) || /[\0\r\n]/.test(file))
-            throw new video_edit_compiler_1.TimelineCompileError('timeline_media_unavailable');
         const index = graph.count++, frames = int(source.frames, 1, source.kind === 'video' ? 900 : 1800);
-        graph.inputs.push('-protocol_whitelist', 'file', '-f', source.kind === 'video' ? 'mov' : 'wav', '-i', `file:${file}`);
+        graph.inputs.push(...(0, video_edit_compiler_1.mediaInput)(input.media, key, source.kind));
         const labels = { video: Array.from({ length: count.video }, (_, use) => `mv${index}_${use}`), audio: Array.from({ length: count.audio }, (_, use) => `ma${index}_${use}`) };
         if (count.video) {
             if (source.kind !== 'video')
@@ -131,13 +128,13 @@ function titlesAndStickers(graph, input, video, total30, spec) {
             const start30 = int(title.start, 0, total30 - 1), end30 = int(title.end, start30 + 1, total30);
             if (typeof title.text !== 'string' || title.text.length > 240 || /[\u0000-\u001f]/.test(title.text))
                 failInvalid();
-            const divisor = { small: 24, medium: 16, large: 10 }[title.size];
-            if (!divisor || !['top', 'center', 'bottom'].includes(title.position))
+            const fontSize = (0, video_edit_compiler_1.titleFontSize)(title.text, title.size, spec.width, spec.height);
+            if (!fontSize || !['top', 'center', 'bottom'].includes(title.position))
                 failInvalid();
             const margin = Math.round(spec.height / 12), y = title.position === 'top' ? String(margin) : title.position === 'center' ? '(h-text_h)/2' : `h-text_h-${margin}`;
             const name = `title-${index}.txt`;
-            files.push({ name, text: title.text });
-            filters.push(`drawtext=textfile=${name}:expansion=none:fontfile=${input.fontFile}:fontsize=${Math.round(spec.height / divisor)}:fontcolor=white:borderw=3:bordercolor=black:x=(w-text_w)/2:y=${y}:enable='between(n,${start30 * spec.fpsScale},${end30 * spec.fpsScale - 1})'`);
+            files.push({ name, text: (0, video_edit_compiler_1.renderTitleText)(title.text) });
+            filters.push(`drawtext=textfile=${name}:expansion=none:fontfile=${input.fontFile}:fontsize=${fontSize}:fontcolor=white:borderw=3:bordercolor=black:x=(w-text_w)/2:y=${y}:enable='between(n,${start30 * spec.fpsScale},${end30 * spec.fpsScale - 1})'`);
         }
         if (!hasStickers) {
             graph.parts.push(`[${stage}]${filters.join(',')},format=yuv420p[vout]`);
@@ -159,7 +156,7 @@ function compileMultitrack(input) {
         throw new video_edit_compiler_1.TimelineCompileError('timeline_empty');
     if (all.length > 32 || tracks.filter(track => track.kind === 'video').length > 4 || tracks.filter(track => track.kind === 'audio').length > 8)
         failInvalid();
-    const spec = (0, video_edit_compiler_1.resolveCompileSpec)(input.variant, input.resolution, input.fps, failInvalid, input.document.profile);
+    const spec = (0, video_edit_compiler_1.resolveCompileSpec)(input.variant, input.resolution, input.fps, failInvalid, input.document.profile, input.document.aspectRatio);
     const total30 = int(Math.max(...all.map(clip => {
         const first = int(clip.in, 0, 1799), last = int(clip.out, first + 1, input.document.sources[clip.source]?.frames ?? 0);
         return int(clip.start, 0, 1799) + (0, video_edit_compiler_1.clipDuration30)(first, last, clip.speed, failInvalid).dur30;
@@ -189,5 +186,5 @@ function compileMultitrack(input) {
         '-crf', String(spec.crf), '-pix_fmt', 'yuv420p', '-r', String(spec.fps), '-frames:v', String(outFrames), '-threads', String(threads),
         '-c:a', 'aac', '-b:a', spec.audioBitrate, '-ar', '48000', '-ac', '2', '-movflags', '+faststart', '-f', 'mp4', 'file:output.mp4'];
     return { args, filterGraph, files, output: 'output.mp4', frames: outFrames,
-        samples: total30 * SAMPLES, width: spec.width, height: spec.height, fps: spec.fps, profileId: spec.profileId };
+        samples: total30 * SAMPLES, width: spec.width, height: spec.height, fps: spec.fps, profileId: spec.profileId, aspectRatio: spec.aspectRatio };
 }

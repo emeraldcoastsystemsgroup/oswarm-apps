@@ -67,7 +67,7 @@ async function portfolioManagementAction(button,token){
   if(act==='management-reconcile'){
    const ticketId=button.dataset.ticket,orderId=document.querySelector('[data-live-reconcile="'+CSS.escape(ticketId)+'"]')?.value;
    if(!/^[0-9]+$/.test(orderId||''))throw Error('Enter the numeric broker order ID.');
-   if(!confirm('Match uncertain attempt '+ticketId+' to broker order '+orderId+'? OSHAL verifies the exact account, order terms and submission time. This sends no new order.'))return;
+   if(!confirm('Match uncertain attempt '+ticketId+' to broker order '+orderId+'? Open Swarm verifies the exact account, order terms and submission time. This sends no new order.'))return;
    await api('/portfolio/live/reconcile',jbody('POST',{watchId:id,ticketId,orderId,confirm:true}));if(!stale(token)){await renderNativePortfolioView(token);managementNotice('Attempt reconciled to the verified broker order.');}return;
   }
   if(act==='management-ticket'){

@@ -47,8 +47,9 @@ test('served group capability agrees with the real immutable agent model and cur
 
 test('natural edit guidance requires a fresh contract/read and an actual held card before any new completion',()=>{
  const flat=persona.replace(/\s+/g,' ');
- assert.match(flat,/Use the complete current editing contract included in the create-apply-edits tool description in each new request/);
- assert.match(flat,/If that full contract is not supplied, read create-editing-contract before constructing any edit/);
+ assert.match(flat,/Before constructing edits, read create-editing-contract for the current operation schema/);
+ assert.match(flat,/For a question about a saved illustration.*layers, shapes, text or properties, call create-read-project/);
+ assert.match(flat,/Use the recordId from CURRENT DOCUMENT for the open project/);
  assert.match(flat,/create-read-project for its actual current revision, layer identities, hierarchy and locks/);
  assert.match(flat,/To ask approval for an allowed edit, call create-apply-edits: the kernel holds the exact proposal on an approval card and does not execute it yet/);
  assert.match(flat,/A prose promise or question without a held card is not an edit proposal/);
@@ -56,18 +57,31 @@ test('natural edit guidance requires a fresh contract/read and an actual held ca
 });
 
 
-test('current apply-tool context contains the full source editing contract without changing approval or owner inputs',async()=>{
+test('concise descriptions expose saved layer reads and the live contract before the held write',async()=>{
  const {editingContract}=await import('../tools/editor/agent-tools.mjs');
  const manifest=fs.readFileSync(path.join(__dirname,'..','oshal-app.yaml'),'utf8');
- const start=manifest.indexOf('\n  - name: create-apply-edits\n');assert.ok(start>=0);
- const end=manifest.indexOf('\n  - name:',start+1),tool=manifest.slice(start,end<0?undefined:end);
- const block=tool.match(/\n    description: \|-\n([\s\S]*?)\n    executor:/);assert.ok(block,'current native tool description, not ignored usage instructions');
- const embedded=block[1].match(/CURRENT_EDITING_CONTRACT_JSON\n      (\{[^\n]*\})\n      END_CURRENT_EDITING_CONTRACT_JSON/);assert.ok(embedded);
- assert.deepEqual(JSON.parse(embedded[1]),editingContract(),'every current convention, schema, example, limit and unsupported capability reaches the tool context');
- assert.ok(Buffer.byteLength(block[1])<=16*1024,'native ToolContract summary bound');
+ const extractTool = (name) => {
+    const start = manifest.indexOf(`\n  - name: ${name}\n`);
+    assert.ok(start >= 0, name);
+    const end = manifest.indexOf('\n  - name:', start + 1);
+    return manifest.slice(start, end < 0 ? undefined : end);
+ };
+ const tool = extractTool('create-apply-edits');
+ const block = tool.match(/\n    description: \|-\n([\s\S]*?)\n    executor:/);
+ assert.ok(block, 'the native tool description provides the edit guidance');
+ assert.ok(Buffer.byteLength(block[1]) <= 400, 'the write description leaves room for discovery reads');
+ assert.match(block[1], /Read create-editing-contract and the current saved project/);
+ assert.match(extractTool('create-editing-contract'), /apiEndpoint: GET \/api\/create\/editing-contract/);
+ const read = extractTool('create-read-project');
+ assert.match(read, /saved illustration.*layer names, shapes, positions and properties/);
+ assert.match(read, /apiEndpoint: GET \/api\/create\/projects\/\{input.id\}/);
  assert.match(tool,/defaultAuthMode: ask/);assert.match(tool,/requiresApproval: true/);
  assert.match(tool,/apiEndpoint: POST \/api\/create\/projects\/\{input.id\}\/operations/);
  assert.match(tool,/required:\n        - id\n        - baseRevision\n        - operations/);
  assert.match(block[1],/Hold the exact edit card for approval/);
  assert.match(persona.replace(/\s+/g,' '),/Never replace missing contract information with remembered rules/);
+ assert.match(persona.replace(/\s+/g,' '),/Flip any paint layer or group horizontally or vertically with update patch \{ flipX, flipY \}/);
+ assert.match(editingContract().conventions.flip,/flipX.*flipY/);
+ assert.match(persona.replace(/\s+/g,' '),/Style text layers with italic, underline, lineHeight/);
+ assert.match(editingContract().conventions.textStyling,/italic.*underline.*lineHeight.*letterSpacing/);
 });

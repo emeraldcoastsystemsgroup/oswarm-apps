@@ -7,6 +7,10 @@
  *   POST /tick        one autopilot tick for the caller (the `paper-autopilot` schedule fires this as the activating person)
  *   GET  /orders      simulated fills, newest first
  *   GET  /decisions   the decision behind each fill, newest first
+ *   GET  /today       what the caller's saved records say about every account, for the first screen (reads only)
+ *   GET  /values      every daily value recorded for the caller's connected accounts, for the overview's charts (reads only)
+ *   GET  /reports/:reportId/export    the receipt for one saved report's file: its size, name and the exact link (reads only)
+ *   GET  /reports/:reportId/download  that file as an attachment, the caller's own report only, with no-store (reads only)
  *
  * Paper only: the engine prices every fill from the kernel's prices intents and writes it to the
  * caller's own scope. Nothing in this module or routes/paper/ can reach a broker; there is no order
@@ -23,6 +27,8 @@ const store = require('./paper/store');
 const books = require('./paper/books');
 const paperStrategy = require('./paper/strategy');
 const reports = require('./paper/report');
+const today = require('./today/read');
+const values = require('./today/values');
 // Load media dependencies only for a requested film operation; paper execution stays process-free.
 const reportVideo = () => require('./reports/report-video');
 const { nativeHost } = require('./paper/screen');
@@ -130,19 +136,31 @@ function paperHandlers(ctx, clock = () => new Date()) {
     async bookArchive(req){return {status:200,body:await books.setArchived(deps,callerOf(req),req.params.ref,true,clock())};},
     async bookRestore(req){return {status:200,body:await books.setArchived(deps,callerOf(req),req.params.ref,false,clock())};},
     async reports(req){return {status:200,body:{ok:true,reports:await reports.listReports(deps.pool,callerOf(req))}};},
+    async reportExport(req){
+      const file=await reports.reportFile(deps.pool,callerOf(req),req.params.reportId);if(!file)return reportGone();
+      return {status:200,noStore:true,body:{status:'ready',reportId:file.reportId,sessionDate:file.sessionDate,bytes:file.bytes.length,name:file.name,downloadUrl:'/api/trading/paper/reports/'+encodeURIComponent(file.reportId)+'/download'}};
+    },
+    async reportDownload(req){const file=await reports.reportFile(deps.pool,callerOf(req),req.params.reportId);return file?{status:200,noStore:true,file}:reportGone();},
     async report(req){return {status:200,body:{ok:true,report:await reports.generateReport(ctx,callerOf(req),clock(),{scheduled:header(req,'x-oshal-trigger')==='schedule'})}};},
     async presenter(req){return {status:200,body:await reports.savePreferences(deps.pool,callerOf(req),req.body,clock())};},
     async videosTick(req){return reportVideo().tickVideos(deps,callerOf(req),req.body||{},clock());},
     async videos(req){return reportVideo().listVideos(deps,callerOf(req));},
     async videoPresenter(req){return reportVideo().savePresenterClip(deps,callerOf(req),req.body||{});},
+    // The first screen's read: the pool and the logger only, so no intent (broker, prices, orders) is within its reach.
+    async today(req) { return { status: 200, body: await today.todayRead({ pool: deps.pool, log: logger }, callerOf(req), clock()) }; },
+    // The overview's read: the pool and the logger only, like /today.
+    async values(req) { return { status: 200, body: await values.valuesRead({ pool: deps.pool, log: logger }, callerOf(req), clock()) }; },
     async orders(req) { return { status: 200, body: { ok: true, orders: await store.listOrders(deps.pool, callerOf(req)) } }; },
     async decisions(req) { return { status: 200, body: { ok: true, decisions: await store.listDecisions(deps.pool, callerOf(req)) } }; },
   };
 }
 
+/** @returns {object} The answer for a report the caller does not have: another person's, an unknown id, or one no longer kept. */
+function reportGone(){return {status:404,noStore:true,body:{error:'report_not_found',message:'This saved report is not available. Refresh the report and try again.'}};}
+
 /**
  * @description Wrap a handler as an Express route: 401 without an admitted caller, the handler's own answer, and
- * a refusal's status/code (or 500) when it throws.
+ * a refusal's status/code (or 500) when it throws. A handler's `file` is sent as an attachment, and `noStore` keeps the answer out of every cache.
  * @param {string} name - Handler name (log field).
  * @param {Function} handler - (req) => {status, body}.
  * @returns {Function} Express handler.
@@ -155,6 +173,14 @@ function route(name, handler) {
     try {
       const out = await handler(req);
       logger.info({ route: name, status: out.status, durationMs: Date.now() - started }, 'paper route answered');
+      if (out.noStore) res.setHeader('Cache-Control', 'private, no-store');
+      if (out.file) {
+        // A file is an attachment from the app's own link, which a page inside the cockpit frame can save.
+        res.setHeader('Content-Type', 'application/octet-stream');
+        res.setHeader('Content-Disposition', 'attachment; filename="' + String(out.file.name).replace(/[^A-Za-z0-9_.-]/g, '_') + '"');
+        res.status(out.status).send(out.file.bytes);
+        return;
+      }
       res.status(out.status).json(out.body);
     } catch (err) {
       const status = Number(err && err.status) >= 400 && Number(err.status) < 500 ? Number(err.status) : 500;
@@ -179,6 +205,8 @@ function createTradingPaperRoutes(ctx, makeRouter) {
   router.post('/tick', route('tick', h.tick));
   router.get('/orders', route('orders', h.orders));
   router.get('/decisions', route('decisions', h.decisions));
+  router.get('/today', route('today', h.today));
+  router.get('/values', route('values', h.values));
   router.get('/books',route('books',h.books));
   router.post('/books',route('create-book',h.createBook));
   router.post('/reset',route('reset',h.reset));
@@ -191,6 +219,8 @@ function createTradingPaperRoutes(ctx, makeRouter) {
   router.get('/reports',route('reports',h.reports));
   router.post('/reports',route('report',h.report));
   router.post('/presenter',route('presenter',h.presenter));
+  router.get('/reports/:reportId/export',route('report-export',h.reportExport));
+  router.get('/reports/:reportId/download',route('report-download',h.reportDownload));
   router.get('/reports/videos',route('report-videos',h.videos));
   router.post('/reports/videos/tick',route('report-videos-tick',h.videosTick));
   router.post('/reports/videos/presenter',route('report-videos-presenter',h.videoPresenter));

@@ -50,8 +50,86 @@ cases:
       files:
         - tests/payroll-calendar.test.mjs
     expected:
-      - Federal Reserve and IRS holiday rules produce their separately expected dates.
-      - Deposit and pay-date calculations handle year boundaries and flag unverified years.
+      - The transcribed Federal Reserve (K.8 2026-2030) and IRS legal-holiday lists produce their separately expected dates and agree with the statutory rules used to cross-check them.
+      - Deposit and pay-date calculations handle year boundaries and flag a year whose list is a draft.
+      - A date in a year a calendar does not hold is refused by name rather than computed.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-deposits
+    name: Federal deposit schedule
+    purpose: Exercise the compiled deposit-schedule module and its two routes against the worked examples in Publication 15 (2026) section 11 and 26 CFR 31.6302-1.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-deposits.test.mjs
+    expected:
+      - The lookback period and the $50,000 line give the depositor status, and an unheld year or an amount that is not whole cents is refused in words.
+      - Deposits group by deposit period with due dates from the IRS legal-holiday calendar, including the semiweekly extra day for a holiday.
+      - The $100,000 next-day rule is tested on taxes accumulated in the period, restarts after the day it is met, and makes a monthly depositor semiweekly from the next day.
+      - The $2,500 pay-with-return test is reported per quarter, and both routes are owner-scoped, answer 422 in words, and 401 before any query.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-garnish
+    name: Garnishment orders in priority
+    purpose: Exercise the compiled garnishment allocator, both pay engines that use it, the order routes and approval against 15 U.S.C. 1673, 29 CFR 870, 31 CFR 285.11, 26 U.S.C. 6334 and Publication 1494 (2026).
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-garnish.test.mjs
+    expected:
+      - Publication 1494 (2026) exempt amounts match every printed cell and the publication's four examples, and another year's table is refused.
+      - Each order meets its own federal ceiling counting what orders with priority took, and a levy takes take-home pay above the exempt amount.
+      - Support entered before a levy goes first; missing priority or allocation facts are refused in words and stop approval with 409.
+      - Approval keeps an earning-row line on its own engine and settles each order's balance by election after the run is paid.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        The runner removes the disposable container and staged files; all business records are synthetic
+        in-memory fixtures.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-flsa-records
+    name: Hours by day and the FLSA record
+    purpose: Exercise the compiled workweek placement, the overtime engine for a workweek two checks share, the earnings route and the 29 CFR 516.2 record against 29 CFR 516 and 778.104.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-flsa-records.test.mjs
+    expected:
+      - A dated row's workweek comes from its date and the employer's workweek start, and a date outside the period or an undated hour beside dated ones is refused in words.
+      - A workweek two checks split is paid over the whole workweek at its weighted regular rate, less premium already paid, with voided checks left out.
+      - The 516.2 record answers each item from stored rows, names what is not on file, reads only, and answers only the caller's employee.
     prerequisites:
       - runner:node-test
     sideEffects: none
@@ -274,6 +352,8 @@ cases:
     expected:
       - Anonymous access and missing irreversible-action confirmation stop before database calls.
       - Owner predicates and paid-run immutability hold; shipped inline scripts parse.
+      - Stub and wage-base year-to-date reads use an inclusive calendar pay date for the current owner and employee.
+      - CATALOG-PAYROLL-EFW2-SETTINGS-004 preserves normalized filing settings in the existing owner-scoped store.
     prerequisites:
       - runner:node-test
     sideEffects: none
@@ -405,6 +485,48 @@ cases:
       - Phone (<600px) moves module navigation to Employees, Run payroll, Pay stubs, Reports, and More (Pay & file, Settlement, Settings).
       - Work state offers the verified payroll-state-tax supportedStates() options, W-4 checkboxes render as 44px switches, and Termination date is withheld on new hires.
       - The 4-step Add employee sheet/dialog checks required fields on blur and saves an employee from step 4.
+      - CATALOG-PAYROLL-DRAFT-TOTAL-001 refreshes the saved draft history after an hours edit.
+      - CATALOG-PAYROLL-DRAFT-FIELDS-002 gives every editable field a distinct accessible name.
+      - CATALOG-PAYROLL-ACH-DOWNLOAD-003 opens an exact scoped standalone export before generation.
+      - CATALOG-PAYROLL-EFW2-SETTINGS-004 preserves the selected reporting year in the exact standalone export.
+      - CATALOG-PAYROLL-COLD-PAY-STUBS-005 fills both pickers after the initial run list arrives, without requiring a visit to Run payroll.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: payroll-paid-stub-browser
+    name: Approve one synthetic payroll run and reopen its year-to-date stub
+    purpose: >-
+      On disposable Native with scheduling off, run the registered browser file with a mode-0600
+      JSON journal and the Playwright toolchain package.json as arguments. The journal contains
+      origin, token and Payroll version for a dedicated non-operator qa-payroll-approval fixture
+      principal with the Payroll app grant, empty records and no banking connection.
+    level: browser
+    runner: { kind: external, scope: package, files: [tests/payroll-paid-stub-browser.mjs] }
+    expected:
+      - A normally confirmed synthetic run records exactly one pending check and no completed payment.
+      - CATALOG-PAYROLL-PAID-STUB-YTD-006 reopens the approved stub from Pay stubs directly after reload. The current gross and net each match the same-day year-to-date amounts.
+    prerequisites: [runner:node, runtime:chromium, runtime:disposable-native, credential:payroll-fixture-editor]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Remove the dedicated Native server and entire test database including its scoped actor and synthetic check. }
+    limits: { timeoutMs: 180000, maxMemoryMb: 1024 }
+    installation: never
+  - id: product-name
+    name: Person-facing Payroll text names the product Open Swarm
+    purpose: Check the compiled RT-6 worksheet caveat, ACH NOC notes, HTML surface, manifest, routes and TypeScript route sources outside comments.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/product-name.test.mjs
+    expected:
+      - The RT-6 worksheet caveat, ACH NOC notes, Payroll surface lede, notices, stub footer and confirm prompts name Open Swarm.
+      - Shipped manifest, routes, TypeScript route sources and tools files contain no product-name OSHAL or oshal outside comments.
     prerequisites:
       - runner:node-test
     sideEffects: none

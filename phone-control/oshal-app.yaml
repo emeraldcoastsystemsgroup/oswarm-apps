@@ -21,8 +21,8 @@ description: >-
   On a saved Android or Fire TV it plays a show or film by its name in Prime Video, resuming where the
   person left off, opens a title's link in its streaming app, and says what the TV is playing.
   It also says which streaming apps a saved Android or Fire TV has, among Netflix, Prime Video,
-  Disney+, Max, Hulu, YouTube and the oshal TV app, and keeps them in the person's device inventory.
-version: 1.15.0
+  Disney+, Max, Hulu, YouTube and the Open Swarm TV app, and keeps them in the person's device inventory.
+version: 1.20.6
 status: active
 scope: person
 chatBot: device-concierge
@@ -51,6 +51,7 @@ uses:
   - test-catalog
   - application-authorization
   - experience-roles
+  - intent.run
 
 authorization:
   version: 1
@@ -170,6 +171,37 @@ summary:
   itemsPointer: /items
 
 tools:
+  - name: phone-control-fire-tv-guide
+    displayName: Read Fire TV Phone App Guide
+    type: api
+    category: operations
+    description: Read the operating guide for an already paired Fire TV phone app. It does not inspect, connect, select, control or play anything. Follow it only with the original owner's offered native phone tools and fresh exact-target evidence.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/phone-control/remote-apps/fire-tv/guide
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {}, additionalProperties: false }
+    usageInstructions: This is guidance, not a saved connection or execution result. Check current phone readiness and exact selected Fire Stick. Use expected_app for every native phone input; if unavailable or refused, stop. Never infer TV playback or choose another TV.
+    routingTags: [operations, phone-control, fire-tv, remote-app]
+    skills: [phone-device-control]
+    tags: [route-backed]
+    devicePath: { how: companion-app, on: [android-phone, tablet], app: com.amazon.storm.lightning.client.aosp, reaches: [fire-tv], jobs: [tv.wake, tv.resume], controls: [keys], observes: [], wakes: true }
+
+  - {"name":"phone-control-relay-bindings", "displayName":"Read My Saved Phone-to-TV Connections", "type":"api", "category":"operations",
+     "description":"Read this person's native saved phone-to-TV connections and their current states. This requires an original Jarvis conversation. It does not discover, set up, wake or control a device. These canonical target and binding IDs are separate from the saved Linux-bridge phone records.",
+     "executor":{"executorType":"api","apiEndpoint":"GET /api/phone-control/relay-bindings"}, "defaultAuthMode":"auto", "requiresApproval":false,
+     "inputSchema":{"type":"object","properties":{},"additionalProperties":false},
+     "usageInstructions":"Read the names, state and check time. Ask the person to select the exact TV and phone connection; never choose the first or only connection automatically. Only an already active connection can be used. Do not convert legacy phone IDs or infer control from installed programs or an old device report.",
+     "routingTags":["operations","phone-control","native-relay"], "skills":["phone-device-control"], "tags":["route-backed"]}
+
+  - {"name":"phone-control-relay-open-orbit", "displayName":"Open Orbit Through My Selected Phone Connection", "type":"api", "category":"operations",
+     "description":"Ask the native relay to open Orbit on the explicitly selected TV through its explicitly selected, already active saved phone connection, in an original Jarvis conversation. Only Open Orbit is supported; this does not install an app, wake a device, sign in, open arbitrary links or start playback.",
+     "executor":{"executorType":"api","apiEndpoint":"POST /api/phone-control/relay-bindings/{input.binding_id}/open-orbit"}, "defaultAuthMode":"auto", "requiresApproval":false,
+     "inputSchema":{"type":"object","properties":{"target_device_id":{"type":"string","pattern":"^node-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"binding_id":{"type":"string","pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}},"required":["target_device_id","binding_id"],"additionalProperties":false},
+     "usageInstructions":"Use both exact IDs from Read My Saved Phone-to-TV Connections after the person selects that TV and phone connection, even if only one is listed. Call once. Report transport acknowledgement, the TV's matching receipt and fresh foreground observation separately; none proves sign-in or playback. An unknown or lost result is not success: do not retry, choose another connection or use a Linux bridge as a fallback. Outside an original Jarvis conversation the native request is refused.",
+     "routingTags":["operations","phone-control","native-relay"], "skills":["phone-device-control"], "tags":["route-backed"]}
+
   - name: phone-control-list-devices
     displayName: List My Phones and TVs
     type: api
@@ -796,7 +828,7 @@ tools:
       required:
         - serialOrIp
       additionalProperties: false
-    usageInstructions: Pass serialOrIp (for example "192.168.1.42" or "192.168.1.42:5555") to generate the zero-touch ADB APK installation and auto-sign-in command for the enrolled Linux computer. Leave serverUrl out so the device signs in to this installation. If the answer is server_required, ask the person which address they open oshal at and call again with it as serverUrl; never make one up.
+    usageInstructions: Pass serialOrIp (for example "192.168.1.42" or "192.168.1.42:5555") to generate the zero-touch ADB APK installation and auto-sign-in command for the enrolled Linux computer. Leave serverUrl out so the device signs in to this installation. If the answer is server_required, ask the person which address they open Open Swarm at and call again with it as serverUrl; never make one up.
     routingTags:
       - phone
       - tv
@@ -865,7 +897,7 @@ tools:
     displayName: Open a Link on a TV
     type: api
     category: operations
-    description: Prepare a command to open a film's or show's link on a saved Android or Fire TV, inside its streaming app (netflix, prime, disney, max, hulu, youtube) when named, or a Marquee page in the oshal TV app (oshal). The person's computer must run the returned plan before the TV is woken or the link opened.
+    description: Prepare a command to open a film's or show's link on a saved Android or Fire TV, inside its streaming app (netflix, prime, disney, max, hulu, youtube) when named, or a Marquee page in the Open Swarm TV app (app "oshal"). The person's computer must run the returned plan before the TV is woken or the link opened.
     executor:
       executorType: api
       apiEndpoint: POST /api/phone-control/devices/{input.id}/open-link
@@ -900,6 +932,7 @@ tools:
       executorType: api
       apiEndpoint: POST /api/phone-control/devices/{input.id}/play
     computerPlan: { program: phone-bridge, verbs: [lan-control], revalidate: true }
+    devicePath: { how: computer-plan, reaches: [fire-tv], jobs: [tv.play-title], target: id, slots: { title: title }, controls: [open-app, keys], observes: [media-session], wakes: true }
     defaultAuthMode: auto
     requiresApproval: false
     inputSchema:
@@ -925,7 +958,7 @@ tools:
     displayName: What a TV can play
     type: api
     category: operations
-    description: Say which streaming apps a saved Android or Fire TV has installed, among Netflix, Prime Video, Disney+, Max, Hulu, YouTube and the oshal TV app, read from the TV's app list without pressing anything on it. Its answer is a plan for the TV's own computer; record what the computer answers with phone-control-tv-apps-record.
+    description: Say which streaming apps a saved Android or Fire TV has installed, among Netflix, Prime Video, Disney+, Max, Hulu, YouTube and the Open Swarm TV app, read from the TV's app list without pressing anything on it. Its answer is a plan for the TV's own computer; record what the computer answers with phone-control-tv-apps-record.
     executor:
       executorType: api
       apiEndpoint: POST /api/phone-control/devices/{input.id}/apps

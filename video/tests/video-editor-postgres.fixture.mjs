@@ -10,7 +10,8 @@ import { requireCore, packageRoot } from './video-editor.fixture.mjs';
 const { Pool } = requireCore('pg');
 
 export const MIGRATIONS = ['migrations/066-video-series.sql', 'migrations/067-video-episode-scenes.sql', 'migrations/068-video-edit-projects.sql',
-  'migrations/069-video-edit-exports.sql', 'migrations/072-video-motion-sources.sql', 'migrations/073-video-edit-export-profiles.sql'];
+  'migrations/069-video-edit-exports.sql', 'migrations/072-video-motion-sources.sql', 'migrations/073-video-edit-export-profiles.sql',
+  'migrations/074-video-edit-webm.sql'];
 export const EDITOR_TABLES = ['video_edit_projects', 'video_edit_revisions', 'video_edit_assets', 'video_edit_revision_assets', 'video_edit_exports','video_edit_motion_sources'];
 const SLOT_ROOT = join(tmpdir(), 'oshal-fixture-slots');
 

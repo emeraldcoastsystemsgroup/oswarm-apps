@@ -17,6 +17,7 @@ beforeEach(async () => {
   await context.route('**/*', route => new URL(route.request().url()).origin === f.origin ? route.continue() : route.abort());
   page = await context.newPage(); await page.addInitScript(observeStlRendering);
   await page.addInitScript(() => {
+    window.addEventListener('pointerdown', () => { window.cadFixtureLastPress = Date.now(); }, true);
     const original = window.setInterval;
     window.setInterval = (callback, delay, ...args) => {
       if (delay === 3000) { window.cadFixturePoll = callback; return original(() => {}, 3600000); }
@@ -45,6 +46,9 @@ async function hold(method, suffix, status) {
 }
 async function frames() { await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))); }
 async function select(name) { await page.locator('.model-item').filter({ hasText: name }).click(); }
+async function waitForPoll() {
+  await page.waitForFunction(() => typeof window.cadFixturePoll === 'function' && Date.now() - window.cadFixtureLastPress >= 1550);
+}
 async function rendered(width, revision = 1) {
   await page.waitForFunction(({ width, revision }) => document.querySelector('#viewer-info').textContent.includes(`${width.toFixed(1)} × 40.0 × 30.0 mm · revision ${revision}`), { width, revision }, { timeout: 5000 });
   await frames();
@@ -55,6 +59,56 @@ async function rendered(width, revision = 1) {
 }
 const detailUrl = id => url => url.pathname === '/api/cad-studio/models/' + id;
 const stlUrl = (id, revision = 1) => url => url.pathname.endsWith('/models/' + id + '/artifacts/stl') && url.searchParams.get('revision') === String(revision);
+
+test('MEDIA-CAD-NEW-PART-FEEDBACK-001 shows progress and admits only one create request', async () => {
+  const pending = await hold('POST', url => url.pathname === '/api/cad-studio/models');
+  const start = page.locator('.ef-start');
+  await start.getByRole('button', { name: 'New part' }).click();
+  await pending.ready;
+  await start.getByText('Creating part…', { exact: true }).waitFor();
+  assert.equal(await start.getByRole('button', { name: 'New part' }).count(), 0);
+  await page.locator('#part-menu').click();
+  const menuCommand = page.locator('#new-model');
+  assert.equal(await menuCommand.textContent(), 'Creating part…');
+  assert.equal(await menuCommand.isDisabled(), true);
+  await menuCommand.evaluate(node => node.click());
+  await pending.release();
+  await page.locator('#model-heading').filter({ hasText: 'Untitled part' }).waitFor();
+  assert.equal(f.requests.filter(request => request.method === 'POST' && request.path === '/api/cad-studio/models').length, 1);
+  assert.equal(await menuCommand.isEnabled(), true);
+});
+
+test('MEDIA-CAD-BOOT-READINESS-001 lets New part respond while readiness is pending', { timeout: 20000 }, async () => {
+  const capabilities = await hold('GET', url => url.pathname === '/api/cad-studio/capabilities');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await capabilities.ready;
+  try {
+    await partMenu('#new-model');
+    await page.locator('#model-heading').filter({ hasText: 'Untitled part' }).waitFor({ timeout: 3000 });
+    assert.equal(f.requests.filter(r => r.method === 'POST' && r.path === '/api/cad-studio/models').length, 1);
+  } finally {
+    await capabilities.release();
+  }
+});
+
+test('MEDIA-CAD-POLL-BACKPRESSURE-001 keeps a single background detail read in flight', { timeout: 20000 }, async () => {
+  await select('Alpha part');
+  await rendered(60);
+  await waitForPoll();
+  const held = await hold('GET', detailUrl(IDS[0]));
+  await page.evaluate(() => { window.cadFixturePoll(); });
+  await held.ready;
+  const reads = () => f.requests.filter(r => r.method === 'GET' && r.path.endsWith('/models/' + IDS[0])).length;
+  const whileHeld = reads();
+  try {
+    await page.evaluate(() => window.cadFixturePoll());
+    assert.equal(reads(), whileHeld, 'the second tick does not submit another detail read');
+  } finally {
+    await held.release();
+  }
+  await page.evaluate(() => window.cadFixturePoll());
+  assert.equal(reads(), whileHeld + 1, 'refresh resumes after the held read settles');
+});
 
 test('late part detail cannot replace a newer selected part or its artifact links', async () => {
   const held = await hold('GET', detailUrl(IDS[0])); await select('Alpha part'); await held.ready;
@@ -82,7 +136,7 @@ test('late rebuild response cannot select its old part or discard another part f
 });
 test('deleting a part clears preview and a late STL cannot restore it', async () => {
   const held = await hold('GET', stlUrl(IDS[0])); await select('Alpha part'); await held.ready;
-  await partMenu('#delete-model'); await page.locator('#ask-yes').click(); await page.locator('#empty-panel').waitFor();
+  await partMenu('#delete-model'); await page.locator('#ask-yes').click(); await page.locator('.ef-start').getByRole('button', { name: 'New part' }).waitFor({ timeout: 5000 });
   const draws = await page.evaluate(() => window.stlProof.frames.length); await held.release();
   assert.equal(await page.locator('#model-panel').isVisible(), false); assert.equal(await page.locator('#viewer-info').innerText(), '');
   assert.equal(await page.evaluate(() => window.stlProof.frames.length), draws); assert.equal(f.models.has(IDS[0]), false);
@@ -96,13 +150,13 @@ test('late delete completion cannot clear another selected part', async () => {
 });
 test('late poll cannot select its old part', async () => {
   await select('Alpha part'); await rendered(60); f.models.set(IDS[0], model(IDS[0], 70, 2));
-  const held = await hold('GET', detailUrl(IDS[0])); await page.evaluate(() => { window.cadFixturePoll(); }); await held.ready;
+  const held = await hold('GET', detailUrl(IDS[0])); await waitForPoll(); await page.evaluate(() => { window.cadFixturePoll(); }); await held.ready;
   await select('Beta part'); await rendered(100); await held.release();
   assert.equal(await page.locator('#model-heading').innerText(), 'Beta part'); await rendered(100);
 });
 test('late poll cannot roll a newer rebuild back to an older revision or reset draft fields', async () => {
   await select('Alpha part'); await rendered(60); f.models.set(IDS[0], model(IDS[0], 70, 2));
-  const held = await hold('GET', detailUrl(IDS[0])); await page.evaluate(() => { window.cadFixturePoll(); }); await held.ready;
+  const held = await hold('GET', detailUrl(IDS[0])); await waitForPoll(); await page.evaluate(() => { window.cadFixturePoll(); }); await held.ready;
   await partMenu('#rebuild-model'); await rendered(80, 3);
   await page.locator('#feature-label').fill('Current unsaved draft'); await page.locator('[data-param="height"]').fill('23');
   await held.release(); await rendered(80, 3); assert.match(await page.locator('#model-state').innerText(), /revision 3/);
@@ -128,7 +182,7 @@ test('STL body completing after headers cannot replace another selected part', a
 test('current background refresh updates real geometry while preserving unsaved feature input', async () => {
   await select('Alpha part'); await rendered(60);
   await page.locator('#feature-label').fill('Keep this unsaved feature'); await page.locator('[data-param="height"]').fill('29');
-  f.models.set(IDS[0], model(IDS[0], 70, 2)); await page.evaluate(() => window.cadFixturePoll()); await rendered(70, 2);
+  f.models.set(IDS[0], model(IDS[0], 70, 2)); await waitForPoll(); await page.evaluate(() => window.cadFixturePoll()); await rendered(70, 2);
   assert.equal(await page.locator('#feature-label').inputValue(), 'Keep this unsaved feature'); assert.equal(await page.locator('[data-param="height"]').inputValue(), '29');
   assert.equal(f.requests.filter(r => r.method !== 'GET').length, 0, 'a read-only poll never submits the unsaved form');
 });
@@ -201,3 +255,111 @@ test('unchanged feature input completes normally and resets after its successful
   assert.equal(await page.locator('#feature-submit').isDisabled(), false); assert.match(await page.locator('#feature-list').innerText(), /Completed feature/);
   assert.equal(f.requests.filter(r => r.method === 'POST').length, 1);
 });
+
+
+test('MEDIA-CAD-STEP-BUSY-001 keeps the selected part in place and permits a retry', async () => {
+  await select('Alpha part');
+  await page.getByRole('heading', { name: 'Alpha part', exact: true }).waitFor();
+  const link = page.locator('#downloads').getByRole('link', { name: 'STEP', exact: true });
+  const step = new URL(await link.getAttribute('href'), f.origin);
+  assert.equal(step.searchParams.get('revision'), '1');
+  assert.ok(step.pathname.includes(IDS[0]));
+  let attempts = 0;
+  const calls = [];
+  await context.route(url => url.pathname === step.pathname, async route => {
+    if (route.request().method() === 'GET' && new URL(route.request().url()).searchParams.get('download') === '1') {
+      await route.continue();
+      return;
+    }
+    attempts++;
+    calls.push({ method: route.request().method(), url: route.request().url() });
+    if (attempts === 1) {
+      await route.fulfill({ status: 503, contentType: 'text/html', body: '<p>The application is busy.</p>' });
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: 'application/octet-stream',
+      body: route.request().method() === 'HEAD' ? '' : 'synthetic exact revision fixture' });
+  });
+  await link.click();
+  await page.locator('#toast').filter({ hasText: 'CAD Studio is busy. Try the download again.' }).waitFor({ timeout: 5000 });
+  assert.equal(new URL(page.url()).pathname, '/api/cad-studio/app');
+  assert.equal(await page.getByRole('heading', { name: 'Alpha part', exact: true }).isVisible(), true);
+  const download = page.waitForEvent('download', { timeout: 5000 });
+  await link.click();
+  const file = await download;
+  step.searchParams.set('download','1');
+  assert.equal(file.url(), step.href, 'MEDIA-CAD-COCKPIT-ATTACHMENTS-002 uses the protected attachment');
+  assert.equal(file.suggestedFilename(), 'Alpha_part.step');
+  const bytes = [];
+  for await (const chunk of await file.createReadStream()) bytes.push(chunk);
+  assert.equal(Buffer.concat(bytes).toString('utf8'), 'synthetic artifact');
+  assert.deepEqual(calls.map(call => call.method), ['HEAD', 'HEAD']);
+  assert.ok(calls.every(call => call.url === step.href));
+  assert.equal(f.requests.filter(call => call.method === 'GET' && call.path === step.pathname).length, 1);
+});
+
+test('MEDIA-CAD-COCKPIT-ATTACHMENTS-002 gives OBJ and MTL the same saved revision stem', async () => {
+  await select('Alpha part');
+  await page.getByRole('heading', { name: 'Alpha part', exact: true }).waitFor();
+  await context.route(url => /\/artifacts\/(obj|mtl)$/.test(url.pathname), async route => {
+    await route.fulfill({ status: 200, contentType: 'application/octet-stream' });
+  });
+  for (const label of ['OBJ', 'MTL']) {
+    await page.locator('#export-model').click();
+    await page.getByRole('radio', { name: new RegExp(`^${label} `) }).click();
+    const event = page.waitForEvent('download', { timeout: 5000 });
+    await page.locator('#export-go').click();
+    const file = await event;
+    assert.equal(file.suggestedFilename(), `Alpha_part-r1.${label.toLowerCase()}`);
+  }
+});
+
+test('MEDIA-CAD-DRAWINGS-DEMAND-001 defers closed engineering views and reuses the selected revision', async () => {
+  const part = f.models.get(IDS[0]), keys = ['front', 'top', 'right', 'iso'];
+  for (const key of keys) part.artifacts['svg-' + key] = '/api/cad-studio/models/' + IDS[0] + '/artifacts/svg-' + key + '?revision=1';
+  await context.route(url => /\/artifacts\/svg-/.test(url.pathname), async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"><rect width="4" height="3"/></svg>' });
+  });
+  const views = page.locator('details:has(> #views)');
+  const summary = views.locator('summary');
+  await views.evaluate(node => { node.open = false; });
+  assert.equal(await views.evaluate(node => node.open), false);
+  const requests = () => f.requests.filter(r => r.method === 'GET' && /\/artifacts\/svg-/.test(r.path));
+  await select('Alpha part');
+  await rendered(60);
+  assert.equal(requests().length, 0, 'the closed disclosure causes no drawing requests');
+  const responses = keys.map(key => page.waitForResponse(res => new URL(res.url()).pathname.endsWith('/artifacts/svg-' + key)));
+  await summary.click();
+  await Promise.all(responses);
+  assert.equal(await page.locator('#views img').count(), keys.length);
+  await page.waitForFunction(() => [...document.querySelectorAll('#views img')].every(image => image.naturalWidth > 0));
+  assert.equal(requests().length, keys.length);
+  assert.ok(requests().every(r => r.path.includes(IDS[0])));
+  await summary.click();
+  await summary.click();
+  await frames();
+  assert.equal(requests().length, keys.length, 'opening the same saved views keeps the existing images');
+});
+
+for (const refusals of [1, 2]) {
+  test(`MEDIA-CAD-EDITOR-BOOT-001 opens the original part after ${refusals} failed editor asset reads`, async () => {
+    let reads = 0;
+    const opening = await context.newPage();
+    await opening.route(url => url.pathname.endsWith('/editor-foundation-adapter.mjs'), route => {
+      return ++reads <= refusals ? route.fulfill({ status: 502, body: 'Temporary gateway failure' }) : route.fallback();
+    });
+    await opening.goto(f.origin + '/api/cad-studio/app?model=' + IDS[0]);
+    if (refusals === 2) {
+      const retry = opening.getByRole('button', { name: 'Retry opening CAD Studio', exact: true });
+      await retry.waitFor({ timeout: 4000 });
+      assert.equal(await opening.getByRole('status').filter({ hasText: 'The CAD editor could not load' }).count(), 1);
+      await retry.click();
+    }
+    await opening.locator('#model-heading').filter({ hasText: 'Alpha part' }).waitFor({ timeout: 5000 });
+    assert.equal(reads, refusals + 1);
+    assert.deepEqual(f.requests.filter(request => request.method !== 'GET'), []);
+    assert.ok(f.requests.some(request => request.path.endsWith('/models/' + IDS[0])));
+  });
+}

@@ -1,24 +1,30 @@
 version: 1
 cases:
-  - id: shopping-chat-markdown
-    name: The concierge reply renders its Markdown
-    purpose: Run the page's own showReply with a renderer double and without the kit, and read how sendChat uses it.
-    level: unit
+  - id: shopping-one-chat-window
+    name: Shopping Concierge opens the kernel's one chat window
+    purpose: Verify in Chromium at 1440x900 and 412x915 (touch) over the compiled Shopping router and a kernel platform export that shopping-chat.html and Today's Shopping screen mount the kernel's one chat window as shopping-concierge, pass screen_state, send zero bespoke POST /api/purchasing/chat turns, and refresh the cart when an approval card runs.
+    level: browser
     runner:
       kind: node-test
       scope: package
       files:
-        - tests/shopping-chat-markdown.test.cjs
+        - tests/shopping-one-chat-window.test.js
     expected:
-      - A reply goes through SimpleChat.renderMarkdown, so **bold** is markup, not asterisks.
-      - Without the kit the reply stays plain text; the page loads /shared/ui/js/simple-chat.js once.
+      - shopping-chat.html mounts iframe.jarvis-chat-frame as purchasing / shopping-concierge with model menu, conversations, Files, Tap to talk and Keep trying, sends screen_state, and posts zero bespoke /api/purchasing/chat requests.
+      - Approving a shopping-list-add card inside the chat window stores the item once and refreshes the Cart panel.
+      - Pressing Shopping's Concierge entry inside Today (/cockpit/?app=purchasing&screen=shop-lists) opens the one chat window with shopping-concierge.
     prerequisites:
       - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+      - harness:oshal-kernel-platform
     sideEffects: none
     isolation:
-      mode: none
+      mode: disposable
+      cleanup: Close Chromium and the loopback fixture server in test.after.
     limits:
-      timeoutMs: 15000
+      timeoutMs: 120000
+      maxMemoryMb: 512
     installation: never
   - id: package-readiness
     name: Installed package readiness
@@ -80,7 +86,7 @@ cases:
     installation: never
   - id: routes-money-handoff
     name: Server-priced lines and the confirmation-gated checkout
-    purpose: Drive the compiled Shopping routes with an in-memory pool and a recording Walmart provider through pricing, totals, ownership, the chat checkout proposal and the confirmed hand-off.
+    purpose: Drive the compiled Shopping routes with an in-memory pool and a recording Walmart provider through pricing, totals, ownership, the chat checkout proposal and the confirmed hand-off, covering search-products (GET /search), compare-prices (GET /search), scan-deals (GET /deals), and explain-pick (POST /chat).
     level: integration
     runner:
       kind: node-test
@@ -92,6 +98,7 @@ cases:
       - Another shopper's list is 403 before any provider call and cannot be checked out; an anonymous caller is 401 before any query.
       - A chat checkout returns a proposal with the integer-cent total and neither builds the deep link nor writes shop_purchase_history; POST /checkout builds it once and records the exact total.
       - Under the native read-only admission a fresh shopper's GET /cart answers 200 with listId null and creates nothing, every GET route answers without attempting a SQL write, and the list POST /lists creates is the one the next GET /cart reads.
+      - Tool endpoints for search-products and compare-prices (GET /api/purchasing/search?q=), scan-deals (GET /api/purchasing/deals), and explain-pick (POST /api/purchasing/chat with message) execute under the compiled router with auth and read-only admission enforced.
     prerequisites:
       - runner:node-test
     sideEffects: none
@@ -157,6 +164,32 @@ cases:
       timeoutMs: 120000
       maxMemoryMb: 1024
     installation: never
+  - id: shopping-suggestions
+    name: Suggest from history tool and route contract
+    purpose: >-
+      Drive the compiled GET /api/purchasing/suggestions route behind the suggest-from-history tool under
+      native read-only admission: verify owner-scoped ordering and 8-item cap, cross-shopper isolation,
+      empty history for new shoppers, and 401 refusal before any SQL query.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/shopping-suggestions.test.js
+    expected:
+      - Manifest declares suggest-from-history backed by GET /api/purchasing/suggestions.
+      - Signed-in shoppers receive only their own buy_count >= 1 history ordered by buy_count DESC, updated_at ASC (capped at 8) with zero writes.
+      - Cross-shopper preferences never leak and unauthenticated callers receive 401 before any SQL query runs.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/shopping-routes-harness.js
+    limits:
+      timeoutMs: 15000
+    installation: never
   - id: audience-view
     name: Audience view contract
     purpose: >-
@@ -193,7 +226,7 @@ cases:
   - id: not-connected
     name: Walmart not connected
     purpose: >-
-      A refused Walmart call (HTTP 503) reads as not connected on the shopping page and the dashboard, and no comparison price is invented.
+      A refused Walmart call (HTTP 503) reads as not connected on the shopping page and the dashboard, and no comparison price is invented; covers the client flows behind search-products, compare-prices, and scan-deals.
     level: unit
     runner:
       kind: node-test
@@ -314,7 +347,7 @@ cases:
       - tests/shopping-list-rows.test.js
     expected:
     - A tick sets status done and unticking sets pending; a quantity clamps from 1 to the line cap; another shopper, a removed row and an empty change change nothing.
-    - The manifest's only tile is List (the default view); Checkout is hidden without a retail rail and disabled while nothing is pending.
+    - The manifest's only tile is List (the default view); Order is disabled while nothing is pending.
     prerequisites:
     - runner:node-test
     sideEffects: none
@@ -322,4 +355,56 @@ cases:
       mode: none
     limits:
       timeoutMs: 15000
+    installation: never
+  - id: shopping-order
+    name: The grocery order is made from the list
+    purpose: Drive POST /order on the compiled routes with the native kernel's Walmart answer (status not connected, every other operation refused) and with a rail, then the chain through the tools' own endpoints as the kernel renders them.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/shopping-order.test.js
+    expected:
+      - Three written items are answered each with its address at Walmart, the order is recorded once, no Walmart operation is asked and nothing is marked bought.
+      - With a rail, lines matched to a product go in one cart link and written lines keep their search address; the total is in integer cents.
+      - An empty list, only ticked or removed lines, or no list answers 409 nothing_to_order, records nothing and makes no list.
+      - An item's words are carried into the address as text; nobody signed in is refused; a list id in the body is not read.
+      - shopping-list-add-many then shopping-order, through their declared endpoints, order exactly the items added.
+      - POST /checkout answers 400 for a list with no matched line instead of asking Walmart for an empty cart.
+      - shopping-order is the one order tool, held for approval; prepare-checkout is gone; the description names the grocery list and the order; the persona never says anything was bought.
+    prerequisites:
+      - runner:node-test
+      - dependency:js-yaml
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: shopping-order-browser
+    name: Order on the List screen in Chromium
+    purpose: Open the List page as the compiled router serves it, at 412x915, over the route's own SQL on the package test pool and a Walmart rail that answers as the native kernel does.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/shopping-order-browser.test.js
+    expected:
+      - An empty list cannot be ordered; with three items Order is enabled without a rail.
+      - Order shows Your order with every item and a Find at Walmart link that opens in a new tab; the note says nothing is bought or charged here.
+      - A ticked item is left out of the next order; with nothing left Order is off.
+      - Nothing scrolls sideways, every control is at least 44px, no page error, and no request leaves the installation.
+    prerequisites:
+      - runner:node-test
+      - runner:playwright
+      - browser:chromium
+      - fixture:store-toolchain
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the browser and loopback server; synthetic browser fixtures only.
+    limits:
+      timeoutMs: 120000
     installation: never

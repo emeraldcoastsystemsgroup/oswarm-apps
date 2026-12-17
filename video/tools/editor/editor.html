@@ -14,6 +14,11 @@
   <header class="bar">
     <div class="identity"><span class="eyebrow">VIDEO STUDIO</span><h1>Video editor</h1></div>
     <label class="title-field"><span class="sr-only">Project name</span><input id="projectName" maxlength="160" value="Untitled video" autocomplete="off" disabled></label>
+    <select id="projectAspectRatio" class="video-aspect-select" aria-label="Aspect ratio" title="Project aspect ratio" disabled>
+      <option value="16:9">16:9 Landscape</option>
+      <option value="9:16">9:16 Vertical</option>
+      <option value="1:1">1:1 Square</option>
+    </select>
     <div class="actions">
       <select id="projectList" aria-label="Open a saved project" disabled><option value="">Open a saved project…</option></select>
       <button id="newProject" type="button" disabled>New</button>
@@ -32,8 +37,9 @@
   <main class="workspace">
     <section class="panel media" aria-labelledby="mediaHeading">
       <h2 id="mediaHeading">Your media</h2>
-      <label class="file-button">Add a clip (MP4) <input id="addClip" type="file" accept="video/mp4" disabled></label>
+      <label class="file-button"><span id="clipFileLabel">Add a clip (MP4)</span> <input id="addClip" type="file" accept="video/mp4" disabled></label>
       <label class="file-button">Add music (WAV) <input id="addBed" type="file" accept="audio/wav,audio/x-wav,.wav" disabled></label>
+      <div id="mediaUploadError" class="notice" role="alert" hidden></div>
       <p class="muted small">Up to two clips of 30 seconds and one music file; the video can be up to 60 seconds long.</p>
       <details id="motionImportPanel"><summary>Link a Motion composition</summary>
         <p class="muted small">Edit the native composition in Motion. Video keeps a rendered clip linked to its exact source revision; refreshing preserves your timeline edits.</p>
@@ -46,18 +52,25 @@
         <p id="motionImportStatus" class="muted small" role="status">Motion renders must be H.264 MP4, up to 30 seconds and 100 MB.</p>
         <ul id="motionSources" class="list"></ul>
       </details>
+      <div id="uploadedMediaSection" class="uploaded-media-section">
+        <div class="row"><h3>Uploaded library</h3><button id="refreshUploadedMedia" type="button">Refresh uploads</button></div>
+        <p id="uploadedMediaStatus" class="muted small" role="status"></p>
+        <ul id="uploadedMedia" class="list"></ul>
+      </div>
       <ul id="sources" class="list"></ul>
     </section>
     <section class="panel preview" aria-labelledby="previewHeading">
       <h2 id="previewHeading">Preview</h2>
-      <div class="screen" id="previewScreen">
-        <video id="underlayViewer" class="underlay-video" playsinline preload="auto" muted hidden></video>
-        <video id="viewer" playsinline preload="auto"></video>
-        <canvas id="compositeCanvas" class="composite-canvas" width="640" height="360" hidden></canvas>
-        <div id="stickerLayer" class="sticker-layer" hidden></div>
-        <div id="captionOverlay" class="title-overlay caption-overlay" hidden></div>
-        <div id="titleOverlay" class="title-overlay" hidden></div>
-        <p id="noPicture" class="no-picture" hidden>This browser cannot show this clip. Timing and titles still work, and the export includes it.</p>
+      <div class="screen-stage">
+        <div class="screen" id="previewScreen" data-aspect-ratio="16:9">
+          <video id="underlayViewer" class="underlay-video" playsinline preload="auto" muted hidden></video>
+          <video id="viewer" playsinline preload="auto"></video>
+          <canvas id="compositeCanvas" class="composite-canvas" width="640" height="360" hidden></canvas>
+          <div id="stickerLayer" class="sticker-layer" hidden></div>
+          <div id="captionOverlay" class="title-overlay caption-overlay" hidden></div>
+          <div id="titleOverlay" class="title-overlay" hidden></div>
+          <p id="noPicture" class="no-picture" hidden>This browser cannot show this clip. Timing and titles still work, and the export includes it.</p>
+        </div>
       </div>
       <audio id="bedAudio" preload="auto"></audio>
       <div class="transport">
@@ -84,6 +97,7 @@
         <label>Clip volume <input id="segmentVolume" type="range" min="0" max="200" step="5"> <output id="segmentVolumeValue">100%</output></label>
         <div class="row">
           <button id="split" type="button">Split at playhead (S)</button>
+          <button id="duplicateSegment" type="button">Duplicate clip</button>
           <button id="moveLeft" type="button">Move earlier ([)</button>
           <button id="moveRight" type="button">Move later (])</button>
           <button id="removeSegment" type="button">Remove (Delete)</button>
@@ -116,7 +130,7 @@
           <label>Fade in frames<input id="multi-fadeIn" type="number" min="0" max="1800" step="1"></label>
           <label>Fade out frames<input id="multi-fadeOut" type="number" min="0" max="1800" step="1"></label>
           <div id="multiVideoEffects" class="row"><label>X %<input id="multi-x" type="number" min="-100" max="100" step="1"></label><label>Y %<input id="multi-y" type="number" min="-100" max="100" step="1"></label><label>Scale %<input id="multi-scale" type="number" min="10" max="200" step="1"></label><label>Opacity %<input id="multi-opacity" type="number" min="0" max="100" step="1"></label><label>Brightness<input id="multi-brightness" type="number" min="-100" max="100" step="1"></label><label>Contrast %<input id="multi-contrast" type="number" min="0" max="300" step="1"></label><label>Saturation %<input id="multi-saturation" type="number" min="0" max="300" step="1"></label><label>Fade style<select id="multi-transition"><option value="dissolve">Dissolve</option><option value="black">Fade through black</option></select></label><label><input id="multi-audioEnabled" type="checkbox">Include source sound</label></div>
-          <div class="row"><label>Split at timeline frame<input id="multiSplitFrame" type="number" min="1" max="1799" value="30"></label><button id="multiSplit" type="button">Split</button><button id="multiRemove" type="button">Remove</button><button id="multiRipple" type="button">Ripple delete</button></div>
+          <div class="row"><label>Split at timeline frame<input id="multiSplitFrame" type="number" min="1" max="1799" value="30"></label><button id="multiSplit" type="button">Split</button><button id="multiDuplicate" type="button">Duplicate clip</button><button id="multiRemove" type="button">Remove</button><button id="multiRipple" type="button">Ripple delete</button></div>
           <p class="muted small">Ripple removes the same time range across tracks. Split any other clips crossing that range first.</p>
           <div class="row"><label>Linked audio track<select id="multiAudioTrack"></select></label><button id="multiExtractAudio" type="button">Extract linked audio</button><button id="multiUnlink" type="button">Unlink</button></div>
           <div class="row"><label>Keyframe property<select id="multiKeyProperty"><option value="x">X %</option><option value="y">Y %</option><option value="scale">Scale %</option><option value="opacity">Opacity %</option><option value="volume">Volume %</option></select></label><label>Clip-local frame<input id="multiKeyFrame" type="number" min="0" max="1799" value="0"></label><label>Value<input id="multiKeyValue" type="number" value="100"></label><label>Interpolation<select id="multiKeyInterpolation"><option value="linear">Linear</option><option value="hold">Hold</option></select></label><button id="multiAddKey" type="button">Set keyframe</button></div><ul id="multiKeys" class="list"></ul>
@@ -138,6 +152,7 @@
       <div class="row"><a id="watchExport" target="_blank" rel="noopener" hidden>Watch</a> <a id="downloadExport" download hidden>Download MP4</a></div>
     </section>
   </main>
+  <script src="/api/video/editor/assets/editor-concierge-early.js"></script>
   <script type="module" src="/api/video/editor/assets/editor.mjs"></script>
 </body>
 </html>

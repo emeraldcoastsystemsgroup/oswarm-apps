@@ -1,5 +1,6 @@
 /**
  *
+ *
  * Dependency-free `node --test` suite (the store-CI contract: plain node, no install).
  */
 'use strict';
@@ -44,9 +45,11 @@ async function get(routes, sub) {
   return res;
 }
 
+const COMPLETE = { transactionsComplete: true, transactionCoverage: { state: 'complete', returned: 1, total: 1,
+  institutions: [{ institution: 'Synthetic bank', state: 'complete', returned: 1, total: 1, pages: 1, reason: null }] } };
 const ROWS = [
-  { user_sub: 'person-a', synced_at: '2026-10-15T00:00:00Z', aggregate: { topSpending: [{ category: 'FOOD_AND_DRINK', amount: 212.5 }], recentTransactions: [{ name: 'Taco Bar', category: 'FOOD_AND_DRINK', amount: 18 }] } },
-  { user_sub: 'person-b', synced_at: '2026-10-15T00:00:00Z', aggregate: { topSpending: [{ category: 'TRAVEL', amount: 900 }] } },
+  { user_sub: 'person-a', synced_at: '2026-10-15T00:00:00Z', aggregate: { ...COMPLETE, topSpending: [{ category: 'FOOD_AND_DRINK', amount: 212.5 }], recentTransactions: [{ name: 'Taco Bar', category: 'FOOD_AND_DRINK', amount: 18 }] } },
+  { user_sub: 'person-b', synced_at: '2026-10-15T00:00:00Z', aggregate: { ...COMPLETE, topSpending: [{ category: 'TRAVEL', amount: 900 }] } },
 ];
 
 test('finance-summary is an automatic read tool onto GET /api/finance/summary, authorized and called for spending', () => {

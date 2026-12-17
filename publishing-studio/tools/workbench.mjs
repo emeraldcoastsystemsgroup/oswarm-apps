@@ -3,9 +3,10 @@
 import {bindPublishingFoundation,publishingSelection} from './editor-foundation-adapter.mjs';
 let editorFoundation;
 const $=id=>document.getElementById(id),base='/api/publishing-studio',copy=value=>structuredClone(value),uid=prefix=>prefix+'_'+crypto.randomUUID().replaceAll('-','');
-const state={document:null,model:null,ops:[],undo:[],redo:[],page:0,item:null,selectedIds:new Set(),multiSelect:false,comments:[],assets:[],previews:new Map(),busy:false,renderStarting:false,job:null,videoJob:null,saveKey:null,viewGeneration:0,renderGeneration:0,createAttempt:null,restoreAttempt:null,rendered:false,videoRendered:false,liveKey:null,newSize:null,documents:[],view:'editor',loaded:false};
+const state={document:null,model:null,ops:[],undo:[],redo:[],page:0,item:null,editingMaster:null,masterItem:null,selectedIds:new Set(),multiSelect:false,comments:[],assets:[],previews:new Map(),busy:false,renderStarting:false,job:null,videoJob:null,saveKey:null,viewGeneration:0,renderGeneration:0,renderAttempt:null,createAttempt:null,restoreAttempt:null,rendered:false,videoRendered:false,liveKey:null,newSize:null,documents:[],view:'editor',loaded:false};
 // The page's own layers (publishing-shell.mjs): an in-page confirm and hooks after each paint/open. Until the shell is ready nothing is discarded.
-const ui={confirm:async()=>false,painted:()=>{},decorateBoard:null,onDocumentLoaded:null};
+const ui={confirm:async()=>false,painted:()=>{},decorateBoard:null,onDocumentLoaded:null,wirePageThumb:null,syncParity:null,syncParityDisabled:null};
+const preparedDownloads=new Map();
 /** The blank page shown before anything is saved: US Letter with its margins (design standard §5.1). */
 const BLANK_PAGE={id:'blank',width:612,height:792,bleed:9,margin:54,guides:{x:[54,558],y:[54,738]},masterId:null,objects:[],frames:[]};
 
@@ -55,10 +56,10 @@ function groupMembers(p,itemId){
 }
 function selectPage(index,item=null,additive=false){
  const p=state.model?.pages[index],members=groupMembers(p,item),useMulti=Boolean(item&&(additive||state.multiSelect));
- if(!useMulti&&state.page===index&&state.item===item&&state.selectedIds.size===members.length&&members.every(id=>state.selectedIds.has(id)))return true;
+ if(!state.editingMaster&&!useMulti&&state.page===index&&state.item===item&&state.selectedIds.size===members.length&&members.every(id=>state.selectedIds.has(id)))return true;
  if(!guardFields())return false;
  if(state.page!==index)state.selectedIds.clear();
- state.page=index;state.liveKey=null;
+ state.page=index;state.liveKey=null;state.editingMaster=null;state.masterItem=null;
  if(!item){state.item=null;state.selectedIds.clear();state.multiSelect=false;}
  else if(useMulti){
   const hasAll=members.every(id=>state.selectedIds.has(id));
@@ -79,7 +80,12 @@ async function locked(work){
 
 function status(message,error=false){$('status').textContent=message;$('status').dataset.error=String(error);editorFoundation?.refresh();}
 function headers(json=false){const out={};if(json)out['Content-Type']='application/json';const token=sessionStorage.getItem('oshal.token');if(token)out.Authorization='Bearer '+token;return out;}
-async function request(path,{method='GET',body,blob=false,native=false}={}){const response=await fetch(native?path:base+path,{method,headers:headers(body!==undefined&&!(body instanceof FormData)),credentials:'same-origin',...(body!==undefined?{body:body instanceof FormData?body:JSON.stringify(body)}:{})});if(!response.ok){let value;try{value=await response.json();}catch{}const error=new Error(value?.error??`Request failed (${response.status})`);error.details=value?.details;throw error;}return blob?response.blob():response.json();}
+const saveErrors={
+ publishing_text_profile_unsupported:'This publication uses plain English letters and punctuation. Replace symbols such as curly quotes with straight quotes and long dashes with hyphens, remove emoji, or shorten the text. Your draft is still here.',
+ publishing_service_unavailable:'The save service is temporarily unavailable. Your draft is still here. Try Save revision again in a moment.',
+ publishing_storage_busy:'Another save is using storage. Your draft is still here. Try Save revision again in a moment.'
+};
+async function request(path,{method='GET',body,blob=false,native=false}={}){const response=await fetch(native?path:base+path,{method,headers:headers(body!==undefined&&!(body instanceof FormData)),credentials:'same-origin',...(body!==undefined?{body:body instanceof FormData?body:JSON.stringify(body)}:{})});if(!response.ok){let value;try{value=await response.json();}catch{}const error=new Error(value?.error??`Request failed (${response.status})`);error.code=value?.error;error.status=response.status;error.details=value?.details;throw error;}return blob?response.blob():response.json();}
 function action(fn){return async event=>{event?.preventDefault();try{await fn(event);}catch(error){status(error.message,true);if(error.details)$('preflight').textContent=JSON.stringify(error.details,null,2);}};}
 function bind(id,event,fn){boundActions.set(id+':'+event,fn);$(id).addEventListener(event,action(fn));}
 function requireDocument(){if(state.busy)throw new Error('Wait for the current save or open to finish.');if(!state.document)throw new Error('Create or open a publication first.');return state.document;}
@@ -95,7 +101,17 @@ function value(id,v){$(id).value=v??'';rememberField($(id));}
 function number(id){const v=Number($(id).value);if(!Number.isFinite(v))throw new Error('Enter finite numeric geometry.');return v;}
 const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)),hex=color=>'#'+color.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
 function assignLocal(target,values,nullable=[]){for(const[k,v]of Object.entries(values))if(v===null&&nullable.includes(k))delete target[k];else target[k]=copy(v);}
-function localApply(model,op){if(op.op==='replace-model')return copy(op.model);const m=copy(model),p=m.pages.find(p=>p.id===op.page);switch(op.op){case'set-frame':assignLocal(m.pages.flatMap(p=>p.frames).find(f=>f.id===op.frame),op.values,['groupId','animation']);break;case'set-link':m.pages.flatMap(p=>p.frames).find(f=>f.id===op.frame).nextFrame=op.nextFrame;break;case'replace-story':m.stories.find(s=>s.id===op.story).paragraphs=copy(op.paragraphs);break;case'set-character-style':m.characterStyles[op.name]=copy(op.values);break;case'set-paragraph-style':m.paragraphStyles[op.name]=copy(op.values);break;case'set-page':assignLocal(p,op.values,['duration']);break;case'set-object':assignLocal(p.objects.find(o=>o.id===op.object),op.values,['groupId','animation']);break;case'set-master':m.masters.find(x=>x.id===op.master).objects=copy(op.objects);break;case'set-view':m.pageView=op.pageView;break;case'replace-layout':for(const k of ['pages','masters','stories','assets'])m[k]=copy(op[k]);break;default:throw new Error('Unsupported draft operation');}return m;}
+function relinkLocalStories(m){
+ for(const s of m.stories){
+  const list=[];
+  m.pages.forEach((p,idx)=>p.frames.forEach(f=>{if(f.storyId===s.id)list.push({idx,f});}));
+  list.sort((a,b)=>a.idx-b.idx||a.f.y-b.f.y||a.f.x-b.f.x);
+  if(!list.length)continue;
+  s.firstFrame=list[0].f.id;
+  list.forEach((entry,k)=>{entry.f.nextFrame=list[k+1]?.f.id??null;});
+ }
+}
+function localApply(model,op){if(op.op==='replace-model')return copy(op.model);const m=copy(model),p=m.pages.find(p=>p.id===op.page);switch(op.op){case'set-frame':assignLocal(m.pages.flatMap(p=>p.frames).find(f=>f.id===op.frame),op.values,['groupId','animation']);break;case'set-link':m.pages.flatMap(p=>p.frames).find(f=>f.id===op.frame).nextFrame=op.nextFrame;break;case'replace-story':m.stories.find(s=>s.id===op.story).paragraphs=copy(op.paragraphs);break;case'set-character-style':m.characterStyles[op.name]=copy(op.values);break;case'set-paragraph-style':m.paragraphStyles[op.name]=copy(op.values);break;case'set-page':assignLocal(p,op.values,['duration']);break;case'set-object':assignLocal(p.objects.find(o=>o.id===op.object),op.values,['groupId','animation']);break;case'set-master':m.masters.find(x=>x.id===op.master).objects=copy(op.objects);break;case'set-view':m.pageView=op.pageView;break;case'replace-layout':for(const k of ['pages','masters','stories','assets'])m[k]=copy(op[k]);break;case'move-page':{const from=m.pages.findIndex(x=>x.id===op.page);if(from<0)throw new Error('Page not found');const [moved]=m.pages.splice(from,1);m.pages.splice(op.index,0,moved);relinkLocalStories(m);break;}case'create-master':m.masters.push({id:op.master,objects:copy(op.objects??[])});break;case'replace-image':{if(!m.assets.some(a=>a.id===op.asset.id))m.assets.push(copy(op.asset));p.objects.find(o=>o.id===op.object).assetId=op.asset.id;break;}default:throw new Error('Unsupported draft operation');}return m;}
 function rememberHistory(stack,model){stack.push({model});if(stack.length>100)stack.shift();}
 const modelJSON=model=>JSON.stringify(model,(_key,value)=>value&&typeof value==='object'&&!Array.isArray(value)?Object.fromEntries(Object.keys(value).sort().map(key=>[key,value[key]])):value);
 function operationsFor(model){return modelJSON(model)===modelJSON(state.document.model)?[]:[{op:'replace-model',model:copy(model)}];}
@@ -128,7 +144,7 @@ async function loadDocument(id,revision,retained={}){
  editorFoundation?.discardPending();
  clearPreviews();retireRender();state.viewGeneration++;clearFieldBuffers();
  if(retained.keepHistory){if(modelJSON(state.model)!==modelJSON(result.document.model)){rememberHistory(state.undo,state.model);state.redo=[];}}else{state.undo=[];state.redo=[];}
- state.document=result.document;state.model=copy(result.document.model);state.ops=[];state.saveKey=null;state.liveKey=null;state.rendered=Boolean(result.rendered);state.videoRendered=Boolean(result.videoRendered);state.multiSelect=false;state.comments=[];state.view='editor';
+ state.document=result.document;state.model=copy(result.document.model);state.ops=[];state.saveKey=null;state.liveKey=null;state.rendered=Boolean(result.rendered);state.videoRendered=Boolean(result.videoRendered);state.multiSelect=false;state.editingMaster=null;state.masterItem=null;state.comments=[];state.view='editor';
  state.page=Math.max(0,state.model.pages.findIndex(page=>page.id===retained.pageId));
  state.item=[...state.model.pages[state.page].frames,...state.model.pages[state.page].objects].some(item=>item.id===retained.item)?retained.item:null;
  state.selectedIds=new Set(groupMembers(state.model.pages[state.page],state.item));
@@ -153,7 +169,10 @@ async function save({preserveFields=false}={}){
  state.saveKey??=crypto.randomUUID();
  const body={baseRevision:d.revision,requestKey:state.saveKey,operations:copy(state.ops)};
  return locked(async()=>{
-  const result=await request(`/documents/${d.id}/revisions`,{method:'POST',body});
+  const result=await request(`/documents/${d.id}/revisions`,{method:'POST',body}).catch(error=>{
+   if(Object.hasOwn(saveErrors,error.code))error.message=saveErrors[error.code];
+   throw error;
+  });
   state.document=result.document;state.model=copy(result.document.model);state.ops=[];
   state.saveKey=null;state.liveKey=null;state.rendered=false;state.videoRendered=false;state.viewGeneration++;retireRender();clearPreviews();
   $('preflight').textContent='';paint();status('Saved revision '+state.document.revision);
@@ -171,9 +190,59 @@ function boards(){
  if(held)queueMicrotask(()=>target.querySelector(`[data-item="${CSS.escape(held)}"]`)?.focus({preventScroll:true}));
  // Nothing saved yet: one blank Letter page with its margins, ready for Add text frame (design standard §5.1).
  if(!state.model){if(state.view==='editor')target.append(board(null,BLANK_PAGE,0,false));ui.painted();return;}
+ if(state.editingMaster){
+  const master=state.model.masters.find(x=>x.id===state.editingMaster);
+  if(master){target.append(masterBoard(state.model,master,page()));ui.painted();return;}
+  state.editingMaster=null;state.masterItem=null;
+ }
  const indexes=state.model.pageView==='facing'?[state.page-state.page%2,state.page-state.page%2+1].filter(i=>i<state.model.pages.length):[state.page];
  for(const i of indexes)target.append(board(state.model,state.model.pages[i],i,indexes.length>1));
  ui.painted();
+}
+function masterBoard(m,master,p){
+ const pad=p.bleed+12,section=document.createElement('div');let chosen=null;
+ section.className='page-board';section.dataset.masterId=master.id;
+ const canvas=svg('svg',{viewBox:`${-pad} ${-pad} ${p.width+2*pad} ${p.height+2*pad}`,role:'img','aria-label':`Master ${master.id}`});
+ canvas.append(svg('rect',{x:0,y:0,width:p.width,height:p.height,class:'paper'}),svg('rect',{x:0,y:0,width:p.width,height:p.height,class:'trim-line'}),svg('rect',{x:p.margin,y:p.margin,width:Math.max(0,p.width-2*p.margin),height:Math.max(0,p.height-2*p.margin),class:'margin-line'}));
+ for(const x of p.guides.x)canvas.append(svg('line',{x1:x,y1:0,x2:x,y2:p.height,class:'guide-line'}));
+ for(const y of p.guides.y)canvas.append(svg('line',{x1:0,y1:y,x2:p.width,y2:y,class:'guide-line'}));
+ for(const item of master.objects){const drawn=drawText(m,p,state.page,item);if(drawn)canvas.append(drawn);}
+ for(const item of master.objects){
+  const isSel=item.id===state.masterItem;
+  const rect=svg('rect',{x:item.x,y:item.y,width:item.width,height:item.height,class:'selection-box','data-selected':isSel,'data-item':item.id,'data-master-item':'true',tabindex:0,'aria-label':'Master '+item.kind});
+  rect.addEventListener('keydown',action(e=>{if(e.key==='Enter'){state.masterItem=item.id;paint();}}));
+  rect.addEventListener('click',action(e=>{e.stopPropagation();state.masterItem=item.id;paint();}));
+  const grab=action(e=>dragMaster(e,canvas,rect,item,master,p));
+  rect.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch')grab(e);});
+  if(isSel)chosen={item,rect};canvas.append(rect);
+ }
+ canvas.addEventListener('click',action(()=>{if(state.masterItem){state.masterItem=null;paint();}}));
+ section.append(canvas);const label=document.createElement('div');label.className='page-label';label.textContent=`Master: ${master.id}`;section.append(label);
+ if(chosen)section.append(masterMoveHandle(canvas,chosen,master,p));
+ return section;
+}
+function masterMoveHandle(canvas,{item,rect},master,p){
+ const pad=p.bleed+12,overlay=document.createElement('div'),handle=document.createElement('button');
+ overlay.className='page-overlay';overlay.style.aspectRatio=`${p.width+2*pad} / ${p.height+2*pad}`;
+ handle.type='button';handle.className='frame-handle';handle.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3 9 6m3-3 3 3m-3 15-3-3m3 3 3-3M3 12l3-3m-3 3 3 3m15-3-3-3m3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';handle.setAttribute('aria-label','Move master '+item.id);
+ placeHandle(handle,p,item.x,item.y);handle.disabled=state.busy||!state.document||state.document.revision!==state.document.currentRevision;
+ handle.addEventListener('pointerdown',action(e=>dragMaster(e,canvas,rect,item,master,p,(x,y)=>placeHandle(handle,p,x,y))));
+ overlay.append(handle);return overlay;
+}
+function dragMaster(event,canvas,rect,item,master,p,follow){
+ if(event.button!==0||state.busy)return;
+ editable();event.stopPropagation();if(!guardFields())return;
+ state.masterItem=item.id;
+ const view=viewSnapshot(),model=state.model;
+ const current=()=>sameView(view)&&state.model===model&&state.editingMaster===master.id&&!state.busy;
+ const point=e=>{const pt=canvas.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;return pt.matrixTransform(canvas.getScreenCTM().inverse());};
+ const start=point(event),clamp=(v,lo,hi)=>Math.round(Math.max(lo,Math.min(hi,v))*10)/10;
+ let x=item.x,y=item.y;
+ const remove=()=>{rect.removeEventListener('pointermove',move);rect.removeEventListener('pointerup',finish);rect.removeEventListener('pointercancel',cancel);};
+ const cancel=()=>{remove();boards();};
+ const move=e=>{if(!current()||!canvas.isConnected){cancel();return;}const now=point(e);x=clamp(item.x+now.x-start.x,-p.bleed,p.width+p.bleed-item.width);y=clamp(item.y+now.y-start.y,-p.bleed,p.height+p.bleed-item.height);rect.setAttribute('x',x);rect.setAttribute('y',y);follow?.(x,y);};
+ const finish=action(()=>{remove();if(!current()){boards();return;}if(x!==item.x||y!==item.y){const objects=copy(master.objects);const target=objects.find(o=>o.id===item.id);if(target){target.x=x;target.y=y;}edit({op:'set-master',master:master.id,objects});}else boards();});
+ rect.setPointerCapture(event.pointerId);rect.addEventListener('pointermove',move);rect.addEventListener('pointerup',finish);rect.addEventListener('pointercancel',cancel);
 }
 const fontStack=font=>font==='Liberation Mono'?"'Liberation Mono',ui-monospace,monospace":font==='Liberation Sans'?"'Liberation Sans',system-ui,sans-serif":"'Libertinus Serif',Georgia,'Times New Roman',serif";
 const rgbCss=color=>`rgb(${color.map(v=>Math.round(v)).join(' ')})`;
@@ -216,7 +285,7 @@ function board(m,p,i,facing){
   const master=p.masterId?m.masters.find(x=>x.id===p.masterId)?.objects??[]:[];
   for(const item of [...master,...p.objects,...p.frames]){const drawn=drawText(m,p,i,item);if(drawn)canvas.append(drawn);}
  }
- for(const item of m?[...p.objects,...p.frames]:[]){
+ for(const item of m?[...p.frames,...p.objects]:[]){
   const isSel=i===state.page&&(item.id===state.item||state.selectedIds.has(item.id));
   const rect=svg('rect',{x:item.x,y:item.y,width:item.width,height:item.height,class:'selection-box','data-selected':isSel,'data-multi-selected':i===state.page&&state.selectedIds.size>1&&state.selectedIds.has(item.id),'data-item':item.id,...(item.groupId?{'data-group-id':item.groupId}:{}),...(item.animation?{'data-anim-preset':item.animation.preset}:{}),tabindex:0,'aria-label':item.storyId?'Text frame':item.kind==='rect'?'Shape':item.kind==='image'?'Image':item.kind==='number'?'Page number':'Text'});
   rect.addEventListener('keydown',action(e=>{if(e.key==='Enter')selectPage(i,item.id,e.shiftKey);}));
@@ -309,17 +378,19 @@ function controls(){
  // Render & preflight and Download PDF run on the current draft and save it first (they are never disabled by unsaved edits).
  $('render').disabled=blocked||!!state.job||state.renderStarting;
  $('cancel-render').disabled=state.busy||!state.job;
- $('export-pdf').disabled=state.busy||!d||!!state.job||state.renderStarting;$('export-layout').disabled=state.busy||!d;
+ $('export-pdf').disabled=state.busy||!d||!!state.job||state.renderStarting;$('export-layout').disabled=state.busy||!d;if($('export-png'))$('export-png').disabled=state.busy||!d||!!state.job||state.renderStarting;
  // The one primary follows the document: Add text frame on an empty page, Download PDF once there is content.
  $('export-pdf').hidden=!content||state.view!=='editor';$('add-first').hidden=content||state.view!=='editor'||(Boolean(d)&&readOnly);$('add-first').disabled=state.busy;
  // The caption says Saved; while there is something to save, Save revision itself says so (one row, §3.1).
  $('save-state').textContent=!d?'':state.busy?'Working…':readOnly?'Read-only':draft?($('save').hidden?'Unsaved changes':''):'Saved';
  $('discard-fields').disabled=state.busy||!pendingFields.size;$('discard-fields').hidden=!pendingFields.size;
  $('field-edits').textContent=pendingFields.size?'Some fields are changed but not applied. Apply their form, or discard them.':'';
+ ui.syncParityDisabled?.(blocked);
+ syncPreparedDownloads();
  editorFoundation?.refresh();
  const context=$('chat-context');if(context)context.textContent=d?`Saved revision ${d.revision} · page ${state.page+1}${draft?' · Your changes are saved before the concierge reads them.':''}`:'Ask for a layout idea, or add a text frame to start.';
 }
-function paint(){const d=state.document;$('document-title').textContent=d?.title??'Untitled publication';$('document-heading').textContent=d?.title??'';revisionText();if(state.model){state.page=Math.min(state.page,state.model.pages.length-1);value('page-view',state.model.pageView);$('page-rail').replaceChildren(...state.model.pages.map((p,i)=>{const b=document.createElement('button');b.type='button';b.className='pub-page-thumb';b.setAttribute('aria-current',String(i===state.page));b.setAttribute('aria-label',`Page ${i+1}`);const mini=document.createElement('span');mini.className='page-mini';mini.style.aspectRatio=`${p.width} / ${p.height}`;mini.setAttribute('aria-hidden','true');const words=document.createElement('span');words.className='pub-page-number';words.textContent=`Page ${i+1}`;b.append(mini,words);b.onclick=action(()=>selectPage(i));return b;}));inspect();}else $('page-rail').replaceChildren();boards();controls();}
+function paint(){const d=state.document;$('document-title').textContent=d?.title??'Untitled publication';$('document-heading').textContent=d?.title??'';revisionText();if(state.model){state.page=Math.min(state.page,state.model.pages.length-1);value('page-view',state.model.pageView);$('page-rail').replaceChildren(...state.model.pages.map((p,i)=>{const b=document.createElement('button');b.type='button';b.className='pub-page-thumb';b.setAttribute('aria-current',String(i===state.page));b.setAttribute('aria-label',`Page ${i+1}`);const mini=document.createElement('span');mini.className='page-mini';mini.style.aspectRatio=`${p.width} / ${p.height}`;mini.setAttribute('aria-hidden','true');const words=document.createElement('span');words.className='pub-page-number';words.textContent=`Page ${i+1}`;b.append(mini,words);b.onclick=action(()=>selectPage(i));ui.wirePageThumb?.(b,i,p.id);return b;}));inspect();}else $('page-rail').replaceChildren();ui.syncParity?.();boards();controls();}
 async function previews(view=viewSnapshot()){
  const d=state.document;if(!d||!sameView(view))return;
  await Promise.all(d.model.pages.map(async(_,i)=>{
@@ -333,6 +404,29 @@ async function previews(view=viewSnapshot()){
  }));
  if(sameView(view))boards();
 }
+const renderErrors=new Map([
+ ['publishing_job_expired','The PDF render timed out.'],
+ ['publishing_engine_busy','The PDF renderer is busy.'],
+ ['publishing_native_engine_unavailable','The PDF renderer is temporarily unavailable.'],
+ ['publishing_continuation_unavailable','The PDF render could not start.']
+]);
+function renderFailure(job){
+ if(job.error==='publishing_preflight_failed')return 'The PDF did not pass preflight. Your saved revision is still here. Open Render and check to review the issues.';
+ const explanation=renderErrors.get(job.error)??(job.state==='cancelled'?'The PDF render was cancelled.':'The PDF could not be rendered.');
+ return explanation+' Your saved revision is still here. Use Download PDF to try again.';
+}
+async function startRender(document){
+ const signature=JSON.stringify([document.id,document.revision,document.sha256]);
+ if(state.renderAttempt?.signature!==signature)state.renderAttempt={signature,key:crypto.randomUUID()};
+ try{
+  return await request(`/documents/${document.id}/render`,{method:'POST',body:{revision:document.revision,requestKey:state.renderAttempt.key}});
+ }catch(error){
+  if(error.status>=500||error instanceof TypeError||error instanceof SyntaxError){
+   throw new Error('The service could not confirm the PDF render request. Your saved revision is still here. Use Download PDF to check or retry the same request.');
+  }
+  throw error;
+ }
+}
 async function render(){
  editable();requireAppliedFields();if(state.renderStarting||state.job)throw new Error('A render is already pending.');
  // The current draft is what gets rendered: save it first, by itself (design standard §5.1, the audit's "four steps to see words").
@@ -342,10 +436,10 @@ async function render(){
  const current=()=>sameView(view)&&state.renderGeneration===generation;
  state.renderStarting=true;controls();
  try{
-  const result=await request(`/documents/${d.id}/render`,{method:'POST',body:{revision:d.revision,requestKey:crypto.randomUUID()}});
+  const result=await startRender(d);
   if(!current())return;
   if(result.job.document!==d.id||result.job.revision!==d.revision||result.job.sourceSha256!==d.sha256)throw new Error('Render receipt does not match this saved revision.');
-  state.renderStarting=false;state.job=result.job.id;controls();status('Render accepted; waiting for actual PDF and preflight.');
+  state.renderAttempt=null;state.renderStarting=false;state.job=result.job.id;controls();status('Render accepted; waiting for actual PDF and preflight.');
   const id=state.job,deadline=Date.now()+305000;
   while(current()&&state.job===id&&Date.now()<deadline){
    const {job}=await request('/jobs/'+id);
@@ -354,30 +448,80 @@ async function render(){
    if(['ready','failed','cancelled','expired','abandoned'].includes(job.state)){
     state.job=null;controls();$('preflight').textContent=JSON.stringify(job.result??job,null,2);
     if(job.state==='ready'){state.rendered=true;status('Render ready. Previews and PDF share the same rendered output.');await previews(view);}
-    else status('Render '+job.state,true);
+    else status(renderFailure(job),true);
     return job.state==='ready';
    }
-   await new Promise(resolve=>setTimeout(resolve,600));
+   await new Promise(resolve=>setTimeout(resolve,document.hidden?4000:1800));
    if(!current())return;
   }
   if(current()&&state.job===id){state.job=null;throw new Error('Stopped waiting for render. Reopen the publication to check retained output.');}
- }catch(error){if(current())throw error;}
- finally{if(current()){state.renderStarting=false;controls();}}
+ }catch(error){
+  if(!current())return;
+  if(!state.job)throw error;
+  state.job=null;
+  throw new Error('The PDF render status could not be checked. Your saved revision is still here. Reopen the publication to check the output.');
+ }finally{if(current()){state.renderStarting=false;controls();}}
 }
-async function download(kind){
+function syncPreparedDownloads(){
+ const ready=state.view==='editor'&&!state.busy&&!hasDraft();
+ for(const link of document.querySelectorAll('[data-prepared-export]')){
+  const entry=preparedDownloads.get(link.dataset.preparedExport);
+  const current=ready&&entry&&sameView(entry.view)&&(entry.page===null||entry.page===state.page+1);
+  link.hidden=!current;
+  if(!current){link.removeAttribute('href');continue;}
+  link.href=entry.url;
+  link.download=entry.filename;
+ }
+}
+async function downloadSaved(d, view, kind, pageNumber, filename){
+ const navigationAttachment=kind!=='pdf';
+ const body={revision:d.revision,format:kind,...(pageNumber?{page:pageNumber}:{}),...(navigationAttachment?{download:true}:{})};
+ const receipt=await request(`/documents/${d.id}/export`,{method:'POST',body});
+ if(!sameView(view)||hasDraft())return;
+ const expected=`${base}/documents/${d.id}/revisions/${d.revision}/content?format=${kind}${pageNumber?`&page=${pageNumber}`:''}${navigationAttachment?'&download=1':''}`;
+ if(receipt.document!==d.id||receipt.revision!==d.revision||receipt.format!==kind||
+    receipt.page!==(pageNumber??null)||receipt.contentUrl!==expected||!receipt.requiresCurrentExport||
+    !Number.isSafeInteger(receipt.bytes)||receipt.bytes<1){
+  throw new Error('The download does not match this saved revision.');
+ }
+ preparedDownloads.set(kind,{url:receipt.contentUrl,filename,view,page:pageNumber??null});
+ syncPreparedDownloads();
+ const link=document.createElement('a');
+ link.href=receipt.contentUrl;
+ link.download=filename;
+ link.hidden=true;
+ document.body.append(link);
+ link.click();
+ link.remove();
+ status('Download requested for saved revision '+d.revision+'. The file link is in Share and export.');
+}
+async function download(kind,pageNumber){
  requireDocument();requireAppliedFields();if(state.ops.length||editorFoundation?.hasPending())await save();
  const d=requireDocument();if(state.ops.length)throw new Error('Save the draft before downloading.');
- const view=viewSnapshot(),blob=await request(`/documents/${d.id}/revisions/${d.revision}/content?format=${kind}`,{blob:true});
+ const view=viewSnapshot();
+ const extension={pdf:'pdf',mp4:'mp4',layout:'json',preview:'png'}[kind];
+ const filename=`${d.title.replace(/[^A-Za-z0-9_-]/g,'_')}${pageNumber?`-page-${pageNumber}`:''}.${extension}`;
+ if(!headers().Authorization){await downloadSaved(d,view,kind,pageNumber,filename);return;}
+ // A legacy bearer-only session must fetch with its authorization header.
+ const path=`/documents/${d.id}/revisions/${d.revision}/content?format=${kind}${pageNumber?`&page=${pageNumber}`:''}`;
+ const blob=await request(path,{blob:true});
  if(!sameView(view)||hasDraft())return;
- const expected=kind==='pdf'?'application/pdf':kind==='mp4'?'video/mp4':'application/vnd.oshal.publishing-layout+json';if(!blob.type.startsWith(expected))throw new Error('Unexpected export content');
- const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`${d.title.replace(/[^A-Za-z0-9_-]/g,'_')}.${kind==='pdf'?'pdf':kind==='mp4'?'mp4':'json'}`;
- a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status('Downloaded saved revision '+d.revision);
+ const expected={pdf:'application/pdf',mp4:'video/mp4',layout:'application/vnd.oshal.publishing-layout+json',preview:'image/png'}[kind];
+ if(!blob.type.startsWith(expected))throw new Error('Unexpected export content');
+ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;
+ a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);status('Download requested for saved revision '+d.revision+'.');
 }
 /** The finishing primary: save the draft, render it when this revision has no render yet, then download the PDF. */
 async function downloadPdf(){
  requireDocument();requireAppliedFields();if(state.ops.length||editorFoundation?.hasPending())await save();
  if(!state.rendered){status('Rendering your PDF…');if(!await render())return;}
  await download('pdf');
+}
+/** Save and render when needed, then download the selected page as a rendered PNG. */
+async function downloadPagePng(){
+ requireDocument();requireAppliedFields();if(state.ops.length||editorFoundation?.hasPending())await save();
+ if(!state.rendered){status('Rendering page PNG…');if(!await render())return;}
+ await download('preview',state.page+1);
 }
 bind('new','submit',async()=>{
  if(state.busy)throw new Error('Wait for the current save or open to finish.');if(!await dirtyPrompt())return;
@@ -430,7 +574,7 @@ async function showList(){
  if(state.document&&hasDraft()){editable();requireAppliedFields();await save();}
  await refresh();state.view='list';editorFoundation?.discardPending();paint();
 }
-bind('refresh','click',refresh);bind('save','click',save);bind('render','click',render);bind('reopen','click',()=>open(requireDocument().id));bind('export-pdf','click',downloadPdf);bind('export-layout','click',()=>download('layout'));
+bind('refresh','click',refresh);bind('save','click',save);bind('render','click',render);bind('reopen','click',()=>open(requireDocument().id));bind('export-pdf','click',downloadPdf);bind('export-png','click',downloadPagePng);bind('export-layout','click',()=>download('layout'));
 bind('cancel-render','click',async()=>{
  requireDocument();const id=state.job,view=viewSnapshot(),generation=state.renderGeneration;if(!id)return;
  await request('/jobs/'+id+'/cancel',{method:'POST',body:{}});
@@ -455,13 +599,51 @@ bind('master','change',()=>{
  value('master-objects',JSON.stringify(state.model.masters.find(master=>master.id===next)?.objects??[],null,2));
  controls();
 });
-bind('apply-master','click',()=>{if(!$('master').value)throw new Error('Select a master first.');edit({op:'set-master',master:$('master').value,objects:JSON.parse($('master-objects').value)},fields.master);});
+bind('apply-master','click',()=>{const target=$('master-select')?.value||$('master').value;if(!target)throw new Error('Select a master first.');edit({op:'set-master',master:target,objects:JSON.parse($('master-objects').value)},fields.master);});
 bind('character-properties','submit',()=>edit({op:'set-character-style',name:$('character-style').value,values:{font:$('font').value,size:number('font-size'),weight:number('font-weight'),style:$('font-style').value,color:rgb($('font-color').value)}},fields.character));
 bind('paragraph-properties','submit',()=>edit({op:'set-paragraph-style',name:$('paragraph-style').value,values:{leading:number('leading'),spaceAfter:number('space-after'),indent:number('indent'),align:$('align').value}},fields.paragraph));
-bind('asset-upload','submit',async()=>{const file=$('asset-file').files[0];if(!file||file.size>4194304)throw new Error('Choose a PNG or JPEG up to 4 MiB.');const body=new FormData();body.append('file',file);body.append('title',$('asset-title').value);body.append('requestKey',crypto.randomUUID());const uploaded=await request('/assets/upload',{method:'POST',body});await refresh();
- // The Image tool's one step (C-DES-2): the uploaded picture is placed on the open page at once, and chosen.
- const id=uploaded.asset?.id;if(id&&state.assets.some(a=>a.id===id)){$('object-asset').value=id;$('asset-file').value='';$('asset-title').value='';await addItem('image');ui.placed?.();status('Image placed on the page.');}else status('Image uploaded.');});
-$('asset-file').addEventListener('change',()=>{const file=$('asset-file').files[0];if(file&&!$('asset-title').value)$('asset-title').value=file.name.replace(/\.[^.]+$/,'').slice(0,160);});
+function showImageUploadProblem(message){
+ const problem=$('asset-upload-error');
+ problem.hidden=!message;
+ problem.textContent=message;
+ $('asset-file').setAttribute('aria-invalid',String(Boolean(message)));
+}
+bind('asset-upload','submit',async()=>{
+ showImageUploadProblem('');
+ const file=$('asset-file').files[0];
+ if(!file||file.size>4194304)throw new Error('Choose a PNG or JPEG up to 4 MiB.');
+ const body=new FormData();
+ body.append('file',file);
+ body.append('title',$('asset-title').value);
+ body.append('requestKey',crypto.randomUUID());
+ let uploaded;
+ try{
+  uploaded=await request('/assets/upload',{method:'POST',body});
+ }catch(error){
+  if(error.code!=='publishing_asset_mime_mismatch')throw error;
+  const input=$('asset-file');
+  if(input.files[0]!==file)return;
+  input.value='';
+  showImageUploadProblem(`“${file.name}” could not be read as an image. Choose another PNG or JPEG and try again.`);
+  return;
+ }
+ await refresh();
+ // The Image tool uploads and places the picture in one step.
+ const id=uploaded.asset?.id;
+ if(id&&state.assets.some(asset=>asset.id===id)){
+  $('object-asset').value=id;
+  $('asset-file').value='';
+  $('asset-title').value='';
+  await addItem('image');
+  ui.placed?.();
+  status('Image placed on the page.');
+ }else status('Image uploaded.');
+});
+$('asset-file').addEventListener('change',()=>{
+ showImageUploadProblem('');
+ const file=$('asset-file').files[0];
+ if(file&&!$('asset-title').value)$('asset-title').value=file.name.replace(/\.[^.]+$/,'').slice(0,160);
+});
 bind('add-object','click',()=>{editable();const p=page(),kind=$('object-kind').value,id=uid(kind),style=$('story-paragraph-style').value,character=$('story-character-style').value;layout(m=>{const target=m.pages[state.page],geometry={id,x:p.margin,y:p.margin,width:Math.min(120,p.width-2*p.margin),height:Math.min(60,p.height-2*p.margin)};if(kind==='frame'){const storyId=uid('story');target.frames.push({...geometry,width:p.width-2*p.margin,height:Math.min(120,p.height-2*p.margin),storyId,nextFrame:null});m.stories.push({id:storyId,firstFrame:id,paragraphs:[{style,runs:[{text:'Your text here',style:character}]}]});}else{const object={...geometry,kind};if(kind==='image'){const asset=state.assets.find(a=>a.id===$('object-asset').value);if(!asset)throw new Error('Upload and select an image first.');object.assetId=asset.id;if(!m.assets.some(a=>a.id===asset.id))m.assets.push(Object.fromEntries(['id','sha256','bytes','mime'].map(k=>[k,asset[k]])));}if(kind==='rect')object.color=rgb($('object-color').value);if(kind==='text')object.paragraph={style,runs:[{text:$('object-text').value||'Text',style:character}]};if(kind==='number')object.style=character;target.objects.push(object);}},fields.object);if(!pendingFields.size)state.item=id;paint();});
 bind('remove-object','click',()=>{const item=selected();if(!item)throw new Error('Select an item.');if(!guardFields())return;layout(m=>{const p=m.pages[state.page];p.objects=p.objects.filter(o=>o.id!==item.id);p.frames=p.frames.filter(f=>f.id!==item.id);for(const f of m.pages.flatMap(p=>p.frames))if(f.nextFrame===item.id)f.nextFrame=item.nextFrame??null;const story=m.stories.find(s=>s.id===item.storyId);if(story?.firstFrame===item.id){if(item.nextFrame)story.firstFrame=item.nextFrame;else m.stories=m.stories.filter(s=>s.id!==story.id);}});});
 bind('add-page','click',()=>{editable();if(!guardFields())return;if(state.model.pages.length>=8)throw new Error('This profile supports up to eight pages.');layout(m=>{const p=copy(page());p.id=uid('page');p.objects=[];p.frames=[];m.pages.push(p);});state.page=state.model.pages.length-1;paint();});
@@ -481,7 +663,7 @@ bind('delete-document','click',async()=>{
  await locked(async()=>{
   await request('/documents/'+d.id,{method:'DELETE',body:{}});
   clearPreviews();retireRender();state.viewGeneration++;clearFieldBuffers();
-  state.document=null;state.model=null;state.ops=[];state.undo=[];state.redo=[];state.saveKey=null;state.rendered=false;state.item=null;
+  state.document=null;state.model=null;state.ops=[];state.undo=[];state.redo=[];state.saveKey=null;state.rendered=false;state.item=null;state.editingMaster=null;state.masterItem=null;
   $('preflight').textContent='';await refresh();state.view=state.documents.length?'list':'editor';paint();
  });
 });
@@ -510,7 +692,7 @@ async function prepareDocumentHandoff(){
  await editorFoundation?.flushPending();
  if(workspaceIdle)await workspaceIdle;
  if(!state.document)return{app:'publishing-studio',screen:'surface',surface:'publishing-workbench'};
- document.activeElement?.blur?.();if(hasDraft())editable();
+ if(document.activeElement&&document.activeElement.tagName!=='IFRAME')document.activeElement.blur?.();if(hasDraft())editable();
  const groups=[['geometry','geometry:submit'],['link','link-frame:click'],['story','replace-story:click'],
   ['master','apply-master:click'],['character','character-properties:submit'],['paragraph','paragraph-properties:submit'],
   ['page','page-properties:submit'],['object','add-object:click']];
@@ -544,7 +726,7 @@ void import('/shared/ui/js/document-handoff.js').then(({registerDocumentSession}
 })).catch(error=>status('The concierge cannot synchronize this document: '+error.message,true));
 
 void bindPublishingFoundation({state,selected,page,hasDraft,requireAppliedFields,guardFields,edit,layout,request,locked,loadDocument,open,refresh,save,render,download,viewSnapshot,sameView,uid,copy,editable,requireDocument,untitled,prepare:prepareDocumentHandoff,refreshDocument:refreshDocumentHandoff,
- ui,hasContent,addItem,duplicateItem,duplicateDocument,newPublication,showList,downloadPdf,selectPage,paint,boards,controls,status,action,
+ ui,hasContent,addItem,duplicateItem,duplicateDocument,newPublication,showList,downloadPdf,downloadPagePng,syncPreparedDownloads,selectPage,paint,boards,controls,status,action,
  run:key=>boundActions.get(key)(),fields,
  actions:{
  undo:()=>boundActions.get('undo:click')(),redo:()=>boundActions.get('redo:click')(),

@@ -36,7 +36,7 @@ function mount({onRefused=()=>{}}={}){
   if(pages>1){const nav=text('div','','rca-pager'),prev=text('button','Previous'),next=text('button','Next');prev.type=next.type='button';prev.disabled=page===0;next.disabled=page>=pages-1;prev.addEventListener('click',()=>{page--;render();});next.addEventListener('click',()=>{page++;render();});nav.append(prev,text('span','Page '+(page+1)+' of '+pages),next);list.append(nav);}
   status.textContent=matched.length+' matching records'+(pages>1?' · '+PAGE+' a page':'')+'. Open a record for its report and source citations.';
  }
- async function load(){clear();const run=generation;status.textContent='Reading authorized historical tickets…';try{const body=await read('/api/tickets');if(run!==generation)return;rows=catalogue(body);render();}catch(error){if(run===generation){rows=[];list.replaceChildren();detail.replaceChildren();status.textContent=error.message;}}}
+ async function load(){clear();const run=generation;status.textContent='Reading authorized historical tickets…';try{const body=await read('/api/tickets?description=true');if(run!==generation)return;rows=catalogue(body);render();}catch(error){if(run===generation){rows=[];list.replaceChildren();detail.replaceChildren();status.textContent=error.message;}}}
  async function select(ticket){
   const run=generation,version=++selection;current=ticket.id;render();detail.replaceChildren(text('p','Reading original workflow decisions and artifact inventory…'));
   detail.classList.add('open');const results=await Promise.allSettled([read('/tickets/'+ticket.id+'/work'),read('/api/v1/workspace/'+ticket.id+'/files')]);if(run!==generation||version!==selection)return;

@@ -200,7 +200,7 @@ export function parseEnvelope(text: string): ChatEnvelope {
   let playlist: ChatEnvelope['playlist'] = null;
   const pl = o.playlist as { name?: unknown; trackIds?: unknown } | undefined;
   if (pl && typeof pl === 'object' && Array.isArray(pl.trackIds) && pl.trackIds.length) {
-    playlist = { name: String(pl.name || 'OSHAL Mix'), trackIds: pl.trackIds.map((x) => String(x)) };
+    playlist = { name: String(pl.name || 'Open Swarm Mix'), trackIds: pl.trackIds.map((x) => String(x)) };
   }
   return { say: sayOr(o, fallbackSay), show: asStringArray(o.show), playlist, remember: asStringArray(o.remember) };
 }
@@ -314,6 +314,29 @@ export function createSpotifyRoutes(ctx: AppContext): Router {
     res.json({ profile: r.rows[0] });
   }));
 
+  // ── Taste notes: what the concierge keeps about this listener (the one chat window's read-music-taste and remember-music-taste) ──
+  router.get('/notes', listener(async (_req, res, sub) => {
+    const profile = await loadProfile(pool, sub);
+    res.json({ notes: await store.loadNotes(sub, 50),
+      profile: { favoriteGenres: profile.favorite_genres || [], favoriteArtists: profile.favorite_artists || [], notes: profile.notes || null } });
+  }));
+
+  // Keep a taste the listener states. Body: { note, said }: said is the listener's own words, and the note is kept only when they
+  // state it (one of its words of four letters or more is in them), and only once.
+  router.post('/notes', listener(async (req, res, sub) => {
+    const note = String(req.body?.note || '').trim(), said = String(req.body?.said || '').trim();
+    if (!note || note.length > 200 || !said || said.length > 2000) {
+      res.status(400).json({ error: 'note_and_said_required', message: 'Name the note (200 characters at most) and the words the listener said.' });
+      return;
+    }
+    const words = said.toLowerCase();
+    const stated = (note.toLowerCase().match(/[a-z0-9]{4,}/g) || []).some((word) => words.includes(word));
+    const kept = (await store.loadNotes(sub, 200)).map((saved: string) => String(saved).trim().toLowerCase());
+    const remembered = stated && !kept.includes(note.toLowerCase()) ? [note] : [];
+    for (const fresh of remembered) await store.saveNote(sub, fresh);
+    res.json({ remembered });
+  }));
+
   // ── Conversational concierge (brain runs on the bot via the orchestrator) ──
   router.post('/chat', listener(async (req, res, sub) => {
     const message = String(req.body?.message || '').trim();
@@ -354,7 +377,7 @@ export function createSpotifyRoutes(ctx: AppContext): Router {
       if (uris.length) {
         try {
           const me = await api().spotifyMe(t);
-          createdPlaylist = await api().spotifyCreatePlaylist(t, me.id, env.playlist.name, uris, { description: `Built by the OSHAL Spotify concierge — "${message.slice(0, 120)}"` });
+          createdPlaylist = await api().spotifyCreatePlaylist(t, me.id, env.playlist.name, uris, { description: `Built by the Open Swarm Spotify concierge — "${message.slice(0, 120)}"` });
         } catch (e: any) { logger.warn({ e }, 'concierge playlist build failed'); }
       }
     }

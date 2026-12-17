@@ -1,14 +1,13 @@
 
 /**
- * /api/world/operations — operator-only. The manifest mounts it with `auth: operator`
- * (requiresAuth + requiresOperator at the mount), so no route here is reachable by a
- * non-operator. Collector runs additionally check the original caller and current native writer.
+ * /api/world/operations uses the operator role from the admitted request for the whole router.
+ * Collector runs additionally check current native writer admission.
  * Reads and writes go through the kernel's
  * world-data skill (source control on the series store); this package owns only the surface.
  */
 import { Router, type Request, type Response } from 'express';
 import { createChildLogger } from '@/shared/logger';
-import { getCaller } from '@/shared/middleware/authz';
+import { getCaller, requireOperator } from '@/shared/middleware/authz';
 import { createWorldIntelligenceService, describeWorldSources, isWorldSourceId } from '@/features/world-data';
 import { WORLD_OPS_HTML } from './world-ops-html';
 
@@ -35,11 +34,6 @@ function validCollectorRequest(body: unknown): body is CollectorRequest {
 /** @description Execute one operator-requested collection without exporting credentials or manufacturing completion.
  * @param req Original operator-mounted request. @param res Express response. */
 async function runCollector(req: Request, res: Response): Promise<void> {
-  try {
-    if (!getCaller(req).sub) throw new Error('caller missing');
-  } catch {
-    res.status(401).json({ error: 'authentication_required' }); return;
-  }
   const id = String(req.params.id);
   if (!COLLECTORS.includes(id)) { res.status(404).json({ error: 'unknown_world_collector' }); return; }
   if (!validCollectorRequest(req.body)) { res.status(400).json({ error: 'invalid_world_collector_request' }); return; }
@@ -73,6 +67,13 @@ async function runCollector(req: Request, res: Response): Promise<void> {
  */
 export function createWorldOperationsRoutes(): Router {
   const router = Router();
+  router.use((req, res, next) => {
+    if (!getCaller(req).sub) {
+      res.status(401).json({ error: 'authentication_required' });
+      return;
+    }
+    if (requireOperator(req, res)) next();
+  });
   router.post('/collectors/:id/run', runCollector);
 
   // The dashboard shows its link only on a 200 here, so answer 200 only when this core carries the

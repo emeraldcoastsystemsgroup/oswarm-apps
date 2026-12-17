@@ -75,10 +75,14 @@ async function prepareInvestigation(ctx, owner, id) {
     const input = await admittedInput(ctx, owner, id), attempt = (0, node_crypto_1.randomUUID)(), createdAt = new Date().toISOString();
     const claim = await (0, pipeline_1.processingTransaction)(ctx.pool, async (c) => {
         const previous = (await c.query('SELECT record FROM operations_investigations WHERE user_sub=$1 AND id=$2 FOR UPDATE', [owner, id])).rows[0]?.record;
-        if (previous)
+        // Evidence the tick recorded as a repeat (deduped) has no ticket; a person who starts it gets one, and the row keeps what it repeated.
+        if (previous && previous.state !== 'deduped')
             return { created: false, record: previous };
-        const record = { id, attempt, deliveryId: input.packet.deliveryId, packetSha256: input.packet.sha256, inputSha256: input.inputSha256, inputSchema: 'triagenorth-investigation/2', state: 'creating', createdAt, executionAuthorized: false };
-        await c.query('INSERT INTO operations_investigations(user_sub,id,created_at,record) VALUES($1,$2,$3,$4)', [owner, id, createdAt, JSON.stringify(record)]);
+        const record = { id, attempt, deliveryId: input.packet.deliveryId, packetSha256: input.packet.sha256, inputSha256: input.inputSha256, inputSchema: 'triagenorth-investigation/2', state: 'creating', createdAt, executionAuthorized: false, ...(previous ? { dedupedOf: previous.dedupeOf, alertKey: previous.alertKey } : {}) };
+        if (previous)
+            await c.query('UPDATE operations_investigations SET record=$3 WHERE user_sub=$1 AND id=$2', [owner, id, JSON.stringify(record)]);
+        else
+            await c.query('INSERT INTO operations_investigations(user_sub,id,created_at,record) VALUES($1,$2,$3,$4)', [owner, id, createdAt, JSON.stringify(record)]);
         return { created: true, record };
     });
     if (!claim.created) {

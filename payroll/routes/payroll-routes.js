@@ -57,6 +57,7 @@ const crypto = __importStar(require("crypto"));
 const logger_1 = require("@/shared/logger");
 const explicit_write_confirmation_1 = require("@/shared/security/explicit-write-confirmation");
 const payroll_state_tax_1 = require("./payroll-state-tax");
+const payroll_calendar_1 = require("./payroll-calendar");
 const payroll_routes_v2_1 = require("./payroll-routes-v2");
 const payroll_routes_settle_1 = require("./payroll-routes-settle");
 const payroll_ledger_1 = require("./payroll-ledger");
@@ -97,20 +98,38 @@ function guarded(ctx, op, fn) {
             await fn(req, res, sub);
         }
         catch (err) {
+            // A date in a year a calendar table does not hold is a refusal the person
+            // can act on, not a fault: say which table and which year.
+            if ((0, payroll_calendar_1.isCalendarCoverageError)(err)) {
+                logger.warn({ op, table: err.table, year: err.year }, 'payroll calendar year not covered');
+                if (!res.headersSent) {
+                    res.status(422).json({
+                        error: err.code, message: err.message, table: err.table, year: err.year, covered: err.covered,
+                    });
+                }
+                return;
+            }
             logger.error({ err, op }, 'payroll route failed');
             if (!res.headersSent)
                 res.status(500).json({ error: 'internal_error', message: err.message });
         }
     };
 }
-/** Shift a pay date off Saturday/Sunday back to the preceding Friday. */
-function shiftOffWeekend(iso) {
-    const day = new Date(`${iso}T00:00:00Z`).getUTCDay();
-    if (day === 6)
-        return (0, payroll_store_1.addDays)(iso, -1);
-    if (day === 0)
-        return (0, payroll_store_1.addDays)(iso, -2);
-    return iso;
+/**
+ * @description Refuse a pay date the tax tables do not cover, in words.
+ * @param payDate - The pay date, YYYY-MM-DD.
+ * @returns A 422 body, or null when the date is in the tax year the tables hold.
+ */
+function taxYearRefusal(payDate) {
+    const year = Number(payDate.slice(0, 4));
+    if (year === payroll_tax_tables_1.TAX_YEAR)
+        return null;
+    return {
+        error: 'tax_year_not_covered',
+        message: `Pay date ${payDate} is in ${year}. The federal tax tables held here are for tax year ${payroll_tax_tables_1.TAX_YEAR} only, `
+            + `so a ${year} payroll cannot be computed. Nothing was taken from another year's tables.`,
+        table: 'federal tax tables', year, covered: [payroll_tax_tables_1.TAX_YEAR],
+    };
 }
 /** Derive the next pay period from the frequency and the last run's end. */
 function derivePeriod(frequency, lastEnd, today) {
@@ -290,9 +309,16 @@ function runRoutes(router, ctx) {
         const auto = derivePeriod(freq, last ? (0, payroll_store_1.isoDate)(last.period_end) : null, (0, payroll_store_1.isoDate)(new Date()));
         const start = (0, payroll_store_1.isoDateOrNull)(b.periodStart) || auto.start;
         const end = (0, payroll_store_1.isoDateOrNull)(b.periodEnd) || auto.end;
-        let payDate = (0, payroll_store_1.isoDateOrNull)(b.payDate) || auto.payDate;
-        if (company.shift_pay_date !== false)
-            payDate = shiftOffWeekend(payDate);
+        const requestedPayDate = (0, payroll_store_1.isoDateOrNull)(b.payDate) || auto.payDate;
+        const refusal = taxYearRefusal(requestedPayDate);
+        if (refusal) {
+            res.status(422).json(refusal);
+            return;
+        }
+        // The Federal Reserve calendar decides whether the date funds. A year K.8
+        // does not print throws, and the guard turns that into a 422 in words.
+        const funding = (0, payroll_calendar_1.resolvePayDate)(requestedPayDate, 'earlier');
+        const payDate = company.shift_pay_date !== false ? funding.payDate : requestedPayDate;
         if (end < start) {
             res.status(400).json({ error: 'bad_period', message: 'periodEnd is before periodStart.' });
             return;
@@ -319,7 +345,18 @@ function runRoutes(router, ctx) {
                 bonusMethod: 'aggregate', otIsFlsaQualified: true, bonusIsDiscretionary: false,
             });
         }
-        res.json({ run: (0, payroll_store_1.normalizeDates)(run), lineCount: employees.length });
+        res.json({
+            run: (0, payroll_store_1.normalizeDates)(run),
+            lineCount: employees.length,
+            payDate: {
+                requested: requestedPayDate,
+                payDate,
+                shifted: payDate !== requestedPayDate,
+                // Why the date moved, or — when moving is turned off — why it will not fund.
+                reason: payDate !== requestedPayDate ? funding.reason
+                    : funding.shifted ? `${funding.reason.split(' Moved to ')[0]} The date was kept because moving pay dates is turned off in Settings.` : '',
+            },
+        });
     }));
     router.get('/runs/:id', guarded(ctx, 'runs.read', async (req, res, sub) => {
         const run = await ownedRun(ctx, sub, String(req.params.id));
@@ -327,7 +364,7 @@ function runRoutes(router, ctx) {
             res.status(404).json({ error: 'not_found' });
             return;
         }
-        const lines = (await ctx.pool.query(`SELECT l.*, e.first_name, e.last_name, e.comp_type FROM payroll_run_lines l
+        const lines = (await ctx.pool.query(`SELECT l.*, e.first_name, e.last_name, e.comp_type, e.hourly_rate_cents FROM payroll_run_lines l
          JOIN payroll_employees e ON e.employee_id = l.employee_id AND e.user_sub = l.user_sub
         WHERE l.run_id = $1 AND l.user_sub = $2 ORDER BY e.last_name, e.first_name`, [run.run_id, sub])).rows;
         const voided = (await ctx.pool.query('SELECT run_id FROM payroll_runs WHERE user_sub = $1 AND corrects_run_id = $2', [sub, run.run_id])).rows[0];
@@ -361,7 +398,10 @@ function runRoutes(router, ctx) {
         // consume the same wage-base room. Fail closed on an unpayable check.
         const override = req.body?.acceptNegativeNet === true;
         try {
-            const run = await (0, payroll_store_1.approveRun)(ctx.pool, sub, String(req.params.id), sub, override);
+            const run = await (0, payroll_store_1.approveRun)(ctx.pool, sub, String(req.params.id), sub, override, {
+                recomputeRowsLine: (q, r, emp) => (0, payroll_routes_v2_1.recomputeEarningRowLine)(q, sub, r, emp),
+                settleBalances: (q, runId) => (0, payroll_ledger_1.settleDeductionBalances)(q, sub, runId),
+            });
             if (!run) {
                 res.status(409).json({ error: 'not_draft_or_missing', message: 'Run is missing or already approved.' });
                 return;
@@ -373,6 +413,15 @@ function runRoutes(router, ctx) {
             res.json({ ok: true, run: (0, payroll_store_1.normalizeDates)(run), payments });
         }
         catch (err) {
+            if (err instanceof payroll_store_1.GarnishmentRefusalError) {
+                res.status(409).json({
+                    error: 'garnishment_facts_missing',
+                    message: `${err.refusals.length} employee(s) have a garnishment order that cannot be computed. Nothing was approved. `
+                        + err.refusals.map((r) => `${r.name}: ${r.reasons.join(' ')}`).join(' '),
+                    employees: err.refusals,
+                });
+                return;
+            }
             if (err instanceof payroll_store_1.NegativeNetError) {
                 res.status(409).json({
                     error: 'negative_net_pay',
@@ -469,7 +518,7 @@ function reportRoutes(router, ctx) {
               COALESCE(SUM(l.net_cents),0) net
          FROM payroll_run_lines l JOIN payroll_runs r ON r.run_id = l.run_id AND r.user_sub = l.user_sub
         WHERE l.user_sub = $1 AND l.employee_id = $2 AND (r.status = '${payroll_store_1.RUN_PAID}' OR r.run_id = $3)
-          AND r.pay_date <= $4 AND date_part('year', r.pay_date) = $5`, [sub, emp.employee_id, run.run_id, (0, payroll_store_1.isoDate)(run.pay_date), year])).rows[0];
+          AND r.pay_date::date <= $4::date AND date_part('year', r.pay_date) = $5`, [sub, emp.employee_id, run.run_id, (0, payroll_store_1.isoDate)(run.pay_date), year])).rows[0];
         // The stub is the document the EMPLOYEE reads, so its YTD must include wages
         // this employer paid through a previous payroll system — otherwise a mid-year
         // switch shows them a wildly understated year and they reasonably panic.

@@ -11,6 +11,34 @@ cases:
     isolation: { mode: none }
     limits: { timeoutMs: 15000 }
     installation: never
+  - id: installed-generated-portrait-handoff
+    name: Generate a private portrait and reopen it in Create
+    purpose: >-
+      Exercise the signed-in generation of one approved synthetic portrait using the configured local model.
+      Verify the actual downloaded and protected original, then save and reopen its exact image in Create.
+    level: live
+    runner:
+      kind: external
+      scope: package
+      files: [tests/installed-generated-portrait-handoff.md, tests/verify-generated-portrait-handoff.mjs]
+    expected:
+      - MEDIA-PORTRAIT-GENERATED-HANDOFF-004 finishes one owned portrait from the approved synthetic input and independently decodes the downloaded original.
+      - The browser download matches the protected Portrait PNG. The reopened Create project contains one editable image layer with the same decoded pixels and dimensions.
+      - A separate ungranted identity is refused on both protected originals. The owned portrait, receiving project and fixture sessions are retired after verification.
+    prerequisites:
+      - install:portrait-studio
+      - install:create
+      - browser:chromium
+      - credential:portrait-acceptance-owner
+      - provider:approved-local-portrait
+      - runtime:portrait-model-capacity
+      - runtime:canonical-store-toolchain
+    sideEffects: external-write
+    isolation:
+      mode: live
+      cleanup: Retire the exact disposable Portrait record and Create project, revoke fixture sessions, remove temporary local copies, and close only the fixture tabs.
+    limits: {timeoutMs: 360000, maxMemoryMb: 1024}
+    installation: never
   - id: catalog-invariants
     name: Style catalog and prompt assertions
     purpose: Verify the compiled style catalog and prompt builder using the existing exported-function harness.
@@ -262,11 +290,14 @@ cases:
       - Generate sends Step 3's notes and settings; the inspector carries no second copy of them, and each setting appears once.
       - The stepper shows one step's controls at a time; the source commands open from one document menu and undo and redo crop appear once a photo is loaded.
       - Mode's selected segment is inverted ink; Style is a tile grid with 44px chips and one description on tap; the engine line sits beside Generate only while the model is asleep.
-      - With portraits, Your portraits is the first screen with one New portrait at the bottom right; with none the studio opens on Step 1 with Add a photo in the top third and no embedded concierge column.
+      - With portraits, Your portraits is the first screen with one New portrait at the bottom right; with none the studio opens on Step 1 with Add a photo in the top third and Portrait Studio's own concierge closed.
       - Generate is drawn, on screen and uncovered at Step 3 for everyone; without the create permission or without an image model it is disabled with one line beside it saying why and what makes it work.
       - The stepper is numbered circles with the current step filled; Step 1 names the next two steps; each step bar is marked data-ef-floating; the native kernel's asleep answer shows the line beside Generate.
       - A press whose first answer only woke the image model waits for it and sends the same portrait once more, removing the empty record the wake left.
-      - Uploading landscape or tall portrait photos keeps Step 1's crop canvas bounded (<=460x340px) with Next: Style on screen, and Step 3 pairs a live cropped/generated preview beside a two-column minor-adjustment grid with Generate on screen.
+      - MEDIA-PORTRAIT-WAKE-TIMEOUT-005 stops after three minutes when wake status rejects or stalls, preserves the draft and offers one manual retry.
+      - APP-PORTRAIT-PHOTO-DECODE-001 names invalid PNG and HEIC files, keeps an existing crop and makes no generation request.
+      - APP-PORTRAIT-PHOTO-REFUSAL-VISIBLE-001 keeps every line of a wrapped refusal above the phone toolbar at 390 by 844 pixels, and opens the same chooser via its visible retry action.
+      - "Uploading landscape or tall portrait photos keeps Step 1's crop canvas bounded (<=460x340px) with Next: Style on screen, and Step 3 pairs a live cropped/generated preview beside a two-column minor-adjustment grid with Generate on screen."
     prerequisites: [runner:node, browser:chromium, source:core-dependencies, source:kernel-shared-ui]
     sideEffects: none
     isolation:
@@ -275,15 +306,34 @@ cases:
     limits: {timeoutMs: 120000, maxMemoryMb: 1536}
     installation: never
 
+  - id: one-chat-window
+    name: Every concierge entry opens Portrait Studio's own chat window
+    purpose: Create's Portrait screen's Jarvis ball opened Create's concierge. Open Portrait Studio inside the shipped Today page (the kernel platform export), alone and as Create's Portrait screen, on the studio and on Your portraits, and press every concierge entry a person sees, as a person does.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/portrait-studio-one-chat-window.test.mjs]}
+    expected:
+      - At 1440x900 with a mouse and 412x915 with touch, each concierge entry a person can see (Today's bar Concierge, the floating ball, the editor's own Concierge) is pressed with Playwright's own actionability, never forced and never a script click.
+      - Each press opens exactly one window, Portrait Studio's own - the one Jarvis chat window at /api/jarvis/?concierge=portrait-studio&bot=portrait-artist with its model menu, Files, Tap to talk, Keep trying, New and Recent conversations - never Today's rail and never Create's concierge.
+      - On Your portraits the entry brings the studio forward with the concierge open; a phone keeps the editor's bottom bar with Concierge alone there.
+      - A message sent in the window reaches portrait-artist's door with context.app portrait-studio and the photo source the page saved for the turn (its recordId and revision), and its answer shows in the window.
+    prerequisites: [runner:node, browser:chromium, runtime:canonical-store-toolchain, source:kernel-shared-ui]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the exact owned browser contexts and loopback fixture. Only synthetic data is used; no model is called.
+    limits: {timeoutMs: 300000, maxMemoryMb: 1536}
+    installation: never
+
   - id: durable-source-projects
     name: Durable owned source and assistant handoff
-    purpose: Drive real Chromium through the package typed HTTP routes into disposable application-owned FORCE-RLS PostgreSQL.
+    purpose: Drive real Chromium through the package typed HTTP routes (including portrait-studio-source-list on GET /api/portrait-studio/source-projects) into disposable application-owned FORCE-RLS PostgreSQL.
     level: browser
     runner: {kind: node-test, scope: package, files: [tests/source-projects-browser.test.mjs]}
     expected:
-      - Focused edits save and reopen with stable source object IDs and immutable revisions.
+      - Focused edits save and reopen with stable source object IDs and immutable revisions, covering portrait-studio-source-list.
+      - APP-PORTRAIT-SAVED-SOURCE-OPEN-001 opens and focuses Saved photo sources from a fresh phone editor, reopens the exact revision, and keeps Reload saved for the open source.
       - Assistant edits refresh the same document while concurrent browser drafts remain untouched.
-      - The document session the shell Concierge reads carries the actual saved identity, revision and selection; the page embeds no second concierge.
+      - The document session Portrait Studio's own concierge reads carries the actual saved identity, revision and selection; the page carries one concierge pane and sends no ask itself.
       - Original grants and owner isolation remain enforced; generation is never invoked by saving source.
     prerequisites: [runner:node, browser:chromium, runtime:canonical-store-toolchain, service:docker-local-postgres16, source:kernel-shared-ui]
     sideEffects: fixture-write
@@ -324,4 +374,58 @@ cases:
     sideEffects: none
     isolation: {mode: none}
     limits: {timeoutMs: 15000, maxMemoryMb: 512}
+    installation: never
+
+  - id: home-summary-authz
+    name: Home summary pre-read and post-read authorization checks
+    purpose: Verify routes/home-summary.js enforces portrait.view and portrait.read before querying ps_portraits as well as after, preventing unauthorized database reads while keeping mid-request revocation refusal.
+    level: unit
+    runner: {kind: node-test, scope: package, files: [tests/home-summary-authz.test.cjs]}
+    expected:
+      - Active callers missing portrait.view or portrait.read receive 403 portrait_permission_denied with zero database queries.
+      - Mid-request permission revocation after reading still fails closed with 403 portrait_permission_denied.
+      - Inactive actors fail closed with 401 not_authenticated and permitted active owners receive 200.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: {mode: none}
+    limits: {timeoutMs: 15000, maxMemoryMb: 256}
+    installation: never
+
+  - id: portrait-tool-parity
+    name: Portrait Studio concierge tool parity and API controls
+    purpose: "Verify all 10 new concierge tools, existing-permission bindings, owned JSON portrait creation, finished and failed row reruns with daily cap enforcement, and gallery rename, delete, export-link, and handoff routes."
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/portrait-tool-parity.test.cjs]
+    expected:
+      - "All 10 parity tools (portrait-list, portrait-read, portrait-catalog, portrait-provider-status, portrait-create, portrait-rerun, portrait-rename, portrait-delete, portrait-export, portrait-handoff) are bound to existing permissions only."
+      - Owned JSON creation and finished/failed reruns enforce ownership, scope-spoof rejection, and daily cap limits.
+      - Gallery rename, delete, named export links, and cross-app handoff links validate closed catalogs and reject foreign or missing IDs.
+    prerequisites: [runner:node-test, runtime:canonical-store-toolchain]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Closes the ephemeral loopback server and deletes its temporary fixture directory.
+    limits: {timeoutMs: 30000, maxMemoryMb: 512}
+    installation: never
+
+  - id: portrait-gallery-parity
+    name: Portrait Studio gallery Run again and controls in Chromium
+    purpose: "Drive tools/portrait-studio.html in Chromium at 1440x900 and 412x915 to prove Run again on finished and failed rows with inline status feedback and gallery actions."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/portrait-gallery-parity.test.mjs]
+    expected:
+      - Run again renders on both finished and failed gallery rows for callers with create permission and refreshes the gallery with inline status feedback.
+      - Readers without create permission see no Run again button; zero horizontal overflow and zero page errors occur at desktop and mobile viewports.
+    prerequisites: [runner:node-test, browser:chromium, runtime:canonical-store-toolchain, source:kernel-shared-ui]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Closes disposable Chromium contexts and the loopback fixture server.
+    limits: {timeoutMs: 120000, maxMemoryMb: 1536}
     installation: never

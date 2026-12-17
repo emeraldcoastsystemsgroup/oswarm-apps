@@ -14,7 +14,28 @@ from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from . import db, enrich, profile, config
+from . import (
+    career_version,
+    claims_check,
+    claims_fix,
+    config,
+    db,
+    documents_revision,
+    docx_parse,
+    docx_resume,
+    enrich,
+    label_prose,
+    letter_evidence,
+    profile,
+    resume_review,
+    role_hierarchy,
+    role_plan,
+    role_truth,
+    rtf_parse,
+    skill_tenure,
+    term_fidelity,
+    years_truth,
+)
 
 TEMPLATES = Path(__file__).parent / "templates"
 # Resume/cover output dir — config.APP_DIR points at the per-user persistent volume in
@@ -22,32 +43,6 @@ TEMPLATES = Path(__file__).parent / "templates"
 APP_DIR = config.APP_DIR
 
 _env = Environment(loader=FileSystemLoader(str(TEMPLATES)), autoescape=select_autoescape(["html"]))
-
-# Selectively bold the quantified impact in a bullet ($, %, multipliers, k/M/B, plain counts)
-# so a skimming recruiter's eye lands on outcomes — exactly what executive-resume guidance advises.
-_METRIC = re.compile(
-    r"(\$\s?\d[\d,]*(?:\.\d+)?\s?[KMB]?\b|"        # $4.2M, $40,000
-    r"\d[\d,]*(?:\.\d+)?\s?%|"                       # 28%, 99.98%
-    r"\b\d+(?:\.\d+)?x\b|"                            # 3x
-    r"\b\d[\d,]*(?:\.\d+)?\s?(?:[KMB]|million|billion|thousand)\b|"  # 12M, 5 million
-    r"(?<![A-Za-z/])\d[\d,]{2,}\b)",                  # 1,200  4173 — but NOT AS/400, IL4, S/4
-    re.I)
-
-
-def _bold_metrics(text):
-    from markupsafe import Markup, escape
-    if not text:
-        return text
-    out, last = [], 0
-    for m in _METRIC.finditer(str(text)):
-        out.append(escape(text[last:m.start()]))
-        out.append(Markup("<b>") + escape(m.group(0)) + Markup("</b>"))
-        last = m.end()
-    out.append(escape(text[last:]))
-    return Markup("").join(out)
-
-
-_env.filters["boldmetrics"] = _bold_metrics
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Prompt framing.
@@ -237,11 +232,16 @@ def _sys_post(f: dict) -> str:
             "'single-handedly'. "
         )
     s += (
-        "PUNCTUATION (hard rule): NEVER use em dashes or en dashes (the — or – characters) "
-        "anywhere in the resume or cover letter, and never use a dash to join or separate clauses or "
-        "sentences. Use commas, periods, parentheses, or the word 'to' for ranges. Ordinary hyphens "
-        "inside standard compound words (full-stack, cross-functional) are fine."
-    )
+        "PUNCTUATION, PROSE & TYPOGRAPHY (hard rule): NEVER write tautological or stem-repeating phrases such as "
+        "'leader who led', 'leader who leads', 'leader who lead', 'engineering leader who led', 'manager who managed', "
+        "'director who directed', 'architect who architected', or 'engineer who engineered'; open the summary with "
+        "concrete technical and executive authority, domain scope, and verified outcomes. "
+        "NEVER use em/en dashes (— or –) or spaced hyphens to join clauses; "
+        "use commas, periods, parentheses, or 'to' for ranges (normal compound hyphens like full-stack are fine). "
+        "NEVER put '+' after years, counts, dollars, or percentages (write 'over 20 years', '100 workshops', "
+        "'200 architecture records', 'over $30M'); keep '+' ONLY inside real tech/cert names (C++, Security+, A+). "
+        "NEVER wrap numbers or words in HTML <b>/<strong> or Markdown **bold**."
+    ) + resume_review.writer_playbook()
     return s
 
 
@@ -289,7 +289,8 @@ _OSHAL_PROMPT_SUFFIX = (
 
 ADDITIONAL_EXPERIENCE_SYSTEM = (
     "The candidate explicitly selected the profile's additional_experience entries for THIS application. "
-    "Use only those recorded facts and skills, and only when relevant to the target job. "
+    "Include EVERY selected non-skills entry in resume.additional_experience using only its recorded facts and skills, "
+    "tailoring bullet emphasis to the target job without ever omitting a selected entry. "
     "A kind=skills entry contributes only recorded skills to the skills section, never a fabricated position, organization or dates. "
     "Keep other selected work in a DISTINCT resume section titled Additional Experience, in the JSON "
     "additional_experience array, not in professional experience. Preserve the true organization, "
@@ -336,7 +337,7 @@ Produce a tailored resume and cover letter. Return STRICT JSON only:
     "closing": "Sincerely,"
   }}
 }}
-EXPERIENCE — favor a tight, senior, ~2-page résumé over completeness. Reverse-chronological, no fabricated gaps. Give the RECENT, relevant roles full weight: the current role and the other recent roles most relevant to THIS job each get 3-4 quantified bullets. Condense older mid-career roles to ONE tight line each. Collapse EVERYTHING more than roughly 20 years old into AT MOST one brief "Early career" line — or omit it entirely — and do NOT spend bullets on 20+-year-old work. NEVER show a placeholder or generic employer name (e.g. never an industry label in place of a company); if an employer name isn't a real, specific company in the profile, leave that role's org blank or omit the role. Each kept entry cites a CONCRETE real accomplishment — never generic filler like "led enterprise applications." Do not pad the résumé to look complete; relevance and altitude beat length. Keep every bullet under the role where it ACTUALLY occurred — NEVER move an accomplishment into a different role to make that role look more relevant to the job."""
+EXPERIENCE — favor a tight, senior, ~2-page résumé over completeness. Reverse-chronological, no fabricated gaps. Give the RECENT, relevant roles full weight: the current role and the other recent roles most relevant to THIS job each get 3-4 quantified bullets. ROLE ALTITUDE & PRIMARY CHARTER (critical): every role's FIRST 1 to 2 bullets MUST foreground its highest-authority charter, mission-critical scope, and architectural or crisis-command impact (for example, in an incident-command or SRE/Program leadership role: directing critical incident command and root-cause remediation, designing escalation and support systems, and leading executive/customer de-escalation). NEVER downplay a senior leadership, escalation-command, or architecture role when targeting a hands-on engineering title by leading with or centering low-code citizen tools (Power Automate, Power Apps) or minor administrative utilities (meeting-notes email scripts) ahead of distributed cloud debugging, P1 remediation, and ITSM architecture; never leading with low-code/office-workflow bullets whenever stronger engineering, cloud, RCA, or architecture bullets exist for that role. Give every carried role substantive multi-bullet depth proportionate to its era and recorded evidence: recent and core leadership or architecture roles each get 3 to 5 quantified bullets, and earlier mid-career enterprise roles within the last 20 years each get 2 to 3 concrete, quantified bullets (or all recorded bullets when the profile lists fewer than 2), never crushing a real mid-career architecture, consulting, or engineering role down to a single 1-line stub. Leave out work that ended more than 20 years ago completely instead of adding old early-career stubs; NEVER merge several roles into one entry (no "Early career" line over several jobs), and NEVER write dates for a role other than the dates the profile records for it. NEVER show a placeholder or generic employer name (e.g. never an industry label in place of a company); if an employer name isn't a real, specific company in the profile, leave that role's org blank or omit the role. Each kept entry cites a CONCRETE real accomplishment — never generic filler like "led enterprise applications." Do not pad the résumé to look complete; relevance and altitude beat length. Keep every bullet under the role where it ACTUALLY occurred — NEVER move an accomplishment into a different role to make that role look more relevant to the job."""
 
 
 def _start_year(span: str) -> int:
@@ -369,6 +370,7 @@ _DASH_HYPHSEP = re.compile(r"(\S) -+ (\S)")
 def _dewash(s):
     if not isinstance(s, str) or not s:
         return s
+    s = resume_review.normalize_text(s)
     s = _DASH_RANGE.sub(r"\1 to \2", s)
     s = _DASH_NUMRANGE.sub(r"\1 to \2", s)
     s = _DASH_SEP.sub(", ", s)
@@ -481,7 +483,8 @@ def build_editor_system(prof: dict) -> str:
     "QUALITY BAR: (1) open with a natural sentence about why THIS role fits, then name the single strongest "
     "match; (2) the body cites CONCRETE, NAMED proof points (the real tools, stacks, and metrics already "
     "in the draft or profile) mapped to the JD's top requirements without turning into a resume paragraph; "
-    "(3) surface the candidate's most JD-relevant depth even when it lives in an EARLIER role" + depth_eg + "; "
+    "(3) draw that proof ONLY from the COVER LETTER EVIDENCE listed with the draft, most relevant first, never from "
+    "a role or engagement it does not list, the candidate's earliest jobs included" + depth_eg + "; "
     "(4) close with the value they would bring and a simple, confident ask. "
     "ANTI-MECHANICAL RULES: delete recruiter-speak and stiff scaffolding. Never use phrases like 'the "
     "closest match to that charter', 'evolve its platform', 'I would welcome a conversation about helping "
@@ -504,10 +507,11 @@ def build_editor_system(prof: dict) -> str:
     )
 
 
-def _polish_cover(cover, title, company, jd, profile_json, prof=None):
+def _polish_cover(cover, title, company, jd, profile_json, prof=None, letter_block=""):
     """Second 'senior editor' pass over the draft cover: rewrite to a higher quality bar
-    (specific, JD-mapped, professional) WITHOUT adding any facts. Falls back to the draft
-    on any error so generation never breaks."""
+    (specific, JD-mapped, professional) WITHOUT adding any facts, drawing only on the
+    COVER LETTER EVIDENCE (letter_block). Falls back to the draft on any error so
+    generation never breaks."""
     try:
         prompt = (
             f"ROLE: {title} at {company}\n\n"
@@ -515,17 +519,73 @@ def _polish_cover(cover, title, company, jd, profile_json, prof=None):
             + ('[Remaining employer description omitted; do not infer its requirements.]\n' if len(jd or '')>24000 else '')
             + '\n'
             f"CANDIDATE PROFILE (the ONLY facts you may draw on; add nothing beyond this):\n"
-            f"{profile_json}\n\n"
+            f"{profile_json}\n"
+            + (letter_block or "") + "\n"
             f"DRAFT COVER (rewrite to the quality bar; keep it strictly truthful):\n"
             f"{json.dumps(cover, indent=1)}\n"
         )
-        polished = enrich.parse_json(enrich.complete(build_editor_system(prof or {}), prompt, max_tokens=2000))
+        polished = enrich.parse_json(
+            enrich.complete(build_editor_system(prof or {}), prompt, max_tokens=2000, choice=enrich.resume_choice())
+        )
         if polished and polished.get("greeting") and polished.get("paragraphs"):
             polished.setdefault("closing", cover.get("closing", "Sincerely,"))
             return polished
     except Exception:
         pass
     return cover
+
+
+def _rewrite_cover(problems, cover, title, company, jd, profile_json, prof=None, letter_block=""):
+    """
+    @description The letter written again once, after claims_check found what the records do not support in it: the
+    cover editor gets the posting, the gated profile, the COVER LETTER EVIDENCE, the problems in plain lines and the
+    draft that had them. Returns None when the model gives no usable letter (the held first draft then stands).
+    @param problems - claims_fix.instruction() lines. @param cover - The draft that had the problems.
+    @param title - Posting title. @param company - Employer name for the documents. @param jd - Posting description.
+    @param profile_json - The gated profile the packet was generated from. @param prof - That profile (editor framing).
+    @param letter_block - letter_evidence.prompt_block(). @returns {greeting, paragraphs, closing} or None.
+    """
+    prompt = (
+        f"ROLE: {title} at {company}\n\nJOB DESCRIPTION:\n{(jd or '(none)')[:24000]}\n\n"
+        f"CANDIDATE PROFILE (the ONLY facts you may draw on; add nothing beyond this):\n{profile_json}\n"
+        + (letter_block or "")
+        + "\nPROBLEMS CAREER FOUND IN THE LAST DRAFT (checked against the candidate's records; your letter must have "
+        "none of them):\n" + "\n".join(problems)
+        + "\n\nDRAFT COVER (write it again to the quality bar, from the COVER LETTER EVIDENCE only, without any of the "
+        f"problems above; keep it strictly truthful):\n{json.dumps(cover, indent=1)}\n"
+    )
+    try:
+        letter = enrich.parse_json(
+            enrich.complete(build_editor_system(prof or {}), prompt, max_tokens=2000, choice=enrich.resume_choice())
+        )
+    except Exception:  # the held first draft stands; the failure is logged, never silent
+        import traceback
+        print("career letter rewrite failed:\n" + traceback.format_exc(limit=3), file=sys.stderr, flush=True)
+        return None
+    if not isinstance(letter, dict) or not isinstance(letter.get("paragraphs"), list) or not letter["paragraphs"]:
+        return None
+    letter.setdefault("greeting", cover.get("greeting") or "Dear Hiring Manager,")
+    letter.setdefault("closing", cover.get("closing") or "Sincerely,")
+    return _sanitize(letter)
+
+
+def _hold_packet(data, prof_doc, selected, ranked, letter_block, prof_json, editor_prof, posting) -> tuple:
+    """
+    @description The cover editor's pass, then claims_fix.hold over the whole packet (a letter that lost a sentence is
+    written again once by _rewrite_cover), dashes removed, and the final letter's fingerprint on the receipt.
+    @param data - The generation after role_plan.carry. @param prof_doc - The gated profile it was generated from.
+    @param selected - Selected Other experience. @param ranked - letter_evidence.rank(). @param letter_block - Its block.
+    @param prof_json - prof_doc as sent. @param editor_prof - The profile the editor's framing reads.
+    @param posting - {title, company, description}. @returns (held packet, claims_check receipt).
+    """
+    title, company, jd = posting["title"], posting["company"], posting["description"]
+    data["cover"] = _sanitize(_polish_cover(data["cover"], title, company, jd, prof_json, editor_prof, letter_block))
+    draft = data["cover"]
+    held, receipt = claims_fix.hold(data, prof_doc, selected, posting, ranked, regenerate=lambda problems: _rewrite_cover(
+        problems, draft, title, company, jd, prof_json, editor_prof, letter_block))
+    held = _sanitize(held)
+    receipt["cover_digest"] = claims_fix.digest(held.get("cover"))
+    return held, receipt
 
 
 def _prep_profile(prof: dict, include_oshal: bool) -> dict:
@@ -538,6 +598,8 @@ def _prep_profile(prof: dict, include_oshal: bool) -> dict:
     contradict the allowance the system prompt now grants.
     """
     doc = dict(prof)
+    if isinstance(doc.get("roles"), list) and any(isinstance(r, dict) and r.get("exclude_from_resume") is True for r in doc["roles"]):
+        doc["roles"] = [r for r in doc["roles"] if not (isinstance(r, dict) and r.get("exclude_from_resume") is True)]
     if include_oshal:
         notes = doc.get("framing_notes") or []
         _ban = ("oshal", "open shell", "agentic", "a2a", "agent-orchestration", "agent orchestration")
@@ -548,178 +610,270 @@ def _prep_profile(prof: dict, include_oshal: bool) -> dict:
     return doc
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# ADR-141 D7 — stories are the evidence a tailored packet cites.
-#
-# The story review (stories.py) records, per role, what the candidate actually said and which of
-# that role's bullets it supports. A bullet asserts; the story proves. These functions put that
-# evidence in front of the generator and then VERIFY what comes back: a citation survives only when
-# it names a story the profile really holds, on the role it really belongs to. Nothing here can
-# invent evidence, and a profile with no stories produces the prompt it produced before.
-# ─────────────────────────────────────────────────────────────────────────────
-_STORY_PROMPT_CHARS = 700
-_STORY_PER_ROLE = 2
-
-
-def _norm_key(text) -> str:
-    """@description Comparison form for a title, org or citation: whitespace-collapsed lowercase."""
-    return re.sub(r"\s+", " ", str(text or "")).strip().lower()
-
-
-def _usable_stories(role: dict) -> list:
-    """
-    @description The stories on one role that may be offered as evidence — recorded, non-empty, and
-    not flagged by the review as carrying none. A weak story is never handed to a generator as proof.
-    @param role - One profile role.
-    @returns Story records in recorded order, bounded for the prompt.
-    """
-    items = role.get("stories")
-    if not isinstance(items, list):
-        return []
-    usable = [s for s in items
-              if isinstance(s, dict) and str(s.get("story") or "").strip() and not s.get("weak")]
-    return usable[:_STORY_PER_ROLE]
-
-
-def story_evidence_suffix(prof: dict) -> str:
-    """
-    @description The EVIDENCE block appended to the generation prompt: every role that carries a
-    story, the bullet each story supports, and the rule that such a role must spend one of its
-    bullets on it. Returns '' when the profile holds no stories, so a candidate who has not been
-    through the review gets exactly the prompt this module sent before.
-    @param prof - The loaded career profile.
-    @returns The prompt suffix, or ''.
-    """
-    blocks = []
-    for role in (prof or {}).get("roles") or []:
-        if not isinstance(role, dict):
-            continue
-        usable = _usable_stories(role)
-        if not usable:
-            continue
-        lines = [f"ROLE: {str(role.get('title') or '').strip()} at {str(role.get('org') or '').strip()}"]
-        for story in usable:
-            if story.get("title"):
-                lines.append(f'  STORY "{str(story["title"])[:120]}"')
-            if story.get("bullet"):
-                lines.append(f'    supports the bullet: "{str(story["bullet"])[:300]}"')
-            lines.append(f"    in the candidate's own words: {str(story['story'])[:_STORY_PROMPT_CHARS]}")
-        blocks.append("\n".join(lines))
-    if not blocks:
-        return ""
-    return (
-        "\n\nEVIDENCE THE CANDIDATE TOLD YOU, role by role — their own words, recorded in the story "
-        "review. This is the proof behind the bullets:\n"
-        + "\n".join(blocks)
-        + "\n\nUSE IT: for every role listed above, at least ONE of that role's resume bullets must be "
-        "drawn from its story, and the cover letter's proof points must come from these stories where "
-        "one fits. Add NOTHING the story does not say, and NEVER move a story to a different role. In "
-        "each \"experience\" entry return ONE more key:\n"
-        '  "story_evidence": ["the exact STORY title you drew from, copied from the list above — or '
-        'that story\'s opening sentence when it has no title; [] when you drew from none"]\n'
-    )
-
-
-def _match_role(entry: dict, roles: list) -> dict:
-    """
-    @description The profile role a generated experience entry belongs to, by employer then title.
-    An entry that cannot be resolved to exactly one role gets no citation: evidence must never be
-    attributed to a role the candidate did not tell it about.
-    @param entry - One generated experience entry.
-    @param roles - The profile's roles.
-    @returns The matching role, or {}.
-    """
-    org, title = _norm_key(entry.get("org")), _norm_key(entry.get("title"))
-    pool = [r for r in roles if org and _norm_key(r.get("org")) == org] or list(roles)
-    exact = [r for r in pool if title and _norm_key(r.get("title")) == title]
-    if exact:
-        return exact[0]
-    return pool[0] if len(pool) == 1 else {}
-
-
-def _cited_story(citation, role: dict) -> dict:
-    """
-    @description The story a citation names, or {} when the role carries no such story. A model may
-    cite by the story's title or by its opening words; anything else is DROPPED rather than trusted,
-    the same anti-invention rule stories.py applies to bullets.
-    @param citation - What the model returned.
-    @param role - The role the entry resolved to.
-    @returns The story record, or {}.
-    """
-    wanted = _norm_key(citation)
-    if not wanted:
-        return {}
-    for story in _usable_stories(role):
-        title, text = _norm_key(story.get("title")), _norm_key(story.get("story"))
-        if title and wanted == title:
-            return story
-        if text and (text.startswith(wanted[:200]) or wanted.startswith(text[:200])):
-            return story
-    return {}
-
-
-def collect_story_citations(data: dict, prof: dict) -> list:
-    """
-    @description Verify the packet's story citations against the profile, then remove the key from
-    the resume so the record says which evidence was used while the rendered document keeps the
-    exact shape the templates already speak.
-    @param data - The parsed generation result; the resume's story_evidence keys are removed here.
-    @param prof - The loaded career profile.
-    @returns [{role, org, title, bullet, story}] for every citation the profile actually holds.
-    """
-    roles = [r for r in ((prof or {}).get("roles") or []) if isinstance(r, dict)]
-    entries = ((data or {}).get("resume") or {}).get("experience")
-    if not isinstance(entries, list):
-        return []
-    cited = []
-    for entry in entries:
-        if not isinstance(entry, dict):
-            continue
-        claimed = entry.pop("story_evidence", None)
-        if not isinstance(claimed, list) or not roles:
-            continue
-        role = _match_role(entry, roles)
-        if not role:
-            continue
-        for citation in claimed[:_STORY_PER_ROLE]:
-            story = _cited_story(citation, role)
-            if story:
-                cited.append({
-                    "role": str(role.get("title") or ""),
-                    "org": str(role.get("org") or ""),
-                    "title": str(story.get("title") or ""),
-                    "bullet": str(story.get("bullet") or ""),
-                    "story": str(story.get("story") or ""),
-                })
-    return cited
+from .story_citations import collect_story_citations, story_evidence_suffix
 
 
 def build_prompt(prof: dict, company: str, title: str, location: str, description: str,
-                 include_oshal: bool = False) -> str:
+                 include_oshal: bool = False, letter_block: str | None = None) -> str:
     """
     @description The exact user prompt generate_for sends for one posting: the gated career DB, the
-    posting, the open-source suffix when that is opted in, and the story-evidence block when the
-    profile holds stories. Extracted so the prompt is provable without a database or a renderer.
+    posting, the open-source suffix when that is opted in, the roles to carry, the cover letter's
+    evidence (letter_evidence, ranked for this posting) and the story-evidence block when the
+    profile holds stories (always last). Extracted so the prompt is provable without a database or a renderer.
     @param prof - The loaded career profile.
     @param company - The employer name as it may appear in the documents.
     @param title - The posting title.
     @param location - The posting location.
     @param description - The posting description.
     @param include_oshal - Whether the personal open-source work is opted in.
+    @param letter_block - The COVER LETTER EVIDENCE block generate_for ranked; None ranks it here.
     @returns The prompt text.
     """
+    gated = _prep_profile(prof, include_oshal)
+    if letter_block is None:
+        letter_block = letter_evidence.prompt_block(letter_evidence.rank(gated, title, description))
+    tenure_block = skill_tenure.prompt_block(
+        skill_tenure.compute_tenure(gated), claims_check.posting_terms(title, description)
+    )
     prompt = PROMPT.format(
-        profile=json.dumps(_prep_profile(prof, include_oshal), ensure_ascii=False, separators=(',', ':')),
+        profile=json.dumps(gated, ensure_ascii=False, separators=(',', ':')),
         company=company, title=title, location=location or "n/a",
         description=(description or "(no description)")[:24000]
             + ('\n[Remaining employer description omitted due to size; do not infer its requirements.]' if len(description or '') > 24000 else ''),
     )
     if include_oshal:
         prompt += _OSHAL_PROMPT_SUFFIX
-    return prompt + story_evidence_suffix(prof)
+    return (
+        prompt
+        + tenure_block
+        + role_plan.prompt_block(role_plan.plan(prof))
+        + letter_block
+        + story_evidence_suffix(prof)
+    )
 
 
-def generate_for(posting_id: int, include_oshal: bool = False, guidance: str = '', additional_experience=None) -> dict:
+# The open-source embargo's own words (_prep_profile, _oshal_ban): a role the check restores carries none of them
+# unless the candidate opted that work in for this application.
+_EMBARGO_TERMS = ("oshal", "open shell", "open swarm", "agentic", "a2a", "agent-orchestration",
+                  "agent orchestration", "multi-agent", "swarm", "ai agent", "agent automation")
+
+
+def _embargo_terms(prof: dict, allowed: bool) -> tuple:
+    """@description The lower-case terms a restored role's bullets may not contain: none when the open-source work is
+    opted in, else the embargo's words plus the project name and terms the profile's prompt_framing names.
+    @param prof - The loaded career profile. @param allowed - Whether the open-source work is opted in.
+    @returns The terms."""
+    if allowed:
+        return ()
+    f = _framing(prof)
+    named = [f["oss_name"], *str(f["oss_embargo_terms"] or "").split(",")]
+    return _EMBARGO_TERMS + tuple(term.strip().lower() for term in named if term and term.strip())
+
+
+def _packet_prompt(prof, prof_doc, prof_json, selected, row, company_doc, include_oshal, guidance) -> tuple:
+    """
+    @description The generation prompt for one posting: build_prompt's (or, with Other experience selected, the same
+    shape over the profile carrying it), with the source limitation and the person's tailoring notes. The work the
+    letter may draw on is ranked here for THIS posting (letter_evidence: relevance x recency) and the same ranking is
+    held after generation.
+    @param prof - The loaded profile. @param prof_doc - It gated for this packet. @param prof_json - prof_doc as sent.
+    @param selected - Selected Other experience. @param row - The posting. @param company_doc - Employer for documents.
+    @param include_oshal - Open-source opt-in. @param guidance - Tailoring notes. @returns (prompt, ranked, letter_block).
+    """
+    title, description = row["title"], row["description"] or ""
+    ranked = letter_evidence.rank(prof_doc, title, description, selected)
+    letter_block = letter_evidence.prompt_block(ranked)
+    prompt = build_prompt(prof, company_doc, title, row["location"] or "", description, include_oshal, letter_block)
+    if selected:
+        tenure_block = skill_tenure.prompt_block(
+            skill_tenure.compute_tenure(prof_doc, selected), claims_check.posting_terms(title, description)
+        )
+        prompt = PROMPT.format(profile=prof_json, company=company_doc, title=title,
+            location=row['location'] or 'n/a', description=(row['description'] or '(no description)')[:24000])
+        prompt += (ADDITIONAL_EXPERIENCE_SUFFIX + tenure_block
+                   + role_plan.prompt_block(role_plan.plan(prof)) + letter_block
+                   + story_evidence_suffix(prof_doc))
+    if row.get('description_context', {}).get('basis') == 'listing-summary':
+        prompt += '\nSOURCE LIMITATION: The employer provides only a short listing summary here. Tailor to those known facts; do not infer unlisted duties or requirements.\n'
+    if guidance.strip():
+        prompt += '\nTAILORING PREFERENCES (use only existing profile facts; do not invent experience):\n' + guidance.strip()[:4000]
+    return prompt, ranked, letter_block
+
+
+def _recorded_additional_entry(sel: dict, prof: dict) -> dict | None:
+    """Build a deterministic additional_experience resume entry from recorded facts when the writer omits a selected item."""
+    if not isinstance(sel, dict) or sel.get("kind") == "skills":
+        return None
+    entry_obj = None
+    raw_facts = sel.get("facts")
+    if isinstance(raw_facts, str) and raw_facts.lstrip().startswith("{"):
+        try:
+            parsed = json.loads(raw_facts)
+            if isinstance(parsed, dict) and isinstance(parsed.get("entry"), dict):
+                entry_obj = parsed["entry"]
+        except Exception:
+            entry_obj = None
+    if entry_obj is None and sel.get("id") == "saved-portfolio":
+        oss = (prof or {}).get("oss_portfolio")
+        if isinstance(oss, dict) and isinstance(oss.get("entry"), dict):
+            entry_obj = oss["entry"]
+    if isinstance(entry_obj, dict):
+        bullets = [str(b).strip() for b in (entry_obj.get("bullets") or []) if str(b or "").strip()][:4]
+        if bullets:
+            return {"title": str(entry_obj.get("title") or sel.get("title") or "").strip(),
+                    "org": str(entry_obj.get("org") or sel.get("organization") or "").strip(),
+                    "span": str(entry_obj.get("span") or sel.get("period") or "").strip(),
+                    "bullets": bullets}
+    if isinstance(raw_facts, str):
+        lines = [re.sub(r"^[-*•]\s*", "", ln.strip()) for ln in raw_facts.splitlines()
+                 if re.match(r"^[-*•]\s+\S", ln.strip())]
+        if lines:
+            return {"title": str(sel.get("title") or "").strip(),
+                    "org": str(sel.get("organization") or "Independent work").strip(),
+                    "span": str(sel.get("period") or "").strip(),
+                    "bullets": lines[:4]}
+    return None
+
+
+def _carry_additional_experience(resume: dict, selected: list, prof: dict) -> int:
+    """Ensure every selected additional_experience entry with recorded bullets is present on the generated resume."""
+    if not isinstance(resume, dict) or not selected:
+        return 0
+    existing = [e for e in (resume.get("additional_experience") or [])
+                if isinstance(e, dict) and any(str(b or "").strip() for b in (e.get("bullets") or []))]
+    restored = 0
+    for sel in selected:
+        fallback = _recorded_additional_entry(sel, prof)
+        if not fallback:
+            continue
+        fb_org = re.sub(r"[^a-z0-9]+", " ", fallback["org"].lower()).strip()
+        fb_title = re.sub(r"[^a-z0-9]+", " ", fallback["title"].lower()).strip()
+        matched = any(
+            (fb_org and fb_org.split()[0] in re.sub(r"[^a-z0-9]+", " ", str(e.get("org") or "").lower()))
+            or (fb_title and fb_title == re.sub(r"[^a-z0-9]+", " ", str(e.get("title") or "").lower()))
+            for e in existing
+        )
+        if not matched:
+            existing.append(fallback)
+            restored += 1
+    if existing:
+        resume["additional_experience"] = existing
+    return restored
+
+
+def _plain_labels(data, prof_doc, selected, claims_checked) -> tuple:
+    """
+    @description The last pass over the packet's sentences (label_prose.rewrite): a recorded organization or project
+    label that carries a " | descriptor" tail is written as the name before the bar. When the pass changed the letter
+    and the claims receipt's fingerprint was that letter's, the fingerprint is taken again, so the check's verdict
+    (needs your review included) stays with the letter it judged.
+    @param data - The packet after the years and term passes. @param prof_doc - The profile it was generated from.
+    @param selected - Selected Other experience. @param claims_checked - The claims receipt, updated in place.
+    @returns (packet, [{path, from, to}]).
+    """
+    judged = claims_checked.get("cover_digest") == claims_fix.digest(data.get("cover"))
+    data, changes = label_prose.rewrite(data, prof_doc, selected, _dewash)
+    if judged and any(change["path"].startswith("cover.") for change in changes):
+        claims_checked["cover_digest"] = claims_fix.digest(data.get("cover"))
+    return data, changes
+
+
+def _tailored_packet(prof, selected, row, company_doc, include_oshal, guidance):
+    """Generate and check one packet on the existing model rail, keeping recorded role identity independent."""
+    prof_doc = _prep_profile(prof, include_oshal)
+    prof_json = json.dumps(prof_doc, ensure_ascii=False, separators=(',', ':'))
+    sys_prompt = build_system(prof, include_oshal)
+    if selected:
+        prof_doc = _prep_profile(prof, any(e['id'] == 'saved-portfolio' for e in selected))
+        prof_doc.pop('oss_portfolio', None)
+        prof_doc['additional_experience'] = selected
+        prof_json = json.dumps(prof_doc, ensure_ascii=False, separators=(',', ':'))
+        f = _framing(prof_doc)
+        sys_prompt = _sys_pre(f) + ADDITIONAL_EXPERIENCE_SYSTEM + _sys_post(f)
+
+    # Send the WHOLE (gated) career DB. The old [:14000] cap silently dropped ~70% of the
+    # ~48k-char profile: the full role history, the metrics_bank, AND the anti-inflation
+    # framing_notes — yet the prompt still ordered the model to render those roles, forcing
+    # omission (gaps) or reconstruction from memory (fabrication). The full DB is ~13k
+    # tokens; the generation model holds 200k+.
+    prompt, ranked, letter_block = _packet_prompt(prof, prof_doc, prof_json, selected, row, company_doc, include_oshal, guidance)
+    roles = role_plan.plan(prof)   # which recorded roles this résumé carries, most recent first
+    data = enrich.parse_json(enrich.complete(sys_prompt, prompt, max_tokens=8000, choice=enrich.resume_choice()))
+    writer_model = enrich.last_completion_meta()
+    if not data or "resume" not in data:
+        raise RuntimeError("AI did not return a usable resume/cover.")
+    # Verify the story citations BEFORE the dash sanitiser rewrites the text they are matched
+    # against, and strip the key so the templates see the shape they already speak.
+    stories_cited = collect_story_citations(data, prof)
+    if selected:
+        data['resume'].pop('open_source', None)
+    else:
+        data['resume'].pop('additional_experience', None)
+    # The model writes the words; the recorded roles decide which jobs are on the page (role_plan).
+    opted_in = include_oshal or any(e['id'] == 'saved-portfolio' for e in selected)
+    embargo = _embargo_terms(prof, opted_in)
+    roles_carried = role_plan.carry(data['resume'], roles, prof, embargo)
+    if selected:
+        roles_carried["additional_restored"] = _carry_additional_experience(data['resume'], selected, prof)
+    data = _sanitize(data)   # remove em/en dashes, inline bold, and numeric '+' suffixes
+    posting = {"title": row["title"], "company": company_doc, "description": row["description"] or ""}
+    data, claims_checked = _hold_packet(data, prof_doc, selected, ranked, letter_block, prof_json,
+                                        prof_doc if selected else prof, posting)
+    data, resume_reviewed = resume_review.review_resume(
+        data, prof_doc, selected, posting, roles, embargo, ranked)
+    data = _sanitize(data)
+    roles_carried["repeated"] = role_plan.drop_repeats(data.get("resume") or {})
+    data, years_fixed = years_truth.enforce(data, prof_doc, selected)
+    data, terms_fixed = term_fidelity.restore(data, prof_doc, selected, posting)
+    data, labels_fixed = _plain_labels(data, prof_doc, selected, claims_checked)
+    resume_reviewed = resume_review.settle(resume_reviewed, data, prof_doc, selected, posting)
+    if writer_model and isinstance(resume_reviewed, dict):
+        resume_reviewed["writer_model"] = writer_model
+    return data, prof_doc, stories_cited, roles_carried, claims_checked, resume_reviewed, years_fixed, terms_fixed, labels_fixed
+
+
+def _packet_files(outdir, data, ctx, family: str | None = None, roles: list | None = None):
+    """Render HTML templates, matched executive DOCX/RTF/PDF artifacts and the parse résumé (Resume_Parse.docx,
+    with the recorded `roles` for each role's recorded dates and location). Before any file, the résumé is held to
+    the recorded `roles` (role_truth.hold): each recorded job once, with its recorded title, employer and dates; one
+    it cannot put right raises role_truth.RecordMismatch and nothing is written."""
+    resume = data["resume"]
+    checked = role_truth.hold(resume, roles, _dewash)
+    resume["experience"] = role_hierarchy.ordered(resume.get("experience", []) or [])
+    recent, earlier = role_hierarchy.compact(resume["experience"], _start_year)
+    clean_contact = dict(ctx.get("contact") or {})
+    if clean_contact.get("name"):
+        clean_contact["name"] = docx_resume.clean_candidate_name(clean_contact["name"])
+    render_ctx = {**ctx, "contact": clean_contact}
+
+    docx_info = docx_resume.build_packet_docx_artifacts(
+        outdir, clean_contact, resume, data.get("cover"),
+        str(render_ctx.get("company") or ""), str(render_ctx.get("title") or ""),
+        str(render_ctx.get("today") or ""), family=family,
+    )
+    renders = {
+        "Resume_ATS": _env.get_template("resume.html").render(r=resume, **render_ctx),
+        "Resume_Premium": _env.get_template("resume_premium.html").render(r=resume, **render_ctx),
+        "Resume_1page": _env.get_template("resume_1page.html").render(r=resume, recent=recent, earlier=earlier, **render_ctx),
+        "CoverLetter": _env.get_template("cover.html").render(c=data["cover"], **render_ctx),
+    }
+    paths: dict = {"template_family": docx_info["family"], "role_truth": checked,
+                   "Resume_Parse": docx_parse.render_parse_resume(clean_contact, resume, outdir / docx_parse.FILE_NAME, roles=roles),
+                   "Resume_Parse_RTF": rtf_parse.render_parse_rtf(clean_contact, resume, outdir / rtf_parse.FILE_NAME, roles=roles)}
+    lo_pdfs = {"Resume_ATS": docx_info.get("resume_pdf"), "CoverLetter": docx_info.get("cover_pdf")}
+    for name, html in renders.items():
+        hp, pp = outdir / f"{name}.html", outdir / f"{name}.pdf"
+        hp.write_text(html, encoding="utf-8")
+        if lo_pdfs.get(name) and Path(lo_pdfs[name]).is_file():
+            paths[name] = Path(lo_pdfs[name])
+        else:
+            _render_pdf(hp, pp)
+            paths[name] = pp
+    return paths
+
+
+def generate_for(posting_id: int, include_oshal: bool = False, guidance: str = '',
+                 additional_experience=None, template_family: str | None = None) -> dict:
     """Generate a tailored resume + cover for one job, pulling from the (possibly
     enriched) career DB and tailoring to THIS posting. New experience the candidate
     wants reflected is added to the career DB first via profile.augment() — the
@@ -744,48 +898,9 @@ def generate_for(posting_id: int, include_oshal: bool = False, guidance: str = '
         contact = prof.get("profile", {})
         # Gate the personal open-source (OSHAL) work on the opt-in flag, then pick the
         # matching system prompt (ban vs allow). OFF mode is byte-identical to before.
-        prof_doc = _prep_profile(prof, include_oshal)
-        prof_json = json.dumps(prof_doc, ensure_ascii=False, separators=(',', ':'))
-        sys_prompt = build_system(prof, include_oshal)
         selected = additional_experience or []
-        if selected:
-            prof_doc = _prep_profile(prof, any(e['id'] == 'saved-portfolio' for e in selected))
-            prof_doc.pop('oss_portfolio', None)
-            prof_doc['additional_experience'] = selected
-            prof_json = json.dumps(prof_doc, ensure_ascii=False, separators=(',', ':'))
-            f = _framing(prof_doc)
-            sys_prompt = _sys_pre(f) + ADDITIONAL_EXPERIENCE_SYSTEM + _sys_post(f)
-
-        # Send the WHOLE (gated) career DB. The old [:14000] cap silently dropped ~70% of the
-        # ~48k-char profile: the full role history, the metrics_bank, AND the anti-inflation
-        # framing_notes — yet the prompt still ordered the model to render those roles, forcing
-        # omission (gaps) or reconstruction from memory (fabrication). The full DB is ~13k
-        # tokens; the generation model holds 200k+.
-        prompt = build_prompt(prof, company_doc, title, row["location"] or "",
-                              row["description"] or "", include_oshal)
-        if selected:
-            prompt = PROMPT.format(profile=prof_json, company=company_doc, title=title,
-                location=row['location'] or 'n/a', description=(row['description'] or '(no description)')[:24000])
-            prompt += ADDITIONAL_EXPERIENCE_SUFFIX + story_evidence_suffix(prof_doc)
-        if row.get('description_context', {}).get('basis') == 'listing-summary':
-            prompt += '\nSOURCE LIMITATION: The employer provides only a short listing summary here. Tailor to those known facts; do not infer unlisted duties or requirements.\n'
-        if guidance.strip():
-            prompt += '\nTAILORING PREFERENCES (use only existing profile facts; do not invent experience):\n' + guidance.strip()[:4000]
-        data = enrich.parse_json(enrich.complete(sys_prompt, prompt, max_tokens=8000))
-        if not data or "resume" not in data:
-            raise RuntimeError("AI did not return a usable resume/cover.")
-        # Verify the story citations BEFORE the dash sanitiser rewrites the text they are matched
-        # against, and strip the key so the templates see the shape they already speak.
-        stories_cited = collect_story_citations(data, prof)
-        if selected:
-            data['resume'].pop('open_source', None)
-        else:
-            data['resume'].pop('additional_experience', None)
-        data = _sanitize(data)   # remove em/en dashes the model slipped in (reviewer "AI tell")
-        # Second pass: a senior editor rewrites the COVER to a higher quality bar (specific,
-        # JD-mapped, professional) WITHOUT adding facts. Falls back to the draft on any error.
-        data["cover"] = _sanitize(_polish_cover(
-            data["cover"], title, company_doc, row["description"], prof_json, prof_doc if selected else prof))
+        (data, prof_doc, stories_cited, roles_carried, claims_checked, resume_reviewed, years_fixed, terms_fixed,
+         labels_fixed) = _tailored_packet(prof, selected, row, company_doc, include_oshal, guidance)
 
         # Put the requisition number in the folder name when it's a clean id (referral/
         # manual rows store the real req #) so the packet ties back to the posting at a
@@ -795,35 +910,20 @@ def generate_for(posting_id: int, include_oshal: bool = False, guidance: str = '
         outdir = APP_DIR / f"{_slug(company)}__{_tag}{posting_id}"
         outdir.mkdir(parents=True, exist_ok=True)
 
-        # Split experience for the 1-page compact: detailed (2011+) vs a one-line earlier-career.
-        resume = data["resume"]
-        _exp = resume.get("experience", []) or []
-        recent = [e for e in _exp if _start_year(e.get("span")) >= 2011]
-        earlier = [e for e in _exp if 0 < _start_year(e.get("span")) < 2011]
-        if not recent:                       # year parse failed → fall back to first N as recent
-            recent, earlier = _exp[:4], _exp[4:]
-
         ctx = {"contact": contact, "company": company_doc, "title": title,
                "job_url": row["url"], "today": _today()}
-        renders = {
-            "Resume_ATS": _env.get_template("resume.html").render(r=resume, **ctx),
-            "Resume_Premium": _env.get_template("resume_premium.html").render(r=resume, **ctx),
-            "Resume_1page": _env.get_template("resume_1page.html").render(r=resume, recent=recent, earlier=earlier, **ctx),
-            "CoverLetter": _env.get_template("cover.html").render(c=data["cover"], **ctx),
-        }
-        paths = {}
-        for name, html in renders.items():
-            hp = outdir / f"{name}.html"
-            pp = outdir / f"{name}.pdf"
-            hp.write_text(html, encoding="utf-8")
-            _render_pdf(hp, pp)
-            paths[name] = pp
+        paths = _packet_files(outdir, data, ctx, family=template_family, roles=prof_doc.get("roles"))
 
         (outdir / "application.json").write_text(
-            json.dumps({"posting_id": posting_id, "req": row["ats_job_id"],
+            json.dumps({"posting_id": posting_id, "career_version": career_version.current(),
+                        "documents_revision": documents_revision.DOCUMENTS_REVISION, "req": row["ats_job_id"],
                         "company": company_doc, "title": title, "include_oshal": include_oshal,
+                        "template_family": paths["template_family"],
                         "additional_experience": [{"id":e["id"],"title":e["title"]}for e in selected],
-                        "url": row["url"], "stories_cited": stories_cited,
+                        "url": row["url"], "stories_cited": stories_cited, "roles_carried": roles_carried,
+                        "claims_check": claims_checked, "resume_review": resume_reviewed,
+                        "years_truth": years_truth.receipt(skill_tenure.compute_tenure(prof_doc, selected), years_fixed),
+                        "term_fidelity": terms_fixed, "label_prose": labels_fixed, "role_truth": paths["role_truth"],
                         "profile_snapshot": prof_doc,
                         "job_context": {"description": row['description'],
                             **row.get('description_context', {'basis':'corpus-description'}),
@@ -841,15 +941,16 @@ def generate_for(posting_id: int, include_oshal: bool = False, guidance: str = '
         else:
             db.set_status(conn, posting_id, "generated",
                           resume_path=str(paths["Resume_ATS"]), cover_path=str(paths["CoverLetter"]))
-        return {"dir": str(outdir), "resume_ats": str(paths["Resume_ATS"]),
+        return {"dir": str(outdir), "template_family": paths["template_family"],
+                "resume_ats": str(paths["Resume_ATS"]),
                 "resume_premium": str(paths["Resume_Premium"]),
-                "resume_1page": str(paths["Resume_1page"]), "cover": str(paths["CoverLetter"])}
+                "resume_1page": str(paths["Resume_1page"]), "resume_parse": str(paths["Resume_Parse"]),
+                "resume_parse_rtf": str(paths["Resume_Parse_RTF"]),
+                "cover": str(paths["CoverLetter"])}
 
 
-def rerender_packet(posting_id: int) -> str:
-    """Re-render an existing packet's PDFs from its application.json — NO LLM call — applying
-    the dash sanitizer and current templates. Preserves the already-written content; only
-    re-renders. Returns the packet directory."""
+def rerender_packet(posting_id: int, family: str | None = None) -> str:
+    """Re-render an existing packet's DOCX/RTF/PDF/HTML from its application.json — NO LLM call."""
     with db.connect() as conn:
         row = _job_row(conn, posting_id)
     if not row or not row["resume_path"]:
@@ -858,24 +959,14 @@ def rerender_packet(posting_id: int) -> str:
     data = json.loads((outdir / "application.json").read_text(encoding="utf-8"))
     gen = _sanitize(data.get("generated") or {})
     data["generated"] = gen
-    resume = gen["resume"]
-    contact = _sanitize(profile.load().get("profile", {}))
-    _exp = resume.get("experience", []) or []
-    recent = [e for e in _exp if _start_year(e.get("span")) >= 2011]
-    earlier = [e for e in _exp if 0 < _start_year(e.get("span")) < 2011]
-    if not recent:
-        recent, earlier = _exp[:4], _exp[4:]
+    snap_contact = ((data.get("profile_snapshot") or {}).get("profile") or {})
+    contact = _sanitize(snap_contact or profile.load().get("profile", {}))
     ctx = {"contact": contact, "company": _company_doc(data.get("company")), "title": data.get("title"),
            "job_url": data.get("url"), "today": _today()}
-    renders = {
-        "Resume_ATS": _env.get_template("resume.html").render(r=resume, **ctx),
-        "Resume_Premium": _env.get_template("resume_premium.html").render(r=resume, **ctx),
-        "Resume_1page": _env.get_template("resume_1page.html").render(r=resume, recent=recent, earlier=earlier, **ctx),
-        "CoverLetter": _env.get_template("cover.html").render(c=gen["cover"], **ctx),
-    }
-    for name, html in renders.items():
-        (outdir / f"{name}.html").write_text(html, encoding="utf-8")
-        _render_pdf(outdir / f"{name}.html", outdir / f"{name}.pdf")
+    paths = _packet_files(outdir, gen, ctx, family=family or data.get("template_family"),
+                          roles=(data.get("profile_snapshot") or {}).get("roles"))
+    data["template_family"] = paths["template_family"]
+    data["role_truth"] = paths["role_truth"]
     (outdir / "application.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
     return str(outdir)
 
@@ -885,7 +976,17 @@ def _render_pdf(html_path: Path, pdf_path: Path) -> None:
                    check=True, cwd=str(config.ROOT))
 
 
-def _today() -> str:
-    # career_db has no date dependency; use the OS date here (display only).
+def _today(now=None) -> str:
+    """@description The date a letter carries: the calendar day in Career's time zone (America/Chicago, the zone its
+    schedules run on; CAREER_TIME_ZONE names another), never the server's UTC day, which turns over at 6 PM Central.
+    @param now - An aware datetime for tests; the current time when omitted. @returns e.g. "December 4, 2026"."""
     import datetime
-    return datetime.date.today().strftime("%B %d, %Y")
+    import os
+    moment = now or datetime.datetime.now(datetime.timezone.utc)
+    try:
+        from zoneinfo import ZoneInfo
+        local = moment.astimezone(ZoneInfo(os.environ.get("CAREER_TIME_ZONE") or "America/Chicago"))
+    except Exception as err:  # no time zone data in this runtime: US Central's standard offset, never UTC
+        print(f"letter date: time zone unavailable ({type(err).__name__}); using UTC-6", file=sys.stderr)
+        local = moment.astimezone(datetime.timezone(datetime.timedelta(hours=-6)))
+    return f"{local.strftime('%B')} {local.day}, {local.year}"

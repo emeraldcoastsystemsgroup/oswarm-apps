@@ -13,7 +13,7 @@
  */
 
 import {captionSchemaStatements,CAPTION_REQUIREMENTS,datasetCaptionReadiness,assertEditorCharacterOwner} from './lora-caption-editor';
-import {guardTrainingDataset,hasEdgeWorker} from './lora-train-dispatch';
+import {guardTrainingDataset,edgeWorkerStatus} from './lora-train-dispatch';
 import { Router, type Request, type Response } from 'express';
 import * as path from 'path';
 import { createChildLogger } from '@/shared/logger';
@@ -40,6 +40,7 @@ import {
 import { isValidIssuer, registerLoraAuthorization, verifiedIssuer } from './lora-authorization';
 import type { AppContext } from '@/app/composition/app-context';
 import { createLoraCharacter } from './lora-character-create';
+import { listOwnerCharacters, listOwnerModels } from './lora-read-queries';
 import { runWithSystemIdentity } from '@/shared/services/database/request-identity';
 
 const logger = createChildLogger({ module: 'bot-lora-routes' });
@@ -362,29 +363,6 @@ async function ensureOwnerStarterCharacter(ctx: AppContext, ownerSub: string): P
 }
 
 /**
- * @description The caller's characters, oldest first, each with its latest version, version count
- * and latest overall score. Read only.
- * @param ctx - The app context whose pool runs as the caller.
- * @param ownerSub - The authenticated owner.
- * @returns The character rows GET /characters and POST /characters/starter answer with.
- */
-async function listOwnerCharacters(ctx: AppContext, ownerSub: string): Promise<Array<Record<string, unknown>>> {
-  return (await ctx.pool.query(
-    `SELECT c.subject, c.display_name, c.trigger_word, c.hero_image, c.base_model, c.ident_prompt,
-            'lora-' || replace(c.id::text, '-', '') AS storage_key,
-            c.negative_prompt, c.identity_structure, c.identity_violation,
-            c.autonomous, c.max_hours, c.plateau_epsilon, c.active_version, c.created_at,
-            (SELECT max(version) FROM oshal_lora_models m WHERE m.character_id = c.id) AS latest_version,
-            (SELECT count(*) FROM oshal_lora_models m WHERE m.character_id = c.id) AS version_count,
-            (SELECT s.overall FROM oshal_lora_scores s WHERE s.character_id = c.id ORDER BY s.version DESC LIMIT 1) AS latest_score
-     FROM oshal_lora_characters c
-     WHERE c.owner_sub = $1
-     ORDER BY c.created_at ASC`,
-    [ownerSub],
-  )).rows as Array<Record<string, unknown>>;
-}
-
-/**
  * @description Creates the gated LoRA Studio routes (mounted behind requiresAuth). Read/data routes
  * for characters, versions, and scorecards; the box-dependent action routes return `box_required`
  * until the training dispatch lands (P3).
@@ -431,7 +409,7 @@ export function createBotLoraRoutes(ctx: AppContext): Router {
   /** GET /worker — whether a GPU edge worker is online now (no side effect). The studio withholds its training actions otherwise. */
   router.get('/worker', (req: Request, res: Response) => {
     if (!callerSub(req)) { res.status(401).json({ error: 'not_authenticated' }); return; }
-    res.json({ gpuWorker: hasEdgeWorker() });
+    res.json(edgeWorkerStatus());
   });
 
   /**
@@ -472,24 +450,15 @@ export function createBotLoraRoutes(ctx: AppContext): Router {
   // ADR-139 dataset destination: GET /dataset and POST /dataset/import (lora-dataset-ingest.ts).
   router.use(createLoraDatasetRoutes(ctx, { callerSub, loadCharacter, directorAgentId: LORA_DIRECTOR_AGENT_ID }));
 
-  /** GET /models?subject= — the version timeline (each version joined with its score). */
+  /** GET /models (optional ?subject=) — list all owned versions newest-first, or one character's timeline. */
   router.get('/models', async (req: Request, res: Response) => {
     const sub = callerSub(req);
     if (!sub) { res.status(401).json({ error: 'not_authenticated' }); return; }
     const subject = String(req.query.subject || '').trim();
-    if (!subject) { res.status(400).json({ error: 'subject required' }); return; }
     try {
-      const id = await characterId(ctx, subject, sub);
-      if (!id) { res.status(404).json({ error: 'character not found' }); return; }
-      const rows = (await ctx.pool.query(
-        `SELECT m.version, m.status, m.lora_path, m.base_model, m.dataset_count, m.network_dim, m.epochs,
-                m.steps, m.final_loss, m.duration_sec, m.parent_version, m.ticket_id, m.created_at,
-                s.overall, s.identity_mean, s.quality_mean, s.min_cell, s.weak_cells, s.gallery_url
-         FROM oshal_lora_models m
-         LEFT JOIN oshal_lora_scores s ON s.character_id = m.character_id AND s.version = m.version
-         WHERE m.character_id = $1 ORDER BY m.version DESC`, [id],
-      )).rows as Array<Record<string, unknown>>;
-      res.json({ subject, models: rows });
+      const listed = await listOwnerModels(ctx, sub, subject);
+      if (!listed) { res.status(404).json({ error: 'character not found' }); return; }
+      res.json(listed);
     } catch (err) {
       logger.error({ err }, 'list models failed');
       res.status(502).json({ error: (err as Error).message });

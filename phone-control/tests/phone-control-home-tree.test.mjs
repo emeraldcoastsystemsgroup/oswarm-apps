@@ -192,3 +192,86 @@ test('Add a device: every button shows all of its words at phone and desktop siz
     } finally { await page.close(); }
   }
 });
+
+async function setupPage(viewport, list) {
+  const commands = [];
+  const page = await open(viewport, async (view) => {
+    view.on('request', (request) => { if (request.method() !== 'GET') commands.push(request.url()); });
+    await view.route('**/api/phone-control/computers/reports', (route) => route.fulfill({ json: { reports: [] } }));
+    if (list) await view.route('**/api/computers', (route) => route.fulfill({ json: { computers: list } }));
+  });
+  await page.getByRole('button', { name: 'Add a device', exact: true }).click();
+  return { page, commands };
+}
+for (const width of [1280, 412]) {
+  test(`${width} px: native Orbit setup preserves direct devices and exact node links without bridge commands`, async () => {
+    const { page, commands } = await setupPage({ width, height: 915 });
+    try {
+      assert.equal(await page.locator('#nativeOrbitSetup').isVisible(), true);
+      assert.match(await page.locator('#nativeOrbitSetup').innerText(), /sign in.*control/i);
+      const rows = page.locator('#nativeDevicesList > li');
+      assert.equal(await rows.count(), 6);
+      const android = rows.filter({ hasText: 'Office Amazon TV' });
+      assert.match(await android.innerText(), /Connected.*Control on/s);
+      assert.equal(await android.getByRole('link', { name: 'View device', exact: true }).getAttribute('href'), '/cockpit/tools/devices.html?device=device%3Aoffice-amazon-tv');
+      const desktop = rows.filter({ hasText: 'my-computer' });
+      assert.equal(await desktop.getByRole('link', { name: 'View device', exact: true }).getAttribute('href'), '/cockpit/tools/devices.html?device=device%3Amy-computer');
+      assert.deepEqual(commands, [], 'browsing setup does not execute a command or change permissions');
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), false);
+      const small = await page.locator('#nativeOrbitSetup :is(a,button):visible').evaluateAll(els => els.filter(el => el.getBoundingClientRect().height < 44 || el.getBoundingClientRect().width < 44).map(el => el.outerHTML));
+      assert.deepEqual(small, []);
+    } finally { await page.close(); }
+  });
+  test(`${width} px: only Linux devices are offered as bridge hosts, with a working current downloads route`, async () => {
+    const { page, commands } = await setupPage({ width, height: 915 });
+    try {
+      const names = await page.locator('#computersBody tr').evaluateAll(rows => rows.map(row => row.cells[0].textContent));
+      assert.deepEqual(names, ['lab-server', 'old-laptop']);
+      assert.match(await page.locator('#computersHeading').innerText(), /Linux/);
+      assert.equal(await page.locator('#downloadNode').getAttribute('href'), '/cockpit/tools/downloads.html');
+      assert.equal(await page.locator('#downloadNode').innerText(), 'Install or update Orbit');
+      assert.deepEqual(commands, []);
+      assert.deepEqual(page.errors, []);
+    } finally { await page.close(); }
+  });
+}
+test('native-only devices keep a direct path while the optional Linux bridge stays empty', async () => {
+  const list = [{ id: 'phone-exact', name: 'Shared name', platform: 'android', connected: true, can_control: false, tools: ['screen.read'] },
+    { id: 'desktop-exact', name: 'Shared name', platform: 'windows', connected: true, can_control: true, tools: ['desktop.control'] },
+    { id: 'unknown-exact', name: 'Unreported native device' }];
+  const { page, commands } = await setupPage({ width: 412, height: 915 }, list);
+  try {
+    assert.equal(await page.locator('#computersBody button').count(), 0);
+    assert.equal(await page.locator('#computersEmpty').isVisible(), true);
+    assert.match(await page.locator('#computersEmpty').innerText(), /Linux.*optional|optional.*Linux/is);
+    const links = await page.locator('#nativeDevicesList a').evaluateAll(els => els.map(el => el.getAttribute('href')));
+    assert.deepEqual(links, ['/cockpit/tools/devices.html?device=device%3Aphone-exact', '/cockpit/tools/devices.html?device=device%3Adesktop-exact', '/cockpit/tools/devices.html?device=device%3Aunknown-exact']);
+    assert.match(await page.locator('#nativeDevicesList').innerText(), /Control off/);
+    assert.match(await page.locator('#nativeDevicesList > li').filter({ hasText: 'Unreported native device' }).innerText(), /Connection not reported.*Control not reported/s);
+    assert.deepEqual(commands, []);
+  } finally { await page.close(); }
+});
+test('a selected bridge stops offering setup when the fresh same-ID device no longer reports Linux', { timeout: 15000 }, async () => {
+  let platform = 'linux';
+  const page = await open({ width: 412, height: 915 }, async view => {
+    await view.route('**/api/phone-control/computers/reports', route => route.fulfill({ json: { reports: [] } }));
+    await view.route('**/api/computers', route => route.fulfill({ json: { computers: [{ id: 'lab-server', name: 'Bridge fixture', platform, connected: true, can_control: true, tools: ['shell.exec','desktop.control'] }] } }));
+    await view.route('**/api/computers/lab-server', route => { platform = 'android'; return route.fulfill({ json: { id: 'lab-server', name: 'Bridge fixture' } }); });
+  });
+  try {
+    await page.getByRole('button', { name: 'Add a device', exact: true }).click();
+    await page.locator('#computersBody button').click();
+    assert.equal(await page.locator('#setupCard').isVisible(), true);
+    await page.locator('#connectCloseBtn').click();
+    await page.getByRole('button', { name: 'Details of Bridge fixture', exact: true }).click();
+    await page.locator('.pc-details').getByText('Connection details', { exact: true }).click();
+    await page.locator('.pc-details').getByRole('button', { name: 'Rename', exact: true }).click();
+    await page.getByRole('textbox', { name: 'New name', exact: true }).fill('Renamed bridge fixture');
+    await page.locator('.pc-details').getByRole('button', { name: 'Save', exact: true }).click();
+    await page.waitForFunction(() => document.querySelectorAll('#computerRail > li').length === 0);
+    await page.getByRole('button', { name: 'Add a device', exact: true }).click();
+    assert.equal(await page.locator('#computersBody button').count(), 0);
+    assert.equal(await page.locator('#setupCard').isHidden(), true);
+    assert.equal(await page.locator('#nativeDevicesList a').first().getAttribute('href'), '/cockpit/tools/devices.html?device=device%3Alab-server');
+  } finally { await page.close(); }
+});

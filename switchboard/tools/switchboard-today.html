@@ -276,6 +276,15 @@
   .legend .bot { margin-left:auto; display:flex; align-items:center; gap:7px; color:var(--accent); }
   .legend .bot svg { width:13px; height:13px; }
 
+  @media (max-width:760px) {
+    .sb-topnav, .wsbar {
+      flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden;
+      overscroll-behavior-x:contain; -webkit-overflow-scrolling:touch;
+      scrollbar-width:none; max-width:100%;
+    }
+    .sb-topnav::-webkit-scrollbar, .wsbar::-webkit-scrollbar { display:none; }
+    .sb-navlink, .wspill { flex:0 0 auto; white-space:nowrap; min-height:44px; }
+  }
   @media (max-width:620px) {
     .wrap { padding:20px 15px 50px; }
     .tiles { grid-template-columns:1fr; }
@@ -494,7 +503,7 @@
     counts:{needsReply:4,timeSensitive:2,meetings:2,handled:17},
     items:[
       {group:"now",source:"gmail",kind:"mail",person:"Dana Alvarez",subject:"Re: SOW sign-off — legal needs the countersigned copy",snippet:"We’re good on our end. If you can get the signed SOW back before the 11am standup…",ts:ago(6),hot:true,overdue:true,badge:"Reply by 11:00"},
-      {group:"now",source:"linkedin",kind:"dm",person:"Marcus Kwon",subject:"Intro to the platform-eng hiring manager?",snippet:"Saw your oshal post — we’re building something adjacent. Any chance you’d do a quick intro…",ts:ago(22),hot:true,badge:"Needs reply"},
+      {group:"now",source:"linkedin",kind:"dm",person:"Marcus Kwon",subject:"Intro to the platform-eng hiring manager?",snippet:"Saw your Open Swarm post — we’re building something adjacent. Any chance you’d do a quick intro…",ts:ago(22),hot:true,badge:"Needs reply"},
       {group:"today",source:"calendar",kind:"meeting",person:"Platform sync — Hasbro",snippet:"4 guests · Google Meet · agenda drafted by bot from the thread",ts:at(10,40)},
       {group:"today",source:"x",kind:"mention",person:"@devtoolsdaily",subject:"Quoted your swarm-orchestration thread",snippet:"cleanest take on multi-agent routing I’ve seen — how does it handle back-pressure?",ts:ago(64)},
       {group:"today",source:"sms",kind:"sms",person:"Jess (contractor)",snippet:"Desktop worker’s back online — apply queue is draining again 👍",ts:ago(70),hot:true,badge:"Needs reply"},
@@ -505,6 +514,14 @@
   // ── workspace switcher: scope the board to a brand desk (persisted; ADR-113) ──
   var WSHEX={brass:"#d99a4e",emerald:"#12a488",indigo:"#5b6ef5",magenta:"#c53b8e",slate:"#8892a0",teal:"#25b0a0",coral:"#f2704e",amber:"#e0a83a"};
   function selectedWs(){ try{ return localStorage.getItem("switchboard.ws")||""; }catch(e){ return ""; } }
+  function revealInStrip(strip, el){
+    if(!strip || !el || !strip.clientWidth) return;
+    // Measured from the strip's own left edge: offsetLeft counts from the page, so a link reached leftwards stayed cut.
+    var s=strip.getBoundingClientRect(), r=el.getBoundingClientRect();
+    var start=r.left-s.left-strip.clientLeft+strip.scrollLeft, end=start+r.width;
+    if(start<strip.scrollLeft) strip.scrollLeft=start;
+    else if(end>strip.scrollLeft+strip.clientWidth) strip.scrollLeft=end-strip.clientWidth;
+  }
   function renderWsBar(list){
     var bar=document.getElementById("wsbar");
     if(!list.length){ bar.hidden=true; return; }
@@ -514,6 +531,7 @@
       html+='<div class="wspill'+(sel===w.workspaceId?" on":"")+'" data-ws="'+esc(w.workspaceId)+'"><span class="wd" style="background:'+(WSHEX[w.color]||WSHEX.brass)+'"></span>'+esc(w.name)+'</div>';
     });
     bar.innerHTML=html; bar.hidden=false;
+    if(typeof bar.querySelector==="function") revealInStrip(bar, bar.querySelector(".wspill.on"));
   }
   function loadWorkspaces(){
     fetch("/api/switchboard/workspaces",{headers:{Accept:"application/json"}})
@@ -552,12 +570,22 @@
   } catch (e) {
     if (topnav) topnav.hidden = true;
   }
+  if (topnav && !topnav.hidden && typeof topnav.querySelector === "function") {
+    revealInStrip(topnav, topnav.querySelector('.sb-navlink[aria-current="page"], .sb-navlink.on'));
+    // A keyboard-focused link is kept inside the strip: Chromium scrolls a focused link only when it is wholly outside,
+    // so a link cut by the strip's edge stayed cut.
+    topnav.addEventListener("focusin", function (e) {
+      var link = e.target.closest && e.target.closest(".sb-navlink");
+      if (link) revealInStrip(topnav, link);
+    });
+  }
 
   document.addEventListener("click",function(e){
     var b=e.target.closest("#refreshBtn"); if(b){ load(true); return; }
     var p=e.target.closest(".wspill"); if(p){
       try{ localStorage.setItem("switchboard.ws", p.dataset.ws||""); }catch(err){}
       document.querySelectorAll(".wspill").forEach(function(x){ x.classList.toggle("on", x===p); });
+      revealInStrip(document.getElementById("wsbar"), p);
       load(true);
     }
   });

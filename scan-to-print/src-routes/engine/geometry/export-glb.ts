@@ -108,7 +108,7 @@ function buildGltfDocument(
   buf: { bin: Uint8Array; posBytes: number; normBytes: number; idxBytes: number; minPos: number[]; maxPos: number[] },
 ): Record<string, unknown> {
   return {
-    asset: { version: '2.0', generator: 'oshal scan-to-print' },
+    asset: { version: '2.0', generator: 'Open Swarm Scan to Print' },
     scene: 0,
     scenes: [{ name, nodes: [0] }],
     nodes: [{ name, mesh: 0, rotation: [-HALF_SQRT2, 0, 0, HALF_SQRT2], scale: [0.001, 0.001, 0.001] }],

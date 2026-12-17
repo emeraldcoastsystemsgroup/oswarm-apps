@@ -87,13 +87,13 @@ pre{font:12px/1.55 var(--skin-mono)}
 /* Narrow screens and the cockpit frame: one sticky, swipeable row of pages instead of a stacked menu. */
 @media(max-width:900px){.console{grid-template-columns:1fr}.console-side{max-height:240px}.console-main{max-height:none;min-height:70vh}
  .shell{grid-template-columns:1fr;min-height:0}
- nav{position:sticky;top:52px;z-index:15;display:flex;flex-wrap:nowrap;align-items:center;gap:4px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;max-height:none;padding:6px 10px;border-right:0;border-bottom:1px solid var(--skin-border);background:color-mix(in srgb,var(--ops-bg) 82%,transparent);backdrop-filter:blur(var(--skin-blur));-webkit-backdrop-filter:blur(var(--skin-blur))}
+ nav{position:sticky;top:46px;z-index:15;display:flex;flex-wrap:nowrap;align-items:center;gap:4px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;max-width:100%;max-height:none;padding:6px 10px;border-right:0;border-bottom:1px solid var(--skin-border);background:color-mix(in srgb,var(--ops-bg) 82%,transparent);backdrop-filter:blur(var(--skin-blur));-webkit-backdrop-filter:blur(var(--skin-blur))}
  nav::-webkit-scrollbar{display:none}
  nav .nav-label,nav .nav-foot{display:none}
- nav a{flex:none;white-space:nowrap;min-height:30px;margin:0;padding:4px 12px;border-radius:999px;border:1px solid transparent}
+ nav a{flex:0 0 auto;display:inline-flex;align-items:center;white-space:nowrap;min-height:44px;margin:0;padding:6px 12px;border-radius:999px;border:1px solid transparent}
  nav a[aria-current=page]{box-shadow:none;border-color:color-mix(in srgb,var(--ops-accent) 45%,transparent)}
  main{padding:12px 12px 32px}.page-heading .eyebrow{display:none}.page-heading h1{font-size:18px}.lead{font-size:12.5px}
- .topbar{height:46px;padding:0 12px}.topbar .scope{display:none}
+ .topbar{height:46px;min-height:46px;padding:0 12px}.topbar .scope{display:none}.topbar>a{flex:0 0 auto;display:inline-flex;align-items:center;min-height:44px;white-space:nowrap}
  .git-head{flex-wrap:wrap}.git-toolbar label{flex:1;min-width:140px}.git-toolbar select{min-width:0;width:100%}
 }
 @media(max-width:900px){nav{top:46px}#status{font-size:11px;margin-bottom:10px}}
@@ -242,3 +242,18 @@ details.advanced>summary{min-height:44px;display:flex;align-items:center;cursor:
 .commands-history-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}.commands-history-tools input[type=search]{flex:1 1 200px;min-height:44px}
 .check-inline{display:inline-flex;align-items:center;gap:8px;min-height:44px}
 .check-state.stale{color:var(--ops-muted)}
+.ops-specialist-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0;padding:6px 10px;border:1px solid var(--skin-border);border-radius:8px;background:color-mix(in srgb,var(--ops-accent) 8%,var(--skin-control));font-size:12px}
+.ops-specialist-bar[hidden]{display:none}
+.ops-specialist-note{flex:1 1 auto;color:var(--ops-muted)}
+.ops-specialist-ticket{font-family:var(--skin-mono);font-size:11.5px;color:var(--ops-text)}
+.ops-chat-window{width:100%;min-width:0;height:460px;margin-top:12px;border:1px solid var(--skin-border);border-radius:12px;overflow:hidden;background:var(--ops-card,#fff)}
+.ops-chat-window.assistant-unavailable{display:none}
+.ops-chat-window iframe.jarvis-chat-frame{display:block;width:100%;height:100%;border:0}
+@media(max-width:620px){.ops-chat-window{height:420px}}
+@media(max-width:900px){
+ .git-tabs,.replay-choices,.console-chips{display:flex;flex-wrap:nowrap;align-items:center;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;max-width:100%}
+ .git-tabs::-webkit-scrollbar,.seg-tabs::-webkit-scrollbar,.replay-choices::-webkit-scrollbar,.console-chips::-webkit-scrollbar{display:none}
+ .git-tab,.replay-choices button,.console-chip{flex:0 0 auto;display:inline-flex;align-items:center;white-space:nowrap;min-height:44px}
+ .seg-tabs{display:inline-flex;flex-wrap:nowrap;align-items:center;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;max-width:100%}
+ .seg-tabs a,.seg-tabs button{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;min-height:44px}
+}

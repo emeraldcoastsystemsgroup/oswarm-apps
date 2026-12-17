@@ -8,6 +8,9 @@
 'use strict';
 
 {
+  const SP = typeof module === 'object' && module.exports
+    ? require('./spellcasting.js')
+    : (typeof globalThis !== 'undefined' ? globalThis.DnDSpellcasting : null);
 
   // ── RNG (injectable for deterministic tests) ───────────────────────────────
   let _rng = Math.random;
@@ -111,7 +114,8 @@
   function computeMovementCosts(world, t) {
     const best = new Map();
     if (!t) return best;
-    const budget = Math.max(0, Math.floor((Number(t.speed) || 0) / 5));
+    const speed = SP ? SP.effectiveSpeed(t) : Math.max(0, Number(t.speed) || 0);
+    const budget = Math.max(0, Math.floor(speed / 5));
     best.set(keyOf(t.x, t.y), 0);
     const q = [{ x: t.x, y: t.y, c: 0 }];
     while (q.length) {
@@ -160,11 +164,15 @@
     });
   }
   function validTargets(world, actor, action) {
+    if (action.mode === 'reaction') return [];
     // Healing reaches conscious, downed, or stable allies, but never resurrects
     // a legacy/final `dead:true` character.
     if (action.mode === 'heal') return world.tokens.filter((t) =>
       t.kind === actor.kind && !t.dead && !t.fled &&
       t.hp < t.maxHp && inRange(action, actor, t));
+    if (action.mode === 'buff' || action.targetTeam === 'ally') {
+      return world.tokens.filter((t) => t.kind === actor.kind && isConscious(t) && inRange(action, actor, t));
+    }
     const foeKind = actor.kind === 'pc' ? 'monster' : 'pc';
     return living(world, foeKind).filter((t) => inRange(action, actor, t));
   }
@@ -173,6 +181,13 @@
   }
 
   // ── Resolution ─────────────────────────────────────────────────────────────
+  function attachConcentrationCheck(impact, t, amount, options) {
+    if (!SP || !options || !options.world || !t || !t.concentration || amount <= 0) return impact;
+    const check = SP.checkConcentrationOnDamage(options.world, t, amount, options.rollD20, {
+      die, d20Record, source: options.source || t,
+    });
+    return { ...impact, concentrationCheck: check };
+  }
   /** Apply damage and return the combat-status transition it caused. */
   function applyDamage(t, dmg, options) {
     const amount = Math.max(0, Number(dmg) || 0);
@@ -191,17 +206,17 @@
       t.stable = false;
       t.deathSaves = { successes: prior.successes, failures };
       if (failures >= 3) { t.dead = true; t.downed = false; }
-      return { hp: 0, dead: !!t.dead, downed: isDowned(t), newlyDowned: false, killed: !before.dead && !!t.dead };
+      return attachConcentrationCheck({ hp: 0, dead: !!t.dead, downed: isDowned(t), newlyDowned: false, killed: !before.dead && !!t.dead }, t, amount, options);
     }
 
     t.hp = Math.max(0, before.hp - amount);
     if (t.kind === 'pc' && t.hp <= 0) {
       t.dead = false; t.downed = true; t.stable = false;
       t.deathSaves = { successes: 0, failures: 0 };
-      return { hp: 0, dead: false, downed: true, newlyDowned: true, killed: false };
+      return attachConcentrationCheck({ hp: 0, dead: false, downed: true, newlyDowned: true, killed: false }, t, amount, options);
     }
     if (t.hp <= 0) t.dead = true;
-    return { hp: t.hp, dead: !!t.dead, downed: isDowned(t), newlyDowned: false, killed: !before.dead && !!t.dead };
+    return attachConcentrationCheck({ hp: t.hp, dead: !!t.dead, downed: isDowned(t), newlyDowned: false, killed: !before.dead && !!t.dead }, t, amount, options);
   }
 
   /** Derive the visible verdict for a previously resolved death save. */
@@ -278,15 +293,32 @@
     actor.slots[lvl] -= 1; return true;
   }
   function saveVs(world, action, target, source, ordinal, count) {
-    const dc = action.save.dc, mod = modsOf(world, target)[action.save.ability.toLowerCase()] || 0;
-    const sv = die(20);
+    const dc = action.save.dc, baseMod = modsOf(world, target)[action.save.ability.toLowerCase()] || 0;
+    const mode = SP ? SP.saveRollMode(target, action.save.ability).net : 'normal';
+    const rolled = SP ? SP.rollD20WithMode(die, mode) : { natural: die(20), dice: [], mode: 'normal' };
+    const bless = SP && SP.hasCondition(target, 'blessed') ? die(4) : 0;
+    const sv = rolled.natural, mod = baseMod + bless;
     const pass = sv + mod >= dc;
     const roll = d20Record('save', sv, mod, {
       actor: target, target: source, actionName: action.name,
       targetKind: 'dc', threshold: dc, outcome: pass ? 'save' : 'fail',
       ordinal, count,
     });
-    return { sv, mod, pass, dc, roll };
+    return { sv, mod, baseMod, blessBonus: bless, mode, dice: rolled.dice, pass, dc, roll };
+  }
+  function applyActionCondition(actor, action, target) {
+    if (!SP || !action.applyCondition || !target || target.dead || target.fled) return null;
+    const spec = typeof action.applyCondition === 'string' ? { id: action.applyCondition } : action.applyCondition;
+    return SP.addCondition(target, {
+      ...spec, sourceId: actor.id, spellId: action.id || action.name,
+      concentration: !!(action.concentration || spec.concentration),
+    });
+  }
+  function recordConcentrationImpact(impact, rolls, lines) {
+    const check = impact && impact.concentrationCheck;
+    if (!check || !check.checked) return;
+    if (check.roll) rolls.push(check.roll);
+    if (check.note) lines.push(check.note);
   }
   function damageStatusText(t) {
     if (t.kind === 'pc' && t.dead) return ` — ${t.name} dies!`;
@@ -308,12 +340,99 @@
       let damage = rolled.value.total;
       if (save.pass) damage = action.save.half ? Math.floor(damage / 2) : 0;
       rolled.roll.outcome = save.pass ? (action.save.half ? 'halved' : 'negated') : 'damage';
-      const impact = damage > 0 ? applyDamage(token, damage) : null;
+      const impact = damage > 0 ? applyDamage(token, damage, { world, source: actor }) : null;
       killed = killed || !!(impact && (impact.killed || impact.newlyDowned));
       rolls.push(save.roll, rolled.roll);
       lines.push(`${token.name}: ${save.sv}${save.mod >= 0 ? '+' + save.mod : save.mod} vs DC ${save.dc} — ${save.pass ? 'saves' : 'fails'}, ${damage} ${action.damage.type}${damageStatusText(token)}`);
+      recordConcentrationImpact(impact, rolls, lines);
     }
     return { blocked: false, text: lines.join(' '), killed, rolls };
+  }
+  function resolveSphereBuff(world, actor, action, caught) {
+    const limit = Math.max(1, Number(action.maxTargets) || caught.length);
+    const chosen = caught.slice(0, limit);
+    const lines = [];
+    if (action.concentration && SP) {
+      const started = SP.startConcentration(world, actor, action, chosen.map((t) => t.id), world.round);
+      if (started.droppedNote) lines.push(started.droppedNote);
+    }
+    chosen.forEach((token) => applyActionCondition(actor, action, token));
+    lines.push(`${actor.name} casts ${action.name} on ${chosen.map((t) => t.name).join(', ')}.`);
+    return { blocked: false, killed: false, rolls: [], buffedIds: chosen.map((t) => t.id), caughtIds: chosen.map((t) => t.id), text: lines.join(' ') };
+  }
+  function resolveSphereHeal(actor, action, caught) {
+    const limit = Math.max(1, Number(action.maxTargets) || caught.length);
+    const chosen = caught.filter((t) => !t.dead && !t.fled && t.hp < t.maxHp).slice(0, limit);
+    if (!chosen.length) return { blocked: false, killed: false, rolls: [], healedIds: [], text: `${actor.name}'s ${action.name} washes over allies already at full health.` };
+    const shared = rollDice(action.heal, false), diceNote = rolledNotation(action.heal, false);
+    const rolls = [], parts = [];
+    chosen.forEach((token, index) => {
+      const before = Number(token.hp) || 0;
+      token.hp = Math.min(token.maxHp, before + shared.total);
+      if (token.kind === 'pc' && token.hp > 0) { token.dead = false; clearDeathSaves(token); }
+      rolls.push(rollRecord('healing', shared, {
+        actor, target: token, actionName: action.name, dice: diceNote,
+        outcome: 'healed', ordinal: index + 1, count: chosen.length,
+      }));
+      parts.push(`${token.name} +${token.hp - before} HP (${token.hp}/${token.maxHp})`);
+    });
+    return { blocked: false, killed: false, rolls, healedIds: chosen.map((t) => t.id), text: `${actor.name} casts ${action.name}: ${parts.join(', ')}.` };
+  }
+  function resolveSphereAction(world, actor, action, target) {
+    const caught = SP ? SP.sphereTargets(world, actor, action, target) : [];
+    if (!caught.length) return { blocked: false, text: `${actor.name}'s ${action.name} bursts over empty ground.`, killed: false, rolls: [], caughtIds: [] };
+    if (action.mode === 'buff') return resolveSphereBuff(world, actor, action, caught);
+    if (action.mode === 'heal') return resolveSphereHeal(actor, action, caught);
+    const lines = [], rolls = []; let killed = false;
+    if (action.concentration && SP) {
+      const started = SP.startConcentration(world, actor, action, caught.map((t) => t.id), world.round);
+      if (started.droppedNote) lines.push(started.droppedNote);
+    }
+    lines.push(`${actor.name} unleashes ${action.name}!`);
+    const shared = action.damage ? rollDice(action.damage, false) : null;
+    const diceNote = action.damage ? rolledNotation(action.damage, false) : null;
+    const halfOnSave = action.save && action.save.half !== false;
+    for (let index = 0; index < caught.length; index++) {
+      const token = caught[index], ordinal = index + 1;
+      const save = saveVs(world, action, token, actor, ordinal, caught.length);
+      rolls.push(save.roll);
+      let damage = 0, condText = '';
+      if (shared) {
+        damage = save.pass ? (halfOnSave ? Math.floor(shared.total / 2) : 0) : shared.total;
+        rolls.push(rollRecord('damage', shared, {
+          actor, target: token, actionName: action.name, dice: diceNote,
+          outcome: save.pass ? (halfOnSave ? 'halved' : 'negated') : 'damage', ordinal, count: caught.length,
+        }));
+      }
+      if (!save.pass && action.applyCondition) {
+        const applied = applyActionCondition(actor, action, token);
+        if (applied) condText = ` (${applied.id})`;
+      }
+      const impact = damage > 0 ? applyDamage(token, damage, { world, source: actor }) : null;
+      killed = killed || !!(impact && (impact.killed || impact.newlyDowned));
+      const dmgText = shared ? `, ${damage} ${action.damage.type}${damageStatusText(token)}` : `${condText || '.'}`;
+      lines.push(`${token.name}: ${save.sv}${save.mod >= 0 ? '+' + save.mod : save.mod} vs DC ${save.dc} — ${save.pass ? 'saves' : 'fails'}${dmgText}`);
+      recordConcentrationImpact(impact, rolls, lines);
+    }
+    return { blocked: false, text: lines.join(' '), killed, rolls, caughtIds: caught.map((t) => t.id), sharedDamage: shared ? shared.total : 0 };
+  }
+  function resolveBuffAction(world, actor, action, target) {
+    const allies = validTargets(world, actor, action);
+    const limit = Math.max(1, Number(action.maxTargets) || 1);
+    const chosen = target && allies.some((a) => a.id === target.id) ? [target] : [];
+    for (const ally of allies) {
+      if (chosen.length >= limit) break;
+      if (!chosen.some((c) => c.id === ally.id)) chosen.push(ally);
+    }
+    if (!chosen.length) return { blocked: true, text: `${actor.name} has no eligible ally in range for ${action.name}.`, killed: false, rolls: [] };
+    const lines = [];
+    if (action.concentration && SP) {
+      const started = SP.startConcentration(world, actor, action, chosen.map((t) => t.id), world.round);
+      if (started.droppedNote) lines.push(started.droppedNote);
+    }
+    chosen.forEach((ally) => applyActionCondition(actor, action, ally));
+    lines.push(`${actor.name} casts ${action.name} on ${chosen.map((t) => t.name).join(', ')}.`);
+    return { blocked: false, killed: false, rolls: [], buffedIds: chosen.map((t) => t.id), text: lines.join(' ') };
   }
   function resolveHealingAction(actor, action, target) {
     const wasDowned = isDowned(target), beforeHp = Number(target.hp) || 0;
@@ -329,7 +448,7 @@
       rolls: [rolled.roll],
     };
   }
-  function resolveAutohitAction(actor, action, target) {
+  function resolveAutohitAction(world, actor, action, target) {
     const count = Math.max(1, Number(action.darts) || 1), rolls = []; let damage = 0;
     for (let i = 0; i < count; i++) {
       const rolled = rollSpec('autohit', action.damage, false, {
@@ -337,34 +456,47 @@
       });
       damage += rolled.value.total; rolls.push(rolled.roll);
     }
-    const impact = applyDamage(target, damage);
-    return {
-      blocked: false, killed: !!(impact.killed || impact.newlyDowned), rolls,
-      text: `${actor.name}'s ${action.name} strikes ${target.name} automatically for ${damage} ${action.damage.type}${damageStatusText(target)}`,
-    };
+    const impact = applyDamage(target, damage, { world, source: actor });
+    const lines = [`${actor.name}'s ${action.name} strikes ${target.name} automatically for ${damage} ${action.damage.type}${damageStatusText(target)}`];
+    recordConcentrationImpact(impact, rolls, lines);
+    return { blocked: false, killed: !!(impact.killed || impact.newlyDowned), rolls, text: lines.join(' ') };
   }
   function resolveSaveAction(world, actor, action, target) {
+    const lines = [], rolls = [];
+    if (action.concentration && SP) {
+      const started = SP.startConcentration(world, actor, action, [target.id], world.round);
+      if (started.droppedNote) lines.push(started.droppedNote);
+    }
     const save = saveVs(world, action, target, actor, 1, 1);
-    const rolled = rollSpec('damage', action.damage, false, {
-      actor, target, actionName: action.name, outcome: 'damage',
-    });
-    let damage = rolled.value.total;
-    if (save.pass) damage = action.save.half ? Math.floor(damage / 2) : 0;
-    rolled.roll.outcome = save.pass ? (action.save.half ? 'halved' : 'negated') : 'damage';
-    const impact = damage > 0 ? applyDamage(target, damage) : null;
+    rolls.push(save.roll);
+    let damage = 0, dmgText = '';
+    if (action.damage) {
+      const rolled = rollSpec('damage', action.damage, false, { actor, target, actionName: action.name, outcome: 'damage' });
+      damage = save.pass ? (action.save.half ? Math.floor(rolled.value.total / 2) : 0) : rolled.value.total;
+      rolled.roll.outcome = save.pass ? (action.save.half ? 'halved' : 'negated') : 'damage';
+      rolls.push(rolled.roll);
+      dmgText = `, ${damage} ${action.damage.type}${damageStatusText(target)}`;
+    }
+    let condNote = '';
+    if (!save.pass && action.applyCondition) {
+      const applied = applyActionCondition(actor, action, target);
+      if (applied) condNote = ` (${applied.id})`;
+    }
+    const impact = damage > 0 ? applyDamage(target, damage, { world, source: actor }) : null;
     const killed = !!(impact && (impact.killed || impact.newlyDowned));
-    return {
-      blocked: false, killed, rolls: [save.roll, rolled.roll],
-      text: `${actor.name} casts ${action.name}. ${target.name}: ${save.sv}${save.mod >= 0 ? '+' + save.mod : save.mod} vs DC ${save.dc} — ${save.pass ? 'saves' : 'fails'}, ${damage} ${action.damage.type}${damageStatusText(target)}`,
-    };
+    lines.push(`${actor.name} casts ${action.name}. ${target.name}: ${save.sv}${save.mod >= 0 ? '+' + save.mod : save.mod} vs DC ${save.dc} — ${save.pass ? 'saves' : 'fails'}${dmgText || (condNote ? condNote + '.' : '.')}`);
+    recordConcentrationImpact(impact, rolls, lines);
+    return { blocked: false, killed, rolls, text: lines.join(' ') };
   }
   function attackDamage(world, actor, action, target, critical, ordinal, count) {
     const rolled = rollSpec('damage', action.damage, critical, {
       actor, target, actionName: action.name, outcome: 'damage', ordinal, count,
     });
     let damage = rolled.value.total, sneakNote = ''; const rolls = [rolled.roll];
-    if (action.sneak && sneakEligible(world, actor, target)) {
-      const sneak = rollSpec('sneak', action.sneak, critical, {
+    const sheet = world && typeof world.sheetFor === 'function' ? (world.sheetFor(actor) || {}) : {};
+    const sneakDice = action.sneak ? (sheet.sneakDice || action.sneak) : null;
+    if (sneakDice && sneakEligible(world, actor, target)) {
+      const sneak = rollSpec('sneak', sneakDice, critical, {
         actor, target, actionName: action.name, outcome: 'damage', ordinal, count,
       });
       damage += sneak.value.total; sneakNote = ` (+${sneak.value.total} sneak)`; rolls.push(sneak.roll);
@@ -372,35 +504,54 @@
     return { damage, sneakNote, rolls };
   }
   function resolveAttackAction(world, actor, action, target) {
-    const swings = action.multiattack && actor.kind === 'monster' ? action.multiattack : 1;
+    const sheet = world && typeof world.sheetFor === 'function' ? (world.sheetFor(actor) || {}) : {};
+    const pcSwings = actor.kind === 'pc' && action.type === 'weapon' ? Math.max(1, Number(sheet.attacksPerAction) || 1) : 1;
+    const swings = actor.kind === 'monster' ? Math.max(1, Number(action.multiattack) || 1) : pcSwings;
     const lines = [], rolls = []; let killed = false;
+    const targetAc = SP ? SP.effectiveAc(target) : target.ac;
+    const rollMode = SP ? SP.attackRollMode(actor, target, action).net : 'normal';
     for (let swing = 0; swing < swings && !target.dead; swing++) {
-      const natural = die(20), total = natural + (action.toHit || 0), critical = natural === 20;
-      const hit = critical || (natural !== 1 && total >= target.ac);
-      rolls.push(d20Record('attack', natural, action.toHit || 0, {
-        actor, target, actionName: action.name, targetKind: 'ac', threshold: target.ac,
+      const rolled = SP ? SP.rollD20WithMode(die, rollMode) : { natural: die(20) };
+      const bless = SP && SP.hasCondition(actor, 'blessed') ? die(4) : 0;
+      const natural = rolled.natural, bonus = (action.toHit || 0) + bless, total = natural + bonus;
+      const critical = natural === 20, hit = critical || (natural !== 1 && total >= targetAc);
+      rolls.push(d20Record('attack', natural, bonus, {
+        actor, target, actionName: action.name, targetKind: 'ac', threshold: targetAc,
         outcome: critical ? 'critical' : hit ? 'hit' : 'miss', ordinal: swing + 1, count: swings,
       }));
-      if (!hit) { lines.push(`${actor.name}'s ${action.name}: ${natural}+${action.toHit}=${total} vs AC ${target.ac} — miss.`); continue; }
+      if (!hit) { lines.push(`${actor.name}'s ${action.name}: ${natural}+${bonus}=${total} vs AC ${targetAc} — miss.`); continue; }
       const strike = attackDamage(world, actor, action, target, critical, swing + 1, swings);
-      const impact = applyDamage(target, strike.damage, { critical });
+      const impact = applyDamage(target, strike.damage, { critical, world, source: actor });
+      if (action.applyCondition) applyActionCondition(actor, action, target);
       killed = killed || impact.killed || impact.newlyDowned;
       rolls.push(...strike.rolls);
-      lines.push(`${actor.name}'s ${action.name}${critical ? ' CRITS' : ''}: ${natural}+${action.toHit}=${total} vs AC ${target.ac} — hit for ${strike.damage} ${action.damage.type}${strike.sneakNote}${damageStatusText(target)}`);
+      lines.push(`${actor.name}'s ${action.name}${critical ? ' CRITS' : ''}: ${natural}+${bonus}=${total} vs AC ${targetAc} — hit for ${strike.damage} ${action.damage.type}${strike.sneakNote}${damageStatusText(target)}`);
+      recordConcentrationImpact(impact, rolls, lines);
     }
-    return { blocked: false, text: lines.join(' '), killed, rolls };
+    return { blocked: false, text: lines.join(' '), killed, rolls, rollMode };
   }
   /** Resolve one action and mutate only its declared resources and targets. */
   function resolveAction(world, actor, action, target) {
-    if (action.mode === 'heal' && (!target || target.dead || target.fled)) {
+    if (action.mode === 'reaction') {
+      return { blocked: true, text: `${action.name} is a reaction and triggers off-turn.`, killed: false, rolls: [] };
+    }
+    if (action.mode === 'heal' && action.aoeShape !== 'sphere' && (!target || target.dead || target.fled)) {
       return { blocked: true, text: `${target && target.name ? target.name : 'That target'} cannot be healed.`, killed: false, rolls: [] };
     }
     if (!spendSlot(actor, action)) return { blocked: true, text: `${actor.name} has no level-${action.slot} slots left.`, killed: false, rolls: [] };
+    if (action.aoeShape === 'sphere') return resolveSphereAction(world, actor, action, target);
     if (action.aoeShape === 'cone' && action.mode === 'save') return resolveConeAction(world, actor, action, target);
+    if (action.mode === 'buff') return resolveBuffAction(world, actor, action, target);
     if (action.mode === 'heal') return resolveHealingAction(actor, action, target);
-    if (action.mode === 'autohit') return resolveAutohitAction(actor, action, target);
+    if (action.mode === 'autohit') return resolveAutohitAction(world, actor, action, target);
     if (action.mode === 'save') return resolveSaveAction(world, actor, action, target);
     return resolveAttackAction(world, actor, action, target);
+  }
+  function checkConcentrationOnDamage(world, target, damage, rollD20Fn, source) {
+    return SP ? SP.checkConcentrationOnDamage(world, target, damage, rollD20Fn, { die, d20Record, source }) : { checked: false, maintained: true };
+  }
+  function resolveReaction(world, reactor, reaction, context) {
+    return SP ? SP.resolveReaction(world, reactor, reaction, context, { die, d20Record, resolveAttackAction }) : { blocked: true, text: 'Reactions unavailable.', rolls: [] };
   }
 
   // ── Initiative + turn helpers ──────────────────────────────────────────────
@@ -464,24 +615,141 @@
     if (!survivors.some((t) => isConscious(t) || (isDowned(t) && !t.stable))) return 'defeat';
     return null;
   }
-  /** Mirror of the server /advance level-up (data/srd-leveling.json delta). */
-  function applyLevelUp(sheet, delta, newLevel) {
-    const up = JSON.parse(JSON.stringify(sheet));
-    up.level = newLevel;
-    if (!delta) return up;
-    up.maxHp = (up.maxHp || 0) + (delta.hpGain || 0);
-    if (delta.newSlots) up.slots = JSON.parse(JSON.stringify(delta.newSlots));
-    if (delta.newActions) up.actions = (up.actions || []).concat(delta.newActions);
-    if (delta.newFeatures) up.features = (up.features || []).concat(delta.newFeatures);
-    return up;
+  /** Look up one class level delta from srd-leveling.json (level2..level5). */
+  function levelDeltaFor(leveling, targetLevel, className) {
+    if (!leveling || typeof leveling !== 'object') return null;
+    const bucket = leveling[`level${Number(targetLevel)}`];
+    if (!bucket || typeof bucket !== 'object') return null;
+    return bucket[className] || null;
+  }
+  /** Resolve standard SRD 5.1 proficiency bonus for a character level. */
+  function proficiencyForLevel(leveling, level) {
+    const lvl = Math.max(1, Number(level) || 1);
+    const map = leveling && leveling.proficiencyByLevel;
+    if (map && Number.isFinite(Number(map[String(lvl)]))) return Number(map[String(lvl)]);
+    return 2 + Math.floor((lvl - 1) / 4);
+  }
+  /** Determine the highest level reached for a given total XP. */
+  function targetLevelForXp(leveling, xp, currentLevel) {
+    let target = Math.max(1, Number(currentLevel) || 1);
+    const thresholds = (leveling && leveling.thresholds) || {};
+    const levels = Object.keys(thresholds).map(Number).filter((n) => Number.isInteger(n) && n > target).sort((a, b) => a - b);
+    for (const lvl of levels) {
+      if (Number(xp) >= Number(thresholds[String(lvl)])) target = lvl;
+    }
+    return target;
+  }
+  /** Merge new spell slot capacities without losing existing lower-level pools. */
+  function mergeSpellSlots(existing, incoming) {
+    const merged = existing && typeof existing === 'object' ? JSON.parse(JSON.stringify(existing)) : {};
+    if (!incoming || typeof incoming !== 'object') return merged;
+    Object.keys(incoming).sort((a, b) => Number(a) - Number(b)).forEach((tier) => {
+      const cap = Math.max(0, Number(incoming[tier]) || 0);
+      merged[String(tier)] = Math.max(Number(merged[String(tier)]) || 0, cap);
+    });
+    return merged;
+  }
+  /** Format a concise human-readable level-up summary note. */
+  function formatLevelUpNote(name, newLevel, delta, nextProf, profDelta) {
+    if (!delta) return `${name} reaches level ${newLevel}.`;
+    const gains = [`+${delta.hpGain || 0} HP`];
+    if (profDelta > 0) gains.push(`proficiency +${nextProf}`);
+    if (delta.newSlots) {
+      const summary = Object.keys(delta.newSlots).sort((a, b) => Number(a) - Number(b))
+        .map((lvl) => `L${lvl}x${delta.newSlots[lvl]}`).join('/');
+      gains.push(`spell slots ${summary}`);
+    }
+    if (delta.sneakDice) gains.push(`Sneak Attack ${delta.sneakDice}`);
+    (delta.newActions || []).forEach((action) => gains.push(action.name));
+    (delta.newFeatures || []).forEach((feature) => gains.push(String(feature).split(':')[0]));
+    return `${name} reaches level ${newLevel}: ${gains.join(', ')}.`;
+  }
+  /** Apply one level's SRD delta to a cloned sheet, updating stats, slots, and actions. */
+  function applySingleLevelDelta(sheet, delta, newLevel, leveling) {
+    const up = JSON.parse(JSON.stringify(sheet || {}));
+    const fromLevel = Math.max(1, Number(up.level) || 1);
+    const toLevel = Math.max(fromLevel, Number(newLevel) || fromLevel);
+    const prevProf = Number(up.proficiencyBonus != null ? up.proficiencyBonus : up.prof) || proficiencyForLevel(leveling, fromLevel);
+    const nextProf = delta && Number.isFinite(Number(delta.proficiencyBonus)) ? Number(delta.proficiencyBonus) : proficiencyForLevel(leveling, toLevel);
+    const profDelta = Math.max(0, nextProf - prevProf);
+    up.level = toLevel; up.prof = nextProf; up.proficiencyBonus = nextProf;
+    const hpGain = Number(delta && delta.hpGain) || 0;
+    if (hpGain) { up.maxHp = (Number(up.maxHp) || 0) + hpGain; if (up.hp !== undefined) up.hp = Math.min(up.maxHp, (Number(up.hp) || 0) + hpGain); }
+    const atkGain = profDelta + (Number(delta && delta.attackBonusGain) || 0);
+    const dcGain = profDelta + (Number(delta && delta.saveDcGain) || 0);
+    if (atkGain && Number.isFinite(Number(up.spellAttack))) up.spellAttack = Number(up.spellAttack) + atkGain;
+    if (dcGain && Number.isFinite(Number(up.spellSaveDc))) up.spellSaveDc = Number(up.spellSaveDc) + dcGain;
+    up.actions = Array.isArray(up.actions) ? up.actions : [];
+    up.actions.forEach((a) => {
+      if (atkGain && typeof a.toHit === 'number') a.toHit += atkGain;
+      if (dcGain && a.save && typeof a.save.dc === 'number') a.save.dc += dcGain;
+      if (delta && delta.sneakDice && a.sneak) a.sneak = delta.sneakDice;
+    });
+    if (delta && delta.sneakDice) up.sneakDice = delta.sneakDice;
+    if (delta && delta.attacksPerAction) up.attacksPerAction = Math.max(Number(up.attacksPerAction) || 1, Number(delta.attacksPerAction));
+    if (delta && delta.speedGain) up.speed = (Number(up.speed) || 30) + Number(delta.speedGain);
+    if (delta && delta.newSlots) up.slots = mergeSpellSlots(up.slots, delta.newSlots);
+    const seenIds = new Set(up.actions.map((a) => a && a.id).filter(Boolean));
+    const addedActions = (delta && delta.newActions || []).filter((a) => a && (!a.id || !seenIds.has(a.id)));
+    addedActions.forEach((a) => { up.actions.push(JSON.parse(JSON.stringify(a))); if (a.id) seenIds.add(a.id); });
+    up.features = Array.isArray(up.features) ? up.features : [];
+    const seenFeats = new Set(up.features);
+    const addedFeatures = (delta && delta.newFeatures || []).filter((f) => f && !seenFeats.has(f));
+    addedFeatures.forEach((f) => { up.features.push(f); seenFeats.add(f); });
+    const note = formatLevelUpNote(up.name || 'Hero', toLevel, delta, nextProf, profDelta);
+    const record = {
+      fromLevel, toLevel, hpGain, proficiencyBonus: nextProf,
+      newFeatures: addedFeatures, newActions: addedActions.map((a) => JSON.parse(JSON.stringify(a))),
+      newSlots: delta && delta.newSlots ? JSON.parse(JSON.stringify(up.slots)) : null,
+      note,
+    };
+    return { sheet: up, record, note };
+  }
+  /** Multi-level advancement (shared by server /advance and client). Preserves legacy 3-arg single-delta form. */
+  function applyLevelUp(sheet, levelingOrDelta, targetOrOptions) {
+    const isTable = !!(levelingOrDelta && typeof levelingOrDelta === 'object' && (levelingOrDelta.thresholds || levelingOrDelta.level2));
+    if (!isTable) {
+      return applySingleLevelDelta(sheet, levelingOrDelta, targetOrOptions, null).sheet;
+    }
+    const leveling = levelingOrDelta;
+    let current = JSON.parse(JSON.stringify(sheet || {}));
+    const startLevel = Math.max(1, Number(current.level) || 1);
+    const opts = targetOrOptions && typeof targetOrOptions === 'object' ? targetOrOptions : null;
+    const targetLevel = opts && Number.isFinite(Number(opts.xp))
+      ? targetLevelForXp(leveling, Number(opts.xp), startLevel)
+      : Math.max(startLevel, Number(opts ? opts.targetLevel : targetOrOptions) || startLevel);
+    const levelUps = [], notes = [];
+    for (let lvl = startLevel + 1; lvl <= targetLevel; lvl++) {
+      const delta = levelDeltaFor(leveling, lvl, current.class);
+      const step = applySingleLevelDelta(current, delta, lvl, leveling);
+      current = step.sheet;
+      levelUps.push(step.record);
+      notes.push(step.note);
+    }
+    if (opts && Number.isFinite(Number(opts.xp))) current.xp = Number(opts.xp);
+    return { sheet: current, levelUps, notes };
+  }
+  /** Compute current level, XP, and next XP threshold for UI display. */
+  function levelProgress(leveling, level, xp) {
+    const curLevel = Math.max(1, Number(level) || 1), curXp = Math.max(0, Number(xp) || 0);
+    const thresholds = (leveling && leveling.thresholds) || { 2: 300, 3: 900, 4: 2700, 5: 6500 };
+    const levels = Object.keys(thresholds).map(Number).filter(Number.isInteger).sort((a, b) => a - b);
+    const maxLevel = levels.length ? levels[levels.length - 1] : 5;
+    const nextLevel = levels.find((lvl) => lvl > curLevel) || null;
+    return {
+      level: curLevel, xp: curXp, nextLevel, maxLevel, isMax: !nextLevel,
+      nextThreshold: nextLevel ? Number(thresholds[String(nextLevel)]) : null,
+    };
   }
 
 const DnDEngine = {
+  ...(SP || {}),
   setRng, die, rollDice, keyOf, cheb, living, isDowned, isConscious, deathSaveState, clearDeathSaves, occupied, walkable,
   computeMovementCosts, computeReachable, inRange, coneTargets, validTargets, sneakEligible,
-  applyDamage, resolveDeathSave, spendSlot, saveVs, resolveAction,
+  applyDamage, resolveDeathSave, spendSlot, saveVs, resolveAction, resolveSphereAction, resolveBuffAction,
+  checkConcentrationOnDamage, resolveReaction,
   rollInitiative, rollInitiativeDetailed, nearestPC, stepToward, pickMonsterAction, goblinsShouldFlee,
-  checkEnd, applyLevelUp,
+  checkEnd, levelDeltaFor, proficiencyForLevel, targetLevelForXp, levelProgress, applyLevelUp,
 };
 if (typeof module === 'object' && module.exports) module.exports = DnDEngine;
 else if (typeof globalThis !== 'undefined') globalThis.DnDEngine = DnDEngine;

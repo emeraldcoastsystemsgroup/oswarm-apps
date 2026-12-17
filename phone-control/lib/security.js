@@ -53,7 +53,7 @@ function requireOwner(ctx) {
     const foreign = foreignScope(req);
     if (foreign) return res.status(400).json({ error: foreign, message: 'This application works on your own devices only.' });
     const owner = kernelOwner(ctx);
-    if (!owner) return res.status(401).json({ error: 'no_identity', message: 'Sign in through oshal to use Phone & Device Control.' });
+    if (!owner) return res.status(401).json({ error: 'no_identity', message: 'Sign in through Open Swarm to use Phone & Device Control.' });
     req.owner = owner;
     return next();
   };

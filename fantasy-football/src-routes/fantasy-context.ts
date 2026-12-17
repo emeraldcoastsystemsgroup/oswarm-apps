@@ -28,6 +28,7 @@ import {
   type FantasyReadOptions, type FantasyTeam, type LeagueSettings,
 } from '@/features/fantasy-leagues';
 import { readManualLeague, type ManualLeague } from './fantasy-manual';
+import { extractEspnStandings, type TeamStanding } from './fantasy-playoff-sim';
 import { listLeagues } from './fantasy-store';
 
 const log = createChildLogger({ module: 'fantasy-football-context' });
@@ -126,6 +127,10 @@ export interface LeagueContext {
   faab: { budget: number; spent: number } | null;
   lastWeek: number;
   playoffStart: number | null;
+  /** Current standings per team (ESPN mTeam or hand-typed table), empty when absent. */
+  standings: TeamStanding[];
+  /** Number of teams that qualify for the playoffs, or null when not stated. */
+  playoffTeams: number | null;
   /** The caller's own ESPN credential on the ESPN branch; always null on the manual branch. */
   cred: FantasyCredential | null;
 }
@@ -199,7 +204,8 @@ async function espnContext(pool: Pool, sub: string, req: LeagueRequest): Promise
   return { ok: true, ctx: {
     source: 'espn', key: leagueId, season: req.season, week, settings, teams, own,
     matchups: schedule.matchups, scheduleFailure: schedule.failure, byes: {},
-    faab: shape?.faab ?? null, lastWeek: shape?.lastWeek ?? DEFAULT_LAST_WEEK, playoffStart: shape?.playoffStart ?? null, cred,
+    faab: shape?.faab ?? null, lastWeek: shape?.lastWeek ?? DEFAULT_LAST_WEEK, playoffStart: shape?.playoffStart ?? null,
+    standings: shape?.standings ?? [], playoffTeams: shape?.playoffTeams ?? null, cred,
   } };
 }
 
@@ -216,11 +222,13 @@ function ownTeamMissing(cred: FantasyCredential | null): ContextResult {
   return { ok: false, status: 404, body: { error: 'no team in that league belongs to this ESPN account' } };
 }
 
-/** A league's FAAB budget and season shape, as the season-long boards price from them. */
+/** A league's FAAB budget, season shape, standings and playoff field size, as the season-long boards price from them. */
 interface LeagueShape {
   faab: { budget: number; spent: number } | null;
   lastWeek: number;
   playoffStart: number | null;
+  standings: TeamStanding[];
+  playoffTeams: number | null;
 }
 
 /** A shape read: the shape, or null with the classified reason ESPN did not return it (null when the read threw). */
@@ -255,10 +263,12 @@ async function espnShape(season: number, leagueId: string, teamId: number, cred:
   const budget = Number(acq.acquisitionBudget);
   const spent = Number(team?.transactionCounter?.acquisitionBudgetSpent) || 0;
   const regular = Number(body.settings?.scheduleSettings?.matchupPeriodCount);
+  const { standings, playoffTeams } = extractEspnStandings(body);
   return { shape: {
     faab: acq.isUsingAcquisitionBudget && Number.isFinite(budget) ? { budget, spent } : null,
     lastWeek: Number(body.status?.finalScoringPeriod) || DEFAULT_LAST_WEEK,
     playoffStart: Number.isFinite(regular) && regular > 0 ? regular + 1 : null,
+    standings, playoffTeams,
   }, failure: null };
 }
 
@@ -303,7 +313,9 @@ async function manualContext(pool: Pool, sub: string, req: LeagueRequest): Promi
     teams, own, matchups: manualMatchups(m), scheduleFailure: null,
     byes: Object.fromEntries(Object.entries(m.byes).map(([k, v]) => [Number(k), v])),
     faab: m.faab ? { budget: m.faab.budget, spent: m.faab.spent } : null,
-    lastWeek: m.lastWeek, playoffStart: m.playoffStart, cred: null,
+    lastWeek: m.lastWeek, playoffStart: m.playoffStart,
+    standings: m.standings ? [...m.standings] : [],
+    playoffTeams: m.playoffTeams ?? null, cred: null,
   } };
 }
 

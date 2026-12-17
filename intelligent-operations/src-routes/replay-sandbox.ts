@@ -9,7 +9,7 @@ const fail=(status,message)=>{throw Object.assign(Error(message),{status});};
 const validId=id=>typeof id==='string'&&/^[a-f0-9]{64}$/.test(id);
 const requireOwner=owner=>{if(typeof owner!=='string'||!owner.trim())fail(401,'A verified caller is required.');};
 const SEV={info:0,warning:1,error:2,critical:3};
-const ASSET_KIND={'kubernetes-pod':['kubernetes','pod'],container:['kubernetes','container'],workload:['kubernetes','workload'],host:['import','host']};
+const ASSET_KIND={'kubernetes-node':['kubernetes','node'],'kubernetes-pod':['kubernetes','pod'],container:['kubernetes','container'],workload:['kubernetes','workload'],host:['import','host']};
 
 function matchDoc(n){
  const d=n.data;

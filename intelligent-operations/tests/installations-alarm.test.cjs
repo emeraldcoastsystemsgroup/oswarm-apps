@@ -5,7 +5,7 @@ const {hash}=require('../routes/intake.js'),{publishPolicy,promoteRefired}=requi
 const {capturePendingEvidence}=require('../routes/evidence-worker.js'),{prepareInvestigation}=require('../routes/investigations.js');
 const {saveIngestMapping,ingestAlertmanager,watchInstallations,stopWatching,clearNotices}=require('../routes/ingest.js');
 const {ingestOtlp}=require('../routes/otlp.js');
-const {readingsOf,assess,installationRecords,watchStatus}=require('../routes/installations.js'),{attentionSummary,systemsSummary}=require('../routes/attention.js');
+const {readingsOf,assess,installationRecords,watchStatus,nextCloseAt}=require('../routes/installations.js'),{attentionSummary,systemsSummary}=require('../routes/attention.js');
 const {readGraph}=require('../routes/topology-store.js'),{configureStream,ingestTelemetry}=require('../routes/telemetry-store.js');
 
 const READINGS={host:'droplet-1',site_url:'https://example.test/health',site_up:'1',site_seconds:'0.25',kernel_up:'1',postgres_up:'1',pg_connections:'9',pg_bytes:'2500000000',containers:'kernel=1 postgres=1 account-runtime=1 ',restarts:'0',disk_used:'50',memory_used:'40',cpu_used:'12',load5:'0.5',cpus:'2',boot_seconds:'86400',http_rate:'3.5',http_errors:'0',backup_age_hours:'5',backup_bytes:'50000000',offsite_age_hours:'6',offsite_bytes:'50000000',reboot_required:'0',security_updates:'0',updates_pending:'0',facts_age_seconds:'20',targets:'kernel=1 node=1 postgres=1 site=1 '};
@@ -160,8 +160,9 @@ test('one heartbeat is a bounded number of statements, because each one is a ker
 test('stopping the watch leaves no history however old, retention skips nothing after a gap, and two sources on one scope keep their hosts',async()=>{
  const x=await world();
  try{
-  const days=async()=>(await x.pool.query("SELECT id FROM operations_processing_config WHERE user_sub=$1 AND id LIKE 'installation-day:%'",[x.owner])).rows.map(r=>r.id);
-  for(let d=0;d<15;d++)await x.send([beat()],T0-(60-d)*86400000);assert.equal((await days()).length,15);
+  const days=async()=>(await x.pool.query("SELECT id FROM operations_installation_days WHERE user_sub=$1 AND id LIKE 'installation-day:%'",[x.owner])).rows.map(r=>r.id);
+  // The last report's bucket stays open in the installation's row until the installation's hourly close (1.9.15).
+  for(let d=0;d<15;d++)await x.send([beat()],T0-(60-d)*86400000);await x.send([beat()],nextCloseAt(x.source.id,T0-46*86400000+15*MIN));assert.equal((await days()).length,15);
   await x.send([beat()],T0-30*86400000);for(let d=29;d>=25;d--)await x.send([beat()],T0-d*86400000);
   assert.ok((await days()).every(id=>id.slice(-10)>=iso(T0-25*86400000-14*86400000).slice(0,10)),'a 21-day outage leaves nothing older behind: '+(await days()).join(' '));
   const second=loadExperience().sourceDefinition({name:'second',environment:'second',source:'urn:operations:source:second'}),both=[x.source,second];

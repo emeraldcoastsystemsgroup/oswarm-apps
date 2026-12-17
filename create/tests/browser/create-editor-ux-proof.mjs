@@ -78,7 +78,7 @@ test('the phone app row is one row of document menu, Undo, Redo, a Saved caption
   const body = await page.locator('body').innerText(); assert.doesNotMatch(body, /Unsaved changes|Autosave saved projects/);
   await page.locator('#addPrimary').tap(); const sheet = page.locator('.ef-sheet'); await sheet.waitFor();
   assert.equal(await page.locator('.ef-sheet-heading').textContent(), 'Add');
-  assert.deepEqual((await sheet.locator('.tool-label').allTextContents()), ['Image', 'Text', 'Rectangle', 'Ellipse', 'Draw', 'Vector pen', 'Adjustment layer', 'OSHAL files', 'Templates']);
+  assert.deepEqual((await sheet.locator('.tool-label').allTextContents()), ['Image', 'Text', 'Rectangle', 'Ellipse', 'Draw', 'Vector pen', 'Adjustment layer', 'Open Swarm files', 'Templates']);
   await shot(page, 'phone-insert-sheet');
   await sheet.locator('#addText').tap(); await sheet.waitFor({ state: 'hidden' });
   await page.locator('#saveStatus').filter({ hasText: 'Saved · revision 1' }).waitFor({ timeout: 6000 });
@@ -105,6 +105,25 @@ test('the document menu holds New, Open, My projects, Save a copy, Export and De
   page.once('dialog', dialog => dialog.accept()); await (await inMenu(page, '#deleteProject')).tap();
   await page.locator('#saveStatus').filter({ hasText: 'Not saved yet' }).waitFor();
   assert.equal(fixture.state.projects.size, 0); assert.equal(await page.locator('#layerCount').textContent(), '0'); assert.deepEqual(errors, []);
+});
+
+test('MEDIA-CREATE-IMAGE-NAME-001 saves the keyboard-confirmed name and reopens it', async t => {
+  const { page, errors } = await open(t);
+  await page.locator('#addRectangle').click();
+  await page.locator('#saveStatus').filter({ hasText: 'Saved · revision 1' }).waitFor({ timeout: 6000 });
+  const name = await inMenu(page, '#projectName');
+  await name.fill('Sunrise proof');
+  await name.press('Enter');
+  assert.equal(await page.locator('#documentTitle').textContent(), 'Sunrise proof');
+  await page.locator('#saveStatus').filter({ hasText: 'Saved · revision 2' }).waitFor({ timeout: 6000 });
+  await page.reload();
+  await page.locator('.ef-shell').waitFor();
+  await (await inMenu(page, '#openProjects')).click();
+  const row = page.locator('.project-row').filter({ hasText: 'Sunrise proof' });
+  await row.getByRole('button', { name: 'Open', exact: true }).click();
+  await page.locator('#documentTitle').filter({ hasText: 'Sunrise proof' }).waitFor();
+  assert.equal(await page.locator('#layerCount').textContent(), '1');
+  assert.deepEqual(errors, []);
 });
 
 test('Save returns beside the caption only while automatic saving is off', async t => {

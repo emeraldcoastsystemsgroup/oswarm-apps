@@ -77,12 +77,19 @@ test('all five reference-product functions RP-CAD-01 to -05 are live controls in
 test('New part opens a ready part on the 60 x 40 x 30 mm box without asking anything', async () => {
   const pick = (from, to) => { const a = JS.indexOf(from); assert.ok(a > 0, from); return JS.slice(a, JS.indexOf(to, a)); };
   const source = pick('  /** The base box a new part starts from', '  /** Rename puts the caret');
-  const requests = [];
-  const context = { selection: () => ({ epoch: 1 }), selected: () => true, toast() {}, startPoll() {}, loadModels: async () => {}, showBuild() {},
-    applyResponse: () => true, api: async (route, opts) => { requests.push({ route, opts }); return { model: { model_id: 'm1' }, build: { ok: true } }; } };
+  const requests = [], state = { creating: false }, command = { disabled: false, textContent: 'New part' };
+  const context = { state, $: () => command, editorFoundation: null, closeMenu() {},
+    selection: () => ({ epoch: 1 }), selected: () => true, toast() {}, startPoll() {}, loadModels: async () => {}, showBuild() {},
+    applyResponse: () => true, api: async (route, opts) => {
+      assert.equal(command.disabled, true);
+      assert.equal(command.textContent, 'Creating part…');
+      requests.push({ route, opts });
+      return { model: { model_id: 'm1' }, build: { ok: true } };
+    } };
   vm.createContext(context);
   vm.runInContext(source + ';this.createModel = createModel;', context);
   await context.createModel();
+  assert.deepEqual(command, { disabled: false, textContent: 'New part' });
   assert.equal(requests.length, 1);
   assert.equal(requests[0].route, '/models');
   assert.equal(requests[0].opts.method, 'POST');

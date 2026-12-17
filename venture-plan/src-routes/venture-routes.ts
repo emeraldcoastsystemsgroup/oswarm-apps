@@ -33,6 +33,9 @@ import type { Pool } from 'pg';
 import type { AppContext } from '@/app/composition/app-context';
 import { BotNodeClient, createRegistryEndpointResolver } from '@/features/agent-management';
 import { createChildLogger } from '@/shared/logger';
+import {
+  compareScenarios, ScenarioCompareError, selectScenariosForCompare,
+} from './venture-compare';
 import { sensitivitySweep, computeInversions, type Objective } from './venture-sensitivity';
 import { withLedger, buildVentureModel } from './venture-model';
 import { composeModelInput, engineConfidence } from './venture-store-compose';
@@ -41,6 +44,7 @@ import { parseScopeOutput } from './venture-bot-contracts';
 import { ensureVentureSchema } from './venture-schema';
 import { guarded, requireSub } from './venture-http';
 import { registerDocumentRoutes } from './venture-routes-docs';
+import { registerQuoteInboxRoutes } from './venture-routes-quote-inbox';
 import { presentRun, recomputeVenture, startRun } from './venture-run';
 import {
   assumptionHistory, coverageOf, deleteVenture, getRun, getVenture, insertScenario,
@@ -93,6 +97,20 @@ function replyRebaselineError(res: Response, err: unknown): boolean {
   if (!(err instanceof RebaselineError)) return false;
   res.status(400).json({ error: err.code, detail: err.message });
   return true;
+}
+
+/** Answer a scenario-compare validation or ownership refusal without leaking 500s. */
+function replyCompareError(res: Response, err: unknown): boolean {
+  if (!(err instanceof ScenarioCompareError)) return false;
+  const status = err.code === 'compare_scenario_not_found' ? 404 : 400;
+  res.status(status).json({ error: err.code, detail: err.message });
+  return true;
+}
+
+/** Parse comma-separated scenario ids from a query parameter. */
+function parseCompareIds(raw: unknown): string[] {
+  const parts = Array.isArray(raw) ? raw.map(String) : (typeof raw === 'string' ? [raw] : []);
+  return parts.flatMap((chunk) => chunk.split(',')).map((s) => s.trim()).filter(Boolean);
 }
 
 /**
@@ -547,6 +565,34 @@ function handleScenarios(pool: Pool): Record<string, RequestHandler> {
       if (!s) { res.status(404).json({ error: 'not found' }); return; }
       res.json({ scenario: s });
     }),
+    scenarioCompare: guarded('GET /ventures/:id/scenarios/compare', async (req, res) => {
+      const sub = requireSub(req, res);
+      if (!sub) return;
+      const id = String(req.params.id);
+      const venture = await getVenture(pool, sub, id);
+      if (!venture) { res.status(404).json({ error: 'not found' }); return; }
+      const onDate = onDateOf(req);
+      const [allScenarios, assumptions, bomLines, vendors, headcount] = await Promise.all([
+        listScenarios(pool, sub, id), liveAssumptions(pool, sub, id), listBom(pool, sub, id),
+        listVendors(pool, sub, id), listHeadcount(pool, sub, id),
+      ]);
+      const requestedIds = parseCompareIds(req.query.ids);
+      const baselineParam = typeof req.query.baseline === 'string' && req.query.baseline.trim()
+        ? req.query.baseline.trim() : null;
+      try {
+        const { selected, baselineId } = selectScenariosForCompare(allScenarios, requestedIds, baselineParam);
+        const entries = selected.map((scenario) => ({
+          scenarioId: scenario.id,
+          name: scenario.name,
+          isBase: scenario.isBase,
+          input: composeModelInput({ venture, assumptions, bomLines, vendors, headcount, scenario, onDate }).input,
+        }));
+        const comparison = compareScenarios(entries, baselineId);
+        res.json({ ventureId: venture.id, currency: venture.currency, onDate, ...comparison });
+      } catch (err) {
+        if (!replyCompareError(res, err)) throw err;
+      }
+    }),
   };
 }
 
@@ -884,6 +930,7 @@ export function createVentureRoutes(ctx: AppContext): Router {
   router.post('/ventures/:id/quotes', quotes.quoteCreate);
 
   router.get('/ventures/:id/scenarios', scenarios.scenarioList);
+  router.get('/ventures/:id/scenarios/compare', scenarios.scenarioCompare);
   router.post('/ventures/:id/scenarios', scenarios.scenarioCreate);
   router.patch('/ventures/:id/scenarios/:scenarioId', scenarios.scenarioPatch);
   router.post('/ventures/:id/model', compute.compute);
@@ -895,6 +942,7 @@ export function createVentureRoutes(ctx: AppContext): Router {
   router.post('/chat', handleChat(ctx, pool));
 
   registerDocumentRoutes(router, ctx, pool);
+  registerQuoteInboxRoutes(router, pool);
 
   log.info({ surfaceDir: dir, documents: DOC_CATALOG.length }, 'venture-plan routes mounted');
   return router;

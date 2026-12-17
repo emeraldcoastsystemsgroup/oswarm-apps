@@ -178,6 +178,10 @@
     .view-tab[aria-selected="true"] { color:var(--ink); border-bottom-color:var(--amber); }
     button.seg.on { background:var(--ink); color:var(--bg); border-color:var(--ink); font-weight:600; }
     .status { color:var(--text-primary, var(--ink)); }
+    #look-name-dialog { background:var(--bg); color:var(--ink); border:1px solid currentColor; border-radius:12px; width:min(28rem, calc(100% - 32px)); box-sizing:border-box; }
+    #look-name-dialog::backdrop { background:rgba(0,0,0,.6); }
+    #look-name-form { display:grid; gap:8px; }
+
     button.tertiary { background:none; border-color:transparent; color:var(--amber); text-decoration:underline; }
     button svg.stop-icon { vertical-align:-2px; margin-right:3px; }
     button svg.ext { vertical-align:-2px; margin-left:4px; }
@@ -348,6 +352,16 @@
     </div>
   </div>
 
+  <dialog id="look-name-dialog" aria-labelledby="look-name-title">
+    <form id="look-name-form">
+      <h2 id="look-name-title">Save as new look</h2>
+      <label for="look-name">Look name</label>
+      <input id="look-name" type="text" maxlength="40" autocomplete="off" aria-describedby="look-name-hint look-name-error" autofocus />
+      <p id="look-name-hint" class="status">Use letters, numbers, or dashes. Spaces become dashes.</p>
+      <p id="look-name-error" class="status" role="alert"></p>
+      <div class="row"><button id="look-name-submit" class="primary" type="submit">Save look</button><button id="look-name-cancel" type="button">Cancel</button></div>
+    </form>
+  </dialog>
   <script src="/api/pumpkin/assets/pumpkin-face.js"></script>
   <script src="/api/pumpkin/assets/pumpkin-audio.js"></script>
   <script>
@@ -735,22 +749,40 @@
         window.setTimeout(function(){ if(!previewSpeaking) $('#editStatus').textContent=''; },500);
       });
     }
-    function saveLook(){
+    function openLookName(){
       return afterSession(function(){
-        var name=prompt('Name this look (letters, numbers, dashes):','my-pumpkin'); if(!name) return;
-        name=String(name).trim().toLowerCase().replace(/\s+/g,'-');
-        if(!/^[a-z0-9][a-z0-9-]{0,39}$/.test(name)){ $('#editStatus').textContent='Use 1–40 letters, numbers, or dashes.'; return; }
+        var input=$('#look-name');
+        input.value=''; input.removeAttribute('aria-invalid');
+        $('#look-name-error').textContent='';
+        $('#look-name-dialog').showModal();
+      });
+    }
+    async function saveLook(event){
+      event.preventDefault();
+      var input=$('#look-name'), error=$('#look-name-error'), submit=$('#look-name-submit'), cancel=$('#look-name-cancel');
+      if(submit.disabled) return;
+      var name=input.value.trim().toLowerCase().replace(/\s+/g,'-');
+      if(!/^[a-z0-9][a-z0-9-]{0,39}$/.test(name)){
+        error.textContent='Enter a name using 1–40 letters, numbers, or dashes.';
+        input.setAttribute('aria-invalid','true'); input.focus(); return;
+      }
+      input.removeAttribute('aria-invalid'); error.textContent='';
+      submit.disabled=cancel.disabled=true;
+      try{
         var body=Object.assign({},clone(S.preset),{name:name,label:name,builtin:false});
         if(S.guest){
           var rows=savedDemoPresets().filter(function(p){return p&&p.name!==name;}); rows.push(body);
           try{ window.localStorage.setItem('oshal.pumpkin.demo.presets.v1',JSON.stringify(rows.slice(-20))); }
-          catch(e){ $('#editStatus').textContent='This browser blocked local saves.'; return; }
-          $('#editStatus').textContent='Saved “'+name+'” on this device.'; loadPresetList(name); return;
+          catch(e){ throw new Error('This browser blocked local saves.'); }
+        }else{
+          var result=await api('/api/pumpkin/presets/'+encodeURIComponent(name),{method:'PUT',body:JSON.stringify(body)});
+          name=result.preset.name;
         }
-        api('/api/pumpkin/presets/'+encodeURIComponent(name),{method:'PUT',body:JSON.stringify(body)}).then(function(j){
-          $('#editStatus').textContent='Saved “'+j.preset.name+'”.'; loadPresetList(j.preset.name);
-        }).catch(function(err){ $('#editStatus').textContent=message(err,'Save failed.'); });
-      });
+        $('#look-name-dialog').close();
+        $('#editStatus').textContent='Saved “'+name+'”'+(S.guest?' on this device.':'.');
+        loadPresetList(name);
+      }catch(err){ error.textContent=message(err,'Save failed.'); }
+      finally{ submit.disabled=cancel.disabled=false; }
     }
 
     // ── Device links: the SERVER builds every URL (it knows the public origin and owns roomSlug). ──
@@ -855,7 +887,10 @@
       $('#mMimic').onclick=function(){setMode('mimic');}; $('#mAuto').onclick=function(){setMode('autonomous');}; setMode('mimic');
       $('#launch').onclick=launch; $('#apply').onclick=pushLookMode;
       $('#btnSay').onclick=function(){sendLine('say');}; $('#btnAsk').onclick=function(){sendLine('ask');}; $('#btnStop').onclick=stopAll;
-      $('#testVoice').onclick=testVoice; $('#saveLook').onclick=saveLook; $('#resetLook').onclick=resetLook;
+      $('#testVoice').onclick=testVoice; $('#saveLook').onclick=openLookName; $('#resetLook').onclick=resetLook;
+      $('#look-name-form').onsubmit=saveLook;
+      $('#look-name-cancel').onclick=function(){ $('#look-name-dialog').close(); };
+      $('#look-name-dialog').oncancel=function(event){ if($('#look-name-submit').disabled) event.preventDefault(); };
       $('#presetSel').onchange=function(e){ var o=e.target.selectedOptions[0]; if(o&&o.__p) applyPreset(o.__p); scheduleRefreshLinks(); };
       $('#copyRemote').onclick=function(){ copyInput('remoteUrl',S.guest?'Demo remote link copied. Open it in another tab on this device.':'Phone remote link copied.'); };
       $('#copyProjector').onclick=function(){ copyInput('projectorUrl','Projector link copied. Paste it into the projector device’s browser.'); };

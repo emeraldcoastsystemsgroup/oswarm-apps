@@ -24,7 +24,8 @@
  * @module kalshi-scan-config
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.CONTRARIAN_CLAIMED_OVERPRICING = exports.CONTRARIAN_EXTREME_MAX_LONGSHOT = exports.CONTRARIAN_EXTREME_MIN_PROB = exports.CONTRARIAN_EXTREME_STRATEGY = exports.SCOPE_OF = exports.KALSHI_SCAN_DEFAULTS = exports.STRENGTH_ORDER = void 0;
+exports.CONTRARIAN_CLAIMED_OVERPRICING = exports.CONTRARIAN_EXTREME_MAX_LONGSHOT = exports.CONTRARIAN_EXTREME_MIN_PROB = exports.CONTRARIAN_EXTREME_STRATEGY = exports.SCOPE_OF = exports.KALSHI_SCAN_DEFAULTS = exports.EDGE_WORDS = exports.STRENGTH_ORDER = void 0;
+exports.edgeWord = edgeWord;
 exports.keysForScope = keysForScope;
 exports.manifestConfigDefaults = manifestConfigDefaults;
 exports.resolveScanConfig = resolveScanConfig;
@@ -39,6 +40,18 @@ exports.quadraticFeePerContract = quadraticFeePerContract;
 exports.contrarianExtremeRow = contrarianExtremeRow;
 /** Strongest → weakest. A minimum of 'playable' therefore admits monster + strong + playable. */
 exports.STRENGTH_ORDER = { monster: 0, strong: 1, playable: 2, fold: 3 };
+/** The ratings as a person reads them (1.10.0's words); the scan's own values stay as they are. */
+exports.EDGE_WORDS = {
+    monster: 'Big edge', strong: 'Good edge', playable: 'Small edge', fold: 'No edge', 'not-evaluable': 'No estimate',
+};
+/**
+ * @description A rating in a person's words; an unknown value reads as no estimate rather than leaking a raw value.
+ * @param rating - The scan's rating (monster, strong, playable, fold or not-evaluable).
+ * @returns The words: Big edge, Good edge, Small edge, No edge or No estimate.
+ */
+function edgeWord(rating) {
+    return exports.EDGE_WORDS[String(rating)] ?? exports.EDGE_WORDS['not-evaluable'];
+}
 /** Layer 1: the in-code defaults. Hourly; Jarvis and outward alerts both OFF until the person switches them on. */
 exports.KALSHI_SCAN_DEFAULTS = {
     scanEnabled: true,
@@ -279,28 +292,28 @@ function formatAlert(hands, meta) {
     const pct = (p) => `${((p ?? 0) * 100).toFixed(1)}%`;
     const n = hands.length;
     const subject = n === 1
-        ? `Kalshi: 1 new playable hand (${hands[0].title || hands[0].ticker})`
-        : `Kalshi: ${n} new playable hands`;
+        ? `Kalshi: 1 new market with an edge (${hands[0].title || hands[0].ticker})`
+        : `Kalshi: ${n} new markets with an edge`;
     const lines = hands.map((h) => [
-        `- [${h.strength}] ${String(h.side || '').toUpperCase()} ${h.title || h.ticker}`,
+        `- [${edgeWord(h.strength)}] ${String(h.side || '').toUpperCase()} ${h.title || h.ticker}`,
         `  ${h.ticker} · ask ${cents(h.price)} · true P ${pct(h.trueProb)} · net edge +${cents(h.edgeNet)}`,
         `  suggested stake ${pct(h.stakeFraction)}${(h.riskFlags || []).length ? ` · flags: ${(h.riskFlags || []).join(', ')}` : ''}`,
     ].join('\n'));
     const body = [
-        `The background scan found ${n} new hand${n === 1 ? '' : 's'} clearing your alert floor`,
+        `The background scan found ${n} new market${n === 1 ? '' : 's'} with an edge clearing your alert floor`,
         meta.evaluable ? ` (${meta.evaluable} evaluable market${meta.evaluable === 1 ? '' : 's'} this cycle).` : '.',
         '\n\n',
         lines.join('\n'),
         '\n\n',
         meta.mayStake === false
-            ? 'Posture: these are CANDIDATES. Every hand is recorded as a prediction and graded at settlement, and the suggested stake stays 0% until the strategy out-scores the market on settled predictions. Nothing has been ordered.'
-            : 'Every hand is recorded as a prediction and graded at settlement. Nothing has been ordered — orders are confirm-gated on the Kalshi surface.',
+            ? 'Posture: these are CANDIDATES. Every pick is recorded as a prediction and graded at settlement, and the suggested stake stays 0% until the strategy out-scores the market on settled predictions. Nothing has been ordered.'
+            : 'Every pick is recorded as a prediction and graded at settlement. Nothing has been ordered — orders are confirm-gated on the Kalshi surface.',
         '\n\nOpen the Kalshi app (?app=kalshi) to see the full table.',
     ].join('');
     const top = hands[0];
     const shortText = n === 1
         ? `Kalshi: ${String(top.side || '').toUpperCase()} ${top.title || top.ticker} — net edge +${cents(top.edgeNet)} (candidate, 0% stake until proven)`
-        : `Kalshi: ${n} new hands, best +${cents(top.edgeNet)} (${top.title || top.ticker}). Candidates only.`;
+        : `Kalshi: ${n} new markets with an edge, best +${cents(top.edgeNet)} (${top.title || top.ticker}). Candidates only.`;
     return { subject, body, shortText };
 }
 /**

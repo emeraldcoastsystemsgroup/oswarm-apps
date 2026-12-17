@@ -146,10 +146,9 @@ def classify_url(url: str):
 
     # ── Oracle Recruiting Cloud ────────────────────────────────────────────
     # Direct backend URL (….oraclecloud.com/…/sites/CX_xxxx/jobs) → build token straight off it.
-    if "oraclecloud.com" in host:
-        ms = re.search(r"/sites/([A-Za-z0-9_]+)", full)
-        if ms:
-            return ("oracle_orc", f"{host}|{ms.group(1)}|{host}")
+    oracle = ats.OracleORC.detect(full)
+    if oracle:
+        return ("oracle_orc", oracle)
     # Vanity careers host with a /sites/{SITE}/ SPA (often behind a # fragment) → resolve backend.
     if re.search(r"/sites/[A-Za-z0-9_]+/(?:jobs|requisitions)", full, re.I) or "oraclecloud.com" in low:
         tok = ats.resolve_orc(host)

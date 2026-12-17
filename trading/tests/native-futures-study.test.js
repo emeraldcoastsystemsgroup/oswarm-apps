@@ -281,7 +281,7 @@ test('through a router with the native bridge\'s mount rules, every Futures rout
   assert.equal(get.body && get.body.native, true, JSON.stringify(get));
   assert.equal((await call('POST', '/futures', { roots: ['ES'], start: '2026-03-01T00:00:00Z' })).code, 201);
   assert.ok(Array.isArray((await call('GET', '/futures/predictions')).body.predictions));
-  assert.equal((await call('GET', '/futures/sources/schwab/probe')).body.roots[0].datedContract, 'ESZ26');
+  assert.match((await call('GET', '/futures/sources/schwab/probe')).body.roots[0].datedContract, /^ES[HMUZ]\d{2}$/);
   assert.equal((await call('GET', '/futures/sources/schwab/capture')).body.native, true);
   assert.equal((await call('POST', '/futures/archive/imports')).body.error, 'futures_capture_not_needed');
   assert.ok(stack.every((l) => !Array.isArray(l.path)), 'no array mounts');

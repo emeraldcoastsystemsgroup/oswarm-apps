@@ -86,6 +86,15 @@ async function saveArtifact(ctx, owner, job, id, sha, bytes) {
         const existing = (await client.query('SELECT * FROM vids_artifacts WHERE job_id=$1 AND owner_sub=$2', [job, owner])).rows[0];
         if (existing)
             throw new ArtifactRefusal(409, 'export_already_attached');
+        if (process.env.OSHAL_EGRESS === 'kernel') {
+            await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [JSON.stringify(['vids-exports', owner])]);
+            const usage = (await client.query(`SELECT COALESCE(sum(byte_length),0) AS used
+        FROM vids_artifacts WHERE owner_sub=$1`, [owner])).rows[0];
+            const used = Number(usage?.used);
+            if (!Number.isSafeInteger(used) || used < 0 || used + bytes > 256 * 1024 * 1024) {
+                throw new ArtifactRefusal(413, 'finished_export_storage_full');
+            }
+        }
         return (await client.query(`INSERT INTO vids_artifacts(job_id,artifact_id,owner_sub,sha256,byte_length)
       VALUES($1,$2,$3,$4,$5) RETURNING *`, [job, id, owner, sha, bytes])).rows[0];
     });
@@ -189,7 +198,7 @@ async function publicArtifact(ctx, token) {
             await client.query('BEGIN READ ONLY');
             await client.query(`SELECT set_config('oshal.current_sub','',true),set_config('oshal.is_operator','off',true),
         set_config('oshal.vids_public_token',$1,true)`, [token]);
-            const row = (await client.query(`SELECT artifact_id,sha256,byte_length FROM vids_artifacts
+            const row = (await client.query(`SELECT artifact_id,owner_sub,sha256,byte_length FROM vids_artifacts
         WHERE public_token=$1 AND published_at IS NOT NULL`, [token])).rows[0];
             await client.query('COMMIT');
             return row;
@@ -208,4 +217,3 @@ async function publicArtifact(ctx, token) {
         }
     });
 }
-//# sourceMappingURL=vids-artifacts.js.map

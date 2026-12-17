@@ -291,3 +291,30 @@ export function summarizePublish(
     : failures.join('; ').slice(0, 500);
   return { anyOk: false, allOk: false, state: 'failed', error };
 }
+
+/**
+ * @description Project mapped stream posts in `in_review` state onto cross-application approval items.
+ * @param posts - Mapped stream posts for the caller.
+ * @returns Approval items with approve/reject descriptors targeting `/api/switchboard/streams/posts/:id/transition`.
+ */
+export function formatStreamApprovals(posts: Array<Record<string, unknown>>): Array<Record<string, unknown>> {
+  return (Array.isArray(posts) ? posts : [])
+    .filter((post) => post && post.state === 'in_review' && post.postId)
+    .map((post) => {
+      const id = String(post.postId);
+      const variants = Array.isArray(post.variants) ? post.variants as Array<{ platform?: string }> : [];
+      const channels = variants.map((v) => String(v.platform || '')).filter(Boolean).join(', ');
+      const title = String(post.title || '').trim() || String(post.body || '').trim().slice(0, 96) || id;
+      const preview = String(post.body || '').trim().slice(0, 180);
+      return {
+        id,
+        category: 'Stream post',
+        title,
+        summary: channels ? `${channels} · ${preview}` : preview,
+        createdAt: post.updatedAt || post.createdAt || null,
+        openHref: `/api/switchboard/streams?postId=${encodeURIComponent(id)}`,
+        approve: { method: 'POST', path: `/api/switchboard/streams/posts/${encodeURIComponent(id)}/transition`, body: { action: 'approve' }, label: 'Approve' },
+        decline: { method: 'POST', path: `/api/switchboard/streams/posts/${encodeURIComponent(id)}/transition`, body: { action: 'reject' }, label: 'Decline' },
+      };
+    });
+}

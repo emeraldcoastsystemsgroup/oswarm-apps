@@ -239,6 +239,20 @@
     .col { min-height:auto; }
     .dayempty { display:none; }
   }
+  @media (max-width:760px) {
+    .controls {
+      width:100%; max-width:100%; flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden;
+      overscroll-behavior-x:contain; -webkit-overflow-scrolling:touch; scrollbar-width:none;
+      gap:8px; padding-bottom:2px;
+    }
+    .controls::-webkit-scrollbar { display:none; }
+    .controls > * { flex:0 0 auto; white-space:nowrap; }
+    .nav { flex-wrap:nowrap; padding:0; border:0; box-shadow:inset 0 0 0 1px var(--line); }
+    .nav button { min-height:44px; min-width:44px; white-space:nowrap; }
+    select.wsfilter { height:44px; }
+    .btn { width:44px; height:44px; }
+    .newbtn { height:44px; }
+  }
   @media (max-width:620px) {
     .wrap { padding:20px 15px 50px; }
     .greet { font-size:22px; }

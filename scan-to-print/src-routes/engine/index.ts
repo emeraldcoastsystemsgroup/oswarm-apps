@@ -13,6 +13,7 @@ export * from './geometry/mesh-ops';
 export * from './raster/raster-types';
 export * from './raster/silhouette';
 export * from './raster/face-marker';
+export * from './raster/fiducial';
 export * from './grid/views';
 export * from './grid/occupancy-grid';
 export * from './grid/silhouette-carver';

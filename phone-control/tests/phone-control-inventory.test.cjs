@@ -74,7 +74,7 @@ function bridgeLine(extra = {}) {
       { key: 'youtube', name: 'YouTube', package: 'com.amazon.firetv.youtube' },
       { key: 'prime', name: 'Prime Video', package: 'com.amazon.avod' },
       { key: 'bank', name: 'My Bank', package: 'org.example.privatebank' },
-      { key: 'oshal', name: 'oshal TV app', package: 'not a package' }
+      { key: 'oshal', name: 'Open Swarm TV app', package: 'not a package' }
     ],
     unknownCount: 140, serial: '192.168.1.60:5555', model: 'AFTMD001', maker: 'Amazon', ...extra
   });
@@ -112,7 +112,7 @@ test('1.13.0: what the TV\'s computer printed is checked, recorded against the T
     apps: [
       { key: 'prime', name: 'Prime Video', package: 'com.amazon.firebat', route: 'adb', services: ['prime-video'] },
       { key: 'youtube', name: 'YouTube', package: 'com.amazon.firetv.youtube', route: 'adb', services: ['youtube'] },
-      { key: 'oshal', name: 'oshal TV app', route: 'adb', services: ['oshal'] }
+      { key: 'oshal', name: 'Open Swarm TV app', route: 'adb', services: ['oshal'] }
     ],
     looked_for: ['netflix', 'prime', 'disney', 'max', 'hulu', 'youtube', 'oshal'], others: 140, read_over: 'adb'
   });

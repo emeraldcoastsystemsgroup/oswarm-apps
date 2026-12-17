@@ -16,16 +16,33 @@ declare module '@/shared/middleware/authz' {
   export function getTrustedServiceUserSub(req: unknown): string | null;
 }
 
+declare module '@/shared/application-authorization' {
+  export interface AuthorizationActor {
+    isActive?: boolean;
+    sub: string;
+    issuer: string;
+    principalId?: string | number;
+    tenantIds?: string[];
+  }
+  export interface PackageAuthorizationPort {
+    currentActor(): AuthorizationActor | null | undefined;
+    authorize(input: { permission: string; resourceId?: string }): Promise<{ allowed: boolean }>;
+    registerResource(name: string, adapter: { authorize: (input: { actor: AuthorizationActor; operation: { resourceId?: string; path?: string; tenantId?: string }; grant: { scope?: string } }) => Promise<boolean> }): void;
+  }
+}
+
 declare module '@/app/composition/app-context' {
   /** The pg pool surface package routes ride on (rows are pg's any[]). */
   export interface QueryablePool {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     query(sql: string, params?: unknown[]): Promise<{ rows: any[]; rowCount: number | null }>;
+    connect?(): Promise<{ query(sql: string, params?: unknown[]): Promise<{ rows: any[]; rowCount: number | null }>; release(): void }>;
   }
   /** The app context handed to package route factories. */
   export interface AppContext {
     pool: QueryablePool;
     appPackageDir?: string;
+    authorization?: import('@/shared/application-authorization').PackageAuthorizationPort;
     [key: string]: unknown;
   }
 }
@@ -83,9 +100,11 @@ declare module '@/app/routes/email-routes' {
 }
 
 declare module 'sharp' {
-  /** The one pipeline surface this package uses: square cover-resize → PNG bytes. */
+  /** The one pipeline surface this package uses: crop/cover-resize → PNG bytes + metadata. */
   interface SharpPipeline {
+    extract(region: { left: number; top: number; width: number; height: number }): SharpPipeline;
     resize(width: number, height: number, opts?: { fit?: 'cover' | 'contain' | 'fill' | 'inside' | 'outside'; position?: string }): SharpPipeline;
+    metadata(): Promise<{ width?: number; height?: number; format?: string }>;
     png(): SharpPipeline;
     toBuffer(): Promise<Buffer>;
   }

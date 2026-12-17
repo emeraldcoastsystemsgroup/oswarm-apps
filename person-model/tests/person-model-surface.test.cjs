@@ -1,6 +1,7 @@
 'use strict';
 
 const { test } = require('node:test');
+const { AsyncLocalStorage } = require('node:async_hooks');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -26,7 +27,6 @@ const { chromium } = require(path.join(TOOLCHAIN, 'playwright'));
 const { createPersonModelSurfaceRoutes } = require('../routes/person-model-routes.mjs');
 
 function createAmbientTestApp() {
-  process.env.OSHAL_OWNER_ADDRESS = '1 Example Way, Springfield';
   const app = express();
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'person-model-test-'));
   const state = { mode: 'empty', requests: [], dataDir };
@@ -34,7 +34,18 @@ function createAmbientTestApp() {
   app.get('/shared/ui/css/surface-themes.css', (_req, res) => res.type('text/css').send(':root{}'));
   app.get('/shared/ui/css/surface-glass.css', (_req, res) => res.type('text/css').send(''));
   app.get('/shared/ui/js/surface-theme.js', (_req, res) => res.type('text/javascript').send(''));
-  app.use('/api/person-model', createPersonModelSurfaceRoutes({ appPackageDir: PKG_ROOT, dataDir }));
+  let privateState = {
+    id: 'profile-v1', selfProfile: { profileId: 'self-profile', fullName: 'Workspace Owner',
+      address: '1 Example Way, Springfield', facts: [], continuousLearningEnabled: true }, cards: [],
+  };
+  const store = {
+    query: async () => [structuredClone(privateState)],
+    put: async (_collection, _id, record) => { privateState = structuredClone(record); },
+  };
+  app.use('/api/person-model', (req, _res, next) => {
+    req.principal = { id: 'fixture-profile-owner', tenant: 'fixture-installation', state: 'active', kind: 'person' };
+    next();
+  }, createPersonModelSurfaceRoutes({ appPackageDir: PKG_ROOT, dataDir, store }));
 
   app.get('/api/jarvis/ambient/person/:endpoint', (req, res) => {
     const ep = req.params.endpoint;
@@ -59,7 +70,7 @@ test('person-model manifest unhides Ambient Recall tile, declares lastingStorage
   assert.equal(manifest.name, 'person-model');
   assert.equal(manifest.displayName, 'Ambient Recall');
   assert.equal(manifest.status, 'active');
-  assert.equal(manifest.version, '1.2.4');
+  assert.equal(manifest.version, '1.2.8');
   assert.equal(manifest.lastingStorage, true);
   assert.equal(manifest.ui?.static?.[0]?.toolName, 'ambient-recall');
   assert.equal(manifest.ui?.static?.[0]?.iframeUrl, '/api/person-model/app');
@@ -162,4 +173,159 @@ test('Ambient Recall UI fetches projection/recall/asks/people/trends, supports C
   await page.locator('[data-testid="pre-promotion-note"]').waitFor({ state: 'visible' });
   assert.match(await page.locator('[data-testid="projection-status"]').innerText(), /awaiting kernel promotion/);
   assert.deepEqual(pageErrors, []);
+});
+
+/** A stand-in Today page: its bar, the application frame under it and the floating Jarvis button where Today rests it. */
+function todayHost(src, size) {
+  const phone = size.width <= 640, bar = phone ? 46 : 56, orb = phone ? 48 : 56, bottom = phone ? 69 : 22, right = phone ? 12 : 22;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>html,body{margin:0;height:100%;overflow:hidden}header{height:${bar}px;background:#e8f2fd}
+iframe{position:fixed;top:${bar}px;left:0;width:100%;height:calc(100% - ${bar}px);border:0}
+#jarvisOrbFab{position:fixed;right:${right}px;bottom:${bottom}px;width:${orb}px;height:${orb}px;border-radius:50%;border:1px solid #cbd5e1;background:#fff}</style>
+</head><body><header>Ambient Recall</header><iframe title="Ambient Recall" src="${src}"></iframe><button id="jarvisOrbFab" type="button" aria-label="Ask Jarvis">*</button></body></html>`;
+}
+
+/** What a person sees of the first screen, in Today's coordinates. */
+function firstScreenFacts() {
+  const shown = (el) => Boolean(el && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+  const tabs = [...document.querySelectorAll('.tabs [data-tab]')];
+  const lines = new Set(tabs.map((t) => Math.round(t.getBoundingClientRect().top))).size;
+  const strip = document.querySelector('.tabs');
+  return { field: document.getElementById('q').getBoundingClientRect().top, title: shown(document.querySelector('.wrap > h1')), paragraph: shown(document.querySelector('.wrap > .sub')),
+    tabLines: lines, tabsScroll: strip.scrollWidth > strip.clientWidth + 1, lastTabReach: strip.scrollWidth - strip.clientWidth,
+    pageWide: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+}
+
+/** At the end of the page, the buttons and fields under a box given in the frame's coordinates. */
+function underBox(box) {
+  window.scrollTo(0, document.documentElement.scrollHeight);
+  return [...document.querySelectorAll('button,a[href],input,select,textarea,summary')].filter((el) => el.getClientRects().length)
+    .filter((el) => { const b = el.getBoundingClientRect(); return b.bottom > box.top && b.top < box.bottom && b.right > box.left && b.left < box.right; })
+    .map((el) => (el.textContent || el.id).trim().slice(0, 30));
+}
+
+for (const size of [{ width: 412, height: 915 }, { width: 390, height: 844 }, { width: 360, height: 780 }, { width: 1440, height: 900 }]) {
+  test(`${size.width}x${size.height} in Today: Ambient Recall opens on its recall field`, async (t) => {
+    const { app, state } = createAmbientTestApp();
+    app.get('/__today__', (_req, res) => res.type('html').send(todayHost('/api/person-model/app', size)));
+    const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+    const browser = await chromium.launch({ headless: true });
+    t.after(async () => { await browser.close(); await new Promise((resolve) => server.close(resolve)); fs.rmSync(state.dataDir, { recursive: true, force: true }); });
+    const phone = size.width <= 640;
+    const context = await browser.newContext({ viewport: size, isMobile: phone, hasTouch: phone, deviceScaleFactor: phone ? 2.625 : 1 });
+    const page = await context.newPage(), errors = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+    await page.goto(`http://127.0.0.1:${server.address().port}/__today__`, { waitUntil: 'networkidle' });
+    const frame = await (await page.waitForSelector('iframe')).contentFrame();
+    await frame.locator('[data-testid="projection-status"]').filter({ hasText: /Semantic recall/ }).waitFor();
+    const frameTop = (await page.locator('iframe').boundingBox()).y;
+    const facts = await frame.evaluate(firstScreenFacts);
+    const field = Math.round(frameTop + facts.field);
+    t.diagnostic(`recall field ${field}px (${Math.round((field / size.height) * 100)}%), tab rows ${facts.tabLines}, title ${facts.title}, paragraph ${facts.paragraph}`);
+    assert.equal(facts.pageWide, false, 'nothing scrolls the page sideways');
+    assert.equal(facts.tabLines, 1, `the five tabs are one row (${facts.tabLines})`);
+    if (phone) {
+      assert.ok(field <= size.height * 0.25, `the recall field starts within the top quarter: ${field}px of ${size.height}`);
+      assert.equal(facts.title, false, 'Today\'s bar names the application; the page\'s title is not drawn again');
+      assert.equal(facts.paragraph, false, 'no paragraph above the field on a phone');
+      await frame.locator('.tabs [data-tab="trends"]').click();
+      assert.equal(await frame.locator('[data-panel="trends"]').isVisible(), true, 'the last tab is in reach and opens its section');
+      const orb = await page.locator('#jarvisOrbFab').boundingBox();
+      await frame.locator('.tabs [data-tab="recall"]').click();
+      const under = await frame.evaluate(underBox, { top: orb.y - frameTop, bottom: orb.y + orb.height - frameTop, left: orb.x, right: orb.x + orb.width });
+      assert.deepEqual(under, [], 'nothing to tap under the floating Jarvis button at the end of the page');
+    } else {
+      assert.equal(facts.title && facts.paragraph, true, 'the desktop keeps its title and paragraph');
+      assert.ok(field <= size.height * 0.4, `the recall field on a desktop: ${field}px`);
+    }
+    assert.deepEqual(errors, []);
+  });
+}
+
+
+/** Exercise production routes with a request-scoped stand-in for the kernel's owned document port. */
+async function privateProfiles(t, legacy) {
+  const actorContext = new AsyncLocalStorage();
+  const documents = new Map();
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'person-model-private-'));
+  const filename = path.join(dataDir, 'person-model-cards.json');
+  if (legacy) fs.writeFileSync(filename, JSON.stringify(legacy), { mode: 0o600 });
+  const actors = {
+    root: { id: 'fixture-root', kind: 'root', state: 'active', tenant: 'fixture-installation' },
+    one: { id: 'fixture-person-one', kind: 'person', state: 'active', tenant: 'fixture-installation' },
+    two: { id: 'fixture-person-two', kind: 'person', state: 'active', tenant: 'fixture-installation' },
+  };
+  const app = express();
+  app.use((req, res, next) => {
+    const actor = actors[req.headers['x-fixture-actor']];
+    if (!actor) return res.status(401).end();
+    req.principal = actor;
+    actorContext.run(actor, next);
+  });
+  const store = {
+    query: async collection => [...(documents.get(`${actorContext.getStore().id}/${collection}`)?.values() || [])]
+      .map(value => structuredClone(value)),
+    put: async (collection, id, value) => {
+      const key = `${actorContext.getStore().id}/${collection}`;
+      const owned = documents.get(key) || new Map();
+      owned.set(id, structuredClone(value));
+      documents.set(key, owned);
+    },
+  };
+  app.use('/api/person-model', createPersonModelSurfaceRoutes({ appPackageDir: PKG_ROOT, dataDir, store }));
+  const server = await new Promise(resolve => {
+    const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
+  });
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  });
+  const base = `http://127.0.0.1:${server.address().port}/api/person-model`;
+  async function request(actor, route, body) {
+    const response = await fetch(base + route, { method: body ? 'POST' : 'GET',
+      headers: { 'X-Fixture-Actor': actor, 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined });
+    return { status: response.status, body: await response.json() };
+  }
+  return { request, filename };
+}
+
+test('PERSON-MODEL-PRIVATE-001 private facts and cards remain under the person who taught them', async t => {
+  const { request } = await privateProfiles(t);
+  const fact = 'Synthetic marker for the first account only';
+  const taught = await request('one', '/profile-cards', { action: 'teach_fact', fact, category: 'preferences' });
+  assert.equal(taught.status, 200);
+  const saved = taught.body.selfProfile.facts.find(row => row.text === fact);
+  assert.ok(saved?.id);
+  const newCard = await request('one', '/profile-cards', { action: 'upsert_card', card: { name: 'Synthetic review card' } });
+  assert.equal(newCard.status, 200);
+  const card = newCard.body.cards.find(row => row.name === 'Synthetic review card');
+  assert.ok(card?.cardId);
+  const second = await request('two', '/profile-cards');
+  assert.equal(second.status, 200);
+  assert.equal(second.body.selfProfile.facts.length, 0);
+  assert.equal(second.body.cards.length, 0);
+  assert.doesNotMatch(JSON.stringify((await request('two', '/recall?q=synthetic')).body), /first account only/);
+  await request('two', '/profile-cards', { action: 'delete_fact', factId: saved.id });
+  await request('two', '/profile-cards', { action: 'delete_card', cardId: card.cardId });
+  const first = await request('one', '/profile-cards');
+  assert.ok(first.body.selfProfile.facts.some(row => row.id === saved.id && row.text === fact));
+  assert.deepEqual(first.body.cards, [card]);
+});
+
+test('PERSON-MODEL-PRIVATE-002 the installation root alone imports the legacy profile once', async t => {
+  const legacy = { selfProfile: { profileId: 'self-owner', fullName: 'Synthetic legacy owner', facts: [] }, cards: [] };
+  const { request, filename } = await privateProfiles(t, legacy);
+  const first = await request('one', '/profile-cards');
+  assert.equal(first.status, 200);
+  assert.doesNotMatch(JSON.stringify(first.body), /Synthetic legacy owner/);
+  assert.equal((await request('one', '/profile-cards', { action: 'import_legacy' })).status, 403);
+  const owner = await request('root', '/profile-cards', { action: 'import_legacy' });
+  assert.equal(owner.status, 200);
+  assert.equal(owner.body.selfProfile.fullName, 'Synthetic legacy owner');
+  fs.writeFileSync(filename, JSON.stringify({ ...legacy, selfProfile: { ...legacy.selfProfile, fullName: 'Stale replacement' } }));
+  const repeated = await request('root', '/profile-cards', { action: 'import_legacy' });
+  assert.equal(repeated.status, 200);
+  assert.equal(repeated.body.selfProfile.fullName, 'Synthetic legacy owner');
+  assert.doesNotMatch(JSON.stringify((await request('two', '/profile-cards')).body), /Synthetic legacy owner|Stale replacement/);
 });

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -24,11 +25,15 @@ test.before(() => {
   ffmpeg(...picture(1, '2560x1440', 1), ...h264, 'large.mp4');
   ffmpeg(...tone(2), '-c:a', 'pcm_mulaw', 'mulaw.wav');
   ffmpeg(...tone(61, 220), '-c:a', 'pcm_s16le', '-ac', '1', '-ar', '8000', 'long.wav');
+  ffmpeg(...picture(1.5, '640x480', 20), '-c:v', 'libvpx-vp9', '-threads', '2', '-an', 'phone-vp9.webm');
+  ffmpeg(...picture(0.4), ...tone(0.4), '-c:v', 'libvpx', '-threads', '2', '-c:a', 'libopus', '-shortest', 'phone-vp8.webm');
+  ffmpeg(...picture(0.4), '-c:v', 'libvpx-vp9', '-threads', '2', '-an', 'not-webm.mkv');
   const clip = readFileSync(join(work, 'clip.mp4'));
   writeFileSync(join(work, 'truncated.mp4'), clip.subarray(0, Math.floor(clip.length / 2)));
   writeFileSync(join(work, 'playlist.mp4'), Buffer.concat([Buffer.from('\0\0\0\x18ftypisom', 'latin1'),
     Buffer.from('#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,\nfile:/etc/hostname\n#EXT-X-ENDLIST\n')]));
 });
+test.after(() => rmSync(work, { recursive: true, force: true }));
 
 test('the image has the FFmpeg the export profile needs', () => {
   const version = execFileSync('ffprobe', ['-version'], { encoding: 'utf8' }).split('\n')[0];
@@ -64,4 +69,27 @@ test('real files outside the first-slice profile are refused, never trimmed or s
 test('the committed acceptance clip is what the installed-box acceptance expects', async () => {
   const media = await inspectUpload(join(process.cwd(), 'tests', 'fixtures', 'editor-acceptance-clip.mp4'), 'video', probeWithFfprobe);
   assert.deepEqual([media.frames, media.width, media.height, media.hasAudio, media.videoCodec, media.audioCodec, media.durationMs], [30, 160, 90, true, 'h264', 'aac', 1000]);
+});
+
+test('MEDIA-VIDEO-CAMERA-ORIGINAL-001 admits exact WebM bytes through the capable transport', async () => {
+  for (const [name, codec, sound] of [['phone-vp9.webm', 'vp9', null], ['phone-vp8.webm', 'vp8', 'opus']]) {
+    const path = join(work, name);
+    const source = readFileSync(path);
+    const uploaded = await inspectUpload(path, 'video', probeWithFfprobe, true);
+    assert.deepEqual([uploaded.container, uploaded.videoCodec, uploaded.audioCodec, uploaded.hasAudio],
+      ['webm', codec, sound, Boolean(sound)]);
+    assert.equal(uploaded.sha256, createHash('sha256').update(source).digest('hex'));
+    assert.equal(uploaded.bytes, source.length);
+    assert.ok(uploaded.frames > 0);
+    await assert.rejects(inspectUpload(path, 'video', probeWithFfprobe), {code:'video_edit_media_unsupported'});
+  }
+});
+
+test('WebM admission refuses Matroska and incomplete EBML before probing', async () => {
+  const incomplete = join(work, 'incomplete.webm');
+  writeFileSync(incomplete, Buffer.from('1a45dfa39f4282847765626d', 'hex'));
+  for (const path of [incomplete, join(work, 'not-webm.mkv')]) {
+    await assert.rejects(inspectUpload(path, 'video', () => assert.fail('invalid container reached the prober'), true),
+      {code:'video_edit_media_unsupported'});
+  }
 });

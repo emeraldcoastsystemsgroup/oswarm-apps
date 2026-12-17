@@ -1,9 +1,10 @@
-import { PROFILE, timelineFrames } from './timeline-validation.mjs';
+import { PROFILE, aspectDimensions, resolveAspectRatio, timelineFrames } from './timeline-validation.mjs';
 import { locateFrame } from './timeline-model.mjs';
 import { mediaUrl } from './editor-api.mjs';
 import { clock } from './timeline-view.mjs';
 import { STABILIZE_MODES, applyPreviewMatte, clipDurationFrames, cssFilterForClip } from './editor-effects.mjs';
 import { stickerDataUri, stickerPoseAt } from './editor-stickers.mjs';
+import { titleFontSize } from './title-layout.mjs';
 
 function activeVisualLayers(doc, at, total) {
   if (doc.version === 1) {
@@ -25,13 +26,16 @@ function activeVisualLayers(doc, at, total) {
 }
 
 function renderOverlays(nodes, doc, at) {
+  const dimensions = aspectDimensions('preview', resolveAspectRatio(doc));
+  const scale = (nodes.screen?.clientWidth || dimensions.width) / dimensions.width;
+  const font = (node, text) => { node.style.fontSize = `${titleFontSize(text.text, text.size, dimensions.width, dimensions.height) * scale}px`; };
   const title = doc.titles.find(item => at >= item.start && at < item.end);
   nodes.overlay.hidden = !title;
-  if (title) { nodes.overlay.textContent = title.text; nodes.overlay.dataset.position = title.position; nodes.overlay.dataset.size = title.size; }
+  if (title) { nodes.overlay.textContent = title.text; nodes.overlay.dataset.position = title.position; nodes.overlay.dataset.size = title.size; font(nodes.overlay, title); }
   if (nodes.captions) {
     const cue = doc.captions?.find(item => at >= item.start && at < item.end);
     nodes.captions.hidden = !cue;
-    if (cue) { nodes.captions.textContent = cue.text; nodes.captions.dataset.position = cue.position; nodes.captions.dataset.size = cue.size; }
+    if (cue) { nodes.captions.textContent = cue.text; nodes.captions.dataset.position = cue.position; nodes.captions.dataset.size = cue.size; font(nodes.captions, cue); }
   }
   if (nodes.stickers) {
     const active = (doc.stickers ?? []).filter(st => at >= st.start && at < st.end);
@@ -88,6 +92,7 @@ export function createPlayer(nodes, documentOf, onFrame) {
   let frame = 0, playing = false, started = 0, showing = null, underShowing = null, raf = 0;
   const trackAudios = new Map();
   const total = () => timelineFrames(documentOf());
+  if (nodes.screen && typeof ResizeObserver !== 'undefined') new ResizeObserver(() => renderOverlays(nodes, documentOf(), frame)).observe(nodes.screen);
   nodes.viewer.addEventListener('error', () => { nodes.noPicture.hidden = false; });
   nodes.viewer.addEventListener('loadeddata', () => { nodes.noPicture.hidden = true; drawMatteFrame(nodes, activeTop()?.clip, nodes.viewer.style.filter, nodes.viewer.style.transform); });
   const activeTop = () => activeVisualLayers(documentOf(), frame, total()).at(-1) ?? null;
@@ -113,7 +118,12 @@ export function createPlayer(nodes, documentOf, onFrame) {
   }
 
   function show(at) {
-    const doc = documentOf(), len = total();
+    const doc = documentOf(), len = total(), ratio = resolveAspectRatio(doc);
+    if (nodes.screen && nodes.screen.dataset.aspectRatio !== ratio) nodes.screen.dataset.aspectRatio = ratio;
+    if (nodes.canvas) {
+      const dims = aspectDimensions('preview', ratio);
+      if (nodes.canvas.width !== dims.width || nodes.canvas.height !== dims.height) { nodes.canvas.width = dims.width; nodes.canvas.height = dims.height; }
+    }
     renderOverlays(nodes, doc, at);
     nodes.clock.value = `${clock(at)} / ${clock(len)}`;
     nodes.playhead.max = String(Math.max(0, len)); nodes.playhead.value = String(at);
@@ -153,7 +163,7 @@ export function createPlayer(nodes, documentOf, onFrame) {
     nodes.bed.play().catch(() => undefined);
   }
   function tick(now) {
-    const next = Math.floor(((now - started) / 1000) * PROFILE.fps);
+    const next = Math.max(0, Math.floor(((now - started) / 1000) * PROFILE.fps));
     if (next >= total()) { pause(); seek(total()); return; }
     if (next !== frame) { frame = next; show(frame); onFrame(frame); }
     else drawMatteFrame(nodes, activeTop()?.clip, nodes.viewer.style.filter, nodes.viewer.style.transform);

@@ -19,7 +19,7 @@ description: >-
   the swarm's shared price history, watch routes for a fare drop, and book via a deep-link
   handoff. Hotels and cars are deep-link handoffs (Google Flights, Booking.com, Kayak). Other swarm bots can ask it to plan a
   trip or check a fare on a traveller's behalf.
-version: 1.3.3
+version: 1.3.9
 
 testing:
   version: 1
@@ -66,6 +66,7 @@ uses:
 bots:
   - agentId: b00c0000-0000-0000-0000-000000000001
     name: travel-concierge
+    posture: inline
     persona: personas/travel-concierge.yaml
     role: travel/concierge
     capabilities:
@@ -178,11 +179,62 @@ tools:
         origin: { type: string }
         destination: { type: string }
         departDate: { type: string }
+        returnDate: { type: string, description: "The return date of a round trip, YYYY-MM-DD" }
+        cabin: { type: string, description: "economy, premium_economy, business or first" }
         targetPrice: { type: number }
+        lastPrice: { type: number, description: "The fare the traveller saw for this trip, from a search result" }
     usageInstructions: >-
-      Call when the traveller asks to watch, track, or alert on a fare drop.
+      Call when the traveller asks to watch, track, or alert on a fare drop, with the searched trip and the fare it
+      returned as lastPrice. Never where this installation has no Duffel rail.
     routingTags: [travel, fare-watch, price]
     skills: [fare-watch, price-intelligence]
+    tags: [travel, route-backed]
+
+  - name: list-fare-watches
+    displayName: List Fare Watches
+    type: api
+    category: travel
+    description: The routes this traveller is watching for a fare drop, with the fare last seen for each.
+    executor: { executorType: api, apiEndpoint: "GET /api/travel/watches" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
+    usageInstructions: Call with {} when the traveller asks what they are watching, or before opening a watch they may already have.
+    routingTags: [travel, fare-watch]
+    skills: [fare-watch]
+    tags: [travel, route-backed]
+
+  - name: read-travel-notes
+    displayName: Read the Traveller's Preferences
+    type: api
+    category: travel
+    description: What the concierge keeps about this traveller - remembered notes and the profile's home airport, cabin, airlines, hotel brands and what they avoid.
+    executor: { executorType: api, apiEndpoint: "GET /api/travel/notes" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
+    usageInstructions: Read before searching or recommending, so every search and pick follows how they like to travel.
+    routingTags: [travel, preferences]
+    skills: [preference-learning]
+    tags: [travel, route-backed]
+
+  - name: remember-travel-note
+    displayName: Remember a Travel Preference
+    type: api
+    category: travel
+    description: Keep a preference the traveller states (a home airport, a cabin, an airline, what they avoid) for later trips.
+    executor: { executorType: api, apiEndpoint: "POST /api/travel/notes" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        note: { type: string, description: "The short note to keep, such as \"avoids red-eye flights\"" }
+        said: { type: string, description: "The traveller's own words this turn that state it, copied exactly" }
+      required: [note, said]
+    usageInstructions: Call when the traveller states a preference worth keeping, with said copied from their own words; a note their words do not state is not kept.
+    routingTags: [travel, preferences]
+    skills: [preference-learning]
     tags: [travel, route-backed]
 
   - name: explain-travel-pick
@@ -208,7 +260,7 @@ tools:
     displayName: Prepare Booking Handoff
     type: api
     category: travel
-    description: Prepare a booking handoff through the travel concierge. No booking or payment is completed in OSHAL.
+    description: Prepare a booking handoff through the travel concierge. No booking or payment is completed in Open Swarm.
     executor: { executorType: api, apiEndpoint: "POST /api/travel/chat" }
     defaultAuthMode: ask
     requiresApproval: true

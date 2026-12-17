@@ -51,6 +51,7 @@ const portrait_authorization_1 = require("./portrait-authorization");
 const video_generation_1 = require("@/features/video-generation");
 const portrait_catalog_1 = require("./portrait-catalog");
 const portrait_ops_1 = require("./portrait-ops");
+const portrait_parity_1 = require("./portrait-parity");
 const logger = (0, logger_1.createChildLogger)({ module: 'portrait-studio-routes' });
 /** D10 discipline: package dir captured at load time, re-affirmed from ctx.appPackageDir at factory time. */
 let packageDir = process.env.OSHAL_APP_PACKAGE_DIR || '';
@@ -249,11 +250,49 @@ async function runGeneration(ctx, id, sub, prompt, source) {
 async function answerNativeGeneration(ctx, res, job) {
     await runGeneration(ctx, job.id, job.sub, job.prompt, job.source);
     const row = (await ctx.pool.query(`SELECT status, error FROM ps_portraits WHERE portrait_id = $1`, [job.id])).rows[0];
+    const rerunMeta = job.rerunOf ? { rerunOf: job.rerunOf } : {};
     if (row?.status === 'done') {
-        res.status(201).json({ portraitId: job.id, status: 'done' });
+        res.status(201).json({ portraitId: job.id, status: 'done', ...rerunMeta });
         return;
     }
-    res.status(503).json({ error: 'portrait_generation_failed', portraitId: job.id, detail: String(row?.error || 'the portrait could not be generated') });
+    res.status(503).json({ error: 'portrait_generation_failed', portraitId: job.id, ...rerunMeta, detail: String(row?.error || 'the portrait could not be generated') });
+}
+/** @description Enforce daily cap, active cap, permission, and provider checks, then start one portrait run. */
+async function startPortraitGeneration(ctx, res, input) {
+    const started = Date.now();
+    const issuer = callerIssuer(ctx);
+    const capRow = await ctx.pool.query(`SELECT COUNT(*)::int AS n,
+            COUNT(*) FILTER (WHERE status IN ('queued','generating'))::int AS active
+     FROM ps_portraits WHERE user_sub = $1 AND owner_issuer = $2 AND created_at > NOW() - INTERVAL '24 hours'`, [input.sub, issuer]);
+    if ((capRow.rows[0]?.n ?? 0) >= DAILY_CAP) {
+        res.status(429).json({ error: `daily cap reached (${DAILY_CAP} portraits/24h) — try again tomorrow` });
+        return;
+    }
+    if ((capRow.rows[0]?.active ?? 0) >= MAX_ACTIVE_PER_USER) {
+        res.status(429).json({ error: `you already have ${capRow.rows[0].active} portrait(s) generating — wait for them to finish` });
+        return;
+    }
+    await (0, portrait_authorization_1.requirePortraitPermission)(ctx, 'create');
+    const selected = await portraitProviderFor(input.sub);
+    if (!selected.ok) {
+        res.status(503).json({ error: selected.refusal });
+        return;
+    }
+    const prompt = (0, portrait_catalog_1.buildPortraitPrompt)(input.mode, input.style, input.options);
+    const title = (input.title || '').trim().slice(0, 120);
+    const inserted = await ctx.pool.query(`INSERT INTO ps_portraits (user_sub, mode, style, options, prompt, status, owner_issuer, title)
+     VALUES ($1, $2, $3, $4::jsonb, $5, 'queued', $6, $7) RETURNING portrait_id`, [input.sub, input.mode, input.style, JSON.stringify(input.options), prompt, issuer, title]);
+    const id = String(inserted.rows[0].portrait_id);
+    const sourcePath = path.join(userDir(input.sub, issuer), `${id}-source.png`);
+    fs.writeFileSync(sourcePath, input.source);
+    await ctx.pool.query(`UPDATE ps_portraits SET source_path = $2, updated_at = NOW() WHERE portrait_id = $1`, [id, sourcePath]);
+    if (selected.provider.native === true) {
+        await answerNativeGeneration(ctx, res, { id, sub: input.sub, prompt, source: input.source, rerunOf: input.rerunOf });
+        return;
+    }
+    void runGeneration(ctx, id, input.sub, prompt, input.source);
+    logger.info({ portraitId: id, mode: input.mode, style: input.style, subjects: input.options.subjects ?? 1, rerunOf: input.rerunOf ?? null, bytes: input.source.length, durationMs: Date.now() - started }, 'portrait queued');
+    res.status(202).json({ portraitId: id, status: 'queued', ...(input.rerunOf ? { rerunOf: input.rerunOf } : {}) });
 }
 /**
  * @description Ownership-checked row fetch.
@@ -314,7 +353,15 @@ function createPortraitStudioRoutes(ctx) {
     const upload = (0, multer_1.default)({ storage: multer_1.default.memoryStorage(), limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } });
     // Multipart events originate outside the request ALS chain. Bind the continuation while
     // the core's verified actor and restricted database identity are still current.
-    const uploadPhoto = (req, res, next) => upload.single('photo')(req, res, node_async_hooks_1.AsyncResource.bind(next));
+    const jsonBody = (0, express_1.json)({ limit: '64kb' });
+    const uploadPhoto = (req, res, next) => {
+        const contentType = String(req.headers?.['content-type'] || '').toLowerCase();
+        if (contentType.includes('multipart/form-data')) {
+            upload.single('photo')(req, res, node_async_hooks_1.AsyncResource.bind(next));
+            return;
+        }
+        jsonBody(req, res, next);
+    };
     void ensureSchema(ctx)
         .then(() => sweepStuckRows(ctx, true))
         .catch((err) => logger.error({ err }, 'portrait-studio schema bootstrap failed'));
@@ -366,7 +413,7 @@ function createPortraitStudioRoutes(ctx) {
             res.json({ configured: false, hint: err instanceof Error ? err.message : String(err) });
         }
     });
-    /** POST /portraits — cropped photo (multipart 'photo'; in group mode the browser-built numbered reference sheet) + mode/style/options (+ 'subjects' in group mode) → queue a generation. */
+    /** POST /portraits — cropped photo (multipart 'photo' or owned JSON photo reference) + mode/style/options → queue a generation. */
     router.post('/portraits', uploadPhoto, async (req, res) => {
         const started = Date.now();
         try {
@@ -375,17 +422,31 @@ function createPortraitStudioRoutes(ctx) {
                 res.status(401).json({ error: 'sign in to generate portraits' });
                 return;
             }
-            const file = req.file;
-            if (!file || !file.buffer?.length) {
-                res.status(400).json({ error: 'photo is required (multipart field "photo")' });
+            const body = (req.body && typeof req.body === 'object' ? req.body : {});
+            if ((0, portrait_parity_1.hasSpoofedScope)(body) || (0, portrait_parity_1.hasSpoofedScope)(req.query)) {
+                res.status(400).json({ error: 'scope fields are not allowed' });
                 return;
             }
-            if (!/^image\//.test(file.mimetype || '')) {
-                res.status(400).json({ error: 'photo must be an image' });
-                return;
+            let photoBuffer;
+            let defaults = {};
+            if (req.file && req.file.buffer?.length) {
+                if (!/^image\//.test(req.file.mimetype || '')) {
+                    res.status(400).json({ error: 'photo must be an image' });
+                    return;
+                }
+                photoBuffer = req.file.buffer;
             }
-            const mode = String(req.body?.mode || 'professional');
-            const style = String(req.body?.style || '');
+            else {
+                const resolved = await (0, portrait_parity_1.resolveOwnedPhotoReference)(ctx, sub, body, ownedRow);
+                if ('error' in resolved) {
+                    res.status(resolved.status).json({ error: resolved.error });
+                    return;
+                }
+                photoBuffer = resolved.buffer;
+                defaults = resolved.defaults;
+            }
+            const mode = String(body.mode || defaults.mode || 'professional');
+            const style = String(body.style || defaults.style || '');
             if (!(0, portrait_catalog_1.isPortraitMode)(mode)) {
                 res.status(400).json({ error: `unknown mode: ${mode}` });
                 return;
@@ -394,19 +455,13 @@ function createPortraitStudioRoutes(ctx) {
                 res.status(400).json({ error: `unknown ${mode} style: ${style}` });
                 return;
             }
-            let options = {};
-            try {
-                options = JSON.parse(String(req.body?.options || '{}'));
-            }
-            catch { /* tolerate — defaults apply */ }
+            const options = (0, portrait_parity_1.parseCreateOptions)(body, defaults.options);
             const badOverride = (0, portrait_catalog_1.validateOverrides)(options);
             if (badOverride) {
                 res.status(400).json({ error: badOverride });
                 return;
             }
-            // Group mode: the face count rides as its own multipart field and is the ONLY source of
-            // truth — a `subjects` inside the JSON options blob is discarded, never trusted.
-            const subjectsRaw = req.body?.subjects;
+            const subjectsRaw = body.subjects;
             const badSubjects = (0, portrait_catalog_1.validateSubjects)(mode, subjectsRaw === undefined || subjectsRaw === '' ? undefined : subjectsRaw);
             if (badSubjects) {
                 res.status(400).json({ error: badSubjects });
@@ -415,37 +470,12 @@ function createPortraitStudioRoutes(ctx) {
             delete options.subjects;
             if (mode === 'group')
                 options.subjects = Number(subjectsRaw);
-            const capRow = await ctx.pool.query(`SELECT COUNT(*)::int AS n,
-                COUNT(*) FILTER (WHERE status IN ('queued','generating'))::int AS active
-         FROM ps_portraits WHERE user_sub = $1 AND owner_issuer = $2 AND created_at > NOW() - INTERVAL '24 hours'`, [sub, callerIssuer(ctx)]);
-            if ((capRow.rows[0]?.n ?? 0) >= DAILY_CAP) {
-                res.status(429).json({ error: `daily cap reached (${DAILY_CAP} portraits/24h) — try again tomorrow` });
+            if (body.title !== undefined && (typeof body.title !== 'string' || body.title.trim().length > 120)) {
+                res.status(400).json({ error: 'title must be a string of at most 120 characters' });
                 return;
             }
-            if ((capRow.rows[0]?.active ?? 0) >= MAX_ACTIVE_PER_USER) {
-                res.status(429).json({ error: `you already have ${capRow.rows[0].active} portrait(s) generating — wait for them to finish` });
-                return;
-            }
-            await (0, portrait_authorization_1.requirePortraitPermission)(ctx, 'create');
-            const selected = await portraitProviderFor(sub);
-            if (!selected.ok) {
-                res.status(503).json({ error: selected.refusal });
-                return;
-            }
-            const prompt = (0, portrait_catalog_1.buildPortraitPrompt)(mode, style, options);
-            const inserted = await ctx.pool.query(`INSERT INTO ps_portraits (user_sub, mode, style, options, prompt, status, owner_issuer)
-         VALUES ($1, $2, $3, $4::jsonb, $5, 'queued', $6) RETURNING portrait_id`, [sub, mode, style, JSON.stringify(options), prompt, callerIssuer(ctx)]);
-            const id = String(inserted.rows[0].portrait_id);
-            const sourcePath = path.join(userDir(sub, callerIssuer(ctx)), `${id}-source.png`);
-            fs.writeFileSync(sourcePath, file.buffer);
-            await ctx.pool.query(`UPDATE ps_portraits SET source_path = $2, updated_at = NOW() WHERE portrait_id = $1`, [id, sourcePath]);
-            if (selected.provider.native === true) {
-                await answerNativeGeneration(ctx, res, { id, sub, prompt, source: file.buffer });
-                return;
-            }
-            void runGeneration(ctx, id, sub, prompt, file.buffer);
-            logger.info({ portraitId: id, mode, style, subjects: options.subjects ?? 1, bytes: file.buffer.length, durationMs: Date.now() - started }, 'portrait queued');
-            res.status(202).json({ portraitId: id, status: 'queued' });
+            const title = typeof body.title === 'string' ? body.title : (defaults.title || '');
+            await startPortraitGeneration(ctx, res, { sub, mode, style, options, source: photoBuffer, title });
         }
         catch (err) {
             logger.error({ err, durationMs: Date.now() - started }, 'portrait create failed');
@@ -490,10 +520,10 @@ function createPortraitStudioRoutes(ctx) {
                 return;
             }
             const r = await ctx.pool.query(`SELECT portrait_id, title, mode, style, status, error, model, cost_usd, created_at, updated_at,
-                (options->>'subjects')::int AS subjects
+                (options->>'subjects')::int AS subjects, (source_path IS NOT NULL) AS has_source
          FROM ps_portraits WHERE user_sub = $1 AND owner_issuer = $2 ORDER BY created_at DESC LIMIT 60`, [sub, callerIssuer(ctx)]);
             await (0, portrait_authorization_1.requirePortraitPermission)(ctx, 'read');
-            res.set('Cache-Control', 'private, no-store').json({ portraits: r.rows });
+            res.set('Cache-Control', 'private, no-store').json({ portraits: r.rows.map((row) => (0, portrait_parity_1.formatPortraitSummary)(row)) });
         }
         catch (err) {
             logger.error({ err }, 'portrait list failed');
@@ -647,6 +677,14 @@ function createPortraitStudioRoutes(ctx) {
             logger.error({ err, portraitId: req.params.id }, 'portrait delete failed');
             res.status(errorStatus(err, 500)).json({ error: 'portrait delete failed' });
         }
+    });
+    (0, portrait_parity_1.registerPortraitParityRoutes)(router, {
+        ctx,
+        dailyCap: DAILY_CAP,
+        maxActivePerUser: MAX_ACTIVE_PER_USER,
+        ownedRow,
+        portraitProviderFor,
+        startGeneration: (res, input) => startPortraitGeneration(ctx, res, input),
     });
     return router;
 }

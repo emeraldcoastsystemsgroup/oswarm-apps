@@ -527,7 +527,7 @@
   function coreSharedViewer() {
     const shared = window.OSHALStlViewer;
     if (!shared || shared.apiVersion !== 1 || typeof shared.mount !== 'function' || typeof shared.parseStl !== 'function') {
-      throw new Error('3D preview requires an updated OSHAL core with the shared STL viewer v1.');
+      throw new Error('3D preview requires an updated Open Swarm core with the shared STL viewer v1.');
     }
     return shared;
   }

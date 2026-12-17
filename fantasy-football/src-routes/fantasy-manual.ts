@@ -22,6 +22,7 @@
 import type { Pool } from 'pg';
 import type { LineupSlot, ScoringItem } from './fantasy-scoring';
 import type { LeagueContext } from './fantasy-context';
+import type { TeamStanding } from './fantasy-playoff-sim';
 
 /** Bounds that keep a hand-typed league a league, not a payload. */
 export const MANUAL_LIMITS = { teams: 20, roster: 30, scoring: 200, slots: 20, schedule: 400, name: 120 } as const;
@@ -51,6 +52,10 @@ export interface ManualLeague {
   faab: { budget: number; spent: number } | null;
   lastWeek: number;
   playoffStart: number | null;
+  /** Optional current standings per team, for remaining-schedule P(playoffs) simulation. */
+  standings?: TeamStanding[];
+  /** Optional playoff field size (1 to teams.length - 1). */
+  playoffTeams?: number;
 }
 
 /** The result of validating a submitted league. */
@@ -166,6 +171,44 @@ function parseTeams(body: any, errors: string[]): ManualTeam[] {
   return teams;
 }
 
+/** Validate optional standings and playoffTeams fields without injecting empty keys when omitted. */
+function parseStandings(
+  body: any, ids: Set<number>, errors: string[],
+): Pick<ManualLeague, 'standings' | 'playoffTeams'> {
+  const out: Pick<ManualLeague, 'standings' | 'playoffTeams'> = {};
+  if (body?.playoffTeams !== undefined && body?.playoffTeams !== null) {
+    const maxPlayoffs = Math.max(1, ids.size - 1);
+    const n = int(body.playoffTeams, 1, maxPlayoffs);
+    if (n === null) errors.push(`playoffTeams must be an integer from 1 to ${maxPlayoffs}`);
+    else out.playoffTeams = n;
+  }
+  if (body?.standings !== undefined && body?.standings !== null) {
+    if (!Array.isArray(body.standings) || body.standings.length > MANUAL_LIMITS.teams) {
+      errors.push(`standings must be an array of up to ${MANUAL_LIMITS.teams} {teamId, wins, losses, ties, pointsFor} rows`);
+      return out;
+    }
+    const list: TeamStanding[] = [];
+    const seen = new Set<number>();
+    for (const s of body.standings) {
+      const teamId = int(s?.teamId, 1, 1000);
+      const wins = int(s?.wins, 0, 30);
+      const losses = int(s?.losses, 0, 30);
+      const ties = int(s?.ties ?? 0, 0, 30);
+      const pf = Number(s?.pointsFor ?? 0);
+      if (teamId === null || !ids.has(teamId) || wins === null || losses === null || ties === null || !Number.isFinite(pf) || pf < 0) {
+        errors.push('each standings row needs a teamId from teams, integer wins/losses/ties (0-30), and non-negative pointsFor');
+      } else if (seen.has(teamId)) {
+        errors.push(`standings lists team ${teamId} more than once`);
+      } else {
+        seen.add(teamId);
+        list.push({ teamId, wins, losses, ties, pointsFor: Math.round(pf * 100) / 100 });
+      }
+    }
+    if (list.length) out.standings = list;
+  }
+  return out;
+}
+
 /**
  * @description Validate the schedule, byes, FAAB and season shape.
  * @param body - The submitted document.
@@ -173,7 +216,7 @@ function parseTeams(body: any, errors: string[]): ManualTeam[] {
  * @param errors - Collector.
  * @returns The parsed fields.
  */
-function parseSeason(body: any, teams: ManualTeam[], errors: string[]): Pick<ManualLeague, 'schedule' | 'byes' | 'faab' | 'lastWeek' | 'playoffStart'> {
+function parseSeason(body: any, teams: ManualTeam[], errors: string[]): Pick<ManualLeague, 'schedule' | 'byes' | 'faab' | 'lastWeek' | 'playoffStart' | 'standings' | 'playoffTeams'> {
   const ids = new Set(teams.map((t) => t.teamId));
   const schedule: ManualLeague['schedule'] = [];
   for (const m of Array.isArray(body?.schedule) ? body.schedule.slice(0, MANUAL_LIMITS.schedule) : []) {
@@ -195,7 +238,12 @@ function parseSeason(body: any, teams: ManualTeam[], errors: string[]): Pick<Man
   const playoffStart = body?.playoffStart === null || body?.playoffStart === undefined ? null : int(body.playoffStart, 1, 25);
   if (lastWeek === null) errors.push('lastWeek must be 1-25');
   if (body?.playoffStart !== undefined && body?.playoffStart !== null && playoffStart === null) errors.push('playoffStart must be 1-25');
-  return { schedule, byes, faab: faab && faab.budget !== null ? { budget: faab.budget, spent: faab.spent as number } : null, lastWeek: lastWeek ?? 17, playoffStart };
+  const standingsExtra = parseStandings(body, ids, errors);
+  return {
+    schedule, byes,
+    faab: faab && faab.budget !== null ? { budget: faab.budget, spent: faab.spent as number } : null,
+    lastWeek: lastWeek ?? 17, playoffStart, ...standingsExtra,
+  };
 }
 
 /**

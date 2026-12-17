@@ -18,6 +18,7 @@ import { createGraphConnector, getGraphIngestionService, type GraphEdge, type Gr
 import { callerSub, openUserDb, userPaths } from './career-user-store';
 
 const logger = createChildLogger({ module: 'career-graph-routes' });
+const jobAge = require('../lib/career-job-age');
 
 /** A url/id-safe slug. */
 function slug(s: string): string {
@@ -62,7 +63,7 @@ export async function ingestJobsGraphForUser(
         `SELECT p.id, p.title, c.name AS company, p.location, p.url
            FROM corpus.postings_corpus p
            JOIN corpus.companies c ON c.id = p.company_id
-          WHERE p.active = 1 AND p.first_seen_at >= datetime('now', ?)
+          WHERE p.active = 1 AND p.first_seen_at >= datetime('now', ?) AND ${jobAge.sqlWithinActiveAge('p')}
           ORDER BY p.first_seen_at DESC
           LIMIT ?`,
       ).all(`-${GRAPH_INGEST_FIRST_SEEN_DAYS} days`, GRAPH_INGEST_LIMIT) as typeof rows;
@@ -112,6 +113,7 @@ function buildModel(userPath: string, corpusPath: string): { nodes: GraphNode[];
     }
 
     // Companies the user has a real fit signal on (top by AI fit), with industry + warm-referral.
+    const activeOrApplied = `(us.status IN ('applied','interview','offer','rejected') OR (us.applied_at IS NOT NULL AND us.applied_at <> '') OR (p.active = 1 AND ${jobAge.sqlWithinActiveAge('p')}))`;
     const rows = db.prepare(
       `SELECT c.id AS cid, c.name, c.industry, c.referral,
               MAX(us.ai_fit_score) AS best_fit,
@@ -119,7 +121,7 @@ function buildModel(userPath: string, corpusPath: string): { nodes: GraphNode[];
        FROM user_signals us
        JOIN corpus.postings_corpus p ON p.id = us.posting_id
        JOIN corpus.companies c ON c.id = p.company_id
-       WHERE us.ai_fit_score IS NOT NULL
+       WHERE us.ai_fit_score IS NOT NULL AND ${activeOrApplied}
        GROUP BY c.id ORDER BY best_fit DESC LIMIT 150`,
     ).all() as Array<{ cid: number; name: string; industry: string | null; referral: number | null; best_fit: number; applied: number }>;
     for (const c of rows) {

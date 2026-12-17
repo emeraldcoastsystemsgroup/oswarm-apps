@@ -151,7 +151,7 @@ test('every page button has a click handler in its loaded browser modules', () =
     assert.match(scripts, new RegExp(`\\$\\('${link}'\\)\\.href = `), `${link} opens the kernel's computer page`);
   }
   assert.match(scripts, /\$\('rdpWorkLink'\)\.href = `\$\{workHref\(/);
-  assert.match(html, /href="\/cockpit\/tools\/devices\.html"[^>]*>Download oshal Node/);
+  assert.match(html, /href="\/cockpit\/tools\/downloads\.html"[^>]*>Install or update Orbit/);
 });
 
 test('the button guard rejects a removed Clear handler and an unimported home renderer', () => {
@@ -192,7 +192,8 @@ test('every route has exactly one catalog binding and every tool is bound', () =
   for (const file of [
     'routes/phone-control-routes.js', 'routes/phone-control-session-routes.js',
     'routes/phone-control-concierge-routes.js', 'routes/home-summary.js', 'routes/phone-control-config-routes.js',
-    'routes/phone-control-inventory.js'
+    'routes/phone-control-inventory.js', 'routes/phone-control-relay-routes.js',
+    'routes/phone-control-remote-guides.js'
   ]) {
     const prefix = file.includes('home-summary') ? '/home-summary'
       : file.includes('config-routes') ? '/config'
@@ -231,7 +232,7 @@ test('every file the package needs has an extension the kernel stages into the p
 test('the bridge fits its one install command and its version is the package version', async () => {
   const sizes = ['oshal_phone_bridge.py', 'oshal_phone_ble.py', 'oshal_phone_mirror.py', 'oshal_phone_ops.py', 'oshal_phone_lan.py']
     .map((name) => fs.statSync(path.join(PKG, 'bridge', name)).size);
-  assert.ok(sizes.reduce((a, b) => a + b, 0) < 200 * 1024, `bridge sources are ${sizes.join(' + ')} bytes`);
+  assert.ok(sizes.reduce((a, b) => a + b, 0) < 240 * 1024, `bridge sources are ${sizes.join(' + ')} bytes`);
   const { bridgeManifest } = require(path.join(PKG, 'lib', 'bridge-files.js'));
   const link = await import(path.join(PKG, 'tools', 'computer-link.js'));
   assert.ok(link.installCommand(bridgeManifest(PKG)).length < 100 * 1024, 'gzipped install command fits well under 100 KiB');

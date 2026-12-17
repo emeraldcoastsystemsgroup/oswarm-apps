@@ -1,6 +1,11 @@
 
 import { Router, type Request, type Response, type NextFunction, type RequestHandler } from 'express';
 import { AsyncResource } from 'node:async_hooks';
+import { execFile as execFileCb } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { promisify } from 'node:util';
 import multer from 'multer';
 import { createChildLogger } from '@/shared/logger';
 import { requireTrustedServiceUserIdentity } from '@/shared/middleware/trusted-service-user-identity';
@@ -8,11 +13,14 @@ import { randomBytes } from 'node:crypto';
 import { getPrinterAutoStart, listJobs, listPrinters, listRecentSubmissions, type JobRow } from './job-store';
 import { requireUuid } from './data-dir';
 import { BAMBU_KIND, fileKindOf } from './engine/print/printer-adapters';
+import { defaultGcodeProfileForKind, resolveSlicerBackend, sliceStl } from './engine/print/slicer';
+import { SlicerEngineError, isEngineGcodeConfigured, sliceToGcode } from './printing/slicer-engine';
 import { type JobRequest, requireCurrentOutput, withCurrentJob } from './job-outputs';
 import { type PrintRouteDeps, printJob, serviceDepsOf } from './print-routes';
-import { type LoadedPrinter, type PrintModel, type PrintOutcome, loadPrinter, printerFileName, printerState, recordAttempt, sendToBambu, sendToHttpPrinter, PrinterKeyUnreadable } from './print-service';
+import { type LoadedPrinter, type PrintModel, type PrintOutcome, attachLiveStatus, evaluateStart, loadPrinter, printerFileName, printerState, recordAttempt, sendToBambu, sendToHttpPrinter, PrinterKeyUnreadable } from './print-service';
 
 const logger = createChildLogger({ module: 'scan-to-print-service-routes' });
+const execFile = promisify(execFileCb);
 
 /** @description Largest model the service accepts in one request. */
 export const SERVICE_MODEL_MAX_BYTES = 64 * 1024 * 1024;
@@ -75,6 +83,33 @@ function modelOf(file: Express.Multer.File): PrintModel | null {
   return null;
 }
 
+/** @description Slice a posted STL into G-code for an HTTP printer via command or engine. */
+async function slicePostedStl(deps: PrintRouteDeps, printer: LoadedPrinter, model: PrintModel): Promise<{ fileName: string; bytes: Uint8Array } | PrintOutcome> {
+  const slicer = resolveSlicerBackend(deps.env, isEngineGcodeConfigured(deps.slicer, deps.env));
+  if (slicer.backend === 'none') {
+    return { status: 409, uploaded: false, started: false, fileName: null, message: `${printer.row.kind} hosts take sliced G-code from the print service; slice the model first.` };
+  }
+  const fileName = printerFileName(model.name, '.gcode');
+  if (slicer.backend === 'engine') {
+    try {
+      const sliced = await sliceToGcode(deps.slicer, model.bytes, model.name, { profile: defaultGcodeProfileForKind(printer.row.kind) });
+      return { fileName, bytes: sliced.bytes };
+    } catch (error) {
+      if (!(error instanceof SlicerEngineError)) throw error;
+      const status = error.code === 'unavailable' || error.code === 'busy' ? 503 : error.code === 'refused' ? 422 : 502;
+      return { status, uploaded: false, started: false, fileName: null, message: error.reason ?? error.message, ...(error.code === 'unavailable' ? { installHint: deps.slicer.installHint } : {}) };
+    }
+  }
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'scan-svc-slice-'));
+  try {
+    const stlPath = path.join(work, 'in.stl'), gcodePath = path.join(work, 'out.gcode');
+    fs.writeFileSync(stlPath, model.bytes);
+    const res = await sliceStl(slicer.command as NonNullable<typeof slicer.command>, stlPath, gcodePath, deps.execFile ?? ((f, a, o) => execFile(f, a, o)), (p) => fs.existsSync(p));
+    if (!res.ok) return { status: 502, uploaded: false, started: false, fileName: null, message: res.error ?? 'slicer failed' };
+    return { fileName, bytes: new Uint8Array(fs.readFileSync(gcodePath)) };
+  } finally { fs.rmSync(work, { recursive: true, force: true }); }
+}
+
 /**
  * @description Send a posted model to a loaded printer. A model this package slices (STL) starts under
  * the owner's auto-start, read at start time; the caller's own machine instructions (a sliced
@@ -82,6 +117,19 @@ function modelOf(file: Express.Multer.File): PrintModel | null {
  */
 async function sendModel(deps: PrintRouteDeps, sub: string, printer: LoadedPrinter, model: PrintModel): Promise<PrintOutcome> {
   if (printer.row.kind === BAMBU_KIND) return sendToBambu(serviceDepsOf(deps), printer, model, autoStartNow(deps, sub, printer.row.printer_id), 'service');
+  if (model.kind === 'stl') {
+    const sliced = await slicePostedStl(deps, printer, model);
+    if ('status' in sliced) return sliced;
+    const decision = await evaluateStart(autoStartNow(deps, sub, printer.row.printer_id));
+    const outcome = await sendToHttpPrinter(serviceDepsOf(deps), printer, sliced, decision.go);
+    if (outcome.uploaded && decision.error) {
+      outcome.notStartedReason = `whether to start could not be read (${decision.error}); nothing was started`;
+      outcome.message = `Uploaded, not started: ${outcome.notStartedReason}`;
+    } else if (outcome.uploaded && !decision.go) {
+      outcome.message = 'Uploaded. Auto-start is off for this printer, so it waits on the printer for someone to start it.';
+    }
+    return outcome;
+  }
   if (model.kind !== 'gcode') return { status: 409, uploaded: false, started: false, fileName: null, message: `${printer.row.kind} hosts take sliced G-code from the print service; slice the model first.` };
   const outcome = await sendToHttpPrinter(serviceDepsOf(deps), printer, { fileName: model.name, bytes: model.bytes }, false);
   return outcome.uploaded ? { ...outcome, message: 'Uploaded. Posted G-code waits on the printer host for someone to start it.' } : outcome;
@@ -137,7 +185,11 @@ function registerReads(router: Router, deps: PrintRouteDeps): void {
   });
 
   router.get('/submissions', async (req: ServiceRequest, res: Response) => {
-    try { res.json({ submissions: await listRecentSubmissions(deps.pool, req.scanSub as string) }); } catch (error) { logger.error({ err: error }, 'Service submissions failed'); res.status(500).json({ error: 'list_failed' }); }
+    try {
+      const sub = req.scanSub as string;
+      const rows = await listRecentSubmissions(deps.pool, sub);
+      res.json({ submissions: await attachLiveStatus(serviceDepsOf(deps), sub, rows) });
+    } catch (error) { logger.error({ err: error }, 'Service submissions failed'); res.status(500).json({ error: 'list_failed' }); }
   });
 }
 
@@ -178,7 +230,7 @@ function registerFilePrint(router: Router, deps: PrintRouteDeps): void {
       const printer = await loadPrinter(deps.pool, sub, chosen.printerId);
       if (!printer) { res.status(404).json({ error: 'printer_not_found' }); return; }
       const outcome = await sendModel(deps, sub, printer, model);
-      const fileKind = printer.row.kind === BAMBU_KIND ? 'gcode.3mf' : model.kind;
+      const fileKind = printer.row.kind === BAMBU_KIND ? 'gcode.3mf' : model.kind === 'stl' ? 'gcode' : model.kind;
       const submission = outcome.status === 409 ? null : await recordAttempt(deps.pool, sub, { jobId: null, sourceName: String(req.file.originalname || 'model').slice(0, 200), printer, fileKind, outcome, requestedBy: 'service' });
       const failed = outcome.status >= 400 ? { error: 'print_not_sent', message: outcome.message, ...(outcome.installHint ? { installHint: outcome.installHint } : {}) } : {};
       res.status(outcome.status).json({ ...failed, ...answer(outcome, printer, submission, await autoStartForReply(deps, sub, printer.row.printer_id)) });

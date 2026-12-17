@@ -18,6 +18,8 @@
  * Run from the package root with the framework checkout on the alias path:
  *   OSHAL_FRAMEWORK=<oshal checkout> npx vitest run tests/trading-movers-screener.spec.ts
  *
+ * -----------------------------------------------------------------------------
+ *
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import express from 'express';
@@ -219,7 +221,7 @@ describe('GET /reports/movers — the screener is the whole-market source when i
 
 describe('GET /reports/movers — every screener failure degrades to the bounded board, never to a blank', () => {
   const boundedAndPopulated = (body: Record<string, unknown>): void => {
-    expect(body.source).toBe('oshal universe + your watchlist');
+    expect(body.source).toBe('Open Swarm universe + your watchlist');
     expect(body.universeCount).toBeGreaterThan(0);
     expect((body.rows as unknown[]).length).toBeGreaterThan(0);
     expect(String(body.note)).not.toBe('');
@@ -288,7 +290,7 @@ describe('the movers meta line prints the source and the vendor stamp (the surfa
 
   it('a bounded board has no vendor stamp to show, and does not invent one', () => {
     const html = surface.mvMetaHtml({
-      source: 'oshal universe + your watchlist', asOf: '2026-09-16T17:42:00.000Z',
+      source: 'Open Swarm universe + your watchlist', asOf: '2026-09-16T17:42:00.000Z',
       universeCount: 31, note: 'End-of-last-session daily closes on the free IEX feed.',
     });
     expect(html).not.toContain('vendor updated');

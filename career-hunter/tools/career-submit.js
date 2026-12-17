@@ -1,12 +1,20 @@
 (()=>{
   'use strict';const BASE='/api/career-hunter',BOT='cb000000-0000-0000-0000-000000000004';
-  async function request(path,body){
+  async function request(path,body,options){
     let response;
     try{response=await fetch(BASE+path,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json'},
-      body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});}
+      body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',...(options&&options.batch?{careerBatch:true}:{})});}
     catch{throw Error('Submission connection interrupted. Check application status before trying again.');}
     let result;try{result=await response.json();}catch{throw Error('Could not read the submission response (HTTP '+response.status+'). Check application status before trying again.');}
-    if(!response.ok){const error=Error(result.error||'Submission request failed.');error.code=result.code;throw error;}return result;
+    if(!response.ok){
+      const busy=response.status===409&&result.error==='career_run_in_progress';
+      const error=Error(busy?'Career is working on your account. Try again when it finishes.':result.error||'Submission request failed.');
+      error.status=response.status;error.code=busy?result.error:result.code;throw error;
+    }
+    // A refusal whose writes Career kept arrives under 400 with the refusal in the body (the kernel drops the writes of a
+    // request answered 400 or above): it is thrown like any refusal, with what the server said about it.
+    if(result&&result.ok===false&&result.refused===true){const error=Error(result.error||'Submission request failed.');error.status=response.status;error.code=result.code;error.kept=true;error.body=result;throw error;}
+    return result;
   }
   function text(tag,value,parent){const el=document.createElement(tag);el.textContent=value;parent.append(el);return el;}
   function wireModalBack(dialog,key,onBack){
@@ -19,7 +27,9 @@
     });
     return ()=>{dialog.showModal();try{history.pushState({dsSheet:key},'');pushed=true;}catch{}};
   }
-  function reviewDialog(packet,ready){
+  function reviewDialog(packet,availability){
+    const ready=typeof availability==='object'?Boolean(availability?.available):Boolean(availability);
+    const deviceName=typeof availability==='object'?(availability?.selectedDeviceName||''):'';
     return new Promise(resolve=>{
       const dialog=document.createElement('dialog');dialog.className='ck-sheet';dialog.setAttribute('data-ds-sheet','');dialog.setAttribute('data-no-glass','');
       dialog.style.cssText='width:min(700px,calc(100vw - 32px));max-height:85dvh;box-sizing:border-box;overflow:auto;padding:24px;border:1px solid var(--ds-edge,#ccd1df);border-radius:14px;color:var(--ds-ink,var(--text,#202538));background:var(--ds-surface,var(--surface,#fff))';
@@ -32,10 +42,11 @@
       }
       const facts=text('dl','',dialog);facts.style.cssText='display:grid;grid-template-columns:minmax(100px,1fr) 2fr;gap:8px 16px;overflow-wrap:anywhere';
       for(const [key,value]of Object.entries(packet.profile)){text('dt',key.replace(/([a-z])([A-Z])/g,'$1 $2'),facts);text('dd',value,facts).style.margin='0';}
+      text('dt','Your computer',facts);text('dd',ready?(deviceName?deviceName+' (ready)':'Ready'):'Not connected',facts).style.margin='0';
       const footer=text('div','',dialog);footer.style.cssText='display:flex;justify-content:flex-end;gap:12px;margin-top:24px;position:sticky;bottom:0;background:inherit;padding-top:12px';
       const cancel=text('button','Cancel',footer),approve=text('button','Approve and submit',footer);
       cancel.type='button';approve.type='button';cancel.className='ck-tertiary';approve.className='ck-primary';approve.disabled=!ready;
-      if(!ready){text('p','Connect a browser worker before authorizing submission. You can still review both documents.',dialog);}
+      if(!ready){text('p','Connect your chosen device in Job Apply before authorizing submission. You can still review both documents.',dialog);}
       let settled=false;const done=value=>{if(settled)return;settled=true;if(dialog.open)dialog.close();dialog.remove();resolve(value);};cancel.onclick=()=>done(false);approve.onclick=()=>done(true);
       const openDialog=wireModalBack(dialog,'submitReview',()=>done(false));
       dialog.addEventListener('cancel',event=>{event.preventDefault();done(false);});document.body.append(dialog);openDialog();
@@ -56,33 +67,62 @@
       dialog.addEventListener('click',event=>{if(event.target===dialog)done(false);});
       connect.onclick=async()=>{
         connect.disabled=true;cancel.disabled=true;status.textContent='Connecting your dedicated worker…';
+        let made=null;
         try{
           const nativePost=async(path,body)=>{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
             const result=await r.json();if(!r.ok)throw Error('Worker connection was refused. Your account or node permission needs attention.');return result;};
+          const career=async(path,body)=>{const r=await fetch(BASE+path,{method:body?'POST':'GET',cache:'no-store',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});
+            const result=await r.json().catch(()=>({}));if(!r.ok)throw Error(result.error||'Career could not prepare the worker configuration.');return result;};
+          // The registration Career made for this person before is removed first, so a second press never leaves two.
+          const {pending}=await career('/worker-setup');
+          if(pending?.nodeId){
+            const removed=await fetch('/api/computers/'+encodeURIComponent(pending.nodeId),{method:'DELETE'});
+            if(!removed.ok&&removed.status!==404)throw Error('The worker you connected before could not be removed. Remove it on Computers, then try again.');
+            await career('/worker-setup/forget',{nodeId:pending.nodeId});
+          }
           const invite=await nativePost('/nodes/join-codes',{capabilities:[],lifetime_ms:300000});
           const enrolled=await nativePost('/nodes/join',{code:invite.code,kind:'remote',harness:{custom:'browser-form-v1'},capabilities:{browse:true}});
-          await nativePost('/nodes/'+enrolled.node.id+'/bots/'+BOT,{});
-          const config={version:1,kernelUrl:location.origin,nodeId:enrolled.node.id,deviceToken:enrolled.token,botId:BOT,
-            owner:enrolled.node.owner,tenant:enrolled.node.tenant};
-          const blob=new Blob([JSON.stringify(config,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
-          a.href=url;a.download='career-browser-worker.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
-          status.textContent='Worker connected to your account. Install the downloaded private configuration on this computer to bring it online.';
+          made=enrolled.node.id;
+          await nativePost('/nodes/'+made+'/bots/'+BOT,{});
+          const config={version:1,kernelUrl:location.origin,nodeId:made,deviceToken:enrolled.token,botId:BOT,owner:enrolled.node.owner,tenant:enrolled.node.tenant};
+          const kept=await career('/worker-setup',{config});
+          const link=document.createElement('a');link.href=kept.url;link.download='career-browser-worker.json';link.hidden=true;
+          document.body.append(link);link.click();link.remove();made=null;
+          // The browser has its request; Career keeps no copy of the credential after it.
+          setTimeout(()=>{career('/worker-setup/handed',{}).catch(()=>{});},3000);
+          status.textContent='Worker registered. Your browser was asked to save career-browser-worker.json, its private configuration: install it on this computer to bring the worker online. Career cannot see your downloads; if no file arrived, press Create and connect worker again, which replaces this worker.';
           connect.remove();cancel.disabled=false;cancel.textContent='Done';
-        }catch(error){status.textContent=error.message;connect.disabled=false;cancel.disabled=false;}
+        }catch(error){
+          let words=error.message;
+          if(made){const removed=await fetch('/api/computers/'+encodeURIComponent(made),{method:'DELETE'}).catch(()=>null);
+            words+=removed&&(removed.ok||removed.status===404)?' The registration this press made was removed.':' The registration this press made could not be removed; remove it on Computers.';}
+          status.textContent=words;connect.disabled=false;cancel.disabled=false;
+        }
       };
       const openDialog=wireModalBack(dialog,'connectWorker',()=>done(false));
       dialog.addEventListener('cancel',event=>{event.preventDefault();done(false);});document.body.append(dialog);openDialog();
     });
   }
+  /**
+   * @description The three writes of an approved send: approve this exact packet, bind its native ticket, start it. The
+   * server answers a repeat of any of them with the record it already has (the same packet is never approved twice), so a
+   * press Career was too busy to finish is run again safely. My jobs' bulk Send calls this after the person confirmed.
+   * @param {number} postingId The job.
+   * @param {string} packetDigest The exact packet the person approved.
+   * @returns {Promise<object>} The started submission record.
+   */
+  async function approveAndStart(postingId,packetDigest){
+    const approved=await request('/submission-queue',{postingId,packetDigest,approved:true});
+    await request('/submission-queue/'+approved.item.id+'/bind',{});
+    return (await request('/submission-queue/'+approved.item.id+'/start',{})).item;
+  }
   async function reviewAndSubmit(postingId){
     const packet=await request('/submission-review/'+encodeURIComponent(postingId));
     const availability=await workers().catch(()=>({available:false}));
-    if(!await reviewDialog(packet,availability.available))return null;
-    const approved=await request('/submission-queue',{postingId,packetDigest:packet.packetDigest,approved:true});
-    await request('/submission-queue/'+approved.item.id+'/bind',{});
-    const started=await request('/submission-queue/'+approved.item.id+'/start',{});
+    if(!await reviewDialog(packet,availability))return null;
+    const started=await approveAndStart(postingId,packet.packetDigest);
     if(window.CareerJobActions)await window.CareerJobActions.monitor(true).catch(()=>{});
-    return started.item;
+    return started;
   }
   const recovering=new Map();
   function resumeApproved(id){
@@ -138,8 +178,13 @@
   }
   async function workers(){
     const response=await fetch('/api/apply-operator/workers',{cache:'no-store'});if(!response.ok)throw Error('Browser workers unavailable');
-    const raw=await response.json(),workers=(raw.workers||[]).filter(w=>w.boundBots?.includes(BOT));
-    const ready=workers.find(w=>w.available);return {...raw,workers,available:!!ready,defaultClientId:ready?.clientId||null};
+    const raw=await response.json(),workers=(raw.workers||[]).filter(w=>w.boundBots?.includes(BOT)||w.kind==='orbit');
+    const configured=Boolean(raw.selectionConfigured&&raw.selectedDeviceId);
+    const chosen=configured?workers.find(w=>String(w.id||w.clientId)===String(raw.selectedDeviceId)):null;
+    const ready=configured?(chosen?.available?chosen:null):workers.find(w=>w.boundBots?.includes(BOT)&&w.available);
+    const deviceName=raw.selectedDeviceName||chosen?.hostname||ready?.hostname||null;
+    return {...raw,workers,available:!!ready,defaultClientId:ready?.clientId||ready?.id||null,
+      selectedDeviceId:configured?raw.selectedDeviceId:(ready?.id||ready?.clientId||null),selectedDeviceName:deviceName,selectionConfigured:configured};
   }
   /** Whether this visit may connect a computer. A guest visit has no account for a computer to belong to, so it may not. */
   async function canConnect(){
@@ -147,5 +192,5 @@
     const [guest,user]=await Promise.all([read('/api/guest/session'),read('/api/auth/user')]);
     return !((guest&&(guest.guest===true||guest.active===true))||(user&&(user.guest===true||/^urn:oshal:guest:|^guest[-:]/i.test(String(user.sub||user.principal_id||'')))));
   }
-  window.CareerSubmit={reviewAndSubmit,resumeApproved,answerAndReview,connectWorker,synchronize,workers,canConnect,request};
+  window.CareerSubmit={reviewAndSubmit,approveAndStart,resumeApproved,answerAndReview,connectWorker,synchronize,workers,canConnect,request};
 })();

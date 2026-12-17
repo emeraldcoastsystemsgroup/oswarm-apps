@@ -60,8 +60,8 @@ cases:
       maxMemoryMb: 256
     installation: never
   - id: pulls-cold-read
-    name: The pull-rate read survives a cold archive
-    purpose: Call the compiled GET /pulls with a service double that fails the way the kernel's world port does - no database, network or provider.
+    name: The pull-rate, sentiment and entities reads over a cold archive
+    purpose: Call the compiled GET /pulls (world-pulls), GET /sentiment (world-sentiment), and GET /entities (world-entities) routes with a service double that fails the way the kernel's world port does - no database, network or provider.
     level: unit
     runner:
       kind: node-test
@@ -69,8 +69,9 @@ cases:
       files:
         - tests/pulls-cold-read.test.js
     expected:
-      - One 'World archive read timed out' is retried once and the pulls answer 200; the retry is logged.
+      - One 'World archive read timed out' on world-pulls (GET /pulls) or world-sentiment (GET /sentiment) is retried once and answers 200; the retry is logged.
       - Two timeouts answer 503 archive_unavailable with a plain message; any other failure keeps 500 read failed and is not retried.
+      - GET /entities (world-entities) forwards limit=200, defaults to 50 when omitted, and masks unexpected errors as 500 read failed.
     prerequisites:
       - runner:node-test
     sideEffects: none
@@ -162,6 +163,7 @@ cases:
         - tests/world-operations.test.cjs
     expected:
       - The manifest mounts the route with auth operator, and ping answers only on a core that carries World source control.
+      - WORLD-OPERATIONS-OPERATOR-001 requires the trusted signed-in operator before any operations handler runs.
       - The sources read returns the core description and answers 503 when World is not configured.
       - A switch refuses a non-boolean and an unknown source before touching the store, and records the caller subject.
       - Five explicit collector requests check current native writer admission and preserve actual partial results.
@@ -189,6 +191,7 @@ cases:
       - The page script parses as a classic script and carries no backtick or dollar-brace.
       - Every schedule and source renders with names and URLs escaped, and a cadence that differs names the manifest default.
       - Each control sends its documented PATCH, and a non-operator is told the page is operator-only.
+      - WORLD-COLLECTOR-RECEIPT-001 presents complete, partial, skipped and failed pulls in readable language and preserves explicit zero-record outcomes.
     prerequisites:
       - runner:node-test
     sideEffects: none
@@ -216,6 +219,30 @@ cases:
     sideEffects: none
     isolation:
       mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: metric-and-neighbors
+    name: World metric and neighbors tool routes
+    purpose: >-
+      Drive the compiled GET /api/world/metric and GET /api/world/neighbors routes behind the world-metric
+      and world-neighbors tools: verify default and explicit query parameters, 400 missing-parameter
+      refusals, 503 disabled-service responses, and 500 backend error masking.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/metric-neighbors.test.js
+    expected:
+      - Manifest declares world-metric and world-neighbors backed by GET /api/world/metric and GET /api/world/neighbors.
+      - Valid queries forward defaults and explicit metric, days, and depth parameters and answer 200.
+      - Missing entity or id refuses 400 without calling the service, disabled service returns 503, and backend failures return 500 read failed without leaking internal errors.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
     limits:
       timeoutMs: 15000
     installation: never

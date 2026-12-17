@@ -168,6 +168,14 @@ export function hasEdgeWorker(): boolean {
   return pickEdgeClient() !== null;
 }
 
+/** Report whether the installation can use its worker registry alongside the current worker state. */
+export function edgeWorkerStatus() {
+  const registry = remoteClientRegistry as typeof remoteClientRegistry & { availability?: { reason?: string } };
+  return registry.availability?.reason === 'native_worker_executor_unavailable'
+    ? { gpuWorker: false, workerRuntimeAvailable: false }
+    : { gpuWorker: hasEdgeWorker() };
+}
+
 /** A bare box-script python invocation (kohya venv interpreter, double-quoted for $env expansion). */
 function pyScript(script: string, args: string): string {
   return `& ${psBoxPath(BOX_VENV_PY)} ${psBoxPath(`${BOX_REPO}/scripts/comfyui-edge/${script}`)} ${args}`.trim();

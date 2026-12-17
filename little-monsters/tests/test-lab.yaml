@@ -1,5 +1,74 @@
 version: 1
 cases:
+  - id: lm-reader-preserves-note
+    name: Opening a textbook preserves a draft note
+    purpose: >-
+      APP-LM-READER-CONTENT-001. Exercise the shipped textbook reader and note editor on a phone with an
+      isolated Chromium instance and synthetic book data.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-ux-files.test.cjs
+    expected:
+      - The reader shows the fetched paragraph before the draft-preservation workflow continues.
+      - Starting a note on that book and opening an ordinary file creates separate notes and leaves the original draft intact.
+      - Existing notes reopen, and the textbook shelf and reader show titles without exposing storage identifiers.
+    prerequisites: [runner:node-test, browser:chromium, runtime:store-pinned-toolchain]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the temporary browser and loopback server. All notes and books belong to this fixture.
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: lm-concierge-and-tutor-layout
+    name: Little Monsters Concierge restoration and full-bleed Class Tutor layout
+    purpose: 'Verify manifest hideChatPanel: false and inline class-tutor binding, host frame preservation of cockpit #chatPanel, Little Monsters styling on .jarvis-chat with white on-accent contrast, and full-bleed desktop (1440x900, 1280x800) and mobile (390x844) Class Tutor geometry.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-concierge-and-tutor-layout.test.cjs
+    expected:
+      - ribbon.hideChatPanel is false and chatBot class-tutor is inline and bound in authorization.yaml.
+      - Page frame preserves cockpit #chatPanel and .panel-resize-handle without adding body.zen-mode.
+      - ui/little-monsters.css defines --text-on-accent and styles .jarvis-chat so Concierge and Tutor match Little Monsters.
+      - Tutor page fills desktop width without a 980px cap or duplicate outer header/History/New chat/chip chrome and fits mobile without horizontal overflow.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: lm-shared-window-adapter
+    name: Class Tutor shared chat window transport adapter
+    purpose: Verify compiled tutor route fail-closed model/persistence guards, closed model choice, separated image/document attachments, immediate material revocation, and 412x915 touch + 1440x900 desktop shared chat window mounting.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-shared-window-adapter.test.cjs
+    expected:
+      - Model refusals, empty answers, and persistence failures write zero messages, mint no grounding receipt, and award zero XP.
+      - Optional closed choice:{provider,model} validates strictly before model execution while omitted choice preserves Automatic and 5-minute server XP dedupe.
+      - Images, text/unreadable documents, and legacy base64 PDFs stay separated without /api/vision/describe double-spend.
+      - Concurrent 412x915 touch and 1440x900 desktop tabs isolate class grounding and school-scoped UUID thread list/replay/delete while keeping non-adapter concierges intact.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
   - id: lm-curriculum-videos-and-rp
     name: Curriculum videos and reference product features
     purpose: Verify the 168-topic curriculum video catalog, lasting media streaming, and RP-LM-01 through RP-LM-05 owner-scoped backend and UI contracts.
@@ -189,6 +258,32 @@ cases:
       mode: none
     limits:
       timeoutMs: 180000
+    installation: never
+  - id: lm-flashcard-study-opens
+    name: Study opens the chosen flashcard set
+    purpose: >-
+      APP-LM-FLASHCARD-LOADING-001. Study opens the chosen cards even when the relationship policy refuses study preferences.
+      Exercise actions during loading, recovery after a failed read, and opening a new Topic Study Pack from its class page.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-flashcard-study-opens.test.cjs
+    expected:
+      - At 412x915, Study on a set in My flashcards opens the set's first card over the compiled flashcard route while every statement on lm_flashcard_study_prefs is refused with the kernel's words; the cards read answers 200 and the refusal is logged.
+      - The card flips to its back, Got it! moves to the next card face up, and ← My flashcards returns to the list.
+      - A pending deck ignores touch and card shortcuts. Enter flips the first card once it loads and activates the Try again button when that button has focus.
+      - A set whose read fails says it could not be opened, keeps Back to my flashcards and offers Try again, which opens the set; it never shows No flashcards yet or Pick a set.
+      - After a Topic Study Pack is saved, the class page reports it as ready with no script error, reads the class's flashcard sets again, and its Study Flashcards link opens the set on its first card.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
     installation: never
   - id: lm-index-handoff
     name: Old index address hand-off
@@ -579,6 +674,8 @@ cases:
       - >-
         The existing package security or documentation contract passes using only synthetic records and local
         fixtures.
+      - CATALOG-LM-LECTURE-UPLOAD-OWNER-001 preserves the signed-in private class owner in the ticket request and marks a refused intake failed while retaining the recording.
+      - CATALOG-LM-LECTURE-RECORDING-002 streams only a class-authorized retained recording and uses explicit inline or attachment delivery.
     prerequisites:
       - runner:node-test
     sideEffects: fixture-write
@@ -590,6 +687,62 @@ cases:
     limits:
       timeoutMs: 60000
       maxMemoryMb: 512
+    installation: never
+  - id: lm-recorder-crash-recovery
+    name: Little Monsters recovered recording download
+    purpose: Confirm that a local interrupted recording remains available from the phone cockpit.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-ux-recorder.test.cjs
+    expected:
+      - CATALOG-LM-CRASH-AUDIO-RECOVERY-003 opens the recorder in its own tab and downloads the exact recovered audio bytes.
+    prerequisites: [runner:node-test, browser:chromium, runtime:store-pinned-toolchain]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the local server and Chromium profile holding the synthetic draft and file.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: lm-lecture-fixture-retirement
+    name: Retire a synthetic lecture from a native shared school
+    purpose: >-
+      Follow tests/lecture-fixture-retirement.md in a disposable native installation with shared
+      school scope. Create and reopen one private lecture as an ordinary learner, independently
+      verify its recording, and check exact row and file readbacks after supported fixture retirement.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/lecture-fixture-retirement.md
+    expected:
+      - CATALOG-LM-LECTURE-FIXTURE-RETIREMENT-004 verifies the owned recording bytes and the exact ticket's retirement before erasing the learner.
+      - Supported retirement leaves zero fixture learner, enrollment, class, lecture and owned artifact records. The erased learner token is refused.
+      - An unrelated synthetic class and recording remain readable with unchanged digests.
+      - CATALOG-LM-CLASS-WORKSPACE-RETIREMENT-005 verifies an authorized native teacher's deletion removes the exact recording and transcript. A refused workspace cleanup preserves the archived class and supports a retry. No new lecture or reactivation is admitted while retirement is pending.
+      - A delete during an admitted lecture write gets HTTP 409 while the lecture request completes. Repeating delete after the write finishes is allowed.
+      - CATALOG-LM-CLASS-RETIREMENT-RESUME-006 verifies that the owning teacher can leave the class after an interrupted delete, reopen it from Home, and retry through the visible Manage control.
+    prerequisites:
+      - browser:chromium
+      - runtime:disposable-native-installation
+      - fixture:shared-school-with-synthetic-learner
+      - fixture:scoped-read-only-inspector
+      - runtime:ffmpeg-ffprobe
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: >-
+        Close only the fixture's browser tabs and remove the disposable installation, its database
+        and owned audio scratch after saving the independent readback. The baseline failure stays
+        visible if supported retirement leaves residual school records.
+    limits:
+      timeoutMs: 300000
+      maxMemoryMb: 1024
     installation: never
   - id: lm-roster-audit
     name: Little Monsters roster audit
@@ -1117,3 +1270,105 @@ cases:
       timeoutMs: 60000
       maxMemoryMb: 256
     installation: never
+
+  - id: lm-read-to-me
+    name: Read to Me tape engine and routes
+    purpose: Verify PDF/OCR page segmentation, repeating header stripping, voice.speak chunk sizing, WAV duration timing, sharp+ffmpeg MP4 generation, byte-range streaming, bookmarks, Study Lens vision/OCR, watch deduplication, and tenant isolation.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-read-to-me.test.cjs
+    expected:
+      - Multi-page PDFs strip repeating headers/footers while preserving explicit Page and Q markers and chunks below 950 characters.
+      - Neural TTS synthesis measures exact WAV durations and builds a playable H.264/AAC highlighted MP4 tape streamed with 206 byte ranges.
+      - Foreign students and tenants receive 404 on tapes, bookmarks, and media streams; email watch hits deduplicate by messageId and attachmentId.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Temporary lasting directory under os.tmpdir() and in-memory pool removed on teardown.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+
+  - id: lm-read-to-me-browser
+    name: Read to Me Tape Deck and Study Lens in Chromium
+    purpose: Exercise synchronized playback, rail section navigation, interim "ok stop" bookmarking with echo filtering, email assignment watch attachment sync, Study Lens capture, responsive layout, and Tutor Camera visibility in Chromium.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-read-to-me-browser.test.cjs
+    expected:
+      - Clicking a rail section jumps playback and highlights the active line; interim "ok stop" pauses playback, creates a persistent bookmark, and places a scrub flag while spoken speaker echo is ignored.
+      - Assignment email watches sync matching PDFs from /api/email/message/:id/attachment/:attachmentId into Read to Me tapes, and Study Lens submits explain captures cleanly.
+      - Pages keep zero horizontal overflow at 1440px and 412px, and the Tutor keeps its Study Lens link visible under lm-shared-window.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 512
+    installation: never
+
+  - id: lm-study-packages
+    name: Study package validation, bindings and Code drills diff
+    purpose: Hold a version 1 study package to its contract and every new study-package route, tool and the study-package-import action to the permissions of the routes they call.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-study-packages.test.cjs
+    expected:
+      - The fixture package is accepted; a wrong version, a non-https link, an unknown drill language, js-tests on a non-JavaScript drill, oversize notes or downloads, a bad download name or type, an unknown field and a Social Security number are each refused with their path.
+      - Every study-package route, the four tools and the artifact action are bound, each tool with exactly its route's permissions; migration 045 is listed, plain declarations only, and its five tables have owner-scoped relationship rules.
+      - The Code drills line diff keeps shared lines, marks the learner's and the answer's lines on their own sides, and escapes code.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain]
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+
+  - id: lm-study-packages-native
+    name: Study packages through the native kernel
+    purpose: Import study packages through the shipped migrations and compiled routes inside the isolated native process host on a disposable PostgreSQL.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/authorization/native-study-packages.test.cjs
+    expected:
+      - A JSON import makes one private adult class with its sets, quiz, drills, download and My Day block; sending it again updates the same class (revision 2) and never adds a second.
+      - A refused package writes nothing and lists its problems; another student gets 404 for the class plan, a drill and the progress, and gets a class of their own when they send the same package.
+      - A stored topic quiz is graded by POST /quiz-results, a topic studied and a drill done appear in the progress read-back, and the download and the notes PDF answer.
+      - A multipart package larger than the 512 KiB JSON body imports, and its 1.5 MiB download streams back whole from lasting storage.
+      - The class tutor runs lm-code-drills, lm-code-drill, lm-code-drill-done and lm-study-package-progress through native HTTP; only model wording is scripted.
+      - The kernel's Send to menu lists study-package-import for application/json at /api/little-monsters/study-packages/import, and a resend there replaces only the topic it names while the other topic, the download, the study blocks and the class fields stay.
+    prerequisites:
+      - runner:node-test
+      - engine-container:disposable-postgres
+      - checkout:native-kernel
+      - runtime:kernel-node-dependencies
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/authorization/native-study-packages.rs
+        - tests/authorization/native-study-packages.test.cjs
+      cleanup: Remove the uniquely named Rust test target and fixture directory; drop only the owned database on the explicitly supplied disposable loopback PostgreSQL.
+    limits:
+      timeoutMs: 1500000
+    installation: never
+

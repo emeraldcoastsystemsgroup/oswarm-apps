@@ -8,6 +8,8 @@ export interface PartRow {
   massG: number;
   approxUsd: number;
   source: string;
+  /** Optional nominal sensor scan or output rate in Hz (datasheet class figure). */
+  rateHz?: number;
 }
 
 /** @description A drone motor row: the identity block plus the propulsion block. */
@@ -68,6 +70,7 @@ function rowById(list: PartList, id: string): Obj {
   text(row, 'source', where);
   positive(row, 'massG', where);
   positive(row, 'approxUsd', where);
+  if (row.rateHz !== undefined) positive(row, 'rateHz', where);
   return row;
 }
 

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en" data-theme="midnight" data-career-surface="journey">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Application tracking</title>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css"><script src="/shared/ui/js/surface-theme.js"></script>
+<link rel="stylesheet" href="/api/career-hunter/static/career-journey.css"><link rel="stylesheet" href="/api/career-hunter/static/career-kit.css">
+<style>
+*{box-sizing:border-box}body{margin:0}.wrap{max-width:1180px;margin:auto;padding:22px 20px 60px}
+h1{margin:8px 0 4px}h2{font-size:18px;margin:0 0 10px}.muted{color:var(--text-secondary,#8993a5)}
+.panel{padding:18px;border:1px solid var(--border-color,#39404f);border-radius:14px;margin:14px 0;background:var(--bg-card,transparent)}
+.funnel{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.stat{padding:12px;border:1px solid var(--border-color,#39404f);border-radius:12px}.stat b{display:block;font-size:24px}.stat span{font-size:13px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 14px;border:1px solid var(--border-color,#39404f);border-radius:10px;background:transparent;color:inherit;font:inherit;cursor:pointer;text-decoration:none}
+.btn.go{background:var(--accent-primary,#635bd7);color:var(--text-on-accent,#fff);border-color:transparent;font-weight:600}
+.btn:disabled{opacity:.55;cursor:wait}
+ul.items{list-style:none;padding:0;margin:0}ul.items li{padding:12px 0;border-bottom:1px solid var(--border-color,#39404f)}
+.item-head{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;justify-content:space-between}.item-head b{overflow-wrap:anywhere}
+.why{font-size:13.5px;margin:4px 0}.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+select{min-height:40px;max-width:100%;border-radius:10px;border:1px solid var(--border-color,#39404f);background:transparent;color:inherit;padding:6px;font:inherit}
+table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--border-color,#39404f)}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.tables{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px}.scroll{overflow-x:auto}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;border:1px solid var(--border-color,#39404f)}.badge.warn{border-color:var(--status-warning,#b45309)}
+#state{min-height:22px}#error{color:var(--status-error,#e67d7d)}[hidden]{display:none!important}
+@media(max-width:600px){.wrap{padding:16px 12px 40px}.panel{padding:14px}.stat b{font-size:20px}select{font-size:16px;width:100%}}
+</style>
+<link rel="stylesheet" href="/api/career-hunter/static/career-frame.css"><script src="/api/career-hunter/static/career-frame.js"></script>
+</head><body><main class="wrap">
+<a href="/api/career-hunter/board-native?view=status">&larr; Applications</a>
+<h1>Application tracking</h1>
+<p class="muted">What each employer's emails proved about your applications: the confirmation, the answer, and what Career closed. Closed applications stay in every count.</p>
+<p id="state" role="status" aria-live="polite"></p><p id="error" role="alert"></p>
+<section class="panel" aria-labelledby="funnelHead"><h2 id="funnelHead">Your applications</h2><div class="funnel" id="funnel"></div><p class="muted" id="times"></p></section>
+<section class="panel" aria-labelledby="reviewHead"><h2 id="reviewHead">To review</h2><p class="muted">Career never guesses these onto a job. File each one, or say it is not about an application.</p><ul class="items" id="review"></ul></section>
+<section class="panel" aria-labelledby="archivedHead"><h2 id="archivedHead">Closed and archived</h2><p class="muted">Applications an employer's email said are not moving forward. Undo puts one back where it was.</p><ul class="items" id="archived"></ul></section>
+<section class="panel" aria-labelledby="ratesHead"><h2 id="ratesHead">By employer, site and source</h2><div class="tables" id="rates"></div></section>
+<section class="panel" aria-labelledby="backfillHead"><h2 id="backfillHead">Earlier mail</h2><p class="muted" id="backfillState"></p><button class="btn" type="button" id="backfill">Read my mailbox back to my first application</button></section>
+</main><script src="/api/career-hunter/static/career-applications-tracking.js"></script></body></html>

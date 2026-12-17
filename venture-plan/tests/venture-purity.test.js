@@ -35,7 +35,7 @@ const ENGINE_MODULES = [
   'venture-primitives', 'venture-currency', 'venture-rebaseline', 'venture-issues', 'venture-assumptions', 'venture-bom',
   'venture-landed', 'venture-fba-tables', 'venture-channels', 'venture-demand',
   'venture-schedule', 'venture-headcount', 'venture-financials', 'venture-sensitivity',
-  'venture-figures', 'venture-model',
+  'venture-figures', 'venture-model', 'venture-compare', 'venture-quote-parser',
 ];
 
 test('every engine module is COMPILED and committed beside its source', () => {

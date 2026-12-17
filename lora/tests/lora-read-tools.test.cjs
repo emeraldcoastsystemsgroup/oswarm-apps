@@ -7,25 +7,62 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const { createRequire } = require('node:module');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..');
-const yaml = require(path.join(ROOT, '..', 'scripts', 'toolchain', 'node_modules', 'js-yaml'));
+const TOOLCHAIN = path.resolve(process.env.STORE_CI_TOOLCHAIN || path.join(ROOT, '..', 'scripts', 'toolchain'));
+const yaml = createRequire(path.join(TOOLCHAIN, 'package.json'))('js-yaml');
 const manifest = yaml.load(fs.readFileSync(path.join(ROOT, 'oshal-app.yaml'), 'utf8'));
 const catalog = yaml.load(fs.readFileSync(path.join(ROOT, 'authorization.yaml'), 'utf8'));
 const persona = yaml.load(fs.readFileSync(path.join(ROOT, 'personas', 'lora-director.yaml'), 'utf8'));
 
-for (const [name, route] of [['lora-characters', '/characters'], ['lora-models', '/models']]) {
+for (const [name, route, endpoint] of [
+  ['lora-characters', '/characters', 'GET /api/lora/characters'],
+  ['lora-models', '/models', 'GET /api/lora/models?subject={input.subject}'],
+  ['lora-scorecard', '/scorecard', 'GET /api/lora/scorecard?subject={input.subject}&version={input.version}'],
+  ['lora-dataset', '/dataset', 'GET /api/lora/dataset?subject={input.subject}'],
+]) {
   test(`${name} reads GET ${route} under the same permission the route needs`, () => {
     const tool = manifest.tools.find((t) => t.name === name);
-    assert.equal(tool.executor.apiEndpoint, `GET /api/lora${route}`);
+    assert.ok(tool, name);
+    assert.equal(tool.executor.apiEndpoint, endpoint);
     assert.equal(tool.requiresApproval, false);
+    assert.equal(tool.defaultAuthMode, 'auto');
     const http = catalog.bindings.http.find((b) => b.method === 'GET' && b.path === route);
     const bound = catalog.bindings.tools.find((b) => b.id === name);
     assert.deepEqual(bound.allOf, http.allOf);
-    assert.ok(fs.readFileSync(path.join(ROOT, 'routes', 'bot-lora-routes.js'), 'utf8').includes(`router.get('${route}'`));
+    const routeCode = fs.readFileSync(path.join(ROOT, 'routes', route === '/dataset' ? 'lora-dataset-ingest.js' : 'bot-lora-routes.js'), 'utf8');
+    assert.ok(routeCode.includes(`router.get('${route}'`), route);
   });
 }
+
+test('all approval-held studio action tools match their HTTP bindings and persona instructions', () => {
+  const actions = [
+    ['lora-create-character', 'POST', '/characters'],
+    ['lora-train', 'POST', '/train'],
+    ['lora-validate', 'POST', '/validate'],
+    ['lora-improve', 'POST', '/improve'],
+    ['lora-activate-model', 'POST', '/characters/:subject/active'],
+    ['lora-overnight-toggle', 'POST', '/characters/:subject/autonomous'],
+    ['lora-delete-character', 'DELETE', '/characters/:subject'],
+    ['lora-dataset-import', 'POST', '/dataset/import'],
+    ['lora-delete-model', 'DELETE', '/models/:subject/:version'],
+  ];
+  for (const [name, method, route] of actions) {
+    const tool = manifest.tools.find((t) => t.name === name);
+    assert.ok(tool, `${name} declared in oshal-app.yaml`);
+    assert.equal(tool.defaultAuthMode, 'ask', `${name} defaultAuthMode`);
+    assert.equal(tool.requiresApproval, true, `${name} requiresApproval`);
+    assert.ok(typeof tool.cardText === 'string' && tool.cardText.trim().length > 0, `${name} cardText`);
+    const http = catalog.bindings.http.find((b) => b.method === method && b.path === route);
+    const bound = catalog.bindings.tools.find((b) => b.id === name);
+    assert.ok(http && bound, `${name} bound in authorization.yaml`);
+    assert.deepEqual(bound.allOf, http.allOf, `${name} permissions match HTTP route`);
+    assert.ok(persona.perspective.includes(name), `${name} documented in lora-director.yaml`);
+  }
+  assert.doesNotMatch(persona.perspective, /do not generate images, train models, or run commands yourself/);
+});
 
 test('the director calls the read tools instead of saying it cannot see them', () => {
   assert.match(persona.perspective, /call lora-characters or\s+lora-models/);
@@ -83,4 +120,5 @@ test('the source tools named by the persona remain offered to source-editor with
   assert.match(persona.perspective, /prepare the native approval card, then wait\s+for approval and its result/);
   assert.match(persona.perspective, /Source editing never authorizes training, image generation or autonomous execution/);
   assert.match(persona.perspective, /image\.applied_revision and image\.caption_revision and applied status/);
+  assert.match(manifest.tools.find(tool => tool.name === 'lora-dataset').usageInstructions, /queued or failed image has no confirmed worker caption/);
 });

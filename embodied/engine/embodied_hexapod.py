@@ -115,8 +115,8 @@ class HexapodPlant:
         self.free_dof = int(m.jnt_dofadr[free])
         self.floor = m.geom("floor").id
         self.foot_geoms = [m.geom(f"{leg}-foot").id for leg in LEG_IDS]
-        self.gyro_adr = int(m.sensor("gyro").adr)
-        self.accel_adr = int(m.sensor("accel").adr)
+        self.gyro_adr = int(m.sensor("gyro").adr[0])
+        self.accel_adr = int(m.sensor("accel").adr[0])
         spring = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, "spring")
         self.spring_jnt = None if spring < 0 else spring
         self.spring_qpos = None if spring < 0 else int(m.jnt_qposadr[spring])

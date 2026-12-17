@@ -13,6 +13,7 @@ const logger_1 = require("@/shared/logger");
 const education_dashboard_routes_1 = require("./education-dashboard-routes");
 const education_access_1 = require("./education-access");
 const education_progress_1 = require("./education-progress");
+const education_study_package_progress_1 = require("./education-study-package-progress");
 const logger = (0, logger_1.createChildLogger)({ module: 'education-progress-routes' });
 const UUID_PATTERN = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const CLIENT_XP_COOLDOWNS = {
@@ -177,6 +178,8 @@ async function recordQuizResult(ctx, req, res) {
         finally {
             client.release();
         }
+        await (0, education_study_package_progress_1.recordStudyQuizScore)(ctx.pool, caller, attemptId, grade.scorePercent)
+            .catch(err => logger.error({ err, attemptId }, 'Study package quiz score was not recorded'));
         await (0, education_progress_1.awardXP)(ctx, caller.studentId, 'quiz_completed', { attemptId }, `quiz:${attemptId}:completed`);
         if (grade.scorePercent >= 90) {
             await (0, education_progress_1.awardXP)(ctx, caller.studentId, 'quiz_high_score', { attemptId }, `quiz:${attemptId}:high-score`);

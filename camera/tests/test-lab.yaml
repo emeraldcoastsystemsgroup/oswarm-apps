@@ -1,5 +1,60 @@
 version: 1
 cases:
+  - id: installed-generated-capture
+    name: Installed Camera generated-device capture on desktop and phone
+    purpose: >-
+      Run node camera/tests/installed-capture-acceptance.mjs --execute with
+      OSHAL_CAMERA_ACCEPTANCE_BASE_URL, OSHAL_CAMERA_ACCEPTANCE_TOKEN,
+      OSHAL_CAMERA_ACCEPTANCE_OUTPUT and STORE_CI_TOOLCHAIN. Use an existing
+      authorized actor, a real native session and explicitly generated Chromium
+      camera input in the signed-in Today cockpit. Require an empty remote fleet; no physical camera or remote
+      command, provider, new person or role grant is involved.
+    level: live
+    runner:
+      kind: external
+      scope: package
+      files: [tests/installed-capture-acceptance.mjs]
+    expected:
+      - MEDIA-CAMERA-COCKPIT-DOWNLOAD-005 uses the actual desktop and touch-phone Today controls to save PNG photos and real video and timelapse files. Repeat downloads match the original names and bytes.
+      - The six files reopen after clearing the temporary strip and reloading the cockpit. FFprobe and FFmpeg independently decode nonempty image content and multiple recorded frames.
+      - The temporary strip clears only after in-page confirmation, tracks stop, no remote-camera command or page/native dialog error occurs, and the exact minted native session is revoked and then refused.
+    prerequisites: [runner:node, credential:camera-acceptance-actor, install:camera, runtime:chromium, runtime:ffmpeg-ffprobe]
+    sideEffects: external-write
+    isolation:
+      mode: live
+      cleanup: Stop generated camera tracks, clear only each new context's temporary strip, revoke only the minted native session and close contexts/browser. Retain uniquely named downloaded evidence. No production camera data is changed.
+    limits: {timeoutMs: 180000, maxMemoryMb: 1024}
+    installation: never
+  - id: installed-physical-capture
+    name: Owned capture from an approved paired physical camera
+    purpose: >-
+      Use the signed-in Cameras screen with one approved stationary camera and a synthetic paper target.
+      Verify the selected device and capture mode, reopen the protected output, independently decode it,
+      and ask the approved concierge for read-only status of the same capture.
+    level: live
+    runner:
+      kind: external
+      scope: package
+      files: [tests/installed-physical-capture.md]
+    expected:
+      - MEDIA-CAMERA-PHYSICAL-CAPTURE-003 selects the approved device, changes its capture mode, and captures the synthetic target through the ordinary controls.
+      - The same owner reopens the exact capture after reload. Its protected original decodes, matches the capture receipt, and cannot be opened by a separate ungranted test identity.
+      - The read-only concierge identifies the same device and capture without issuing a device command.
+      - Stopping the fixture lease makes the device unavailable. Only the fixture session, pairing, capture and test files are retired.
+    prerequisites:
+      - install:camera
+      - browser:chromium
+      - credential:camera-acceptance-actor
+      - device:approved-stationary-camera
+      - runtime:native-camera-capture-transport
+      - provider:approved-camera-concierge
+      - runtime:ffmpeg-ffprobe
+    sideEffects: external-write
+    isolation:
+      mode: live
+      cleanup: Stop the fixture camera, restore its mode, retire only the owned capture and fixture lease by their exact identifiers, revoke only the scoped test sessions, and close the disposable tabs.
+    limits: {timeoutMs: 300000, maxMemoryMb: 1024}
+    installation: never
   - id: audience-view
     name: Audience view contract
     purpose: >-
@@ -42,7 +97,8 @@ cases:
       files:
         - tests/camera-chat-native.test.cjs
     expected:
-      - With no camera the reply is the runtime's own detail, available is false, no bot turn runs and no command executes.
+      - MEDIA-CAMERA-CONCIERGE-UNAVAILABLE-004 preserves the exact native availability detail and names the supported browser path without telling the user to start a node. No model, telemetry or device call runs.
+      - A legacy runtime with an empty fleet retains its existing node setup hint.
       - With a camera exactly one bot turn names b0200000-0000-0000-0000-000000000001 and the interpreted command runs once.
       - The manifest declares camera-operator with that identity.
     prerequisites:
@@ -136,6 +192,9 @@ cases:
         - tests/camera-capture-screen.test.cjs
     expected:
       - With no camera node no Fleet, Control, Telemetry, Event log, Connect, Disconnect or inline Concierge is shown, and the Cameras tab is withheld.
+      - MEDIA-CAMERA-NATIVE-REMOTE-STATUS-001 verifies the visible Camera screen shows the unavailable remote capture notice and keeps the browser camera control available.
+      - MEDIA-CAMERA-EMPTY-CAPTURE-GUIDANCE-002 verifies that an empty capture strip points to camera activation while the shutter is disabled, including after a mode change or reload.
+      - MEDIA-CAMERA-FLEET-POLL-001 verifies that one slow fleet read blocks subsequent polls. Discovery pauses while hidden and refreshes when visible again. No control request is sent.
       - The live preview takes the width; one round shutter of at least 64px sits centred below it; Photo, Video and Timelapse are beside it; every control is at least 44px.
       - A photo, a video and a timelapse each save a non-empty file to this computer and land in the captures strip, newest first.
       - Clear the captures list and Delete all media confirm in the page; no window.alert, confirm or prompt opens.
@@ -153,4 +212,25 @@ cases:
       mode: none
     limits:
       timeoutMs: 90000
+    installation: never
+
+  - id: camera-bot-tools-contract
+    name: Inline concierge posture, tool schemas, plain-prose rule, and tool_call fence
+    purpose: 'Verify camera-operator declares explicit inline posture, chatBot binding, object inputSchemas on all four tools, and plain-prose + ```tool_call {"tool": ...} instructions for oshald.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/camera-bot-tools-contract.test.cjs
+    expected:
+      - camera-operator declares posture inline and chatBot camera-operator with explicit object inputSchemas on all four tools.
+      - personas/camera-operator.yaml teaches plain prose for direct chat and the ```tool_call fence using "tool" for all four declared tools.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
     installation: never

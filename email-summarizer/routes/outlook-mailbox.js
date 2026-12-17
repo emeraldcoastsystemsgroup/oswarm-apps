@@ -16,7 +16,7 @@
  * @module outlook-mailbox
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.GraphRequestError = exports.OUTLOOK_MAX_PAGES = exports.OUTLOOK_MAX_LIST = void 0;
+exports.GraphRequestError = exports.MAX_ATTACHMENT_BYTES = exports.OUTLOOK_MAX_PAGES = exports.OUTLOOK_MAX_LIST = void 0;
 exports.clampListSize = clampListSize;
 exports.clampDays = clampDays;
 exports.normalizeGraphMessage = normalizeGraphMessage;
@@ -25,15 +25,19 @@ exports.buildInboxListUrl = buildInboxListUrl;
 exports.pageOutlookInbox = pageOutlookInbox;
 exports.listOutlookInbox = listOutlookInbox;
 exports.validMessageId = validMessageId;
+exports.validAttachmentId = validAttachmentId;
 exports.getOutlookMessage = getOutlookMessage;
+exports.getOutlookAttachment = getOutlookAttachment;
 exports.outlookEventsToday = outlookEventsToday;
 exports.outlookOwnAddress = outlookOwnAddress;
+const mail_content_1 = require("./mail-content");
 const GRAPH_ORIGIN = 'https://graph.microsoft.com';
 const GRAPH_BASE = `${GRAPH_ORIGIN}/v1.0`;
 /** Largest list the surfaces ask for; also the Graph $top ceiling this adapter sends. */
 exports.OUTLOOK_MAX_LIST = 50;
 /** Pages followed through @odata.nextLink before the adapter stops, whatever the cap. */
 exports.OUTLOOK_MAX_PAGES = 5;
+exports.MAX_ATTACHMENT_BYTES = 7 * 1024 * 1024;
 const MAX_DAYS = 30;
 const SNIPPET_MAX = 300;
 const BODY_MAX = 20000;
@@ -213,17 +217,6 @@ async function listOutlookInbox(token, options, fetchImpl, now = new Date()) {
     }
     return out.sort((a, b) => (Number(b.internalDate) || 0) - (Number(a.internalDate) || 0));
 }
-/** HTML body → readable text (fallback when Graph ignores the text preference). */
-function htmlToText(html) {
-    return html
-        .replace(/<style[\s\S]*?<\/style>/gi, '')
-        .replace(/<script[\s\S]*?<\/script>/gi, '')
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/&nbsp;/g, ' ')
-        .replace(/&amp;/g, '&')
-        .replace(/\s+/g, ' ')
-        .trim();
-}
 /**
  * @description Validate a Graph message id from the request: nonempty, bounded, printable.
  * Graph ids carry `=`, `/` and `+`, so the id is URL-encoded as ONE path segment by the caller.
@@ -234,25 +227,63 @@ function validMessageId(value) {
     const id = String(value ?? '');
     return id && id.length <= ID_MAX && !/[\u0000-\u001f\s]/.test(id) ? id : null;
 }
+/** Validate a message or attachment id and refuse path-segment traversal. */
+function validAttachmentId(value) {
+    const id = validMessageId(value);
+    if (!id || id.split(/[\\/]/).some((seg) => seg === '.' || seg === '..'))
+        return null;
+    return id;
+}
 /**
- * @description Open one message of the caller's mailbox with the recipients and a bounded
- * text body (Graph `Prefer: outlook.body-content-type="text"`).
+ * @description Open one message of the caller's mailbox with the recipients, a bounded
+ * text body (Graph `Prefer: outlook.body-content-type="text"`), safe extracted HTML links,
+ * and normalized attachment metadata.
  * @param token - The caller's Graph access token.
  * @param id - Graph message id (validated by validMessageId).
  * @param fetchImpl - fetch seam.
- * @returns The summary plus `to` and `body`.
+ * @returns The summary plus `to`, `body`, `links`, and `attachments`.
  */
 async function getOutlookMessage(token, id, fetchImpl) {
-    const query = new URLSearchParams({ $select: DETAIL_SELECT });
+    const query = new URLSearchParams({
+        $select: DETAIL_SELECT,
+        $expand: 'attachments($select=id,name,contentType,size,isInline)',
+    });
     const url = `${GRAPH_BASE}/me/messages/${encodeURIComponent(id)}?${query.toString()}`;
     const m = (await graphGet(token, url, fetchImpl, 'outlook.body-content-type="text"'));
     const raw = String(m.body?.content || '');
-    const body = String(m.body?.contentType || '').toLowerCase() === 'html' ? htmlToText(raw) : raw;
+    const isHtml = String(m.body?.contentType || '').toLowerCase() === 'html';
+    const body = isHtml ? (0, mail_content_1.stripHtml)(raw) : raw;
     return {
         ...normalizeGraphMessage(m),
         to: (Array.isArray(m.toRecipients) ? m.toRecipients : []).map(formatAddress).filter(Boolean).join(', '),
         body: body.slice(0, BODY_MAX),
+        links: isHtml ? (0, mail_content_1.extractHtmlLinks)(raw) : [],
+        attachments: (0, mail_content_1.normalizeGraphAttachments)(m.attachments),
     };
+}
+/** Fetch one Microsoft Graph attachment's bytes for the signed-in caller. */
+async function getOutlookAttachment(token, messageId, attachmentId, fetchImpl) {
+    const base = `${GRAPH_BASE}/me/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`;
+    const meta = (await graphGet(token, base, fetchImpl));
+    const declared = Number(meta.size);
+    if (Number.isFinite(declared) && declared > exports.MAX_ATTACHMENT_BYTES) {
+        throw new Error('attachment_too_large');
+    }
+    const filename = clean(meta.name, 255) || 'attachment';
+    const mimeType = String(meta.contentType ?? '').replace(/[\r\n;\u0000-\u001f]+/g, ' ').trim().toLowerCase() || 'application/octet-stream';
+    let data;
+    if (typeof meta.contentBytes === 'string' && meta.contentBytes.length > 0) {
+        data = Buffer.from(meta.contentBytes, 'base64');
+    }
+    else {
+        const rawRes = await fetchImpl(`${base}/$value`, { headers: { Authorization: `Bearer ${token}` } });
+        if (!rawRes.ok)
+            throw new GraphRequestError(rawRes.status, (await rawRes.text()).slice(0, 200));
+        data = rawRes.arrayBuffer ? Buffer.from(await rawRes.arrayBuffer()) : Buffer.from(await rawRes.text(), 'binary');
+    }
+    if (data.length > exports.MAX_ATTACHMENT_BYTES)
+        throw new Error('attachment_too_large');
+    return { filename, mimeType, size: data.length, data };
 }
 /** Graph dateTimeTimeZone → an instant the surface can parse ('Z' added for bare UTC values). */
 function eventStart(start, allDay) {
@@ -297,4 +328,3 @@ async function outlookOwnAddress(token, fetchImpl) {
     const me = await graphGet(token, `${GRAPH_BASE}/me?$select=mail,userPrincipalName`, fetchImpl);
     return clean(me.mail || me.userPrincipalName, 320);
 }
-//# sourceMappingURL=outlook-mailbox.js.map

@@ -36,6 +36,7 @@ test('Schwab balances and holdings are usable on desktop and phone with no live-
     load('trading-research-routes').registerTradingResearchRoutes(api,ctx);
     charts = load('trading-charts-routes').createTradingChartsRoutes(ctx);
   });
+  api.use('/paper',require('../routes/trading-paper-routes').createTradingPaperRoutes(ctx,() => express.Router()));
   app.use('/api/trading-charts',charts); app.use('/api/trading',api);
   app.get('/api/v1/agent/schedules',(_req,res) => res.json({schedules:[]}));
   app.get(/^\/shared\/.*\.js$/,(_req,res) => res.type('js').send(''));
@@ -46,7 +47,12 @@ test('Schwab balances and holdings are usable on desktop and phone with no live-
   for (const width of [1280,412]) {
     const context = await browser.newContext({viewport:{width,height:900},locale:'en-US'});
     const page = await context.newPage();const errors=[];page.on('pageerror',e => errors.push(e.message));
-    await page.goto(`http://127.0.0.1:${server.address().port}/api/trading/`);
+    await page.goto(`http://127.0.0.1:${server.address().port}/api/trading/?view=accounts&sub=status`);
+    const card = page.locator('#homeCards [data-story-kind="connected"]');
+    await card.waitFor();
+    assert.match(await card.innerText(),/Account …1234[\s\S]*NOT SET UP[\s\S]*No strategy is set to run on this account\.[\s\S]*\$12,500\.00 at [^\n]+, read from your broker by this page\./);
+    assert.equal(await page.locator('#tiles').count(),0,'balances and holdings are read from the broker only when their section is opened');
+    await page.locator('#homeBroker > summary').click();
     const tile = page.locator('#tiles .tile',{hasText:'Account …1234'});
     await tile.getByRole('link',{name:'Manage strategy →'}).waitFor();
     assert.match(await tile.innerText(),/CONNECTED[\s\S]*\$12,500/);
@@ -91,6 +97,8 @@ test('Schwab balances and holdings are usable on desktop and phone with no live-
     assert.equal(await page.getByRole('button',{name:'Record verified closes'}).count(),0);
     await page.getByRole('button',{name:'Holdings',exact:false}).click();
     await page.locator('#nav').getByRole('button',{name:'Accounts',exact:true}).click();
+    await page.locator('[data-accounts-tab="status"]').click();
+    await page.locator('#homeBroker > summary').click();
     await page.locator('#tiles .tile',{hasText:'Account …1234'}).waitFor();
     assert.deepEqual(errors,[]);await context.close();
   }

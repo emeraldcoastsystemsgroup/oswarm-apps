@@ -184,7 +184,7 @@ test('Disconnect stops watching an installation that was reporting a moment ago 
   assert.deepEqual(await stopWatching(x.pool,x.owner,x.sources,x.source.id,()=>T0+6*MIN,{disconnect:true}),{forgotten:true,sourceId:x.source.id,disconnected:true});
   assert.equal(await x.view(T0+20*MIN),undefined,'the card goes, and nothing calls it silent');
   const [closed]=await x.events('SiteDown','resolved');assert.equal(closed.raw.data.labels.closed_by,'disconnect','closed, and kept off the phone');
-  const kept=(await x.pool.query("SELECT count(*)::int AS n FROM operations_processing_config WHERE user_sub=$1 AND id LIKE $2",[x.owner,'installation-day:'+x.source.id+':%'])).rows[0].n;
+  const kept=(await x.pool.query("SELECT count(*)::int AS n FROM operations_installation_days WHERE user_sub=$1 AND id LIKE $2",[x.owner,'installation-day:'+x.source.id+':%'])).rows[0].n;
   assert.equal(kept,1,'the chart history stays');
   assert.equal((await x.pool.query('SELECT count(*)::int AS n FROM operations_processing_config WHERE user_sub=$1 AND id=$2',[x.owner,'otlp-evaluation:'+x.source.id])).rows[0].n,0,'the alert clocks go');
   await x.send(metrics(),T0+30*MIN);const back=await x.view(T0+30*MIN);

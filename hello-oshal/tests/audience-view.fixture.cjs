@@ -30,13 +30,13 @@ function servedPage() {
 module.exports = ({ iso }) => ({
   app: 'hello-oshal', file: servedPage(), url: '/api/hello-oshal/app', fullMarker: '#status.ok',
   reads: {
-    '/api/hello-oshal/ping': () => ({ ok: true, app: 'hello-oshal', message: 'Hello from an installed OSHAL app package!', contextAvailable: true, at: iso(0) }),
+    '/api/hello-oshal/ping': () => ({ ok: true, app: 'hello-oshal', message: 'Hello from an installed Open Swarm app package!', contextAvailable: true, at: iso(0) }),
   },
   audiences: {
     company: {
       stats: 3, sections: ['route', 'package'],
-      text: ['Engineering · Hello OSHAL', 'The package route is responding', 'The minimal example package: one JSON route and this page.', 'Route check',
-        'GET /api/hello-oshal/ping', 'HTTP 200', 'Hello from an installed OSHAL app package!', 'What this package ships', 'One JSON route', 'One ribbon surface',
+      text: ['Engineering · Hello Open Swarm', 'The package route is responding', 'The minimal example package: one JSON route and this page.', 'Route check',
+        'GET /api/hello-oshal/ping', 'HTTP 200', 'Hello from an installed Open Swarm app package!', 'What this package ships', 'One JSON route', 'One ribbon surface',
         'This page, served at /api/hello-oshal/app.', 'Nothing saved', 'No packaged bot, no migrations and no background work.'],
       statValues: { route: 'Responding', answered: 'just now', context: 'Received' },
     },

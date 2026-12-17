@@ -9,20 +9,22 @@ export async function processingConfig(pool,owner,lock=false){ownerRequired(owne
 export const DEFAULT_CORRELATION={id:'scheduled-dependencies-v1',types:['RUNS_ON','DEPENDS_ON'],maxDepth:4,maxVisited:200,maxAgeSeconds:900};
 export async function saveProcessingConfig(pool,owner,input,sources){
  ownerRequired(owner);
- const allowed=['enabled','captureEvidence','sourceIds','batchSize','maxAttempts','retrySeconds','expectedRevision','correlate','correlationPolicy','autoInvestigate'];
+ const allowed=['enabled','captureEvidence','sourceIds','batchSize','maxAttempts','retrySeconds','expectedRevision','correlate','correlationPolicy','autoInvestigate','investigationDedupeSeconds'];
  if(!input||Object.keys(input).some(k=>!allowed.includes(k))||typeof input.enabled!=='boolean'||(input.captureEvidence!==undefined&&typeof input.captureEvidence!=='boolean')||!Array.isArray(input.sourceIds)||input.sourceIds.length>32||new Set(input.sourceIds).size!==input.sourceIds.length||input.sourceIds.some(id=>!sources.includes(id)))fail(400,'Choose up to 32 of your saved source revisions and an explicit enabled state.');
  for(const [key,min,max]of [['batchSize',1,10],['maxAttempts',1,12],['retrySeconds',10,3600],['expectedRevision',0,2147483646]])if(!Number.isInteger(input[key])||input[key]<min||input[key]>max)fail(400,'Invalid '+key+'.');
  if(input.enabled&&!input.sourceIds.length)fail(400,'Enable at least one source revision.');
  if(input.correlate!==undefined&&typeof input.correlate!=='boolean')fail(400,'Invalid correlate.');
  if(input.autoInvestigate!==undefined&&typeof input.autoInvestigate!=='boolean')fail(400,'Invalid autoInvestigate.');
  if(input.autoInvestigate===true&&input.captureEvidence!==true)fail(400,'Automatic investigation starts from captured evidence; enable evidence capture too.');
+ if(input.investigationDedupeSeconds!==undefined&&(!Number.isInteger(input.investigationDedupeSeconds)||input.investigationDedupeSeconds<0||input.investigationDedupeSeconds>86400))fail(400,'investigationDedupeSeconds is a whole number of seconds from 0 (off) to 86400.');
  const correlationPolicy=input.correlationPolicy===undefined?DEFAULT_CORRELATION:input.correlationPolicy;
  if(!correlationPolicy||typeof correlationPolicy!=='object'||Array.isArray(correlationPolicy)||Object.keys(correlationPolicy).some(k=>!['id','types','maxDepth','maxVisited','maxAgeSeconds'].includes(k))||typeof correlationPolicy.id!=='string'||!/^[a-z0-9-]{1,64}$/.test(correlationPolicy.id)||!Array.isArray(correlationPolicy.types)||!correlationPolicy.types.length||correlationPolicy.types.some(t=>!['RUNS_ON','DEPENDS_ON','ROUTES_TO','FORWARDS_TO'].includes(t))||[['maxDepth',1,8],['maxVisited',1,2000],['maxAgeSeconds',1,86400]].some(([k,min,max])=>!Number.isInteger(correlationPolicy[k])||correlationPolicy[k]<min||correlationPolicy[k]>max))fail(400,'Choose a bounded versioned dependency policy for automatic correlation.');
  return tx(pool,async c=>{
   const held=(await c.query('SELECT record FROM operations_processing_config WHERE user_sub=$1 AND id=$2 FOR UPDATE',[owner,'worker'])).rows[0]?.record;
   if((held?.revision||0)!==input.expectedRevision)fail(409,'Processing configuration changed; refresh before saving.');
   if(input.enabled)for(const id of input.sourceIds)if(!(await c.query('SELECT id FROM operations_policy_bindings WHERE user_sub=$1 AND id=$2',[owner,id])).rows.length)fail(409,'Publish a policy for each enabled source first.');
-  const {expectedRevision,...settings}=input,record={...settings,captureEvidence:input.captureEvidence===true,correlate:input.correlate===true,autoInvestigate:input.autoInvestigate===true,correlationPolicy,sourceIds:settings.sourceIds.slice().sort(),revision:expectedRevision+1,updatedAt:new Date().toISOString()};
+  // A save that does not name the dedupe window (the Data pipeline form) keeps the one saved before.
+  const {expectedRevision,...settings}=input,dedupe=input.investigationDedupeSeconds??held?.investigationDedupeSeconds,record={...settings,captureEvidence:input.captureEvidence===true,correlate:input.correlate===true,autoInvestigate:input.autoInvestigate===true,correlationPolicy,sourceIds:settings.sourceIds.slice().sort(),...(dedupe!==undefined?{investigationDedupeSeconds:dedupe}:{}),revision:expectedRevision+1,updatedAt:new Date().toISOString()};
   if(held)await c.query('UPDATE operations_processing_config SET revision=$3, record=$4 WHERE user_sub=$1 AND id=$2',[owner,'worker',record.revision,JSON.stringify(record)]);
   else await c.query('INSERT INTO operations_processing_config(user_sub,id,revision,record) VALUES($1,$2,$3,$4)',[owner,'worker',record.revision,JSON.stringify(record)]);
   return record;
@@ -60,13 +62,16 @@ async function failedProcessing(pool,owner,lease,error,clock){
   return true;
  });
 }
-export async function processPending(pool,engine,owner,clock=Date.now,until=Infinity){
- const config=await processingConfig(pool,owner),results=[],started=Date.now();
+/** @description Evaluate pending deliveries, one lease at a time. The tick passes its pace, which decides before each claim whether one more evaluation can end in time; a source's binding and policy are read once per call. @param pool Owner-scoped SQL. @param engine The detection engine. @param owner The person. @param clock Milliseconds now. @param until Start nothing after this. @param pace Optional {may(i), spent(ms)} from the tick. @returns What was evaluated or failed. */
+export async function processPending(pool,engine,owner,clock=Date.now,until=Infinity,pace=null){
+ const config=await processingConfig(pool,owner),results=[],started=Date.now(),memo=new Map();
  if(!config.enabled)return {enabled:false,evaluated:0,failed:0,results};
  for(let i=0;i<config.batchSize&&Date.now()-started<45000&&Date.now()<until;i++){
-  const lease=await claimProcessing(pool,owner,clock);if(!lease)break;if(lease.exhausted){results.push({deliveryId:lease.id,error:'Retry limit reached; review and retry explicitly.'});continue;}
-  try{const decision=await evaluateDelivery(pool,engine,owner,lease.id,()=>stamp(clock),(c,work,now)=>processingFence(c,owner,lease,work,now),lease.outages>=3);results.push({deliveryId:lease.id,decisionId:decision.id,outcome:decision.reduction.outcome});}
+  if(pace&&!pace.may(i))break;
+  const at=Date.now(),lease=await claimProcessing(pool,owner,clock);if(!lease)break;if(lease.exhausted){results.push({deliveryId:lease.id,error:'Retry limit reached; review and retry explicitly.'});continue;}
+  try{const decision=await evaluateDelivery(pool,engine,owner,lease.id,()=>stamp(clock),(c,work,now)=>processingFence(c,owner,lease,work,now),lease.outages>=3,memo);results.push({deliveryId:lease.id,decisionId:decision.id,outcome:decision.reduction.outcome});}
   catch(error){await failedProcessing(pool,owner,lease,error,clock);results.push({deliveryId:lease.id,error:error.status?error.message:'Processing is unavailable.'});if(!error.status||error.status>=500)break;}
+  finally{pace?.spent(Date.now()-at);}
  }
  return {enabled:true,evaluated:results.filter(r=>!r.error).length,failed:results.filter(r=>r.error).length,results};
 }

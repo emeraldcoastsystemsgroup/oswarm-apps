@@ -18,7 +18,7 @@ exports.MAX_NOTE_BYTES = 256 * 1024;
 /** The largest file uploaded via storage-upload-file (matches kernel MAX_SAVE_BYTES = 10 MiB). */
 exports.MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 /** Where a saved note is found again, said in every save answer. */
-exports.WHERE = 'Saved in Storage, in your OSHAL-local store. Ask Storage to list your files or read it back.';
+exports.WHERE = 'Saved in Storage, in your Open Swarm local store. Ask Storage to list your files or read it back.';
 const LOCAL = { provider: 'oshal-local' };
 const TEXT = /\.(txt|md)$/i;
 const UPLOAD_EXT = /\.(txt|md|csv|tsv|json|yaml|yml|xml|html|pdf|xlsx|xls|docx|doc|pptx|ppt|ods|odt|odp|rtf|png|jpg|jpeg|webp|svg|zip)$/i;
@@ -128,14 +128,14 @@ async function readNote(ctx, sub, raw, legacyDir) {
     let bytes;
     if (nativeStore(ctx)) {
         if (!(await listLocal(ctx, sub, legacyDir)).some((f) => f.name === name))
-            throw new NoteError(404, `No file named ${name} in your OSHAL-local store.`);
+            throw new NoteError(404, `No file named ${name} in your Open Swarm local store.`);
         const read = await intent(ctx, 'storage.read', sub, { path: name, provider: 'oshal-local' });
         bytes = Buffer.from(String(read?.content || ''), 'base64');
     }
     else {
         const file = path.join(legacyDir(sub), name);
         if (!fs.existsSync(file))
-            throw new NoteError(404, `No file named ${name} in your OSHAL-local store.`);
+            throw new NoteError(404, `No file named ${name} in your Open Swarm local store.`);
         bytes = fs.readFileSync(file);
     }
     if (bytes.length > exports.MAX_NOTE_BYTES)
@@ -153,7 +153,7 @@ async function readNote(ctx, sub, raw, legacyDir) {
 async function removeNote(ctx, sub, raw, legacyDir) {
     const name = noteName(raw);
     if (!(await listLocal(ctx, sub, legacyDir)).some((f) => f.name === name))
-        throw new NoteError(404, `No file named ${name} in your OSHAL-local store.`);
+        throw new NoteError(404, `No file named ${name} in your Open Swarm local store.`);
     if (nativeStore(ctx))
         await intent(ctx, 'storage.delete', sub, { kind: 'files', name, override: LOCAL });
     else
@@ -192,7 +192,7 @@ function describeUploadLocation(provider, location) {
         'google-drive': 'Google Drive',
         onedrive: 'OneDrive',
         github: 'GitHub',
-        'oshal-local': 'OSHAL-local storage',
+        'oshal-local': 'Open Swarm local storage',
     };
     const label = labels[provider] || provider;
     return `Saved to ${label} (${location}).`;

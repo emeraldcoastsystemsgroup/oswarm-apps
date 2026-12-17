@@ -1,6 +1,7 @@
 /**
  *
  *
+ *
  * FRAMEWORK-COUPLED: needs a core checkout for express and playwright. Not part of the store-CI
  * wildcard; run locally: OSHAL_CORE_DIR=/path/to/oshal node --test tests/surface.core.spec.mjs
  */
@@ -46,8 +47,10 @@ test.before(async () => {
   browser = await chromium.launch();
   page = await browser.newPage({ viewport: { width: 1500, height: 1100 } });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
-  page.on('dialog', (d) => (d.type() === 'prompt' ? d.accept('LOOK_TEST') : d.accept()));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text() + ' (' + m.location().url + ')'); });
+  page.on('dialog', (d) => { if (d.type() === 'prompt') errors.push('Unexpected browser name prompt'); return d.accept(); });
+  // The loopback fixture has no cockpit launcher. This suite exercises the app's controls.
+  await page.route('**/cockpit/js/app-workflows.js', route => route.fulfill({ contentType: 'text/javascript', body: 'export function mountConnectedActions() {}' }));
   await page.addInitScript(installFakeSerial);
   await page.goto(app.baseUrl + '/api/animatronics/app');
   await page.waitForFunction(() => document.querySelectorAll('#template-select option').length === 3);
@@ -87,9 +90,28 @@ test('a jog slider moves the pupil in the drawing, and the slider angles capture
   const after = await page.locator('svg#view .pupil').first().getAttribute('cx');
   assert.equal(Number(after) - Number(before), 14, 'full right pan moves the pupil 14 units');
   await page.click('#capture-pose');
+  const naming = page.getByRole('dialog', { name: 'Capture a pose' });
+  await naming.getByLabel('Name').fill('LOOK_TEST');
+  await naming.getByRole('button', { name: 'Save', exact: true }).click();
   await page.waitForFunction(() => Array.from(document.querySelectorAll('#poses .chip span')).some((s) => s.textContent === 'LOOK_TEST'));
   assert.equal(rig().poses.LOOK_TEST['eyes.pan'], 30);
   assert.equal(rig().poses.LOOK_TEST['jaw.open'], 0);
+});
+
+test('scenario names are validated in the page and the saved scenario is selected', async () => {
+  await page.click('#new-scenario');
+  const naming = page.getByRole('dialog', { name: 'New scenario' });
+  const name = naming.getByLabel('Name');
+  await name.fill('bad name');
+  await naming.getByRole('button', { name: 'Save', exact: true }).click();
+  await naming.getByRole('alert').filter({ hasText: 'Enter a valid name' }).waitFor();
+  assert.equal(await name.inputValue(), 'bad name');
+  assert.equal(Object.hasOwn(rig().scenarios, 'bad name'), false);
+  await name.fill('QA_REHEARSAL');
+  await naming.getByRole('button', { name: 'Save', exact: true }).click();
+  await naming.waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('#scenario-select').inputValue(), 'QA_REHEARSAL');
+  assert.ok(rig().scenarios.QA_REHEARSAL);
 });
 
 test('BLINK rehearses to an ok verdict with the report filled and the run logged', async () => {

@@ -55,10 +55,10 @@ test('Film counts the accounts down, says when they are ready and runs one loop 
 });
 
 test('A press with nothing to film says why, and a failed account is not called ready',async t=>{
- const refused=await panel(t,[{waiting:'report',videos:[],message:'No saved OSHAL report yet.'}]);
+ const refused=await panel(t,[{waiting:'report',videos:[],message:'No saved Open Swarm report yet.'}]);
  await refused.page.getByRole('button',{name:"Film today's report",exact:true}).click();
  await refused.finishPass(1);
- await refused.page.waitForFunction(()=>document.getElementById('orVideoMsg')?.textContent==='No saved OSHAL report yet.');
+ await refused.page.waitForFunction(()=>document.getElementById('orVideoMsg')?.textContent==='No saved Open Swarm report yet.');
  const failing=await panel(t,[{done:true,videos:[video('a','ready'),video('b','failed','narration failed')]}]);
  await failing.page.getByRole('button',{name:"Film today's report",exact:true}).click();
  await failing.finishPass(1);

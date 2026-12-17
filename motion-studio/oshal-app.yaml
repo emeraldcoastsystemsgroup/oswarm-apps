@@ -2,7 +2,7 @@ name: motion-studio
 suite: ai-creative
 displayName: Motion Studio
 description: "Edit saved motion compositions with selectable layers, video and audio clips, motion blur, native properties, inline captions, keyframes, masks and photos."
-version: 0.4.2
+version: 0.4.18
 runtime: process
 lastingStorage: true
 status: active
@@ -645,8 +645,8 @@ tools:
     type: api
     category: creative
     description: >-
-      Inspect every field of an owned immutable native document through complete bounded structural
-      or text/key pages.
+      Read the saved composition structure, including layer names and other native document fields.
+      Inspect the exact owned revision through bounded structure, text and key pages.
     executor:
       executorType: api
       apiEndpoint: >-
@@ -1310,8 +1310,8 @@ tools:
     type: api
     category: creative
     description: >-
-      Read exact native transform/camera/light properties before expressions under original owned immutable
-      read.
+      Read the selected layer's saved name and opacity keyframe count together.
+      Inspect exact native position, scale, rotation, camera and light properties before expressions at the owned revision.
     executor:
       executorType: api
       apiEndpoint: >-
@@ -1736,5 +1736,52 @@ tools:
     usageInstructions: >-
       List original owner renders only with fresh read/export grants. Choose actual ready receipt to download or link in Video; never synthesize ids or infer publication from progress. No access to other people or expired/deleted source.
     routingTags: [motion, render]
+    skills: [motion-editing]
+    tags: [route-backed]
+
+  - name: motion-preview
+    displayName: Motion Preview Frame
+    type: api
+    category: creative
+    description: Render one bounded PNG frame from a saved revision so you can visually verify your edit before reporting it done.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/motion-studio/projects/{input.id}/revisions/{input.revision}/preview-frame/{input.timeTicks}/{input.compId}/{input.maxSide}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [id, revision, timeTicks, compId, maxSide]
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        revision:
+          type: integer
+          minimum: 1
+          maximum: 1000
+        timeTicks:
+          type: string
+          minLength: 1
+          maxLength: 19
+          description: Non-negative decimal composition tick to render (e.g. "0" for start of composition).
+        compId:
+          type: string
+          minLength: 1
+          maxLength: 20
+          description: Exact decimal composition id or "auto" for the active composition.
+        maxSide:
+          type: integer
+          minimum: 16
+          maximum: 512
+          description: Maximum pixel side length for the bounded preview PNG (e.g. 320).
+    usageInstructions: >-
+      Call after saving an edit (and when inspecting current framing) on a returned immutable revision
+      with exact decimal timeTicks, compId (or "auto") and maxSide (typically 256 or 320). Returns a
+      bounded PNG dataUrl, dimensions, byte length and sha256 under the 60 KiB observation limit so
+      you can visually confirm the rendered pixels before reporting completion.
+    routingTags: [motion, preview]
     skills: [motion-editing]
     tags: [route-backed]

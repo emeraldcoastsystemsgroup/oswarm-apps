@@ -10,7 +10,7 @@ rating:
       degrade: disable
 displayName: CAD Studio
 description: "Build parametric CAD parts with selectable base and feature properties, native geometry rebuilds and STEP exports."
-version: 0.5.1
+version: 0.5.13
 status: active
 scope: person
 
@@ -60,7 +60,8 @@ bots:
     selectorDescriptor: >-
       Select for the CAD Studio app ONLY: editing a parametric part by adding, changing,
       reordering or removing features (holes, bosses, pockets, sketch extrusions, revolves,
-      sweeps, lofts, fillets, chamfers, shells, cut planes, scale/mirror/rotate/translate), creating a part from
+      sweeps, lofts, fillets, chamfers, shells, cut planes, scale/mirror/rotate/translate,
+      ISO metric threads, embossed/debossed text), creating a part from
       numbers or from a Scan to Print job's outlines, explaining why the kernel refused a
       feature, reading a part's extents / volume / mass, or explaining STEP vs STL exports.
       Do NOT select for photographing or printing objects (scan-to-print-operator) or for
@@ -74,6 +75,8 @@ bots:
       - boss
       - pocket
       - hole
+      - thread
+      - emboss
       - feature list
       - cad studio
 
@@ -86,6 +89,7 @@ tools:
     executor: { executorType: api, apiEndpoint: "GET /api/cad-studio/capabilities" }
     defaultAuthMode: auto
     requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
     usageInstructions: >-
       Read this FIRST before adding or changing a feature: parameter names and units come from
       here, never from memory. Opening native capabilities asks this application's engine to prepare.
@@ -107,6 +111,7 @@ tools:
     executor: { executorType: api, apiEndpoint: "GET /api/cad-studio/models" }
     defaultAuthMode: auto
     requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
     usageInstructions: Owner-scoped. Use it to find the modelId the person is talking about; ask when two parts could match.
     routingTags: [cad, parts, list]
     tags: [cad-studio, route-backed]
@@ -309,6 +314,10 @@ summary:
   itemsPointer: /items
 
 artifacts:
+  provides:
+    - label: CAD Studio
+      types: [model/stl, model/3mf, model/obj, model/step]
+      list: /api/cad-studio/artifacts
   accepts:
     - id: mesh
       label: Open in CAD Studio

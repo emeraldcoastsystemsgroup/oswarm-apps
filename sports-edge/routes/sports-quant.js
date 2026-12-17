@@ -182,6 +182,8 @@ async function enrichStoredPreview(pool, preview, generatedAt, minEdgePoints, st
             netSpreadMove: move.netSpreadMove,
             openerConfidence: move.openerConfidence,
             openerLeadHours: move.openerLeadHours,
+            firstInOpenWindow: move.firstInOpenWindow,
+            firstPriorPollAbsent: move.firstPriorPollAbsent,
         } : null,
     };
 }
@@ -400,4 +402,3 @@ function registerQuantRoutes(router, pool) {
     router.get('/quant/game', (req, res) => handleQuantGame(pool, req, res));
     router.post('/quant/record-pick', (req, res) => handleQuantRecordPick(pool, req, res));
 }
-//# sourceMappingURL=sports-quant.js.map

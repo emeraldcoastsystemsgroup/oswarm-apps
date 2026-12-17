@@ -116,7 +116,7 @@ function outputOps(deps: SceneToolDeps): Record<string, ToolOp> {
     },
     'scene-render-preview': async (sub, a) => {
       const out = await renderPreview(deps, sub, String(a.projectId), {
-        scene: a.scene as string | undefined, width: a.width as number | undefined, height: a.height as number | undefined, samples: a.samples as number | undefined,
+        scene: a.scene as string | undefined, file: a.file as string | undefined, width: a.width as number | undefined, height: a.height as number | undefined, samples: a.samples as number | undefined,
       });
       return { project: toolProject(out.project), preview: out.preview };
     },
@@ -124,7 +124,7 @@ function outputOps(deps: SceneToolDeps): Record<string, ToolOp> {
       const project = await ownProject(deps, sub, String(a.projectId));
       const format = typeof a.format === 'string' ? a.format : project.kind === 'godot' ? 'zip' : 'glb';
       if (!EXPORT_FORMATS[project.kind].includes(format)) throw new RequestError(`a ${project.kind} project exports as ${EXPORT_FORMATS[project.kind].join(', ')}`, 'format');
-      return { export: await exportProject(deps, sub, project.project_id, format) };
+      return { export: await exportProject(deps, sub, project.project_id, format, a.file as string | undefined) };
     },
     'scene-import-model': async (sub, a) => mutationReply(await importModel(deps, sub, String(a.projectId), {
       fromProjectId: String(a.fromProjectId), name: String(a.name), instance: a.instance as Record<string, unknown> | undefined,

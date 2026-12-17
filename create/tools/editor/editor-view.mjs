@@ -35,6 +35,30 @@ function paintRegion(ctx, project) {
   try { outline(ctx, resolveSelection(project, state.region).canvasPoints, true); } catch { /* A stale region is reported in words by render(); it is not drawn. */ }
 }
 
+/** Keep the in-place text editor aligned with the active unlocked text layer across zoom and viewport resizes. */
+export function syncInlineTextEditor() {
+  const input = $('inlineTextEditor');
+  if (!input) return;
+  const raw = state.inlineTextId ? state.project.layers.find(layer => layer.id === state.inlineTextId) : null;
+  const layer = raw ? worldLayer(state.project, raw) : null;
+  if (!layer || layer.type !== 'text' || !layer.visible || layer.locked || !canEdit()) {
+    state.inlineTextId = null; input.hidden = true; return;
+  }
+  const scale = $('artboard').getBoundingClientRect().width / state.project.width || 1;
+  Object.assign(input.style, {
+    left: `${layer.x * scale}px`, top: `${layer.y * scale}px`,
+    width: `${Math.max(24, layer.w * scale)}px`, height: `${Math.max(24, layer.h * scale)}px`,
+    transform: layer.rotation ? `rotate(${layer.rotation}deg)` : '',
+    fontFamily: layer.fontFamily, fontSize: `${layer.fontSize * scale}px`,
+    fontWeight: String(layer.fontWeight), fontStyle: layer.italic ? 'italic' : 'normal',
+    textDecoration: layer.underline ? 'underline' : 'none',
+    lineHeight: String(layer.lineHeight ?? 1.2), letterSpacing: `${(layer.letterSpacing ?? 0) * scale}px`,
+    textAlign: layer.align, color: layer.fill === 'transparent' ? 'var(--text-primary)' : layer.fill,
+    opacity: String(layer.opacity),
+  });
+  input.hidden = false;
+}
+
 /** Paint only from validated state; selection handles never enter exported image pixels. */
 export function paint(project = state.project) {
   const canvas = $('artboard'), overlay = $('selection');
@@ -42,6 +66,7 @@ export function paint(project = state.project) {
     canvas.width = overlay.width = project.width; canvas.height = overlay.height = project.height;
   }
   let layers = project.layers.filter(layer => layer.type !== 'image' || state.images.has(layer.assetId));
+  if (project === state.project && state.inlineTextId) layers = layers.filter(layer => layer.id !== state.inlineTextId);
   for (let pass = 0; pass < 6; pass++) {
     const present = new Set(layers.map(layer => layer.id));
     layers = layers.filter(layer => layer.type !== 'adjustment' || layer.scope !== 'layer' || present.has(layer.targetId));
@@ -52,6 +77,7 @@ export function paint(project = state.project) {
   const preview = { ...project, layers };
   renderProject(canvas.getContext('2d'), preview, { images: state.images });
   const ctx = overlay.getContext('2d'); ctx.clearRect(0, 0, overlay.width, overlay.height); paintRegion(ctx, project);
+  syncInlineTextEditor();
   const selected = project.layers.find(item => item.id === state.selected);
   const layer = selected ? worldLayer(project, selected) : null;
   if (!layer?.visible || layer.type === 'adjustment') return;
@@ -132,6 +158,19 @@ function renderProperties() {
   for (const control of document.querySelectorAll('[data-selected]')) control.disabled = !canEdit() || !layer || layer.locked;
   $('ungroupLayer').disabled = !canEdit() || layer?.type !== 'group' || layer.locked;
   $('duplicateLayer').disabled = !canEdit() || !layer || layer.locked;
+  const flippable = Boolean(canEdit() && layer && !layer.locked && layer.type !== 'adjustment');
+  $('flipHorizontal').disabled = !flippable; $('flipVertical').disabled = !flippable;
+  $('flipHorizontal').setAttribute('aria-pressed', String(Boolean(layer?.flipX)));
+  $('flipVertical').setAttribute('aria-pressed', String(Boolean(layer?.flipY)));
+  const alignGroup = $('textAlignControls');
+  if (alignGroup) {
+    const isText = layer?.type === 'text', editableText = Boolean(canEdit() && isText && !layer.locked), currentAlign = layer?.align ?? 'left';
+    alignGroup.hidden = !isText;
+    for (const [id, align] of [['textAlignLeft', 'left'], ['textAlignCenter', 'center'], ['textAlignRight', 'right']]) {
+      const btn = $(id); if (!btn) continue;
+      btn.disabled = !editableText; btn.setAttribute('aria-pressed', String(isText && currentAlign === align));
+    }
+  }
   if (!layer) return;
   for (const control of document.querySelectorAll('#properties [data-property]')) {
     const neutral = control.dataset.neutral === undefined ? undefined : Number(control.dataset.neutral);

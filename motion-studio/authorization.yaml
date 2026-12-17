@@ -300,6 +300,12 @@ bindings:
       allOf:
         - project.view
         - project.read
+    - id: preview-frame
+      method: GET
+      path: /projects/:id/revisions/:revision/preview-frame/:timeTicks/:compId/:maxSide
+      allOf:
+        - project.view
+        - project.read
     - id: exact-audio
       method: GET
       path: /projects/:id/revisions/:revision/audio/:compId/:startTicks/:endTicks
@@ -616,6 +622,8 @@ bindings:
       allOf: [project.view, project.read, project.export]
     - id: motion-list-renders
       allOf: [project.view, project.read, project.export]
+    - id: motion-preview
+      allOf: [project.view, project.read]
   bots:
     - id: f14c20b6-15c5-4c5c-930d-2cc4b28c1d7f
       allOf:

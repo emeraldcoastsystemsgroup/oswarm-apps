@@ -40,6 +40,7 @@ class ArchivePool {
     if (/SELECT seq, kind, content, payload FROM dnd_archive/.test(sql)) return rows(this.archive.filter((row) => row.seq > Number(params[1])));
     if (/SELECT user_sub, display_name, character_slug FROM dnd_players/.test(sql)) return rows([]);
     if (/SELECT slug, sheet FROM dnd_characters/.test(sql)) return rows([]);
+    if (/FROM dnd_snapshots|INTO dnd_snapshots/.test(sql)) return rows([]);
     throw new Error(`Unexpected archive SQL: ${sql}`);
   }
   existingEvent(eventId) {

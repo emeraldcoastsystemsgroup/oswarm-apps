@@ -38,6 +38,7 @@ const venture_run_1 = require("./venture-run");
 const venture_store_1 = require("./venture-store");
 const venture_store_outputs_1 = require("./venture-store-outputs");
 const venture_http_1 = require("./venture-http");
+const venture_docx_stamp_1 = require("./venture-docx-stamp");
 const log = (0, logger_1.createChildLogger)({ module: 'venture-routes-docs' });
 /** Resolve venture + latest snapshot, or reply 404/409 and return null. */
 async function docContext(pool, sub, ventureId, res) {
@@ -381,9 +382,10 @@ function officeExport(pool, format, mime) {
             const buffer = await render(`${c.venture.name} — venture plan`, officeSlides(docs), {
                 subtitle: `posture: ${c.snapshot.posture} · ${c.snapshot.coverage.estimatePct}% of assumptions are model estimates`,
             });
+            const output = format === 'docx' ? await (0, venture_docx_stamp_1.stampVentureDocx)(buffer, c.snapshot.computedAt) : buffer;
             res.setHeader('Content-Type', mime);
             res.setHeader('Content-Disposition', `attachment; filename="${safeName(c.venture.name)}-${c.snapshot.posture}.${format}"`);
-            res.send(buffer);
+            res.send(output);
         }
         catch (err) {
             log.error({ err, stack: err?.stack, format }, 'office export unavailable');

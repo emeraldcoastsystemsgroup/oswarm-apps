@@ -1,20 +1,24 @@
 import {bindMotionFoundation} from './editor-foundation-adapter.mjs';
 import {createInspectorDrafts} from './editor-handoff.mjs';
 import {formatAssetOption,layerSupportsAudio,paintCompMotionBlur,buildCompMotionBlurCommands,uploadAndImportFile,createPreviewAudioPlayer} from './media-workbench.mjs';
+import {attachSpanDrag,attachKeyDrag} from './timeline-drag.mjs';
 import {valueChange} from './value-patch.mjs';
-import {RenderClient} from './render-client.mjs';
+import {RenderClient,renderStatus} from './render-client.mjs';
 import {fetchRetryingBusy} from './busy-retry.mjs';
 import {BundleClient} from './bundle-client.mjs';
 import {parseNative,stringifyNative,readProject} from './native-json.mjs';
+import {commandParams} from './command-params.mjs';
 const $=id=>document.getElementById(id),base='/api/motion-studio';
 const state={project:null,historical:false,comp:null,layer:null,time:0,epoch:0,previewEpoch:0,busy:false,busyLease:0,ticks:0,ready:false,permissions:{},catalog:[],checked:new Set(),timingFields:{},blurFields:{},assetById:new Map(),lastAudioPreview:null,effects:[],effect:null,effectInputs:[],fullEffectIntent:null,effectInfo:null,effectStamp:null,effectRenderedStamp:null,effectPending:null,effectEpoch:0,effectAbort:null,keyInfo:null,keyRef:null,keyEpoch:0,keyInitial:{},previewTick:null,workFields:{},playing:false,playEpoch:0,playAbort:null,playTask:Promise.resolve(),fonts:[],textInfo:null,textStamp:null,textEpoch:0,textAbort:null,textInitial:{},textColors:{},mask:null,maskVertex:0,maskInitial:{},maskVertexInitial:{},maskInfo:null,maskStamp:null,maskEpoch:0,maskAbort:null,featherIndex:0,featherInitial:{},propertiesInfo:null,propertiesStamp:null,propertiesEpoch:0,propertiesAbort:null,propertiesPending:null,propertiesInitial:{},sceneInputs:[]};
 let handoffBusy=false, collectedEdits=null, editorFoundation=null;
 // An "are you sure" in the page (the editor's confirm sheet, design standard §4.8); the browser's confirm() only until the editor binds.
 let ask=async message=>confirm(message);
 // Undo and Redo over the saved revisions: `logical` is the revision whose content is shown while the head is `logicalFor`.
-const history={logical:null,logicalFor:null,redo:[]};
-function shownRevision(){return history.logicalFor===state.project?.revision&&history.logical!==null?history.logical:state.project?.revision;}
-function redoable(){return Boolean(state.project&&history.logicalFor===state.project.revision&&history.redo.length);}
+const history={projectId:null,logical:null,logicalFor:null,redo:[],attempt:null};
+function resetHistory(){history.projectId=null;history.logical=null;history.logicalFor=null;history.redo=[];history.attempt=null;}
+function historyMatches(){return Boolean(state.project&&history.projectId===state.project.id&&history.logicalFor===state.project.revision);}
+function shownRevision(){return historyMatches()&&history.logical!==null?history.logical:state.project?.revision;}
+function redoable(){return Boolean(historyMatches()&&history.redo.length);}
 function inspectorContext(){return {projectId:state.project?.id??null,comp:state.comp==null?null:String(state.comp),layer:state.layer==null?null:String(state.layer),time:state.time,tick:state.previewTick,mask:state.mask==null?null:String(state.mask),effect:state.effect==null?null:String(state.effect),vertex:state.maskVertex,feather:state.featherIndex,key:state.keyRef?{...state.keyRef}:null};}
 const inspectorDrafts=createInspectorDrafts({context:inspectorContext,revision:()=>state.project?.revision,
  captureExtra:form=>form==='effectParams'?state.effectInputs.filter(field=>field.capture&&field.changed()).map(field=>({prop:String(field.prop),...field.capture()})):[],
@@ -46,7 +50,8 @@ function controls(){const edit=Boolean(state.project&&state.permissions.change&&
   for(const id of ['effectEnabled','effectUp','effectDown','removeEffect'])$(id).disabled=!edit||!effectGroup();
   $('layerEffects').disabled=!effectGroups().length;
   bundleControls();renderControls();
-  $('image').disabled=!edit;$('videoFile').disabled=!edit;$('audioFile').disabled=!edit;$('reuse').disabled=!edit||!$('assets').value;$('dropAsset').disabled=!state.permissions.delete||state.busy||!$('assets').value;$('undo').disabled=!edit||!(shownRevision()>1);$('redo').disabled=!edit||!redoable();$('delete').disabled=!state.project||!state.permissions.delete||state.busy;$('export').disabled=!state.project||!state.permissions.export||state.busy;$('time').disabled=!state.project||!state.permissions.read;
+  for(const id of ['image','videoFile','audioFile'])$(id).disabled=!(edit||!state.project&&create);
+  $('reuse').disabled=!edit||!$('assets').value;$('dropAsset').disabled=!state.permissions.delete||state.busy||!$('assets').value;$('undo').disabled=!edit||!(shownRevision()>1);$('redo').disabled=!edit||!redoable();$('delete').disabled=!state.project||!state.permissions.delete||state.busy;$('export').disabled=!state.project||!state.permissions.export||state.busy;$('time').disabled=!state.project||!state.permissions.read;
   for(const field of $('workArea').elements)field.disabled=!edit;
   for(const field of $('compMotionBlur').elements)field.disabled=!edit;
   for(const id of ['play','previousFrame','nextFrame','loop'])$(id).disabled=!state.project||!state.permissions.read||state.busy;
@@ -59,6 +64,7 @@ function controls(){const edit=Boolean(state.project&&state.permissions.change&&
   $('comps').disabled=handoffBusy;for(const button of document.querySelectorAll('#layers button,#timeline .keyButton'))button.disabled=handoffBusy;
   if(handoffBusy)for(const id of ['time','play','previousFrame','nextFrame','loop','savedMasks','maskVertices','featherPoints','layerEffects'])$(id).disabled=true;
   if(!state.busy)$('revision').textContent=state.project?state.project.title+' · revision '+state.project.revision:'';
+  if(state.busy||state.ready)$('status').textContent=state.busy?'Applying…':state.project?'Saved':'Ready';
   editorFoundation?.refresh();
 }
 function show(){return inspectorDrafts.paint(['layerSettings', 'layerTiming', 'workArea', 'compMotionBlur'],()=>showNow());}
@@ -91,17 +97,20 @@ function showNow(){const items=state.project?.document.items??{},comps=Object.va
 function timelineRows(layers,current){const duration=Number(current?.duration)||1,at=ticks=>Math.max(0,Math.min(100,Number(ticks)/duration*100))+'%';
  return layers.map(item=>{const row=document.createElement('div');row.className='track';row.dataset.layer=String(item.id);
   const head=document.createElement('div'),name=document.createElement('button'),lane=document.createElement('div'),span=document.createElement('span');head.className='motion-row';lane.className='motion-lane';span.className='motion-span';
-  name.type='button';name.className='motion-row-name';name.textContent=item.name;name.setAttribute('aria-pressed',String(item.id===state.layer));name.onclick=()=>{state.compSelected=false;state.layer=item.id;clearKey();show();};
-  const from=Number(item.in_point)||0,until=Number(item.out_point)||duration;span.style.left=at(from);span.style.width=at(until-from);lane.append(span);head.append(name,lane);row.append(head);
+  const selectThis=()=>{state.compSelected=false;state.layer=item.id;clearKey();show();};
+  name.type='button';name.className='motion-row-name';name.textContent=item.name;name.setAttribute('aria-pressed',String(item.id===state.layer));name.onclick=selectThis;
+  const from=Number(item.in_point)||0,until=Number(item.out_point)||duration;span.style.left=at(from);span.style.width=at(until-from);
+  attachSpanDrag({span,lane,item,comp:current,state,apply,problem,onSelect:selectThis});
+  lane.append(span);head.append(name,lane);row.append(head);
   const keys=document.createElement('div');keys.className='keys';const start=Number(item.start_time)||0;let found=0;
   function walk(node){for(const child of node.children??[]){if(child.keys?.length){const group=document.createElement('div'),label=document.createElement('span'),track=document.createElement('div');group.className='motion-row motion-prop';label.className='motion-prop-name';label.textContent=child.name;track.className='motion-lane';
-    for(const key of child.keys){const button=document.createElement('button'),seconds=(Number(key.time)/state.ticks).toFixed(2);button.type='button';button.className='keyButton';button.textContent='◆';button.style.left=at(start+Number(key.time));button.dataset.layer=String(item.id);button.dataset.prop=String(child.uid);button.dataset.tick=String(key.time);button.title=child.name+' key at '+seconds+' s ('+key.out_interp+')';button.setAttribute('aria-label',item.name+' '+child.name+' key '+String(key.time));button.onclick=guard(()=>chooseKey({layer:String(item.id),prop:String(child.uid),timeTicks:String(key.time)}));track.append(button);}
+    for(const key of child.keys){const button=document.createElement('button'),seconds=(Number(key.time)/state.ticks).toFixed(2);button.type='button';button.className='keyButton';button.textContent='◆';button.style.left=at(start+Number(key.time));button.dataset.layer=String(item.id);button.dataset.prop=String(child.uid);button.dataset.tick=String(key.time);button.title=child.name+' key at '+seconds+' s ('+key.out_interp+')';button.setAttribute('aria-label',item.name+' '+child.name+' key '+String(key.time));const selectKey=guard(()=>chooseKey({layer:String(item.id),prop:String(child.uid),timeTicks:String(key.time)}));attachKeyDrag({button,track,item,child,key,comp:current,state,apply,problem,onSelect:selectKey});track.append(button);}
     group.append(label,track);keys.append(group);found++;}walk(child);}}
   walk(item.props);if(found)row.append(keys);return row;});}
 /** Select one layer, or with null the composition itself, whose settings the docked panel then shows. */
 function selectLayer(id){stopPlayback();state.compSelected=id===null;state.layer=id;clearKey();show();}
 async function refresh(){if(!state.permissions.read)return;const {projects}=await api('/projects');$('projects').replaceChildren(new Option('Open a composition',''),...projects.map(project=>new Option(project.title,project.id)));if(state.project)$('projects').value=state.project.id;const {assets}=await api('/assets');state.assetById=new Map(assets.map(asset=>[asset.id,asset]));$('assets').replaceChildren(new Option('Choose saved media',''),...assets.map(asset=>new Option(formatAssetOption(asset),asset.id)));controls();}
-async function open(id,revision){const epoch=++state.epoch;const done=busy();try{const {project}=await api('/projects/'+encodeURIComponent(id)+(revision?'/revisions/'+encodeURIComponent(revision):''));if(epoch!==state.epoch)return;const head=revision?await api('/projects/'+encodeURIComponent(id)):null;if(epoch!==state.epoch)return;state.project=project;state.historical=Boolean(head&&head.project.revision!==project.revision);clearKey();$('projects').value=project.id;state.comp=null;state.layer=null;state.checked.clear();state.time=0;show();await preview();}finally{done();}}
+async function open(id,revision){const epoch=++state.epoch;const done=busy();try{const {project}=await api('/projects/'+encodeURIComponent(id)+(revision?'/revisions/'+encodeURIComponent(revision):''));if(epoch!==state.epoch)return;const head=revision?await api('/projects/'+encodeURIComponent(id)):null;if(epoch!==state.epoch)return;resetHistory();state.project=project;state.historical=Boolean(head&&head.project.revision!==project.revision);clearKey();$('projects').value=project.id;state.comp=null;state.layer=null;state.checked.clear();state.time=0;show();await preview();}finally{done();}}
 async function preview(signal){if(!state.project||!state.permissions.read)return;const epoch=state.epoch,turn=++state.previewEpoch,document=state.project.document,selected=state.comp,current=()=>epoch===state.epoch&&turn===state.previewEpoch&&document===state.project?.document&&selected===state.comp;try{const result=await api('/projects/'+state.project.id+'/revisions/'+state.project.revision+(state.previewTick===null?'/preview/'+state.time:'/preview-ticks/'+state.previewTick)+'/'+(selected===undefined?'auto':String(selected))+'/1280/1',{signal});if(!current())return;$('preview').src='data:image/png;base64,'+result.png;$('preview').hidden=false;$('empty').hidden=true;if(!state.playing)refreshProperties().catch(problem);}catch(error){if(!current()||signal?.aborted)return;$('preview').hidden=true;$('empty').textContent='Preview unavailable for this revision.';$('empty').hidden=false;throw error;}}
 async function apply(commands,{previewTick}={}){if(collectedEdits){if(commands.length)collectedEdits.push({commands,previewTick});return;}if(!state.project||state.busy)return;const epoch=state.epoch,id=state.project.id,previousRevision=state.project.revision,oldComps=new Set(Object.values(state.project.document.items).filter(item=>item.kind.type==='Comp').map(item=>item.id)),oldLayers=new Set(comp()?.layers.map(item=>item.id));const done=busy();try{const result=await post('/projects/'+id+'/operations',{baseRevision:state.project.revision,requestKey:crypto.randomUUID(),commandsJson:stringifyNative(commands),compId:String(state.comp)});if(epoch!==state.epoch||state.project?.id!==id)return;inspectorDrafts.advance(id,previousRevision,result.project.revision);state.project=result.project;state.historical=false;clearKey();if(previewTick!==undefined)state.previewTick=previewTick;const addedComp=Object.values(state.project.document.items).find(item=>item.kind.type==='Comp'&&!oldComps.has(item.id));if(addedComp)state.comp=addedComp.id;const addedLayer=comp()?.layers.find(item=>!oldLayers.has(item.id));if(addedLayer)state.compSelected=false;state.layer=addedLayer?.id??state.layer;show();await refresh();await preview();return result;}finally{done();}}
 $('new').onsubmit=guard(async()=>{const form=$('new').elements,epoch=++state.epoch;const done=busy();try{const {project}=await post('/projects',{title:form.title.value,width:Number(form.width.value),height:Number(form.height.value),frameRate:Number(form.frameRate.value),duration:Number(form.duration.value),requestKey:crypto.randomUUID()});if(epoch!==state.epoch)return;state.project=project;state.historical=false;clearKey();state.comp=null;state.layer=null;state.checked.clear();state.time=0;show();await refresh();await preview();}finally{done();}});
@@ -434,20 +443,69 @@ $('image').onchange=guard(()=>uploadAndImportFile($('image'),{state,api,apply}))
 $('videoFile').onchange=guard(()=>uploadAndImportFile($('videoFile'),{state,api,apply}));
 $('audioFile').onchange=guard(()=>uploadAndImportFile($('audioFile'),{state,api,apply}));
 $('assets').onchange=controls;$('reuse').onclick=guard(()=>apply([{command:'asset.import',params:{assetId:$('assets').value,name:'Saved media'}}]));$('dropAsset').onclick=guard(async()=>{if(!await ask('Delete this unused media item? Items in composition history are protected.'))return;await api('/assets/'+$('assets').value,{method:'DELETE'});await refresh();});
-async function restoreTo(target,{undo}){const id=state.project.id,epoch=state.epoch,previewTick=state.previewTick,shown=shownRevision(),redo=redoable()?history.redo:[];const done=busy();try{const {project}=await post('/projects/'+id+'/restore',{revision:target,baseRevision:state.project.revision,requestKey:crypto.randomUUID()});if(epoch!==state.epoch||state.project?.id!==id)return;
-  history.redo=undo?[...redo,shown]:redo.slice(0,-1);history.logical=target;history.logicalFor=project.revision;
-  state.project=project;state.historical=false;clearKey();state.previewTick=previewTick;show();await preview();}finally{done();}}
-$('undo').onclick=guard(async()=>{if(shownRevision()>1)await restoreTo(shownRevision()-1,{undo:true});});
-$('redo').onclick=guard(async()=>{if(redoable())await restoreTo(history.redo.at(-1),{undo:false});});
-$('export').onclick=guard(async()=>{const response=await fetch(base+'/projects/'+state.project.id+'/revisions/'+state.project.revision+'/export',{credentials:'same-origin',redirect:'error'});if(!response.ok)throw new Error('Export is no longer permitted.');const blob=await response.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='composition.ecproj';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+async function restoreTo(target,{mode}){
+ const {id,revision:baseRevision}=state.project;
+ const epoch=state.epoch,previewTick=state.previewTick,shown=shownRevision(),redo=redoable()?history.redo:[];
+ const signature=JSON.stringify([id,baseRevision,target,mode]);
+ if(history.attempt?.signature!==signature)history.attempt={signature,key:crypto.randomUUID()};
+ const attempt=history.attempt,done=busy();
+ try{
+  let project;
+  try{
+   ({project}=await post('/projects/'+id+'/restore',{revision:target,baseRevision,requestKey:attempt.key}));
+  }catch(error){
+   if(error instanceof TypeError){
+    const action={undo:'Undo',redo:'Redo',history:'Restore'}[mode];
+    throw new Error('Motion Studio could not confirm '+action+'. Your saved composition is still open. Use '+action+' again to check or retry the same request.');
+   }
+   throw error;
+  }
+  if(history.attempt===attempt)history.attempt=null;
+  if(epoch!==state.epoch||state.project?.id!==id)return;
+  history.projectId=id;
+  history.redo=mode==='undo'?[...redo,shown]:mode==='redo'?redo.slice(0,-1):target<shown?[...redo,shown]:[];
+  history.logical=target;history.logicalFor=project.revision;
+  state.project=project;state.historical=false;clearKey();state.previewTick=previewTick;show();await refresh();await preview();
+ }finally{done();}
+}
+async function restoreRevision(target){if(!state.project||state.busy||state.historical||!state.permissions.change)return;await restoreTo(target,{mode:'history'});}
+$('undo').onclick=guard(async()=>{if(shownRevision()>1)await restoreTo(shownRevision()-1,{mode:'undo'});});
+$('redo').onclick=guard(async()=>{if(redoable())await restoreTo(history.redo.at(-1),{mode:'redo'});});
+$('export').onclick=guard(()=>{
+ const project=state.project;
+ if(!project||!state.permissions.export)throw new Error('Export is no longer permitted.');
+ const link=document.createElement('a');
+ link.href=base+'/projects/'+encodeURIComponent(project.id)+'/revisions/'+project.revision+'/export?download=1';
+ link.download='composition.ecproj';
+ document.body.append(link);link.click();link.remove();
+});
 $('delete').onclick=guard(async()=>{stopPlayback();if(!await ask('Delete this composition and its revision history?'))return;const id=state.project.id,epoch=state.epoch;await api('/projects/'+id,{method:'DELETE'});if(epoch!==state.epoch||state.project?.id!==id)return;state.project=null;state.epoch++;$('preview').hidden=true;$('empty').hidden=false;show();await refresh();});
-function commandFields(){const entry=state.catalog.find(item=>item.id===$('commands').value),properties=entry?.schema?.properties??{};$('params').replaceChildren(...Object.entries(properties).map(([key,schema])=>{const label=document.createElement('label');label.textContent=schema.description||key;const input=document.createElement(schema.type==='object'||schema.type==='array'?'textarea':'input');input.name=key;input.dataset.type=schema.type??'string';input.placeholder=key;label.append(input);return label;}));}
-$('commands').onchange=commandFields;$('advanced').onsubmit=guard(async()=>{const params={};for(const input of $('params').querySelectorAll('input,textarea')){if(!input.value)continue;params[input.name]=input.dataset.type==='number'||input.dataset.type==='integer'?parseNative(input.value):input.dataset.type==='object'||input.dataset.type==='array'||input.dataset.type==='boolean'?parseNative(input.value):input.value;}await apply([{command:$('commands').value,params}]);});
+function commandFields(){const entry=state.catalog.find(item=>item.id===$('commands').value),properties=entry?.schema?.properties??{};$('params').replaceChildren(...Object.entries(properties).map(([key,schema])=>{const label=document.createElement('label');label.textContent=schema.description||key;const input=document.createElement(schema.type==='object'||schema.type==='array'?'textarea':'input');input.name=key;input.dataset.type=schema.type??'native';input.placeholder=key;if(!schema.type)input.title='Enter text or JSON. Put quotes around a numeric name.';label.append(input);return label;}));}
+$('commands').onchange=commandFields;$('advanced').onsubmit=guard(async()=>{const params=commandParams($('params').querySelectorAll('input,textarea'));await apply([{command:$('commands').value,params}]);});
 const bundles=new BundleClient((label,value,total,receipt)=>{if(!bundleActive())return;$('bundleStatus').textContent=label+' · '+Math.round(100*value/total)+'%';$('bundleProgress').hidden=false;$('bundleProgress').max=total;$('bundleProgress').value=value;if(receipt)bundleReceipt(receipt);});
 let bundleAbort=null,bundleKind=null,bundleEpoch=0;
 function bundleActive(){return bundleAbort&&!bundleAbort.signal.aborted;}
 function bundleReceipt(receipt){$('bundleReceipt').hidden=false;$('bundleReceipt').textContent='Transfer '+receipt.id+' · '+receipt.state+' · '+receipt.received+' of '+receipt.bytes+' bytes';$('bundleReceipt').dataset.id=receipt.id;$('bundleCancel').hidden=false;}
-function bundleControls(){const upload=state.permissions.read&&state.permissions.create&&!state.busy;for(const field of $('importBundle').elements)field.disabled=!upload;$('bundleExport').disabled=!state.project||!state.permissions.export||state.busy;$('bundleDownload').disabled=!state.permissions.export||state.busy;$('bundleSaveFile').hidden=typeof window.showSaveFilePicker!=='function';$('bundleSaveFile').disabled=!state.permissions.export||state.busy||!state.project&&!bundles.exportRecord?.transfer;$('bundleCancel').disabled=false;}
+function inCockpit(){return window.frameElement?.hasAttribute('sandbox')===true;}
+function readyDownload(id,query,reference){
+ const link=$(id);
+ link.href=base+'/app?'+new URLSearchParams({[query]:reference});
+ link.hidden=false;
+}
+function clearReadyDownload(id){const link=$(id);link.hidden=true;link.removeAttribute('href');}
+function bundleControls(){
+ const upload=state.permissions.read&&state.permissions.create&&!state.busy;
+ const prepared=bundles.exportRecord?.transfer,project=state.project;
+ for(const field of $('importBundle').elements)field.disabled=!upload;
+ $('bundleExport').disabled=!project||!state.permissions.export||state.busy;
+ $('bundleDownload').disabled=!state.permissions.export||state.busy;
+ $('bundleSaveFile').hidden=typeof window.showSaveFilePicker!=='function';
+ $('bundleSaveFile').disabled=!state.permissions.export||state.busy||!project&&!prepared;
+ $('bundleCancel').disabled=false;
+ if(!state.permissions.export||project&&prepared&&(project.id!==prepared.project||project.revision!==prepared.revision)){
+  clearReadyDownload('bundleOpenDownload');
+ }
+}
 async function bundleWork(kind,work){const epoch=++bundleEpoch,controller=new AbortController();bundleAbort=controller;bundleKind=kind;const done=busy();$('bundleCancel').hidden=false;try{return await work(controller.signal,()=>epoch===bundleEpoch&&!controller.signal.aborted);}catch(error){if(error.name==='AbortError'){$('bundleStatus').textContent='Transfer stopped. Retry the same file or cancel its staged bytes.';return;}throw error;}finally{if(epoch===bundleEpoch)bundleAbort=null;done();}}
 $('importBundle').onsubmit=guard(()=>bundleWork('import',async(signal,current)=>{
  const form=$('importBundle').elements,epoch=state.epoch;await bundles.upload(form.bundle.files[0],form.title.value,{signal});if(!current())return;
@@ -455,8 +513,26 @@ $('importBundle').onsubmit=guard(()=>bundleWork('import',async(signal,current)=>
  state.epoch++;state.project=result.project;state.historical=false;clearKey();state.comp=null;state.layer=null;state.checked.clear();state.time=0;show();await refresh();await preview();$('bundleStatus').textContent='Imported editable composition.';bundleReceipt(bundles.importRecord.transfer);
 }));
 $('bundleStage').onclick=guard(()=>bundleWork('import',async(signal,current)=>{const form=$('importBundle').elements,transfer=await bundles.upload(form.bundle.files[0],form.title.value,{signal});if(current()){$('bundleStatus').textContent='Uploaded. Ask the agent to import this transfer.';bundleReceipt(transfer);}}));
-async function bundleSave(signal,current){const blob=await bundles.download({signal});if(!current())return;const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='composition.motionbundle.tar';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$('bundleStatus').textContent='Verified bundle downloaded.';bundleReceipt(bundles.exportRecord.transfer);}
-$('bundleExport').onclick=guard(()=>bundleWork('export',async(signal,current)=>{const project=state.project;await bundles.prepare(project.id,project.revision,{signal});if(current())await bundleSave(signal,current);}));
+async function bundleSave(signal,current){
+ if(inCockpit()){
+  const transfer=bundles.exportRecord.transfer;
+  if(!current())return;
+  readyDownload('bundleOpenDownload','bundleTransfer',transfer.id);
+  $('bundleStatus').textContent='Prepared bundle is ready. Open its download in a new tab.';
+  bundleReceipt(transfer);
+  return;
+ }
+ const blob=await bundles.download({signal});if(!current())return;
+ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='composition.motionbundle.tar';
+ a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+ $('bundleStatus').textContent='Verified bundle download requested.';bundleReceipt(bundles.exportRecord.transfer);
+}
+$('bundleExport').onclick=guard(()=>bundleWork('export',async(signal,current)=>{
+ clearReadyDownload('bundleOpenDownload');
+ const project=state.project;
+ await bundles.prepare(project.id,project.revision,{signal});
+ if(current()&&state.project?.id===project.id&&state.project.revision===project.revision)await bundleSave(signal,current);
+}));
 $('bundleDownload').onclick=guard(()=>bundleWork('export',bundleSave));
 $('bundleSaveFile').onclick=guard(()=>bundleWork('export',async(signal,current)=>{
  // Choose during the actual click's activation, before any request or source production.
@@ -469,27 +545,199 @@ $('bundleSaveFile').onclick=guard(()=>bundleWork('export',async(signal,current)=
  await bundles.download({signal,writable});if(!current())return;
  $('bundleStatus').textContent='Verified bundle saved to file.';bundleReceipt(bundles.exportRecord.transfer);
 }));
-$('bundleCancel').onclick=guard(async()=>{bundleAbort?.abort();bundleEpoch++;bundleAbort=null;await bundles.cancel(bundleKind||'export');$('bundleReceipt').hidden=true;$('bundleProgress').hidden=true;$('bundleDownload').hidden=true;$('bundleCancel').hidden=true;$('bundleStatus').textContent='Transfer cancelled. Saved compositions are unchanged.';});
-const renders=new RenderClient(render=>{
- if($('error').textContent==='The render is updating. Retrying shortly.')$('error').hidden=true;
- $('renderStatus').textContent=render.state==='failed'?'Render failed: '+render.error:render.state==='ready'?'Render complete. Verified output is ready to download.':render.state==='cancelled'?'Render cancelled. Saved source is unchanged.':'Render '+render.state+' · '+render.completedFrames+' / '+render.frames+' frames';
- $('renderProgress').max=render.downloadedBytes?render.bytes:render.frames;$('renderProgress').value=render.downloadedBytes??render.completedFrames;
- $('renderReceipt').textContent='Render '+render.id+' · source revision '+render.revision+' · '+render.documentSha256;
- $('renderSource').hidden=false;$('renderSource').href=base+'/app?project='+render.project+'&revision='+render.revision+'&compId='+render.compId;
+$('bundleCancel').onclick=guard(async()=>{bundleAbort?.abort();bundleEpoch++;bundleAbort=null;await bundles.cancel(bundleKind||'export');clearReadyDownload('bundleOpenDownload');$('bundleReceipt').hidden=true;$('bundleProgress').hidden=true;$('bundleDownload').hidden=true;$('bundleCancel').hidden=true;$('bundleStatus').textContent='Transfer cancelled. Saved compositions are unchanged.';});
+const renderClients = new Map();
+const initialRenderStatus = $('renderStatus').textContent;
+let displayedRenderKey;
+let linkedRender;
+
+function renderKey() {
+ return state.project && state.comp != null ? state.project.id + '/' + state.comp : null;
+}
+
+function renderClient() {
+ const key = renderKey();
+ if (!renderClients.has(key)) {
+  const client = new RenderClient(render => {
+   if (renderClients.get(renderKey()) !== client) return;
+   if ($('error').textContent === 'The render is updating. Retrying shortly.') $('error').hidden = true;
+   if (linkedRender?.id === render.id && linkedRender.epoch === state.epoch) {
+    linkedRender = null;
+    void revealLinkedRender(client, render).catch(problem);
+    return;
+   }
+   paintRender(render);
+   renderControls();
+  });
+  renderClients.set(key, client);
+ }
+ return renderClients.get(key);
+}
+
+async function selectLinkedComposition(id) {
+ const chosen = Object.values(state.project.document.items).find(item => item.kind.type === 'Comp' && String(item.id) === id);
+ if (!chosen) throw new Error('The source composition is unavailable.');
+ state.comp = chosen.id;
+ state.layer = null;
+ show();
+ await preview();
+}
+
+async function revealLinkedRender(client, render) {
+ const previousKey = renderKey();
+ if (state.project?.id !== render.project || state.project.revision !== render.revision) {
+  await open(render.project, render.revision);
+ }
+ if (state.project?.id !== render.project || state.project.revision !== render.revision) return;
+ if (String(state.comp) !== render.compId) await selectLinkedComposition(render.compId);
+ const key = renderKey();
+ if (key !== render.project + '/' + render.compId || state.project.revision !== render.revision) return;
+ if (previousKey !== key && renderClients.get(previousKey) === client) renderClients.delete(previousKey);
+ renderClients.set(key, client);
+ paintRender(client.record);
  renderControls();
+ await editorFoundation?.openRender();
+}
+
+function paintRender(render) {
+ $('renderStatus').textContent = render ? renderStatus(render) : initialRenderStatus;
+ $('renderProgress').max = render?.downloadedBytes ? render.bytes : render?.frames ?? 1;
+ $('renderProgress').value = render?.downloadedBytes ?? render?.completedFrames ?? 0;
+ $('renderReceipt').textContent = render ? 'Render ' + render.id + ' · source revision ' + render.revision + ' · ' + render.documentSha256 : '';
+ $('renderSource').hidden = !render;
+ if (render) $('renderSource').href = base + '/app?project=' + render.project + '&revision=' + render.revision + '&compId=' + render.compId;
+ else $('renderSource').removeAttribute('href');
+}
+
+async function restoreRender() {
+ if (!state.permissions.export || !state.project || state.comp == null) return;
+ const client = renderClient();
+ if (client.record) return;
+ const scope = {project: state.project.id, revision: state.project.revision, compId: String(state.comp)};
+ const key = renderKey(), epoch = state.epoch;
+ const isCurrent = () => state.permissions.export && epoch === state.epoch && key === renderKey() && scope.revision === state.project?.revision;
+ const result = client.restore(scope, isCurrent);
+ renderControls();
+ if (client.restoring) $('renderStatus').textContent = 'Looking for saved renders…';
+ try {
+  await result;
+  if (isCurrent() && !client.restoring && !client.record) paintRender(null);
+ } catch {
+  if (isCurrent()) $('renderStatus').textContent = 'Saved renders could not be checked. Reopen Export to try again.';
+ } finally {
+  if (key === renderKey()) renderControls();
+ }
+}
+
+function renderControls() {
+ const key = renderKey();
+ const client = renderClient();
+ const record = key === null ? null : client.record;
+ const allowed = !!state.permissions.export;
+ if (displayedRenderKey !== key) {
+  displayedRenderKey = key;
+  clearReadyDownload('renderOpenDownload');
+  paintRender(record);
+ }
+ $('renderStart').textContent = ['failed', 'cancelled'].includes(record?.state) ? 'Retry render' : 'Start render';
+ $('renderCancel').textContent = record?.state === 'ready' ? 'Discard rendered file' : 'Cancel render';
+ $('renderStart').disabled = !allowed || !state.project || !state.comp || state.busy || client.restoring;
+ $('renderRefresh').disabled = !allowed || !record && !client.pendingId;
+ $('renderCancel').disabled = !allowed || !record || ['cancelled', 'failed'].includes(record.state);
+ $('renderDownload').disabled = !allowed || record?.state !== 'ready';
+ $('renderSaveFile').hidden = typeof window.showSaveFilePicker !== 'function';
+ $('renderSaveFile').disabled = $('renderDownload').disabled;
+ if ($('renderDownload').disabled) clearReadyDownload('renderOpenDownload');
+}
+$('renderStart').onclick=guard(async()=>{
+ const options={
+  project:state.project.id,
+  revision:state.project.revision,
+  compId:String(state.comp),
+  format:$('renderFormat').value,
+  maxSide:Number($('renderSize').value),
+ };
+ if($('renderRange').value==='work-area'){
+  const [startTick,endTick]=comp().work_area;
+  options.startTick=String(startTick);
+  options.endTick=String(endTick);
+ }
+ await renderClient().start(options);
 });
-function renderControls(){const allowed=!!state.permissions.export;$('renderStart').textContent=renders.record&&['failed','cancelled'].includes(renders.record.state)?'Retry render':'Start render';$('renderCancel').textContent=renders.record?.state==='ready'?'Discard rendered file':'Cancel render';$('renderStart').disabled=!allowed||!state.project||!state.comp||state.busy;$('renderRefresh').disabled=!allowed||!renders.record&&!renders.pendingId;$('renderCancel').disabled=!allowed||!renders.record||['cancelled','failed'].includes(renders.record.state);$('renderDownload').disabled=!allowed||renders.record?.state!=='ready';$('renderSaveFile').hidden=typeof window.showSaveFilePicker!=='function';$('renderSaveFile').disabled=$('renderDownload').disabled;}
-$('renderStart').onclick=guard(async()=>{const p=state.project;await renders.start({project:p.id,revision:p.revision,format:$('renderFormat').value,compId:String(state.comp),maxSide:4096});});
-$('renderRefresh').onclick=guard(()=>renders.status());$('renderCancel').onclick=guard(()=>renders.cancel());
-$('renderDownload').onclick=guard(async()=>{const blob=await renders.download();const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='motion-render.'+(renders.record.format==='mp4'?'mp4':'tar');a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
-$('renderSaveFile').onclick=guard(async()=>{const ext=renders.record.format==='mp4'?'mp4':'tar';const handle=await window.showSaveFilePicker({suggestedName:'motion-render.'+ext});await renders.download({writable:await handle.createWritable()});});
-setInterval(()=>{if((renders.pendingId||renders.record&&['queued','rendering'].includes(renders.record.state))&&state.permissions.export)void renders.status().catch(error=>{$('renderStatus').textContent=error.message;});},2000);
+$('renderRefresh').onclick = guard(() => renderClient().status());
+$('renderCancel').onclick = guard(() => renderClient().cancel());
+$('renderDownload').onclick = guard(async () => {
+ const client = renderClient();
+ if(inCockpit()){
+  readyDownload('renderOpenDownload','renderJob',client.record.id);
+  return;
+ }
+ const format = client.record.format;
+ const blob = await client.download();
+ const url = URL.createObjectURL(blob), a = document.createElement('a');
+ a.href = url;
+ a.download = 'motion-render.' + (format === 'mp4' ? 'mp4' : 'tar');
+ a.click();
+ setTimeout(() => URL.revokeObjectURL(url), 30000);
+});
+$('renderSaveFile').onclick = guard(async () => {
+ const client = renderClient();
+ const ext = client.record.format === 'mp4' ? 'mp4' : 'tar';
+ const handle = await window.showSaveFilePicker({ suggestedName: 'motion-render.' + ext });
+ await client.download({ writable: await handle.createWritable() });
+});
+setInterval(() => {
+ const key = renderKey();
+ const client = renderClient();
+ const receipt = client.record;
+ const active = client.pendingId || ['queued', 'rendering'].includes(receipt?.state);
+ if (document.hidden || !active || !state.permissions.export) return;
+ void client.poll().catch(error => {
+  if (key === renderKey() && client.record === receipt) $('renderStatus').textContent = error.message;
+ });
+}, 4000);
 // The native workbench keeps its exact model, immediate revisions and draft ledger.
 /** Leave the open composition for a blank, unsaved one (New in the document menu); the list keeps every saved one. */
-function closeProject(){stopPlayback();state.epoch++;state.project=null;state.historical=false;clearKey();state.comp=null;state.layer=null;state.checked.clear();state.time=0;$('preview').hidden=true;$('empty').hidden=true;$('projects').value='';show();}
-try{editorFoundation=await bindMotionFoundation({state,layer,comp,layerHasAudio,apply,patchProperties,tick:currentTick,closeProject,canRedo:redoable,setAsk:fn=>{ask=fn;},selectLayer,chooseKey:ref=>chooseKey(ref),propertiesCurrent:()=>state.propertiesStamp===propertiesStamp(),textCurrent:()=>state.textStamp===textStamp(),text:()=>document.getElementById('textEdit').elements.content.value,textCommand:value=>textReplacementCommand(state.textInfo,value),hasDraft:()=>!!state.project&&inspectorDrafts.has(state.project.id),prepare:prepareDocumentHandoff,problem});controls();}catch(error){problem(error);}
+function closeProject(){stopPlayback();resetHistory();state.epoch++;state.project=null;state.historical=false;clearKey();state.comp=null;state.layer=null;state.checked.clear();state.time=0;$('preview').hidden=true;$('empty').hidden=true;$('projects').value='';show();}
+try{editorFoundation=await bindMotionFoundation({state,layer,comp,layerHasAudio,apply,patchProperties,tick:currentTick,closeProject,canRedo:redoable,shownRevision,canEdit:()=>Boolean(state.project&&state.permissions.change&&!state.historical&&!state.busy&&!handoffBusy),listRevisions:()=>api('/projects/'+encodeURIComponent(state.project.id)+'/revisions'),restoreRevision,setAsk:fn=>{ask=fn;},restoreRender,selectLayer,chooseKey:ref=>chooseKey(ref),propertiesCurrent:()=>state.propertiesStamp===propertiesStamp(),textCurrent:()=>state.textStamp===textStamp(),text:()=>document.getElementById('textEdit').elements.content.value,textCommand:value=>textReplacementCommand(state.textInfo,value),hasDraft:()=>!!state.project&&inspectorDrafts.has(state.project.id),prepare:prepareDocumentHandoff,problem});controls();}catch(error){problem(error);}
 
-await guard(async()=>{state.permissions=(await api('/permissions')).permissions;const contract=await api('/editing-contract');state.ticks=contract.engine.ticksPerSecond;if(!Number.isSafeInteger(state.ticks)||state.ticks<=0)throw new Error('The engine returned an invalid timeline unit.');state.ready=true;state.catalog=contract.engine.commands;state.effects=contract.engine.effects;state.fonts=contract.engine.fonts;effectChoices();$('commands').replaceChildren(...state.catalog.map(entry=>new Option(entry.label||entry.id,entry.id)));commandFields();show();await refresh();const project=new URLSearchParams(location.search).get('project');if(project){await open(project,new URLSearchParams(location.search).get('revision'));const requested=new URLSearchParams(location.search).get('compId');if(requested){const chosen=Object.values(state.project.document.items).find(item=>item.kind.type==='Comp'&&String(item.id)===requested);if(!chosen)throw new Error('The source composition is unavailable.');state.comp=chosen.id;state.layer=null;show();await preview();}}const job=new URLSearchParams(location.search).get('renderJob');if(job)await renders.status(job);const prepared=new URLSearchParams(location.search).get('bundleTransfer');if(prepared){const transfer=await bundles.useExport(prepared);bundleKind='export';bundleReceipt(transfer);$('bundleDownload').hidden=false;$('bundleStatus').textContent='Prepared bundle ready to download.';bundleControls();}})();// Bootstrap is access-gated and never assumes a provisioned engine.
+// Bootstrap is access-gated and never assumes a provisioned engine.
+await guard(async () => {
+ state.permissions = (await api('/permissions')).permissions;
+ const contract = await api('/editing-contract');
+ state.ticks = contract.engine.ticksPerSecond;
+ if (!Number.isSafeInteger(state.ticks) || state.ticks <= 0) throw new Error('The engine returned an invalid timeline unit.');
+ state.ready = true;
+ state.catalog = contract.engine.commands;
+ state.effects = contract.engine.effects;
+ state.fonts = contract.engine.fonts;
+ effectChoices();
+ $('commands').replaceChildren(...state.catalog.map(entry => new Option(entry.label || entry.id, entry.id)));
+ commandFields();
+ show();
+ await refresh();
+ const query = new URLSearchParams(location.search), project = query.get('project');
+ if (project) {
+  await open(project, query.get('revision'));
+  const requested = query.get('compId');
+  if (requested) await selectLinkedComposition(requested);
+ }
+ const job = query.get('renderJob');
+ if (job) {
+  linkedRender = { id: job, epoch: state.epoch };
+  await renderClient().status(job);
+ }
+ const prepared = query.get('bundleTransfer');
+ if (prepared) {
+  const transfer = await bundles.useExport(prepared);
+  bundleKind = 'export';
+  bundleReceipt(transfer);
+  $('bundleDownload').hidden = false;
+  $('bundleStatus').textContent = 'Prepared bundle ready to download.';
+  bundleControls();
+  await editorFoundation?.openBundle();
+ }
+})();
 
 // Exact native inspection supplies evaluated geometry; the same native commands edit at the supplied Tick.
 function maskGroups(){return property(layer(),'masks')?.children?.filter(g=>g.kind?.kind==='Mask')??[];}

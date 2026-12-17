@@ -18,7 +18,7 @@ function adventureChapterSummary(adventure) {
 function adventureCard(adventure) {
   const theme = adventure.theme || {};
   const first = (adventure.scenes || [])[0] || {};
-  const map = `${API}/art/map/${encodeURIComponent(first.id || '')}`;
+  const map = `${API}/art/map/${encodeURIComponent(first.mapId || first.id || '')}`;
   return `<article class="adventure-card" data-adventure="${esc(adventure.id)}">
     <div class="adventure-art" style="background-image:url('${map}')">
       <span>${esc(theme.label || 'Fantasy adventure')}</span>

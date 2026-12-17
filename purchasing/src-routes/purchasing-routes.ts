@@ -480,10 +480,12 @@ async function readCart(pool: Pool, sub: string): Promise<CartView> {
 }
 
 /** Build the order deep link for a list's pending items via the request-scoped provider helper. */
-async function buildCheckout(pool: Pool, sub: string, listId: string): Promise<{ checkoutUrl: string | null; total: number; totalCents: number; orderRef: string | null }> {
+async function buildCheckout(pool: Pool, sub: string, listId: string): Promise<{ checkoutUrl: string | null; total: number; totalCents: number; orderRef: string | null; unmatched?: boolean }> {
   const items = await pendingLines(pool, sub, listId);
   if (!items.length) return { checkoutUrl: null, total: 0, totalCents: 0, orderRef: null };
   const spec = items.filter((i) => i.product_id).map((i) => `${i.product_id}_${lineQuantity(i.quantity)}`).join(',');
+  // A list of written items has no product to put in a Walmart cart: never ask for an empty one.
+  if (!spec) return { checkoutUrl: null, total: 0, totalCents: 0, orderRef: null, unmatched: true };
   const r = await walmartProviderOperation(pool, sub, ['cart', spec]);
   const { totalCents } = cartTotalCents(items);
   await pool.query(
@@ -491,6 +493,73 @@ async function buildCheckout(pool: Pool, sub: string, listId: string): Promise<{
      VALUES ($1, 'walmart', $2, $3::jsonb, $4, $5)`,
     [sub, r.orderRef || null, JSON.stringify(items), formatCents(totalCents), r.checkoutUrl || null]);
   return { checkoutUrl: r.checkoutUrl || null, total: centsToDollars(totalCents), totalCents, orderRef: r.orderRef || null };
+}
+
+/** What a shopper is told about an order: it is a hand-off to the store, never a purchase. */
+export const ORDER_NOTE = 'Each item opens at Walmart, where you add it to your cart and pay. Nothing is bought or charged here. Tick an item off your list once it is in your cart.';
+
+/**
+ * @description Where an item is found at Walmart: the store's own search page for the item's words. The
+ * words are carried as text in the query, never as address syntax.
+ * @param title - The item as the shopper wrote it.
+ * @returns The address.
+ */
+export function walmartSearchUrl(title: unknown): string {
+  return `https://www.walmart.com/search?q=${encodeURIComponent(String(title ?? '').replace(/\s+/g, ' ').trim())}`;
+}
+
+/** A matched line's own product page, only when it is an https address at walmart.com. */
+function walmartProductPage(value: unknown): string | null {
+  try {
+    const url = new URL(String(value || ''));
+    return url.protocol === 'https:' && /(^|\.)walmart\.com$/.test(url.hostname) ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/** One line of an order: the item, how many, where it is found, and whether the cart link holds it. */
+interface OrderItem { itemId: string; title: string; quantity: number; inCartLink: boolean; findUrl: string }
+/** An order made from a list: a hand-off the shopper finishes at Walmart. */
+interface ShoppingOrder {
+  ok: true; orderRef: string; retailer: 'Walmart'; listId: string; items: OrderItem[]; cartUrl: string | null;
+  total: number; totalCents: number; unpricedLines: number; openUrl: string; note: string;
+}
+
+/**
+ * @description Make the order from the items still to buy on one of the shopper's lists. Every item gets
+ * the address that finds it at Walmart. Lines already matched to a product go in one Walmart cart link,
+ * only where the installation has that rail; a written item never reaches the rail. The order is recorded
+ * in the purchase history. Nothing is marked bought: the shopper ticks an item off once it is in their cart.
+ * @param pool - The package pool.
+ * @param sub - The authenticated shopper.
+ * @param listId - One of the shopper's own lists.
+ * @returns The order, or null when nothing is left to buy.
+ */
+async function buildOrder(pool: Pool, sub: string, listId: string): Promise<ShoppingOrder | null> {
+  const lines = await pendingLines(pool, sub, listId);
+  if (!lines.length) return null;
+  const matched = lines.filter((line) => line.product_id);
+  let cartUrl: string | null = null;
+  if (matched.length && !(await walmartRailAbsent(pool, sub))) {
+    const spec = matched.map((line) => `${line.product_id}_${lineQuantity(line.quantity)}`).join(',');
+    const r = await walmartProviderOperation(pool, sub, ['cart', spec]);
+    cartUrl = r.checkoutUrl || null;
+  }
+  const { totalCents, unpricedLines } = cartTotalCents(lines);
+  const orderRef = `order-${randomUUID()}`;
+  const items: OrderItem[] = lines.map((line) => ({
+    itemId: line.item_id, title: line.title || '', quantity: lineQuantity(line.quantity),
+    inCartLink: Boolean(cartUrl && line.product_id), findUrl: walmartProductPage(line.product_url) || walmartSearchUrl(line.title),
+  }));
+  await pool.query(
+    `INSERT INTO shop_purchase_history (user_sub, retailer, order_ref, items, total, handoff_url)
+     VALUES ($1, 'walmart', $2, $3::jsonb, $4, $5)`,
+    [sub, orderRef, JSON.stringify(items.map((item) => ({ title: item.title, quantity: item.quantity }))), formatCents(totalCents), cartUrl]);
+  return {
+    ok: true, orderRef, retailer: 'Walmart', listId, items, cartUrl, total: centsToDollars(totalCents), totalCents, unpricedLines,
+    openUrl: '/cockpit/?app=purchasing', note: ORDER_NOTE,
+  };
 }
 
 /** What a chat "checkout" returns instead of a hand-off: the confirm card the surface shows. */
@@ -687,9 +756,18 @@ export function createPurchasingRoutes(ctx: AppContext): Router {
   router.post('/checkout', shopper(async (req, res, sub) => {
     const listId = req.body?.listId || (await getOrCreateDefaultList(pool, sub));
     const r = await buildCheckout(pool, sub, listId);
-    if (!r.checkoutUrl) { res.status(400).json({ error: 'nothing to check out (or Walmart not connected)' }); return; }
+    if (!r.checkoutUrl) { res.status(400).json({ error: r.unmatched ? 'no line on the list is matched to a Walmart product, so there is no Walmart cart to open; Order finds each item at Walmart' : 'nothing to check out (or Walmart not connected)' }); return; }
     res.json({ checkoutUrl: r.checkoutUrl, orderRef: r.orderRef, total: r.total, totalCents: r.totalCents,
       note: 'Opens at Walmart — sign in there and check out. This is a tracked handoff, not an in-app charge.' });
+  }));
+
+  // ── The order, made from the list ─────────────────────────────────────────
+  // Always the caller's own default list (the grocery and shopping list): a list id in the body is not read.
+  router.post('/order', shopper(async (_req, res, sub) => {
+    const listId = await findDefaultList(pool, sub);
+    const order = listId ? await buildOrder(pool, sub, listId) : null;
+    if (!order) { res.status(409).json({ error: 'nothing_to_order', message: 'Your list has nothing left to buy, so no order was made.' }); return; }
+    res.json(order);
   }));
 
   // ── Conversational concierge (brain runs on the bot via the orchestrator) ──

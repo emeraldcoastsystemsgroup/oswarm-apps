@@ -13,7 +13,7 @@ description: >-
   Your connected message feeds in one place — live stream, activity trends, hot
   channels, and trending topics over your own Slack messages. Other swarm bots can
   ask the curator "what did I miss" and get a signal-first summary.
-version: 1.2.6
+version: 1.2.8
 testing:
   version: 1
   catalog: tests/test-lab.yaml
@@ -46,6 +46,10 @@ dependencies:
     tools: []
     connectors: []
 
+egress:
+  - host: slack.com
+    credential: { connector: slack, header: authorization, prefix: 'Bearer ' }
+
 uses:
   - app-dependencies
   - test-catalog
@@ -63,27 +67,6 @@ bots:
       - sentiment-triage
 
 tools:
-  - name: slack_feed
-    displayName: Slack Feed
-    type: cli
-    description: >-
-      Read the signed-in user's indexed Slack feed — recent messages across their channels
-      and DMs, hottest channels, top voices, counts, and (if enabled) sentiment. Use it to
-      answer "what did I miss", summarize Slack activity, or find what needs attention.
-    executor:
-      executorType: cli
-      cliCommand: node /app/scripts/oshal-feeds.js query
-    defaultAuthMode: auto
-    usageInstructions: >-
-      Call slack_feed (no arguments) for a JSON snapshot of THIS user's Slack: totalIndexed,
-      activeChannels, peopleTalking, overallMood, mentionsOfYou, followSuggestions
-      (ranked channels to follow — each with channel/messages/mentionsOfYou/reason),
-      hotChannels, topVoices, and recent[] (channel/from/text/at/mood). It is already scoped
-      to the signed-in user — never ask them for a channel list or to paste messages. If
-      Slack is not connected, tell them to press Connect Slack on the Feeds page (or connect Slack on the Connections page). To answer "what should I follow / pay attention to", read
-      followSuggestions in order (top = highest signal; mentions of the user rank first). If
-      totalIndexed is 0, tell them to open Feeds and hit "Sync now".
-
   - name: feeds-status
     displayName: Feed Status
     type: api

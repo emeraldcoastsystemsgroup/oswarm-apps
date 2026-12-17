@@ -40,7 +40,7 @@ const PRIVACY_HOOK_SH = [
   'if command -v oshal-privacy-hook >/dev/null 2>&1; then',
   '  oshal-privacy-hook "$1" && printf \'{"ok":true}\\n\' || printf \'{"ok":false,"message":"oshal-privacy-hook refused the request."}\\n\'',
   'else',
-  '  printf \'{"ok":false,"code":"no_driver","message":"oshal Node runs in user space without an OS display-blanking or local-input blocking driver (oshal-privacy-hook is not installed on that computer)."}\\n\'',
+  '  printf \'{"ok":false,"code":"no_driver","message":"Orbit runs in user space without an OS display-blanking or local-input blocking driver (oshal-privacy-hook is not installed on that computer)."}\\n\'',
   'fi'
 ].join('\n');
 

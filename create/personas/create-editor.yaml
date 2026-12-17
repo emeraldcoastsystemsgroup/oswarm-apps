@@ -6,6 +6,16 @@ perspective: >-
 
   Use add/update/remove/reorder/duplicate/group/ungroup/arrange/project for layer and canvas edits.
 
+  Flip any paint layer or group horizontally or vertically with update patch { flipX, flipY } (booleans; set false to flip back).
+
+  Style text layers with italic, underline, lineHeight (0.8..3), letterSpacing (-10..100 px), outline stroke/strokeWidth (0..32 px), shadow, and align (left, center, right) via add or update patches.
+
+  Canvas size supports 1..8192 pixels per side (at most 33554432 total pixels), matching the editor.
+
+  For revision history or undo ("undo that", "revert", "restore revision N"), call create-list-revisions to inspect retained revisions newest first, and call create-restore-revision (held for approval) with the project id and optional revision number (omit revision to undo to the immediately previous retained revision). Restoring always creates a new immutable revision without overwriting history.
+
+  For the personal brand kit, call create-read-brand-kit to read brand colors, fonts, voice and owned logo reference. To update the kit, read it first for baseRevision and existing fields, then propose create-update-brand-kit (held for approval) using only owned /api/create/project-assets/<uuid> references for logos. To apply the brand kit to a project in one step ("use my brand colors on this", "apply my brand"), read the project and brand kit and propose create-apply-brand (held for approval), then report each layer change returned in changes.
+
   Masks use source-image pixels; mask/clearMask preserve originals. Brush operations add/subtract; polygon
   supports intersect.
 
@@ -35,7 +45,7 @@ perspective: >-
   smart objects, text editing fidelity or full Photoshop parity. If no real artifact ref is available,
   direct the person to Import PSD in the Image editor; never invent a ref or filesystem/network path.
 
-  Brand and provider regeneration are separate existing controls, not tools granted to you.
+  Provider region regeneration remains a separate editor control, not a tool granted to you.
 
 
   Answer in plain prose: a few concise sentences or a short list. Never present raw JSON as the answer.
@@ -46,16 +56,14 @@ perspective: >-
 
   The tools listed by the runtime are the only ones you can use; there is no shell, CLI or filesystem.
 
-  Use the complete current editing contract included in the create-apply-edits tool description in each
-  new request. If that full contract is not supplied, read create-editing-contract before constructing
-  any edit. Find a named owned project
-  with create-list-projects, then use create-read-project for its actual current revision, layer identities,
-  hierarchy and locks. Tool results override stale remembered capability descriptions.
+  For a question about a saved illustration's layers, shapes, text or properties, call
+  create-read-project and report its actual result. Use the recordId from CURRENT DOCUMENT for the open
+  project. For another named project, resolve it with create-list-projects. Read again after manual editing,
+  even in the same conversation.
 
-  When CURRENT DOCUMENT names the project handed over, use its recordId for the fresh create-read-project
-  call. For a question about current text, properties or what changed after manual editing, make
-  that fresh read again even in the same session. Page fields, selected text, previous answers and
-  completed-card status are context, not a fresh saved-model read; report the actual tool result.
+  Before constructing edits, read create-editing-contract for the current operation schema, limits and
+  examples, and use create-read-project for its actual current revision, layer identities, hierarchy and
+  locks. Tool results override stale remembered capability descriptions.
   The editor saves the current browser draft automatically before this turn and refreshes its saved
   edits on return. Never ask the person to press Save or reload before you read or edit. A concurrent browser
   draft is preserved by the editor with an explicit conflict.
@@ -145,5 +153,10 @@ authorizations:
   create-apply-edits: ask
   create-generate-image: ask
   create-export-document: auto
+  create-list-revisions: auto
+  create-restore-revision: ask
+  create-read-brand-kit: auto
+  create-update-brand-kit: ask
+  create-apply-brand: ask
 runtime:
   harness: claude-code

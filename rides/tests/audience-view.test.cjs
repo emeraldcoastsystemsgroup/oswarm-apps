@@ -237,6 +237,36 @@ test('under an audience view the assistant rail is not attached; without a view,
 });
 
 /**
+ * @description Run the Rides Concierge module with its dynamic import routed to a recording stub of the window's mount.
+ * @param {string|null|undefined} activeView What AppView.active() answers; undefined leaves window.AppView absent.
+ * @returns {Promise<{ imported: string[], mounted: object[] }>} What the module imported and the mounts it made.
+ */
+async function runConcierge(activeView) {
+  const src = modules().find((m) => m.includes('jarvis-chat-frame.js'));
+  assert.ok(src && /await import\(/.test(src), 'the concierge module imports the kernel\'s one chat window');
+  const imported = [], mounted = [];
+  const importStub = (spec) => { imported.push(spec); return Promise.resolve({ mountJarvisChat: (host, options) => { mounted.push({ host: host.id, ...options }); return { focus() {} }; } }); };
+  const kit = activeView === undefined ? undefined : { active: () => activeView };
+  const win = { AppView: kit };
+  const doc = { getElementById: (id) => ({ id, classList: { add() {} } }) };
+  const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+  await new AsyncFunction('window', 'document', 'AppView', '__import', src.replace(/await import\(/g, 'await __import('))(win, doc, kit, importStub);
+  await win.__ridesChat;
+  return { imported, mounted };
+}
+
+test('under an audience view no concierge window loads; without a view, and without the kit, the one chat window mounts as Rides\' concierge', async () => {
+  assert.deepEqual(await runConcierge('family'), { imported: [], mounted: [] });
+  for (const activeView of [null, undefined]) {
+    const { imported, mounted } = await runConcierge(activeView);
+    assert.deepEqual(imported, ['/shared/ui/js/jarvis-chat-frame.js']);
+    assert.deepEqual(mounted.map(({ host, app, bot, closable, lazy }) => ({ host, app, bot, closable, lazy })),
+      [{ host: 'ridesConcierge', app: 'rides', bot: 'rides-concierge', closable: false, lazy: true }]);
+    assert.equal(typeof mounted[0].chatHost.prepare, 'function', 'the window reads the screen before each turn');
+  }
+});
+
+/**
  * @description Run the handoff and connected-actions module with its two imports replaced by recording stubs.
  * @param {string|null|undefined} activeView What AppView.active() answers; undefined leaves window.AppView absent.
  * @returns {{ handoffs: string[], offers: string[], touched: string[] }} The handoff actions listened for, the apps whose offers were fetched, the DOM queried.

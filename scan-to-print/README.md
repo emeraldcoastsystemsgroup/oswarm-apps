@@ -1,5 +1,9 @@
 # Scan to Print
 
+0.10.6 adds generic STL-to-G-code slicing (`slice_gcode`) to the package's own OrcaSlicer engine (`engine/slicer_worker.py`, BACKLOG B16 Option C): without installing any host slicer package or changing `authorization.yaml`, HTTP printer hosts (OctoPrint, Klipper/Moonraker, PrusaLink) slice STL models into validated Marlin or Klipper `.gcode` over `engine.exchange` when `SCAN_TO_PRINT_SLICER_CMD` is unset, `/capabilities` and `/printers` report `slicerConfigured: true` with `slicerBackend: 'engine' | 'command' | 'none'`, and explicit `SCAN_TO_PRINT_SLICER_CMD` remains fully backward compatible. Rebuild the engine container (`engine/install-engine.sh`) to activate `slice_gcode` in the running engine. Proven by `engine/tests/test_slicer_gcode.py`, `tests/engine-gcode-slicer.test.js`, and `tests/routes.core.test.js`.
+
+0.10.5 closes BACKLOG B6: `tests/routes.core.test.js` (8 loopback HTTP route integration cases) now runs automatically in the `scan-to-print` store-CI / pre-push gate via the pinned store toolchain (`express`, `multer`, `sharp`), and its registration + fail-closed red propagation are pinned in `scripts/security/run-framework-coupled-tests.test.mjs`.
+
 0.8.0 adds the shared document workspace with editable axis measurements and reconstruction settings. Saving dimensions uses the existing owned operation and retires obsolete outputs; real drawing, mesh and report views remain open for review.
 
 0.7.3: **access code** on a Bambu printer in the Printers panel replaces its stored code in place. A code sealed by an earlier platform cannot be read on the native kernel, and the print route now says so instead of a bare failure. Adding a new Bambu printer still needs the network from the package, so on the native kernel it is backlog B22.
@@ -48,9 +52,9 @@ list: docs/PRINTERS.md §1, §5 and §6. Proven by `tests/printing-bambu.test.js
 0.5.3 adds the family audience view beside the company one (ADR-164 D6): Jarvis (the Home shell) opens this package's first surface with `?audience=family`, and the shared kit paints the same account-scoped card in the family grammar; the reads and the model are unchanged. Proven by `tests/audience-view.test.cjs` (Test Lab case `audience-view`) and the store's `scripts/audience-views.browser.cjs` over `tests/audience-view.fixture.cjs`, which expects the same card under both audiences.
 
 Scan exports STL/OBJ meshes, dimensioned SVG and world-millimetre contours with
-measurement provenance. **Open in CAD Studio** sends current contours to the
-separate [CAD Studio](../cad-studio/README.md) application for feature editing and
-STEP export. Scan's own meshes contain no CAD feature tree. SOLIDWORKS integration
+measurement provenance. **Create CAD part** sends current contours to
+[CAD Studio](../cad-studio/README.md). **Open saved CAD part** opens the result
+for feature editing and STEP export. Scan's own meshes contain no CAD feature tree. SOLIDWORKS integration
 and further engineering workflows remain in the delivery plan.
 
 ## Company audience view (0.5.2)
@@ -227,9 +231,8 @@ Open `/cockpit/?app=scan-to-print`.
    Read the report: extents with their provenance (known / derived / assumed), volume, facets,
    the printable verdict, the print checks (thinnest wall, steepest overhang), warnings and the
    method's limitations. Download STL / OBJ / SVG / report.
-   **Open in CAD Studio** hands the front / top / right outlines (the `contours` artifact, world
-   millimetres) to the `cad-studio` package, where they become a real CAD part — holes, fillets,
-   STEP — as a `contours` base.
+   **Create CAD part** sends the front, top and right outlines in world millimetres.
+   Select **Open saved CAD part** to edit the new part in CAD Studio and export STEP.
 5. **Print** — register your printer under **Printers** (label, kind, base URL, API key), choose G-code (needs a
    configured slicer) or STL (OctoPrint slices), tick *start printing* if you want, confirm.
    Setup: docs/PRINTERS.md.

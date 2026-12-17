@@ -312,7 +312,7 @@ def connect():
             _portable_at_exit(config.USER_DB)
             conn.execute("PRAGMA journal_mode = WAL")
         conn.execute("PRAGMA foreign_keys = OFF")  # FKs aren't enforced across an ATTACH boundary
-        conn.execute("ATTACH DATABASE ? AS corpus", (str(config.CORPUS_DB),))
+        _attach_corpus(conn, read_only)
         _ensure_multiuser(conn)
         try:
             yield conn
@@ -334,18 +334,41 @@ def connect():
 
 
 def store_read_only() -> bool:
-    """This person's store exists and this process may not write it: the kernel publishes it and
-    mounts it read-only for a read. W_OK sees both file modes and a read-only mount."""
-    return config.USER_DB.exists() and not os.access(config.USER_DB, os.W_OK)
+    """This process may not write this person's store: the kernel publishes it and mounts it read-only
+    for a read, and a person with nothing saved reads an empty read-only folder. W_OK sees both file
+    modes and a read-only mount. Only the multi-user SQLite store is such a file."""
+    if config.POSTGRES or not config.MULTIUSER:
+        return False
+    if config.USER_DB.exists():
+        return not os.access(config.USER_DB, os.W_OK)
+    folder = config.USER_DB.parent
+    return folder.exists() and not os.access(folder, os.W_OK)
 
 
 def _open_read_only_store():
-    """A read of a published store. A file still marked WAL with nothing pending cannot create its
-    -shm here, so it opens immutable, as the board's own reader does. A pending WAL is never bypassed."""
+    """A read of a published store, opened mode=ro so no statement can write it. A file still marked
+    WAL with nothing pending cannot create its -shm here, so it opens immutable, as the board's own
+    reader does; a pending WAL is never bypassed. A person with nothing saved has no file to open:
+    they read an empty store in memory, and nothing is created in their folder."""
+    if not config.USER_DB.exists():
+        conn = sqlite3.connect("file::memory:", uri=True, timeout=120)
+        conn.executescript(USER_SCHEMA)
+        return conn
+    uri = f"{config.USER_DB.resolve().as_uri()}?mode=ro"
     wal = config.USER_DB.with_name(config.USER_DB.name + "-wal")
-    if wal.exists() and wal.stat().st_size > 0:
-        return sqlite3.connect(config.USER_DB, timeout=120)
-    return sqlite3.connect(f"{config.USER_DB.resolve().as_uri()}?immutable=1", uri=True, timeout=120)
+    if not (wal.exists() and wal.stat().st_size > 0):
+        uri += "&immutable=1"
+    return sqlite3.connect(uri, uri=True, timeout=120)
+
+
+def _attach_corpus(conn, read_only: bool) -> None:
+    """ATTACH the shared jobs corpus as `corpus`. On a read (the read-only store's connection, which
+    reads URIs) a corpus this process may not write, as the kernel binds the published one into every
+    request, attaches mode=ro. Elsewhere SQLite opens a file it may not write read-only by itself."""
+    if read_only and config.CORPUS_DB.exists() and not os.access(config.CORPUS_DB, os.W_OK):
+        conn.execute("ATTACH DATABASE ? AS corpus", (f"{config.CORPUS_DB.resolve().as_uri()}?mode=ro",))
+        return
+    conn.execute("ATTACH DATABASE ? AS corpus", (str(config.CORPUS_DB),))
 
 
 _portable_paths: set = set()
@@ -945,6 +968,7 @@ def _ensure_multiuser(conn) -> None:
         conn.executescript(CORPUS_SCHEMA)
         _ensure_insights_index(conn)
         _ensure_geo_index(conn)
+        _ensure_pay_usd_index(conn)
         if not store_read_only():  # a read cannot change the store; its owner's next write does
             conn.executescript(USER_SCHEMA)
             _ensure_user_columns(conn)   # backfill new columns onto pre-existing user DBs
@@ -993,6 +1017,31 @@ def _ensure_geo_index(conn) -> None:
             raise
 
 
+# Currency-normalized annual USD pay sort key matching lib/career-pay.js annualUsdPayExpr().
+PAY_USD_INDEX_SQL = (
+    "CREATE INDEX IF NOT EXISTS corpus.idx_corpus_pay_usd "
+    "ON postings_corpus(active, "
+    "ROUND(COALESCE(NULLIF(salary_max,0),NULLIF(salary_min,0),0)"
+    " * (CASE COALESCE(salary_period,'') WHEN 'year' THEN 1.0 WHEN 'month' THEN 12.0 WHEN 'hour' THEN 2080.0 ELSE 0.0 END)"
+    " * (CASE UPPER(COALESCE(salary_currency,''))"
+    " WHEN 'USD' THEN 1.0 WHEN 'GBP' THEN 1.27 WHEN 'CHF' THEN 1.13 WHEN 'EUR' THEN 1.08"
+    " WHEN 'SGD' THEN 0.74 WHEN 'CAD' THEN 0.72 WHEN 'AUD' THEN 0.65 WHEN 'NZD' THEN 0.6"
+    " WHEN 'AED' THEN 0.27 WHEN 'PLN' THEN 0.25 WHEN 'BRL' THEN 0.18 WHEN 'CNY' THEN 0.14"
+    " WHEN 'DKK' THEN 0.145 WHEN 'HKD' THEN 0.128 WHEN 'SEK' THEN 0.095 WHEN 'NOK' THEN 0.093"
+    " WHEN 'MXN' THEN 0.055 WHEN 'ZAR' THEN 0.055 WHEN 'INR' THEN 0.012 WHEN 'JPY' THEN 0.0065"
+    " ELSE 0.0 END)) DESC, id DESC)"
+)
+
+
+def _ensure_pay_usd_index(conn) -> None:
+    """Publish the currency-normalized salary index on writable ingests; leave read-only snapshots unchanged."""
+    try:
+        conn.execute(PAY_USD_INDEX_SQL)
+    except sqlite3.OperationalError as err:
+        if "readonly" not in str(err).lower():
+            raise
+
+
 def _ensure_planner_stats(conn) -> None:
     """Make sure the query planner has table statistics.
 
@@ -1002,7 +1051,9 @@ def _ensure_planner_stats(conn) -> None:
     whole result. ANALYZE is a full pass, so it runs only when stats are genuinely absent —
     refreshing them after bulk ingest is the ingest path's job, not something to pay on connect.
     """
-    for schema in ("main", "corpus"):
+    for schema, writable in (("main", not store_read_only()), ("corpus", corpus_writable())):
+        if not writable:
+            continue  # ANALYZE writes sqlite_stat1, and a read writes nothing
         try:
             row = conn.execute(
                 f"SELECT COUNT(*) FROM {schema}.sqlite_master WHERE name='sqlite_stat1'"

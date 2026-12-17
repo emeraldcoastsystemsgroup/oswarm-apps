@@ -10,13 +10,13 @@ import { deletePrinter, insertPrinter, listPrinters, listSubmissions, updatePrin
 import { artifactPath, jobDir, requireUuid } from './data-dir';
 import { BAMBU_KIND, type FetchLike, PRINTER_KINDS } from './engine/print/printer-adapters';
 import { type BambuIo } from './printing/bambu-lan';
-import { type SlicerEngineOptions, SlicerEngineError, slicerRequest } from './printing/slicer-engine';
-import { type ExecFileLike, resolveSlicerConfig, sliceStl } from './engine/print/slicer';
+import { type SlicerEngineOptions, SlicerEngineError, isEngineGcodeConfigured, sliceToGcode, slicerRequest } from './printing/slicer-engine';
+import { type ExecFileLike, type GcodeSliceSettings, defaultGcodeProfileForKind, parseGcodeSliceSettings, resolveSlicerBackend, sliceStl } from './engine/print/slicer';
 import { sanitizeSolidName } from './engine/geometry/export-stl';
 import {assertCalibrationOwner,calibrationAccess} from './calibration-editor';
 import { type JobRequest, requireCurrentOutput, withCurrentJob } from './job-outputs';
 import { randomBytes } from 'node:crypto';
-import { type PrintOutcome, type PrintServiceDeps, type StartDecision, evaluateStart, loadPrinter, printerState, recordAttempt, sendToBambu, sendToHttpPrinter, PrinterKeyUnreadable } from './print-service';
+import { type PrintOutcome, type PrintServiceDeps, type StartDecision, attachLiveStatus, evaluateStart, loadPrinter, printerState, recordAttempt, sendToBambu, sendToHttpPrinter, PrinterKeyUnreadable } from './print-service';
 import { type PrinterDraft, parseHttpPrinter, parseSettingsChange, registerBambuPrinter } from './printer-registration';
 
 const logger = createChildLogger({ module: 'scan-to-print-print-routes' });
@@ -55,20 +55,55 @@ export function serviceDepsOf(deps: PrintRouteDeps): PrintServiceDeps {
   return { pool: deps.pool, fetchImpl: deps.fetchImpl ?? ((url, init) => fetch(url, init)), slicer: deps.slicer, bambuIo: deps.bambuIo };
 }
 
-/** @description Ensure the requested file exists, slicing STL → G-code on demand when configured (HTTP hosts). */
-async function resolvePrintFile(deps: PrintRouteDeps, dir: string, fileKind: 'stl' | 'gcode'): Promise<{ ok: true; path: string } | { ok: false; status: number; body: Record<string, unknown> }> {
+/** @description Slice one STL into G-code via the package slicer engine (`slice_gcode`) and persist it at `gcode`. */
+async function sliceWithEngine(
+  deps: PrintRouteDeps,
+  stl: string,
+  gcode: string,
+  printerKind: string,
+  title: string,
+  sliceSettings: GcodeSliceSettings,
+): Promise<{ ok: true; path: string } | { ok: false; status: number; body: Record<string, unknown> }> {
+  let completed = false;
+  try {
+    const settings: GcodeSliceSettings = { profile: defaultGcodeProfileForKind(printerKind), ...sliceSettings };
+    const sliced = await sliceToGcode(deps.slicer, new Uint8Array(fs.readFileSync(stl)), sanitizeSolidName(title, 'part'), settings);
+    fs.writeFileSync(gcode, sliced.bytes);
+    completed = true;
+    return { ok: true, path: gcode };
+  } catch (error) {
+    if (error instanceof SlicerEngineError) {
+      const status = error.code === 'unavailable' || error.code === 'busy' ? 503 : error.code === 'refused' ? 422 : 502;
+      const errCode = error.code === 'unavailable' || error.code === 'busy' ? 'slicer_unavailable' : error.code === 'refused' ? 'slicer_refused' : 'slicer_failed';
+      return { ok: false, status, body: { error: errCode, message: error.reason ?? error.message, ...(error.code === 'unavailable' ? { installHint: deps.slicer.installHint } : {}) } };
+    }
+    throw error;
+  } finally { if (!completed) fs.rmSync(gcode, { force: true }); }
+}
+
+/** @description Ensure the requested file exists, slicing STL → G-code on demand via command or engine (HTTP hosts). */
+async function resolvePrintFile(
+  deps: PrintRouteDeps,
+  dir: string,
+  fileKind: 'stl' | 'gcode',
+  printerKind: string,
+  title: string,
+  sliceSettings: GcodeSliceSettings,
+): Promise<{ ok: true; path: string } | { ok: false; status: number; body: Record<string, unknown> }> {
   const stl = artifactPath(dir, 'stl');
   if (!fs.existsSync(stl)) return { ok: false, status: 409, body: { error: 'not_reconstructed', message: 'Reconstruct the object before printing.' } };
   if (fileKind === 'stl') return { ok: true, path: stl };
   const gcode = artifactPath(dir, 'gcode');
-  if (fs.existsSync(gcode)) return { ok: true, path: gcode };
-  const config = resolveSlicerConfig(deps.env);
-  if (!config) {
-    return { ok: false, status: 409, body: { error: 'needs_gcode', message: 'No slicer is configured on this swarm (SCAN_TO_PRINT_SLICER_CMD). Download the STL and slice it, or send the STL to an OctoPrint host that slices.' } };
+  const hasCustom = Object.keys(sliceSettings).length > 0;
+  if (!hasCustom && fs.existsSync(gcode)) return { ok: true, path: gcode };
+  const resolved = resolveSlicerBackend(deps.env, isEngineGcodeConfigured(deps.slicer, deps.env));
+  if (resolved.backend === 'none') {
+    return { ok: false, status: 409, body: { error: 'needs_gcode', message: 'No slicer is configured on this swarm (SCAN_TO_PRINT_SLICER_CMD or slicer engine). Download the STL and slice it, or send the STL to an OctoPrint host that slices.' } };
   }
+  if (resolved.backend === 'engine') return sliceWithEngine(deps, stl, gcode, printerKind, title, sliceSettings);
   let completed = false;
   try {
-    const result = await sliceStl(config, stl, gcode, deps.execFile ?? ((f, a, o) => execFile(f, a, o)), (p) => fs.existsSync(p));
+    const result = await sliceStl(resolved.command as NonNullable<typeof resolved.command>, stl, gcode, deps.execFile ?? ((f, a, o) => execFile(f, a, o)), (p) => fs.existsSync(p));
     if (!result.ok) return { ok: false, status: 502, body: { error: 'slicer_failed', message: result.error, stderr: result.stderr } };
     completed = true;
   } finally { if (!completed) fs.rmSync(gcode, { force: true }); }
@@ -97,7 +132,8 @@ async function storeDraft(deps: PrintRouteDeps, sub: string, draft: PrinterDraft
 function registerPrinters(router: Router, deps: PrintRouteDeps): void {
   router.get('/printers', async (req: PrintRequest, res: Response) => {
     try {
-      res.json({ printers: await listPrinters(deps.pool, req.scanSub as string), kinds: PRINTER_KINDS, slicerConfigured: resolveSlicerConfig(deps.env) !== null });
+      const slicer = resolveSlicerBackend(deps.env, isEngineGcodeConfigured(deps.slicer, deps.env));
+      res.json({ printers: await listPrinters(deps.pool, req.scanSub as string), kinds: PRINTER_KINDS, slicerConfigured: slicer.configured, slicerBackend: slicer.backend });
     } catch (error) { logger.error({ err: error }, 'List printers failed'); res.status(500).json({ error: 'list_failed' }); }
   });
 
@@ -166,7 +202,7 @@ function registerSettings(router: Router, deps: PrintRouteDeps): void {
 
 /** @description Register status routes with their existing caller and confirmation contracts. */
 function registerStatus(router: Router, deps: PrintRouteDeps): void {
-  router.post('/printers/:printerId/status', async (req: PrintRequest, res: Response) => {
+  const readStatus = async (req: PrintRequest, res: Response) => {
     try {
       const loaded = await loadPrinter(deps.pool, req.scanSub as string, requireUuid(req.params.printerId));
       if (!loaded) { res.status(404).json({ error: 'printer_not_found' }); return; }
@@ -174,17 +210,22 @@ function registerStatus(router: Router, deps: PrintRouteDeps): void {
       res.status(status.ok ? 200 : 502).json({ printer: loaded.row, status });
     } catch (error) {
       if (error instanceof RangeError) { res.status(400).json({ error: 'invalid_printer_id', message: error.message }); return; }
+      if (error instanceof PrinterKeyUnreadable) { res.status(409).json({ error: 'printer_key_unreadable', message: error.message }); return; }
       logger.error({ err: error }, 'Printer status failed'); res.status(500).json({ error: 'status_failed' });
     }
-  });
+  };
+  router.get('/printers/:printerId/status', readStatus);
+  router.post('/printers/:printerId/status', readStatus);
 }
 
 /** @description Register history routes with their existing caller and confirmation contracts. */
 function registerHistory(router: Router, deps: PrintRouteDeps): void {
   router.get('/jobs/:jobId/submissions', async (req: PrintRequest, res: Response) => {
     try {
+      const sub = req.scanSub as string;
       const jobId = requireUuid(req.params.jobId);
-      res.json({ submissions: await listSubmissions(deps.pool, req.scanSub as string, jobId) });
+      const rows = await listSubmissions(deps.pool, sub, jobId);
+      res.json({ submissions: await attachLiveStatus(serviceDepsOf(deps), sub, rows) });
     } catch (error) {
       if (error instanceof RangeError) { res.status(400).json({ error: 'invalid_job_id' }); return; }
       logger.error({ err: error }, 'List submissions failed'); res.status(500).json({ error: 'list_failed' });
@@ -195,7 +236,8 @@ function registerHistory(router: Router, deps: PrintRouteDeps): void {
 /** @description An HTTP host's outcome for a job's STL or (sliced) G-code. */
 async function httpJobOutcome(deps: PrintRouteDeps, sub: string, job: JobRow, printer: NonNullable<Awaited<ReturnType<typeof loadPrinter>>>, body: Record<string, unknown>, start: StartDecision): Promise<{ outcome: PrintOutcome; fileKind: string } | { status: number; body: Record<string, unknown> }> {
   const fileKind = body.fileKind === 'stl' ? 'stl' : 'gcode';
-  const resolved = await resolvePrintFile(deps, jobDir(deps.dataRoot, sub, job.job_id), fileKind);
+  const sliceSettings = parseGcodeSliceSettings(body.sliceSettings !== undefined ? body.sliceSettings : body);
+  const resolved = await resolvePrintFile(deps, jobDir(deps.dataRoot, sub, job.job_id), fileKind, printer.row.kind, job.title, sliceSettings);
   if (!resolved.ok) return { status: resolved.status, body: resolved.body };
   const fileName = `${sanitizeSolidName(job.title, 'part')}-${job.job_id.slice(0, 8)}.${fileKind}`;
   // An HTTP host is told to start in the upload itself, so the decision is taken here, after slicing.

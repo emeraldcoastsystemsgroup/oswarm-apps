@@ -1,5 +1,6 @@
 import {createPublishingFeatures} from './publishing-features.mjs';
 import {createPublishingTimeline} from './publishing-timeline.mjs';
+import {createPublishingParity} from './publishing-parity.mjs';
 
 const make=(doc,tag,className,text)=>{const node=doc.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;};
 const ICONS={
@@ -39,7 +40,12 @@ export function createLayers(doc){
  function create(title,className){
   const dialog=make(doc,'dialog','ds-layer '+className),head=make(doc,'header','ds-layer-head'),handle=make(doc,'span','ds-layer-handle'),heading=make(doc,'h2','ds-layer-title',title),done=make(doc,'button','ds-layer-done','Done'),body=make(doc,'div','ds-layer-body');
   dialog.dataset.dsSheet='';dialog.setAttribute('aria-label',title);done.type='button';handle.setAttribute('aria-hidden','true');head.append(handle,heading,done);dialog.append(head,body);
-  done.addEventListener('click',()=>void close(dialog));dialog.addEventListener('cancel',event=>{event.preventDefault();void close(dialog);});
+  done.addEventListener('click',()=>void close(dialog));
+  dialog.addEventListener('cancel',event=>{
+   if(event.target!==dialog)return;
+   event.preventDefault();
+   void close(dialog);
+  });
   dialog.addEventListener('click',event=>{if(event.target===dialog)void close(dialog);});doc.body.append(dialog);
   return{dialog,body,heading};
  }
@@ -97,6 +103,7 @@ export function createPublishingShell(api,{foundation,assistant}){
  let rowKey='';
  const features=createPublishingFeatures(api,{layers,sheet,act,onBrandChanged:()=>{rowKey='';refreshRow();}});
  const timeline=createPublishingTimeline(api,{layers,sheet,act});
+ const parity=createPublishingParity(api);
 
  const SECTION_TITLES={text:'Text',format:'Text style',arrange:'Arrange',page:'Page',master:'Master',styles:'Styles',image:'Image'};
  let explicit=null;
@@ -107,6 +114,7 @@ export function createPublishingShell(api,{foundation,assistant}){
   return sheet(SECTION_TITLES[name],nodes,{half:name!=='image'}).then(()=>{if(focus)$(focus)?.focus({preventScroll:true});});
  }
  function layout(){
+  if(state.editingMaster){root.dataset.pubPanel=state.masterItem?'master arrange':'master';return;}
   const item=api.selected(),kind=item?item.storyId?'frame':item.kind:'';
   const auto=!state.document?'summary':!item?'page master':kind==='frame'?'text format':kind==='text'?'format arrange':'arrange';
   root.dataset.pubPanel=explicit&&!auto.split(' ').includes(explicit)?explicit:auto;
@@ -126,9 +134,9 @@ export function createPublishingShell(api,{foundation,assistant}){
   const done=tool('Done','done',()=>api.selectPage(state.page),{phoneOnly:true}),more=moreTool();
   if(state.selectedIds.size>1)return[done,tool(features.isSingleGroupSelected()?'Ungroup':'Group','group',()=>features.toggleGroup()),tool('Delete','trash',()=>features.deleteSelectedItems()),more];
   if(item.storyId)return[done,tool('Text','text',()=>panel('text','story-text'),{phoneOnly:true}),tool('Font','font',()=>panel('format','fmt-font')),tool('Size','size',()=>panel('format','fmt-size')),tool('Colour','colour',()=>panel('format','fmt-color')),tool('Align','align',()=>panel('format','fmt-align')),tool('Arrange','arrange',()=>panel('arrange')),more];
-  if(item.kind==='image')return[done,tool('Arrange','arrange',()=>panel('arrange')),tool('Remove background','cutout',()=>features.removeSelectedImageBackground()),tool('Animate','animate',()=>timeline.openAnimateSheet()),more];
+  if(item.kind==='image')return[done,tool('Replace','image',()=>panel('arrange','replace-image-asset')),tool('Arrange','arrange',()=>panel('arrange')),tool('Remove background','cutout',()=>features.removeSelectedImageBackground()),tool('Animate','animate',()=>timeline.openAnimateSheet()),more];
   if(item.kind==='rect')return[done,tool('Colour','colour',()=>panel('arrange','pub-fill-field')),tool('Arrange','arrange',()=>panel('arrange')),tool('Animate','animate',()=>timeline.openAnimateSheet()),more];
-  return[done,...(item.kind==='text'?[tool('Font','font',()=>panel('format','fmt-font')),tool('Size','size',()=>panel('format','fmt-size'))]:[]),tool('Arrange','arrange',()=>panel('arrange')),tool('Animate','animate',()=>timeline.openAnimateSheet()),more];
+  return[done,...(item.kind==='text'?[tool('Text','text',()=>panel('arrange','item-text-value')),tool('Font','font',()=>panel('format','fmt-font')),tool('Size','size',()=>panel('format','fmt-size'))]:[]),tool('Arrange','arrange',()=>panel('arrange')),tool('Animate','animate',()=>timeline.openAnimateSheet()),more];
  }
  function refreshRow(){
   const item=api.selected(),key=[state.view,item?(item.storyId?'frame':item.kind)+':'+item.id:'none',Boolean(state.document),state.selectedIds.size,features.isSingleGroupSelected(),features.hasBrandKit(),state.multiSelect].join('|');
@@ -169,15 +177,22 @@ export function createPublishingShell(api,{foundation,assistant}){
   });
  }
  function exportSheet(){
-  const pdf=make(doc,'div','pub-export-row'),mp4=make(doc,'div','pub-export-row'),layoutRow=make(doc,'div','pub-export-row'),check=make(doc,'div','pub-export-row');
+  const pdf=make(doc,'div','pub-export-row'),png=make(doc,'div','pub-export-row'),mp4=make(doc,'div','pub-export-row'),layoutRow=make(doc,'div','pub-export-row'),check=make(doc,'div','pub-export-row');
   const dlPdf=make(doc,'button','pub-secondary','Download PDF'),dlMp4=make(doc,'button','pub-secondary','Download MP4'),social=make(doc,'button','ds-menu-row','Schedule or post…');
   dlPdf.type=dlMp4.type=social.type='button';dlPdf.onclick=act(()=>api.downloadPdf());dlMp4.onclick=act(()=>timeline.downloadMp4());
-  pdf.append(make(doc,'span','pub-export-name','PDF for print'),dlPdf);mp4.append(make(doc,'span','pub-export-name','Animated video (MP4)'),dlMp4);
+  pdf.append(make(doc,'span','pub-export-name','PDF for print'),dlPdf);png.append(make(doc,'span','pub-export-name',`Current page (Page ${state.page+1} PNG)`));mp4.append(make(doc,'span','pub-export-name','Animated video (MP4)'),dlMp4);
   layoutRow.append(make(doc,'span','pub-export-name','Layout file'));check.append(make(doc,'span','pub-export-name','Render and preflight'));
-  return sheet('Share and export',[],{extra:[pdf,mp4,layoutRow,check,social]}).then(layer=>{
+  return sheet('Share and export',[],{extra:[pdf,png,mp4,layoutRow,check,social]}).then(layer=>{
    social.onclick=act(async()=>{await layers.close(layer.dialog);await features.openSocialSheet();});
    const borrow=(node,host)=>{const mark=doc.createComment('export');node.before(mark);host.append(node);node.hidden=false;return()=>mark.replaceWith(node);};
-   const back=[borrow($('export-layout'),layoutRow),borrow($('render'),check),borrow($('cancel-render'),check),borrow($('preflight'),layer.body)];
+   const back=[borrow($('export-png'),png),borrow($('export-layout'),layoutRow),borrow($('render'),check),borrow($('cancel-render'),check),borrow($('preflight'),layer.body)];
+   for(const [kind,row,label] of [['pdf',pdf,'Save prepared PDF'],['preview',png,'Save prepared page PNG'],['mp4',mp4,'Save prepared MP4'],['layout',layoutRow,'Save prepared layout']]){
+    const link=make(doc,'a','pub-prepared-export',label);
+    link.dataset.preparedExport=kind;
+    link.hidden=true;
+    row.append(link);
+   }
+   api.syncPreparedDownloads();
    layer.dialog.addEventListener('close',()=>{for(const undo of back.reverse())undo();},{once:true});
   });
  }
@@ -190,14 +205,21 @@ export function createPublishingShell(api,{foundation,assistant}){
  ].map(text=>make(doc,'p','pub-help',text))});}
  async function openConcierge(){
   if(wide()){tab('concierge');return;}
-  await sheet('Concierge',[assistant.element]);assistant.element.querySelector('textarea')?.focus({preventScroll:true});
+  const layer=await sheet('Concierge',[assistant.element]);
+  // The window's own Close is announced from the pane, which sits in this sheet, outside the editor shell that listens for it: it closes the sheet, as Done does.
+  layer.dialog.addEventListener('editor-concierge:hide',()=>void layers.close(layer.dialog));
+  assistant.element.querySelector('textarea')?.focus({preventScroll:true});
  }
 
  const tabs=make(doc,'div','pub-tabs');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','Side pane');
  const tabButton=(name,label)=>{const button=make(doc,'button','pub-tab',label);button.type='button';button.setAttribute('role','tab');button.dataset.tab=name;button.onclick=()=>tab(name);return button;};
  tabs.append(tabButton('properties','Properties'),tabButton('concierge','Concierge'));shell.querySelector('.ef-body').append(tabs);
+ // Your publications draws neither the tool row nor the tabs, so its heading row carries the concierge's entry.
+ const listConcierge=tool('Concierge','concierge',()=>openConcierge(),{cls:'pub-list-concierge'});$('publications-heading').after(listConcierge);
  let shellOwns=false;
- function syncTabs(){const closed=root.dataset.editorConcierge!=='open',paneButton=shell.querySelector('.ef-panes [aria-controls$="-concierge"]');if(closed&&paneButton)shellOwns=paneButton.hidden;tabs.children[1].hidden=shellOwns&&closed;}
+ function syncTabs(){const closed=root.dataset.editorConcierge!=='open',paneButton=shell.querySelector('.ef-panes [aria-controls$="-concierge"]');if(closed&&paneButton)shellOwns=paneButton.hidden;tabs.children[1].hidden=shellOwns&&closed;
+  // One entry (design standard §4.9): on a desktop the list's Concierge steps aside while Today's bar opens the concierge or while it is open.
+  listConcierge.hidden=wide()&&(shellOwns||!closed);}
  function tab(name){
   root.dataset.pubTab=name;for(const button of tabs.children)button.setAttribute('aria-selected',String(button.dataset.tab===name));
   if(name==='concierge'){if(root.dataset.editorConcierge!=='open')foundation.showPanel('ai');}
@@ -261,11 +283,11 @@ export function createPublishingShell(api,{foundation,assistant}){
   $('pages-toggle').setAttribute('aria-expanded',String(pages==='open'));$('pages-toggle').setAttribute('aria-label',pages==='open'?'Hide pages':'Show pages');$('pages-toggle').title=$('pages-toggle').getAttribute('aria-label');
   $('back-to-list').hidden=state.view!=='editor'||!(state.documents.length||state.document);
   for(const id of ['document-menu','undo','redo','more-menu','open-comments'])$(id).hidden=state.view!=='editor';
-  refreshRow();layout();refreshFormat();syncTabs();timeline.syncTimeline();
+  refreshRow();layout();refreshFormat();syncTabs();timeline.syncTimeline();parity.syncUi();
   const fill=root.querySelector('[data-editor-property="color"]');if(fill)fill.id='pub-fill-field';
  }
  function decorateBoard(section,p,i){features.decorateComments(section,p,i);timeline.decoratePreview();}
  function onDocumentLoaded(view){return features.loadComments(view);}
  function placed(){if(!wide()&&layers.top())void layers.close(layers.top());}
- return{confirm,float,painted,placed,decorateBoard,onDocumentLoaded,refresh:painted,menu,layers};
+ return{confirm,float,painted,placed,decorateBoard,onDocumentLoaded,refresh:painted,menu,layers,wirePageThumb:parity.wirePageThumb,syncParity:parity.syncUi,syncParityDisabled:parity.syncDisabled};
 }

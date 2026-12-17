@@ -514,7 +514,7 @@ class Peripheral:
                 continue
             if not self.gate.is_allowed(addr):
                 if want:
-                    return {'ok': False, 'error': 'not_allowed', 'message': 'That device was paired before oshal asked. Press Keep next to it in Phone & Device Control if it is yours.'}
+                    return {'ok': False, 'error': 'not_allowed', 'message': 'That device was paired before Open Swarm asked. Press Keep next to it in Phone & Device Control if it is yours.'}
                 continue
             matched.append(addr)
             obj = self.bus.get_object(BLUEZ, path)

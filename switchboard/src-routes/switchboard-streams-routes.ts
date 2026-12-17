@@ -35,6 +35,7 @@ import {
   buildPublishPlan,
   canEdit,
   canonicalPlatform,
+  formatStreamApprovals,
   isValidNewPost,
   runPublishPlan,
   summarizePublish,
@@ -268,7 +269,8 @@ function registerList(router: Router, ctx: AppContext): void {
       const countRows = (await ctx.pool.query('SELECT state, COUNT(*)::int AS n FROM oshal_switchboard_stream_posts WHERE user_sub = $1 GROUP BY state', [sub])).rows as Array<{ state: string; n: number }>;
       const counts: Record<string, number> = Object.fromEntries((STATES as readonly string[]).map((s) => [s, 0]));
       for (const c of countRows) counts[c.state] = c.n;
-      res.json({ posts: rows.map((r) => mapPost(r, byPost.get(r.post_id) || [], Number(r.revision_count) || 0)), counts });
+      const mapped = rows.map((r) => mapPost(r, byPost.get(r.post_id) || [], Number(r.revision_count) || 0));
+      res.json({ posts: mapped, counts, approvals: formatStreamApprovals(mapped) });
     } catch (err) {
       logger.error({ err }, 'Streams list failed');
       res.status(502).json({ error: (err as Error).message });

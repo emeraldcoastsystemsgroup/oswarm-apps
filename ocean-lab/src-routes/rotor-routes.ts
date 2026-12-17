@@ -1049,7 +1049,7 @@ function rotorRoute(operation: string, handler: (req: Request, res: Response) =>
  * `blade-studio.js` leaves the surface just as unbootable as no mount at all — the loader gives up
  * on the first file and never asks for the second.
  */
-const BLADE_STUDIO_SCRIPTS = ['blade-studio-gl.js', 'blade-studio.js'] as const;
+const BLADE_STUDIO_SCRIPTS = ['blade-studio-gl.js', 'blade-studio.js', 'blade-studio-download.js'] as const;
 
 /**
  * @description Builds the router that serves the blade studio's engine scripts, as its OWN factory
@@ -1060,7 +1060,7 @@ const BLADE_STUDIO_SCRIPTS = ['blade-studio-gl.js', 'blade-studio.js'] as const;
  * package path. Serving both from one factory is what stops that from becoming two implementations
  * that drift; it costs one extra `router.use`.
  * @param opts - Package directory (for bundled assets) and the optional guard.
- * @returns Express router serving `blade-studio-gl.js` and `blade-studio.js`.
+ * @returns Express router serving the Blade Studio scripts.
  */
 export function createBladeStudioAssetRoutes(opts: { appPackageDir?: string; requiresAuth?: RequestHandler } = {}): Router {
   const router = Router();

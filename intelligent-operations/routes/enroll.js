@@ -21,9 +21,9 @@ exports.SYSTEMS = '/cockpit/?app=intelligent-operations&screen=operations-estate
  * Critical alert types: each becomes a symptom with a captured snapshot.
  * Moved from oshal-kernel ops/monitoring/wire_producer.py (ADR-216 section 4); this is now the single copy.
  */
-exports.CRITICAL = Object.freeze(['SiteDown', 'KernelMetricsUnreachable', 'ContainerMissing', 'ContainerRestarting', 'ContainerOutOfMemory', 'DiskFull', 'MemoryLow', 'PostgresDown', 'BackupMissing', 'BackupSmall', 'OffsiteCopyMissing', 'MonitoringBlind', 'PrometheusCannotStore', 'SlotDown', 'TunnelDown', 'InstallationSilent']);
+exports.CRITICAL = Object.freeze(['SiteDown', 'KernelMetricsUnreachable', 'ContainerMissing', 'ContainerRestarting', 'ContainerOutOfMemory', 'DiskFull', 'MemoryLow', 'PostgresDown', 'BackupMissing', 'BackupSmall', 'OffsiteCopyMissing', 'MonitoringBlind', 'PrometheusCannotStore', 'SlotDown', 'TunnelDown', 'InstallationSilent', 'SystemNotReady']);
 /** Warning alert types: each is recorded only. Moved from wire_producer.py with CRITICAL. */
-exports.WARNING = Object.freeze(['SiteSlow', 'KernelRefusalStorm', 'DiskHigh', 'LoadHigh', 'RebootRequired', 'SecurityUpdatesPending', 'ContainerFactsStale', 'EngineLinkStale', 'GpuThermal']);
+exports.WARNING = Object.freeze(['SiteSlow', 'KernelRefusalStorm', 'DiskHigh', 'LoadHigh', 'RebootRequired', 'SecurityUpdatesPending', 'ContainerFactsStale', 'EngineLinkStale', 'GpuThermal', 'FleetAnswerMissing', 'SystemBehindProduction', 'ScheduledJobsRefused', 'FleetTestAlert']);
 const URN = 'urn:operations:source:', NAME = /^[\x20-\x7e]+$/, HOST = /^[A-Za-z0-9.-]{0,64}$/, VERSION = /^[A-Za-z0-9.+_-]{1,32}$/, KEY_TEXT = /^[A-Za-z0-9:+/=._-]{1,256}$/, CIDR_TEXT = /^[A-Fa-f0-9:./]{1,64}$/;
 const AGENTS = ['prometheus', 'otel', 'existing', 'config-pack'], PLATFORMS = ['linux', 'windows', 'macos', 'kubernetes'], TOOLS = ['prometheus', 'alertmanager', 'otel'], CLIENT_KEYS = ['host', 'platform', 'agent', 'version', 'name', 'publicKey', 'fingerprint', 'allowedIps', 'observedIp', 'tool'];
 /** The kernel's limit on an enrolment's name and label (producer_enrollments.rs check_prepared), and the policy name's (pipeline.ts). */

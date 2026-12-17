@@ -5,8 +5,8 @@ const {processingConfig}=require('../routes/processing-worker.js');
 const yaml=dependency('js-yaml');
 const API='/api/intelligent-operations',OPEN='/cockpit/?app=intelligent-operations&screen=operations-estate';
 /** The rule lists of oshal-kernel ops/monitoring/wire_producer.py:63-67 (c88ef9c3), whose single copy is now routes/enroll.js. */
-const CRITICAL=['SiteDown','KernelMetricsUnreachable','ContainerMissing','ContainerRestarting','ContainerOutOfMemory','DiskFull','MemoryLow','PostgresDown','BackupMissing','BackupSmall','OffsiteCopyMissing','MonitoringBlind','PrometheusCannotStore','SlotDown','TunnelDown','InstallationSilent'];
-const WARNING=['SiteSlow','KernelRefusalStorm','DiskHigh','LoadHigh','RebootRequired','SecurityUpdatesPending','ContainerFactsStale','EngineLinkStale','GpuThermal'];
+const CRITICAL=['SiteDown','KernelMetricsUnreachable','ContainerMissing','ContainerRestarting','ContainerOutOfMemory','DiskFull','MemoryLow','PostgresDown','BackupMissing','BackupSmall','OffsiteCopyMissing','MonitoringBlind','PrometheusCannotStore','SlotDown','TunnelDown','InstallationSilent','SystemNotReady'];
+const WARNING=['SiteSlow','KernelRefusalStorm','DiskHigh','LoadHigh','RebootRequired','SecurityUpdatesPending','ContainerFactsStale','EngineLinkStale','GpuThermal','FleetAnswerMissing','SystemBehindProduction','ScheduledJobsRefused','FleetTestAlert'];
 /** The kernel's producer_route_is_valid (crates/control/src/producer_tokens.rs) and the declared prefix test of producer_enrollments.rs under_prefix. */
 const kernelTakes=(route,prefixes)=>route.length<=256&&/^\/ingest\/[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/.test(route)&&prefixes.some(p=>route.length>p.length&&route.startsWith(p));
 const client={host:'web-1',platform:'linux',agent:'prometheus',version:'0.1.0'};

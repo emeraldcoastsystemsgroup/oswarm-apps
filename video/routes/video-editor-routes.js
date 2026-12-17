@@ -27,8 +27,9 @@ const video_editor_speech_1 = require("./video-editor-speech");
 const logger = (0, logger_1.createChildLogger)({ module: 'video-editor-routes' });
 /** The editor screen's only files: a fixed name-to-type allowlist, never a path taken from the request. */
 const EDITOR_ASSETS = Object.freeze({
-    'artifact-import.mjs': 'text/javascript; charset=utf-8', 'editor-foundation-adapter.mjs': 'text/javascript; charset=utf-8', 'editor.css': 'text/css; charset=utf-8', 'editor.mjs': 'text/javascript; charset=utf-8', 'editor-api.mjs': 'text/javascript; charset=utf-8',
+    'artifact-import.mjs': 'text/javascript; charset=utf-8', 'editor-concierge-early.js': 'text/javascript; charset=utf-8', 'editor-foundation-adapter.mjs': 'text/javascript; charset=utf-8', 'editor.css': 'text/css; charset=utf-8', 'editor.mjs': 'text/javascript; charset=utf-8', 'editor-api.mjs': 'text/javascript; charset=utf-8',
     'editor-player.mjs': 'text/javascript; charset=utf-8', 'editor-export.mjs': 'text/javascript; charset=utf-8',
+    'title-layout.mjs': 'text/javascript; charset=utf-8',
     'editor-effects.mjs': 'text/javascript; charset=utf-8', 'editor-stickers.mjs': 'text/javascript; charset=utf-8',
     'editor-rp-sheets.mjs': 'text/javascript; charset=utf-8',
     'timeline-view.mjs': 'text/javascript; charset=utf-8', 'timeline-model.mjs': 'text/javascript; charset=utf-8',
@@ -53,6 +54,11 @@ function pageRoutes(router, env) {
     }));
 }
 function mediaRoutes(router, env) {
+    router.get('/editor/media', (0, video_editor_http_1.admit)(env, 'read'), (0, video_editor_http_1.handler)(env, 'read', async (_req, res, owner) => {
+        const media = await env.store.listMedia(owner);
+        await (0, video_editor_http_1.confirm)(env, 'read', owner)();
+        res.json({ media });
+    }));
     if ((0, video_editor_native_1.nativeMediaRoutes)(router, env))
         return;
     const storage = multer_1.default.diskStorage({
@@ -84,7 +90,7 @@ function mediaRoutes(router, env) {
     router.get('/editor/media/:id', (0, video_editor_http_1.admit)(env, 'read'), (0, video_editor_http_1.handler)(env, 'read', async (req, res, owner) => {
         const { file, media } = await (0, video_editor_media_1.openMedia)(env.dataRoot, env.store, owner, (0, video_editor_validation_1.editorId)(req.params.id));
         await (0, video_editor_http_1.confirm)(env, 'read', owner)();
-        (0, video_editor_http_1.sendFile)(req, res, file, { bytes: media.bytes, type: media.kind === 'video' ? 'video/mp4' : 'audio/wav' });
+        (0, video_editor_http_1.sendFile)(req, res, file, { bytes: media.bytes, type: (0, video_editor_media_1.mediaContentType)(media.container) });
     }));
     router.delete('/editor/media/:id', (0, video_editor_http_1.admit)(env, 'delete'), video_editor_http_1.bodyParser, (0, video_editor_http_1.handler)(env, 'delete', async (req, res, owner) => {
         (0, video_editor_validation_1.exactFields)(req.body ?? {}, []);
@@ -119,13 +125,31 @@ function projectReads(router, env) {
         res.json({ project });
     }));
 }
+function revisionRestoreRoute(router, env) {
+    router.post('/editor/projects/:id/revisions/restore', (0, video_editor_http_1.admit)(env, 'change'), (0, video_editor_http_1.admit)(env, 'read'), video_editor_http_1.bodyParser, (0, video_editor_http_1.handler)(env, 'change', async (req, res, owner) => {
+        const body = req.body ?? {};
+        (0, video_editor_validation_1.exactFields)(body, ['id', 'revision', 'baseRevision']);
+        const id = (0, video_editor_validation_1.editorId)(req.params.id);
+        if (body.id !== undefined && (0, video_editor_validation_1.editorId)(body.id) !== id)
+            throw new video_editor_types_1.EditorError(400, 'invalid_video_edit_id');
+        const targetRevision = body.revision === undefined ? undefined : (0, video_editor_validation_1.baseRevision)(body.revision);
+        const expectedBase = body.baseRevision === undefined ? undefined : (0, video_editor_validation_1.baseRevision)(body.baseRevision);
+        await (0, video_authorization_1.requireEditorAccess)(env.ctx, 'read', owner);
+        const result = await env.store.restore(owner, id, targetRevision, expectedBase, async () => {
+            await (0, video_authorization_1.requireEditorAccess)(env.ctx, 'read', owner);
+            await (0, video_authorization_1.requireEditorAccess)(env.ctx, 'change', owner);
+        });
+        res.status(201).json(result);
+    }));
+}
 function projectWrites(router, env) {
+    revisionRestoreRoute(router, env);
     const agent = (0, video_editor_validation_1.loadTimelineAgent)(env.ctx.appPackageDir ?? (0, node_path_1.resolve)(__dirname, '..'));
     router.get('/editor/editing-contract', (0, video_editor_http_1.admit)(env, 'view'), (0, video_editor_http_1.handler)(env, 'view', async (_req, res) => {
         res.json((await agent).editingContract());
     }));
     router.post('/editor/agent-projects', (0, video_editor_http_1.admit)(env, 'create'), video_editor_http_1.bodyParser, (0, video_editor_http_1.handler)(env, 'create', async (req, res, owner) => {
-        (0, video_editor_validation_1.exactFields)(req.body, ['title']);
+        (0, video_editor_validation_1.exactFields)(req.body, ['title', 'aspectRatio']);
         let document;
         try {
             document = (await agent).blankProject(req.body);
@@ -188,11 +212,13 @@ function projectWrites(router, env) {
     }));
 }
 /** What this installation actually accepts; the browser reads it instead of assuming. */
-function capabilities() {
+function capabilities(originalWebm) {
     return { profile: { id: 'hd720p30', width: 1280, height: 720, fps: 30, video: 'h264', audio: 'aac', sampleRate: 48000 },
+        aspectRatios: ['16:9', '9:16', '1:1'],
         exportProfiles: ['hd720p30', 'hd720p60', 'hd1080p30', 'hd1080p60', 'uhd4k30', 'uhd4k60'],
         uploads: { video: { container: 'mp4', videoCodecs: ['h264'], audioCodecs: ['aac'], maxBytes: video_editor_types_1.EDITOR_LIMITS.clipBytes, maxSeconds: video_editor_types_1.EDITOR_LIMITS.clipSeconds,
-                maxDimension: video_editor_types_1.EDITOR_LIMITS.maxDimension, maxPixels: video_editor_types_1.EDITOR_LIMITS.maxPixels, maxFps: video_editor_types_1.EDITOR_LIMITS.maxFps },
+                maxDimension: video_editor_types_1.EDITOR_LIMITS.maxDimension, maxPixels: video_editor_types_1.EDITOR_LIMITS.maxPixels, maxFps: video_editor_types_1.EDITOR_LIMITS.maxFps,
+                ...(originalWebm ? { webm: { videoCodecs: ['vp8', 'vp9'], audioCodecs: ['opus'] } } : {}) },
             audio: { container: 'wav', audioCodecs: ['pcm_s16le', 'pcm_s24le', 'pcm_s32le', 'pcm_f32le'], maxBytes: video_editor_types_1.EDITOR_LIMITS.bedBytes, maxSeconds: video_editor_types_1.EDITOR_LIMITS.bedSeconds } },
         limits: { videoSources: 2, audioSources: 1, segments: 20, totalSeconds: 60, titles: 10, retainedRevisions: video_editor_types_1.EDITOR_LIMITS.retainedRevisions,
             ownerMedia: video_editor_types_1.EDITOR_LIMITS.ownerMedia, ownerMediaBytes: video_editor_types_1.EDITOR_LIMITS.ownerMediaBytes, projectMediaBytes: video_editor_types_1.EDITOR_LIMITS.projectMediaBytes } };
@@ -222,8 +248,14 @@ function createVideoEditorRoutes(ctx, options = {}) {
     const env = { ctx, store, exportStore, dataRoot, exports,
         validator: (0, video_editor_validation_1.loadTimelineValidator)(ctx.appPackageDir ?? (0, node_path_1.resolve)(__dirname, '..')), prober: options.prober ?? video_editor_media_1.probeWithFfprobe };
     router.use('/editor', video_editor_http_1.requestLog);
-    router.get('/editor/capabilities', (0, video_editor_http_1.admit)(env, 'view'), (0, video_editor_http_1.handler)(env, 'view', async (_req, res) => { res.json(capabilities()); }));
-    router.get('/editor/permissions', (0, video_editor_http_1.admit)(env, 'view'), (0, video_editor_http_1.handler)(env, 'view', async (_req, res) => { res.json({ permissions: await (0, video_authorization_1.editorPermissions)(ctx), nativeMedia: await (0, video_editor_native_1.nativeMedia)(env) }); }));
+    router.get('/editor/capabilities', (0, video_editor_http_1.admit)(env, 'view'), (0, video_editor_http_1.handler)(env, 'view', async (_req, res) => {
+        const transport = await (0, video_editor_native_1.nativeMedia)(env);
+        res.json(capabilities(!transport || transport.originalWebm === true));
+    }));
+    router.get('/editor/permissions', (0, video_editor_http_1.admit)(env, 'view'), (0, video_editor_http_1.handler)(env, 'view', async (_req, res) => {
+        const permissions = await (0, video_authorization_1.editorPermissions)(ctx), transport = await (0, video_editor_native_1.nativeMedia)(env);
+        res.json({ permissions, nativeMedia: transport, originalWebm: !transport || transport.originalWebm === true });
+    }));
     (0, video_editor_motion_1.motionRoutes)(router, env);
     (0, video_editor_speech_1.registerSpeechRoutes)(router, env);
     pageRoutes(router, env);

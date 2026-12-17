@@ -10,14 +10,58 @@ import { getCaller, getTrustedServiceUserSub } from '@/shared/middleware/authz';
 import { requireTrustedServiceUserIdentity } from '@/shared/middleware/trusted-service-user-identity';
 import { runWithRequestIdentity } from '@/shared/services/database/request-identity';
 import { registerVidsPublishRoutes } from './vids-publish-routes';
+import { normalizeOrientation, registerVidsJobControlRoutes } from './vids-job-controls';
 
 const logger = createChildLogger({ module: 'vids-routes' });
 
 // The Veo-specialist bot seeded by migration 059 — the `fromAgentId` on dispatched tasks.
 const VIDS_BOT_AGENT_ID = 'b00e0000-0000-0000-0000-000000000001';
-const VIDS_ORIENTATIONS = new Set(['Landscape', 'Portrait', 'Square']);
 const VIDS_INSERT_MODES = new Set(['Insert', 'Extend', 'none']);
-const VIDS_STATUSES = new Set(['queued', 'running', 'done', 'failed']);
+const VIDS_STATUSES = new Set(['queued', 'running', 'done', 'failed', 'cancelled']);
+const activeWatchers = new Map<string, () => void>();
+
+function stopWatcher(jobId: string): void {
+  const stop = activeWatchers.get(jobId);
+  if (stop) { activeWatchers.delete(jobId); stop(); }
+}
+
+async function notifyWorkerCancel(
+  clientId: string | null,
+  jobId: string,
+  taskId: string | null,
+  userSub: string,
+): Promise<boolean> {
+  if (!taskId) return false;
+  const registry = remoteClientRegistry as unknown as {
+    cancelTask?: (targetClientId: string, targetTaskId: string) => Promise<unknown> | unknown;
+    listClients: () => Array<{ clientId: string; agentId?: string; status?: string; healthy?: boolean; capabilities?: unknown; tags?: unknown }>;
+    enqueueTask: typeof remoteClientRegistry.enqueueTask;
+  };
+  const targetClientId = clientId || findVidsWorker()?.clientId || null;
+  if (!targetClientId) return false;
+  try {
+    if (typeof registry.cancelTask === 'function') {
+      await registry.cancelTask(targetClientId, taskId);
+      return true;
+    }
+    const worker = registry.listClients().find((c) => c.clientId === targetClientId && isVidsWorker(c)) ?? findVidsWorker();
+    if (!worker) return false;
+    await registry.enqueueTask(worker.clientId, {
+      taskId: randomUUID(),
+      correlationId: randomUUID(),
+      fromAgentId: VIDS_BOT_AGENT_ID,
+      toAgentId: worker.agentId ?? worker.clientId,
+      userSub,
+      intent: 'mcp.call-tool',
+      input: { name: 'vids.cancel', arguments: { jobId, taskId } },
+      createdAt: new Date().toISOString(),
+    });
+    return true;
+  } catch (err) {
+    logger.warn({ errorType: err instanceof Error ? err.name : 'UnknownError', jobId }, 'Vids worker cancel notification failed');
+    return false;
+  }
+}
 
 interface VidsWorkerView {
   clientId: string;
@@ -34,6 +78,20 @@ function isVidsWorker(c: { capabilities?: unknown; tags?: unknown }): boolean {
   const caps = Array.isArray(c.capabilities) ? (c.capabilities as string[]) : [];
   const tags = Array.isArray(c.tags) ? (c.tags as string[]) : [];
   return caps.includes('vids.generate') || caps.includes('content.next') || caps.includes('content.produce') || tags.includes('vids') || tags.includes('creative');
+}
+
+function workerRuntimeUnavailable(): boolean {
+  const registry = remoteClientRegistry as typeof remoteClientRegistry & {
+    availability?: { reason?: string };
+  };
+  return registry.availability?.reason === 'native_worker_executor_unavailable';
+}
+
+function unavailableWorkerMessage(includeSetup = false): string {
+  if (workerRuntimeUnavailable()) return 'Video generation is unavailable on this installation.';
+  return includeSetup
+    ? 'No Vids worker is registered. Start one on a machine with a screen: `oshal-vids worker`.'
+    : 'No Vids worker is registered.';
 }
 
 /** Pick a registered Vids worker, preferring an online/healthy one. */
@@ -63,6 +121,7 @@ export function watchTask(
   jobId: string,
   userSub: string,
 ): void {
+  stopWatcher(jobId);
   let ticks = 0;
   let polling = false;
   let settled = false;
@@ -74,8 +133,7 @@ export function watchTask(
       try {
         const result = await remoteClientRegistry.getCompletedResult(clientId, taskId);
         if (result) {
-          settled = true;
-          clearInterval(timer);
+          stop();
           const ok = result.status === 'completed';
           const output = result.output && typeof result.output === 'object'
             ? result.output as Record<string, unknown>
@@ -91,7 +149,7 @@ export function watchTask(
                    client_id = $4,
                    outcome = outcome || $5::jsonb,
                    updated_at = now()
-             WHERE job_id = $1 AND user_sub = $6`,
+             WHERE job_id = $1 AND user_sub = $6 AND status IN ('queued', 'running')`,
             [
               jobId,
               ok ? 'done' : 'failed',
@@ -118,9 +176,11 @@ export function watchTask(
       } finally {
         polling = false;
       }
-      if (ticks > 360) clearInterval(timer); // ~30 min ceiling at 5s
+      if (ticks > 360) stop(); // ~30 min ceiling at 5s
     })();
   }, 5000);
+  const stop = (): void => { settled = true; clearInterval(timer); activeWatchers.delete(jobId); };
+  activeWatchers.set(jobId, stop);
   if (typeof timer.unref === 'function') timer.unref();
 }
 
@@ -173,6 +233,15 @@ export function createVidsRoutes(ctx: AppContext): Router {
   router.use(requireTrustedServiceUserIdentity);
   // Full paths, not router.use('/jobs/:jobId/artifact', ...): the native bridge matches a use() path literally.
   registerVidsPublishRoutes(router, ctx);
+  registerVidsJobControlRoutes(router, ctx, {
+    callerSub,
+    findVidsWorker,
+    workerUnavailableMessage: () => unavailableWorkerMessage(true),
+    enqueueVidsTask,
+    watchTask,
+    stopWatcher,
+    notifyWorkerCancel,
+  });
 
   // Brand Graphics uses the same durable worker and owner ledger as clips/stories.
   // Keep a distinct dispatch door so a brand request can never become a generic clip.
@@ -194,7 +263,7 @@ export function createVidsRoutes(ctx: AppContext): Router {
        VALUES ($1, $2, $3, $4, 'brand', $5::jsonb) RETURNING job_id`,
       [userSub, worker?.clientId ?? null, worker ? 'queued' : 'failed', brief, JSON.stringify({kind:'brand',brandMode:mode})],
     )).rows[0].job_id as string;
-    if (!worker) { res.status(503).json({ error: 'No Vids worker is registered.', job_id: jobId }); return; }
+    if (!worker) { res.status(503).json({ error: unavailableWorkerMessage(), job_id: jobId }); return; }
     const tool = mode === 'graphic' ? 'brand.graphic' : 'brand.intro';
     const args: Record<string, unknown> = { brief, subject: brief };
     for (const key of ['voiceover','music','voice','musicMood']) if (body[key] !== undefined) args[key] = body[key];
@@ -221,21 +290,21 @@ export function createVidsRoutes(ctx: AppContext): Router {
       res.status(400).json({ error: 'prompt is too long' });
       return;
     }
-    const orientation = typeof body.orientation === 'string' && body.orientation
-      ? body.orientation
-      : null;
+    const orientCheck = normalizeOrientation(body.orientation);
     const insertMode = typeof body.insertMode === 'string' && body.insertMode
       ? body.insertMode
       : null;
     const ingredient = typeof body.ingredient === 'string' && body.ingredient
       ? body.ingredient.trim()
       : null;
-    if ((orientation && !VIDS_ORIENTATIONS.has(orientation))
+    if (!orientCheck.ok
+        || (body.insertMode !== undefined && body.insertMode !== null && body.insertMode !== '' && !insertMode)
         || (insertMode && !VIDS_INSERT_MODES.has(insertMode))
         || (ingredient && ingredient.length > 2_048)) {
       res.status(400).json({ error: 'invalid Vids job options' });
       return;
     }
+    const orientation = orientCheck.value;
 
     const worker = findVidsWorker();
     const userSub = callerSub(req);
@@ -259,7 +328,7 @@ export function createVidsRoutes(ctx: AppContext): Router {
         [jobId, JSON.stringify({ error: 'no Vids worker registered' }), userSub],
       );
       res.status(503).json({
-        error: 'No Vids worker is registered. Start one on a machine with a screen: `oshal-vids worker`.',
+        error: unavailableWorkerMessage(true),
         job_id: jobId,
       });
       return;
@@ -297,17 +366,18 @@ export function createVidsRoutes(ctx: AppContext): Router {
     const storyId = typeof body.storyId === 'string' && body.storyId ? body.storyId.trim() : null;
     const title = typeof body.title === 'string' && body.title ? body.title.trim() : null;
     const script = typeof body.script === 'string' && body.script ? body.script.trim() : null;
-    const orientation = typeof body.orientation === 'string' && body.orientation ? body.orientation : null;
+    const orientCheck = normalizeOrientation(body.orientation);
     const beats = body.beats != null ? Number(body.beats) : undefined;
 
     if ((storyId && storyId.length > 256)
         || (title && title.length > 1_000)
         || (script && script.length > 50_000)
-        || (orientation && !VIDS_ORIENTATIONS.has(orientation))
+        || !orientCheck.ok
         || (beats !== undefined && (!Number.isInteger(beats) || beats < 1 || beats > 100))) {
       res.status(400).json({ error: 'invalid Vids story options' });
       return;
     }
+    const orientation = orientCheck.value;
 
     const specific = storyId || (title && script);
     const toolName = specific ? 'content.produce' : 'content.next';
@@ -339,7 +409,7 @@ export function createVidsRoutes(ctx: AppContext): Router {
         `UPDATE vids_jobs SET outcome = $2::jsonb, updated_at = now() WHERE job_id = $1 AND user_sub = $3`,
         [jobId, JSON.stringify({ error: 'no Vids worker registered', kind: 'story' }), userSub],
       );
-      res.status(503).json({ error: 'No Vids worker is registered. Start one on a machine with a screen: `oshal-vids worker`.', job_id: jobId });
+      res.status(503).json({ error: unavailableWorkerMessage(true), job_id: jobId });
       return;
     }
 
@@ -410,7 +480,15 @@ export function createVidsRoutes(ctx: AppContext): Router {
           queueDepth: r.taskQueueDepth ?? 0,
         };
       });
-    res.json({ jobs: rows, workers });
+    let canManageExports = false;
+    try {
+      canManageExports = (await ctx.authorization?.authorize({ permission: 'legacy.execute' }))?.allowed === true;
+    } catch {
+      // Keep the owned job list readable if the effective write permission cannot be checked.
+    }
+    res.set('Cache-Control', 'private, no-store').json({
+      jobs: rows, workers, canManageExports, ...(workerRuntimeUnavailable() ? { workerRuntimeAvailable: false } : {}),
+    });
   });
 
   // GET /api/vids/app — embedded job-queue surface for the cockpit tile.
@@ -448,7 +526,7 @@ const SURFACE_HTML = `<!doctype html>
 (function () {
   var A = window.AppView; if (!A) return;
   var API = '/api/vids', FULL = '/cockpit/?app=vids', KICKER = 'Our videos', SHOWN = 8, PREVIEW = '/api/vids/jobs/';
-  var WORDS = { queued: 'Waiting its turn', running: 'Being made now', done: 'Finished', failed: 'Did not finish' };
+  var WORDS = { queued: 'Waiting its turn', running: 'Being made now', done: 'Finished', failed: 'Did not finish', cancelled: 'Cancelled' };
   var KINDS = { story: ['📖', 'Story video'], brand: ['✨', 'Brand graphic'] };
   function call(path) {
     return fetch(API + path, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).then(function (r) {
@@ -564,7 +642,11 @@ const SURFACE_HTML = `<!doctype html>
   table{width:100%;border-collapse:collapse;font-size:13px} th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
   th{color:var(--muted);font-weight:500} .st{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid var(--line)}
   .st.done{color:var(--accent);border-color:var(--accent)} .st.failed{color:var(--bad);border-color:var(--bad)}
-  .st.running,.st.queued{color:var(--warn);border-color:var(--warn)} .idea{max-width:380px}
+  .st.running,.st.queued{color:var(--warn);border-color:var(--warn)} .st.cancelled{color:var(--muted);border-color:var(--line)} .idea{max-width:380px}
+  .vids-modes{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)} .vids-modes-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .vids-story-fields{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px} .vids-story-fields[hidden]{display:none}
+  .vids-story-fields input{flex:1 1 160px;min-width:0;max-width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit}
+  .vids-story-fields input[type=number]{flex:0 1 92px}
   .artifact{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.artifact button,.artifact a{font-size:12px;padding:4px 7px}.artifact input{max-width:150px;font-size:11px}.artifact .unkept{font-size:12px;color:var(--muted)}
   .empty{color:var(--muted);text-align:center;padding:18px}
   @media(max-width:640px){
@@ -578,12 +660,14 @@ const SURFACE_HTML = `<!doctype html>
 
 .ef-editor .vids-source-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px}.ef-editor .vids-source-actions input{flex:1 1 200px;min-height:44px;border:1px solid var(--border-color);background:var(--bg-card);color:var(--text-primary);border-radius:8px;padding:8px 12px;font:inherit}.ef-editor .vids-source-actions button,.ef-editor .vids-brief-library button{min-height:44px}.ef-editor .vids-save-caption{font-size:12.5px;color:var(--muted);min-width:48px}.ef-editor .vids-brief-library button{width:100%;text-align:left;margin-bottom:8px}.ef-editor .vids-brief-library h2{font-size:16px}
 .worker-help{margin-top:8px;font-size:12.5px;color:var(--muted)}.worker-help summary{cursor:pointer;display:inline-flex;align-items:center;min-height:36px;font-weight:600;color:var(--text)}
-.wrap.ef-editor{max-width:none;padding:0;margin:0}.ef-editor .ef-header-slot>header{padding:12px 16px}.ef-editor .ef-header-slot h1{font-size:20px}.ef-editor .ef-header-slot>.sub{display:none}
+.wrap.ef-editor{max-width:none;padding:0;margin:0}.ef-editor .ef-header-slot>header{padding:12px 16px}.ef-editor .ef-header-slot h1{font-size:20px}.ef-editor .ef-header-slot .sub{display:none}
 .ef-editor .vids-navigation,.ef-editor .vids-viewport,.ef-editor .vids-inspector{padding:14px;min-width:0;overflow:auto}.ef-editor .card{padding:0;margin:0;border:0;border-radius:0;background:transparent}
 .ef-editor .ef-navigation th:nth-child(n+3),.ef-editor .ef-navigation td:nth-child(n+3){display:none}.ef-editor .ef-navigation .idea{max-width:none;overflow-wrap:anywhere}.ef-editor .ef-navigation table{table-layout:fixed}.ef-editor .ef-navigation th:first-child{width:70px}
 .ef-editor #selectedPreview{min-height:180px;display:grid;place-items:center;margin-bottom:20px}.ef-editor #selectedPreview video{width:100%;max-height:50dvh;background:var(--bg-primary)}
 .ef-editor #selectedExportActions{display:flex;flex-direction:column;gap:10px}.ef-editor #vidsStatus{padding:8px 14px;margin:0;font-size:13px}.ef-editor #prompt{min-height:160px}.ef-editor button{min-height:40px}
 @media(max-width:800px){.ef-editor #selectedExportActions a{display:inline-flex;align-items:center;min-height:44px;padding:8px;border:1px solid var(--border-color);border-radius:8px}.ef-editor button,.ef-editor input,.ef-editor select{min-height:44px}.ef-editor textarea,.ef-editor input,.ef-editor select{font-size:16px}}
+/* 1.6.7, the phone first screen: the brief row is one line (Redo wrapped to a second), and with nothing selected the preview is one line of text instead of a 200 px band. */
+@media(max-width:800px){.ef-editor .vids-viewport{padding-bottom:136px}.ef-editor .vids-source-actions{flex-wrap:nowrap}.ef-editor .vids-source-actions input{flex:1 1 0;width:0;min-width:0}.ef-editor .vids-source-actions button{flex:0 0 auto}.ef-editor .vids-save-caption{min-width:0}.ef-editor .vids-save-caption:empty{display:none}.ef-editor #selectedPreview:not(:has(video)){min-height:0;place-items:start;margin-bottom:12px}.ef-editor #selectedPreview:not(:has(video)) p{margin:0;font-size:13px;color:var(--muted)}}
 
 </style>
 </head>
@@ -599,9 +683,23 @@ const SURFACE_HTML = `<!doctype html>
       <button class="primary" id="go" hidden>Generate clip</button>
       <span class="worker"><span class="dot" id="wdot"></span><span id="wtxt">checking worker…</span></span>
     </div>
+    <div class="vids-modes" id="vidsModes">
+      <div class="vids-modes-row">
+        <button type="button" id="brandIntroBtn" data-vids-action="brand-intro">Brand intro</button>
+        <button type="button" id="brandGraphicBtn" data-vids-action="brand-graphic">Brand graphic</button>
+        <button type="button" id="storyToggleBtn" data-vids-action="story-toggle" aria-expanded="false" aria-controls="storyFields">Story</button>
+      </div>
+      <div class="vids-story-fields" id="storyFields" hidden>
+        <input id="storyTitle" type="text" maxlength="1000" placeholder="Story title (optional; uses brief as script)" aria-label="Story title" />
+        <input id="storyId" type="text" maxlength="256" placeholder="Library story ID (optional)" aria-label="Library story ID" />
+        <input id="storyBeats" type="number" min="1" max="100" placeholder="Scenes" aria-label="Story scenes" />
+        <button type="button" class="primary" id="storyBtn" data-vids-action="story">Generate story</button>
+      </div>
+    </div>
+    <p id="workerRuntimeNotice" role="status" hidden>Video generation is unavailable on this installation. You can still edit briefs and open saved videos.</p>
     <details class="worker-help" id="workerHelp" hidden>
       <summary>Help</summary>
-      <p class="sub" id="whint">No Vids worker is registered. A Vids worker is a computer with a screen and Chrome signed in to Google Vids, started by an administrator with <code>npx oshal-vids worker</code>; it shows here as online once it registers with this installation.</p>
+      <p class="sub" id="whint">A Vids worker is a computer with a screen and Chrome signed in to Google Vids. An administrator starts it with <code>npx oshal-vids worker</code>. A connected worker appears here as online.</p>
     </details>
   </div>
   <div class="card">
@@ -631,7 +729,7 @@ const SURFACE_HTML = `<!doctype html>
     try{
       if(!window.oshalSendTo)await new Promise(function(resolve,reject){var script=document.createElement('script');script.src='/api/artifacts/send-to.js';script.onload=resolve;script.onerror=reject;document.head.append(script);});
       if(!window.oshalSendTo)throw Error('The image and video handoff is unavailable here.');
-      window.oshalSendTo({type:'video/mp4',name:'vids-'+selectedJob+'.mp4',source:artifact.previewUrl},button);
+      window.oshalSendTo({type:'video/mp4',name:'vids-'+selectedJob+'.mp4',source:artifact.previewUrl+'?transfer=artifact'},button);
     }catch(error){vidsStatus(error.message||'The clip could not be opened in another editor.');}
   }
   function showSelectedJob(){
@@ -661,41 +759,79 @@ const SURFACE_HTML = `<!doctype html>
   }
   function fmt(ts){ try { return new Date(ts).toLocaleTimeString(); } catch(e){ return ts; } }
   function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
-  function statusKey(v){ return ['done','failed','running','queued'].indexOf(v)>=0?v:'unknown'; }
+  function statusKey(v){ return ['done','failed','running','queued','cancelled'].indexOf(v)>=0?v:'unknown'; }
+  function finishedExportControls(jobId, record, canManage){
+    var artifact=record&&record.artifact, attach=record&&record.attach, id=esc(jobId);
+    if(!artifact){
+      if(attach&&attach.available===false)return '<span class="unkept" title="'+esc(attach.detail||'')+'">Exports cannot be kept on this installation yet</span>';
+      if(!canManage)return '<span class="unkept">A Vids administrator can attach the finished MP4.</span>';
+      return '<input type="file" accept="video/mp4" data-artifact="attach" data-job="'+id+'" aria-label="Attach finished MP4">';
+    }
+    var links='<a href="'+esc(artifact.previewUrl)+'" target="_blank" rel="noreferrer">Preview</a>';
+    if(artifact.publicUrl)links+='<a href="'+esc(artifact.publicUrl)+'" target="_blank" rel="noreferrer">Public link</a>';
+    if(!canManage)return links;
+    return links+(artifact.publicUrl
+      ? '<button data-artifact="unpublish" data-job="'+id+'">Revoke</button>'
+      : '<button data-artifact="publish" data-job="'+id+'">Publish</button>')+
+      '<button data-artifact="remove" data-job="'+id+'">Remove</button>';
+  }
+  var refreshingJobs=false;
+  var jobsRefreshError='Saved video jobs could not be refreshed.';
   async function refresh(){
+    if(refreshingJobs)return;
+    refreshingJobs=true;
     try{
-      var r = await fetch('/api/vids/jobs'); var d = await r.json();
-      var w = (d.workers||[]).find(function(x){return x.status==='online'||x.healthy;});
+      var signal=AbortSignal.timeout(75000);
+      var r=await fetch('/api/vids/jobs',{signal});
+      if(!r.ok)throw new Error('Saved jobs request failed');
+      var d=await r.json();
+      if(!Array.isArray(d.jobs)||!Array.isArray(d.workers))throw new Error('Saved jobs reply was incomplete');
+      var runtimeUnavailable = d.workerRuntimeAvailable === false;
+      var hasWorker = d.workers.length > 0;
+      var w = !runtimeUnavailable && d.workers.find(function(x){return x.status==='online'||x.healthy;});
       var dot = document.getElementById('wdot'), txt = document.getElementById('wtxt');
       if (w){ dot.className='dot on'; txt.textContent = (w.name||w.clientId)+' · online'; go.hidden=false; go.disabled=dispatching; }
-      else { dot.className='dot'; txt.textContent='no worker registered'; go.hidden=true; go.disabled=true; }
-      // Withhold Generate clip when no worker is registered, and keep worker setup instructions in Help.
-      document.getElementById('workerHelp').hidden = !!w;
+      else { dot.className='dot'; txt.textContent=runtimeUnavailable?'generation unavailable':hasWorker?'no worker online':'no worker registered'; go.hidden=true; go.disabled=true; }
+      document.getElementById('workerHelp').hidden = runtimeUnavailable || !!w;
+      document.getElementById('workerRuntimeNotice').hidden = !runtimeUnavailable;
+      document.getElementById('vidsModes').hidden = runtimeUnavailable;
       var tb = document.getElementById('rows');
-      if (!d.jobs || !d.jobs.length){ listedJobs=[];listedArtifacts=[];selectedJob=null;exportActions={};tb.innerHTML='<tr><td colspan="6" class="empty">No jobs yet.</td></tr>';showSelectedJob();return; }
-      var artifacts = await Promise.all(d.jobs.map(async function(j){
-        if (j.status !== 'done') return null;
-        try { var ar=await fetch('/api/vids/jobs/'+encodeURIComponent(j.job_id)+'/artifact'); return ar.ok?(await ar.json()):null; } catch(e){ return null; }
-      }));
+      if(document.getElementById('vidsStatus')?.textContent===jobsRefreshError)vidsStatus('');
+      if (!d.jobs.length){ listedJobs=[];listedArtifacts=[];selectedJob=null;exportActions={};tb.innerHTML='<tr><td colspan="6" class="empty">No jobs yet.</td></tr>';showSelectedJob();return; }
+      var artifacts=[];
+      for(var start=0;start<d.jobs.length;start+=4){
+        var group=await Promise.all(d.jobs.slice(start,start+4).map(async function(job){
+          if(job.status!=='done')return null;
+          try{
+            var response=await fetch('/api/vids/jobs/'+encodeURIComponent(job.job_id)+'/artifact',{signal});
+            return response.ok?await response.json():null;
+          }catch(e){return null;}
+        }));
+        signal.throwIfAborted();
+        artifacts.push(...group);
+      }
       listedJobs=d.jobs;listedArtifacts=artifacts;exportActions={};
       if(!listedJobs.some(function(job){return job.job_id===selectedJob;}))selectedJob=listedJobs[0]?.job_id||null;
       tb.innerHTML = d.jobs.map(function(j,index){
         var status=statusKey(j.status);
-        var rec=artifacts[index], a=rec&&rec.artifact, attach=rec&&rec.attach, artifact='—';
-        if (status==='done' && !a && attach && attach.available===false) artifact='<span class="unkept" title="'+esc(attach.detail||'')+'">Exports cannot be kept on this installation yet</span>';
-        else if (status==='done') artifact=a
-          ? '<a href="'+esc(a.previewUrl)+'" target="_blank" rel="noreferrer">Preview</a>'+
-            (a.publicUrl ? '<a href="'+esc(a.publicUrl)+'" target="_blank" rel="noreferrer">Public link</a><button data-artifact="unpublish" data-job="'+esc(j.job_id)+'">Revoke</button>' : '<button data-artifact="publish" data-job="'+esc(j.job_id)+'">Publish</button>')+
-            '<button data-artifact="remove" data-job="'+esc(j.job_id)+'">Remove</button>'
-          : '<input type="file" accept="video/mp4" data-artifact="attach" data-job="'+esc(j.job_id)+'" aria-label="Attach finished MP4">';
+        var stalled=runtimeUnavailable && (status==='queued' || status==='running');
+        var artifact='—';
+        if (status==='queued' || status==='running') artifact='<button type="button" data-job-action="cancel" data-job="'+esc(j.job_id)+'">Cancel</button>';
+        else if (!runtimeUnavailable && (status==='failed' || status==='cancelled')) {
+          artifact=hasWorker
+            ? '<button type="button" data-job-action="retry" data-job="'+esc(j.job_id)+'">Retry</button>'
+            : '<span class="unkept">Retry after a Vids worker is registered.</span>';
+        }
+        else if (status==='done') artifact=finishedExportControls(j.job_id,artifacts[index],d.canManageExports===true);
         exportActions[j.job_id]=artifact;
-        return '<tr><td><button data-select-job="'+esc(j.job_id)+'" title="Review this recorded video">Open</button><span class="st '+status+'">'+esc(j.status)+'</span></td>'+
+        return '<tr><td><button data-select-job="'+esc(j.job_id)+'" title="Review this recorded video">Open</button><span class="st '+status+'">'+esc(stalled?'Generation unavailable':j.status)+'</span></td>'+
           '<td class="idea">'+esc(j.idea)+'</td>'+
           '<td>'+esc(j.orientation)+'</td>'+
           '<td>'+esc(j.client_id)+'</td>'+
           '<td>'+esc(fmt(j.created_at))+'</td><td class="artifact">'+artifact+'</td></tr>';
       }).join('');showSelectedJob();
-    }catch(e){vidsStatus('Saved video jobs could not be refreshed.');}
+    }catch(e){vidsStatus(jobsRefreshError);}
+    finally{refreshingJobs=false;}
   }
   // The full page only: under an audience view (ADR-164 D6) the shared kit paints instead (see the head script), so no
   // control is bound, the job list is not read and nothing polls; without the kit or an audience the page starts as before.
@@ -714,6 +850,60 @@ const SURFACE_HTML = `<!doctype html>
       dispatching=false;go.textContent=old;vidsEditor?.refresh();refresh();
     };
     document.body.addEventListener('click',async function(event){
+      var modeBtn=event.target.closest('[data-vids-action]');
+      if(modeBtn){
+        var modeAction=modeBtn.getAttribute('data-vids-action');
+        if(modeAction==='story-toggle'){
+          var sf=document.getElementById('storyFields'); if(!sf) return;
+          sf.hidden=!sf.hidden; modeBtn.setAttribute('aria-expanded',String(!sf.hidden)); return;
+        }
+        if(dispatching) return;
+        if(modeAction==='brand-intro' || modeAction==='brand-graphic'){
+          var brief=(document.getElementById('prompt')?.value||'').trim();
+          if(!brief){ vidsStatus('Write a brand brief in the prompt box first.'); return; }
+          var brandMode=modeAction==='brand-graphic'?'graphic':'intro';
+          dispatching=true; modeBtn.disabled=true;
+          try{
+            var br=await fetch('/api/vids/brand',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:true,brief:brief,brandMode:brandMode})});
+            var bd=await br.json().catch(function(){return {};});
+            if(!br.ok) throw new Error(bd.message||bd.error||'The brand job could not be queued.');
+            vidsStatus(brandMode==='graphic'?'Brand graphic queued.':'Brand intro queued.');
+          }catch(e){ vidsStatus(e.message||'The brand job could not be queued.'); }
+          dispatching=false; modeBtn.disabled=false; refresh(); return;
+        }
+        if(modeAction==='story'){
+          var sid=(document.getElementById('storyId')?.value||'').trim();
+          var stitle=(document.getElementById('storyTitle')?.value||'').trim();
+          var sscript=(document.getElementById('prompt')?.value||'').trim();
+          var sorient=document.getElementById('orientation')?.value||'Landscape';
+          var sbeatsRaw=(document.getElementById('storyBeats')?.value||'').trim();
+          var payload={orientation:sorient};
+          if(sid) payload.storyId=sid;
+          if(stitle){ payload.title=stitle; if(sscript) payload.script=sscript; }
+          if(sbeatsRaw){ var n=Number(sbeatsRaw); if(!Number.isInteger(n)||n<1||n>100){ vidsStatus('Enter a whole scene count between 1 and 100.'); return; } payload.beats=n; }
+          dispatching=true; modeBtn.disabled=true;
+          try{
+            var sr=await fetch('/api/vids/story',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+            var sd=await sr.json().catch(function(){return {};});
+            if(!sr.ok) throw new Error(sd.message||sd.error||'The story job could not be queued.');
+            vidsStatus('Multi-scene story queued.');
+          }catch(e){ vidsStatus(e.message||'The story job could not be queued.'); }
+          dispatching=false; modeBtn.disabled=false; refresh(); return;
+        }
+      }
+      var jobBtn=event.target.closest('[data-job-action]');
+      if(jobBtn){
+        var ja=jobBtn.getAttribute('data-job-action'), jid=jobBtn.getAttribute('data-job');
+        if(!jid || (ja!=='cancel' && ja!=='retry')) return;
+        jobBtn.disabled=true;
+        try{
+          var jr=await fetch('/api/vids/jobs/'+encodeURIComponent(jid)+'/'+ja,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})});
+          var jd=await jr.json().catch(function(){return {};});
+          if(!jr.ok) throw new Error(jd.message||jd.error||('Job '+ja+' failed.'));
+          vidsStatus(ja==='cancel'?'Job cancelled.':'Retry job queued.');
+        }catch(e){ vidsStatus(e.message||('Job '+ja+' failed.')); }
+        jobBtn.disabled=false; refresh(); return;
+      }
       var target=event.target.closest('[data-artifact]'); if(!target || target.tagName==='INPUT') return;
       var action=target.getAttribute('data-artifact'), job=target.getAttribute('data-job');
       if(!job || !window.confirm(action==='publish'?'Publish this finished export publicly?':action==='unpublish'?'Revoke its public link?':'Remove this private export?')) return;
@@ -733,7 +923,7 @@ const SURFACE_HTML = `<!doctype html>
       catch(e){ window.alert(e.message||'export attach failed'); }
     });
     void mountVidsWorkspace().catch(function(error){vidsStatus('The shared editor could not open: '+error.message);});
-    refresh(); setInterval(refresh, 4000);window.addEventListener('beforeunload',function(event){if(vidsState().dirty){event.preventDefault();event.returnValue='';}});
+    refresh(); setInterval(function(){if(!document.hidden)void refresh();}, 4000);window.addEventListener('beforeunload',function(event){if(vidsState().dirty){event.preventDefault();event.returnValue='';}});
   }
 </script>
 

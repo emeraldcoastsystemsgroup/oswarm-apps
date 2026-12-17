@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),path=requir
 const {fixture,loadExperience,dependency,root}=require('./fixtures/intake.cjs'),{engineFixture}=require('./fixtures/detection.cjs');
 const {hash}=require('../routes/intake.js'),{publishPolicy}=require('../routes/pipeline.js'),{processingConfig,saveProcessingConfig}=require('../routes/processing-worker.js');
 const {saveIngestMapping,ingestAlertmanager,watchInstallations,stopWatching,clearNotices}=require('../routes/ingest.js');
-const {readingsOf,assess,installationRecords,SILENT_MS,LATE_MS}=require('../routes/installations.js');
+const {readingsOf,assess,installationRecords,moveDays,nextCloseAt,SILENT_MS,LATE_MS}=require('../routes/installations.js');
 const {readGraph}=require('../routes/topology-store.js'),{telemetryWindow,streamRecords}=require('../routes/telemetry-store.js');
 
 const READINGS={host:'droplet-1',site_url:'https://example.test/health',site_up:'1',site_seconds:'0.25',kernel_up:'1',postgres_up:'1',pg_connections:'9',pg_bytes:'2500000000',containers:'kernel=1 postgres=1 account-runtime=1 ',restarts:'0',disk_used:'50',memory_used:'40',cpu_used:'12',load5:'0.5',cpus:'2',boot_seconds:'86400',http_rate:'3.5',http_errors:'0',backup_age_hours:'5',backup_bytes:'50000000',offsite_age_hours:'6',offsite_bytes:'50000000',reboot_required:'0',security_updates:'0',updates_pending:'0',facts_age_seconds:'20',targets:'kernel=1 node=1 postgres=1 site=1 '};
@@ -61,7 +61,8 @@ test('a heartbeat is proof of life, never an event, and its readings reach the c
   const stopped=await readGraph(x.pool,x.owner,new Date(T0+2*MIN).toISOString());assert.equal(stopped.assets.find(a=>a.kind==='host').health,'degraded');assert.equal(stopped.assets.find(a=>a.name==='kernel').health,'degraded');assert.equal(stopped.assets.find(a=>a.name==='postgres').health,'healthy');
   await x.send([beat()],T0+3*MIN);assert.equal(await scans(),3);await x.send([beat()],T0+4*MIN);assert.equal(await scans(),3);await x.send([beat()],T0+3*MIN+3600000);assert.equal(await scans(),4,'and otherwise every ten minutes, under the 15 minutes Topology and correlation call stale');
   await x.pool.query("UPDATE operations_topology_scans SET observed_at=$2 WHERE user_sub=$1 AND collection_id='installation:customer-test' AND observed_at=$3",[x.owner,new Date(T0-8*86400000).toISOString(),new Date(T0).toISOString()]);
-  await x.send([beat({containers:'kernel=0 postgres=1 account-runtime=1 '})],T0+4*MIN+3600000);assert.equal(await scans(),4,'a scan older than two days is pruned, so the 20,000-scan budget is never reached');
+  await x.send([beat({containers:'kernel=0 postgres=1 account-runtime=1 '})],T0+4*MIN+3600000);assert.equal(await scans(),5,'the prune runs at most hourly: the last one was a minute ago');
+  await x.send([beat()],T0+4*MIN+2*3600000);assert.equal(await scans(),5,'a scan older than two days is pruned within the hour, so the 20,000-scan budget is never reached');
   assert.deepEqual(await installationRecords(x.f.caller('bob'),'bob',x.sources,1,()=>T0),[],'another person reads none of it');
  }finally{await x.close();}
 });
@@ -135,7 +136,7 @@ test('stopping the watch forgets a retired installation and resolves its silence
   await x.send([beat()],T0);for(let m=1;m<=10;m++)await watchInstallations(x.pool,x.owner,x.sources,()=>T0+m*MIN);assert.equal((await x.view(T0+10*MIN)).state,'silent');
   assert.deepEqual(await stopWatching(x.pool,x.owner,x.sources,x.source.id,()=>T0+11*MIN),{forgotten:true,sourceId:x.source.id});
   assert.equal(await x.view(T0+11*MIN),undefined);assert.ok((await x.deliveries()).some(d=>d.normalized.data.status==='resolved'),'its symptom does not stand forever');
-  assert.equal((await x.pool.query("SELECT count(*)::int AS n FROM operations_processing_config WHERE user_sub=$1 AND id LIKE 'installation-day:%'",[x.owner])).rows[0].n,0,'its history goes too');
+  for(const table of ['operations_installation_days','operations_processing_config'])assert.equal((await x.pool.query("SELECT count(*)::int AS n FROM "+table+" WHERE user_sub=$1 AND id LIKE 'installation-day:%'",[x.owner])).rows[0].n,0,'its history goes too ('+table+')');
   assert.deepEqual((await readGraph(x.pool,x.owner,new Date(T0+12*MIN).toISOString())).assets,[],'its host leaves Systems');assert.deepEqual((await streamRecords(x.pool,x.owner)).streams,[],'its readings leave the banks');
   assert.equal((await telemetryWindow(x.pool,x.owner,x.source.id,{kind:'host',scope:'customer-test',id:'customer-test'},new Date(T0).toISOString()).catch(e=>e.status)),404);
   assert.deepEqual((await watchInstallations(x.pool,x.owner,x.sources,()=>T0+40*MIN)).silenced,[]);
@@ -147,10 +148,49 @@ test('history keeps fourteen days and the chart range reads about 96 points whic
  const x=await setup();
  try{
   for(let d=20;d>=0;d--)await x.send([beat({disk_used:String(50+d)})],T0-d*86400000);
-  const ids=(await x.pool.query("SELECT id FROM operations_processing_config WHERE user_sub=$1 AND id LIKE 'installation-day:%'",[x.owner])).rows.map(r=>r.id);assert.ok(ids.length<=15,'older days are deleted: '+ids.length);
+  const ids=(await x.pool.query("SELECT id FROM operations_installation_days WHERE user_sub=$1 AND id LIKE 'installation-day:%'",[x.owner])).rows.map(r=>r.id);assert.ok(ids.length>=14&&ids.length<=15,'fourteen days kept, older days deleted: '+ids.length);
+  assert.equal((await x.pool.query("SELECT count(*)::int AS n FROM operations_processing_config WHERE user_sub=$1 AND id LIKE 'installation-day:%'",[x.owner])).rows[0].n,0,'day history no longer lands in the config table');
   const week=await x.view(T0,7);assert.equal(week.history.days,7);assert.equal(week.history.bucketMinutes,105);assert.equal(week.history.series.disk_used.length,8,'seven days back and today');assert.equal(week.history.series.disk_used.at(-1)[1],50);
   assert.equal((await x.view(T0,1)).history.series.disk_used.length,2);assert.equal((await x.view(T0,99)).history.days,1,'an unknown range is the default');
   assert.deepEqual((await x.view(T0,14)).history.series.disk_used.map(p=>p[0]).slice().sort((a,b)=>a-b),(await x.view(T0,14)).history.series.disk_used.map(p=>p[0]),'in time order');
+ }finally{await x.close();}
+});
+test('day rows written before 1.9.9 move to their own table on the next report, and days past fourteen are dropped',async()=>{
+ const x=await setup();
+ try{
+  await x.send([beat({disk_used:'61'})],T0-86400000);await x.send([beat({disk_used:'61'})],nextCloseAt(x.source.id,T0-86400000+15*MIN));
+  // Put yesterday's row back where 1.9.8 kept it, with a stale row of a removed source and one past fourteen days.
+  const moved=(await x.pool.query('SELECT id, record FROM operations_installation_days WHERE user_sub=$1',[x.owner])).rows;assert.equal(moved.length,1);
+  await x.pool.query('DELETE FROM operations_installation_days WHERE user_sub=$1',[x.owner]);
+  const day=ms=>new Date(ms).toISOString().slice(0,10),gone='f'.repeat(64);
+  for(const [id,record] of [[moved[0].id,moved[0].record],['installation-day:'+gone+':'+day(T0-2*86400000),{sourceId:gone,day:day(T0-2*86400000),buckets:{}}],['installation-day:'+x.source.id+':'+day(T0-20*86400000),{sourceId:x.source.id,day:day(T0-20*86400000),buckets:{}}]])
+   await x.pool.query('INSERT INTO operations_processing_config(user_sub,id,revision,record) VALUES($1,$2,1,$3)',[x.owner,id,JSON.stringify(record)]);
+  const before=await x.view(T0,7);assert.equal(before.history.series.disk_used.at(-1)?.[1],61,'a chart reads a day not moved yet from the old table');
+  // This report closes yesterday's open bucket (1.9.12), which carries yesterday's old row and starts the move; today's report stays open in the installation's row.
+  await x.send([beat({disk_used:'50'})],T0);
+  const days=(await x.pool.query('SELECT id FROM operations_installation_days WHERE user_sub=$1 ORDER BY id',[x.owner])).rows.map(r=>r.id);
+  assert.deepEqual(days.sort(),[moved[0].id,'installation-day:'+gone+':'+day(T0-2*86400000)].sort(),'yesterday and the removed source\'s recent day move; the day past fourteen does not');
+  assert.equal((await x.pool.query("SELECT count(*)::int AS n FROM operations_processing_config WHERE user_sub=$1 AND id LIKE 'installation-day:%'",[x.owner])).rows[0].n,0,'the config table keeps no day rows');
+  const after=(await x.view(T0,7)).history.series.disk_used;assert.ok(after.some(p=>p[1]===61)&&after.at(-1)[1]===50,'yesterday is still charted beside today');
+ }finally{await x.close();}
+});
+test('1.9.10: a report carries today\'s old row into the day table, and a day kept in both tables is merged bucket by bucket',async()=>{
+ const x=await setup();
+ try{
+  const day=new Date(T0).toISOString().slice(0,10),id='installation-day:'+x.source.id+':'+day,early={n:1,m:{disk_used:[70,70,70,1]}};
+  await x.pool.query('INSERT INTO operations_processing_config(user_sub,id,revision,record) VALUES($1,$2,1,$3)',[x.owner,id,JSON.stringify({sourceId:x.source.id,day,buckets:{0:early}})]);
+  await x.send([beat({disk_used:'50'})],T0);
+  assert.deepEqual((await x.view(T0)).history.series.disk_used.map(p=>p[1]),[70,50],'until the noon bucket closes the chart reads the morning from the old table and noon from the installation\'s row');
+  await x.send([beat({disk_used:'50'})],T0+15*MIN);await x.send([beat({disk_used:'50'})],nextCloseAt(x.source.id,T0+15*MIN));
+  const today=(await x.pool.query('SELECT record FROM operations_installation_days WHERE user_sub=$1 AND id=$2',[x.owner,id])).rows[0].record;
+  assert.ok(['0','720'].every(k=>Object.keys(today.buckets).includes(k)),'the morning bucket written before 1.9.9 stays beside the noon report: '+Object.keys(today.buckets));
+  assert.equal((await x.pool.query("SELECT count(*)::int AS n FROM operations_processing_config WHERE user_sub=$1 AND id LIKE 'installation-day:%'",[x.owner])).rows[0].n,0);
+  // A copy left in the old table (written before the swap) gives the day table only the buckets it lacks.
+  await x.pool.query('INSERT INTO operations_processing_config(user_sub,id,revision,record) VALUES($1,$2,1,$3)',[x.owner,id,JSON.stringify({sourceId:x.source.id,day,buckets:{15:early,720:{n:9,m:{}}}})]);
+  assert.equal(await moveDays(x.pool,x.owner,T0),1);
+  const merged=(await x.pool.query('SELECT record FROM operations_installation_days WHERE user_sub=$1 AND id=$2',[x.owner,id])).rows[0].record;
+  assert.ok(['0','15','720'].every(k=>Object.keys(merged.buckets).includes(k)),Object.keys(merged.buckets).join());assert.equal(merged.buckets['720'].n,1,'the day table\'s own bucket wins');
+  assert.equal(await moveDays(x.pool,x.owner,T0),0,'nothing left: one read');
  }finally{await x.close();}
 });
 test('through the real router and percolator: the tick raises the silence, evaluates it in the same tick, and names it on the person\'s phone',async()=>{

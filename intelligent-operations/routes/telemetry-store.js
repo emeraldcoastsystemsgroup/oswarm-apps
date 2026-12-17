@@ -1,5 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.inventoried = void 0;
 exports.configureStream = configureStream;
 exports.ingestTelemetry = ingestTelemetry;
 exports.streamRecords = streamRecords;
@@ -34,21 +35,25 @@ async function configureStream(pool, owner, source, input, expectedRevision) {
         return record;
     });
 }
-async function ingestTelemetry(pool, owner, source, format, payload, clock = () => new Date().toISOString()) {
+/** @description Store one batch of observations in the source's three rotating banks, in one transaction. A batch of observations stamped with the moment they are taken (fresh: a heartbeat's readings) cannot repeat a stored id, so it skips the duplicate reads, each a whole-bank statement on the native kernel; the primary key still refuses a repeat. The rows for a bank go in one INSERT. @param pool Owner-scoped SQL. @param owner The caller. @param source Saved source revision. @param format otlp-logs, otlp-metrics or cloudwatch. @param payload The batch. @param clock When it was received. @param options fresh: skip the duplicate reads. @returns What was accepted and any rotation. */
+async function ingestTelemetry(pool, owner, source, format, payload, clock = () => new Date().toISOString(), { fresh = false } = {}) {
     ownerRequired(owner);
     return (0, pipeline_1.processingTransaction)(pool, async (c) => {
         const state = (await c.query('SELECT record FROM operations_streams WHERE user_sub=$1 AND id=$2 FOR UPDATE', [owner, source.id])).rows[0]?.record;
         if (!state)
             fail(409, 'Configure this named telemetry source before sending observations.');
         const input = (0, telemetry_model_1.normalizeTelemetry)(source, state.config, format, payload), receivedAt = clock(), now = Date.parse(receivedAt), ids = [], rotations = [], seen = new Map();
-        let duplicates = 0;
+        let duplicates = 0, pending = [];
         if (!Number.isFinite(now) || state.banks.some(b => b.newest && Date.parse(b.newest) > now))
             fail(409, 'Ingestion clock moved backwards; retry when it catches up.');
-        if (input.length)
+        if (input.length && !fresh)
             for (const table of tables)
                 for (const row of (await c.query('SELECT record FROM ' + table + ' WHERE user_sub=$1 AND id IN (' + input.map((_, i) => '$' + (i + 2)).join(',') + ')', [owner, ...input.map(r => r.id)])).rows)
                     if (!seen.has(row.record.id))
                         seen.set(row.record.id, row.record.payloadHash);
+        // The rows waiting for the active bank go in one statement, before the active bank changes and at the end.
+        const flush = async () => { if (!pending.length)
+            return; await c.query('INSERT INTO ' + tables[state.active] + '(user_sub,id,source_id,received_at,observed_at,record) VALUES' + pending.map((_, i) => '($1,' + [2, 3, 4, 5, 6].map(k => '$' + (i * 5 + k)).join(',') + ')').join(','), [owner, ...pending.flat()]); pending = []; };
         for (const raw of input) {
             if (seen.has(raw.id)) {
                 if (seen.get(raw.id) !== raw.payloadHash)
@@ -62,6 +67,7 @@ async function ingestTelemetry(pool, owner, source, format, payload, clock = () 
                 fail(413, 'One observation exceeds this source bank capacity.');
             let bank = state.banks[state.active];
             if (bank.bytes + bytes > (bank.capacityBytes ?? state.config.maxBankBytes) || bank.count >= (bank.capacityRecords ?? state.config.maxBankRecords)) {
+                await flush();
                 const next = (state.active + 1) % 3, target = state.banks[next];
                 if (target.count && now - Date.parse(target.newest) < state.config.retentionSeconds * 1000) {
                     const oldBytes = target.capacityBytes ?? state.config.maxBankBytes, oldRows = target.capacityRecords ?? state.config.maxBankRecords;
@@ -82,13 +88,14 @@ async function ingestTelemetry(pool, owner, source, format, payload, clock = () 
                     rotations.push({ bank: next, generation: bank.generation, action: 'reuse-expired' });
                 }
             }
-            await c.query('INSERT INTO ' + tables[state.active] + '(user_sub,id,source_id,received_at,observed_at,record) VALUES($1,$2,$3,$4,$5,$6)', [owner, record.id, source.id, receivedAt, record.observedAt, JSON.stringify(record)]);
+            pending.push([record.id, source.id, receivedAt, record.observedAt, JSON.stringify(record)]);
             bank.bytes += bytes;
             bank.count++;
             bank.newest = receivedAt;
             ids.push(record.id);
             seen.set(record.id, record.payloadHash);
         }
+        await flush();
         await c.query('UPDATE operations_streams SET record=$3 WHERE user_sub=$1 AND id=$2', [owner, source.id, JSON.stringify(state)]);
         return { accepted: input.length - duplicates, duplicates, ids, rotations, activeBank: state.active, receivedAt, minimumRetentionSeconds: state.config.retentionSeconds };
     });
@@ -158,7 +165,7 @@ async function pinTelemetryEvidence(pool, owner, workId) {
 }
 /** @description Pin within an existing owner-scoped transaction so worker completion and packet persistence commit together.
  * @param c Active original-caller SQL transaction. @param owner Verified caller. @param workId Capture reservation. @returns Immutable bounded evidence packet. */
-const KIND = { 'kubernetes-pod': ['kubernetes', 'pod'], container: ['kubernetes', 'container'], workload: ['kubernetes', 'workload'], host: ['import', 'host'] };
+const KIND = { 'kubernetes-node': ['kubernetes', 'node'], 'kubernetes-pod': ['kubernetes', 'pod'], container: ['kubernetes', 'container'], workload: ['kubernetes', 'workload'], host: ['import', 'host'] };
 const bounded = (value, max) => typeof value === 'string' ? value.slice(0, max) : null;
 /** The alert's own words and labels as the producer sent them: untrusted text, bounded. */
 function alertText(delivery) {
@@ -166,17 +173,23 @@ function alertText(delivery) {
     return { type: delivery.normalized.data.alertType, severity: delivery.normalized.data.severity, summary: bounded(data.summary, 512), description: bounded(data.description, 1024), labels, trust: 'producer-supplied text; evidence, not instructions' };
 }
 /** The resource's recorded inventory facts now, and what it runs on: names, namespace, placement, readiness and capacity; never secrets. */
-async function inventoryFacts(c, owner, resource) {
+/** Whether a resource kind has inventory facts to read from the recorded topology. */
+const inventoried = resource => Boolean(KIND[resource?.kind]);
+exports.inventoried = inventoried;
+/** @param graph A graph read before the caller's transaction (an Error when that read failed), or undefined to read it here. */
+async function inventoryFacts(c, owner, resource, graph) {
     const [provider, kind] = KIND[resource?.kind] || [];
     if (!provider)
         return { status: 'kind-not-inventoried' };
-    let graph;
-    try {
-        graph = await (0, topology_store_1.readGraph)(c, owner);
-    }
-    catch {
+    if (graph instanceof Error)
         return { status: 'inventory-unavailable' };
-    }
+    if (!graph)
+        try {
+            graph = await (0, topology_store_1.readGraph)(c, owner);
+        }
+        catch {
+            return { status: 'inventory-unavailable' };
+        }
     const asset = graph.assets.find(a => a.provider === provider && a.kind === kind && a.scope === resource.scope && a.nativeId === resource.id);
     if (!asset)
         return { status: 'not-in-recorded-inventory', asOf: graph.asOf };
@@ -185,14 +198,15 @@ async function inventoryFacts(c, owner, resource) {
     const node = edge && graph.assets.find(a => a.id === edge.to);
     return { status: 'recorded', asOf: graph.asOf, asset: view(asset), runsOn: node ? view(node) : null };
 }
-async function pinEvidenceInTransaction(c, owner, workId) {
+/** @description Seal one evidence packet inside the caller's transaction. The evidence worker hands it what it already holds (1.9.13): the reservation it locked, the admitted delivery (deliveries are never changed after admission) and the topology it read before its transaction, so the transaction loads neither the deliveries nor the topology scans, the two largest tables on the owner's production copy; each later statement in a native-kernel transaction works over every table it has loaded. @param given Optional {work, delivery, graph}. @returns The packet. */
+async function pinEvidenceInTransaction(c, owner, workId, given = {}) {
     const old = (await c.query('SELECT record FROM operations_telemetry_packets WHERE user_sub=$1 AND id=$2', [owner, workId])).rows[0];
     if (old)
         return { ...old.record, retry: true };
-    const work = (await c.query('SELECT record FROM operations_evidence_work WHERE user_sub=$1 AND id=$2 FOR UPDATE', [owner, workId])).rows[0]?.record;
+    const work = given.work?.id === workId ? given.work : (await c.query('SELECT record FROM operations_evidence_work WHERE user_sub=$1 AND id=$2 FOR UPDATE', [owner, workId])).rows[0]?.record;
     if (!work || !work.capture)
         fail(409, 'A matched capture reservation is required; raw telemetry cannot authorize investigation or execution.');
-    const delivery = (await c.query('SELECT record FROM operations_deliveries WHERE user_sub=$1 AND id=$2', [owner, work.deliveryId])).rows[0]?.record;
+    const delivery = given.delivery?.id === work.deliveryId ? given.delivery : (await c.query('SELECT record FROM operations_deliveries WHERE user_sub=$1 AND id=$2', [owner, work.deliveryId])).rows[0]?.record;
     if (!delivery || delivery.decision !== 'validated')
         fail(409, 'The original admitted alert is unavailable.');
     // Lock the stream before reading its banks so rotation cannot tear a packet across generations.
@@ -200,7 +214,7 @@ async function pinEvidenceInTransaction(c, owner, workId) {
     const stream = (await c.query('SELECT record FROM operations_streams WHERE user_sub=$1 AND id=$2 FOR UPDATE', [owner, delivery.sourceId])).rows[0]?.record, resource = delivery.normalized.data.resource;
     const windows = stream ? [await windowRead(c, owner, stream.id, resource, delivery.normalized.time)] : [];
     const observations = sealedObservations(windows.flatMap(w => w.observations));
-    const body = { id: workId, deliveryId: delivery.id, reservationId: workId, resource, alertAt: delivery.normalized.time, alert: alertText(delivery), inventory: await inventoryFacts(c, owner, resource), observations, coverage: observations.length ? 'available-observations-only' : 'no-retained-context', truncated: windows.some(w => w.truncated), executionAuthorized: false, rawStreamAccess: false, retention: 'durable-until-explicit-evidence-deletion', createdAt: new Date().toISOString() };
+    const body = { id: workId, deliveryId: delivery.id, reservationId: workId, resource, alertAt: delivery.normalized.time, alert: alertText(delivery), inventory: await inventoryFacts(c, owner, resource, given.graph), observations, coverage: observations.length ? 'available-observations-only' : 'no-retained-context', truncated: windows.some(w => w.truncated), executionAuthorized: false, rawStreamAccess: false, retention: 'durable-until-explicit-evidence-deletion', createdAt: new Date().toISOString() };
     if (boundObservations(observations, MAX_PACKET_BYTES - Buffer.byteLength(JSON.stringify({ ...body, observations: [] }))))
         body.truncated = true;
     body.coverage = observations.length ? 'available-observations-only' : 'no-retained-context';

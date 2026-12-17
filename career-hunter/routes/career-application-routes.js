@@ -4,6 +4,7 @@ exports.APPLICATION_TICKET_PROVIDER = void 0;
 exports.applicationTicketKey = applicationTicketKey;
 exports.createApplication = createApplication;
 exports.enqueueForUser = enqueueForUser;
+exports.formatCareerApprovals = formatCareerApprovals;
 exports.registerCareerApplicationReadRoutes = registerCareerApplicationReadRoutes;
 exports.registerCareerApplicationMutationRoutes = registerCareerApplicationMutationRoutes;
 const crypto_1 = require("crypto");
@@ -14,6 +15,8 @@ const career_engine_dispatch_1 = require("./career-engine-dispatch");
 const career_engine_response_1 = require("./career-engine-response");
 const career_engine_runner_1 = require("./career-engine-runner");
 const career_user_store_1 = require("./career-user-store");
+const companySent = require('../lib/career-company-sent');
+const goalCalendar = require('../lib/career-goals-calendar');
 const logger = (0, logger_1.createChildLogger)({ module: 'career-application-routes' });
 const TENANT = (0, career_user_store_1.careerTenant)();
 /** SQL rank for the four explicit application-evidence sources. */
@@ -310,6 +313,80 @@ async function denyApplication(ctx, req, res) {
         sendApplicationError(res, error);
     }
 }
+/** @description Project `approval_required` application rows onto cross-application approval items. */
+function formatCareerApprovals(rows) {
+    return (Array.isArray(rows) ? rows : [])
+        .filter((row) => row && row.status === 'approval_required' && Number.isSafeInteger(Number(row.posting_id)) && Number(row.posting_id) > 0)
+        .map((row) => {
+        const id = String(Number(row.posting_id));
+        const company = String(row.company || '').trim();
+        const title = String(row.title || '').trim() || `Posting #${id}`;
+        return {
+            id,
+            category: 'Job application',
+            title: company ? `${title} · ${company}` : title,
+            summary: 'Ready for your approval before Career submits this application.',
+            createdAt: row.updated_at || null,
+            openHref: '/cockpit/?app=intelligent-career&screen=career-hunter--career-board',
+            approve: { method: 'POST', path: `/api/career-hunter/applications/${id}/approve`, body: {}, label: 'Approve' },
+            decline: { method: 'POST', path: `/api/career-hunter/applications/${id}/deny`, body: {}, label: 'Decline' },
+        };
+    });
+}
+/**
+ * @description The calendar blocks the Goals agent proposed and that wait for the person, as approvals rows; none when they
+ * cannot be read, so the application approvals are always listed.
+ * @param userSub - The signed-in person.
+ * @returns Approval rows.
+ */
+function calendarApprovals(userSub) {
+    try {
+        return goalCalendar.approvals((0, career_user_store_1.userPaths)(userSub).userDir);
+    }
+    catch {
+        return [];
+    }
+}
+function decorateApplicationRows(userSub, rows) {
+    const nowMs = Date.now(), signals = new Map();
+    let db = null;
+    try {
+        db = (0, career_user_store_1.openUserDb)(userSub);
+    }
+    catch {
+        db = null;
+    }
+    try {
+        const ids = rows.map((r) => Number(r.posting_id)).filter((id) => Number.isSafeInteger(id) && id > 0);
+        if (db && ids.length) {
+            try {
+                const found = db.prepare(`SELECT posting_id, applied_at FROM user_signals WHERE posting_id IN (${ids.map(() => '?').join(',')})`).all(...ids);
+                for (const item of found)
+                    signals.set(Number(item.posting_id), item);
+            }
+            catch { /* minimal test store without user_signals */ }
+        }
+        const extraSent = rows.filter((r) => r.status === 'applied').map((r) => ({
+            posting_id: r.posting_id, company: r.company, status: 'applied',
+            applied_at: signals.get(Number(r.posting_id))?.applied_at ?? r.updated_at ?? null,
+        }));
+        const counts = companySent.companySentCounts(db, nowMs, extraSent);
+        const applications = rows.map((row) => {
+            const sigAt = signals.get(Number(row.posting_id))?.applied_at ?? null;
+            const appliedAt = sigAt || (row.status === 'applied' ? row.updated_at ?? null : null);
+            return { ...row, ...(sigAt && row.applied_at === undefined ? { applied_at: sigAt } : {}),
+                companySentCount: companySent.countForCompany(counts, row.company),
+                ...companySent.applicationAgeFields(appliedAt, nowMs) };
+        });
+        return { applications, asOfDate: companySent.asOfDateString(nowMs), approvals: [...formatCareerApprovals(applications), ...calendarApprovals(userSub)] };
+    }
+    finally {
+        try {
+            db?.close();
+        }
+        catch { /* ignore close error */ }
+    }
+}
 async function listApplications(ctx, req, res) {
     const userSub = (0, career_user_store_1.callerSub)(req);
     if (!userSub) {
@@ -320,7 +397,7 @@ async function listApplications(ctx, req, res) {
             application_source, application_task_id, updated_at
        FROM career_hunter_applications WHERE tenant_id=$1 AND user_sub=$2
       ORDER BY updated_at DESC LIMIT 200`, [TENANT, userSub]);
-    res.json({ applications: result.rows });
+    res.json(decorateApplicationRows(userSub, result.rows));
 }
 async function enqueueDrafts(ctx, req, res) {
     const userSub = (0, career_user_store_1.callerSub)(req);

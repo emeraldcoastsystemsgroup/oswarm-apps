@@ -16,6 +16,7 @@ exports.createEducationClassRoutes = createEducationClassRoutes;
 const crypto_1 = require("crypto");
 const education_transactions_1 = require("./education-transactions");
 const education_native_class_deletion_1 = require("./education-native-class-deletion");
+const education_study_package_records_1 = require("./education-study-package-records");
 const fs_1 = __importDefault(require("fs"));
 const path_1 = __importDefault(require("path"));
 const express_1 = require("express");
@@ -172,6 +173,7 @@ async function deleteClassMaterialArtifacts(materials) {
 }
 /** Delete relational dependents inside the same transaction as the class row. */
 async function deleteClassDependents(client, classId) {
+    await (0, education_study_package_records_1.removeClassStudyPackage)(client, classId);
     await client.query('DELETE FROM lm_materials WHERE class_id = $1', [classId]);
     await client.query('DELETE FROM lm_flashcards WHERE set_id IN (SELECT set_id FROM lm_flashcard_sets WHERE class_id = $1)', [classId]);
     await client.query('DELETE FROM lm_flashcard_sets WHERE class_id = $1', [classId]);

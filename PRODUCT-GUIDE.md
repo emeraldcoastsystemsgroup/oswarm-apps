@@ -1,6 +1,6 @@
 # Application product guide
 
-What each of the 87 packages in this catalog is for, with a first workflow, setup, access, data and lifecycle. The [application index](https://github.com/emeraldcoastsystemsgroup/oswarm/blob/main/docs/applications/catalog/README.md) lists the same packages beside the versions the installer selects. A description here is not a passed test: read the package's own README and audit record before relying on it.
+What each of the 89 packages in this catalog is for, with a first workflow, setup, access, data and lifecycle. The [application index](https://github.com/emeraldcoastsystemsgroup/oswarm/blob/main/docs/applications/catalog/README.md) lists the same packages beside the versions the installer selects. A description here is not a passed test: read the package's own README and audit record before relying on it.
 
 <a id="aero-lab"></a>
 
@@ -8,7 +8,7 @@ What each of the 87 packages in this catalog is for, with a first workflow, setu
 
 Persistent-flight design lab — shape a solar-endurance aircraft with real sliders (span, area, aspect ratio, battery, cells, buoyancy fraction, site, season), run it through the validated aerosim engine (wing polar, 24 h energy limit cycle, admissibility screen), read the verdict with real plots (SOC trace, polar, drag buildup, margins), and download the build package (STL / DXF / BOM). A design concierge turns plain language into a design vector; the deterministic engine is the only source of numbers.
 
-Package `aero-lab`, version **1.4.5**, suite `ai-engineering`. Its [manifest](aero-lab/oshal-app.yaml) declares what follows.
+Package `aero-lab`, version **1.4.8**, suite `ai-engineering`. Its [manifest](aero-lab/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -61,7 +61,7 @@ The package declares [tests/test-lab.yaml](aero-lab/tests/test-lab.yaml). Its sc
 
 Race one job across every AI lane you already have — each bot x harness x provider pairing — grade every output on the shared quality judge against your own rubric, and get one recommendation: the cheapest lane that still clears your quality bar, and what switching saves per month. Refuses to recommend anything it cannot honestly measure.
 
-Package `bake-off`, version **1.1.9**, suite `ai-engineering`. Its [manifest](bake-off/oshal-app.yaml) declares what follows.
+Package `bake-off`, version **1.1.10**, suite `ai-engineering`. Its [manifest](bake-off/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -114,7 +114,7 @@ The package declares [tests/test-lab.yaml](bake-off/tests/test-lab.yaml). Its sc
 
 Edit PowerPoint slides, Word documents and Excel workbooks in place, with selectable content, typed properties, revision history, real Office exports and a pinned Concierge.
 
-Package `presentations`, version **2.20.3**, suite `ai-productivity`. Its [manifest](presentations/oshal-app.yaml) declares what follows.
+Package `presentations`, version **2.20.23**, suite `ai-productivity`. Its [manifest](presentations/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -171,7 +171,7 @@ The package declares [tests/test-lab.yaml](presentations/tests/test-lab.yaml). I
 
 Ask what someone said across your own ambient transcripts, maintain your continuously learned personal profile (identity, address, contact details, preferences, and household facts), and build Eavesdrop Business Cards for people in your conversations — exact counts, verbatim quoted receipts with assistant-voice playback, open asks and commitments beside their source quotes, per-person consent controls, and weekly topic trends. Opt-in, owner-private, no audio stored.
 
-Package `person-model`, version **1.2.4**, suite `ai-knowledge`. Its [manifest](person-model/oshal-app.yaml) declares what follows.
+Package `person-model`, version **1.2.8**, suite `ai-knowledge`. Its [manifest](person-model/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -224,7 +224,7 @@ The package declares [tests/test-lab.yaml](person-model/tests/test-lab.yaml). It
 
 The motion layer for a Halloween prop or any servo animatronic. Describe the rig — servos with calibration and software limits, grouped into an eye gimbal, eyelids, a neck, a jaw or an arm — build a pose library (LOOK_LEFT, BLINK, JAW_OPEN) and timed scenarios, and the server compiles them to a 50 Hz frame stream, rehearses them on rate-limited servos with a supply budget, and streams the exact controller lines from the page over Web Serial to an ESP32 or Arduino driving a PCA9685. Look-at splits a bearing between eyes and neck. Arm with a confirm, e-stop always. The director in the chat rail edits and rehearses the same libraries; it cannot arm or play.
 
-Package `animatronics`, version **0.2.6**, suite `ai-creative`. Its [manifest](animatronics/oshal-app.yaml) declares what follows.
+Package `animatronics`, version **0.2.9**, suite `ai-creative`. Its [manifest](animatronics/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -277,7 +277,7 @@ The package declares [tests/test-lab.yaml](animatronics/tests/test-lab.yaml). It
 
 Multitrack audio workstation, stem isolation, DSP effects, dynamic mixing, and mastering with Jarvis and concierge voice assistant.
 
-Package `audio`, version **1.2.1**, suite `ai-creative`. Its [manifest](audio/oshal-app.yaml) declares what follows.
+Package `audio`, version **1.2.7**, suite `ai-creative`. Its [manifest](audio/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -332,7 +332,7 @@ The package declares [tests/test-lab.yaml](audio/tests/test-lab.yaml). Its scena
 
 Describe a task you want automated and the Forge interviews you (the task, its input, what it produces, how you know it worked, the trigger, what it may change and what it must not keep), then drafts a single-purpose application and lets you Inject it live into your personal scope after reviewing a clear Permission Preview — with zero git commit or manual App Loader step required.
 
-Package `codex-packer`, version **1.3.1**, suite `ai-engineering`. Its [manifest](codex-packer/oshal-app.yaml) declares what follows.
+Package `codex-packer`, version **1.3.2**, suite `ai-engineering`. Its [manifest](codex-packer/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -385,7 +385,7 @@ The package declares [tests/test-lab.yaml](codex-packer/tests/test-lab.yaml). It
 
 Edit and save brand briefs with an AI partner, render motion clips in your brand kit or the Open Swarm look, preview and download MP4s, and hand source into document and video editing.
 
-Package `brand-graphics`, version **1.4.1**, suite `ai-creative`. Its [manifest](brand-graphics/oshal-app.yaml) declares what follows.
+Package `brand-graphics`, version **1.4.6**, suite `ai-creative`. Its [manifest](brand-graphics/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -440,7 +440,7 @@ The package declares [tests/test-lab.yaml](brand-graphics/tests/test-lab.yaml). 
 
 Your schedule, projects, documents and explicitly connected business applications.
 
-Package `business-experience`, version **1.0.5**, suite `ai-productivity`. Its [manifest](business-experience/oshal-app.yaml) declares what follows.
+Package `business-experience`, version **1.0.6**, suite `ai-productivity`. Its [manifest](business-experience/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -495,7 +495,7 @@ The package declares [tests/test-lab.yaml](business-experience/tests/test-lab.ya
 
 Build parametric CAD parts with selectable base and feature properties, native geometry rebuilds and STEP exports.
 
-Package `cad-studio`, version **0.5.1**, suite `ai-engineering`. Its [manifest](cad-studio/oshal-app.yaml) declares what follows.
+Package `cad-studio`, version **0.5.13**, suite `ai-engineering`. Its [manifest](cad-studio/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -548,7 +548,7 @@ The package declares [tests/test-lab.yaml](cad-studio/tests/test-lab.yaml). Its 
 
 Add, change and cancel meetings on your Google Calendar or in this app once you approve each one, single or repeating; see your upcoming Google Calendar events live, prepare reviewed gift, meal, travel and meeting plans, and receive an opt-in cited brief before a meeting.
 
-Package `calendar`, version **1.2.3**, suite `ai-home`. Its [manifest](calendar/oshal-app.yaml) declares what follows.
+Package `calendar`, version **1.5.1**, suite `ai-home`. Its [manifest](calendar/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -603,7 +603,7 @@ The package declares [tests/test-lab.yaml](calendar/tests/test-lab.yaml). Its sc
 
 Configurable phone tasks with a reusable tool, operator bot, workflow, audio tests and call reports.
 
-Package `calling-assistant`, version **0.1.14**, suite `ai-productivity`. Its [manifest](calling-assistant/oshal-app.yaml) declares what follows.
+Package `calling-assistant`, version **0.1.16**, suite `ai-productivity`. Its [manifest](calling-assistant/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -658,7 +658,7 @@ The package declares [tests/test-lab.yaml](calling-assistant/tests/test-lab.yaml
 
 Remote camera control — connect to a GoPro (and other Wi-Fi/USB cameras) and drive it: start/stop recording, take photos, switch modes, change settings, and run a low-latency preview. A control concierge turns natural language into one validated command; a human confirms anything destructive. Sim engine built in, real GoPro (Open GoPro HTTP) at the camera node. Does not read SmartThings devices, smart-home cameras, or refrigerator/appliance interior cameras (Smart Home handles those).
 
-Package `camera`, version **1.2.1**, suite `ai-creative`. Its [manifest](camera/oshal-app.yaml) declares what follows.
+Package `camera`, version **1.2.10**, suite `ai-creative`. Its [manifest](camera/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -711,7 +711,7 @@ The package declares [tests/test-lab.yaml](camera/tests/test-lab.yaml). Its scen
 
 Describe a business process as a ticket and Capability Ideator proposes up to three tools or integrations for it, each with the inputs, steps, what it needs to verify and how to measure it. Opens Capability Ideator's review screen, where recorded work continues in Presentations or Venture Plan.
 
-Package `capability-ideation`, version **1.0.1**, suite `ai-productivity`. Its [manifest](capability-ideation/oshal-app.yaml) declares what follows.
+Package `capability-ideation`, version **1.0.2**, suite `ai-productivity`. Its [manifest](capability-ideation/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -752,7 +752,7 @@ Use the app's supported export/delete controls for your records. Before uninstal
 
 The default installer catalog contains **1.0.0** of this package. This page can therefore describe features unavailable in a default installation. See the [release evidence](https://github.com/emeraldcoastsystemsgroup/oswarm/blob/main/docs/release-validation-2026-11-30.md) for the exact tested server/catalog combination.
 
-The package declares tests/test-lab.yaml. Its scenarios and the [tests directory](capability-ideation/tests) describe test scope; their presence is not a passed run. The [public audit record](audits/capability-ideation.json) must be read for its actual status; publication is not workflow certification. This documentation review did not execute this application's provider, engine or full user workflow.
+The package declares [tests/test-lab.yaml](capability-ideation/tests/test-lab.yaml). Its scenarios and the [tests directory](capability-ideation/tests) describe test scope; their presence is not a passed run. The [public audit record](audits/capability-ideation.json) must be read for its actual status; publication is not workflow certification. This documentation review did not execute this application's provider, engine or full user workflow.
 
 [Full package notes](capability-ideation/README.md) · [Manifest](capability-ideation/oshal-app.yaml) · [Choose and use applications](https://github.com/emeraldcoastsystemsgroup/oswarm/blob/main/docs/applications/using-applications.md) · [Report a problem](https://github.com/emeraldcoastsystemsgroup/oswarm/blob/main/docs/support.md)
 
@@ -764,7 +764,7 @@ The package declares tests/test-lab.yaml. Its scenarios and the [tests directory
 
 Discover sourced tools and integration opportunities for business processes, grounded in installed applications and explicit connection requirements.
 
-Package `capability-ideator`, version **1.1.9**, suite `ai-engineering`. Its [manifest](capability-ideator/oshal-app.yaml) declares what follows.
+Package `capability-ideator`, version **1.1.11**, suite `ai-engineering`. Its [manifest](capability-ideator/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -811,13 +811,66 @@ The package declares [tests/test-lab.yaml](capability-ideator/tests/test-lab.yam
 
 ---
 
+<a id="career-coaching"></a>
+
+## Career Coaching
+
+Share a summary of your job search with your career coach for a few days, and stop sharing whenever you like. Your coach sees counts by stage and, if you choose, your applications and next steps; never your résumé, documents, mail or saved searches. Coaches see what their clients shared with them.
+
+Package `career-coaching`, version **0.1.3**, suite `ai-knowledge`. Its [manifest](career-coaching/oshal-app.yaml) declares what follows.
+
+### First workflow
+
+1. Open Share with a coach and choose which job-search summary to share and for how long.
+2. Check the shared view, then stop sharing and verify the coach's access closes.
+
+Open **Share with a coach** (`/api/career-coaching/?view=share`), **Shared with me** (`/api/career-coaching/?view=coach`). Paths are relative to your own server and still require its normal access checks.
+
+### Setup and prerequisites
+
+Install through App Loader, review the source and readiness result, and assign access before opening the app.
+
+| Requirement | Declaration at this snapshot |
+| --- | --- |
+| Required applications | None declared |
+| Required connectors | None declared |
+| Required tools | None declared |
+| Optional applications | [Intelligent Career](https://github.com/emeraldcoastsystemsgroup/oswarm/blob/main/docs/applications/catalog/career-hunter.md) |
+| Optional connectors | None declared |
+
+An optional connection can be essential to a particular feature even when the package itself installs without it. Configure the connection for the person doing the work; check the [package setup notes](career-coaching/README.md) for feature-specific requirements.
+
+The manifest declares **32–128 MiB** of package memory (declared). This is a package estimate, not measured whole-server capacity or engine qualification.
+
+Declared server capabilities: `app-dependencies`, `test-catalog`, `application-authorization`, `experience-roles`, `person-status.read`. A newer capability declaration does not add that capability to an older server image.
+
+### Access and data
+
+[Named roles](career-coaching/authorization.yaml): `seeker`, `coach`. These roles have different grants; choose the role that permits the intended operation rather than inferring write access from a visible page.
+
+The authorization catalog declares `coaching-share` (own), `coaching-card` (own), `coaching-summary` (own). Inspect its permission and binding tables for the exact scope of a read, change, export or execution.
+
+Manifest scope: `person`. The package declares 1 migration file; review [its manifest](career-coaching/oshal-app.yaml) and migration files for saved records. Declared SQL tables include `cc_people`, `cc_coach_codes`, `cc_previews`, `cc_links`, `cc_snapshots`, `cc_link_drops`.
+
+Use the app's supported export/delete controls for your records. Before uninstalling, read App Loader's dependency and data impact. Deactivation, uninstall with retained data, destructive data removal and deleting a connected provider's copy are separate operations. Back up work that matters; do not assume uninstall erases remote records.
+
+### Version and verification boundary
+
+This package is **absent from the default installer catalog**. This page can therefore describe features unavailable in a default installation. See the [release evidence](https://github.com/emeraldcoastsystemsgroup/oswarm/blob/main/docs/release-validation-2026-11-30.md) for the exact tested server/catalog combination.
+
+The package declares [tests/test-lab.yaml](career-coaching/tests/test-lab.yaml). Its scenarios and the [tests directory](career-coaching/tests) describe test scope; their presence is not a passed run. The [public audit record](audits/career-coaching.json) must be read for its actual status; publication is not workflow certification. This documentation review did not execute this application's provider, engine or full user workflow.
+
+[Full package notes](career-coaching/README.md) · [Manifest](career-coaching/oshal-app.yaml) · [Choose and use applications](https://github.com/emeraldcoastsystemsgroup/oswarm/blob/main/docs/applications/using-applications.md) · [Report a problem](https://github.com/emeraldcoastsystemsgroup/oswarm/blob/main/docs/support.md)
+
+---
+
 <a id="circuit-lab"></a>
 
 ## Circuit Lab
 
 A local circuit and mechanism lab the swarm can drive. Place batteries, resistors, LEDs, capacitors, switches, transistors, op-amps, relays, regulators, a 555, a sequenced pin, an H-bridge, signal sources, an Arduino Uno running your sketch, DC motors, hobby servos, steppers with a step/dir driver, gears, loads, torsion springs, belted pulleys and a crank-slider on a schematic, wire them, and a real SPICE solver (ngspice, in the package's engine container) runs the transient: waveforms, per-part readings, warnings, and gears that turn on the canvas at their solved speed. Ask the concierge for a change in plain words and it edits the same circuit through the package's tools, so the person, the bot and any MCP client iterate on one design.
 
-Package `circuit-lab`, version **0.9.3**, suite `ai-engineering`. Its [manifest](circuit-lab/oshal-app.yaml) declares what follows.
+Package `circuit-lab`, version **0.9.9**, suite `ai-engineering`. Its [manifest](circuit-lab/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -870,7 +923,7 @@ The package declares [tests/test-lab.yaml](circuit-lab/tests/test-lab.yaml). Its
 
 Classwork, class schedules and personal learning through existing school roles and roster rules.
 
-Package `classroom-experience`, version **1.0.6**, suite `ai-knowledge`. Its [manifest](classroom-experience/oshal-app.yaml) declares what follows.
+Package `classroom-experience`, version **1.0.7**, suite `ai-knowledge`. Its [manifest](classroom-experience/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -925,7 +978,7 @@ The package declares [tests/test-lab.yaml](classroom-experience/tests/test-lab.y
 
 Inspect and operate your Google Cloud by chat. Connect GCP at /utilities; the cloud-ops-bot reads your projects/services/instances via your connector token and acts on your behalf (read-only by default). The API-based replacement for gcloud.
 
-Package `cloud`, version **1.3.1**, suite `ai-engineering`. Its [manifest](cloud/oshal-app.yaml) declares what follows.
+Package `cloud`, version **1.3.2**, suite `ai-engineering`. Its [manifest](cloud/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -968,7 +1021,7 @@ Use the app's supported export/delete controls for your records. Before uninstal
 
 The default installer catalog contains **1.1.2** of this package. This page can therefore describe features unavailable in a default installation. See the [release evidence](https://github.com/emeraldcoastsystemsgroup/oswarm/blob/main/docs/release-validation-2026-11-30.md) for the exact tested server/catalog combination.
 
-The package declares tests/test-lab.yaml. Its scenarios and the [tests directory](cloud/tests) describe test scope; their presence is not a passed run. The [public audit record](audits/cloud.json) must be read for its actual status; publication is not workflow certification. This documentation review did not execute this application's provider, engine or full user workflow.
+The package declares [tests/test-lab.yaml](cloud/tests/test-lab.yaml). Its scenarios and the [tests directory](cloud/tests) describe test scope; their presence is not a passed run. The [public audit record](audits/cloud.json) must be read for its actual status; publication is not workflow certification. This documentation review did not execute this application's provider, engine or full user workflow.
 
 [Full package notes](cloud/README.md) · [Manifest](cloud/oshal-app.yaml) · [Choose and use applications](https://github.com/emeraldcoastsystemsgroup/oswarm/blob/main/docs/applications/using-applications.md) · [Report a problem](https://github.com/emeraldcoastsystemsgroup/oswarm/blob/main/docs/support.md)
 
@@ -1035,7 +1088,7 @@ The package declares [tests/test-lab.yaml](commons-experience/tests/test-lab.yam
 
 Generate a picture from a sentence, or draw one in editable layers. Create is also the front door to the studios you already have: a single home page that shows what you were working on and one tap to pick up where you left off in each. The studios do their own work, not Create: AI Office makes decks, documents and workbooks, Portrait Studio portraits from your photos, Video Studio short videos, Creative Studio story episodes, LoRA Studio LoRA characters, Scan to Print 3D scans and Brand Graphics brand intro clips.
 
-Package `create`, version **1.20.1**, suite `ai-creative`. Its [manifest](create/oshal-app.yaml) declares what follows.
+Package `create`, version **1.20.11**, suite `ai-creative`. Its [manifest](create/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -1090,7 +1143,7 @@ The package declares [tests/test-lab.yaml](create/tests/test-lab.yaml). Its scen
 
 Edit and save story briefs and selectable storyboard scenes, with revision history, an AI partner and real editing handoffs.
 
-Package `creative-studio`, version **1.5.1**, suite `ai-creative`. Its [manifest](creative-studio/oshal-app.yaml) declares what follows.
+Package `creative-studio`, version **1.5.3**, suite `ai-creative`. Its [manifest](creative-studio/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -1145,7 +1198,7 @@ The package declares [tests/test-lab.yaml](creative-studio/tests/test-lab.yaml).
 
 Review saved trade-recap work and receive owner-qualified recorded-report updates in Jarvis. The existing approval-gated media workflow renders and emails the after-close recap; briefing collection reads its report journal and does not generate reports or trade.
 
-Package `daily-trade-recap`, version **1.3.9**, suite `ai-finance`. Its [manifest](daily-trade-recap/oshal-app.yaml) declares what follows.
+Package `daily-trade-recap`, version **1.3.11**, suite `ai-finance`. Its [manifest](daily-trade-recap/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -1198,7 +1251,7 @@ The package declares [tests/test-lab.yaml](daily-trade-recap/tests/test-lab.yaml
 
 The design-to-build process as one application, for anything. A product is a brief plus a chain of phases (brief, design, mechanical, electrical, sensors, controller, simulate, fabricate, build), each bound to the engine that produces its artifact (CAD Studio, Circuit Lab, embodied's plant and gate, the print service) or marked reasoned when no engine here solves it. Every phase is a poster whose stage is read from the engine when the page opens and never stored, with one button; a phase closes on a measured verdict recorded with the engine's evidence line and the artifact revision. The design partner on the right rail works through the chain with you. The spider is the first product; a lifting machine is the first whose plant is generated from its own design.
 
-Package `design-studio`, version **0.4.10**, suite `ai-engineering`. Its [manifest](design-studio/oshal-app.yaml) declares what follows.
+Package `design-studio`, version **0.4.17**, suite `ai-engineering`. Its [manifest](design-studio/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -1251,7 +1304,7 @@ The package declares [tests/test-lab.yaml](design-studio/tests/test-lab.yaml). I
 
 Build a bounded, dev-console-only index of the local OSHAL documentation and ask Jarvis for cited developer references.
 
-Package `dev-workspace-index`, version **0.2.5**, suite `ai-engineering`. Its [manifest](dev-workspace-index/oshal-app.yaml) declares what follows.
+Package `dev-workspace-index`, version **0.2.7**, suite `ai-engineering`. Its [manifest](dev-workspace-index/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -1304,7 +1357,7 @@ The package declares [tests/test-lab.yaml](dev-workspace-index/tests/test-lab.ya
 
 Drone fleet automation control — arm, take off, fly waypoint missions, and coordinate multi-drone fleet plans inside a hard geofence with deterministic separation checks. A flight-planning concierge drafts single or fleet missions from natural language; a human approves every flight. Sim engine built in, MAVLink (ArduPilot/PX4) at the drone node.
 
-Package `drone`, version **1.4.0**, suite `ai-home`. Its [manifest](drone/oshal-app.yaml) declares what follows.
+Package `drone`, version **1.4.4**, suite `ai-home`. Its [manifest](drone/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -1357,7 +1410,7 @@ The package declares [tests/test-lab.yaml](drone/tests/test-lab.yaml). Its scena
 
 Design a chain of mini drones that relays commands and telemetry drone to drone so one can work beyond the base link: size the hop from a link budget on ESP-NOW, Wi-Fi Direct, Wi-Fi mesh, BLE, LoRa or Wi-Fi HaLow, place the relay slots and spares, fail a relay in a simulated scenario and read how long the tip was out of reach and when the chain closed the gap and was restored — with the on-board and controller rules a companion firmware carries, and the signed, source-routed envelope shown hop by hop. Relays hover or perch, and a relay that never flew — a ground node on a short mast — holds an inner slot for days at no cost to the fleet; an out-of-band control channel (which, when it reaches, tells the far segment where to meet instead of leaving it to walk in blind) and a courier for bulk data are sized beside the chain, and every run states the buffer an outage costs. A chain may branch into a tree with a tip on each branch, or tile a survey area as a lattice the tip sweeps, and a saved formation drafts as a Drone Ops fleet mission that Drone Ops re-validates and a human approves there. A designer concierge sizes and explains through the same tools. Simulated; nothing here flies.
 
-Package `drone-relay`, version **0.5.1**, suite `ai-engineering`. Its [manifest](drone-relay/oshal-app.yaml) declares what follows.
+Package `drone-relay`, version **0.5.3**, suite `ai-engineering`. Its [manifest](drone-relay/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -1410,7 +1463,7 @@ The package declares [tests/test-lab.yaml](drone-relay/tests/test-lab.yaml). Its
 
 Play D&D with an AI Dungeon Master on a cinematic shared board: claimed heroes and visible AI companions follow an explicit move, action, target, dice, result, and advance loop with natural narration, saved characters, multiplayer join codes, playback, and rewind. Open SRD 5.1 (CC-BY).
 
-Package `dnd`, version **0.22.4**, suite `ai-creative`. Its [manifest](dnd/oshal-app.yaml) declares what follows.
+Package `dnd`, version **0.22.14**, suite `ai-creative`. Its [manifest](dnd/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -1463,7 +1516,7 @@ The package declares [tests/test-lab.yaml](dnd/tests/test-lab.yaml). Its scenari
 
 AI food-delivery concierge: the real restaurants near your delivery address from Google Places, your tastes and allergies remembered, and a one-tap hand-off into Uber Eats at your address with the restaurant you chose. Other swarm bots can ask it to find food.
 
-Package `eats`, version **1.5.5**, suite `ai-home`. Its [manifest](eats/oshal-app.yaml) declares what follows.
+Package `eats`, version **1.5.10**, suite `ai-home`. Its [manifest](eats/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -1518,7 +1571,7 @@ The package declares [tests/test-lab.yaml](eats/tests/test-lab.yaml). Its scenar
 
 Drones are the eyes, a detached rolling six-axis arm is the hands, the swarm plans and you hold command — and the machine knows only what its sensors have seen. This is the simulation environment for that machine: the room starts entirely unknown; a base LiDAR and a mini drone's LiDAR map it into a 3-D occupancy grid (the drone exploring frontier to frontier), surfaces and objects are discovered from the map alone, plans are drafted against those discovered ids and rehearsed on a clone, you execute behind a confirm, every kinetic step is re-validated live against the map (unknown space blocks everything), the wrist camera looks before and after each grasp, the drone re-scans to verify, and a 3-D view shows the mapped voxels, the arm model and the simulated pictures. The drone can go first and blind: its upward ranger clears the climb, its pose is an estimate that drifts by a deterministic odometry model, and every sweep is registered scan-to-map (point-to-plane against the exact hit points the map kept) before it is integrated — a 10 cm error comes back under a millimetre, a registration that will not converge grounds the drone, the pad re-anchors it, and a true strike on something unmapped puts it down. The drone carries a chosen SENSOR SET: the 3-D LiDAR we would buy, or the 2-D ring plus downward depth camera of the drone we print — which flies in its own scan plane, holds altitude on a nadir ranger, registers in the plane against walls at any height, and explores by where its camera will learn the most. The drone we print is also a PARTS MODEL: sizing by momentum theory at the summed mass budget, every printed part a CAD Studio program (open it there for STEP, STL and drawings), the bought parts with approximate prices — the hardware design's tables are generated from it. A taught fridge door the arm pulls open against a 60 N seal is kept. The drone's TRUE pose can run on a physics plant: a package-owned MuJoCo engine container flies the printed drone's parts model (MJCF generated from it) under gusts with real contacts, and every guard, the map and the registration are unchanged; the first training task (hover and one leg) ships with its PID baseline, and a trained policy may fly the plant only after its recorded flight has passed this world's guards — the certification gate. The engine container is also a node on the swarm rail: it heartbeats in the way a drone node does and a world can run on it, so a real drone node slots in behind the same primitives. Named hidden scenes (the kitchen, a studio) are plain data the discovery never reads; a drone that reports itself lost recovers by a global search and its registered trail back to the pad. Deterministic, no hardware — every view says simulated.
 
-Package `embodied`, version **0.20.3**, suite `ai-engineering`. Its [manifest](embodied/oshal-app.yaml) declares what follows.
+Package `embodied`, version **0.20.7**, suite `ai-engineering`. Its [manifest](embodied/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -1565,13 +1618,66 @@ The package declares [tests/test-lab.yaml](embodied/tests/test-lab.yaml). Its sc
 
 ---
 
+<a id="engineering-shelf"></a>
+
+## Engineering shelf
+
+One role for the engineering applications. Assigning its Engineer role at Access gives a person Design Studio, CAD Studio, Circuit Lab, Embodied Swarm and Scan to Print together, each on the person's own work. It has no screen of its own.
+
+Package `engineering-shelf`, version **1.0.0**, suite `ai-engineering`. Its [manifest](engineering-shelf/oshal-app.yaml) declares what follows.
+
+### First workflow
+
+1. Have an administrator assign the declared Engineer composite role.
+2. Open an admitted engineering application and work on your own design; this package supplies access rather than a separate editor.
+
+Use the application entry supplied by your installed workspace; this snapshot declares no direct static page in `ui.static`.
+
+### Setup and prerequisites
+
+Install through App Loader, review the source and readiness result, and assign access before opening the app.
+
+| Requirement | Declaration at this snapshot |
+| --- | --- |
+| Required applications | [Design Studio](https://github.com/emeraldcoastsystemsgroup/oswarm/blob/main/docs/applications/catalog/design-studio.md), [CAD Studio](https://github.com/emeraldcoastsystemsgroup/oswarm/blob/main/docs/applications/catalog/cad-studio.md), [Circuit Lab](https://github.com/emeraldcoastsystemsgroup/oswarm/blob/main/docs/applications/catalog/circuit-lab.md), [Embodied Swarm](https://github.com/emeraldcoastsystemsgroup/oswarm/blob/main/docs/applications/catalog/embodied.md), [Scan to Print](https://github.com/emeraldcoastsystemsgroup/oswarm/blob/main/docs/applications/catalog/scan-to-print.md) |
+| Required connectors | None declared |
+| Required tools | None declared |
+| Optional applications | None declared |
+| Optional connectors | None declared |
+
+An optional connection can be essential to a particular feature even when the package itself installs without it. Configure the connection for the person doing the work; check the [package setup notes](engineering-shelf/README.md) for feature-specific requirements.
+
+The manifest declares **16–64 MiB** of package memory (declared). This is a package estimate, not measured whole-server capacity or engine qualification.
+
+Declared server capabilities: `application-authorization`, `experience-roles`, `app-dependencies`, `test-catalog`. A newer capability declaration does not add that capability to an older server image.
+
+### Access and data
+
+[Named roles](engineering-shelf/authorization.yaml): `engineer`. These roles have different grants; choose the role that permits the intended operation rather than inferring write access from a visible page.
+
+The authorization catalog declares `shelf` (own). Inspect its permission and binding tables for the exact scope of a read, change, export or execution.
+
+No migrations are declared at this snapshot; that alone does not establish that the app, a member app or its external provider retains no data.
+
+Use the app's supported export/delete controls for your records. Before uninstalling, read App Loader's dependency and data impact. Deactivation, uninstall with retained data, destructive data removal and deleting a connected provider's copy are separate operations. Back up work that matters; do not assume uninstall erases remote records.
+
+### Version and verification boundary
+
+This package is **absent from the default installer catalog**. This page can therefore describe features unavailable in a default installation. See the [release evidence](https://github.com/emeraldcoastsystemsgroup/oswarm/blob/main/docs/release-validation-2026-11-30.md) for the exact tested server/catalog combination.
+
+The package declares [tests/test-lab.yaml](engineering-shelf/tests/test-lab.yaml). Its scenarios and the [tests directory](engineering-shelf/tests) describe test scope; their presence is not a passed run. The [public audit record](audits/engineering-shelf.json) must be read for its actual status; publication is not workflow certification. This documentation review did not execute this application's provider, engine or full user workflow.
+
+[Full package notes](engineering-shelf/README.md) · [Manifest](engineering-shelf/oshal-app.yaml) · [Choose and use applications](https://github.com/emeraldcoastsystemsgroup/oswarm/blob/main/docs/applications/using-applications.md) · [Report a problem](https://github.com/emeraldcoastsystemsgroup/oswarm/blob/main/docs/support.md)
+
+---
+
 <a id="fantasy-football"></a>
 
 ## Fantasy Football
 
 Manage the fantasy football team you actually have. It reads your own ESPN league with your own connection, scores ESPN's raw projections with your league's own scoring rules (ESPN publishes stats, not points, and this package holds no stat table), and sets the lineup with the best chance of beating the team you play this week - which starts the volatile player when you are an underdog and the steady one when you are favoured, always beside what the safest lineup would have won. It prices every roster move over the rest of the season: a waiver board with a bid and a drop on every row, trades both managers gain from, and a one-week streaming lane. A league typed in by hand works with no ESPN connection at all. Your team, your leagues and your ledger are yours alone: no other user, operator included, can see them. Every lineup is recorded before kickoff and graded against what was actually started. It advises; you act.
 
-Package `fantasy-football`, version **0.4.0**, suite `ai-productivity`. Its [manifest](fantasy-football/oshal-app.yaml) declares what follows.
+Package `fantasy-football`, version **0.4.5**, suite `ai-productivity`. Its [manifest](fantasy-football/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -1626,7 +1732,7 @@ The package declares [tests/test-lab.yaml](fantasy-football/tests/test-lab.yaml)
 
 Your connected message feeds in one place — live stream, activity trends, hot channels, and trending topics over your own Slack messages. Other swarm bots can ask the curator "what did I miss" and get a signal-first summary.
 
-Package `feeds`, version **1.2.6**, suite `ai-productivity`. Its [manifest](feeds/oshal-app.yaml) declares what follows.
+Package `feeds`, version **1.2.8**, suite `ai-productivity`. Its [manifest](feeds/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -1679,7 +1785,7 @@ The package declares [tests/test-lab.yaml](feeds/tests/test-lab.yaml). Its scena
 
 Your household money in one place. Bring in the statement files your bank lets you download (CSV, OFX or QFX), or link your banks and brokerages (via Plaid — OSHAL never sees your bank password), to see balances, net worth, the bills coming due (found in your repeating payments or, when you turn it on, in your own Gmail, kept once you confirm them), every payment that repeats with what it costs a year (keep it, track it as a bill or mark it to cancel), spending by category and month against your own plan, and what you are saving for, with a plain-English brief; brokerage holdings count toward net worth as they stood at the last sync, and how investments performed over time is not tracked here. Finance pays no bill; nothing is traded or moved. No crypto.
 
-Package `finance`, version **1.6.0**, suite `ai-finance`. Its [manifest](finance/oshal-app.yaml) declares what follows.
+Package `finance`, version **1.8.9**, suite `ai-finance`. Its [manifest](finance/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -1787,7 +1893,7 @@ The package declares [tests/test-lab.yaml](finance-experience/tests/test-lab.yam
 
 Walk-forward CME and Micro futures study reviews, proposal review queue, and forward-call grading with explicit adoption in Intelligent Trades and zero order execution.
 
-Package `futures-research`, version **1.1.1**, suite `ai-finance`. Its [manifest](futures-research/oshal-app.yaml) declares what follows.
+Package `futures-research`, version **1.2.0**, suite `ai-finance`. Its [manifest](futures-research/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -1893,7 +1999,7 @@ The package declares [tests/test-lab.yaml](game-show/tests/test-lab.yaml). Its s
 
 A focused cockpit toolbar with direct launchers for the AI Dungeon Master and Game Show.
 
-Package `games`, version **1.1.1**, suite `ai-creative`. Its [manifest](games/oshal-app.yaml) declares what follows.
+Package `games`, version **1.1.3**, suite `ai-creative`. Its [manifest](games/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -1944,7 +2050,7 @@ No Test Lab catalog is declared in this snapshot. The [public audit record](audi
 
 AI Uber Rides concierge on a real map — set pickup and destination by pin or address, see the measured distance, compare ride types with labelled fare estimates, and hand off a ready deep link you confirm and pay in your own Uber app.
 
-Package `rides`, version **1.5.8**, suite `ai-home`. Its [manifest](rides/oshal-app.yaml) declares what follows.
+Package `rides`, version **1.5.11**, suite `ai-home`. Its [manifest](rides/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -1999,7 +2105,7 @@ The package declares [tests/test-lab.yaml](rides/tests/test-lab.yaml). Its scena
 
 The minimal working example — two route modules (one application route plus the /_smoke readiness route) and one ribbon tile. Copy it to start a new extension.
 
-Package `hello-oshal`, version **1.2.5**, suite `ai-engineering`. Its [manifest](hello-oshal/oshal-app.yaml) declares what follows.
+Package `hello-oshal`, version **1.2.9**, suite `ai-engineering`. Its [manifest](hello-oshal/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -2050,7 +2156,7 @@ The package declares [tests/test-lab.yaml](hello-oshal/tests/test-lab.yaml). Its
 
 Your schedule, shopping list, household updates and explicitly connected applications in the established Home layout.
 
-Package `home-experience`, version **1.0.7**, suite `ai-home`. Its [manifest](home-experience/oshal-app.yaml) declares what follows.
+Package `home-experience`, version **1.0.8**, suite `ai-home`. Its [manifest](home-experience/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -2105,7 +2211,7 @@ The package declares [tests/test-lab.yaml](home-experience/tests/test-lab.yaml).
 
 One home ribbon for Smart Home, Switchboard, Social, Intelligent Career, Storage and Video Studio. Each destination remains owned by its member app.
 
-Package `workspace`, version **1.0.1**, suite `ai-home`. Its [manifest](workspace/oshal-app.yaml) declares what follows.
+Package `workspace`, version **1.0.2**, suite `ai-home`. Its [manifest](workspace/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -2154,7 +2260,7 @@ No Test Lab catalog is declared in this snapshot. The [public audit record](audi
 
 Every account you've connected, in one place — click to jump straight into Gmail, LinkedIn, your smart-home app, and more, reconnect a login that's expired, or connect a new one. Plus an optional access review that flags what needs attention. OSHAL never shows or hands back a password — this launches accounts you've already authorized.
 
-Package `identity`, version **1.2.7**, suite `ai-productivity`. Its [manifest](identity/oshal-app.yaml) declares what follows.
+Package `identity`, version **1.2.10**, suite `ai-productivity`. Its [manifest](identity/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -2207,7 +2313,7 @@ The package declares [tests/test-lab.yaml](identity/tests/test-lab.yaml). Its sc
 
 Search employers' public job feeds, score selected recent openings against your private career profile, and save jobs to your board. Move a selected job to your submission queue, choose any other experience to include, generate and review its résumé and cover letter, then approve submission. Prepare for interviews after submitting. Track recorded applications and matching email updates in your private workspace. Your main résumé is one record: edit it as a Word document on the My résumé page or job by job on Work history, and each shows what the other saved. Work history also holds your expanded experience: the client engagements you did under each job, and your client accounts. One concierge on every page, and through Jarvis, reads and changes anything in Career for you: your saved jobs and applications, your résumé and work history, your settings, the companies you want and your recruiters. A change to your résumé, and anything that spends or sends, waits for your approval, with Undo. The Download my data page lists every role, bullet, skill and history record Career keeps for you, with Download and Print.
 
-Package `career-hunter`, version **1.58.0**, suite `ai-knowledge`. Its [manifest](career-hunter/oshal-app.yaml) declares what follows.
+Package `career-hunter`, version **1.86.4**, suite `ai-knowledge`. Its [manifest](career-hunter/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -2264,7 +2370,7 @@ The package declares tests/test-lab.yaml. Its scenarios and the [tests directory
 
 One front door for your job search: the board, search, resume and strengthen tools and your profile picture, with account setup inside Career Settings and optional Social workspace access when your role allows it.
 
-Package `intelligent-career`, version **1.1.13**, suite `ai-knowledge`. Its [manifest](intelligent-career/oshal-app.yaml) declares what follows.
+Package `intelligent-career`, version **1.1.15**, suite `ai-knowledge`. Its [manifest](intelligent-career/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -2313,7 +2419,7 @@ No Test Lab catalog is declared in this snapshot. The [public audit record](audi
 
 Your inbox, calendar, social channels and day in one surface. Reads the signed-in user's own connected Gmail + Google Calendar or Outlook / Microsoft 365 mail + calendar, builds a prioritized "My Day" digest, drafts replies with the communications bot, and publishes to the person's own X, LinkedIn, Facebook Page, Slack and Mastodon accounts from a Buffer-style desk: write once, customize per channel, add to the queue, schedule or post now, answer Slack and X mentions in place, and announce a live stream on every channel. Sending mail is a single explicit-confirm gated action; every social publish goes out on the person's own connection through the kernel. The bot does the reasoning on its own harness/model with cost captured per user.
 
-Package `email-summarizer`, version **1.8.1**, suite `ai-productivity`. Its [manifest](email-summarizer/oshal-app.yaml) declares what follows.
+Package `email-summarizer`, version **1.8.6**, suite `ai-productivity`. Its [manifest](email-summarizer/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -2368,7 +2474,7 @@ The package declares [tests/test-lab.yaml](email-summarizer/tests/test-lab.yaml)
 
 Watch monitored installations and recorded server health: last-heard times, firing alerts, and healthy, degraded or unknown assets. Inspect source-owned telemetry, recorded topology and incident work in an operator workspace. Stored-query filtering, noise reduction and bounded evidence packets support accountable RCA investigation and review. A separately configured personal Kubernetes connection enables current pod inspection, logs and reviewed commands; the evidence-only analysis bot receives selected results and no cluster credential. Report acceptance does not establish verified recovery. A generated response (remediate.sh, verify.sh, rollback.md, verify.md) can be approved as exact artifacts for one exec on one observed pod through that same personal connection, then verified against a resolved signal before the canonical ticket is updated. Four monitoring desks over the same pipeline, App Ops, Sec Ops, Platform Ops and Dev Ops, each with its own alert rules, alert topic and role: what is firing in security, in the platform, in the applications or in releases.
 
-Package `intelligent-operations`, version **1.9.1**, suite `ai-engineering`. Its [manifest](intelligent-operations/oshal-app.yaml) declares what follows.
+Package `intelligent-operations`, version **1.9.23**, suite `ai-engineering`. Its [manifest](intelligent-operations/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -2425,7 +2531,7 @@ For Operations, distinguish observed monitoring health from automatic root-cause
 
 A queue for self-monitoring alerts that need a root cause: file the alert as a ticket and it runs Intelligent Operations' RCA pipeline (investigate, review, revise), proposing a fix for an operator to run. On this installation no alert source opens these tickets and the platform's System Health and Pipeline Admin screens are not available, so tickets are filed by hand with the alert text.
 
-Package `intelligent-processing`, version **1.1.0**, suite `ai-engineering`. Its [manifest](intelligent-processing/oshal-app.yaml) declares what follows.
+Package `intelligent-processing`, version **1.1.2**, suite `ai-engineering`. Its [manifest](intelligent-processing/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -2480,7 +2586,7 @@ The presence of an RCA queue does not establish that the deployed investigation/
 
 One front door for sport. Intelligent Sports is a group with no work of its own: one toolbar that opens its two member applications' screens. Fantasy Football manages your own fantasy football team, and Sports Edge follows a team's next game with an odds maker that is graded on closing-line value before it may stake anything. Each does its own work and keeps its own data.
 
-Package `intelligent-sports`, version **1.0.3**, suite `ai-productivity`. Its [manifest](intelligent-sports/oshal-app.yaml) declares what follows.
+Package `intelligent-sports`, version **1.0.5**, suite `ai-productivity`. Its [manifest](intelligent-sports/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -2639,7 +2745,7 @@ The package declares [tests/test-lab.yaml](jarvis-experience/tests/test-lab.yaml
 
 Choose which connected device Career and Jarvis use when applying to jobs. Lists your connected Open Swarm Orbit computers and browser workers, explains how to connect one when none are connected, and runs the job-apply submission workflow.
 
-Package `job-apply`, version **1.1.10**, suite `ai-knowledge`. Its [manifest](job-apply/oshal-app.yaml) declares what follows.
+Package `job-apply`, version **1.2.0**, suite `ai-knowledge`. Its [manifest](job-apply/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -2692,7 +2798,7 @@ The package declares [tests/test-lab.yaml](job-apply/tests/test-lab.yaml). Its s
 
 Browse Kalshi's open event contracts with a verdict on every one, and ask the quant why a bet is bad or good. Every open market is weighed the same way — its calibrated true probability (from settled-market history) versus price plus fees — and the markets with an edge are ranked with Kelly-sized stakes and explicit risk flags. Portfolio view and order placement ride the per-user connector, confirm-gated and demo-exchange-first (KALSHI_LIVE_ENABLED gates live money; every order and refusal is audited).
 
-Package `kalshi`, version **1.9.1**, suite `ai-finance`. Its [manifest](kalshi/oshal-app.yaml) declares what follows.
+Package `kalshi`, version **1.10.7**, suite `ai-finance`. Its [manifest](kalshi/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -2747,7 +2853,7 @@ The package declares [tests/test-lab.yaml](kalshi/tests/test-lab.yaml). Its scen
 
 Upload your YouTube Takeout watch history for each child in your household (up to 8 profiles) and get a parent-friendly brief on what each kid is into — top interests, what the unfamiliar channels actually are, gift ideas, and conversation openers. Read-only; nothing is posted or sent.
 
-Package `youtube-kids`, version **1.4.0**, suite `ai-home`. Its [manifest](youtube-kids/oshal-app.yaml) declares what follows.
+Package `youtube-kids`, version **1.4.2**, suite `ai-home`. Its [manifest](youtube-kids/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -2800,7 +2906,7 @@ The package declares [tests/test-lab.yaml](youtube-kids/tests/test-lab.yaml). It
 
 One desk for everything lifestyle: movies & TV, music, food delivery, rides, shopping, travel, payments, and the weekly AI Bake-Off — each already its own app, gathered here so you don't have to hunt the full catalog for them.
 
-Package `life`, version **1.0.2**, suite `ai-home`. Its [manifest](life/oshal-app.yaml) declares what follows.
+Package `life`, version **1.0.3**, suite `ai-home`. Its [manifest](life/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -2851,7 +2957,7 @@ The package declares [tests/test-lab.yaml](life/tests/test-lab.yaml). Its scenar
 
 SAT and ACT Study Lab with a shared question bank, private answer and timing history, progress dashboard, saved topic training, monster-taught lesson videos and a Jarvis study coach, plus class lectures, flashcards and tutoring.
 
-Package `little-monsters`, version **1.9.2**, suite `ai-home`. Its [manifest](little-monsters/oshal-app.yaml) declares what follows.
+Package `little-monsters`, version **1.10.1**, suite `ai-home`. Its [manifest](little-monsters/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -2908,7 +3014,7 @@ The package declares [tests/test-lab.yaml](little-monsters/tests/test-lab.yaml).
 
 Owned character identity and dataset captions with in-place editing, worker-confirmed synchronization and guarded training.
 
-Package `lora`, version **1.10.4**, suite `ai-creative`. Its [manifest](lora/oshal-app.yaml) declares what follows.
+Package `lora`, version **1.10.14**, suite `ai-creative`. Its [manifest](lora/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -2963,7 +3069,7 @@ The package declares [tests/test-lab.yaml](lora/tests/test-lab.yaml). Its scenar
 
 One front door for taking a product to market. Marketing is a group with no work of its own: one toolbar that opens its member applications' screens, and a setup page that shows what is armed and what still needs you. Each member does its own work: Marketing Engine the campaign board with its consent gates and weekly scorecard, Switchboard the compose desk and scheduled calendar, Social your social presence and the signals you follow, and Brand Graphics, AI Office and Video Studio the graphics, decks and clips a launch needs.
 
-Package `marketing-suite`, version **1.1.3**, suite `ai-productivity`. Its [manifest](marketing-suite/oshal-app.yaml) declares what follows.
+Package `marketing-suite`, version **1.1.5**, suite `ai-productivity`. Its [manifest](marketing-suite/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -3012,7 +3118,7 @@ No Test Lab catalog is declared in this snapshot. The [public audit record](audi
 
 Takes a built Open Swarm product to traffic, users, and revenue: campaign board with stage-gated intake, per-channel consent (explicit opt-in, default OFF), UTM-tagged links, a deterministic metrics scorecard, experiment registry, budget proposals a human approves, and weekly review tickets worked by inline concierge bots only after human approval.
 
-Package `marketing-engine`, version **0.5.8**, suite `ai-productivity`. Its [manifest](marketing-engine/oshal-app.yaml) declares what follows.
+Package `marketing-engine`, version **0.6.11**, suite `ai-productivity`. Its [manifest](marketing-engine/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -3065,7 +3171,7 @@ The package declares [tests/test-lab.yaml](marketing-engine/tests/test-lab.yaml)
 
 Edit saved motion compositions with selectable layers, video and audio clips, motion blur, native properties, inline captions, keyframes, masks and photos.
 
-Package `motion-studio`, version **0.4.2**, suite `ai-creative`. Its [manifest](motion-studio/oshal-app.yaml) declares what follows.
+Package `motion-studio`, version **0.4.18**, suite `ai-creative`. Its [manifest](motion-studio/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -3120,7 +3226,7 @@ The package declares [tests/test-lab.yaml](motion-studio/tests/test-lab.yaml). I
 
 AI movies & TV concierge — search films and shows, see where they're streaming, watch trailers, get recommendations, build a watchlist, and find showtimes.
 
-Package `movies`, version **1.1.7**, suite `ai-home`. Its [manifest](movies/oshal-app.yaml) declares what follows.
+Package `movies`, version **1.1.10**, suite `ai-home`. Its [manifest](movies/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -3175,7 +3281,7 @@ The package declares [tests/test-lab.yaml](movies/tests/test-lab.yaml). Its scen
 
 Ambient-energy design lab — model a machine that moves on tidal and current flow or on the soil thermal gradient, size its rotor with real blade-element momentum theory, and export printable geometry. Three surfaces: a harvest siting console (energy budgets, seasonal gap analysis, storage sizing), a blade studio (NACA sections, panel-method polars, Cp sweeps, STL/OBJ/SCAD/DXF export), and the Explorer — the design study's 300 mm wave explorer as a saved vehicle whose sea-state table, year and stage recompute from its design vector, with its eleven parts as CAD Studio programs and a displacement budget that gates the stage. Every model runs in-process and deterministically; every site parameter is illustrative, not surveyed, and no hardware was built.
 
-Package `ocean-lab`, version **1.3.5**, suite `ai-engineering`. Its [manifest](ocean-lab/oshal-app.yaml) declares what follows.
+Package `ocean-lab`, version **1.3.8**, suite `ai-engineering`. Its [manifest](ocean-lab/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -3283,7 +3389,7 @@ The package declares [tests/test-lab.yaml](orbit-experience/tests/test-lab.yaml)
 
 Take payments through your own Stripe, Square or PayPal account. Stripe: paste your own Stripe key on the Connections page, then create a Stripe payment page for an amount and a description, see recent payments and refund one; a test key runs in Stripe test mode, a live key is shown as LIVE and every money action asks you to confirm. Square runs a card payment, PayPal sends the customer an invoice.
 
-Package `payments`, version **1.1.5**, suite `ai-productivity`. Its [manifest](payments/oshal-app.yaml) declares what follows.
+Package `payments`, version **1.1.6**, suite `ai-productivity`. Its [manifest](payments/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -3336,7 +3442,7 @@ The package declares [tests/test-lab.yaml](payments/tests/test-lab.yaml). Its sc
 
 Run payroll for your team, ADP-style, then pay, file and RECONCILE from the same place. Earnings codes with FLSA overtime computed per workweek; typed deductions with garnishment priority; encrypted SSN/EIN; gross-up; void corrections. Produces the NACHA ACH file your own bank executes, printable checks, Form 941/940 and Florida RT-6 worksheets, issuable W-2s and the SSA EFW2 submission, then reads your bank's returns and notifications of change back in so a failed deposit is visible instead of silent. Deterministic: no LLM computes a dollar, and every tax constant cites the primary IRS/SSA document it was verified against. Open Swarm computes and produces; your bank and the agencies execute. It transmits nothing.
 
-Package `payroll`, version **2.3.7**, suite `ai-finance`. Its [manifest](payroll/oshal-app.yaml) declares what follows.
+Package `payroll`, version **2.4.3**, suite `ai-finance`. Its [manifest](payroll/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -3387,7 +3493,7 @@ The package declares [tests/test-lab.yaml](payroll/tests/test-lab.yaml). Its sce
 
 Select and edit actual PDF text, images and shapes in a shared document workspace. Owned source assets, page organization, forms, annotations, history and native PDF exports.
 
-Package `pdf-workbench`, version **0.4.1**, suite `ai-creative`. Its [manifest](pdf-workbench/oshal-app.yaml) declares what follows.
+Package `pdf-workbench`, version **0.4.8**, suite `ai-creative`. Its [manifest](pdf-workbench/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -3442,7 +3548,7 @@ The package declares [tests/test-lab.yaml](pdf-workbench/tests/test-lab.yaml). I
 
 Unified live-image console for computers (pointer in touch or mouse mode, keyboard, special keys, monitors, file transfer, clipboard, lock on end), RDP host setup with a port check, Android phones and Fire TV / Android TV over Wi-Fi, and iPhone AirPlay screen mirroring (UxPlay) with calibrated Bluetooth pointer & keyboard (OSHAL-KB), dedicated Phone/TV and Connection Concierge, screenshots, session recordings, quality presets, chat and whiteboard overlays. On a saved Android or Fire TV it plays a show or film by its name in Prime Video, resuming where the person left off, opens a title's link in its streaming app, and says what the TV is playing. It also says which streaming apps a saved Android or Fire TV has, among Netflix, Prime Video, Disney+, Max, Hulu, YouTube and the oshal TV app, and keeps them in the person's device inventory.
 
-Package `phone-control`, version **1.15.0**, suite `ai-productivity`. Its [manifest](phone-control/oshal-app.yaml) declares what follows.
+Package `phone-control`, version **1.20.6**, suite `ai-productivity`. Its [manifest](phone-control/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -3497,7 +3603,7 @@ The package declares [tests/test-lab.yaml](phone-control/tests/test-lab.yaml). I
 
 Turn your own photo of a person or a pet into a portrait worth framing: a professional headshot, a character portrait with the face in a themed costume and scene, or one group scene with every face from a single photo. It keeps your original photos and saved projects, where you can edit each face crop and the generation settings, and hands finished portraits to the image editor.
 
-Package `portrait-studio`, version **1.17.6**, suite `ai-creative`. Its [manifest](portrait-studio/oshal-app.yaml) declares what follows.
+Package `portrait-studio`, version **1.17.15**, suite `ai-creative`. Its [manifest](portrait-studio/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -3552,7 +3658,7 @@ The package declares [tests/test-lab.yaml](portrait-studio/tests/test-lab.yaml).
 
 An inbound virtual printer for the swarm: a document printed to the oshal virtual printer, or sent to its inbox, is filed into the swarm's knowledge, never printed on paper. Everything lands in one inbox with a recommended filing — a bot's corpus, the swarm's shared knowledge, or private to you — and nothing is written until you approve it. It cannot print to a home or office printer.
 
-Package `print-ingest`, version **0.4.0**, suite `ai-knowledge`. Its [manifest](print-ingest/oshal-app.yaml) declares what follows.
+Package `print-ingest`, version **0.5.4**, suite `ai-knowledge`. Its [manifest](print-ingest/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -3607,7 +3713,7 @@ The package declares [tests/test-lab.yaml](print-ingest/tests/test-lab.yaml). It
 
 Original-owned bounded English print and animated layouts, starter templates, linked stories, styles, masters, subject cutouts, comments, social scheduling and native Typst PDF/PNG/MP4 output.
 
-Package `publishing-studio`, version **0.5.3**, suite `ai-creative`. Its [manifest](publishing-studio/oshal-app.yaml) declares what follows.
+Package `publishing-studio`, version **0.5.18**, suite `ai-creative`. Its [manifest](publishing-studio/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -3664,7 +3770,7 @@ The package declares [tests/test-lab.yaml](publishing-studio/tests/test-lab.yaml
 
 Animated talking jack-o'-lantern Halloween prop - project a glowing procedural pumpkin face into an inflatable, with a lip-syncing mouth. The public browser demo has locally interactive control, projector, voice, saved looks, and same-device remote tabs without server writes or AI spend; signed-in mode adds owner-scoped cross-device pairing and autonomous pumpkin-bot replies.
 
-Package `pumpkin`, version **1.4.0**, suite `ai-creative`. Its [manifest](pumpkin/oshal-app.yaml) declares what follows.
+Package `pumpkin`, version **1.4.5**, suite `ai-creative`. Its [manifest](pumpkin/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -3717,7 +3823,7 @@ The package declares [tests/test-lab.yaml](pumpkin/tests/test-lab.yaml). Its sce
 
 Satellite fleet plane — a 3D orbit console with fleet attitude telemetry (MEKF health, wheel momentum, ADCS mode), ground tracks and pass windows from SGP4, pairwise conjunction screening, and an approval-gated command console (point / detumble / desat / safe). Sim engines only: the in-process RK4 gyrostat or the NASA 42 referee. Commands cannot leave simulation.
 
-Package `sat-ops`, version **1.2.5**, suite `ai-engineering`. Its [manifest](sat-ops/oshal-app.yaml) declares what follows.
+Package `sat-ops`, version **1.2.8**, suite `ai-engineering`. Its [manifest](sat-ops/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -3770,7 +3876,7 @@ The package declares [tests/test-lab.yaml](sat-ops/tests/test-lab.yaml). Its sce
 
 Scans and 3D-prints objects. 3D printers only; it cannot print paper documents. Photograph an object from its six sides (or film it, or import a LiDAR point cloud), enter one ruler measurement, and get a third-angle engineering drawing with overall dimensions, a watertight STL/OBJ you can rotate in the browser, and a one-click job on your own OctoPrint, Klipper/Moonraker, PrusaLink or Bambu Lab printer (sliced for that printer by a bundled OrcaSlicer engine and sent over your home network). The same printers are a swarm print service any agent or app can call, starting a print on its own only on printers where you turned auto-start on. The geometry is deterministic — silhouettes carve a voxel grid, the grid becomes the mesh and the drawing — and the same occupancy grid accepts depth and LiDAR input, so it is the building block a scanner plugs into.
 
-Package `scan-to-print`, version **0.10.1**, suite `ai-engineering`. Its [manifest](scan-to-print/oshal-app.yaml) declares what follows.
+Package `scan-to-print`, version **0.10.14**, suite `ai-engineering`. Its [manifest](scan-to-print/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -3823,7 +3929,7 @@ The package declares [tests/test-lab.yaml](scan-to-print/tests/test-lab.yaml). I
 
 Edit Blender objects, materials and keyframes, and Godot scene-node transforms, within saved native projects.
 
-Package `scene-studio`, version **0.4.4**, suite `ai-creative`. Its [manifest](scene-studio/oshal-app.yaml) declares what follows.
+Package `scene-studio`, version **0.4.13**, suite `ai-creative`. Its [manifest](scene-studio/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -3880,7 +3986,7 @@ The saved native project editor and Orbit control of an already-open desktop app
 
 Keeps your grocery and shopping list and makes the grocery order from it. Add items by name ("add eggs, bread and bananas to my grocery list"), see what is on the list, tick items off, and say "order the groceries": the order is made from every item still to buy, each with its place at Walmart, where you add it to your Walmart cart and pay there. Nothing is bought or charged here. It also keeps your household's shopping notes and monthly budget, and where the installation runs Walmart's catalog it searches products, compares prices, finds deals and remembers the products you usually buy.
 
-Package `purchasing`, version **1.4.8**, suite `ai-productivity`. Its [manifest](purchasing/oshal-app.yaml) declares what follows.
+Package `purchasing`, version **1.5.3**, suite `ai-productivity`. Its [manifest](purchasing/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -3933,7 +4039,7 @@ The package declares [tests/test-lab.yaml](purchasing/tests/test-lab.yaml). Its 
 
 Control your smart home by chat. Connect a hub at /utilities (SmartThings or Google Nest); the home-bot reads your real devices + scenes via your connector token, inspects SmartThings appliances and Samsung Family Hub refrigerators (interior camera ViewInside / samsungce.viewInside snapshots, cooler/freezer temperatures, door sensors and live component capabilities), keeps the meals you plan and the items you say you bought beside the refrigerator's weekly check (what is inside the refrigerator is not read yet; your grocery list is kept by Shopping, not here), keeps a persistent Smart Home Operations Guide & Runbook, and turns "turn off the living room lights" into the right commands. Destructive actions (locks, garage, thermostat) are confirmed first. It also gives the weather forecast for any US city, address or ZIP code from the National Weather Service (weather.gov): today, tonight and the coming days. It finds the TVs and streaming sticks on your home network through your own computer (Samsung, Roku, Android, Google and Fire TV) and presses their buttons: wake, turn off, volume, mute, arrows, OK, Home, Back, and opening Open Swarm on the TV. On a Roku or a Samsung TV it also opens an application, lists the applications and says which one is in front (on a Roku a title too, by the application's own id for it). It cannot see a Roku's or a Samsung TV's screen: no screenshot and no on-screen text.
 
-Package `home`, version **1.8.0**, suite `ai-home`. Its [manifest](home/oshal-app.yaml) declares what follows.
+Package `home`, version **1.9.5**, suite `ai-home`. Its [manifest](home/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -3988,7 +4094,7 @@ The package declares [tests/test-lab.yaml](home). Its scenarios and the [tests d
 
 Listens to your feeds, surfaces trends, and drafts posts and replies from your input — then publishes to multiple platforms at once (LinkedIn + Facebook + X). AI drafting runs on the comms bot; publishing uses your per-user connector tokens. Human-approved — nothing posts until you click Publish.
 
-Package `social`, version **1.7.3**, suite `ai-productivity`. Its [manifest](social/oshal-app.yaml) declares what follows.
+Package `social`, version **1.7.7**, suite `ai-productivity`. Its [manifest](social/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -4043,7 +4149,7 @@ The package declares [tests/test-lab.yaml](social/tests/test-lab.yaml). Its scen
 
 Turn a real space into an explorable 3D scene. Film a walkthrough (or import an iPhone/LiDAR/drone capture), walk the Gaussian splat in a WebGL viewer, get live "walk/pan" guidance while you film, and paint Wi-Fi coverage onto the map. Handheld, imported, or sim-drone capture — one 3D space.
 
-Package `spaces`, version **0.10.1**, suite `ai-home`. Its [manifest](spaces/oshal-app.yaml) declares what follows.
+Package `spaces`, version **0.10.4**, suite `ai-home`. Its [manifest](spaces/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -4094,7 +4200,7 @@ The package declares [tests/test-lab.yaml](spaces/tests/test-lab.yaml). Its scen
 
 Follow a team and really know its next game. The odds maker builds a line from the ground up - Elo and schedule-adjusted power ratings from the season tape, a two-sided offence-versus-defence unit matchup, both injury reports weighted by each player's real share of team production, plus rest and travel - and measures it against the book's moneyline and spread. Every call is registered before kickoff and graded on closing-line value, so the model has to beat the market before it is allowed to stake anything. No order path. Fantasy leagues moved to their own app, Fantasy Football, grouped with this one as Intelligent Sports.
 
-Package `sports-edge`, version **0.12.1**, suite `ai-finance`. Its [manifest](sports-edge/oshal-app.yaml) declares what follows.
+Package `sports-edge`, version **0.12.6**, suite `ai-finance`. Its [manifest](sports-edge/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -4149,7 +4255,7 @@ The package declares [tests/test-lab.yaml](sports-edge/tests/test-lab.yaml). Its
 
 AI music concierge — search your Spotify, see what's playing and your playlists, get recommendations from your taste, and build playlists on your account. Playback opens in your own Spotify app.
 
-Package `spotify`, version **1.1.8**, suite `ai-home`. Its [manifest](spotify/oshal-app.yaml) declares what follows.
+Package `spotify`, version **1.1.10**, suite `ai-home`. Its [manifest](spotify/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -4204,7 +4310,7 @@ The package declares [tests/test-lab.yaml](spotify/tests/test-lab.yaml). Its sce
 
 Your storage hub: choose where Open Swarm saves generated code vs files (GitHub / Dropbox / Open Swarm local), upload files to your connected cloud storage (Dropbox, Google Drive, OneDrive, GitHub, or Open Swarm local), and browse your files. Generators (e.g. Presentations) save to the target you set here.
 
-Package `storage`, version **1.4.2**, suite `ai-productivity`. Its [manifest](storage/oshal-app.yaml) declares what follows.
+Package `storage`, version **1.4.5**, suite `ai-productivity`. Its [manifest](storage/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -4314,7 +4420,7 @@ The package declares [tests/test-lab.yaml](studio-experience/tests/test-lab.yaml
 
 Every line, one board. Switchboard pulls your mail, DMs, texts, calls, and social mentions into a single prioritized stream — the Today board — so you triage your whole day in one place instead of app-hopping. The Streams desk manages your outbound posts CMS-style: drafts move through review, approval, scheduling, and publish with per-channel variants and revision history. Reads run on your own connector tokens; ranking and drafting run on the communications bot with cost captured per user. Nothing is sent or posted without your say-so.
 
-Package `switchboard`, version **0.7.0**, suite `ai-productivity`. Its [manifest](switchboard/oshal-app.yaml) declares what follows.
+Package `switchboard`, version **0.7.6**, suite `ai-productivity`. Its [manifest](switchboard/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -4369,7 +4475,7 @@ The package declares [tests/test-lab.yaml](switchboard/tests/test-lab.yaml). Its
 
 One desk for account infrastructure: Identity Hub, Storage, and Cloud accounts — each already its own app, gathered here so you don't have to hunt the full catalog.
 
-Package `system`, version **1.0.2**, suite `ai-productivity`. Its [manifest](system/oshal-app.yaml) declares what follows.
+Package `system`, version **1.0.3**, suite `ai-productivity`. Its [manifest](system/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -4420,7 +4526,7 @@ No Test Lab catalog is declared in this snapshot. The [public audit record](audi
 
 AI travel concierge (ADR-059) — search flights through Duffel, see an honest price read from the swarm's shared price history, watch routes for a fare drop, and book via a deep-link handoff. Hotels and cars are deep-link handoffs (Google Flights, Booking.com, Kayak). Other swarm bots can ask it to plan a trip or check a fare on a traveller's behalf.
 
-Package `travel`, version **1.3.3**, suite `ai-home`. Its [manifest](travel/oshal-app.yaml) declares what follows.
+Package `travel`, version **1.3.9**, suite `ai-home`. Its [manifest](travel/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -4475,7 +4581,7 @@ The package declares [tests/test-lab.yaml](travel/tests/test-lab.yaml). Its scen
 
 Turn an idea into the venture document set a real decision needs — bill of materials, landed cost, channel margin, profit, cash and working capital, schedule, org, funding ask. Bots supply assumptions with a source, a band and a confidence; a deterministic engine does every calculation. Every number is either computed and traceable, or visibly a labelled guess you should go replace with a quote.
 
-Package `venture-plan`, version **1.5.4**, suite `ai-finance`. Its [manifest](venture-plan/oshal-app.yaml) declares what follows.
+Package `venture-plan`, version **1.5.9**, suite `ai-finance`. Its [manifest](venture-plan/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -4530,7 +4636,7 @@ The package declares [tests/test-lab.yaml](venture-plan/tests/test-lab.yaml). It
 
 Edit video clips, captions, audio and transforms on a saved timeline; export real video and bring generated clips into the editor.
 
-Package `video`, version **1.14.1**, suite `ai-creative`. Its [manifest](video/oshal-app.yaml) declares what follows.
+Package `video`, version **1.14.18**, suite `ai-creative`. Its [manifest](video/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -4585,7 +4691,7 @@ The package declares [tests/test-lab.yaml](video/tests/test-lab.yaml). Its scena
 
 Saved editable video briefs with native AI source operations, recorded clip preview and handoff to the Video editor.
 
-Package `vids`, version **1.6.6**, suite `ai-creative`. Its [manifest](vids/oshal-app.yaml) declares what follows.
+Package `vids`, version **1.6.13**, suite `ai-creative`. Its [manifest](vids/oshal-app.yaml) declares what follows.
 
 ### First workflow
 
@@ -4640,7 +4746,7 @@ The package declares [tests/test-lab.yaml](vids/tests/test-lab.yaml). Its scenar
 
 Shared world intelligence — multi-source news feeds classified into a bias-aware sentiment graph read through oshal's own observed outlet ratings (each source's lean and reliability against the other sources, with the counts and dates behind it), entity co-mention graph, and historical series. Ask the analyst "what's the press saying about X" and get a structured, bias-contextualized read, not a misleading average.
 
-Package `world`, version **1.4.8**, suite `ai-knowledge`. Its [manifest](world/oshal-app.yaml) declares what follows.
+Package `world`, version **1.4.11**, suite `ai-knowledge`. Its [manifest](world/oshal-app.yaml) declares what follows.
 
 ### First workflow
 

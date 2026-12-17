@@ -11,6 +11,29 @@ async function create(page,name){await native(page,'new',{title:name,width:'640'
 async function revision(page,n){await page.locator('#revision').filter({hasText:'revision '+n}).waitFor();await page.locator('#status').filter({hasText:'Saved'}).waitFor();}
 async function pixel(page,x,y){return page.locator('#preview').evaluate(async(img,{x,y})=>{await img.decode();const canvas=document.createElement('canvas');canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);return [...ctx.getImageData(x,y,1,1).data];},{x,y});}
 
+test('the actual catalog command form saves numeric composition settings instead of refusing string ids',async t=>{
+ const value=await page(t),p=value.page;
+ await create(p,'Native command form');
+ const projectId=await p.locator('#projects').inputValue(),compId=await p.locator('#comps').inputValue();
+ await p.getByRole('button',{name:'More',exact:true}).click();
+ await p.getByRole('menuitem',{name:'More editing commands…',exact:true}).click();
+ await p.locator('#commands').selectOption('comp.settings');
+ await p.locator('#params [name=comp]').fill(compId);
+ await p.locator('#params [name=duration]').fill('2');
+ await p.locator('#params [name=name]').fill('Renamed native composition');
+ await p.locator('#params [name=preserveFrameRate]').fill('false');
+ await p.locator('#advanced button').click();
+ await revision(p,2);
+ assert.equal(Number(await p.locator('#time').getAttribute('max')),2);
+ await p.getByRole('button',{name:'Done',exact:true}).click();
+ await p.reload();
+ await p.locator('#status').filter({hasText:'Ready'}).waitFor();
+ await choose(p,projectId);await revision(p,2);
+ assert.equal(Number(await p.locator('#time').getAttribute('max')),2,'duration persisted after reopening');
+ assert.match(await p.locator('#comps').innerText(),/Renamed native composition/);
+ assert.deepEqual(value.errors,[]);
+});
+
 test('manual composition/solid/keyframes/scrub/undo work without an AI provider',async t=>{const value=await page(t),p=value.page;await create(p,'Manual animation');assert.equal(Number(await p.locator('#time').getAttribute('max')),5);
  await native(p,'add',{kind:'solid',text:'Editable logo'});await revision(p,2);assert.match(await p.locator('#layers').innerText(),/Editable logo/);
  await native(p,'key',{value:'0'});await revision(p,3);

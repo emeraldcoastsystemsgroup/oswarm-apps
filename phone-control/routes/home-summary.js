@@ -2,13 +2,7 @@
 'use strict';
 
 const path = require('node:path');
-
-let createRouter;
-try {
-  createRouter = require('express').Router;
-} catch {
-  createRouter = require('../lib/router.js').createRouter;
-}
+const createRouter = require('../lib/router.js').resolveRouter();
 
 /**
  * @description The home summary route: tiles, metrics and one item when nothing is connected yet.

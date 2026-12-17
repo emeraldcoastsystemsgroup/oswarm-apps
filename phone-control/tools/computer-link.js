@@ -14,7 +14,7 @@ export const VERBS = Object.freeze([
 ]);
 export const BRIDGE_FILE_NAMES = Object.freeze([
   'oshal_phone_bridge.py', 'oshal_phone_ble.py', 'oshal_phone_mirror.py', 'oshal_phone_ops.py', 'oshal_phone_lan.py',
-  'oshal_phone_links.py', 'oshal_phone_play.py', 'oshal_phone_apps.py', 'oshal-phone-bridge'
+  'oshal_phone_links.py', 'oshal_phone_play.py', 'oshal_phone_apps.py', 'oshal_phone_front.py', 'oshal-phone-bridge'
 ]);
 export const QUALITY_PRESETS = Object.freeze({
   high: Object.freeze({ width: 720, phoneMs: 450, computerMs: 900, label: 'High' }),
@@ -35,7 +35,7 @@ const INSTALLER = [
   'b=os.path.join(h,".local","bin")',
   'os.makedirs(d,mode=0o700,exist_ok=True)',
   'os.makedirs(b,exist_ok=True)',
-  'where={"oshal_phone_bridge.py":d,"oshal_phone_ble.py":d,"oshal_phone_mirror.py":d,"oshal_phone_ops.py":d,"oshal_phone_lan.py":d,"oshal_phone_links.py":d,"oshal_phone_play.py":d,"oshal_phone_apps.py":d,"oshal-phone-bridge":b}',
+  'where={"oshal_phone_bridge.py":d,"oshal_phone_ble.py":d,"oshal_phone_mirror.py":d,"oshal_phone_ops.py":d,"oshal_phone_lan.py":d,"oshal_phone_links.py":d,"oshal_phone_play.py":d,"oshal_phone_apps.py":d,"oshal_phone_front.py":d,"oshal-phone-bridge":b}',
   'ready=[]',
   'for f in m["files"]:',
   '    n=f["name"]',
@@ -411,7 +411,6 @@ export function createPackageClient({ fetchImpl = globalThis.fetch.bind(globalTh
     reports: async () => (await call('/computers/reports')).reports,
     report: (node, report) => call(`/computers/${encodeURIComponent(node)}/report`, 'POST', { report }),
     manifest: () => call('/bridge/manifest.json'),
-    conciergeTurn: (payload) => call('/concierge/turn', 'POST', payload),
     preferences: async (targetKey) => {
       const list = (await call(`/sessions/preferences${q(targetKey)}`)).preferences;
       return Array.isArray(list) ? (list[0] || {}) : (list || {});
@@ -535,19 +534,19 @@ export function computerStanding(computer) {
     return { text: 'Not connected', tone: 'tone-warn', usable: false,
       fix: android
         ? `${name} is not connected. Open the Open Swarm app on it and sign in; this list shows it as Connected within a few seconds.`
-        : `${name} is not connected. On it, open oshal Node and sign in; this list shows it as Connected within a few seconds.` };
+        : `${name} is not connected. On it, open Orbit and sign in; this list shows it as Connected within a few seconds.` };
   }
   if (!computer.can_control) {
     return { text: android ? 'Connected, control is off on that device' : 'Connected, control is off on that computer', tone: 'tone-warn', usable: false,
       fix: android
         ? `Control is off on ${name}. In the Open Swarm app on it, turn Touch Control on and enable Open Swarm in Android Settings → Accessibility.`
-        : `Control is off on ${name}. In oshal Node on it, press ⚙ Settings and tick Let Jarvis control this computer.` };
+        : `Control is off on ${name}. In Orbit on it, press ⚙ Settings and tick Let Jarvis control this computer.` };
   }
   const tools = Array.isArray(computer.tools) ? computer.tools : [];
   const takesCommands = tools.includes('shell.exec') || tools.includes('desktop.control') || tools.includes('app.open') || tools.includes('screen.capture');
   if (!takesCommands) {
     return { text: 'Connected, but it does not take commands', tone: 'tone-warn', usable: false,
-      fix: `${name} does not take commands. Update oshal Node on it from the Devices page, then sign in again.` };
+      fix: `${name} does not take commands. Update Orbit on it from the Devices page, then sign in again.` };
   }
   return { text: computer.busy ? 'Connected, busy' : 'Connected', tone: 'tone-ok', usable: true, fix: '' };
 }
@@ -563,7 +562,7 @@ export function desktopControlSupport(computer) {
   if (!computer.tools?.includes('desktop.control')) {
     return {
       ok: false,
-      text: `${computer.name || 'That computer'} does not advertise desktop.control. Update oshal Node or grant Accessibility / X11 input access on it.`
+      text: `${computer.name || 'That computer'} does not advertise desktop.control. Update Orbit or grant Accessibility / X11 input access on it.`
     };
   }
   return { ok: true, text: '' };
@@ -580,7 +579,7 @@ export function bridgeSupport(computer) {
   const label = platform === 'windows' ? 'Windows' : platform === 'macos' ? 'macOS' : platform;
   return { ok: false, text: `${computer?.name || 'This computer'} runs ${label}. The phone bridge runs on a Linux computer only for now: `
     + 'it gets Android and AirPlay tools with apt, and the iPhone keyboard needs Linux Bluetooth (BlueZ). Use a Linux computer on the same '
-    + `Wi-Fi as the phone or TV, with oshal Node signed in and control allowed. ${label} still shows its own screen under Devices.` };
+    + `Wi-Fi as the phone or TV, with Orbit signed in and control allowed. ${label} still shows its own screen under Devices.` };
 }
 
 /** How long the page waits before it tries again, by itself, to reconnect the same phone or TV. */
@@ -645,7 +644,7 @@ export function notConnectedWords(phone, computerName) {
  */
 export function storedPictureNote(phone, reason) {
   const tv = phone?.form === 'tv';
-  return `Not live: this is the last picture ${phone?.name || (tv ? 'the TV' : 'the phone')}'s own oshal app sent, not what is on the ${tv ? 'TV' : 'phone'} now.${reason ? ` ${reason}` : ''}`;
+  return `Not live: this is the last picture ${phone?.name || (tv ? 'the TV' : 'the phone')}'s own Open Swarm app sent, not what is on the ${tv ? 'TV' : 'phone'} now.${reason ? ` ${reason}` : ''}`;
 }
 
 /** @description Whether a phone is reachable now, from its computer's last bridge report. Pure. @param {object} phone A phone. @param {object|null} report The report. @returns {boolean} Reachable. */

@@ -117,3 +117,17 @@ test('the prop kind is vocabulary only — learning the word does not mint a nod
     /kind must be "plant" or "drone"/,
   );
 });
+
+test('B3: optional senseRates on capability manifests validate fail-closed', () => {
+  const ok = E.validateManifest(E.SPIDER_18_MANIFEST);
+  assert.equal(ok.ok, true);
+  assert.equal(ok.manifest.senseRates.lidar, 10);
+  assert.equal(ok.manifest.senseRates.imu, 100);
+  assert.equal(ok.manifest.senseRates['joint-state'], 50);
+  const badKey = E.validateManifest({ ...E.SPIDER_18_MANIFEST, senseRates: { camera: 30 } });
+  assert.equal(badKey.ok, false);
+  assert.ok(badKey.issues.some((i) => /senseRates\.camera is not listed in senses/.test(i)));
+  const badVal = E.validateManifest({ ...E.SPIDER_18_MANIFEST, senseRates: { lidar: 0 } });
+  assert.equal(badVal.ok, false);
+  assert.ok(badVal.issues.some((i) => /senseRates\.lidar must be a positive finite number/.test(i)));
+});

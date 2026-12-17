@@ -1,8 +1,8 @@
-# Marketing Engine (marketing-engine) — OSHAL app package
+# Marketing Engine (marketing-engine) — Open Swarm app package
 
 0.5.3 adds the family audience view beside the company one (ADR-164 D6): Jarvis (the Home shell) opens this package's first surface with `?audience=family`, and the shared kit paints the same account-scoped card in the family grammar; the reads and the model are unchanged. Proven by `tests/audience-view.test.cjs` (Test Lab case `audience-view`) and the store's `scripts/audience-views.browser.cjs` over `tests/audience-view.fixture.cjs`, which expects the same card under both audiences.
 
-Takes a built oshal product to traffic, users, and revenue — without ever acting on
+Takes a built Open Swarm product to traffic, users, and revenue — without ever acting on
 its own. A campaign board with stage-gated intake (no spend before validation), a
 per-channel consent model that defaults OFF, UTM-tagged links, a deterministic
 weekly scorecard that says **NO DATA** instead of inventing a number, an ICE-scored
@@ -41,9 +41,20 @@ Open work, with a done-when on every item: BACKLOG.md.
   rollup — covered by the dependency-free `tests/*.test.mjs` suite.
 - The surface (`tools/marketing-engine.html`) and package copies of the four bot
   personas (`personas/*.yaml`).
-- Migrations `001-marketing-core.sql` + `002-marketing-metrics.sql` — all tables
-  owner FORCE-RLS on `user_sub`, mirrored at the route factories' lazy-DDL
-  chokepoints.
+- Migrations `001-marketing-core.sql`, `002-marketing-metrics.sql`,
+  `003-marketing-audience.sql`, `004-marketing-compliance.sql`,
+  `005-marketing-double-optin.sql`, `006-marketing-broadcasts.sql`,
+  `007-marketing-sequences.sql`, `008-marketing-launch-plans.sql`,
+  `009-marketing-finance-link.sql`, `010-marketing-attribution.sql`, and
+  `011-marketing-sms-consent.sql` — all tables
+  owner FORCE-RLS (`user_sub` on core/metrics, exact-owner `owner_sub` on the five
+  audience tables, `oshal_marketing_compliance_settings`,
+  `oshal_marketing_signup_forms`, `oshal_marketing_optin_tokens`,
+  `oshal_marketing_messages`, `oshal_marketing_deliveries`,
+  `oshal_marketing_sequences`, `oshal_marketing_sequence_steps`,
+  `oshal_marketing_enrollments`, `oshal_marketing_launch_plans`,
+  `oshal_marketing_conversions`, and `oshal_marketing_sms_queue`), mirrored at the
+  route factories' lazy-DDL chokepoints.
 
 ## Stays in the OSHAL kernel
 
@@ -71,17 +82,18 @@ Open work, with a done-when on every item: BACKLOG.md.
 
 All four personas embed the honesty doctrine (cite provided data only, no invented
 metrics or quotes, no competitive absolutes, say NO DATA), the brand rule
-(lowercase "oshal"), and the consent rule (never publish, never spend).
+("Open Swarm"), and the consent rule (never publish, never spend).
 
 ## The surface — `/cockpit/?app=marketing-engine`
 
 | Pane | What it does |
 |---|---|
 | **Board** | Campaigns: create / import (content only — import can never enable a channel, set a budget, or advance a stage), stage-gate chips (0 validate → 1 organic → 2 monetize → 3 paid scale), status, Research / Draft / Launch-checklist bot actions, per-draft **Publish…** (confirm dialog showing the exact text), UTM link builder |
-| **Scorecard** | Weekly rollup table; each source shows its numbers or a **NO DATA** badge — never a number for an unconfigured/broken source; Rebuild current week |
+| **Scorecard** | Weekly rollup table; each source shows its numbers or a **NO DATA** badge — never a number for an unconfigured/broken source; Rebuild current week; **Campaign Attribution & Engagement Funnel** showing per-campaign attributed visits, first-touch sign-ups, purchases, revenue, and delivered/clicked/unsubscribed/bounced/complained counts (explicit **NO DATA** where nothing sent; opens omitted as unreliable) plus an inline **Record conversion** form |
 | **Channels** | The four consent rows (LinkedIn / Mastodon / Bluesky / Email): Enabled toggle (manual, per-item publishes only), Standing-authorization toggle (**requires confirm** + a daily cap ≥ 1), daily cap, paused reason; the run ledger tail below |
-| **Experiments** | ICE-scored registry; legal transitions proposed → running → extended \| killed \| scaled, verdict recorded on kill/scale |
+| **Experiments** | ICE-scored registry; legal transitions proposed → running → extended \| killed \| scaled, verdict recorded on kill/scale; Launch Plans & Grounded Retros (dated milestones, interactive launch-coordinator asset checklist, recorded-numbers-only retro with NO DATA badges); Unified Marketing Calendar combining scheduled engine content, launch milestones, broadcasts, and optional Switchboard posts chronologically with zero duplicates |
 | **Approvals** | Budget/allocation proposals from the weekly review — Approve & apply (confirm dialog) or Reject; link to the review tickets in the cockpit |
+| **Compliance** | Sender identity, physical postal address, unsubscribe URL, and SMS quiet hours; HTML + plain-text email template studio (`announcement`, `newsletter`, `launch`) with sandboxed preview and compliance checklist; double opt-in sign-up forms with embeddable static-site snippet and in-page test/confirm flow; Broadcasts & One-Click Unsubscribe card with draft creation, dry-run send gate audit ledger, and one-click unsubscribe test; Sequences & Standing Authorization card with sequence/step authoring, Armed vs OFF badges, confirmed arming, one-click Disarm, and dry-run tick preview; SMS Consent & Quiet Hours card with TCPA/CTIA opt-in capture, explicit vs inferred timezone badge, clock-controlled quiet-hours send checker, STOP/HELP keyword tester, and SMS queue list; suppression management; per-contact consent JSON export and export-first contact deletion |
 
 The surface fetches same-origin with the session cookie; no tokens ever reach the
 page. Errors render honestly: `not_connected` → "Connect *channel* in Connectors",
@@ -103,6 +115,34 @@ page. Errors render honestly: `not_connected` → "Connect *channel* in Connecto
 | `GET /experiments` · `POST /experiments` · `PATCH /experiments/:id` | ICE registry + legal status transitions |
 | `GET /budget/proposals` · `POST /budget/proposals/:id/decide` | Approve (requires `confirm: true`, then applies) or reject |
 | `GET /utm?url&source&medium&campaign&content` | UTM-tagged link |
+| `GET /audience/contacts` · `POST /audience/contacts` | List/segment contacts (`list`, `tag`, `consentState`, `channel`, `purpose`, `suppressed`, `q`) and upsert contacts with sign-up consent evidence (refuses re-confirming suppressed addresses) |
+| `POST /audience/contacts/import-csv` | RFC-4180 CSV import with mandatory consent source attestation (atomic 400 refusal if any row lacks a source), `pending` by default unless documented prior consent (`confirmed` + evidence + ISO-8601 timestamp) is present, never re-subscribes suppressed addresses, and stores full consent evidence per contact |
+| `GET /audience/contacts/:id/consent-export` · `DELETE /audience/contacts/:id` | Export recorded consent evidence JSON (`formText`, `recordedAt`, `ip`, `userAgent`, `utm`, `tokenHash`), lists, and suppressions; delete exports evidence first and removes contact, consents, and memberships (plus matching suppression with `?purgeSuppression=true`) |
+| `GET /audience/lists` · `POST /audience/lists` · `POST /audience/lists/:id/members` · `DELETE /audience/lists/:id/members/:contactId` | Manage owner-scoped audience lists and memberships |
+| `GET /audience/suppressions` · `POST /audience/suppressions` · `DELETE /audience/suppressions/:id` | Manage normalized SHA-256 hash suppressions; adding a suppression revokes active consents for that contact and channel |
+| `GET /compliance` · `PUT /compliance` | Read and update owner-scoped sender identity, physical postal address, unsubscribe URL, and SMS quiet hours, with readiness flags and live audience compliance counts |
+| `GET /templates` · `POST /templates/render` | List built-in email templates (`announcement`, `newsletter`, `launch`) and render escaped HTML + plain-text alternative with mandatory postal footer and unsubscribe link (read-only) |
+| `POST /content/:id/approve` | Owner-scoped draft approval (`draft -> approved`); email drafts must pass compliance settings and template HTML/plain-text/footer/unsubscribe lint or are refused `422` |
+| `GET /audience/signup-forms` · `POST /audience/signup-forms` · `PATCH /audience/signup-forms/:slug` · `DELETE /audience/signup-forms/:slug` | Manage owner-scoped double opt-in sign-up forms (consent disclosure, optional target list, honeypot field, per-IP and per-form hourly caps, token TTL; `signing_secret` is never returned) |
+| `GET /audience/signup-forms/:slug/snippet` | Return a self-contained, HTML-escaped static-site HTML + vanilla JS embed snippet with honeypot field, consent checkbox, and UTM query capture (read-only) |
+| `POST /audience/signup-forms/:slug/submit` · `POST /audience/opt-in/confirm` | Execute rate-limited, honeypot-screened, suppression-immune double opt-in submission (`pending` consent evidence + HMAC-SHA256 signed single-use token + acknowledgement-only response) and atomic single-use confirmation (`pending -> confirmed`) |
+| `GET /broadcasts` · `POST /broadcasts` · `GET /broadcasts/:id` | List owner-scoped broadcast messages (omitting `signing_secret`), create broadcast drafts targeting an owned list and built-in template, and inspect per-recipient delivery ledger rows |
+| `POST /broadcasts/:id/send` | Run the full broadcast send gate chain (email channel consent -> daily cap -> compliance & template lint -> explicit `confirm: true` -> per-recipient suppression, confirmed consent, and cap checks) in dry-run audit mode (`{ dryRun: true }`) or confirmed live send (`{ confirm: true }`) |
+| `POST /audience/unsubscribe` | RFC 8058 one-click unsubscribe handler: constant-time verifies signed per-recipient/per-list HMAC-SHA256 token (refuses forged tokens `400`), atomically suppresses `email_hash`, revokes email consents with evidence, and marks contact `unsubscribed` |
+| `GET /audience/preferences/:contactId` · `PUT /audience/preferences/:contactId` | Read and update owner-scoped contact list memberships and channel opt-outs (email/SMS suppression + consent revocation) |
+| `GET /sequences` · `POST /sequences` · `GET /sequences/:id` · `POST /sequences/:id/steps` | Manage owner-scoped sequences (always created with `standing_authorization = false` and `signing_secret` omitted), optional welcome `triggerFormSlug`, and ordered compliant email steps |
+| `PUT /sequences/:id/authorization` · `POST /sequences/:id/disarm` | Arm per-sequence standing authorization (strict boolean `true` + `confirm: true` + `dailyCap >= 1`; garbage values refused `400`) or one-click Disarm (`standing_authorization = false`, no confirm required) |
+| `POST /sequences/:id/enroll` · `POST /sequences/:id/tick` | Enroll a confirmed unsuppressed contact and run due sequence steps (refuses `403 sequence_disarmed` when disarmed outside `dryRun: true`; re-checks suppression and confirmed consent before every single step, respects `dailyCap`, and advances or stops per-recipient enrollment state) |
+| `GET /launch-plans` · `POST /launch-plans` · `GET /launch-plans/:id` · `PATCH /launch-plans/:id` | List, create/replace, inspect, and update owner-scoped campaign launch plans with dated milestones and starter `launch-coordinator` asset checklists |
+| `POST /launch-plans/:id/retro` | Compute and persist a strictly grounded campaign launch retrospective from ONLY the caller's recorded DB rows (`oshal_marketing_events`, `oshal_marketing_run_ledger`, `oshal_marketing_deliveries`, `oshal_marketing_experiments`, and plan completion counts), emitting `NO DATA` wherever a metric source has zero rows |
+| `GET /calendar` | Unified read-only chronological marketing calendar (`?from=YYYY-MM-DD&to=YYYY-MM-DD`) merging scheduled engine content, launch plan milestones, broadcasts, and optional Switchboard scheduled posts with strict `(source, sourceId)` deduplication and clean degradation when Switchboard is absent |
+| `POST /campaigns/:id/finance-project` · `GET /campaigns/:id/budget-summary` | Link a Finance project UUID onto a caller-owned campaign and read its budget, channel allocations, Finance project hand-off payload, and live Finance summary (`Budget`, `Committed`, `Actual`, `Variance`, degrading cleanly when Finance is absent) |
+| `POST /campaigns/:id/reallocation-proposals` | Run `reallocationProposals()` over recorded channel spend and conversions (or validated supplied channel metrics) and write `status = 'proposed'` `channel_allocation` rows to `oshal_marketing_budget_ledger` (applied atomically with linked Finance lines via confirmed `POST /budget/proposals/:id/decide`) |
+| `GET /attribution/funnel` · `POST /attribution/conversions` | Read per-campaign attribution funnel (attributed visits by `campaign_slug` & `medium`, first-touch sign-ups/purchases/activations/revenue, and email/SMS delivery engagement with explicit `NO DATA` where nothing was sent; opens omitted as unreliable) and record conversions inheriting immutable first-touch consent UTM evidence when not explicitly supplied |
+| `POST /deliveries/:deliveryId/event` | Record an owner-scoped delivery engagement event (`clicked`, `bounced`, `complained`, `unsubscribed`) on an owned `oshal_marketing_deliveries` row; `bounced`, `complained`, and `unsubscribed` automatically suppress the recipient and revoke email consent (foreign owner `404`) |
+| `POST /audience/sms-opt-in` | Record a contact's E.164 phone, explicit or area-code-inferred recipient timezone (`timezoneInferred`), and complete 7-field TCPA/CTIA `channel = 'sms'` consent row (refuses `400` if any field is missing, `409` if phone is SMS-suppressed), returning the deterministic opt-in confirmation message |
+| `POST /audience/sms/schedule` · `GET /audience/sms/queue` | Evaluate the SMS send gate (suppression -> valid TCPA/CTIA consent -> DST-aware 8 a.m.–9 p.m. recipient-local quiet hours at optional `nowIso`), refusing `403` without consent or when suppressed, holding `202 held_quiet_hours` with exact next `08:00` local `releaseAt`, or marking `200 ready` inside permitted hours; list owner's SMS queue read-only |
+| `POST /audience/sms/keyword` | Owner-scoped CTIA STOP/HELP keyword processor: STOP family keywords (any case) suppress `phone_hash` in `oshal_marketing_suppressions` (`channel = 'sms'`), revoke SMS consent, cancel `held_quiet_hours` queue items, and return the final confirmation text; HELP returns program help text without suppressing |
 
 Service routes (`/api/marketing-ops`, service auth): `POST /ingest`, `POST /weekly` —
 the schedule handlers. `GET /api/marketing/_smoke` is the service-auth readiness probe.

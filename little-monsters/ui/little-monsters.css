@@ -12,6 +12,8 @@
 
 [data-theme="little-monsters"] {
   color-scheme: light;
+  --text-on-accent: #ffffff;
+  --ds-font: "Segoe UI", Inter, system-ui, -apple-system, "Helvetica Neue", sans-serif;
   /* ── Background: warm paper with a lavender second surface ── */
   --bg-primary: #fbf8f5;
   --bg-secondary: #f4eef9;
@@ -133,4 +135,59 @@
 @media (min-width: 641px) {
   [data-theme="little-monsters"] .ribbon-nav { width: 64px; min-width: 64px; }
   [data-theme="little-monsters"] .ribbon-nav:hover { width: 176px; }
+}
+
+/* ── Shared Jarvis chat window (Concierge rail & Class Tutor) ──
+   Keep all core Jarvis chat controls consistent while adopting Little Monsters' warm paper canvas,
+   soft lavender surfaces, rounded corners, and violet accent with crisp white on-accent ink. */
+[data-theme="little-monsters"] body.jarvis-chat {
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--ds-font);
+}
+[data-theme="little-monsters"] .jarvis-chat .jc-header {
+  background: var(--bg-card);
+  border-bottom-color: var(--border-color);
+}
+[data-theme="little-monsters"] .jarvis-chat .jc-name {
+  color: var(--text-primary);
+  font-weight: 800;
+  letter-spacing: -0.2px;
+}
+[data-theme="little-monsters"] .jarvis-chat .jc-composer {
+  background: var(--bg-card);
+  border-color: var(--border-color-hover);
+  border-radius: 20px;
+  box-shadow: var(--card-shadow);
+}
+[data-theme="little-monsters"] .jarvis-chat .typer button {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: var(--text-on-accent);
+  border-radius: 12px;
+}
+[data-theme="little-monsters"] .jarvis-chat .typer button:hover {
+  background: var(--accent-primary-hover);
+  border-color: var(--accent-primary-hover);
+}
+[data-theme="little-monsters"] .jarvis-chat .jc-welcome .chip {
+  background: var(--bg-card);
+  border-color: var(--border-color-hover);
+  color: var(--text-primary);
+  border-radius: 999px;
+  font-weight: 600;
+}
+[data-theme="little-monsters"] .jarvis-chat .jc-welcome .chip:hover {
+  border-color: var(--accent-primary);
+  background: var(--bg-secondary);
+}
+[data-theme="little-monsters"] .jarvis-chat #convo .msg.user {
+  background: var(--bg-secondary);
+  border-color: var(--border-color);
+  color: var(--text-primary);
+}
+[data-theme="little-monsters"] .jarvis-chat .jc-history,
+[data-theme="little-monsters"] .jarvis-chat .jc-tools {
+  background: var(--bg-secondary);
+  border-color: var(--border-color);
 }

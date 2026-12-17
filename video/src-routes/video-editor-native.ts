@@ -10,7 +10,7 @@ export function nativeEditor(env: RouteEnvironment): boolean {
   return env.ctx.pool.storageModel === 'kernel-scoped-documents';
 }
 /** @description Forward no identity, path, command or permission claims to the protected native executor. */
-async function call(env: RouteEnvironment, input: Record<string, unknown>): Promise<Record<string, unknown>> {
+export async function nativeVideoCall(env: RouteEnvironment, input: Record<string, unknown>): Promise<Record<string, unknown>> {
   if (!nativeEditor(env) || typeof env.ctx.intent !== 'function') throw new EditorError(503, 'video_edit_service_unavailable');
   let value: unknown;
   try { value = await env.ctx.intent('video.editor', input); }
@@ -25,14 +25,14 @@ async function call(env: RouteEnvironment, input: Record<string, unknown>): Prom
   return value as Record<string, unknown>;
 }
 /** @description The browser's exact chunk transport; legacy permissions retain their shape. */
-export async function nativeMedia(env: RouteEnvironment): Promise<object | undefined> {
+export async function nativeMedia(env: RouteEnvironment): Promise<{ chunkBytes: unknown; originalWebm?: true } | undefined> {
   if (!nativeEditor(env)) return undefined;
-  const result = await call(env, { op: 'epoch' });
-  return { chunkBytes: result.chunkBytes };
+  const result = await nativeVideoCall(env, { op: 'epoch' });
+  return { chunkBytes: result.chunkBytes, ...(result.originalWebm === true ? { originalWebm: true } : {}) };
 }
 /** @description Read a current owned protected artifact handle; the HTTP boundary alone streams bytes. */
 async function artifact(env: RouteEnvironment, res: Response, id: string, exported: boolean, inline = false): Promise<void> {
-  const result = await call(env, exported ? { op: 'open_export', id, inline } : { op: 'open_media', id });
+  const result = await nativeVideoCall(env, exported ? { op: 'open_export', id, inline } : { op: 'open_media', id });
   const target = res as Response & { nativeArtifact?: (handle: string) => void };
   if (typeof target.nativeArtifact !== 'function') throw new EditorError(503, 'video_edit_stream_unavailable');
   if (typeof result.handle !== 'string') throw new EditorError(503, 'video_edit_stream_unavailable');
@@ -43,20 +43,20 @@ async function upload(env: RouteEnvironment, req: Request, res: Response, owner:
   const body = req.body ?? {};
   if (body.op === 'begin') {
     exactFields(body, ['op', 'bytes']);
-    res.status(201).json(await call(env, { op: 'upload_begin', kind: mediaKind(req.query.kind), bytes: body.bytes }));
+    res.status(201).json(await nativeVideoCall(env, { op: 'upload_begin', kind: mediaKind(req.query.kind), bytes: body.bytes }));
   } else if (body.op === 'chunk') {
     exactFields(body, ['op', 'id', 'offset', 'data', 'sha256']);
-    res.json(await call(env, { op: 'upload_chunk', id: editorId(body.id), offset: body.offset, data: body.data, sha256: body.sha256 }));
+    res.json(await nativeVideoCall(env, { op: 'upload_chunk', id: editorId(body.id), offset: body.offset, data: body.data, sha256: body.sha256 }));
   } else if (body.op === 'finish') {
     exactFields(body, ['op', 'id']);
-    const result = await call(env, { op: 'upload_finish', id: editorId(body.id) });
+    const result = await nativeVideoCall(env, { op: 'upload_finish', id: editorId(body.id) });
     await env.store.addMedia(owner, result.media as EditorMedia, confirm(env, 'upload', owner));
     res.status(201).json({ media: result.media });
   } else throw new EditorError(400, 'invalid_video_edit_upload');
 }
 /** @description Delete metadata through canonical scoped SQL before pruning unreachable protected bytes. */
 async function prune(env: RouteEnvironment, ids: string[]): Promise<void> {
-  if (ids.length) await call(env, { op: 'prune', ids });
+  if (ids.length) await nativeVideoCall(env, { op: 'prune', ids });
 }
 /** @description Mount only native media paths; the legacy multipart and file routes remain unchanged. */
 export function nativeMediaRoutes(router: Router, env: RouteEnvironment): boolean {
@@ -97,7 +97,7 @@ function successOutput(value: unknown, fps = 30): Pick<ExportRecord, 'outputByte
 }
 /** @description Overlay one complete protected receipt; polling never dispatches or retries an encode. */
 async function status(env: RouteEnvironment, row: ExportRecord): Promise<ExportRecord & { progressFrames: number | null }> {
-  const current = await call(env, { op: 'export_status', id: row.id });
+  const current = await nativeVideoCall(env, { op: 'export_status', id: row.id });
   const state = current.state === 'verified' ? 'running' : typeof current.state === 'string' ? current.state : row.status;
   const fps = row.profile?.endsWith('60') ? 60 : 30;
   const output = state === 'succeeded' ? successOutput(current.output, fps) : undefined;
@@ -114,10 +114,10 @@ async function start(env: RouteEnvironment, req: Request, res: Response, owner: 
   const resolution = req.body.resolution as ExportResolution | undefined, fps = req.body.fps as ExportFps | undefined;
   if (resolution !== undefined && resolution !== '720p' && resolution !== '1080p' && resolution !== '4k') throw new EditorError(400, 'invalid_video_edit_export_profile');
   if (fps !== undefined && fps !== 30 && fps !== 60) throw new EditorError(400, 'invalid_video_edit_export_profile');
-  const { epoch } = await call(env, { op: 'epoch' });
+  const { epoch } = await nativeVideoCall(env, { op: 'epoch' });
   const created = await env.exportStore.create(owner, editorId(req.params.id), baseRevision(req.body.revision), kind, String(epoch), confirm(env, 'export', owner), { resolution, fps });
   if (created.pruned.length) await prune(env, created.pruned.map(row => row.id));
-  await call(env, { op: 'export_start', id: created.record.id });
+  await nativeVideoCall(env, { op: 'export_start', id: created.record.id });
   res.status(202).json({ export: { ...created.record, progressFrames: null } });
 }
 /** @description Mount native export lifecycle without retaining request callbacks after202. */
@@ -125,23 +125,23 @@ export function nativeExportRoutes(router: Router, env: RouteEnvironment): boole
   if (!nativeEditor(env)) return false;
   router.post('/editor/projects/:id/exports', admit(env, 'export'), bodyParser, handler(env, 'export', (req, res, owner) => start(env, req, res, owner)));
   router.get('/editor/projects/:id/exports', admit(env, 'read'), handler(env, 'read', async (req, res, owner) => {
-    const { epoch } = await call(env, { op: 'epoch' });
+    const { epoch } = await nativeVideoCall(env, { op: 'epoch' });
     const rows = await env.exportStore.list(owner, editorId(req.params.id), String(epoch));
     res.json({ exports: await Promise.all(rows.map(row => status(env, row))) });
   }));
   router.get('/editor/exports/:id', admit(env, 'read'), handler(env, 'read', async (req, res, owner) => {
-    const { epoch } = await call(env, { op: 'epoch' });
+    const { epoch } = await nativeVideoCall(env, { op: 'epoch' });
     res.json({ export: await status(env, await env.exportStore.get(owner, editorId(req.params.id), String(epoch))) });
   }));
   router.post('/editor/exports/:id/cancel', admit(env, 'export'), bodyParser, handler(env, 'export', async (req, res, owner) => {
     exactFields(req.body ?? {}, ['id']); const id = editorId(req.params.id);
     if (req.body.id !== undefined && editorId(req.body.id) !== id) throw new EditorError(400, 'invalid_video_edit_id');
-    const { epoch } = await call(env, { op: 'epoch' });
+    const { epoch } = await nativeVideoCall(env, { op: 'epoch' });
     const row = await env.exportStore.requestCancel(owner, id, String(epoch), confirm(env, 'export', owner));
-    await call(env, { op: 'export_cancel', id }); res.status(202).json({ export: await status(env, row) });
+    await nativeVideoCall(env, { op: 'export_cancel', id }); res.status(202).json({ export: await status(env, row) });
   }));
   router.get('/editor/exports/:id/download', admit(env, 'export'), handler(env, 'export', async (req, res, owner) => {
-    const { epoch } = await call(env, { op: 'epoch' }); const id = editorId(req.params.id);
+    const { epoch } = await nativeVideoCall(env, { op: 'epoch' }); const id = editorId(req.params.id);
     const row = await env.exportStore.get(owner, id, String(epoch));
     if (row.status !== 'succeeded') throw new EditorError(409, 'video_edit_export_not_ready');
     await confirm(env, 'export', owner)(); await artifact(env, res, id, true, req.query.inline === '1');

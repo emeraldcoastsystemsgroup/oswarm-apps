@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>OSHAL Spotify</title>
+<title>Spotify</title>
 <link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
 <script src="/shared/ui/js/surface-theme.js"></script>
 <!-- Audience view (ADR-164 D6). The Home shell opens this page with ?audience=family: what is playing, the
@@ -179,7 +179,8 @@
   .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
   .thumb .tag{position:absolute;right:8px;top:8px;background:rgba(0,0,0,.55);backdrop-filter:blur(6px);
     border-radius:999px;font-size:10px;font-weight:700;padding:3px 7px;color:#fff}
-  .thumb .pick{position:absolute;left:8px;top:8px;width:26px;height:26px;border-radius:50%;border:none;cursor:pointer;
+  /* Above the artwork and its glyph, which come after it in the card and covered it, so a press reached the picture (1.1.9). */
+  .thumb .pick{position:absolute;left:8px;top:8px;z-index:2;width:26px;height:26px;border-radius:50%;border:none;cursor:pointer;
     background:rgba(0,0,0,.5);color:#fff;font-size:15px;font-weight:800;display:grid;place-items:center;backdrop-filter:blur(6px)}
   .thumb .pick.on{background:var(--accent);color:#fff}
   .meta{padding:10px 12px 12px}
@@ -210,17 +211,9 @@
 
   /* Assistant */
   .assist{margin:8px auto 24px;max-width:1280px;width:100%;padding:0 20px}
-  .chatbox{background:var(--bg2);border:1px solid var(--border);border-radius:18px;backdrop-filter:blur(var(--blur));overflow:hidden}
-  .chathead{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--border);font-weight:700;font-size:14px}
-  .chathead .logo{width:26px;height:26px;font-size:13px}
-  .msgs{max-height:260px;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
-  .msg{max-width:82%;padding:10px 13px;border-radius:13px;font-size:14px;line-height:1.45}
-  .msg.bot{background:var(--card);border:1px solid var(--border);align-self:flex-start;border-bottom-left-radius:4px}
-  .msg.me{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;align-self:flex-end;border-bottom-right-radius:4px;font-weight:600}
-  .chatin{display:flex;gap:10px;padding:12px 14px;border-top:1px solid var(--border)}
-  .chatin input{flex:1;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:12px 14px;border-radius:12px;outline:none}
-  .chatin input:focus{border-color:var(--accent)}
-  .hint{color:var(--dim);font-size:12px;text-align:center;padding:8px}
+  .concierge-window{height:min(680px,82vh);background:var(--bg2);border:1px solid var(--border);border-radius:18px;overflow:hidden}
+  .concierge-window .jarvis-chat-frame{width:100%;height:100%;border:0;display:block}
+  .concierge-window.assistant-unavailable{height:auto;padding:16px;color:var(--muted);font-size:14px;line-height:1.45}
   .spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.25);border-top-color:var(--accent);border-radius:50%;animation:s .7s linear infinite;vertical-align:-2px}
   @keyframes s{to{transform:rotate(360deg)}}
   /* Skeleton loaders — a calm shimmer instead of a bare "Loading…" string. */
@@ -247,9 +240,7 @@
     .builder input{width:100%;min-width:0;flex:1 1 100%}
     .builder #buildBtn{flex:1}
     .builder #clearSel{flex:1}
-    .chatin{flex-wrap:wrap;gap:8px}
-    .chatin input{width:100%;min-width:0}
-    .chatin .btn{width:100%}
+    .concierge-window{height:min(640px,80vh)}
   }
   .btn:focus-visible,.pick:focus-visible,.search input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--accent2);color:#fff;font-weight:700;
@@ -290,7 +281,7 @@
     <div class="gate">
       <div class="logo" style="margin:0 auto;width:48px;height:48px;font-size:24px">♫</div>
       <h2>Connect your Spotify</h2>
-      <p>OSHAL searches your Spotify, shows what's playing, and builds playlists right on your account. Pressing play opens in your own Spotify app — OSHAL never touches your password or payment.</p>
+      <p>Open Swarm searches your Spotify, shows what's playing, and builds playlists right on your account. Pressing play opens in your own Spotify app — Open Swarm never touches your password or payment.</p>
       <a class="btn" id="connectSpotify" href="/api/connect/spotify/start?return=%2Fcockpit%2F%3Fapp%3Dspotify" target="_top">Connect Spotify</a>
       <p style="margin-top:14px;font-size:12px">Already connected? <button type="button" class="linkbtn" id="recheck">Refresh</button></p>
       <p style="font-size:12px;margin:0" id="recheckNote" role="status" aria-live="polite"></p>
@@ -342,16 +333,10 @@
       <div class="plrow" id="playlists"><div class="skel pl"></div><div class="skel pl"></div><div class="skel pl"></div></div>
     </div>
 
-    <div class="assist">
-      <div class="chatbox">
-        <div class="chathead"><div class="logo">♫</div> Ask the Music Concierge</div>
-        <div class="msgs" id="msgs"><div class="hint">Try: “make me a 10-song rainy-day playlist” or “something like Tame Impala”.</div></div>
-        <div class="chatin">
-          <input id="chatq" placeholder="What are you in the mood for?" />
-          <button class="btn" id="sendBtn">Send</button>
-        </div>
-      </div>
-    </div>
+    <!-- The Music Concierge (1.1.9): the kernel's one chat window, mounted by the module script at the end of the page. -->
+    <section class="assist" aria-label="Music Concierge">
+      <div class="concierge-window" id="spotifyConcierge"></div>
+    </section>
   </div>
 
   <div class="toast" id="toast"></div>
@@ -359,10 +344,9 @@
 <script>
 const API='/api/spotify';
 const $=s=>document.querySelector(s);
-// Jarvis-style durable session: a stable conversation id kept client-side so the SAME thread
-// deterministically resumes after you navigate away and the iframe reloads (not "latest guess").
-let convId=localStorage.getItem('oshalSpotifyConv')||'';
 const selected=new Map(); // id -> track
+// What each part of the screen last showed, so the concierge window is told it before each turn (spotifyScreen below).
+const shown={title:'Your top tracks',tracks:[],playlists:[],playing:null};
 
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),2100);}
 function esc(s){const d=document.createElement('div');d.textContent=String(s==null?'':s);return d.innerHTML;}
@@ -386,6 +370,7 @@ function trackCard(o){
   return el;
 }
 function renderTracks(items,title,sub){
+  shown.title=title;shown.tracks=items||[];
   $('#secTitle').textContent=title;$('#secSub').textContent=sub||'';
   const grid=$('#grid');grid.innerHTML='';
   (items||[]).forEach(o=>grid.appendChild(trackCard(o)));
@@ -405,7 +390,7 @@ function refreshBuilder(){
 }
 $('#clearSel').onclick=()=>{selected.clear();document.querySelectorAll('.card.sel').forEach(c=>{c.classList.remove('sel');const p=c.querySelector('.pick');p.classList.remove('on');p.textContent='+';});refreshBuilder();};
 $('#buildBtn').onclick=async()=>{
-  const name=$('#plName').value.trim()||'OSHAL Mix';
+  const name=$('#plName').value.trim()||'Open Swarm Mix';
   const uris=[...selected.values()].map(t=>t.uri).filter(Boolean);
   if(!uris.length){toast('Pick a few tracks first');return;}
   const b=$('#buildBtn');b.disabled=true;b.innerHTML='Creating… <span class="spin"></span>';
@@ -433,6 +418,7 @@ $('#q').addEventListener('keydown',e=>{if(e.key==='Enter')search($('#q').value.t
 // ── Now playing + playlists ───────────────────────────────────────────────────
 async function loadNow(){
   try{const d=await jget(`${API}/now-playing`);
+    shown.playing=d.nowPlaying&&d.nowPlaying.track?d.nowPlaying:null;
     if(d.nowPlaying&&d.nowPlaying.track){const t=d.nowPlaying.track;
       $('#now').style.display='flex';$('#nowT').textContent=t.title;$('#nowA').textContent=t.artist;
       $('#nowArt').innerHTML=t.imageUrl?`<img src="${t.imageUrl}" style="width:100%;height:100%;object-fit:cover;border-radius:10px">`:'♫';
@@ -441,7 +427,7 @@ async function loadNow(){
 }
 async function loadPlaylists(){
   const box=$('#playlists');box.innerHTML=skeletons(5,'pl');
-  try{const d=await jget(`${API}/playlists`);const pls=d.playlists||[];
+  try{const d=await jget(`${API}/playlists`);const pls=d.playlists||[];shown.playlists=pls;
     if(!pls.length){box.innerHTML=emptyState('🎧','No playlists yet — select a few tracks above to build one.');return;}
     box.innerHTML='';pls.forEach(p=>{
       const a=document.createElement('a');a.className='pl';a.href=p.url;a.target='_blank';a.rel='noopener';
@@ -453,25 +439,23 @@ async function loadPlaylists(){
   }catch(e){box.innerHTML=emptyState('⚠️','Could not load your playlists.');}
 }
 
-// ── Assistant ────────────────────────────────────────────────────────────────
-function pushMsg(role,text){
-  const m=$('#msgs');const hint=m.querySelector('.hint');if(hint)hint.remove();
-  const d=document.createElement('div');d.className='msg '+(role==='me'?'me':'bot');d.textContent=text;
-  m.appendChild(d);m.scrollTop=m.scrollHeight;return d;
+// ── The Music Concierge: the kernel's one chat window (1.1.9) ─────────────────
+// What the window is told this screen shows, read fresh before each turn (context.screen_state, in the kernel's
+// screen-snapshot shape): what is playing, the tracks shown with the URIs build-playlist takes, the tracks picked for a
+// playlist and the playlists.
+function trackLine(t){return [t.title,t.artist,t.uri?`uri ${t.uri}`:''].filter(Boolean).join(' / ');}
+function spotifyScreen(){
+  const lines=[];
+  if(shown.playing&&shown.playing.track)lines.push(`${shown.playing.isPlaying===false?'Paused':'Now playing'}: ${trackLine(shown.playing.track)}`);
+  lines.push(`[field] Search a song, artist, or vibe: ${$('#q').value.trim()||'(empty)'}`);
+  lines.push(`# ${shown.title} (${shown.tracks.length})`);shown.tracks.forEach(t=>lines.push(trackLine(t)));
+  if(selected.size){lines.push(`# Picked for a playlist (${selected.size})`);selected.forEach(t=>lines.push(trackLine(t)));
+    lines.push(`[field] Playlist name: ${$('#plName').value.trim()||'(empty)'}`);}
+  lines.push(`# Your playlists (${shown.playlists.length})`);shown.playlists.forEach(p=>lines.push(`${p.name} / ${p.trackCount} tracks`));
+  return {title:`Music: ${shown.title}`,tab:'Music',text:lines.join('\n').slice(0,9000)};
 }
-async function send(){
-  const inp=$('#chatq');const t=inp.value.trim();if(!t)return;inp.value='';
-  pushMsg('me',t);const thinking=pushMsg('bot','…');
-  try{
-    const d=await jpost(`${API}/chat`,{message:t,conversationId:convId});
-    convId=d.conversationId||convId;if(convId)localStorage.setItem('oshalSpotifyConv',convId);
-    thinking.textContent=d.reply||'…';
-    if((d.cards||[]).length) renderTracks(d.cards,'Picks for you','tap + to add to a playlist');
-    if(d.playlist&&d.playlist.url){toast('Playlist built — opening Spotify');window.open(d.playlist.url,'_blank');loadPlaylists();}
-  }catch(e){thinking.textContent='Sorry — something went wrong. Try again.';}
-}
-$('#sendBtn').onclick=send;
-$('#chatq').addEventListener('keydown',e=>{if(e.key==='Enter')send();});
+// A playlist the listener approved on the concierge's card is on their Spotify now: Your playlists reads again.
+window.addEventListener('oshal-package-tool-done',e=>{if(e.detail&&e.detail.app==='spotify')loadPlaylists();});
 
 // ── Boot ─────────────────────────────────────────────────────────────────────
 // "Already connected? Refresh" says it is checking, then what it found (it fired a silent read before: UX audit 2026-11-06).
@@ -497,9 +481,6 @@ async function boot(){
   $('#appWrap').style.display=ready?'block':'none';
   if(!ready)return status;
   search('');loadNow();loadPlaylists();
-  try{const cv=await jget(`${API}/conversation?id=${encodeURIComponent(convId||'')}`);if(cv.messages&&cv.messages.length){
-    convId=cv.conversationId;if(convId)localStorage.setItem('oshalSpotifyConv',convId);$('#msgs').innerHTML='';
-    cv.messages.forEach(m=>pushMsg(m.role==='user'?'me':'bot',m.content));}}catch(e){}
   return status;
 }
 // The full page only: under an audience view the shared kit paints instead (see the head script).
@@ -513,7 +494,7 @@ import {mountConnectedActions} from '/cockpit/js/app-workflows.js';
 if (!window.AppView || !AppView.active()) {
 const panel=document.getElementById('planningPanel'),draft=document.getElementById('planningDraft');
 receiveHandoff({"app":"spotify","action":"plan-music","contextType":"planning-brief","version":1,"fields":["title","notes","sourceUrl"]},context=>{draft.value=[context.title,context.notes,context.sourceUrl?'Source: '+context.sourceUrl:''].filter(Boolean).join('\n\n');panel.hidden=false;draft.focus();});
-document.getElementById('usePlanningDraft').onclick=()=>{if(document.getElementById('appWrap').style.display==='none'){document.getElementById('planningStatus').textContent='Your draft is ready. Complete the connection below, refresh its status, then use this draft.';return;}const input=document.getElementById('chatq');input.value=draft.value.replace(/\s+/g,' ').trim();input.focus();input.scrollIntoView({block:'center'});document.getElementById('planningStatus').textContent='Draft copied to the concierge. Review it and choose Send when ready.';};
+document.getElementById('usePlanningDraft').onclick=()=>{if(document.getElementById('appWrap').style.display==='none'){document.getElementById('planningStatus').textContent='Your draft is ready. Complete the connection below, refresh its status, then use this draft.';return;}document.getElementById('spotifyConcierge').scrollIntoView({block:'center'});void window.__spotifyChat?.then(chat=>chat?.focus(draft.value.trim()));document.getElementById('planningStatus').textContent='Draft copied to the concierge. Review it and choose Send when ready.';};
 const element=document.querySelector('.connected-app-actions');
 // The offers continue from a request: the concierge and search (inside #appWrap, shown only when connected) or a
 // received planning draft. With neither on screen there is nothing to hand on, so the offers stay hidden instead of
@@ -521,7 +502,32 @@ const element=document.querySelector('.connected-app-actions');
 const appWrap=document.getElementById('appWrap');
 const syncOffers=()=>{element.style.display=(appWrap.style.display==='none'&&panel.hidden)?'none':'flex';};
 syncOffers();if(typeof MutationObserver==='function'){new MutationObserver(syncOffers).observe(appWrap,{attributes:true,attributeFilter:['style']});new MutationObserver(syncOffers).observe(panel,{attributes:true,attributeFilter:['hidden']});}
-void mountConnectedActions({app:"spotify",element,contextForOffer:()=>{const notes=(panel.hidden?'':draft.value.trim())||document.getElementById('chatq').value.trim()||document.getElementById('q').value.trim();return notes?{title:"Plan around my music request",notes:notes.slice(0,2000)}:null;}}).then(()=>element.querySelectorAll('button').forEach(b=>b.classList.add('btn')));
+void mountConnectedActions({app:"spotify",element,contextForOffer:()=>{const notes=(panel.hidden?'':draft.value.trim())||document.getElementById('q').value.trim();return notes?{title:"Plan around my music request",notes:notes.slice(0,2000)}:null;}}).then(()=>element.querySelectorAll('button').forEach(b=>b.classList.add('btn')));
+}
+</script>
+
+<!-- The Music Concierge (1.1.9): the kernel's one chat window as this application's concierge, the same window every
+     concierge is, with its model menu, conversations, Files, Tap to talk and Keep trying. It sits where the page's own
+     chat box was, under the tracks and playlists, and is told this screen before each turn (spotifyScreen above). -->
+<script type="module">
+// The full page only: under an audience view no concierge is offered, so no chat window loads behind it.
+if (!window.AppView || !AppView.active()) {
+  const host=document.getElementById('spotifyConcierge');
+  const PROMPTS=['Make me a 10-song rainy-day playlist','Something like Tame Impala','What am I listening to?'];
+  const HELP='Tell me a mood, an artist or what it is for. I find real tracks on your Spotify, keep your tastes and build a playlist on your account once you approve it.';
+  // A promise of the mounted window: a plan-music draft puts the listener in its message box.
+  window.__spotifyChat=(async()=>{
+    try{
+      const {mountJarvisChat}=await import('/shared/ui/js/jarvis-chat-frame.js');
+      return mountJarvisChat(host,{app:'spotify',bot:'spotify-concierge',title:'Music Concierge',closable:false,lazy:true,
+        prompts:PROMPTS.map(prompt=>({label:prompt,prompt})),help:HELP,chatHost:{prepare:async()=>({screen_state:window.spotifyScreen()})}});
+    }catch(err){
+      host.classList.add('assistant-unavailable');
+      host.textContent='The Music Concierge needs Open Swarm\'s chat window, which this installation does not serve. Search, playlists and Create on Spotify work without it.';
+      console.warn('[spotify] concierge window unavailable',err&&err.message);
+      return null;
+    }
+  })();
 }
 </script>
 </body>

@@ -5,6 +5,14 @@ import { validateMultitrack } from './multitrack-validation.mjs';
 export const PROFILE = Object.freeze({ id: 'hd720p30', width: 1280, height: 720, fps: 30, sampleRate: 48000,
   samplesPerFrame: 1600, videoCodec: 'h264', audioCodec: 'aac' });
 export const EXPORT_PROFILES = Object.freeze(['hd720p30', 'hd720p60', 'hd1080p30', 'hd1080p60', 'uhd4k30', 'uhd4k60']);
+export const ASPECT_RATIOS = Object.freeze(['16:9', '9:16', '1:1']);
+export const DEFAULT_ASPECT_RATIO = '16:9';
+export const ASPECT_DIMENSIONS = Object.freeze({
+  preview: Object.freeze({ '16:9': Object.freeze({ width: 640, height: 360 }), '9:16': Object.freeze({ width: 360, height: 640 }), '1:1': Object.freeze({ width: 360, height: 360 }) }),
+  '720p': Object.freeze({ '16:9': Object.freeze({ width: 1280, height: 720 }), '9:16': Object.freeze({ width: 720, height: 1280 }), '1:1': Object.freeze({ width: 720, height: 720 }) }),
+  '1080p': Object.freeze({ '16:9': Object.freeze({ width: 1920, height: 1080 }), '9:16': Object.freeze({ width: 1080, height: 1920 }), '1:1': Object.freeze({ width: 1080, height: 1080 }) }),
+  '4k': Object.freeze({ '16:9': Object.freeze({ width: 3840, height: 2160 }), '9:16': Object.freeze({ width: 2160, height: 3840 }), '1:1': Object.freeze({ width: 2160, height: 2160 }) }),
+});
 
 export const LIMITS = Object.freeze({ videoSources: 2, audioSources: 1, sourceFrames: 900, bedFrames: 1800,
   segments: 20, totalFrames: 1800, titles: 10, titleText: 120, sourceName: 120, name: 160,
@@ -216,16 +224,35 @@ function validateBed(value, sources) {
   return { source: value.source, volume: integer(value.volume, 0, LIMITS.bedVolume, 'Audio bed volume') };
 }
 
+export function validateAspectRatio(value) {
+  if (value === undefined) return undefined;
+  demand(typeof value === 'string' && ASPECT_RATIOS.includes(value), 'Project aspectRatio must be 16:9, 9:16, or 1:1');
+  return value;
+}
+
+export function resolveAspectRatio(document) {
+  return document?.aspectRatio ?? DEFAULT_ASPECT_RATIO;
+}
+
+export function aspectDimensions(resolution, aspectRatio = DEFAULT_ASPECT_RATIO) {
+  const ratio = validateAspectRatio(aspectRatio) ?? DEFAULT_ASPECT_RATIO;
+  const row = ASPECT_DIMENSIONS[resolution];
+  demand(Boolean(row), 'This output resolution is not supported');
+  return row[ratio];
+}
+
 export function validateTimeline(value) {
   if (value?.version === 2) return validateMultitrack(value);
-  exactObject(value, ['version', 'name', 'profile', 'sources', 'segments', 'titles', 'audioBed', 'captions', 'stickers'], 'Project');
+  exactObject(value, ['version', 'name', 'profile', 'aspectRatio', 'sources', 'segments', 'titles', 'audioBed', 'captions', 'stickers'], 'Project');
   demand(value.version === 1, 'This project version is not supported');
   demand(EXPORT_PROFILES.includes(value.profile), 'This output profile is not supported');
+  const aspectRatio = validateAspectRatio(value.aspectRatio);
   const sources = validateTimelineSources(value.sources);
   const { segments, total } = validateSegments(value.segments, sources);
   const captions = validateCaptions(value.captions, total), stickers = validateStickers(value.stickers, total);
   const document = {
     version: 1, name: plainText(value.name, LIMITS.name, 'Project name'), profile: value.profile,
+    ...(aspectRatio ? { aspectRatio } : {}),
     sources: { ...sources }, segments, titles: validateTitles(value.titles, total), audioBed: validateBed(value.audioBed, sources),
     ...(captions?.length ? { captions } : {}), ...(stickers?.length ? { stickers } : {}),
   };
@@ -240,4 +267,40 @@ export function timelineFrames(document) {
 
 export function timelineAssets(document) {
   return Object.entries(document.sources).map(([name, source]) => ({ key: name, asset: source.asset, kind: source.kind }));
+}
+
+const DIVISORS = Object.freeze({small:24, medium:16, large:10});
+// Unkerned DejaVu Sans Bold advance widths at 2048 units/em, printable ASCII.
+// A four-percent allowance and conservative fallback also cover substituted glyphs.
+const ADVANCES = [713,934,1067,1716,1425,2052,1786,627,936,936,1071,1716,778,850,778,748,
+  1425,1425,1425,1425,1425,1425,1425,1425,1425,1425,819,819,1716,1716,1716,1188,2048,
+  1585,1561,1503,1700,1399,1399,1681,1714,762,762,1587,1305,2038,1714,1741,1501,1741,
+  1577,1475,1397,1663,1585,2259,1579,1483,1485,936,748,936,1716,1024,1024,1382,1466,
+  1214,1466,1389,891,1466,1458,702,702,1362,702,2134,1458,1407,1466,1466,1010,1219,
+  979,1458,1335,1892,1321,1335,1192,1458,748,1458,1716];
+const PUNCTUATION = {'–':1024,'—':2048,'…':2048,'’':778,'‘':778,'“':1346,'”':1346};
+
+/** @description Fit a single-line title within a five-percent horizontal safe area at any canvas size.
+ * @param {string} text Plain title. @param {'small'|'medium'|'large'} size Requested size.
+ * @param {number} width Canvas pixels. @param {number} height Canvas pixels.
+ * @returns {number} Pixel font size, or zero for invalid layout inputs.
+ */
+export function titleFontSize(text, size, width, height) {
+  if (typeof text !== 'string' || !Object.hasOwn(DIVISORS,size) || ![width,height].every(value => Number.isFinite(value) && value > 0)) return 0;
+  const scale = Math.min(width,height) / 720;
+  const advance = [...text].reduce((sum,char) => {
+    const code = char.codePointAt(0);
+    return sum + (code >= 32 && code <= 126 ? ADVANCES[code-32] : PUNCTUATION[char] ?? 4096);
+  },0) / 2048;
+  const fitted = Math.floor((width / scale * 0.9) / Math.max(1,advance * 1.04));
+  return Math.max(1,Math.round(Math.min(720 / DIVISORS[size],Math.max(1,fitted)) * scale));
+}
+
+/** @description Keep the saved title intact and pad only the encoder file with zero-width spaces.
+ * FFmpeg 6.1.1 passes a character count as a UTF-8 byte limit, dropping the ending after non-ASCII text.
+ * One zero-width character per excess byte lets that limit include the complete original string.
+ * @param {string} text Validated single-line title. @returns {string} Encoder-only title text.
+ */
+export function renderTitleText(text) {
+  return text + '\u200b'.repeat(new TextEncoder().encode(text).length - [...text].length);
 }

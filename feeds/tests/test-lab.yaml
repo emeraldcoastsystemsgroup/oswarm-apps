@@ -101,3 +101,70 @@ cases:
     limits:
       timeoutMs: 15000
     installation: never
+  - id: feeds-status
+    name: Feeds status tool and route contract
+    purpose: >-
+      Drive the compiled GET /api/feeds/status route behind the feeds-status tool: verify caller-scoped
+      connected and disconnected answers without leaking tokens, 401 refusal for unauthenticated callers
+      before any lookup, and 500 handling on backend failure.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/feeds-status.test.js
+    expected:
+      - Manifest declares feeds-status backed by GET /api/feeds/status.
+      - Authenticated callers receive only their own Slack connection flag and settings, never another user's data or the raw access token.
+      - Unauthenticated callers receive 401 before token or settings lookups run, and backend errors return 500.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: feeds-messages
+    name: Feeds messages tool and route contract
+    purpose: >-
+      Drive the compiled GET /api/feeds/messages route behind the feeds-messages tool: verify caller-scoped
+      indexed message reads with limit clamping and no token leakage, disconnected empty responses, 401
+      refusal for unauthenticated callers, and 500 handling on backend failure.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/feeds-messages.test.js
+    expected:
+      - Manifest declares feeds-messages backed by GET /api/feeds/messages.
+      - Authenticated callers receive only their own indexed Slack messages with limit clamped to 500 and never receive raw tokens.
+      - Disconnected callers receive connected false with an empty list, unauthenticated callers receive 401 before querying, and backend errors return 500.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: native-slack-feed-browser
+    name: Sync, read and reopen the person's private Slack feed
+    purpose: Verify the signed-in dashboard, kernel connection metadata and durable index using synthetic Slack replies at the package egress boundary.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files: [tests/native-slack-feed-browser.mjs, tests/native-slack-provider.cjs]
+    expected:
+      - FEEDS-NATIVE-SLACK-INDEX-001 indexes the exact channel and DM messages and names the refused conversation.
+      - Repeated sync keeps two rows, filters non-message events, and opens the exact contents in the desktop Cockpit after Native restarts.
+      - A separate Feeds member stays disconnected, sees no private rows and is refused a sync. An ungranted person cannot read the feed.
+    prerequisites: [runner:node, runner:playwright, browser:chromium, fixture:disposable-native-feeds]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close all browser contexts and retire the fixture connection, database and local egress replacement.
+    limits: { timeoutMs: 120000 }
+    installation: never

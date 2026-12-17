@@ -4,7 +4,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 
 /** The files the image bakes that change the engine's answers (mirror of RUNTIME_FILES in the bridge). */
-export const RUNTIME_FILES = ['cad_worker.py', 'container/cad_engine_bridge.py', 'requirements.txt', 'requirements-lock.txt'] as const;
+export const RUNTIME_FILES = ['cad_worker.py', 'container/cad_engine_bridge.py', 'requirements.txt', 'requirements-lock.txt', 'fonts/LiberationSans-Regular.ttf'] as const;
 
 /**
  * @description Hash the engine tree, or null when it is not readable at all.

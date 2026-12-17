@@ -57,6 +57,9 @@
   .application-proof.proof-unverified { border-color:rgba(255,107,107,.42); }
   .acts { display:flex; gap:7px; flex-wrap:wrap; margin:10px 0 0; }
   .btn { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:7px; padding:5px 11px; font-size:12px; cursor:pointer; text-decoration:none; display:inline-block; }
+  #mailReview fieldset { min-width:0; margin:10px 0; padding:12px; border:1px solid var(--line); border-radius:8px; }
+  #mailReview p { overflow-wrap:anywhere; }
+  #mailReview button { max-width:100%; min-height:44px; margin:6px 8px 0 0; white-space:normal; }
   .btn:hover { border-color:var(--accent); } .btn.go { border-color:var(--accent2); color:var(--accent2); } .btn.danger:hover { border-color:var(--danger); color:var(--danger); }
   /* Submission is the one action here that drives a real browser on a real machine — it reads as
      the primary act, and goes visibly inert once the ticket is filed so it can't be double-fired. */
@@ -393,6 +396,7 @@ html:is([data-workflow="queue"],[data-workflow="status"]) .career-flow{margin-bo
 </div>
 <div class="toast" id="toast"></div>
 <script src="/api/career-hunter/static/career-job-actions.js"></script>
+<script src="/api/career-hunter/static/career-mail-review.js"></script>
 <script src="/api/career-hunter/static/career-stages.js"></script>
 <script src="/api/career-hunter/static/career-job-feedback.js"></script>
 <script src="/api/career-hunter/static/career-submit.js"></script>
@@ -465,7 +469,7 @@ function applicationProofHtml(record){
 function toast(m,err){ toastEl.textContent=m; toastEl.className='toast show'+(err?' err':''); setTimeout(()=>toastEl.className='toast',2400); }
 function updateWorkflowHeading(){
   const queue=activeStatus==='queue',tracked=activeStatus==='tracked';
-  document.querySelector('h1').textContent=queue?'Getting ready':tracked?'Applied':'Job Board';updateStageFilters();
+  document.querySelector('h1').textContent=queue?'Prepared':tracked?'Applied':'Job Board';updateStageFilters();
   const stage=queue?'queue':tracked?'status':'board',filters=$('jobBoardFilters');document.documentElement.dataset.workflow=stage;if(filters.dataset.stage!==stage){filters.open=stage==='board';filters.dataset.stage=stage;}
   $('queueWorkspace').classList.toggle('queue-workspace-active',queue&&boardRows.length>0);$('queueNavigator').hidden=!queue||!boardRows.length;
   document.querySelector('.countrow .bulk').hidden=!queue;
@@ -563,10 +567,21 @@ function payMeta(j){
   if(!text)return `<span title="${esc(j.salary_estimate_unavailable||'Employer pay unavailable')}">Pay estimate unavailable</span>`;
   return `<span class="sal">${esc(text)}${estimated?' · estimate':''}</span>`+(j.salary_estimate?.source==='BLS OEWS'?`<a href="https://www.bls.gov/oes/tables.htm" target="_blank" rel="noopener" title="${esc(j.salary_estimate.occupation+' · '+j.salary_estimate.method)}">BLS ${esc(j.salary_estimate.survey)} · US national</a>`:'');
 }
+function postedAgeLabel(j){
+  if(typeof j?.posted_age_label==='string'&&j.posted_age_label.trim()) return j.posted_age_label.trim();
+  const raw=j?.posted_date||j?.posted_at||j?.first_seen_at;
+  if(typeof raw!=='string'||!raw.trim()) return '';
+  const day=/^\d{4}-\d{2}-\d{2}/.test(raw.trim())?raw.trim().slice(0,10):'';
+  const postedMs=day?Date.parse(day+'T00:00:00Z'):Date.parse(raw.trim());
+  if(!Number.isFinite(postedMs)) return '';
+  const todayUtc=Date.parse(new Date().toISOString().slice(0,10)+'T00:00:00Z');
+  const postedUtc=Date.parse(new Date(postedMs).toISOString().slice(0,10)+'T00:00:00Z');
+  const days=Math.max(0,Math.round((todayUtc-postedUtc)/86400000));
+  return days===0?'posted today':days===1?'posted 1 day ago':`posted ${days} days ago`;
+}
 function postingDateMeta(j){
-  if(j.posted_date) return `<span>posted ${esc(j.posted_date)}</span>`;
-  const firstSeen=String(j.first_seen_at||'').slice(0,10);
-  return firstSeen?`<span>first seen ${esc(firstSeen)}</span>`:'';
+  const age=postedAgeLabel(j);
+  return age?`<span class="job-age" data-job-age>${esc(age)}</span>`:'';
 }
 
 async function loadStats(){
@@ -1187,22 +1202,42 @@ function startGenPoll(id){
   _genPolls[id]=setInterval(tick,8000);
   setTimeout(tick,5000); // first check sooner than the interval
 }
-let monitorBusy=false,monitorActivated=false;
+let monitorBusy=false,monitorActivated=false,mailReadVersion=0;
+const mailReview=window.CareerMailReview?.mount($('mailReview'),()=>{mailReadVersion++;void loadJobs();},'btn');
+function paintMailMonitor(mail,active){
+  const status=$('mailMonitorStatus');
+  const prefix=active===true?'Automatic checks every 15 minutes. ':active===false?'Monitoring is not active. ':'';
+  status.textContent=prefix+(mail.error||(mail.mailbox?'Mailbox: '+mail.mailbox+'. ':'')
+    +(mail.lastCheckedAt?'Last check: '+new Date(mail.lastCheckedAt).toLocaleString()+'.':'No check completed yet.'));
+  mailReview?.update(mail.reviews);
+}
+async function refreshMailReviews(){
+  const version=++mailReadVersion;
+  try{
+    const response=await fetch('/api/career-hunter/jobs/updates');
+    if(!response.ok)throw Error('Application email updates could not be loaded.');
+    const mail=await response.json();
+    if(version===mailReadVersion)paintMailMonitor(mail);
+  }catch(error){if(version===mailReadVersion)$('mailMonitorStatus').textContent=error.message;}
+}
 function updateMailMonitor(){
   const panel=$('mailMonitor');if(panel)panel.hidden=!['tracked','applied','interview','offer','rejected'].includes(activeStatus);
+  if(panel&&!panel.hidden&&activeStatus!=='tracked')void refreshMailReviews();
 }
 async function monitorApplications(force){
   if(monitorBusy)return;monitorBusy=true;
-  const status=$('mailMonitorStatus');
+  const status=$('mailMonitorStatus'),version=++mailReadVersion;
   try{
     const state=await window.CareerJobActions.monitor(force||!monitorActivated);
     monitorActivated=state.active;
-    if(status)status.textContent=(state.active?'Automatic checks every 15 minutes. ':'Monitoring is not active. ')+(state.mail.error||
-      (state.mail.mailbox?'Mailbox: '+state.mail.mailbox+'. ':'')+(state.mail.lastCheckedAt?'Last check: '+new Date(state.mail.lastCheckedAt).toLocaleString()+'.':'No check completed yet.'));
-    const review=$('mailReview');
-    if(review)review.innerHTML=(state.mail.events||[]).filter(e=>e.needsReview).map(e=>`<p>Needs review: ${esc(e.kind)} — ${esc(e.subject)} (matches more than one application; no status changed)</p>`).join('');
+    if(version===mailReadVersion)paintMailMonitor(state.mail,state.active);
     if(force&&state.mail.status==='connected')loadJobs();
-  }catch(error){if(status)status.textContent='Email monitoring needs attention: '+error.message;}
+  }catch(error){
+    if(version===mailReadVersion){
+      await refreshMailReviews();
+      status.textContent='Email monitoring needs attention: '+error.message;
+    }
+  }
   finally{monitorBusy=false;}
 }
 const starringJobs=new Set();

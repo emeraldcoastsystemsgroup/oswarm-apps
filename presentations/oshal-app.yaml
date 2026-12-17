@@ -13,9 +13,14 @@ rating:
       tier: T2
       generation: none
       degrade: disable
+    - id: meeting-recap-summary
+      unit: meeting recap summary notes
+      tier: T2
+      generation: none
+      degrade: template
 displayName: AI Office
 description: "Edit PowerPoint slides, Word documents and Excel workbooks in place, with selectable content, typed properties, revision history, real Office exports and a pinned Concierge."
-version: 2.20.3
+version: 2.20.23
 chatBot: deck-builder
 lastingStorage: true
 testing:
@@ -202,6 +207,101 @@ tools:
       never say a file was made unless this returned ok. Then offer to open it in AI Office with the returned
       openUrl as a link ("Open it in AI Office").
     tags: [presentations, route-backed]
+
+  - name: presentations-create-workbook
+    displayName: Make an Excel workbook
+    type: api
+    category: productivity
+    description: Make a separate Excel workbook (.xlsx) from a title and sheets when no current office-editor document is being edited. In an open Office editor, use office-apply-edits to populate or change that same document instead.
+    executor: { executorType: api, apiEndpoint: "POST /api/presentations/sections/xlsx" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        title: { type: string, maxLength: 120 }
+        subtitle: { type: string, maxLength: 200 }
+        theme: { type: string }
+        sections:
+          type: array
+          minItems: 1
+          maxItems: 30
+          items:
+            type: object
+            properties:
+              title: { type: string }
+              content: { type: string }
+            required: [title]
+      required: [title, sections]
+    usageInstructions: >-
+      Write the whole Excel workbook yourself and call this once with {title, sections}: each section is one
+      sheet with a title and content (pipe-table rows "| Col A | Col B |" become live typed worksheets, "Label: 120"
+      lines become a Label/Value sheet with a live SUM total, and "value :: caption" pairs pool on Metrics).
+      Use only facts the person or an earlier tool gave you; a number you do not have is a TBD line, never invented.
+      The answer names where it saved and its link; tell the person that, and never say a file was made unless this
+      returned ok. Then offer to open it in AI Office with the returned openUrl as a link ("Open it in AI Office").
+    tags: [presentations, route-backed]
+
+  - name: presentations-send-slack
+    displayName: Send Office file to Slack
+    type: api
+    category: productivity
+    description: Render and upload a PowerPoint deck, Word document, or Excel workbook to a Slack channel using the caller's own connected Slack account. Requires explicit approval and confirmation before anything is uploaded.
+    cardText: Renders this Office file and uploads it to the chosen Slack channel using your connected Slack account. Nothing is sent to Slack until you approve.
+    executor: { executorType: api, apiEndpoint: "POST /api/presentations/sections/slack" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        confirm:
+          type: boolean
+          const: true
+          description: Explicit confirmation flag; must be true to upload to Slack.
+        channelId:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Target Slack channel ID (for example C0123456789).
+        format:
+          type: string
+          enum: [pptx, docx, xlsx]
+          description: Office format to render and upload (defaults to pptx).
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        subtitle:
+          type: string
+          maxLength: 200
+        byline:
+          type: string
+          maxLength: 120
+        theme:
+          type: string
+        comment:
+          type: string
+          maxLength: 4000
+          description: Optional initial comment posted with the uploaded file.
+        sections:
+          type: array
+          minItems: 1
+          maxItems: 30
+          items:
+            type: object
+            properties:
+              title: { type: string }
+              content: { type: string }
+              notes: { type: string }
+            required: [title]
+      required: [confirm, channelId, title, sections]
+    usageInstructions: >-
+      Ask for or confirm the exact Slack channelId before proposing this upload. Pass confirm: true, channelId,
+      format (pptx, docx, or xlsx), title, optional subtitle/theme/comment, and sections[]. Because this sends a file
+      externally, the approval card must complete before reporting delivery; if Slack is not connected (409) or
+      confirmation is refused (428), report that plainly.
+    tags: [presentations, route-backed, delivery]
 
   - name: office-editing-contract
     displayName: Office editing contract
@@ -406,6 +506,7 @@ tools:
       END_WORKBOOK_CELL_OPERATION_JSON
       Only supported closed operations/fields are accepted. Never invent replace_text, set_text, text or update_slide ops.
       Text run highlighting uses text-range with style:{"highlight":"#fef08a"} (or "transparent" to clear).
+      Presentation speaker notes use {"op":"page","id":"actual-page-id","patch":{"notes":"Speaker talking points"}} ("" clears notes).
       Anchored comments use add-comment, reply-comment, resolve-comment and remove-comment; Word tracked changes use propose-change, accept-change, reject-change, accept-all-changes and reject-all-changes.
       Use real IDs from the saved selection and preserve unrelated content. Read the contract for other edits.
     executor:
@@ -460,7 +561,7 @@ tools:
     displayName: Export saved Office document
     type: api
     category: productivity
-    description: Render a real Office artifact from an exact owned saved revision and return its guarded download URL.
+    description: Render a real Office artifact from an exact owned saved revision and return its guarded download URL. RTF is available for Word documents only.
     executor:
       executorType: api
       apiEndpoint: >-
@@ -489,12 +590,13 @@ tools:
             - pdf
             - txt
             - json
+            - rtf
       required:
         - id
         - revision
         - format
     usageInstructions: >-
-      Use the document’s own Office kind, pdf, txt or json. The actual renderer must return ready; then offer the
+      Use the document’s own Office kind, pdf, txt or json; rtf is available for Word documents only. The actual renderer must return ready; then offer the
       guarded download URL. Do not claim a provider upload or delivery.
     routingTags:
       - office
@@ -677,12 +779,22 @@ routes:
     requiresAuth: true
     requiresContext: true
 
+  - module: routes/meeting-recap-routes.mjs
+    factory: createMeetingRecapRoutes
+    mountPath: /api/presentations/recap
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
 migrations:
   - migrations/001-presentations.sql
   - migrations/002-office-editor.sql
   - migrations/native/002-office-editor.sql
   - migrations/003-office-sharing.sql
   - migrations/native/003-office-sharing.sql
+  - migrations/004-meeting-recap.sql
+  - migrations/native/004-meeting-recap.sql
 nativeMigrations:
   - id: migrations/002-office-editor.sql
     native: skip
@@ -690,6 +802,9 @@ nativeMigrations:
   - id: migrations/003-office-sharing.sql
     native: skip
     reason: Native schema stores shares and immutable access audit entries in physically isolated SQLite; PostgreSQL enforces two-arm forced RLS policies.
+  - id: migrations/004-meeting-recap.sql
+    native: skip
+    reason: Native schema stores owner-scoped Meeting Recap jobs in physically isolated SQLite; PostgreSQL enforces two-arm forced RLS policies.
 
 ribbon:
   hideFrameworkItems:

@@ -232,6 +232,7 @@ function migrateApplicationProvenance(userDb: string, userDir: string): void {
   const db = new Database(userDb);
   try {
     db.pragma('busy_timeout=120000');
+    require('../lib/career-signal-migrations').migrate(db);
     let columns = new Set<string>(db.prepare('PRAGMA table_info(user_signals)').all()
       .map((row: { name: string }) => row.name));
     for (const [name, declaration] of Object.entries(PROVENANCE_COLUMNS)) {

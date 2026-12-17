@@ -228,7 +228,7 @@ test('Host-process bridge runner (runner.js) JSON-RPC integration when kernel br
     assert.equal(smoke.status, 200);
     assert.equal(smoke.body.version, String(manifest.version || '1.2.1'));
 
-    for (const asset of ['audio.css', 'audio.js', 'audio-ui-helpers.js', 'dsp_engine.js', 'dsp_synth.js', 'editor-handoff.mjs']) {
+    for (const asset of ['audio.css', 'audio.js', 'audio-session.js', 'audio-ui-helpers.js', 'dsp_engine.js', 'dsp_synth.js', 'editor-handoff.mjs']) {
       const assetRes = await shim.callHttp('GET', `/api/audio/ui/${asset}`);
       assert.equal(assetRes.status, 200, `Asset /ui/${asset} must resolve cleanly through bridge shim`);
     }

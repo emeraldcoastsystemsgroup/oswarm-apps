@@ -15,8 +15,8 @@ export const IMAGE_FILTERS = Object.freeze({
   blur: Object.freeze({ min: 0, max: 64, neutral: 0, unit: 'px' }),
 });
 const TYPES = new Set(['image', 'text', 'rect', 'ellipse', 'freehand', 'adjustment', 'group', 'path']);
-export const COMMON = ['id', 'type', 'name', 'x', 'y', 'w', 'h', 'rotation', 'opacity', 'visible', 'locked', 'shadow'];
-export const FIELDS = { path: ['contours', 'fill', 'stroke', 'strokeWidth', 'fillRule', 'cap', 'join', 'dash', 'gradient', 'clip', 'sourceIds'], group: ['children', 'baseWidth', 'baseHeight'], adjustment: ['scope', 'targetId', 'exposure', 'black', 'white', 'gamma', 'saturation', 'curve'], image: ['mask', 'assetId', 'brightness', 'contrast', 'crop', ...Object.keys(IMAGE_FILTERS)], text: ['text', 'fontFamily', 'fontSize', 'fontWeight', 'fill', 'align'],
+export const COMMON = ['id', 'type', 'name', 'x', 'y', 'w', 'h', 'rotation', 'flipX', 'flipY', 'opacity', 'visible', 'locked', 'shadow'];
+export const FIELDS = { path: ['contours', 'fill', 'stroke', 'strokeWidth', 'fillRule', 'cap', 'join', 'dash', 'gradient', 'clip', 'sourceIds'], group: ['children', 'baseWidth', 'baseHeight'], adjustment: ['scope', 'targetId', 'exposure', 'black', 'white', 'gamma', 'saturation', 'curve'], image: ['mask', 'assetId', 'brightness', 'contrast', 'crop', ...Object.keys(IMAGE_FILTERS)], text: ['text', 'fontFamily', 'fontSize', 'fontWeight', 'fill', 'align', 'italic', 'underline', 'lineHeight', 'letterSpacing', 'stroke', 'strokeWidth'],
   rect: ['fill', 'stroke', 'strokeWidth', 'shape', 'radius', 'dash', 'cap', 'join'], ellipse: ['fill', 'stroke', 'strokeWidth', 'shape', 'radius', 'dash', 'cap', 'join'], freehand: ['points', 'stroke', 'strokeWidth', 'dash', 'cap', 'join'] };
 
 /** @description Reject invalid input with a stable, user-readable boundary error.
@@ -98,8 +98,21 @@ function textFields(layer) {
   demand(typeof family === 'string' && /^[a-zA-Z][a-zA-Z0-9 -]{0,63}$/.test(family), 'Unsupported font family');
   demand(Number.isInteger(weight) && weight >= 100 && weight <= 900 && weight % 100 === 0, 'Unsupported font weight');
   demand(['left', 'center', 'right'].includes(align), 'Unsupported text alignment');
+  const italic = boolean(layer.italic, false, 'Text italic'), underline = boolean(layer.underline, false, 'Text underline');
+  const lineHeight = layer.lineHeight === undefined ? 1.2 : number(layer.lineHeight, 0.8, 3, 'Line height');
+  const letterSpacing = layer.letterSpacing === undefined ? 0 : number(layer.letterSpacing, -10, 100, 'Letter spacing');
+  let stroke = null;
+  if (layer.stroke !== undefined && layer.stroke !== null) {
+    demand(typeof layer.stroke === 'string' && /^#[a-f0-9]{6}$/i.test(layer.stroke), 'Text outline needs a six-digit hex color');
+    stroke = layer.stroke.toLowerCase();
+  }
+  const rawWidth = layer.strokeWidth === undefined ? undefined : number(layer.strokeWidth, 0, 32, 'Text outline width');
+  const strokeWidth = layer.stroke === null ? 0 : rawWidth ?? (stroke ? 1 : 0);
+  const outline = strokeWidth > 0 ? { stroke: stroke ?? '#000000', strokeWidth } : {};
   return { text: text(layer.text ?? 'Text', LIMITS.text, 'Layer text'), fontFamily: family,
-    fontSize: number(layer.fontSize ?? 32, 1, 1024, 'Font size'), fontWeight: weight, align, fill: color(layer.fill, '#111827') };
+    fontSize: number(layer.fontSize ?? 32, 1, 1024, 'Font size'), fontWeight: weight, align, fill: color(layer.fill, '#111827'),
+    ...(italic ? { italic: true } : {}), ...(underline ? { underline: true } : {}),
+    ...(lineHeight !== 1.2 ? { lineHeight } : {}), ...(letterSpacing !== 0 ? { letterSpacing } : {}), ...outline };
 }
 
 function freehandFields(layer) {
@@ -251,10 +264,13 @@ export function normalizeLayer(layer) {
   demand(layer && TYPES.has(layer.type), 'Unsupported layer type');
   objectKeys(layer, [...COMMON, ...FIELDS[layer.type]], 'Layer');
   const rotation = number(layer.rotation ?? 0, -360000, 360000, 'Rotation');
+  const flipX = boolean(layer.flipX, false, 'Flip horizontal'), flipY = boolean(layer.flipY, false, 'Flip vertical');
+  demand(layer.type !== 'adjustment' || (!flipX && !flipY), 'Adjustment layers cannot be flipped');
   const result = { id: identifier(layer.id), type: layer.type, name: text(layer.name ?? layer.type, 120, 'Layer name'),
     x: number(layer.x ?? 0, -32768, 32768, 'Layer x'), y: number(layer.y ?? 0, -32768, 32768, 'Layer y'),
     w: number(layer.w ?? 100, 0.1, 32768, 'Layer width'), h: number(layer.h ?? 100, 0.1, 32768, 'Layer height'),
-    rotation: ((rotation % 360) + 540) % 360 - 180, opacity: number(layer.opacity ?? 1, 0, 1, 'Opacity'),
+    rotation: ((rotation % 360) + 540) % 360 - 180, ...(flipX ? { flipX: true } : {}), ...(flipY ? { flipY: true } : {}),
+    opacity: number(layer.opacity ?? 1, 0, 1, 'Opacity'),
     visible: boolean(layer.visible, true, 'Visibility'), locked: boolean(layer.locked, false, 'Lock'), ...(layer.shadow == null ? {} : {shadow:shadowFields(layer.shadow)}) };
   demand(layer.type !== 'adjustment' || layer.shadow == null,'Adjustment layers cannot have shadows');
   if (layer.type === 'image') return { ...result, assetId: identifier(layer.assetId), crop: cropRectangle(layer.crop),

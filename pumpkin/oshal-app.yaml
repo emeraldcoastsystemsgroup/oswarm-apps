@@ -10,12 +10,12 @@ rating:
       degrade: template
 displayName: Pumpkin
 description: >-
-  Animated talking jack-o'-lantern Halloween prop — project a glowing procedural
-  pumpkin face into an inflatable, with a lip-syncing mouth. Mimic mode says back
-  what you feed via mic; autonomous mode converses in character as a pumpkin. The
-  swarm can drive it too: pumpkin-bot holds route-backed tools to list the live
-  projector screens and make one speak on command.
-version: 1.4.0
+  Animated talking jack-o'-lantern Halloween prop - project a glowing procedural pumpkin face
+  into an inflatable, with a lip-syncing mouth. The public browser demo has locally interactive
+  control, projector, voice, saved looks, and same-device remote tabs without server writes or
+  AI spend; signed-in mode adds owner-scoped cross-device pairing and autonomous pumpkin-bot
+  replies.
+version: 1.4.5
 testing:
   version: 1
   catalog: tests/test-lab.yaml
@@ -44,6 +44,7 @@ uses:
 bots:
   - agentId: a0000000-0000-0000-0000-000000000054
     name: pumpkin-bot
+    posture: inline
     persona: personas/pumpkin-bot.yaml
     role: seasonal/jack-o-lantern-voice
     capabilities:
@@ -75,11 +76,38 @@ tools:
     executor: { executorType: api, apiEndpoint: "GET /api/pumpkin/rooms" }
     defaultAuthMode: auto
     requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
     usageInstructions: >-
       Read-only. Call it before pumpkin-speak whenever you do not already know which screen to
       talk on, or when a speak attempt reported that no projector was listening. The returned
       list is the ONLY source of which screens exist — never guess a room name.
     routingTags: [pumpkin, prop, projector, status]
+    skills: [prop-voice]
+    tags: [pumpkin, route-backed]
+
+  - name: pumpkin-read-look
+    displayName: Read a Saved Pumpkin Look
+    type: api
+    category: pumpkin
+    description: Read the caller's named saved Pumpkin look to check whether it exists and report its saved appearance settings, including colours.
+    executor: { executorType: api, apiEndpoint: "GET /api/pumpkin/presets/{input.name}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: '^[a-z0-9-]+$'
+          description: Lowercase slug shown in the saved looks picker.
+      required: [name]
+    usageInstructions: >-
+      Use this for questions about one saved look. Return only fields present in that look.
+      The live projector mode is separate. This read changes no look or screen and plays no audio.
+    routingTags: [pumpkin, look, preset, colour]
     skills: [prop-voice]
     tags: [pumpkin, route-backed]
 
@@ -183,6 +211,8 @@ migrations:
   - migrations/084-pumpkin-platform.sql
   - migrations/094-pumpkin-responses.sql
   - migrations/104-pumpkin-room-label.sql
+
+chatBot: pumpkin-bot
 
 ribbon:
   hideFrameworkItems:

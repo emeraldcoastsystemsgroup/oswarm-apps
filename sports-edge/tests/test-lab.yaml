@@ -331,7 +331,8 @@ cases:
     name: Sports Quant outlier-trimmed robustness and read-only quant routes
     purpose: >-
       Verify outlier-trimmed ROI and CLV robustness (WINNERS_REMOVED = 0.2), numeric read-only GET /quant/tonight,
-      /quant/roi, and /quant/game endpoints under reader admission, and approval gating on sports_edge_record_pick.
+      GET /quant/roi (sports_edge_roi), and GET /quant/game (sports_edge_game) endpoints under reader admission,
+      and approval gating on sports_edge_record_pick.
     level: unit
     runner:
       kind: node-test
@@ -340,8 +341,9 @@ cases:
         - tests/sports-quant.test.js
     expected:
       - Removing the top 20% winners separates a lucky longshot from durable positive-CLV, lower-Brier edge.
-      - GET /quant/tonight, /quant/roi, and /quant/game return numeric vig, edge, quarter-Kelly, and movement with zero SQL writes.
+      - GET /quant/tonight, /quant/roi (sports_edge_roi with optional strategy), and /quant/game (sports_edge_game with eventId, team, and league, plus 404 on missing match) return numeric vig, edge, quarter-Kelly, and movement with zero SQL writes.
       - Manifest and persona bind sports-quant and require approval before recording forward-test picks.
+      - The page keeps the Concierge rail and draws no chat of its own; concierge.js mounts the kernel's one chat window as sports-edge's concierge for sports-quant with the starter prompts and the board as screen_state, and sends no turn of its own.
     prerequisites:
       - runner:node-test
     sideEffects: none
@@ -351,27 +353,85 @@ cases:
       timeoutMs: 30000
       maxMemoryMb: 256
     installation: never
-  - id: sports-quant-browser
-    name: Chromium proof for collapsible Sports Quant Concierge rail
+  - id: sports-edge-one-chat-window
+    name: The Concierge rail is the one chat window as Sports Quant's concierge
     purpose: >-
-      Verify in headless Chromium at 1440x900 and 412x915 across light-blue and midnight themes that the Sports Quant
-      Concierge rail collapses cleanly, pins its composer flush to the bottom, answers numeric edges, and gates pick writes.
+      Drive the shipped page in headless Chromium at 1440x900 and at 412x915 on a touch screen, with the kernel's one
+      chat window served from a kernel platform export (OSHAL_KERNEL_PLATFORM; refused, never skipped, without one), a
+      scripted model and page-shaped Sports Edge reads.
     level: browser
     runner:
       kind: node-test
       scope: package
       files:
-        - tests/sports-quant-browser.test.cjs
+        - tests/sports-edge-one-chat-window.test.js
     expected:
-      - Right rail opens on desktop, collapses via close and toggle buttons, and starts closed on 412x915 with zero horizontal overflow.
-      - Composer stays bottom-pinned with zero outer rail scrollbar, >= 4.5:1 button contrast, numeric edge replies, and approval card gating.
+      - The rail holds the window (concierge=sports-edge, bot=sports-quant), which fills it (the right column at full height on a desktop, the whole screen on a phone) and shows its model menu, Files, Tap to talk, Keep trying and New and Recent conversations.
+      - A model picked for the request rides on the turn, which reaches sports-quant's door as sports-edge with the board on context.screen_state - the tab, the followed teams, the game in the Preview tab with its event id and the games the Games tab lists.
+      - The page draws no transcript, composer or chat request of its own, nothing scrolls sideways, no page error; the window's Close hides the rail and the Concierge button brings the same conversation back.
+      - A record_pick card runs only after Approve, once, and the Record tab on screen is read again.
     prerequisites:
       - runner:node-test
       - runtime:store-pinned-toolchain
       - runtime:chromium
+      - harness:kernel-platform-export
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Stop the fixture server.
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: sports-wire-walk-forward
+    name: Wire signal walk-forward benchmark and ingest retirement (Item A)
+    purpose: >-
+      Verify strict pre-kickoff zero-lookahead walk-forward evaluation of archived world_items
+      candidate signals against the current ensemble (Control), confirm the negative result, and
+      prove refreshWorld retires unused World wire ingest at zero feed/SQL/LLM cost.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/sports-wire-walk-forward.test.js
+    expected:
+      - Pre-kickoff windows exclude same-day and post-game buckets (zero lookahead).
+      - De-biased sentiment delta and injury-wire burst fail to beat Control Brier and MAE.
+      - refreshWorld is retired and makes zero World service, ingestFeeds, or sports_world_pulls calls.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/walk-forward-wire-signal.mjs
+        - tests/walk-forward-wire-signal-data.json
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: open-window-capture
+    name: Per-league open windows, adaptive cadence, and confirmed-open confidence (Item C)
+    purpose: >-
+      Verify per-league expected line-open windows (NFL, NCAAF, NBA across EDT/EST), adaptive 15-minute
+      in-window vs 180-minute out-of-window capture cadence, absent-poll persistence, and the strict
+      confirmed-open openerConfidence rule.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/open-window-capture.test.js
+    expected:
+      - NFL, NCAAF, and NBA open windows resolve accurately across DST boundaries and fail closed without kickoff.
+      - Capture polls active-window leagues every 15 minutes and skips intermediate ticks outside windows with zero ESPN reads.
+      - openerConfidence assigns confirmed-open only when captured inside the window after a prior no-price poll of the same game and book.
+    prerequisites:
+      - runner:node-test
     sideEffects: none
     isolation:
       mode: disposable
     limits:
-      timeoutMs: 60000
+      timeoutMs: 30000
+      maxMemoryMb: 256
     installation: never

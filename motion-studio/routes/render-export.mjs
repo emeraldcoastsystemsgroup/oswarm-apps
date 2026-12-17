@@ -13,7 +13,7 @@ import { stringifyNative, decimalId } from '../tools/native-json.mjs';
 
 export const RENDER_LIMITS = Object.freeze({
   outputBytes: 264 * 1024 * 1024, pngBytes: 8 * 1024 * 1024, maxSide: 4096,
-  deadlineMs: 300000, ticksPerSecond: 254016000000n
+  deadlineMs: 600000, ticksPerSecond: 254016000000n
 });
 const fail = (status, code) => { throw new MotionError(status, code); };
 function tick(value) {

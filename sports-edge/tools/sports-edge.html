@@ -23,7 +23,6 @@
 <script src="/shared/ui/js/surface-theme.js"></script>
 <link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
 <link rel="stylesheet" href="/api/sports-edge/concierge.css" />
-<script src="/api/jarvis/assets/jarvis-package-tools.js"></script>
 <script src="/api/sports-edge/concierge.js" defer></script>
 <style>
   /* Short aliases DERIVED from the framework theme, never literal hex — so all themes work. */
@@ -213,36 +212,8 @@
 </main>
 </div>
 
-<aside id="conciergeRail" class="concierge-rail" aria-label="Concierge">
-  <div class="concierge-header">
-    <h2>Concierge</h2>
-    <button type="button" id="conciergeClose" class="concierge-icon" aria-label="Hide concierge" title="Hide concierge">×</button>
-  </div>
-  <p class="concierge-help">Ask Sports Quant about tonight's lines, model vs book edge, closing-line value, or outlier-trimmed ROI. Pick actions require your approval.</p>
-  <div id="conciergeLog" class="concierge-log" role="log" aria-label="Sports Quant conversation" aria-live="polite"></div>
-  <div class="concierge-chips" aria-label="Quick prompts">
-    <button type="button" class="concierge-chip" data-concierge-prompt="Which games have edge tonight?">Which games have edge tonight?</button>
-    <button type="button" class="concierge-chip" data-concierge-prompt="Does the model hold up without top winners?">Does the model hold up without top winners?</button>
-    <button type="button" class="concierge-chip" data-concierge-prompt="Summarize recent pick ROI">Summarize recent pick ROI</button>
-  </div>
-  <div id="conciergeComposer" class="concierge-composer">
-    <div id="conciergeContextRow" class="concierge-context-row"></div>
-    <form id="conciergeForm" class="concierge-form">
-      <textarea id="conciergeInput" rows="2" maxlength="12000" placeholder="Ask Sports Quant about lines, edge, or ROI…" aria-label="Message to Sports Quant"></textarea>
-      <div class="concierge-controls">
-        <button type="button" id="conciergeAttach" class="concierge-icon" aria-label="Attach active board context" title="Attach active board context">+</button>
-        <button type="button" id="conciergeSpeaker" class="concierge-icon" aria-label="Read latest reply aloud" aria-pressed="false" title="Read latest reply aloud">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4 6 8H3v8h3l5 4V4Zm4 4c2 2 2 6 0 8m3-11c4 4 4 10 0 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-        <button type="button" id="conciergeMic" class="concierge-icon" aria-label="Voice input" aria-pressed="false" title="Voice input">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm7 9a7 7 0 0 1-14 0m7 7v3m-4 0h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-        <button type="submit" id="conciergeSend" class="concierge-send">Send</button>
-      </div>
-    </form>
-    <p id="conciergeNotice" class="concierge-notice" role="status"></p>
-  </div>
-</aside>
+<!-- The kernel's one chat window as Sports Quant's concierge (concierge.js mounts it here and it fills the rail). -->
+<aside id="conciergeRail" class="concierge-rail" aria-label="Sports Quant"></aside>
 
 <script>
 // Classic script, no modules — the surface convention across this codebase.
@@ -543,10 +514,14 @@ function renderPreview(d) {
       }).join('') + '</table></div>');
   }
 
+  parts.push('<div class="card" id="previewLineCard"><h2>Line movement &amp; opener confidence</h2>' +
+    '<div id="previewLineHistory" class="muted">checking captured lines…</div></div>');
+
   parts.push('<div class="row" style="margin-bottom:20px"><button class="ghost" id="rebuild">Rebuild this preview</button>' +
     '<span class="muted">built ' + esc(new Date(d.generatedAt).toLocaleString()) + '</span></div>');
 
   el('previewBody').innerHTML = parts.join('');
+  loadPreviewLineHistory(p);
   var rb = el('rebuild');
   if (rb) {
     rb.addEventListener('click', function () {
@@ -555,6 +530,42 @@ function renderPreview(d) {
         .then(renderPreview).catch(function (e) { rb.disabled = false; rb.textContent = 'Rebuild this preview'; alert(e.message); });
     });
   }
+}
+
+function openerBadge(conf) {
+  if (conf === 'confirmed-open') return '<span class="pill proven">Confirmed open</span>';
+  if (conf === 'observed-early') return '<span class="pill unproven">Observed early</span>';
+  if (conf === 'late-pickup') return '<span class="pill">Late pickup</span>';
+  return '<span class="pill muted">Unknown opener</span>';
+}
+
+function loadPreviewLineHistory(p) {
+  var boxEl = el('previewLineHistory');
+  if (!boxEl || !p || !p.eventId) return;
+  var url = API + '/lines/' + encodeURIComponent(p.eventId) + (p.date ? '?kickoff=' + encodeURIComponent(p.date) : '');
+  fetch(url, { credentials: 'same-origin' }).then(function (r) {
+    if (!r.ok) return null;
+    return r.json();
+  }).then(function (data) {
+    if (!data || !data.movement || !data.movement.firstSeen) {
+      boxEl.innerHTML = '<span class="muted">No captured line history for this game yet.</span>';
+      return;
+    }
+    var m = data.movement, first = m.firstSeen, latest = m.latest || first;
+    var winTag = m.firstInOpenWindow ? 'in open window' : 'outside open window';
+    var priorTag = m.firstPriorPollAbsent ? 'prior poll had no price' : 'no prior empty poll';
+    var lead = Number.isFinite(m.openerLeadHours) ? ' &middot; ' + m.openerLeadHours + 'h before kickoff' : '';
+    var moveTxt = m.netSpreadMove === null ? 'no spread move recorded' : 'net move ' + signed(m.netSpreadMove) + ' pts';
+    boxEl.innerHTML = '<div class="row" style="margin-bottom:8px">' + openerBadge(m.openerConfidence) +
+      '<span class="pill">' + esc(winTag) + '</span>' +
+      '<span class="pill">' + esc(priorTag) + '</span>' +
+      '<span class="muted">' + esc(first.book || 'book') + lead + '</span></div>' +
+      '<div class="muted">First seen: ' + esc(first.homeSpread === null ? '—' : p.homeTeam + ' ' + signed(first.homeSpread)) +
+      ' &rarr; Latest: ' + esc(latest.homeSpread === null ? '—' : p.homeTeam + ' ' + signed(latest.homeSpread)) +
+      ' &middot; ' + esc(moveTxt) + ' &middot; ' + esc((data.observations || []).length) + ' quote step(s)</div>';
+  }).catch(function () {
+    boxEl.innerHTML = '<span class="muted">Line history unavailable.</span>';
+  });
 }
 
 function box(k, v) { return '<div class="linebox"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>'; }
@@ -690,8 +701,12 @@ el('refreshNow').addEventListener('click', function () {
 jget(API + '/status').then(function (d) {
   var r = d.refresh || {}, last = r.lastPassAt || r.lastRun;
   el('updatedLine').textContent = last ? 'Updated ' + new Date(last).toLocaleString() : 'Not refreshed yet';
+  var cad = r.lineCaptureCadence;
+  var winNote = cad && cad.activeWindowLeagues && cad.activeWindowLeagues.length
+    ? ' · open window (' + cad.activeWindowLeagues.join('/').toUpperCase() + ' ' + cad.currentMinutes + 'm poll)'
+    : '';
   var head = 'NFL ' + d.season.nfl + ' · NBA ' + d.season.nba +
-    (last ? ' · refreshed ' + new Date(last).toLocaleString() : ' · not refreshed yet');
+    (last ? ' · refreshed ' + new Date(last).toLocaleString() : ' · not refreshed yet') + winNote;
   el('statusline').textContent = head;
   if (!r.schedule) return;
   var hours = Math.round((Number(r.intervalMinutes) || 180) / 6) / 10;

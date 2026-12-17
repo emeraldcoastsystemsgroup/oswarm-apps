@@ -81,7 +81,7 @@ function decryptSessionValue(blob) {
   if (stored.startsWith('v2:')) {
     throw sessionCryptoError(
       SESSION_SECRET_UNSUPPORTED_ENVELOPE,
-      'Kernel v2 connector ciphertext must be resolved by the OSHAL token broker; refusing to use it as a provider credential.',
+      'Kernel v2 connector ciphertext must be resolved by the Open Swarm token broker; refusing to use it as a provider credential.',
     );
   }
   if (!isLegacySessionEncryptedValue(stored)) {

@@ -197,6 +197,9 @@ test('plan.docx carries no Markdown markers and no figure tokens through the rea
   const { venture } = await computedVenture('sweep10-docx light');
   const out = await get('GET /ventures/:id/export/plan.docx', { id: venture.id });
   assert.equal(out.code, 200, JSON.stringify(out.body).slice(0, 300));
+  const repeated = await get('GET /ventures/:id/export/plan.docx', { id: venture.id });
+  assert.equal(repeated.code, 200, JSON.stringify(repeated.body).slice(0, 300));
+  assert.deepEqual(repeated.body, out.body, 'the same saved plan must satisfy the native share digest');
   const JSZip = require(path.join(NM, 'jszip'));
   const xml = await (await JSZip.loadAsync(out.body)).file('word/document.xml').async('string');
   const text = xml.replace(/<[^>]+>/g, ' ');

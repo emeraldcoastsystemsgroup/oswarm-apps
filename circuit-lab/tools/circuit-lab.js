@@ -6,6 +6,8 @@
   const ENGINE_SHORT = 'The circuit engine is not answering on this installation.';
   const Canvas = window.CircuitLabCanvas, Plot = window.CircuitLabPlot, Board = window.CircuitLabBoard;
   const state = { view: 'schematic', caps: null, catalog: [], designs: [], design: null, runs: [], waveforms: null, report: null, picked: [], timeIndex: 0, playing: false, playStart: 0, lastSeen: '', pollTimer: null, saveTimer: null, saving: false, dirty: false, selection: null, epoch: 0, history: { past: [], future: [] }, snapshot: '', clipboard: null, inspectorDirty: false, saveError: null, pending: new Set() };
+  let runRequest = 0;
+  let displayedRun = null;
 
   // ── Local history (undo / redo over circuit snapshots) ─────────────────────
   const snapshotNow = () => JSON.stringify(Canvas.circuit());
@@ -135,14 +137,22 @@
   }
   async function gearToCad() {
     const sel = state.selection; if (!sel || sel.kind !== 'part' || !state.design) return;
+    const button = $('gear-to-cad');
+    if (button.disabled) return;
+    button.disabled = true;
     try {
       const out = await api('/designs/' + state.design.design_id + '/parts/' + sel.id + '/gear-profile');
       const res = await fetch(out.cadStudio.path, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(out.cadStudio.body) });
       if (res.status === 404) { toast('CAD Studio is not installed on this box.', 'error'); return; }
       if (!res.ok) { let msg = 'HTTP ' + res.status; try { const b = await res.json(); msg = b.message || (b.build && (b.build.reason || b.build.error)) || b.error || msg; } catch (_) { /* keep */ } toast('CAD Studio refused the gear: ' + msg, 'error'); return; }
-      toast('Gear sent to CAD Studio (' + out.outline.points + ' outline points).', 'ok');
-      setTimeout(() => { window.top.location = out.next; }, 400);
+      const model = (await res.json())?.model?.model_id;
+      if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(model || '')) {
+        toast('CAD Studio saved the gear but did not return its part ID. Check the CAD Studio part list.', 'error');
+        return;
+      }
+      window.top.location = '/api/cad-studio/app?model=' + encodeURIComponent(model);
     } catch (e) { toast(e.message, 'error'); }
+    finally { button.disabled = false; }
   }
 
   // ── Designs ────────────────────────────────────────────────────────────────
@@ -188,7 +198,7 @@
     else if (state.design && out.design.design_id !== state.design.design_id) return;
     state.design = out.design; state.lastSeen = out.design.updated_at;
     renderDesign();
-    if (out.run && out.run.report) { state.report = out.run.report; await loadWaveforms(out.design); renderRun(); }
+    if (out.run?.report || newDesign) await loadReport(out.design);
     if (out.build) showBuild(out.build);
     if (newDesign) startPoll();
     refreshRuns().catch(() => {});
@@ -240,10 +250,22 @@
     $('sim-rest').checked = d.sim.startFromRest !== false;
     for (const k of ['reltol', 'gmin']) if (document.activeElement !== $('sim-' + k)) $('sim-' + k).value = d.sim[k] == null ? '' : d.sim[k];
     $('sim-method').value = d.sim.method || '';
-    $('downloads').replaceChildren();
-    if (d.artifacts && d.artifacts.report) ['waveforms', 'netlist', 'report'].forEach((k) => $('downloads').appendChild(el('a', { href: d.artifacts[k] + '?download', text: k, style: 'margin-right:12px' })));
+    renderDownloads();
     renderRuns();
     renderInspector();
+  }
+  function renderDownloads() {
+    const downloads = $('downloads');
+    downloads.replaceChildren();
+    if (!displayedRun?.artifacts?.report || displayedRun.designId !== state.design?.design_id) return;
+    const { run, artifacts } = displayedRun;
+    const name = state.design.title.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 60) || 'circuit';
+    downloads.appendChild(el('span', { text: 'Run ' + run + ' files ', style: 'margin-right:12px' }));
+    for (const [key, extension] of Object.entries({ waveforms: 'json', netlist: 'cir', report: 'json' })) {
+      if (!artifacts[key]) continue;
+      downloads.appendChild(el('a', { href: artifacts[key],
+        download: name + '-run' + run + '-' + key + '.' + extension, text: key, style: 'margin-right:12px' }));
+    }
   }
   function renderRuns() {
     const ul = $('runs'); ul.replaceChildren();
@@ -256,18 +278,32 @@
     catch (e) { if (e.body && e.body.build) { showBuild(e.body.build); if (e.body.design) await adopt(e.body); } else toast(e.message, 'error'); }
   }
   async function showRun(run) {
-    if (!state.design) return;
-    try { const out = await api('/designs/' + state.design.design_id + '/runs/' + run); state.report = out.run.report; await loadWaveforms(state.design, run); renderRun(); }
-    catch (e) { toast(e.message, 'error'); }
+    const design = state.design;
+    if (!design) return;
+    const request = ++runRequest;
+    try {
+      const out = await api('/designs/' + design.design_id + '/runs/' + run);
+      if (request !== runRequest || design.design_id !== state.design?.design_id) return;
+      await displayRun(design.design_id, run, out.run.report, out.artifacts, request);
+    } catch (e) {
+      if (request === runRequest && design.design_id === state.design?.design_id) toast(e.message, 'error');
+    }
   }
-  async function loadReport(design) {
-    state.report = design.report || null; state.waveforms = null;
-    if (design.run_count > 0 && design.artifacts && design.artifacts.waveforms) await loadWaveforms(design);
+  function loadReport(design) {
+    return displayRun(design.design_id, design.run_count, design.report, design.artifacts, ++runRequest);
+  }
+  async function displayRun(designId, run, report, artifacts, request) {
+    let waveforms = null;
+    if (run > 0 && artifacts?.waveforms) {
+      try { waveforms = await api('/designs/' + designId + '/runs/' + run + '/artifacts/waveforms'); }
+      catch (_) { /* The report and file links remain usable when the plot read fails. */ }
+    }
+    if (request !== runRequest || designId !== state.design?.design_id) return;
+    state.report = report || null;
+    state.waveforms = waveforms;
+    displayedRun = { designId, run, artifacts };
+    renderDownloads();
     renderRun();
-  }
-  async function loadWaveforms(design, run) {
-    try { state.waveforms = await api('/designs/' + design.design_id + '/runs/' + (run || design.run_count) + '/artifacts/waveforms'); }
-    catch (_) { state.waveforms = null; }
   }
 
   // ── Run, timeline, plots ───────────────────────────────────────────────────
@@ -680,10 +716,48 @@
   }
   ['sim-stop', 'sim-step', 'sim-rest', 'sim-reltol', 'sim-gmin', 'sim-method'].forEach((id) => $(id).addEventListener('change', saveSim));
   ['input', 'change'].forEach((type) => $('props-form').addEventListener(type, () => { state.inspectorDirty = true; }));
-  $('rename-design').addEventListener('click', async () => {
+  const renameDialog = $('rename-dialog');
+  const renameInput = $('rename-name');
+  const renameCancel = $('rename-cancel');
+  const renameSave = $('rename-save');
+  const renameError = $('rename-error');
+  let renameDesignId;
+  $('rename-design').addEventListener('click', () => {
     if (!state.design) return;
-    const title = window.prompt('Circuit name', state.design.title); if (!title) return;
-    try { await adopt(await api('/designs/' + state.design.design_id, { method: 'PATCH', json: { title } })); } catch (e) { toast(e.message, 'error'); }
+    renameDesignId = state.design.design_id;
+    renameInput.value = state.design.title;
+    renameInput.setCustomValidity('');
+    renameError.hidden = true;
+    renameDialog.showModal();
+    renameInput.select();
+  });
+  renameInput.addEventListener('input', () => renameInput.setCustomValidity(''));
+  renameDialog.addEventListener('keydown', (event) => event.stopPropagation());
+  renameDialog.addEventListener('cancel', (event) => { if (renameSave.disabled) event.preventDefault(); });
+  renameCancel.addEventListener('click', () => renameDialog.close());
+  $('rename-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (renameSave.disabled) return;
+    const title = renameInput.value.trim();
+    if (!title) {
+      renameInput.setCustomValidity('Enter a circuit name.');
+      renameInput.reportValidity();
+      return;
+    }
+    renameError.hidden = true;
+    renameSave.disabled = renameCancel.disabled = renameInput.readOnly = true;
+    renameSave.textContent = 'Saving…';
+    try {
+      await track(api('/designs/' + renameDesignId, { method: 'PATCH', json: { title } }).then((out) => adopt(out)));
+      renameDialog.close();
+    } catch (error) {
+      renameError.textContent = 'Could not rename the circuit. ' + error.message;
+      renameError.hidden = false;
+      renameInput.focus();
+    } finally {
+      renameSave.disabled = renameCancel.disabled = renameInput.readOnly = false;
+      renameSave.textContent = 'Save name';
+    }
   });
   $('delete-design').addEventListener('click', async () => {
     if (!state.design || !window.confirm('Delete "' + state.design.title + '" and its runs?')) return;

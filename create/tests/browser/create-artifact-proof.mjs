@@ -56,11 +56,12 @@ async function completed(value) { await value.surface.locator('html').evaluate((
 /** Hold a completed real HTTP response until the later current-canvas action has finished. */
 async function hold(value, suffix) {
   let release, observed; const gate = new Promise(done => { release = done; }), seen = new Promise(done => { observed = done; });
-  await value.context.route(value.fixture.origin + suffix, async route => {
+  const url = value.fixture.origin + suffix;
+  await value.context.route(target => target.href === url, async route => {
     const response = await route.fetch(); await response.body(); observed(); await gate; await route.fulfill({ response });
   }, { times: 1 });
-  return { seen, release: async () => {
-    const response = value.page.waitForResponse(row => new URL(row.url()).pathname.endsWith(suffix)); release();
+  return { seen, resume: release, release: async () => {
+    const response = value.page.waitForResponse(row => row.url() === url); release();
     await (await response).finished(); await frames(value);
   } };
 }
@@ -87,14 +88,41 @@ test('shared open dispatch reaches actual Home/controller and creates one editab
   await value.surface.locator('#saveStatus').filter({ hasText: /Saved/ }).waitFor();
   assert.equal(value.fixture.editor.state.projects.size, 1);
   assert.equal(new URL(value.page.url()).searchParams.has('artifact'), false);
-  await value.page.locator('#home').click(); await value.surface.locator('#heroTitle').waitFor(); await frames(value);
+  await value.page.locator('#home').click(); await value.surface.getByRole('heading', { name: 'Continue creating', exact: true }).waitFor(); await frames(value);
   assert.equal(value.fixture.state.reads, 1); assert.equal(value.fixture.editor.state.uploads, 1); clean(value);
+});
+
+test('Create opens an admitted image while another studio access read is pending', async t => {
+  const value = await open(t, { path: '/source' });
+  const otherStudio = await hold(value, '/api/authorization/me?app=video');
+  try {
+    await value.page.locator('#send').click();
+    await otherStudio.seen;
+    await value.surface.locator('#layerCount').filter({ hasText: /^1$/ }).waitFor();
+    assert.equal(value.fixture.state.reads, 1);
+    assert.equal(value.fixture.editor.state.uploads, 1);
+  } finally { otherStudio.resume(); }
+  clean(value);
+});
+
+test('Create saves an admitted image while its brand kit read is pending', async t => {
+  let brandKit;
+  const value = await open(t, { query: { artifact: REF }, waitReady: false,
+    beforeGoto: async value => { brandKit = await hold(value, '/api/create/brand-kit'); } });
+  try {
+    await brandKit.seen;
+    await value.surface.locator('#layerCount').filter({ hasText: /^1$/ }).waitFor();
+    await value.surface.locator('#saveStatus').filter({ hasText: /Saved · revision 1/ }).waitFor();
+    assert.equal(value.fixture.state.reads, 1);
+    assert.equal(value.fixture.editor.state.uploads, 1);
+  } finally { brandKit.resume(); }
+  clean(value);
 });
 
 test('an ordinary Create visit remains Home without file reads or project writes', async t => {
   const value = await open(t, { path: '/cockpit/', query: { app: 'create', keep: 'workspace' } });
   await value.surface.locator('#recentGrid .empty').waitFor(); await frames(value);
-  assert.equal(await value.surface.locator('#heroTitle').innerText(), 'Your creative workspace');
+  await value.surface.getByRole('heading', { name: 'Continue creating', exact: true }).waitFor();
   assert.equal(value.fixture.state.reads, 0); assert.equal(value.fixture.editor.state.uploads, 0);
   assert.deepEqual(await value.page.evaluate(() => window.navigationMessages), []); clean(value);
 });

@@ -52,14 +52,16 @@ test('the custom ops the page advertises are exactly the ones its handler applie
   assert.match(handler, /if \(proposal\) proposeOrder\(proposal\)/, 'a relayed open_uber_eats proposes, it never opens');
   assert.doesNotMatch(handler, /requestOrder\(|window\.open/, 'the handler never hands off by itself');
 });
-test('Uber Eats opens from the explicit hand-off only; a chat reply becomes a confirm card', () => {
+test('Uber Eats opens from the explicit hand-off only; the concierge window hands off with its own approval card', () => {
   const opens = [...page.matchAll(/window\.open\(/g)];
   assert.equal(opens.length, 1, 'exactly one hand-off site');
   assert.match(fn('requestOrder'), /window\.open\(result\.checkoutUrl, '_blank'\)/, 'and it is the explicit hand-off');
-  const chat = fn('sendChat');
-  assert.doesNotMatch(chat, /window\.open|checkoutUrl/, 'the chat reply never opens a hand-off');
-  assert.match(chat, /if \(result\.proposal\) proposeOrder\(result\.proposal\)/);
-  assert.match(chat, /hydrateCards\(result\.cards\)/, 'chat-shown restaurants get working Order buttons');
+  // 1.5.7: no chat turn of the page's own; the concierge is the kernel's one chat window, and its hand-off is the
+  // open-uber-eats approval card, which reloads Opened in Uber Eats and opens nothing from the page.
+  assert.doesNotMatch(page, /function sendChat|id="chatInput"|\$\{API\}\/chat`/, 'no chat turn of the page\'s own');
+  assert.match(page, /mountJarvisChat\(host, \{ app: 'eats', bot: 'eats-concierge', title: 'Eats Concierge'/);
+  assert.match(fn('onConciergeCard'), /loadHistory\(\)/);
+  assert.doesNotMatch(fn('onConciergeCard'), /window\.open|requestOrder\(/, 'an approved card never opens a second link');
   assert.match(fn('proposeOrder'), /op: 'propose', actionId: 'open_uber_eats'/);
   assert.doesNotMatch(fn('proposeOrder'), /requestOrder\(|window\.open/, 'proposing never hands off');
   const click = fn('onProposalClick');

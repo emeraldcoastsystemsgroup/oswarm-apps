@@ -23,7 +23,7 @@ function mount({onRefused}){
  let catalog=FALLBACK,current=0,prefs=null,tokens=null,topicsSeeded=null;
  const summaries=new Map(),dirty=new Map(),inflight=new Map();
  /** The desk routes, read with the person's session. A refusal is thrown to the one load that asked, never broadcast: only the newest load of a desk may clear the page. */
- async function api(path,body){const r=await fetch(API+path,{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json',...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});const b=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(r.status===401?'Sign in through OSHAL to continue.':r.status===403?'Your current OSHAL role does not permit this operation.':b.error||'Request unavailable (HTTP '+r.status+').'),{status:r.status});return b;}
+ async function api(path,body){const r=await fetch(API+path,{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json',...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});const b=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(r.status===401?'Sign in through Open Swarm to continue.':r.status===403?'Your current Open Swarm role does not permit this operation.':b.error||'Request unavailable (HTTP '+r.status+').'),{status:r.status});return b;}
  const desk=id=>catalog.find(d=>d.id===id)||FALLBACK.find(d=>d.id===id);
  const has=id=>sections.has(id);
  /** The kernel's own routes, read with the person's session; a refusal here never clears the desk, it only leaves that line unknown. */
@@ -31,7 +31,7 @@ function mount({onRefused}){
  /** @description The four topics exist for this person after the first open: each missing one is saved with channel none, so the Notifications page lists it and the person picks the channel there. Nothing is sent. */
  async function ensureTopics(){
   const want=catalog.map(d=>d.topic).filter(Boolean);if(!want.length)return;
-  const read=await kernel(NOTIFY_PREFS);if(!read.ok){topicsSeeded={error:read.status===401?'Sign in through OSHAL to register the desk topics.':'The notification preferences could not be read (HTTP '+read.status+').'};return;}
+  const read=await kernel(NOTIFY_PREFS);if(!read.ok){topicsSeeded={error:read.status===401?'Sign in through Open Swarm to register the desk topics.':'The notification preferences could not be read (HTTP '+read.status+').'};return;}
   prefs=read.body;const have=new Set((prefs.prefs||[]).map(p=>p.topic)),added=[],failed=[];
   for(const topic of want.filter(t=>!have.has(t))){const saved=await kernel(NOTIFY_PREFS,{method:'POST',body:JSON.stringify({topic,channel:'none',enabled:true})});if(saved.ok){added.push(topic);prefs=saved.body.prefs?{...prefs,prefs:saved.body.prefs}:prefs;}else failed.push(topic+' (HTTP '+saved.status+')');}
   topicsSeeded={added,failed};
@@ -140,7 +140,7 @@ function mount({onRefused}){
   }catch(e){
    if(mine!==current)return;
    const named=desk(id)||d;
-   if([401,403].includes(e.status)){clear();onRefused?.();status(id,e.status===401?'Sign in through OSHAL to continue.':'Your role does not include '+named.label+'. Ask an administrator for the '+(named.role||'desk')+' role.','bad');return;}
+   if([401,403].includes(e.status)){clear();onRefused?.();status(id,e.status===401?'Sign in through Open Swarm to continue.':'Your role does not include '+named.label+'. Ask an administrator for the '+(named.role||'desk')+' role.','bad');return;}
    status(id,e.message,'bad');}
  }
  function clear(){summaries.clear();dirty.clear();for(const [id,section]of sections){for(const key of ['firing','sources','rules','runbooks','settings'])document.getElementById(id+'-'+key+'-body')?.replaceChildren();status(id,'Reconnect and load '+(desk(id)?.label||id)+'.');void section;}}

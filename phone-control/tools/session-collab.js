@@ -58,7 +58,7 @@ const COMP_CHAT_PY = [
   'd=os.path.expanduser("~/.cache/oshal-phone-bridge");os.makedirs(d,mode=0o700,exist_ok=True)',
   'if m.get("send"):',
   '    open(os.path.join(d,"chat-inbox.jsonl"),"a",encoding="utf-8").write(json.dumps(m)+"\\n")',
-  '    if shutil.which("notify-send"): subprocess.run(["notify-send","oshal Session",m["body"][:200]],timeout=4)',
+  '    if shutil.which("notify-send"): subprocess.run(["notify-send","Open Swarm Session",m["body"][:200]],timeout=4)',
   'out=os.path.join(d,"chat-outbox.jsonl");replies=[]',
   'if os.path.isfile(out):',
   '    replies=[ln.strip() for ln in open(out,encoding="utf-8").read().splitlines() if ln.strip()][-10:]',
@@ -140,7 +140,7 @@ async function listRemoteFiles(ctx) {
   const statusEl = ctx.$('filesStatus');
   if (phone?.platform === 'ios' || ctx.selectedRdp()) {
     statusEl.textContent = ctx.selectedRdp()
-      ? 'Direct file listing requires oshal Node on that desktop; RDP sessions stream screen, mouse and keyboard.'
+      ? 'Direct file listing requires Orbit on that desktop; RDP sessions stream screen, mouse and keyboard.'
       : 'iPhone Bluetooth keyboard and AirPlay mirroring do not expose iPhone storage; use AirDrop or iCloud Drive.';
     return;
   }
@@ -193,7 +193,7 @@ async function uploadSelectedFile(ctx, file) {
   if (!file || !targetKey) return;
   if (ctx.selectedPhone()?.platform === 'ios' || ctx.selectedRdp()) {
     statusEl.textContent = ctx.selectedRdp()
-      ? 'Direct file uploads require oshal Node on that desktop.'
+      ? 'Direct file uploads require Orbit on that desktop.'
       : 'iPhone sessions do not carry file uploads over Bluetooth or AirPlay.';
     return;
   }

@@ -12,11 +12,11 @@ import oshal_phone_mirror  # noqa: E402
 import oshal_phone_ops  # noqa: E402
 import oshal_phone_lan  # noqa: E402
 
-VERSION = '1.15.0'
+VERSION = '1.20.6'
 MAX_OUT = 19000
 CHUNK = 16000
 FILES = ('oshal_phone_bridge.py', 'oshal_phone_ble.py', 'oshal_phone_mirror.py', 'oshal_phone_ops.py', 'oshal_phone_lan.py',
-         'oshal_phone_links.py', 'oshal_phone_play.py', 'oshal_phone_apps.py')
+         'oshal_phone_links.py', 'oshal_phone_play.py', 'oshal_phone_apps.py', 'oshal_phone_front.py')
 WRAPPER = 'oshal-phone-bridge'
 ADB_PACKAGES = ['adb', 'android-libbase', 'android-libboringssl', 'android-libcutils', 'android-liblog', 'android-libziparchive']
 EARLIER_PORT_HEX = '0100007F:BADB'
@@ -836,7 +836,7 @@ HELP = {
     'ble-pair-window': 'open pairing window [seconds=120]', 'ble-devices': 'paired iPhones',
     'ble-remove': 'forget paired device: address=...', 'ble-type': 'type on iPhone: text=... [enter=true]',
     'ble-pair-answer': 'answer a device waiting to pair: address=... allow=true|false',
-    'ble-keep': 'keep a device paired before oshal asked: address=...',
+    'ble-keep': 'keep a device paired before Open Swarm asked: address=...',
     'ble-key': 'key=Home|Spotlight|VolumeUp|VolumeDown|Enter|Escape|Backspace|Tab|Up|Down|Left|Right',
     'ble-mouse': 'move iPhone pointer: dx= dy= [click=true] [rehome=true]',
     'ble-move': 'move iPhone pointer: nx=0..1 ny=0..1',
@@ -864,7 +864,7 @@ HELP = {
     'lan-discover': 'find TVs and streaming sticks on this computer\'s home network, read-only, installs nothing '
                     '[wake=[{"mac":..,"address":..}] wakes only those saved TVs]',
     'lan-control': 'kind=android-tv|samsung-tizen|roku address=<private IPv4> action=wake|off|volume_up|volume_down|mute|'
-                   'up|down|left|right|select|home|back|play_pause|launch_url|open_app|pair [mac=..] [url=https://..]',
+                   'up|down|left|right|select|home|back|play_pause|launch_url|open_app|pair|launch_app|list_apps|active_app [mac=..] [url=https://..] [app=id]',
 }
 
 

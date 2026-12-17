@@ -1,9 +1,11 @@
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { startPostgres, resetPostgres } from './video-editor-postgres.fixture.mjs';
-import { mediaBytes, clipProbe } from './video-editor.fixture.mjs';
+import { mediaBytes, clipProbe, packageRoot } from './video-editor.fixture.mjs';
 import { chromium, openEditor } from './video-editor-browser.fixture.mjs';
+import { kernelPlatform, windowKernel, mountWindow, chatWindow } from '../../scripts/one-chat-window/kernel-window.mjs';
 
 const PHONE = { viewport: { width: 412, height: 743 }, device: { isMobile: true, hasTouch: true, deviceScaleFactor: 2.625 } };
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
@@ -49,12 +51,12 @@ for (const [size, options] of [['phone 412x743', PHONE], ['desktop 1440x900', DE
   });
 
   test(`${size}: one tool row with More last, live Stickers/Filters/clip tools and zero RP-VID placeholders`, async t => {
-    const { page, errors } = await openEditor(t, browser, database, { ...options, theme: 'light-blue' });
+    const platform = kernelPlatform(resolve(packageRoot, '../../oshal-kernel/platform')), kernel = windowKernel();
+    const { page, errors } = await openEditor(t, browser, database, { ...options, theme: 'light-blue', extend: app => mountWindow(app, { platform, kernel }) });
     const row = page.locator('[data-ds-toolrow]');
     assert.equal(await row.count(), 1);
     assert.equal(await page.locator('[data-ds-backlog^="RP-VID-"]').count(), 0, 'zero RP-VID placeholders anywhere');
     assert.equal(await page.locator('[data-ds-backlog="RP-ALL-01"]').count(), 0, 'no duplicate greyed RP-ALL-01 Summarize placeholder');
-    assert.equal(await page.locator('[data-concierge-prompt="Summarize"]').count(), 1, 'kernel-owned live Summarize prompt is present');
     const labels = await row.locator('button').evaluateAll(buttons => buttons.map(button => button.querySelector('.video-word')?.textContent ?? button.textContent));
     assert.equal(labels.at(-1), 'More', 'More is the last item of the row');
     for (const label of ['Add', 'Text', 'Audio', 'Stickers', 'Filters']) assert.ok(labels.includes(label), `${label} is live in the row`);
@@ -83,6 +85,24 @@ for (const [size, options] of [['phone 412x743', PHONE], ['desktop 1440x900', DE
     const doneBtn = row.getByRole('button', { name: /Done/ });
     await doneBtn.scrollIntoViewIfNeeded(); await press(page, doneBtn, touch);
     assert.equal(await row.getByRole('button', { name: /Stickers/ }).count(), 1, 'Done returns to the main tools');
+    // The row's Concierge opens the one chat window, pressed as a person presses it (the editor opens with it closed),
+    // and the kernel's live Summarize prompt is one of the window's starters.
+    const concierge = row.getByRole('button', { name: /Concierge/ });
+    const shown = () => page.locator('iframe.jarvis-chat-frame').evaluate(frame => { const box = frame.getBoundingClientRect(); return frame.getClientRects().length > 0 && box.width > 0 && box.height > 0; });
+    assert.equal(await shown(), false, 'the editor opens with its concierge closed');
+    await concierge.scrollIntoViewIfNeeded(); await press(page, concierge, touch);
+    const chat = await chatWindow(page), summarize = chat.locator('#chips [data-concierge-prompt="Summarize"]');
+    await summarize.waitFor();
+    assert.match(await page.locator('iframe.jarvis-chat-frame').getAttribute('src'), /[?&]concierge=video&bot=video-editor(&|$)/, 'the row\'s Concierge opens Video\'s own concierge');
+    assert.equal(await summarize.count(), 1, 'kernel-owned live Summarize prompt is present');
+    assert.equal(await page.locator('[data-concierge-prompt]').count(), 0, 'the page draws no prompt chip of its own');
+    // The window's own Close closes it (on a phone too, where it opens as a sheet), and the row's Concierge opens it again.
+    await press(page, chat.locator('.jc-header .jc-panel-close'), touch);
+    await page.waitForFunction(() => { const frame = document.querySelector('iframe.jarvis-chat-frame'), box = frame?.getBoundingClientRect(); return !frame || !frame.getClientRects().length || !box.width || !box.height; }, null, { timeout: 5000 }).catch(() => {});
+    assert.equal(await shown(), false, 'the window\'s own Close closes the concierge');
+    await concierge.scrollIntoViewIfNeeded(); await press(page, concierge, touch);
+    await chat.locator('.jc-composer #typein').waitFor({ state: 'visible' });
+    assert.equal(await shown(), true, 'the row\'s Concierge opens it again');
     assert.deepEqual(errors, []);
   });
 
@@ -128,10 +148,10 @@ test('Delete project asks in the page, never in a native dialog', async t => {
   assert.deepEqual(errors, []);
 });
 
-test('the manifest declares graphite and version 1.14.1', async () => {
+test('the manifest declares graphite and version 1.14.6', async () => {
   const manifest = await readFile(new URL('../oshal-app.yaml', import.meta.url), 'utf8');
   assert.match(manifest, /^theme: graphite$/m);
-  assert.match(manifest, /^version: 1\.14\.1$/m);
+  assert.match(manifest, /^version: 1\.14\.6$/m);
 });
 
 test('Add media withholds Generate a clip when no Vids worker is online and offers it when one is online', async t => {

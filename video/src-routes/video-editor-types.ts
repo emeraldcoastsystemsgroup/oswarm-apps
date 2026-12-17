@@ -1,19 +1,30 @@
 import type { Pool } from 'pg';
 import type { PackageAuthorizationContext } from '@/app/composition/application-authorization-runtime';
-import type { TimelineDocument } from './video-edit-compiler';
+import type { MotionSource, TimelineDocument } from './video-edit-compiler';
 
 export type { TimelineDocument };
 export interface EditorOwner { issuer: string; sub: string }
 export interface EditorProjectInput { title: string; document: TimelineDocument }
 export interface EditorProjectMetadata { id: string; title: string; revision: number; createdAt: string; updatedAt: string }
 export interface EditorProjectSnapshot extends EditorProjectMetadata { document: TimelineDocument }
-export interface EditorRevisionMetadata { revision: number; title: string; createdAt: string }
+export interface EditorRevisionMetadata { revision: number; title: string; createdAt: string; summary?: string }
+export interface EditorRevisionRestoreResult { project: EditorProjectSnapshot; restoredFromRevision: number }
 
 /** @description Verified metadata of one immutable uploaded file; `frames` is counted in the 30 fps project time base. */
 export interface EditorMedia {
-  id: string; kind: 'video' | 'audio'; bytes: number; sha256: string; container: 'mp4' | 'wav';
-  videoCodec: 'h264' | null; audioCodec: string | null; width: number | null; height: number | null;
+  id: string; kind: 'video' | 'audio'; bytes: number; sha256: string; container: 'mp4' | 'webm' | 'wav';
+  videoCodec: 'h264' | 'vp8' | 'vp9' | null; audioCodec: string | null; width: number | null; height: number | null;
   frames: number; durationMs: number; hasAudio: boolean;
+}
+
+/** @description Ready-to-place source payload matching tools/editor/timeline-validation.mjs for addSource. */
+export type EditorMediaSourceMetadata =
+  | { kind: 'video'; asset: string; name: string; frames: number; width: number; height: number; audio: boolean; motion?: MotionSource }
+  | { kind: 'audio'; asset: string; name: string; frames: number };
+
+/** @description Owned upload item returned by GET /editor/media and video-list-media. */
+export interface EditorMediaListItem extends EditorMedia {
+  title: string; mimeType: 'video/mp4' | 'video/webm' | 'audio/wav'; createdAt: string; sourceMetadata: EditorMediaSourceMetadata;
 }
 
 /** @description The slice of the per-package framework context the editor reads. */

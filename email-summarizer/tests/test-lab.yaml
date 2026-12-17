@@ -17,8 +17,8 @@ cases:
       timeoutMs: 15000
     installation: safe-smoke
   - id: digest-seal
-    name: Digest sealed by the kernel
-    purpose: Exercise the compiled digest seal and POST /summary against a double of the kernel's personal-data seal.
+    name: Digest sealed by the kernel (email-digest)
+    purpose: Exercise the compiled digest seal, email-digest (GET /api/email/digest), and POST /summary against a double of the kernel's personal-data seal.
     level: unit
     runner:
       kind: node-test
@@ -102,10 +102,10 @@ cases:
       - A pass that reaches its deadline keeps what it stored; the next pass asks Gmail only for mail newer and older than the copy, never the stored range again; a state left by passes that did not resume picks up from its last run.
       - A copy still filling answers only a window it reaches; a longer search reads Gmail live.
       - A failed Gmail read keeps the stored mail, records the failure on the state and is reported.
-      - A search matches words at word starts (prep finds preparation, act is not found inside contact), honours OR, from: and newer_than:, and lists the closest matches marked matchedAll false when no message holds every word.
+      - "A search matches words at word starts (prep finds preparation, act is not found inside contact), honours OR, from: and newer_than:, and lists the closest matches marked matchedAll false when no message holds every word."
       - Under forced row security one person never reads, describes or writes another person's copy.
       - The store SQL has no ON CONFLICT, ORDER BY, DISTINCT or OFFSET.
-      - listStored pages the inbox newest first by keyset: a tie across a page boundary is listed once on each side, mail outside the inbox is left out, the last page reports the copy's floor; GET /messages without words answers page after page from a current copy (a still-filling one too, with its reach) and never asks Gmail; with no copy it reads Gmail live with Gmail's own page token and refuses a cursor of another shape (400 invalid_page).
+      - "listStored pages the inbox newest first by keyset: a tie across a page boundary is listed once on each side, mail outside the inbox is left out, the last page reports the copy's floor; GET /messages without words answers page after page from a current copy (a still-filling one too, with its reach) and never asks Gmail; with no copy it reads Gmail live with Gmail's own page token and refuses a cursor of another shape (400 invalid_page)."
       - GET /messages reads Gmail live until a pass has run and when the copy is over 30 minutes old, and answers from the copy (source stored, up to 180 days, no Gmail request) once POST /sync has stored it; GET /sync/status reports the copy and the mail-copy schedule.
     prerequisites: [runner:node-test, fixture:postgres-35689]
     sideEffects: fixture-write
@@ -269,8 +269,8 @@ cases:
       timeoutMs: 15000
     installation: never
   - id: social-rules
-    name: Social desk rules and publish paths
-    purpose: Exercise the posting plan, post normalization and every channel's publish, identity, Engage and reply path with a recording fetch under OSHAL_EGRESS=kernel - no network, database, accounts or credentials.
+    name: Social desk rules and publish paths (social-post)
+    purpose: Exercise social-post (POST /api/email-social/posts), the posting plan, post normalization and every channel's publish, identity, Engage and reply path with a recording fetch under OSHAL_EGRESS=kernel - no network, database, accounts or credentials.
     level: unit
     runner:
       kind: node-test
@@ -305,7 +305,7 @@ cases:
       - A post is stored, listed in send order, read by key, edited, found by the due read only when scheduled and due, and deleted; one person never reads, edits or deletes another's.
       - Settings default, save, keep the fields not given, and a row stored between the read and the insert is updated rather than an error.
       - Deleting an event removes its unsent announcements and keeps the sent ones; readEvent and updateEvent enforce owner row security.
-    prerequisites: [runner:node-test, env:OSHAL_TEST_POSTGRES]
+    prerequisites: [runner:node-test, fixture:postgres-35689]
     sideEffects: none
     isolation:
       mode: disposable
@@ -353,10 +353,59 @@ cases:
       - POST /api/email-watches/check warms live Gmail metadata into oshal_email_messages, deduplicates matched messages via hit_key so an immediate second check emits newHits 0 and an empty report array, and falls back cleanly to oshal_email_messages when live Gmail is unreachable.
       - GET /api/email-summarizer/home-summary surfaces active mailbox watches with monitored account, last check age and latest alert summary.
       - GET /api/email-watches is strictly read-only (SELECT only, even with EMAIL_DEFAULT_WATCHES set, and returns an empty 200 response before migration 005 is provisioned), while POST /api/email-watches/check seeds EMAIL_DEFAULT_WATCHES once and preserves user-disabled watches.
-    prerequisites: [runner:node-test, env:OSHAL_TEST_POSTGRES]
+    prerequisites: [runner:node-test, fixture:postgres-35689]
     sideEffects: none
     isolation:
       mode: disposable
       cleanup: Drop only the suite's uniquely named database and role; preserve the shared PostgreSQL server.
     limits: { timeoutMs: 60000, maxMemoryMb: 256 }
+    installation: never
+  - id: email-message-links
+    name: Safe HTML link and attachment metadata extraction
+    purpose: Verify GET /api/email/message/:id extracts safe http(s) HTML links and MIME attachment metadata for Gmail multipart, HTML-only, and Outlook Graph HTML messages while rejecting unsafe schemes, deduplicating, bounding counts/lengths, and skipping tracking pixels.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/email-message-links.test.cjs
+    expected:
+      - Multipart Gmail messages return the text/plain body together with safe http(s) links extracted from text/html parts.
+      - HTML-only Gmail and Outlook Graph HTML messages return readable plain text together with extracted links.
+      - Non-http(s) schemes, relative links, comments, 1x1 tracking pixels, non-actionable empty labels, and overlong URLs are rejected; links are deduplicated and capped at 30.
+      - Named Gmail and Outlook MIME attachments return filename, mimeType, size, and attachmentId without hijacking the primary body, and GET /api/email/message/:id/attachment/:attachmentId streams caller-owned bytes safely.
+      - Manifest and communications-bot persona document links and attachments on email-message.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation:
+      mode: none
+    limits: { timeoutMs: 15000, maxMemoryMb: 256 }
+    installation: never
+
+  - id: native-my-day-cache-browser
+    name: Reopen My Day and keep the saved summary during a failed refresh
+    purpose: Exercise the signed-in full My Day page with one synthetic mailbox message and a bounded local writer.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/email-native-cached-digest-browser.mjs
+    expected:
+      - EMAIL-NATIVE-MY-DAY-CACHE-001 uses the first generated summary and seals it through Native.
+      - Reopening My Day displays the exact saved text without a POST to the writer.
+      - A deliberately refused refresh gives visible feedback and keeps the same saved text. A separate person has no cached summary.
+    prerequisites:
+      - runner:node
+      - runner:playwright
+      - browser:chromium
+      - fixture:store-toolchain
+      - fixture:disposable-native-demo-mail
+      - fixture:loopback-synthetic-inference
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the browser contexts and retire the writer, temporary database and session journal.
+    limits:
+      timeoutMs: 120000
     installation: never

@@ -31,6 +31,8 @@ import { createEducationStudyRoutes } from './education-study-routes';
 import { createEducationTeacherRoutes } from './education-teacher-routes';
 import { createEducationTutorRoutes } from './education-tutor-routes';
 import { createEducationPrepRoutes } from './education-prep-routes';
+import { createEducationReadToMeRoutes } from './education-read-to-me-routes';
+import { createEducationStudyPackageRoutes } from './education-study-package-routes';
 import { createPrepMediaHandler } from './education-prep-media';
 import { ensureEducationSchema } from './education-schema';
 import { registerEducationAuthorization } from './education-authorization';
@@ -86,6 +88,7 @@ function registerEducationUiRoutes(router: Router): void {
   router.get('/email', serveFile('standard-view.html'));
   router.get('/storage', serveFile('standard-view.html'));
   router.get('/mascot.js', serveFile('lm-mascot.js'));
+  router.get('/code-drills.js', serveFile('code-drills.js'));
   router.get('/lm-voice.js', serveFile('lm-voice.js'));
   router.get('/logo.png', serveFile('little-monsters-logo.png'));
   router.get('/logo-256.png', serveFile('lm-logo-256.png'));
@@ -120,6 +123,8 @@ function mountEducationFeatureRoutes(router: Router, ctx: AppContext): void {
   router.use(createEducationCatalogRoutes(ctx));
   router.use(createEducationAssignmentRoutes(ctx));
   router.use(createEducationProgressRoutes(ctx));
+  router.use(createEducationReadToMeRoutes(ctx));
+  router.use(createEducationStudyPackageRoutes(ctx));
 }
 
 /** Create and compose all Little Monsters education API and UI routes. */

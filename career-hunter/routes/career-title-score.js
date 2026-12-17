@@ -47,6 +47,7 @@ exports.markCronScore = markCronScore;
 exports.runTitlePassForUser = runTitlePassForUser;
 exports.startTitlePassForUser = startTitlePassForUser;
 exports.registerCareerTitleScoreRoutes = registerCareerTitleScoreRoutes;
+exports.markTitlePassCursor = markTitlePassCursor;
 const path = __importStar(require("path"));
 const fs = __importStar(require("fs"));
 const logger_1 = require("@/shared/logger");

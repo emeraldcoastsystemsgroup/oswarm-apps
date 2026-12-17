@@ -248,12 +248,16 @@ test('Disconnect says when Plaid was not told, keeps the link when Plaid no long
 
 test('Sync skips a link whose stored credential cannot be read and still syncs the others', async () => {
   const pool = financePool(linked()); const seen = [];
-  const routes = loadRoutes(pool, async () => ({ providerDisconnected: true }), async (items) => { seen.push(items); return { notes: ['holdings unavailable for First Platypus Bank (PRODUCTS_NOT_SUPPORTED)'], netWorth: { assets: 1, liabilities: 0, net: 1 }, accounts: [{}], holdings: [] }; });
+  const routes = loadRoutes(pool, async () => ({ providerDisconnected: true }), async (items) => { seen.push(items); return { currency: 'USD', notes: ['holdings unavailable for First Platypus Bank (PRODUCTS_NOT_SUPPORTED)'], netWorth: { assets: 1, liabilities: 0, net: 1 }, accounts: [{ currency: 'USD', type: 'depository', balance: 1 }], holdings: [] }; });
   const res = await call(routes['POST /sync'], 'alice');
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
   assert.deepEqual(seen, [[{ institution: 'First Platypus Bank', accessToken: 'vault:a' }]], 'only the readable link is read');
   assert.deepEqual(res.body.notes, ['Legacy Bank skipped: its stored credential cannot be read. Disconnect it and link the bank again.',
-    'holdings unavailable for First Platypus Bank (PRODUCTS_NOT_SUPPORTED)']);
+    'holdings unavailable for First Platypus Bank (PRODUCTS_NOT_SUPPORTED)',
+    'Transaction coverage is unknown. Full-window spending and income totals are unavailable.']);
+  const persisted = pool.statements.find((s) => /^INSERT INTO oshal_finance_data/.test(s.text));
+  const snapshot = JSON.parse(persisted.values[1]);
+  assert.equal(snapshot.transactionsComplete, false); assert.deepEqual(snapshot.topSpending, []); assert.deepEqual(snapshot.spendByMonth, []);
   assert.deepEqual(res.body.netWorth, { assets: null, liabilities: null, net: null }, 'a skipped institution leaves complete totals unknown');
   assert.ok(pool.statements.some((s) => /^INSERT INTO oshal_finance_data/.test(s.text)), 'the aggregate is saved');
 });
@@ -287,4 +291,262 @@ test('with no Plaid keys the connect screen and Link routes speak to a person, n
   assert.match(main.innerHTML, /uses Plaid Sandbox/);
   const routes = fs.readFileSync(ROUTES, 'utf8');
   assert.doesNotMatch(routes, /message: '[^']*PLAID_/);
+});
+
+
+/** Recorded provider pages outside the real fallback pagination/aggregation boundary. */
+function transactionFixture(pages) {
+  return loadPlaid((pathname, body) => {
+    if (pathname === '/accounts/get') return [200, { accounts: [{ name: 'Fixture checking', type: 'depository', balances: { current: 100, iso_currency_code: 'USD' } }] }];
+    if (pathname === '/investments/holdings/get') return [400, { error_code: 'PRODUCTS_NOT_SUPPORTED' }];
+    assert.equal(pathname, '/transactions/get');
+    assert.equal(body.options.count, 500);
+    return pages(body.options.offset, body.access_token);
+  });
+}
+const fixtureTransaction = (index) => ({ transaction_id: `coverage-${index}`, amount: 10, date: '2026-10-01', name: 'Fixture purchase', personal_finance_category: { primary: 'FOOD_AND_DRINK' } });
+const transactionPage = (offset, total) => ({ transactions: Array.from({ length: Math.max(0, Math.min(500, total - offset)) }, (_, index) => fixtureTransaction(offset + index)), total_transactions: total });
+const fixtureItems = [{ accessToken: 'coverage-fixture', institution: 'Fixture Bank' }];
+function noWindowTotals(aggregate) {
+  assert.equal(aggregate.transactionsComplete, false);
+  assert.deepEqual(aggregate.topSpending, []);
+  assert.deepEqual(aggregate.spendByMonth, []);
+}
+
+test('fallback four-page ceiling reports partial coverage without full-window spending', async () => {
+  const current = transactionFixture((offset) => [200, transactionPage(offset, 2501)]);
+  try {
+    const aggregate = await current.plaid.fetchFinanceAggregate(fixtureItems);
+    noWindowTotals(aggregate);
+    assert.deepEqual(aggregate.transactionCoverage, { state: 'partial', returned: 2000, total: 2501, institutions: [
+      { institution: 'Fixture Bank', state: 'partial', returned: 2000, total: 2501, pages: 4, reason: 'page_limit' },
+    ] });
+    assert.deepEqual(current.calls.filter((c) => c.path === '/transactions/get').map((c) => c.body.options.offset), [0, 500, 1000, 1500]);
+    assert.equal(aggregate.recentTransactions.length, 25);
+    assert.equal(aggregate.recentTransactions[0].amount, 10);
+    assert.equal(aggregate.netWorth.net, 100, 'independent readable bank balances remain available');
+    assert.match(aggregate.notes.join(' '), /partial.*2000.*2501/);
+  } finally { current.restore(); }
+});
+
+test('fallback complete multi-page, exact-cap and explicit empty windows retain their known totals', async () => {
+  for (const total of [620, 2000, 0]) {
+    const current = transactionFixture((offset) => [200, transactionPage(offset, total)]);
+    try {
+      const aggregate = await current.plaid.fetchFinanceAggregate(fixtureItems);
+      assert.equal(aggregate.transactionsComplete, true, `reported ${total}`);
+      assert.deepEqual(aggregate.transactionCoverage, { state: 'complete', returned: total, total, institutions: [
+        { institution: 'Fixture Bank', state: 'complete', returned: total, total, pages: Math.max(1, Math.ceil(total / 500)), reason: null },
+      ] });
+      assert.equal(aggregate.topSpending[0]?.total ?? 0, total * 10);
+      assert.equal(aggregate.recentTransactions.length, Math.min(total, 25));
+    } finally { current.restore(); }
+  }
+});
+
+test('fallback missing, negative, fractional, string and unsafe totals remain unknown', async () => {
+  for (const total of [undefined, -1, 1.5, '500', Number.MAX_SAFE_INTEGER + 1]) {
+    const current = transactionFixture(() => [200, { transactions: [fixtureTransaction(1)], ...(total === undefined ? {} : { total_transactions: total }) }]);
+    try {
+      const aggregate = await current.plaid.fetchFinanceAggregate(fixtureItems);
+      noWindowTotals(aggregate);
+      assert.deepEqual(aggregate.transactionCoverage.institutions[0], { institution: 'Fixture Bank', state: 'unknown', returned: 1, total: null, pages: 1, reason: 'unknown_total' });
+      assert.equal(aggregate.transactionCoverage.total, null);
+      assert.equal(aggregate.recentTransactions.length, 1);
+    } finally { current.restore(); }
+  }
+});
+
+test('fallback malformed pages never turn an absent or invalid array into complete empty history', async () => {
+  for (const transactions of [undefined, null, {}, 'rows', [null], [[]], [7], Array.from({ length: 501 }, (_, i) => fixtureTransaction(i))]) {
+    const current = transactionFixture(() => [200, { ...(transactions === undefined ? {} : { transactions }), total_transactions: 0 }]);
+    try {
+      const aggregate = await current.plaid.fetchFinanceAggregate(fixtureItems);
+      noWindowTotals(aggregate);
+      assert.deepEqual(aggregate.transactionCoverage.institutions[0], { institution: 'Fixture Bank', state: 'unknown', returned: 0, total: null, pages: 1, reason: 'invalid_page' });
+      assert.deepEqual(aggregate.recentTransactions, []);
+    } finally { current.restore(); }
+  }
+});
+
+test('fallback a later malformed page retains readable rows without complete rollups', async () => {
+  const current = transactionFixture((offset) => [200, offset === 0 ? transactionPage(0, 1000) : { transactions: {}, total_transactions: 1000 }]);
+  try {
+    const aggregate = await current.plaid.fetchFinanceAggregate(fixtureItems);
+    noWindowTotals(aggregate);
+    assert.deepEqual(aggregate.transactionCoverage.institutions[0], { institution: 'Fixture Bank', state: 'unknown', returned: 500, total: 1000, pages: 2, reason: 'invalid_page' });
+    assert.equal(aggregate.recentTransactions.length, 25);
+  } finally { current.restore(); }
+});
+
+test('fallback changing or smaller-than-returned totals and early short pages cannot establish completeness', async () => {
+  for (const [reply, expected] of [
+    [(offset) => transactionPage(offset, offset === 0 ? 1000 : 1001), { returned: 1000, total: null, pages: 2, reason: 'total_changed' }],
+    [() => ({ transactions: [fixtureTransaction(0)], total_transactions: 0 }), { returned: 1, total: null, pages: 1, reason: 'invalid_total' }],
+    [() => ({ transactions: [fixtureTransaction(0)], total_transactions: 10 }), { returned: 1, total: 10, pages: 1, reason: 'short_page' }],
+  ]) {
+    const current = transactionFixture((offset) => [200, reply(offset)]);
+    try {
+      const aggregate = await current.plaid.fetchFinanceAggregate(fixtureItems);
+      noWindowTotals(aggregate);
+      assert.deepEqual(aggregate.transactionCoverage.institutions[0], { institution: 'Fixture Bank', state: 'unknown', ...expected });
+    } finally { current.restore(); }
+  }
+});
+
+test('fallback one complete institution never promotes a partial or unknown combined window', async () => {
+  for (const unknown of [false, true]) {
+    const current = transactionFixture((offset, token) => [200, token === 'complete' ? transactionPage(0, 2)
+      : unknown ? { transactions: [fixtureTransaction(0)] } : transactionPage(offset, 2501)]);
+    try {
+      const aggregate = await current.plaid.fetchFinanceAggregate([{ accessToken: 'complete', institution: 'Complete Bank' }, { accessToken: 'other', institution: 'Other Bank' }]);
+      noWindowTotals(aggregate);
+      assert.equal(aggregate.transactionCoverage.state, unknown ? 'unknown' : 'partial');
+      assert.equal(aggregate.transactionCoverage.returned, unknown ? 3 : 2002);
+      assert.equal(aggregate.transactionCoverage.total, unknown ? null : 2503);
+      assert.equal(aggregate.transactionCoverage.institutions[0].state, 'complete');
+      assert.equal(aggregate.accounts.length, 2);
+    } finally { current.restore(); }
+  }
+});
+
+test('fallback later provider failure retains the existing typed note and unknown coverage without a partial sum', async () => {
+  const current = transactionFixture((offset) => offset === 0 ? [200, transactionPage(0, 1000)] : [400, { error_code: 'PRODUCT_NOT_READY' }]);
+  try {
+    const aggregate = await current.plaid.fetchFinanceAggregate(fixtureItems);
+    noWindowTotals(aggregate);
+    assert.deepEqual(aggregate.transactionCoverage.institutions[0], { institution: 'Fixture Bank', state: 'unknown', returned: 0, total: null, pages: 0, reason: 'unavailable' });
+    assert.deepEqual(aggregate.recentTransactions, [], 'provider failures retain the earlier no-partial-product-result behavior');
+    assert.match(aggregate.notes.join(' '), /PRODUCT_NOT_READY/);
+    assert.equal(current.calls.filter((c) => c.path === '/transactions/get').length, 2);
+  } finally { current.restore(); }
+});
+
+test('fallback with no linked institution has unknown transaction coverage rather than verified empty history', async () => {
+  const current = transactionFixture(() => { throw Error('no provider call expected'); });
+  try {
+    const aggregate = await current.plaid.fetchFinanceAggregate([]);
+    noWindowTotals(aggregate);
+    assert.deepEqual(aggregate.transactionCoverage, { state: 'unknown', returned: 0, total: null, institutions: [] });
+    assert.equal(current.calls.length, 0);
+  } finally { current.restore(); }
+});
+
+
+test('fallback complete coverage preserves reported zero, spending and income rows', async () => {
+  const current = transactionFixture(() => [200, { transactions: [0, 10, -20].map((amount, i) => ({ ...fixtureTransaction(i), amount })), total_transactions: 3 }]);
+  try {
+    const aggregate = await current.plaid.fetchFinanceAggregate(fixtureItems);
+    assert.equal(aggregate.transactionsComplete, true);
+    assert.equal(aggregate.transactionCoverage.returned, 3);
+    assert.deepEqual(aggregate.recentTransactions.map((t) => t.amount).sort((a, b) => a - b), [-20, 0, 10]);
+    assert.deepEqual(aggregate.spendByMonth, [{ month: '2026-10', spend: 10, income: 20 }]);
+    assert.equal(aggregate.topSpending[0].total, 10);
+  } finally { current.restore(); }
+});
+
+test('fallback unknown coverage dominates a separately partial and complete institution', async () => {
+  const current = transactionFixture((offset, token) => [200, token === 'complete' ? transactionPage(0, 2)
+    : token === 'partial' ? transactionPage(offset, 2501) : { transactions: [fixtureTransaction(0)] }]);
+  try {
+    const aggregate = await current.plaid.fetchFinanceAggregate([
+      { accessToken: 'complete', institution: 'Complete Bank' },
+      { accessToken: 'partial', institution: 'Partial Bank' },
+      { accessToken: 'unknown', institution: 'Unknown Bank' },
+    ]);
+    noWindowTotals(aggregate);
+    assert.equal(aggregate.transactionCoverage.state, 'unknown');
+    assert.equal(aggregate.transactionCoverage.returned, 2003);
+    assert.equal(aggregate.transactionCoverage.total, null);
+    assert.deepEqual(aggregate.transactionCoverage.institutions.map((c) => c.state), ['complete', 'partial', 'unknown']);
+  } finally { current.restore(); }
+});
+
+
+test('fallback repeated full page with a reported matching total cannot fabricate complete spending', async () => {
+  const current = transactionFixture(() => [200, { transactions: transactionPage(0, 1000).transactions, total_transactions: 1000 }]);
+  try {
+    const aggregate = await current.plaid.fetchFinanceAggregate(fixtureItems);
+    assert.deepEqual(aggregate.topSpending, [], 'a duplicate provider page cannot attest a full spending sum');
+    noWindowTotals(aggregate);
+    assert.deepEqual(aggregate.transactionCoverage.institutions[0], { institution: 'Fixture Bank', state: 'unknown', returned: 1000, total: 1000, pages: 2, reason: 'duplicate_transaction' });
+    assert.equal(aggregate.recentTransactions.length, 25, 'available rows remain, without silent deduplication');
+    assert.deepEqual(current.calls.filter((c) => c.path === '/transactions/get').map((c) => c.body.options.offset), [0, 500]);
+  } finally { current.restore(); }
+});
+
+test('fallback duplicate identities within one page remain unknown and preserve both available rows', async () => {
+  const current = transactionFixture(() => [200, { transactions: [fixtureTransaction(0), fixtureTransaction(0)], total_transactions: 2 }]);
+  try {
+    const aggregate = await current.plaid.fetchFinanceAggregate(fixtureItems);
+    assert.deepEqual(aggregate.topSpending, [], 'repeated identities cannot attest a full spending sum');
+    noWindowTotals(aggregate);
+    assert.deepEqual(aggregate.transactionCoverage.institutions[0], { institution: 'Fixture Bank', state: 'unknown', returned: 2, total: 2, pages: 1, reason: 'duplicate_transaction' });
+    assert.equal(aggregate.recentTransactions.length, 2);
+  } finally { current.restore(); }
+});
+
+test('fallback missing, blank, wrong-type and over512-byte transaction identities never attest completeness', async () => {
+  for (const transaction_id of [undefined, null, '', ' \t\n', 7, {}, 'x'.repeat(513), 'é'.repeat(257)]) {
+    const transaction = fixtureTransaction(0);
+    if (transaction_id === undefined) delete transaction.transaction_id;
+    else transaction.transaction_id = transaction_id;
+    const current = transactionFixture(() => [200, { transactions: [transaction], total_transactions: 1 }]);
+    try {
+      const aggregate = await current.plaid.fetchFinanceAggregate(fixtureItems);
+      assert.deepEqual(aggregate.topSpending, [], 'an invalid transaction identity cannot attest a full spending sum');
+      noWindowTotals(aggregate);
+      assert.deepEqual(aggregate.transactionCoverage.institutions[0], { institution: 'Fixture Bank', state: 'unknown', returned: 1, total: 1, pages: 1, reason: 'invalid_transaction_id' });
+      assert.equal(aggregate.recentTransactions.length, 1);
+    } finally { current.restore(); }
+  }
+});
+
+test('fallback transaction identities are case-sensitive and permit exactly512 UTF8 bytes', async () => {
+  const transactions = ['Aa', 'aa', 'x'.repeat(512), 'é'.repeat(256)].map((transaction_id, i) => ({ ...fixtureTransaction(i), transaction_id }));
+  const current = transactionFixture(() => [200, { transactions, total_transactions: 4 }]);
+  try {
+    const aggregate = await current.plaid.fetchFinanceAggregate(fixtureItems);
+    assert.equal(aggregate.topSpending[0].total, 40);
+    assert.equal(aggregate.transactionsComplete, true);
+    assert.deepEqual(aggregate.transactionCoverage.institutions[0], { institution: 'Fixture Bank', state: 'complete', returned: 4, total: 4, pages: 1, reason: null });
+  } finally { current.restore(); }
+});
+
+test('Plaid reauthentication codes abort fetchFinanceAggregate instead of returning an incomplete snapshot', async () => {
+  for (const [failingPath, code] of [['/accounts/get', 'ITEM_LOGIN_REQUIRED'], ['/investments/holdings/get', 'INVALID_ACCESS_TOKEN'], ['/transactions/get', 'ITEM_LOGIN_REQUIRED']]) {
+    const current = loadPlaid((p) => {
+      if (p === failingPath) return [400, { error_code: code, error_message: 'the login details of this item have changed' }];
+      if (p === '/accounts/get') return [200, { accounts: [{ account_id: 'a', name: 'Checking', type: 'depository', balances: { current: 900, iso_currency_code: 'USD' } }] }];
+      if (p === '/investments/holdings/get') return [400, { error_code: 'PRODUCTS_NOT_SUPPORTED' }];
+      return [200, { transactions: [], total_transactions: 0 }];
+    });
+    try {
+      await assert.rejects(
+        current.plaid.fetchFinanceAggregate([{ accessToken: 'access-sandbox-expired', institution: 'Harbor Bank' }], 90),
+        (err) => err.plaidCode === code && err.reauthenticationRequired === true && err.institution === 'Harbor Bank',
+        `${failingPath} ${code} must abort refresh with reauthenticationRequired`,
+      );
+    } finally { current.restore(); }
+  }
+});
+
+test('POST /sync returns 409 plaid_reconnect_needed on reauthentication failure and never overwrites saved data', async () => {
+  const rows = linked();
+  const pool = financePool(rows);
+  const routes = loadRoutes(pool, async () => {}, async () => {
+    const err = new Error('ITEM_LOGIN_REQUIRED: login expired');
+    err.plaidCode = 'ITEM_LOGIN_REQUIRED';
+    err.reauthenticationRequired = true;
+    err.institution = 'First Platypus Bank';
+    throw err;
+  });
+  const res = await call(routes['POST /sync'], 'alice');
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.error, 'plaid_reconnect_needed');
+  assert.equal(res.body.institution, 'First Platypus Bank');
+  assert.match(res.body.message, /First Platypus Bank/);
+  assert.match(res.body.message, /Manage bank connections|reconnect/i);
+  assert.match(res.body.message, /unchanged/i);
+  assert.equal(pool.statements.some((s) => /INSERT INTO oshal_finance_data|UPDATE oshal_finance_data/i.test(s.text)), false, 'saved snapshot must not be overwritten');
 });

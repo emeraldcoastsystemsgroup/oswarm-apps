@@ -18,6 +18,11 @@ const rag_1 = require("@/features/rag");
 const print_classify_1 = require("./print-classify");
 const print_fanout_1 = require("./print-fanout");
 const logger = (0, logger_1.createChildLogger)({ module: 'print-ingest-routes' });
+/** Driver exceptions may contain rejected row values, including the document's text. */
+function logArtifactFailure(error, label) {
+    const exception = error instanceof Error ? error.name : typeof error;
+    logger.error({ exception, stack: new Error().stack }, label);
+}
 /** Documents are text by the time they reach here; this bounds one intake. */
 const MAX_TEXT_CHARS = 500_000;
 /** Every sidecar string is untrusted network input. */
@@ -285,7 +290,7 @@ function createPrintIngestRoutes(ctx) {
             const total = Number(rows[0]?.total || 0);
             const awaiting = Number(rows[0]?.awaiting || 0);
             const detail = total === 0
-                ? 'No printed document has reached the swarm yet — install the oshal printer from Get oshal, then print anything to it.'
+                ? 'No printed document has reached the swarm yet — install the Open Swarm printer from Get Open Swarm, then print anything to it.'
                 : `${total} document${total === 1 ? '' : 's'} received${awaiting ? `, ${awaiting} awaiting your approval` : ''}.`;
             res.json({ subscription: { ready: total > 0, total, awaiting, detail } });
         }
@@ -334,49 +339,46 @@ function createPrintIngestRoutes(ctx) {
             });
         }
     });
-    /** POST /documents/import-artifact — the ADR-139 "Send to…" destination: {ref} redeems the
-     *  owner-bound handle, extracts its text on the kernel doc-extract rail, and files the result
-     *  through this package's OWN /documents intake (same dedupe, rules, and approval queue —
-     *  and the same text-not-binary posture: the kernel keeps the only binary parser). */
+    /** Send an owner-bound handle through native text extraction and the ordinary approval queue. */
     router.post('/documents/import-artifact', async (req, res) => {
         const sub = callerSub(req);
         if (!sub) {
             res.status(401).json({ error: 'unauthenticated' });
             return;
         }
-        const ref = String(req.body?.ref ?? '');
-        if (!/^art_[A-Za-z0-9_-]{8,64}$/.test(ref)) {
-            res.status(400).json({ error: 'a valid artifact ref is required' });
+        const ref = req.body?.ref;
+        if (typeof ref !== 'string' || !/^art_[a-f0-9]{64}$/.test(ref)) {
+            res.status(400).json({ error: 'invalid_artifact_ref', detail: 'Open Send to again to get a valid file reference.' });
             return;
         }
-        const secret = (process.env.SWARM_SERVICE_SECRET || '').trim();
-        if (!secret) {
-            res.status(503).json({ error: 'artifact relay unconfigured' });
+        if (typeof ctx.intent !== 'function') {
+            res.status(503).json({ error: 'artifact_reader_unavailable', detail: 'The document reader is unavailable.' });
             return;
         }
-        const base = `http://127.0.0.1:${req.socket.localPort}`;
-        const headers = { 'x-service-secret': secret, 'x-oshal-user-sub': sub, 'Content-Type': 'application/json' };
+        let document;
         try {
-            const extracted = await fetch(`${base}/api/artifacts/builtin/extract-text`, {
-                method: 'POST', headers, body: JSON.stringify({ ref }),
-            });
-            const doc = await extracted.json();
-            if (!extracted.ok || !doc.ok || !doc.text) {
-                res.status(extracted.status === 404 ? 404 : 422).json({ error: doc.reason || doc.error || 'could not read that artifact as text' });
-                return;
-            }
-            const filed = await fetch(`${base}/api/print-ingest/documents`, {
-                method: 'POST', headers,
-                body: JSON.stringify({ text: doc.text, sidecar: { documentName: doc.name, source: 'send-to' } }),
-            });
-            const out = await filed.json();
+            document = await ctx.intent('artifact.exchange', { op: 'extract-text', ref });
+        }
+        catch (err) {
+            logArtifactFailure(err, 'print-ingest native document read refused');
+            res.status(403).json({ error: 'artifact_unavailable', detail: 'This file could not be opened in your session.' });
+            return;
+        }
+        if (document?.ok !== true || typeof document.name !== 'string' || typeof document.text !== 'string') {
+            res.status(422).json({ error: 'artifact_unreadable', detail: 'The document reader could not recover text from this file.' });
+            return;
+        }
+        try {
+            const filed = await fileIntake(ctx, ragService, req, sub, document.text, { documentName: document.name, source: 'send-to' });
+            const info = filed.body.duplicate ? 'Already in the inbox' : `Filed for approval: ${document.name}`;
             res.status(filed.status).json({
-                ...out,
-                ...(filed.ok ? { message: out.duplicate ? 'Already filed earlier (same content)' : `Filed for approval: ${doc.name}` } : {}),
+                ...filed.body,
+                ...(filed.status < 300 ? { message: info } : {}),
             });
         }
         catch (err) {
-            res.status(502).json({ error: 'artifact import failed' });
+            logArtifactFailure(err, 'print-ingest native document intake failed');
+            res.status(502).json({ error: 'artifact_intake_failed', detail: 'The document could not be added to the inbox.' });
         }
     });
     /** The inbox. */

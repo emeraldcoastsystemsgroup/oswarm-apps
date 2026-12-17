@@ -68,7 +68,7 @@
     <div>
       <div class="lm-eyebrow">Study</div>
       <h1 class="lm-display">One card at a time.</h1>
-      <p class="lm-lead" id="deckTitle">Loading deck…</p>
+      <p class="lm-lead" id="deckTitle" aria-live="polite">Loading deck…</p>
     </div>
   </header>
 
@@ -79,13 +79,13 @@
   </div>
 
   <!-- Prompt side toggle (RP-LM-04) -->
-  <div class="study-side-switch hide" id="promptSideSwitch" role="group" aria-label="Prompt side">
+  <div class="study-side-switch hide" id="promptSideSwitch" role="group" aria-label="Prompt side" inert>
     <button type="button" id="termFirstBtn" data-side="term" aria-pressed="true" onclick="setPromptSide('term')">Term first</button>
     <button type="button" id="defFirstBtn" data-side="definition" aria-pressed="false" onclick="setPromptSide('definition')">Definition first</button>
   </div>
 
   <!-- Flashcard -->
-  <div class="card-container" id="cardContainer" onclick="flipCard()" role="button" aria-label="Flashcard - click or press Space to flip" tabindex="0">
+  <div class="card-container" id="cardContainer" onclick="flipCard()" role="button" aria-label="Flashcard - click or press Space to flip" tabindex="0" inert>
     <div class="card-inner" id="cardInner">
       <div class="card-face card-front">
         <div class="card-label" id="frontLabel">Term</div>
@@ -101,7 +101,7 @@
   </div>
 
   <!-- One row of card tools under the card (the faces' own buttons overlapped each other). -->
-  <div class="study-tools" id="studyTools" role="toolbar" aria-label="Card tools">
+  <div class="study-tools" id="studyTools" role="toolbar" aria-label="Card tools" inert>
     <button type="button" class="lm-btn lm-btn-ghost" id="readFrontBtn" aria-label="Read aloud" onclick="speakCard('front')">&#128264;<span class="tool-word">&nbsp;Read aloud</span></button>
     <button type="button" class="lm-btn lm-btn-ghost voice-answer-btn" id="voiceAnswerBtn" aria-label="Speak answer" onclick="startVoiceAnswer()">&#127908;<span class="tool-word">&nbsp;Speak answer</span></button>
     <button type="button" class="lm-btn lm-btn-ghost" id="readBackBtn" aria-label="Read answer" onclick="speakCard('back')" disabled>&#128264;<span class="tool-word">&nbsp;Read answer</span></button>
@@ -132,8 +132,8 @@
 
   <!-- Empty state: no deck to study -->
   <div class="lm-empty hide" id="emptyState">
-    <div class="lm-empty-icon">🃏</div>
-    <strong>No flashcards yet.</strong>
+    <div class="lm-empty-icon" id="emptyIcon">🃏</div>
+    <strong id="emptyTitle">No flashcards yet.</strong>
     <span id="emptyText"></span>
     <div id="emptyActions"></div>
     <div class="lm-status lm-mt-md" id="genStatus" role="status"></div>
@@ -243,9 +243,26 @@ async function titleFor(id) {
   } catch (e) { return ''; }
 }
 
+/** The rows a deck shows; the empty and failed states hide them. */
+var STUDY_ROWS = ['cardContainer', 'promptSideSwitch', 'studyTools', 'progressRow', 'tapHint', 'statsRow'];
+
+function setCardControlsReady(ready) {
+  ['cardContainer', 'promptSideSwitch', 'studyTools'].forEach(function (id) {
+    document.getElementById(id).inert = !ready;
+  });
+}
+
+/** Put the empty block's icon and heading in place: it says "no cards" or "could not be opened". */
+function emptyHeading(icon, title) {
+  STUDY_ROWS.forEach(function (id) { document.getElementById(id).classList.add('hide'); });
+  document.getElementById('emptyIcon').textContent = icon;
+  document.getElementById('emptyTitle').textContent = title;
+  document.getElementById('genStatus').textContent = '';
+}
+
 /** Show the empty state honestly: only the class's teacher/admin is offered generation; everyone else is pointed to the hub. */
 async function showEmpty() {
-  ['cardContainer', 'promptSideSwitch', 'studyTools', 'progressRow', 'tapHint', 'statsRow'].forEach(function (id) { document.getElementById(id).classList.add('hide'); });
+  emptyHeading('🃏', 'No flashcards yet.');
   document.getElementById('deckTitle').textContent = 'No flashcards yet';
   var text = document.getElementById('emptyText'), acts = document.getElementById('emptyActions');
   if (classId && await teachesClass(classId)) {
@@ -259,6 +276,24 @@ async function showEmpty() {
     text.textContent = 'Pick a set in My flashcards, or make a new one, to start studying.';
     acts.innerHTML = '<a class="lm-btn lm-btn-primary" href="/api/education/flashcards-hub">Open my flashcards</a>';
   }
+  document.getElementById('emptyState').classList.remove('hide');
+}
+
+/**
+ * A read that failed is not an empty deck. Showing it as "No flashcards yet. Pick a set" sent the learner back to the
+ * list, whose Study came straight back here: say what happened, keep the way back, and offer Try again.
+ */
+function showLoadError() {
+  emptyHeading('☁️', setId ? 'This set could not be opened right now.' : 'Your flashcards could not be loaded right now.');
+  document.getElementById('deckTitle').textContent = setId ? 'This set could not be opened' : 'Flashcards could not be loaded';
+  document.getElementById('emptyText').textContent = 'Nothing is assumed in its place; try again in a moment.';
+  document.getElementById('emptyActions').innerHTML = '<button type="button" class="lm-btn lm-btn-primary" id="retryBtn">Try again</button>' +
+    '<a class="lm-btn lm-btn-ghost" href="/api/education/flashcards-hub">Back to my flashcards</a>';
+  document.getElementById('retryBtn').addEventListener('click', function () {
+    this.disabled = true;
+    this.textContent = 'Opening…';
+    loadDeck();
+  });
   document.getElementById('emptyState').classList.remove('hide');
 }
 
@@ -328,13 +363,17 @@ function setPromptSide(side) {
   if (currentIndex < deck.length) showCard();
 }
 
-/** Load a flashcard deck from the API. Shows the empty state if no sets exist. */
+/** Load a flashcard deck from the API. Shows the empty state if no sets exist, and says so when a read fails. */
 async function loadDeck() {
+  setCardControlsReady(false);
+  document.getElementById('deckTitle').textContent = 'Loading deck…';
+  document.getElementById('cardFront').textContent = 'Loading…';
+  document.getElementById('cardInner').classList.remove('flipped');
   var params = new URLSearchParams(window.location.search);
   setId = params.get('setId');
   classId = params.get('classId');
   activeSetId = setId || null;
-  var title = '', serverPrefs = null;
+  var title = '', serverPrefs = null, failed = false;
   originalDeck = [];
   deck = [];
 
@@ -345,8 +384,10 @@ async function loadDeck() {
         var body = await resp.json();
         originalDeck = mapCards(body.cards);
         if (body.preferences) serverPrefs = body.preferences;
+        title = await titleFor(setId);
+      } else {
+        failed = true;
       }
-      title = await titleFor(setId);
     } else {
       // Load the first available set for the class (or across all sets)
       var setsResp = await fetch('/api/education/flashcards/sets' + (classId ? '?classId=' + encodeURIComponent(classId) : ''));
@@ -361,14 +402,20 @@ async function loadDeck() {
             var cBody = await cardsResp.json();
             originalDeck = mapCards(cBody.cards);
             if (cBody.preferences) serverPrefs = cBody.preferences;
+          } else {
+            failed = true;
           }
         }
+      } else {
+        failed = true;
       }
     }
   } catch (e) {
     console.warn('[Flashcards] API fetch failed:', e.message);
+    failed = true;
   }
 
+  if (failed) { showLoadError(); return; }
   if (originalDeck.length === 0) { await showEmpty(); return; }
 
   var localPrefs = readLocalPrefs(activeSetId);
@@ -378,10 +425,11 @@ async function loadDeck() {
   saveLocalPrefs(activeSetId, studyPrefs);
 
   document.getElementById('emptyState').classList.add('hide');
-  ['cardContainer', 'promptSideSwitch', 'studyTools', 'progressRow', 'tapHint', 'statsRow'].forEach(function (id) { document.getElementById(id).classList.remove('hide'); });
+  STUDY_ROWS.forEach(function (id) { document.getElementById(id).classList.remove('hide'); });
   document.getElementById('deckTitle').textContent = (title || 'Study deck') + ' — ' + originalDeck.length + (originalDeck.length === 1 ? ' card' : ' cards');
   applyDeckOrder();
   showCard();
+  setCardControlsReady(true);
 }
 
 /** Display the current card (front side). */
@@ -503,7 +551,7 @@ function setFaces(flipped) {
 
 /** Flip the card to show the answer. */
 function flipCard() {
-  if (isFlipped) return;
+  if (isFlipped || !deck[currentIndex]) return;
   isFlipped = true;
   stopVoiceAnswer();
   document.getElementById('cardInner').classList.add('flipped');
@@ -534,6 +582,7 @@ function showHint() {
 /** Record answer and advance. Sends review to SM-2 API. */
 function answer(score) {
   var card = deck[currentIndex];
+  if (!card || !isFlipped) return;
 
   if (score === 0) {
     reviewing++;
@@ -652,8 +701,7 @@ function restartDeck() {
 
 // ── Keyboard Shortcuts (ADHD: reduce friction, study faster) ──
 document.addEventListener('keydown', function(e) {
-  // Don't capture if typing in an input
-  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  if (!deck[currentIndex] || e.target.closest?.('a, button, input, textarea, select, summary, [contenteditable]')) return;
 
   switch (e.key) {
     case ' ':       // Space = flip card

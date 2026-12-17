@@ -40,37 +40,66 @@ async function loadNativeAccountManagement(model,token){
  if(saved?.strategy)nativeAccountStrategyReviews.set(host,saved.strategy);
  if(saved?.protection&&!(policy?.automatedWatcherExits||policy?.automatedBrokerProtection)&&typeof nativeProtectionReviews!=='undefined'){nativeProtectionReviews.set(host,saved.protection);host.querySelector('[data-native-protection-review]').innerHTML=nativeProtectionReviewHtml(saved.protection,account);}
  host.querySelectorAll('details').forEach(d=>{if(expanded.has(d.querySelector('summary')?.textContent))d.open=true;});
- host.onclick=event=>{const button=event.target.closest('[data-native-management]');if(button&&host.contains(button))nativeAccountManagementAction(button,host,{account,model,token,policy,backstops,watch,management,research,researchWindow:portfolio?.researchWindow});};
+ host.onclick=event=>{if(nativeAccountLocalAction(event,host))return;const button=event.target.closest('[data-native-management]');if(button&&host.contains(button))nativeAccountManagementAction(button,host,{account,model,token,policy,backstops,watch,management,research,researchWindow:portfolio?.researchWindow});};
+}
+/** Reveal retained evidence or existing settings only; this path never invokes account actions. */
+function nativeAccountLocalAction(event,host){
+ const button=event.target.closest('[data-native-status-next]');if(!button||!host.contains(button))return false;
+ const panel=button.closest('.native-management-panel');
+ const destination=panel?.querySelector(button.dataset.nativeStatusNext==='settings'?'[data-native-strategy-settings]':'[data-native-status-evidence]');
+ if(destination)nativeStatusReveal(destination,button.dataset.nativeStatusShow);
+ return true;
+}
+/**
+ * @description Open the section and take the person to the content the step names: it is scrolled to the top of the view,
+ *   given focus and briefly marked, whether or not the section was already open (an open section's heading alone moved nothing).
+ * @param {HTMLDetailsElement} section The evidence or settings section.
+ * @param {string} focus The step's content name (blockers, check, targets, orders); otherwise the section's first content.
+ * @returns {void}
+ */
+function nativeStatusReveal(section,focus){
+ section.open=true;
+ const named=focus&&typeof CSS!=='undefined'&&section.querySelector('[data-native-status-focus="'+CSS.escape(focus)+'"]');
+ const goal=named||section.querySelector(':scope>summary+*')||section.querySelector(':scope>summary');if(!goal)return;
+ goal.classList.add('native-status-target');if(!goal.hasAttribute('tabindex'))goal.tabIndex=-1;
+ goal.classList.remove('is-revealed');void goal.offsetWidth;goal.classList.add('is-revealed');
+ goal.addEventListener('animationend',()=>goal.classList.remove('is-revealed'),{once:true});
+ goal.focus({preventScroll:true});
+ const still=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+ goal.scrollIntoView({block:'start',behavior:still?'auto':'smooth'});
 }
 function nativeAccountMetric(label,value){return'<div class="kpi"><div class="l">'+esc(label)+'</div><div class="n">'+esc(value)+'</div></div>';}
 /** Account-bound retained broker evidence; never infer a fill from an approval or a submitted ticket. */
 function nativeExecutionEvidence(account,watch){
- const retained=watch?.lastReceipt,same=retained&&retained.accountId===account.accountId&&retained.connectionKey===account.connectionKey;
+ const retained=watch?.lastReceipt,same=retained&&!!account.accountId&&!!account.connectionKey&&typeof account.strategyId==='string'&&!!account.strategyId&&sameNativeAccount(watch,account)&&sameNativeAccount(retained,account)&&retained.strategyId===account.strategyId&&watch.strategyId===account.strategyId;
  const receipt=same?retained:null,automation=receipt?.automation;
  const labels={'protective-exit-awaiting-next-cycle':'Allocation paused after a protective sale','cycle-completed':'Allocation completed for this signal','cycle-completed-with-exceptions':'Allocation completed with exceptions','waiting-for-broker-order':'Waiting for a broker order','uncertain-order-review-required':'Order outcome needs reconciliation','holdings-changed-review-required':'Holdings need reconciliation','market-closed':'Waiting for the regular market session','mandate-inactive':'Strategy approval is inactive','order-submitted':'Order submitted; fill not yet confirmed'};
  const status=watch?.lastError?'Last strategy check failed':automation?.status||receipt?.status;
- const outcome=watch?.lastError||labels[status]||(status?status.replace(/-/g,' '):'No strategy execution receipt is available');
- const orders=same&&Array.isArray(receipt.brokerOrders)?receipt.brokerOrders:null;
- const reasons=[...(automation?.blockers||[]),...(automation?.deferred||[]).flatMap(d=>d.blockers||[])].filter(b=>typeof b.message==='string').map(b=>b.message);
- const fills=(orders||[]).flatMap(order=>(order.executions||[]).filter(e=>Number.isFinite(e.quantity)&&e.quantity>0&&Number.isFinite(e.price)&&e.price>0).map(e=>({order,e}))).sort((a,b)=>Date.parse(b.e.time)-Date.parse(a.e.time)).slice(0,20);
- const rows=fills.map(({order,e})=>'<tr><td>'+esc(e.time?new Date(e.time).toLocaleString():'Time unavailable')+'</td><td>'+esc(order.legs?.map(l=>l.instruction+' '+l.symbol).join(', ')||'Instrument unavailable')+'</td><td>'+esc(e.quantity)+'</td><td>'+accountValue(e.price)+'</td><td>'+esc(order.orderId||'Unavailable')+'</td></tr>').join('');
+ const outcome=watch?.lastError||labels[status]||(typeof status==='string'?status.replace(/-/g,' '):'No strategy execution receipt is available');
+ const objects=value=>Array.isArray(value)?value.filter(row=>row&&typeof row==='object'&&!Array.isArray(row)):[];
+ const orders=same&&Array.isArray(receipt.brokerOrders)&&objects(receipt.brokerOrders).length===receipt.brokerOrders.length?receipt.brokerOrders:null;
+ const reasons=[...objects(automation?.blockers),...objects(automation?.deferred).flatMap(d=>objects(d.blockers))].filter(b=>typeof b.message==='string').map(b=>b.message);
+ const fills=(orders||[]).flatMap(order=>objects(order.executions).filter(e=>Number.isFinite(e.quantity)&&e.quantity>0&&Number.isFinite(e.price)&&e.price>0).map(e=>({order,e}))).sort((a,b)=>Date.parse(b.e.time)-Date.parse(a.e.time)).slice(0,20);
+ const working=same&&Array.isArray(receipt.workingOrders)&&objects(receipt.workingOrders).length===receipt.workingOrders.length?receipt.workingOrders:null;
+ const executionsReadable=orders&&orders.every(order=>Array.isArray(order.executions)&&objects(order.executions).length===order.executions.length);
+ const pending=working?.slice(0,20).map(order=>'<li>'+esc(order.orderId||'Order identity unavailable')+' · '+esc(order.status||'Status unavailable')+'</li>').join('');
+ const workingHtml='<h4>Recorded working orders</h4>'+(pending?'<p class="sub">Up to 20 orders from this retained check; status may have changed.</p><ul>'+pending+'</ul>':'<p>'+esc(working?'No working orders were returned in this retained check.':'Working orders are unavailable.')+'</p>');
+ const rows=fills.map(({order,e})=>'<tr><td>'+esc(e.time?new Date(e.time).toLocaleString():'Time unavailable')+'</td><td>'+esc(objects(order.legs).map(l=>l.instruction+' '+l.symbol).join(', ')||'Instrument unavailable')+'</td><td>'+esc(e.quantity)+'</td><td>'+accountValue(e.price)+'</td><td>'+esc(order.orderId||'Unavailable')+'</td></tr>').join('');
  return '<section class="native-execution-evidence" aria-label="Account execution"><h3>Execution · '+esc(account.label)+'</h3><p><strong>'+esc(outcome)+'</strong></p>'+
  (same&&automation?.message?'<p>'+esc(automation.message)+'</p>':'')+
  (reasons.length?'<ul>'+[...new Set(reasons)].map(message=>'<li>'+esc(message)+'</li>').join('')+'</ul>':'')+
  '<p class="sub">'+(same?'Broker orders last read '+esc(new Date(receipt.observedAt).toLocaleString())+'.':'No matching account broker receipt is available.')+' Saved authorization and a running watcher do not establish that an order was filled. Quant desk and research feed results do not change this account’s assigned strategy.</p>'+
- (rows?'<details class="native-evidence"><summary>Confirmed broker executions · '+esc(account.label)+'</summary><p class="sub">Most recent 20 executions in the retained broker read; partial fills may occupy separate rows.</p><div style="overflow:auto"><table><thead><tr><th>Time</th><th>Trade</th><th>Shares</th><th>Fill price</th><th>Broker order</th></tr></thead><tbody>'+rows+'</tbody></table></div></details>':'<p>'+esc(orders?'No confirmed executions were returned in this account’s last broker read.':'Broker executions are unavailable.')+'</p>')+'</section>';
+ '<div class="native-status-target" data-native-status-focus="orders" tabindex="-1">'+workingHtml+'</div>'+(rows?'<details class="native-evidence"><summary>Confirmed broker executions · '+esc(account.label)+'</summary><p class="sub">Most recent 20 executions in the retained broker read; partial fills may occupy separate rows.</p><div style="overflow:auto"><table><thead><tr><th>Time</th><th>Trade</th><th>Shares</th><th>Fill price</th><th>Broker order</th></tr></thead><tbody>'+rows+'</tbody></table></div></details>':'<p>'+esc(executionsReadable?'No confirmed executions were returned in this account’s last broker read.':'Broker executions are unavailable.')+'</p>')+'</section>';
 }
 function nativeStrategyPanel(a,strategy,study,watch,research,management,schedule,saved,reviewReadAvailable=true,researchWindow){
- const status=!management?'Unavailable':watch?.lastError?'Check failed':watch?.enabled?'Monitor enabled':'Monitor off';
- const story=typeof NativeAccountStatus==='undefined'?'<p>Status unknown · Account-status reader unavailable.</p>':NativeAccountStatus.html(NativeAccountStatus.live({account:a,watch,schedule,latestSession:researchWindow?.latestCompletedSession}));
- return'<section class="panel native-management-panel"><div class="native-section-head"><div><p class="native-eyebrow">'+esc(a.label)+'</p><h2>Trading strategy</h2></div><span class="native-state '+(watch?.authority?.active===true?'is-active':'')+'">Live approval: '+esc(management?nativeAuthorityLabel(watch,a):'Unavailable')+'</span></div>'+story+
- nativeStrategyChoices(a,research,watch,researchWindow)+
+ const stop=watch?.enabled&&watch.automatedTrading?'<button class="btn danger" data-native-management="strategy-stop">Deactivate strategy</button><p data-native-allocation-status role="status" aria-live="polite"></p>':'';
+ const story=typeof NativeAccountStatus==='undefined'?'<p>Status unknown · Account-status reader unavailable.</p><div class="native-status-actions">'+stop+'</div>':NativeAccountStatus.html(NativeAccountStatus.live({account:a,watch,schedule,latestSession:researchWindow?.latestCompletedSession}),{executionHtml:nativeExecutionEvidence(a,watch),stopHtml:stop});
+ return'<section class="panel native-management-panel"><div class="native-section-head"><div><p class="native-eyebrow">'+esc(a.label)+'</p><h2>Trading strategy</h2></div><span class="native-state native-approval-label">Live approval: '+esc(management?nativeAuthorityLabel(watch,a):'Unavailable')+'</span></div><p class="native-assigned-name">'+esc(strategy?.name||'Assigned strategy unavailable')+'</p>'+story+
+ '<details class="native-strategy-settings" data-native-strategy-settings id="nativeStrategySettings"><summary>Strategy settings and approval</summary>'+nativeStrategyChoices(a,research,watch,researchWindow)+
  '<p class="sub">'+(strategy?.config?.modelVersion===3?'Daily allocation · ':strategy?.config?.modelVersion===2?'Monthly allocation · ':'')+'Cash-funded whole shares. No new borrowing.</p>'+
  nativeAccountAllocationControls(a,watch,management,saved,reviewReadAvailable)+
- '<p class="native-last-check">'+esc(status)+' · Last check '+esc(watch?.lastRunAt?new Date(watch.lastRunAt).toLocaleString():'Never')+'</p>'+(watch?.lastError?'<p class="err">'+esc(watch.lastError)+'</p>':'')+
- nativeExecutionEvidence(a,watch)+
  (study?'<details class="native-evidence"><summary>Assigned completed backtest</summary><p>'+esc(study.window?.firstSession||study.startDate)+' to '+esc(study.window?.lastSession||study.endDate)+' · '+esc(study.window?.sessions||'Unknown')+' sessions</p><div class="kpis">'+nativeAccountMetric('Price return',accountPercent(study.metrics?.totalReturnPct))+nativeAccountMetric('SPY',accountPercent(study.metrics?.benchmarkReturnPct))+nativeAccountMetric('Maximum drawdown',accountPercent(study.metrics?.maxDrawdownPct))+nativeAccountMetric('Modeled costs',accountValue(study.costs?.tradingUsd))+'</div><p class="sub">Price-only history excludes distributions and taxes. '+(strategy?.universeEvidence?'This current Congress basket is not a historical filing-following backtest. ':'')+'Later results and real fills can differ.</p></details>':'<p class="err">No completed account study is available.</p>')+
- '<div class="native-form-actions"><button class="btn ghost" data-native-management="strategies">Open strategy research</button><button class="btn ghost" data-native-management="refresh">Refresh this account</button></div></section>';
+ '<div class="native-form-actions"><button class="btn ghost" data-native-management="strategies">Open strategy research</button><button class="btn ghost" data-native-management="refresh">Refresh this account</button></div></details></section>';
 }
 /** Combined research remains separate from personal execution/protection activation. */
 function nativeCombinedPanel(account,data){
@@ -91,7 +120,7 @@ function nativeDraftReviewHtml(answer,account){
 }
 function nativeAccountAllocationControls(account,watch,management,saved,reviewReadAvailable=true){
  if(!watch?.enabled)return'<p class="native-attention">Choose Change strategy above, then save a strategy with a completed backtest for this account.</p>';
- if(watch.automatedTrading)return'<div class="native-control-actions"><button class="btn primary" disabled>'+esc(watch.authority?.active===true?'Live approval is active':'Live approval needs review')+'</button><button class="btn danger" data-native-management="strategy-stop">Deactivate strategy</button></div><p class="sub">'+(watch.authority?.active===true?'This account’s saved strategy is authorized; check the execution evidence above for what happened.':'Execution is not verified active. Deactivate the old authorization, then review it again.')+' Deactivation stops future strategy orders; it does not cancel existing orders or disable watcher exits.</p><p data-native-allocation-status role="status" aria-live="polite"></p>';
+ if(watch.automatedTrading)return'<p class="native-approval-standing">'+esc(watch.authority?.active===true?'Live approval is active':'Live approval needs review')+'</p><p class="sub">'+(watch.authority?.active===true?'This account’s saved strategy is authorized; check the execution evidence above for what happened.':'Execution is not verified active. Deactivate the old authorization, then review it again.')+' Deactivation stops future strategy orders; it does not cancel existing orders or disable watcher exits.</p>';
  if(!reviewReadAvailable)return'<p class="err">Saved account reviews could not be read. Refresh this account before changing reviewed terms or preparing activation.</p>';
  const held=account.holdingsCount>0,available=management?.execution?.wholeAccountAvailable===true,terms=saved?.mandate?.terms;
  const whole=terms?terms.scope==='whole-account':held,cap=terms?.capitalCents!=null?terms.capitalCents/100:Number.isFinite(account.equity)?Math.min(held?1000000:50000,Math.floor(Math.max(0,account.equity)*.99)):'';

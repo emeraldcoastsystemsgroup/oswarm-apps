@@ -37,6 +37,45 @@ cases:
       cleanup: Close loopback servers, synthetic stores and the exact owned Chromium process; no installed projects or model providers.
     limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
     installation: never
+  - id: create-concierge-entry
+    name: Every concierge entry on Create's screens opens that screen's own concierge
+    purpose: The Image editor's concierge button could not be clicked and Portrait's Jarvis ball opened create-editor. Open Create's Image editor and Portrait screens inside the shipped Today page (the kernel platform export) and press every concierge entry a person sees, as a person does.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files: [tests/browser/create-concierge-entry-proof.mjs]
+    expected:
+      - At 1440x900 with a mouse and 412x915 with touch, each concierge entry a person can see on the screen (Today's bar Concierge, the floating ball, the screen's own Concierge) is pressed with Playwright's own actionability, never forced and never a script click.
+      - Each press opens exactly one window, the one Jarvis chat window with its message box ready, at /api/jarvis/?concierge=<app>&bot=<that app's chat bot>.
+      - The Image editor opens Create's concierge (create-editor); Portrait opens Portrait Studio's (portrait-artist), not Create's.
+    prerequisites: [runner:playwright, browser:chromium, harness:oshal-core-root, core:dependencies, runtime:kernel-shared-ui]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures: [tests/browser/create-editor-fixture.mjs]
+      cleanup: Close loopback servers, synthetic stores and the exact owned Chromium process; no installed projects or model providers.
+    limits: { timeoutMs: 180000, maxMemoryMb: 1024 }
+    installation: never
+  - id: create-concierge-layer-read-discovery
+    name: Create concierge discovers saved layers and proposes edits with the current contract
+    purpose: Keep common saved layer questions discoverable within the prompt and require the existing current contract and exact owned revision before a held edit.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-editor-persona.test.js]
+    expected:
+      - The current project context and ordinary layer and shape terms identify the saved-project read.
+      - The concise write description leaves space for read tools and directs edits to the current contract.
+      - The typed write still requires the exact base revision and holds the operations for approval.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: No persisted data or provider calls.
+    limits: { timeoutMs: 10000, maxMemoryMb: 128 }
+    installation: never
   - id: editor-ux-audit-browser
     name: The image editor's app row, Insert tools and one Format inspector
     purpose: Drive the actual editor and shared foundation at 412x915 touch and 1440x900 through the UX audit's fixes for create--create-editor.
@@ -48,6 +87,7 @@ cases:
     expected:
       - One app row of at most 48px holds the image's document menu, Undo, Redo, a Saved caption and one primary; Add opens the Insert sheet on a phone and Save is never the primary.
       - Automatic saving saves a new image with content through the same create route; Save returns only while Save automatically is off; Delete image is the document menu's last item.
+      - MEDIA-CREATE-IMAGE-NAME-001 confirms a name by keyboard, autosaves it, and opens the same title and layer from My projects after reload.
       - The pen's Closed path, Finish and Cancel and the Select tool's options appear in the canvas bar only while their tool is on, and the canvas does not move when they do.
       - The duplicate Selected layer form is gone, Format with nothing selected edits the canvas, and a second new layer lands 16 px from the first.
       - On a desktop Insert is a 48px rail, the concierge starts closed and says image, and Export becomes the finishing primary once the canvas has content.
@@ -106,6 +146,7 @@ cases:
     expected:
       - Review cancellation saves nothing; editable import preserves real pixels/groups, undo/redo and immutable save/reopen.
       - Original browser download is exact and unsupported text offers only explicit flattened conversion.
+      - MEDIA-CREATE-PSD-ATTACHMENT-003. Download the original from its current owner-checked route and compare its exact bytes.
       - Phone controls/dialogs remain within the viewport; uncertain transport retries preserve the sealed key.
     prerequisites: [runner:node-test, browser:chromium, harness:oshal-core-root, core:dependencies]
     sideEffects: fixture-write
@@ -341,6 +382,7 @@ cases:
       - Duplicate forwarding imports once; ambiguous, denied and expired handles preserve the current draft.
       - Held permission, content and upload responses cannot modify a different document or revision.
       - Consumed handle cleanup preserves unrelated local and parent query parameters and history state.
+      - "MEDIA-CREATE-ARTIFACT-STARTUP-006: An allowed image opens and saves while unrelated studio access and brand kit reads are pending."
     prerequisites: [runner:playwright, browser:chromium, harness:oshal-core-root, core:dependencies, core:shared-theme-assets]
     sideEffects: fixture-write
     isolation:
@@ -674,7 +716,8 @@ cases:
     installation: never
   - id: editor-workspace
     name: Image editor save, reopen and export
-    purpose: Exercise actual editor HTML, modules and shared themes in Chromium with isolated stateful HTTP fixtures.
+    purpose: >-
+      APP-CREATE-COCKPIT-EXPORT-001. Exercise actual editor HTML, modules and shared themes in Chromium with isolated stateful HTTP fixtures.
     level: browser
     runner:
       kind: playwright
@@ -683,6 +726,8 @@ cases:
         - tests/browser/create-editor-proof.mjs
     expected:
       - Manual layered edits save, reopen, export real pixels and import an editable project.
+      - The sandboxed cockpit offers a keyboard-operable link on desktop and phone to download the exact saved PNG in the standalone editor.
+      - MEDIA-CREATE-NATIVE-ATTACHMENTS-002. The signed-in standalone view opens the exact owned revision with the requested export focused. The real browser delivers the expected PNG.
       - Conflicts, failed autosave, denied actions and pending reads preserve drafts.
       - Live portal themes and phone canvas controls retain a working editor.
       - A filter look and sliders are one undoable edit each, show neutral values for an unfiltered layer, and save, reopen and export unchanged.
@@ -705,8 +750,9 @@ cases:
   - id: editor-api
     name: Owned image project HTTP boundary
     purpose: >-
-      Exercise the compiled Express routes and raster normalization against isolated verified actors and a
-      transactional store double.
+      Exercise the compiled Express routes (including create-list-projects on GET /api/create/projects and
+      create-export-document on GET /api/create/projects/{id}/export) and raster normalization against isolated
+      verified actors and a transactional store double.
     level: integration
     runner:
       kind: external
@@ -715,7 +761,7 @@ cases:
         - tests/project-api.test.mjs
     expected:
       - A refused agent project answers 400 with the editor validator's reason in detail, before any query.
-      - Only the active framework actor establishes ownership, including multipart continuation.
+      - Only the active framework actor establishes ownership, including create-list-projects, create-export-document, and multipart continuation.
       - Invalid inputs, denied operations and failed transactions do not become successful writes.
     prerequisites:
       - runner:node
@@ -1116,4 +1162,76 @@ cases:
     sideEffects: none
     isolation: { mode: disposable }
     limits: { timeoutMs: 10000, maxMemoryMb: 256 }
+    installation: never
+
+  - id: editor-flip-browser
+    name: Horizontal and vertical layer flip by button and concierge tool
+    purpose: Prove CREATE-TOOL-CREATE-03 end-to-end in real Chromium — flip an asymmetric photo via Format controls, verify reload/undo/redo and exported PNG pixels, flip back via concierge operations, and verify desktop and phone layout cleanliness.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-flip-proof.mjs]
+    expected:
+      - On-screen Flip horizontal and Flip vertical buttons mirror exported PNG pixels accurately, persist across reload, and obey undo/redo and layer locks.
+      - 'Concierge update patch { flipX: false, flipY: false } flips the photo back to pixel-identical original PNG output and rejects invalid or locked flips.'
+      - Controls meet touch-target sizing with zero horizontal overflow at 1440x900 and 412x915.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close the exact browser and loopback fixture; synthetic documents only. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: editor-text-styling-browser
+    name: Text styling and double-click in-place canvas typing
+    purpose: Prove CREATE-TOOL-CREATE-04 end-to-end in real Chromium — double-click to type in place on the canvas (with Escape cancel, Backspace text editing, blur/shortcut commit, locked refusal), set italic/underline/lineHeight/letterSpacing/outline/shadow via Format controls and concierge apply-edits, and verify save/reload, PNG pixels, SVG export, and desktop/phone layout cleanliness.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-text-styling-proof.mjs]
+    expected:
+      - Double-clicking an unlocked text layer opens the aligned inline canvas editor; Backspace edits text rather than deleting the layer; Escape cancels without dirtying history; blur and Ctrl/Cmd+Enter commit one undoable edit; locked text refuses inline editing.
+      - Italic, underline, line height, letter spacing, outline color/width, and shadow work from Format controls and concierge apply-edits, survive autosave and reload, and appear in exported PNG pixels and SVG markup.
+      - Desktop 1440x900 and phone 412x915 layouts have zero horizontal overflow and zero page errors.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close the exact browser and loopback fixture; synthetic documents only. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: create-parity-1205
+    name: Create 1.20.5 tool parity unit and store contracts
+    purpose: Verify CREATE-TOOL-CREATE-02, -08, -10, -29 and CREATE-TOOL-BRAND-01..-03 without a browser or external services.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-parity-1205.test.js]
+    expected:
+      - Store restoreRevision restores the immediately previous retained revision or an explicit revision as a new immutable revision while enforcing conflicts and owner isolation.
+      - applyBrandToProject maps canvas background, shapes, text fonts and readable contrast colors deterministically, places the owned logo once, leaves locked layers untouched, and returns every layer change.
+      - Canvas size up to 8192 px (32 MP) is accepted identically by editor and concierge and out-of-range dimensions fail with identical wording.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+
+  - id: editor-parity-1205-browser
+    name: Text alignment controls, Apply my brand and single Undo in Chromium
+    purpose: Prove CREATE-TOOL-CREATE-02, -08, -10 and CREATE-TOOL-BRAND-03 end-to-end in real Chromium at 1440x900 and 412x915.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-parity-1205-proof.mjs]
+    expected:
+      - Left, Center and Right text alignment buttons move exported PNG ink and SVG anchors, persist across reload, and stay in sync with concierge align updates and revision restore.
+      - Apply my brand applies kit colors, fonts and owned logo once without duplication, matches the server apply-brand route, and reverts completely in one Undo step.
+      - Desktop 1440x900 and phone 412x915 layouts keep 44px touch targets with zero horizontal overflow and zero page errors.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close the exact browser and loopback fixture; synthetic documents only. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
     installation: never

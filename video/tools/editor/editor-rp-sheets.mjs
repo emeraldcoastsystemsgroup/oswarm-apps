@@ -1,6 +1,6 @@
 import * as timeline from './timeline-model.mjs';
 import { applyMultitrack, migrateMultitrack } from './multitrack-model.mjs';
-import { timelineFrames, validateTimeline } from './timeline-validation.mjs';
+import { ASPECT_RATIOS, resolveAspectRatio, timelineFrames, validateTimeline } from './timeline-validation.mjs';
 import { BASE, call, describe } from './editor-api.mjs';
 import { optionsFromProfile } from './editor-export.mjs';
 import {
@@ -53,24 +53,6 @@ export function placeAudioClipOnTimeline(current, media, label, startFrame = 0) 
   }
   if (!trackId) throw new Error('Unlock an audio track before adding audio.');
   return applyMultitrack(targetDoc, { type: 'addClip', track: trackId, source: key, start: clampedStart, in: 0, out });
-}
-
-function collectCaptionSources(current) {
-  if (current.version === 1) {
-    return timeline.timelineLayout(current).filter(seg => current.sources[seg.source]?.audio)
-      .map(seg => ({ mediaId: current.sources[seg.source].asset, inFrame: seg.in, outFrame: seg.out, timelineStart: seg.start, speed: seg.speed ?? 100 }));
-  }
-  const items = [];
-  for (const tr of current.tracks ?? []) {
-    if (tr.muted) continue;
-    for (const c of tr.clips) {
-      const src = current.sources[c.source];
-      if (tr.kind === 'audio' || (src?.audio && c.audioEnabled !== false)) {
-        items.push({ mediaId: src.asset, inFrame: c.in, outFrame: c.out, timelineStart: c.start, speed: c.speed ?? 100 });
-      }
-    }
-  }
-  return items;
 }
 
 function applyLookToAllVideo(docState, look) {
@@ -134,31 +116,31 @@ function renderCaptionCueList(env, host) {
 
 function buildAutoCaptionsNode(env) {
   const { adapter, make, act } = env, box = make('section', 'rp-section'), top = make('div', 'rp-inline');
-  const title = make('h3', 'ds-layer-title', 'Auto captions'), badge = make('span', 'rp-badge', 'EN');
-  badge.dataset.captionLangBadge = '';
-  const langField = make('label', 'rp-field', 'Spoken language'), lang = make('select', '');
-  lang.dataset.captionLang = '';
-  for (const [code, name] of [['en', 'English (EN)'], ['es', 'Español (ES)'], ['fr', 'Français (FR)'], ['de', 'Deutsch (DE)']]) lang.append(new Option(name, code));
-  lang.onchange = () => { badge.textContent = lang.value.toUpperCase(); };
+  const title = make('h3', 'ds-layer-title', 'Auto captions');
   const runBtn = make('button', '', 'Auto captions'); runBtn.type = 'button'; runBtn.dataset.autoCaptionsRun = '';
   const status = make('p', 'video-help', 'Transcribe speech from clips on the timeline into editable timed captions.');
   status.dataset.autoCaptionsStatus = '';
   const cueList = make('ul', 'rp-cue-list'); cueList.dataset.autoCaptionsList = '';
   runBtn.onclick = act(async () => {
-    const targets = collectCaptionSources(adapter.doc());
-    if (!targets.length) { status.textContent = 'Add a clip with audio before generating captions.'; return; }
+    const document = adapter.doc(), before = JSON.stringify(document);
     runBtn.disabled = true; status.textContent = 'Analyzing clip speech…';
     try {
-      const res = await call('/auto-captions', { method: 'POST', body: { document: adapter.doc() } });
-      badge.textContent = String(res.language || lang.value).toUpperCase();
+      const res = await call('/auto-captions', { method: 'POST', body: { document } });
+      if (JSON.stringify(adapter.doc()) !== before) {
+        status.textContent = 'The timeline changed. Run Auto captions again to use the current clips.'; return;
+      }
       const merged = (res.cues ?? []).slice(0, 50);
-      if (!merged.length) { status.textContent = 'No voiced speech detected in timeline audio.'; renderCaptionCueList(env, cueList); return; }
+      if (!merged.length) {
+        status.textContent = res.hasAudio === false ? 'Add a clip with audio before generating captions.' : 'No voiced speech detected in timeline audio.';
+        renderCaptionCueList(env, cueList); return;
+      }
       adapter.apply(cur => cur.version === 2 ? applyMultitrack(cur, { type: 'setCaptions', cues: merged }) : timeline.setCaptions(cur, merged));
-      status.textContent = `Added ${merged.length} caption ${merged.length === 1 ? 'cue' : 'cues'} (${badge.textContent}).`;
+      status.textContent = `Added ${merged.length} caption ${merged.length === 1 ? 'cue' : 'cues'}.` +
+        (res.partial ? ' Speech recognition was unavailable for some clips.' : '');
       renderCaptionCueList(env, cueList);
     } catch (err) { status.textContent = describe(err); } finally { runBtn.disabled = false; }
   });
-  langField.append(lang); top.append(title, badge); box.append(top, langField, runBtn, status, cueList);
+  top.append(title); box.append(top, runBtn, status, cueList);
   renderCaptionCueList(env, cueList);
   return box;
 }
@@ -198,7 +180,7 @@ function renderPlacedStickers(env, host) {
 
 function openStickersSheet(env) {
   const { domDoc, adapter, layers, make, act } = env, layer = layers.create('Stickers', 'ds-sheet'), grid = make('div', 'rp-grid');
-  const status = make('p', 'video-help', 'Built-in OSHAL Original SVG stickers (CC0-1.0). Tap to add onto the timeline.');
+  const status = make('p', 'video-help', 'Built-in Open Swarm Original SVG stickers (CC0-1.0). Tap to add onto the timeline.');
   const placed = make('ul', 'rp-cue-list'); placed.dataset.placedStickers = '';
   for (const item of STICKER_CATALOG) {
     const card = make('button', 'rp-sticker-card'), img = domDoc.createElement('img');
@@ -389,6 +371,93 @@ function buildAudioActionsNode(env) {
   return box;
 }
 
+const ASPECT_OPTIONS = Object.freeze([
+  ['16:9', '16:9 Landscape'],
+  ['9:16', '9:16 Vertical'],
+  ['1:1', '1:1 Square'],
+]);
+
+function openNewProjectSheet(env) {
+  const { adapter, layers, make, act } = env, layer = layers.create('New project', 'ds-sheet'), wrap = make('div', 'rp-section');
+  const titleField = make('label', 'rp-field', 'Project name'), titleInput = make('input', '');
+  titleInput.type = 'text'; titleInput.maxLength = 160; titleInput.value = 'Untitled video'; titleInput.dataset.newProjectTitle = '';
+  const ratioHeading = make('p', 'video-help', 'Aspect ratio'), ratioGroup = make('div', 'rp-pill-group');
+  let chosen = resolveAspectRatio(adapter.doc());
+  const sync = () => { for (const b of ratioGroup.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.newAspectRatio === chosen)); };
+  for (const [value, label] of ASPECT_OPTIONS) {
+    const b = make('button', 'rp-pill', label); b.type = 'button'; b.dataset.newAspectRatio = value;
+    b.onclick = () => { chosen = value; sync(); };
+    ratioGroup.append(b);
+  }
+  const createBtn = make('button', 'primary', 'Create project'); createBtn.type = 'button'; createBtn.dataset.newProjectCreate = '';
+  createBtn.onclick = act(async () => {
+    await layers.close(layer.dialog);
+    adapter.startNew({ title: titleInput.value.trim() || 'Untitled video', aspectRatio: chosen });
+  });
+  sync(); titleField.append(titleInput); wrap.append(titleField, ratioHeading, ratioGroup, createBtn); layer.body.append(wrap);
+  return layers.open(layer);
+}
+
+function openAspectRatioSheet(env) {
+  const { adapter, layers, make, act } = env, layer = layers.create('Aspect ratio', 'ds-sheet'), wrap = make('div', 'rp-section');
+  const help = make('p', 'video-help', 'Choose the canvas shape for preview and MP4 export.');
+  const group = make('div', 'rp-pill-group');
+  const sync = ratio => { for (const b of group.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.aspectRatioPick === ratio)); };
+  for (const [value, label] of ASPECT_OPTIONS) {
+    if (!ASPECT_RATIOS.includes(value)) continue;
+    const b = make('button', 'rp-pill', label); b.type = 'button'; b.dataset.aspectRatioPick = value;
+    b.onclick = act(() => { if (adapter.apply(cur => timeline.setAspectRatio(cur, value))) sync(value); });
+    group.append(b);
+  }
+  sync(resolveAspectRatio(adapter.doc())); wrap.append(help, group); layer.body.append(wrap);
+  return layers.open(layer);
+}
+
+function renderRevisionsList(env, list, status, revisions) {
+  const { adapter, make, act } = env, currentRev = adapter.state.revision, canEdit = adapter.editable();
+  if (!revisions.length) { list.replaceChildren(); status.textContent = 'No saved revisions yet.'; return; }
+  status.textContent = 'Restoring an earlier version saves a new revision and keeps all prior history.';
+  list.replaceChildren(...revisions.map(entry => {
+    const li = make('li', 'rp-rev-item'), head = make('div', 'rp-inline');
+    const isCurrent = entry.revision === currentRev;
+    head.append(make('strong', '', `Revision ${entry.revision}${isCurrent ? ' (Current)' : ''}`), make('span', 'rp-badge', new Date(entry.createdAt).toLocaleString()));
+    const detail = make('p', 'muted small', entry.summary ? `${entry.title} · ${entry.summary}` : entry.title);
+    const restoreBtn = make('button', '', isCurrent ? 'Current version' : 'Restore');
+    restoreBtn.type = 'button'; restoreBtn.disabled = isCurrent || !canEdit || adapter.state.busy;
+    restoreBtn.dataset.restoreRevision = String(entry.revision);
+    restoreBtn.setAttribute('aria-label', `Restore revision ${entry.revision}`);
+    restoreBtn.onclick = act(async () => {
+      restoreBtn.disabled = true; status.textContent = `Restoring revision ${entry.revision}…`;
+      try {
+        const res = await call(`/projects/${encodeURIComponent(adapter.state.projectId)}/revisions/restore`, {
+          method: 'POST', body: { revision: entry.revision, baseRevision: adapter.state.revision },
+        });
+        adapter.adoptRestored?.(res);
+        const refreshed = await call(`/projects/${encodeURIComponent(adapter.state.projectId)}/revisions`);
+        renderRevisionsList(env, list, status, refreshed.revisions ?? []);
+        status.textContent = `Restored revision ${res.restoredFromRevision} as revision ${res.project.revision}.`;
+      } catch (err) { status.textContent = describe(err); restoreBtn.disabled = false; }
+    });
+    li.append(head, detail, restoreBtn);
+    return li;
+  }));
+}
+
+function openRevisionsSheet(env) {
+  const { adapter, layers, make } = env, layer = layers.create('Version history', 'ds-sheet'), wrap = make('div', 'rp-section');
+  const status = make('p', 'video-help', adapter.state.projectId ? 'Loading saved revisions…' : 'Save this project first to view version history.');
+  status.dataset.revisionsStatus = '';
+  const list = make('ul', 'rp-rev-list'); list.dataset.revisionsList = '';
+  wrap.append(status, list); layer.body.append(wrap);
+  const opened = layers.open(layer);
+  if (adapter.state.projectId) {
+    call(`/projects/${encodeURIComponent(adapter.state.projectId)}/revisions`)
+      .then(res => renderRevisionsList(env, list, status, res.revisions ?? []))
+      .catch(err => { status.textContent = describe(err); });
+  }
+  return opened;
+}
+
 function buildExportProfileNode(env, exportMp4Button) {
   const { adapter, exporter, make, act } = env, rows = make('div', 'video-export-rows'), resGroup = make('div', 'rp-pill-group'), fpsGroup = make('div', 'rp-pill-group');
   const estimate = make('p', 'video-help', ''), working = make('div', 'video-export-row');
@@ -397,15 +466,17 @@ function buildExportProfileNode(env, exportMp4Button) {
   let chosen = optionsFromProfile(adapter.doc().profile);
   exporter.setOptions(chosen);
   const updateSummary = () => {
-    const spec = resolveExportSpec({ variant: 'export', resolution: chosen.resolution, fps: chosen.fps, timelineFrames30: Math.max(30, timelineFrames(adapter.doc())) });
-    summaryLabel.textContent = `${EXPORT_RESOLUTIONS[chosen.resolution].label} (${spec.width}×${spec.height}) · ${spec.fps} fps`;
+    const aspectRatio = resolveAspectRatio(adapter.doc());
+    const spec = resolveExportSpec({ variant: 'export', resolution: chosen.resolution, fps: chosen.fps, aspectRatio, timelineFrames30: Math.max(30, timelineFrames(adapter.doc())) });
+    summaryLabel.textContent = `${EXPORT_RESOLUTIONS[chosen.resolution].label} · ${aspectRatio} (${spec.width}×${spec.height}) · ${spec.fps} fps`;
     estimate.textContent = `Estimated output: ~${(spec.estimatedBytes / 1048576).toFixed(1)} MB · ~${spec.estimatedSeconds}s render`;
     for (const b of resGroup.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.exportRes === chosen.resolution));
     for (const b of fpsGroup.querySelectorAll('button')) b.setAttribute('aria-pressed', String(Number(b.dataset.exportFps) === chosen.fps));
   };
   const choose = async patch => {
     chosen = { ...chosen, ...patch }; exporter.setOptions(chosen);
-    const spec = resolveExportSpec({ variant: 'export', resolution: chosen.resolution, fps: chosen.fps, timelineFrames30: Math.max(30, timelineFrames(adapter.doc())) });
+    const aspectRatio = resolveAspectRatio(adapter.doc());
+    const spec = resolveExportSpec({ variant: 'export', resolution: chosen.resolution, fps: chosen.fps, aspectRatio, timelineFrames30: Math.max(30, timelineFrames(adapter.doc())) });
     updateSummary();
     if (adapter.editable() && adapter.doc().profile !== spec.profile) { adapter.apply(cur => validateTimeline({ ...cur, profile: spec.profile })); await adapter.save(); }
   };
@@ -430,6 +501,9 @@ export function createRpSheets({ doc: domDoc, adapter, exporter, layers, make, a
   });
   const env = { domDoc, adapter, exporter, layers, make, act, setStatus, patchClip };
   return {
+    openNewProjectSheet: () => openNewProjectSheet(env),
+    openAspectRatioSheet: () => openAspectRatioSheet(env),
+    openRevisionsSheet: () => openRevisionsSheet(env),
     openSpeedSheet: () => openSpeedSheet(env),
     buildAutoCaptionsNode: () => buildAutoCaptionsNode(env),
     openStickersSheet: () => openStickersSheet(env),

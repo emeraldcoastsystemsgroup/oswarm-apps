@@ -86,7 +86,7 @@ const KNOBS_REFERENCE = {
 /** Prompt for the draft endpoint — the bot fills the SAME knobs the form exposes, nothing else. */
 function draftPrompt(text) {
     return [
-        'You translate a trader\'s plain-English strategy description into the OSHAL Strategy Lab config.',
+        'You translate a trader\'s plain-English strategy description into the Open Swarm Strategy Lab config.',
         'Answer with EXACTLY ONE fenced json block, nothing else:',
         '```json',
         '{ "name": "short human name", "description": "one-sentence restatement",',

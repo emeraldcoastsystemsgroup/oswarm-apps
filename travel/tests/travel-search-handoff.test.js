@@ -88,6 +88,17 @@ test('hotels and cars answer the Booking.com and Kayak searches', async () => {
   assert.deepEqual(t.calls, []);
 });
 
+test('a car search says where to select the class that Kayak does not receive', async () => {
+  const t = load({ status: native, reply: {} });
+  const car = await get(t, '/cars', { city: 'Denver', pickupDate: '2026-10-23', dropoffDate: '2026-10-25', carClass: 'midsize' });
+  assert.equal(car.code, 200);
+  assert.deepEqual(car.body.items, []);
+  assert.equal(car.body.deepLink, 'https://www.kayak.com/cars/Denver/2026-10-23/2026-10-25');
+  assert.match(car.body.note, /Choose your rental car class on Kayak/);
+  assert.doesNotMatch(car.body.note, /exact search/i);
+  assert.deepEqual(t.calls, []);
+});
+
 test('with a Duffel rail the provider answers the search', async () => {
   const t = load({ status: { configured: true, mode: 'live' }, reply: {} });
   const res = await get(t, '/flights', { origin: 'SEA', destination: 'DEN', departDate: '2026-10-23' });

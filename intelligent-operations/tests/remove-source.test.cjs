@@ -50,8 +50,9 @@ test('a removed source leaves every read, its alerts are refused, its history st
   assert.deepEqual([gone.status,gone.body],[410,{gone:'This source was removed in Operations.'}],'its alerts are refused as gone');
   assert.equal((await alice.call('POST','/ingest/alertmanager/'+'f'.repeat(64),{alerts:[beat(FLEET.environment)]})).status,404,'a source that never existed is still not found');
   assert.equal((await bob.call('POST','/ingest/alertmanager/'+fleet.id,{alerts:[beat(FLEET.environment)]})).status,404,'another person learns nothing about it');
-  const history=(await f.inspect.query("SELECT id FROM operations_processing_config WHERE user_sub='alice' AND (id=$1 OR id LIKE $2)",['installation:'+fleet.id,'installation-day:'+fleet.id+':%'])).rows;
-  assert.ok(history.some(r=>r.id==='installation:'+fleet.id)&&history.some(r=>r.id.startsWith('installation-day:')),'its installation row and day history stay');
+  // Its one report's chart history is the open 15-minute bucket in the installation's row (1.9.12).
+  const history=[...(await f.inspect.query("SELECT id, record FROM operations_processing_config WHERE user_sub='alice' AND id=$1",['installation:'+fleet.id])).rows,...(await f.inspect.query("SELECT id FROM operations_installation_days WHERE user_sub='alice' AND id LIKE $1",['installation-day:'+fleet.id+':%'])).rows];
+  assert.ok(history.some(r=>r.id==='installation:'+fleet.id&&r.record.openBuckets?.[0]?.n===1),'its installation row and day history stay');
   assert.equal((await f.inspect.query("SELECT count(*)::int AS n FROM operations_streams WHERE user_sub='alice' AND id=$1",[fleet.id])).rows[0].n,1,'its stream stays');
   assert.equal((await alice.call('POST','/sources',FLEET)).status,201);
   const back=(await alice.call('GET','/telemetry')).body.installations.find(i=>i.sourceId===fleet.id);

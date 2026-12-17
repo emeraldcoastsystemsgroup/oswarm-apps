@@ -11,12 +11,12 @@ rating:
 displayName: Kalshi Prediction Markets
 description: >-
   Browse Kalshi's open event contracts with a verdict on every one, and ask the quant why a bet is bad
-  or good. Every open market is evaluated like a poker hand —
+  or good. Every open market is weighed the same way — its
   calibrated true probability (from settled-market history) versus price plus fees — and the
-  playable hands are ranked with Kelly-sized stakes and explicit risk flags. Portfolio view and
+  markets with an edge are ranked with Kelly-sized stakes and explicit risk flags. Portfolio view and
   order placement ride the per-user connector, confirm-gated and demo-exchange-first
   (KALSHI_LIVE_ENABLED gates live money; every order and refusal is audited).
-version: 1.9.1
+version: 1.10.7
 status: active
 chatBot: kalshi-quant
 
@@ -36,8 +36,8 @@ testing:
   catalog: tests/test-lab.yaml
 briefings:
   - id: playable-hands
-    title: Kalshi playable hands
-    description: New playable scan candidates, subject to your Kalshi alert rules and application access.
+    title: Kalshi markets with an edge
+    description: New markets with an edge from the scan, subject to your Kalshi alert rules and application access.
     sessionId: kalshi-alerts
     defaults: { enabled: true, frequency: as-available, channel: voice }
 
@@ -117,7 +117,7 @@ settings:
       type: boolean
       default: false        # off until the person switches it on: the scan does its job, Jarvis hears nothing
       scope: user
-      label: Tell Jarvis when new playable hands appear (off until you switch it on)
+      label: Tell Jarvis when new markets with an edge appear (off until you switch it on)
     notifyOutward:
       type: boolean
       default: false        # opt-in: an hourly job may not start emailing/texting on its own
@@ -135,14 +135,14 @@ settings:
       default: playable
       enum: [monster, strong, playable]
       scope: user
-      label: Minimum hand strength to alert on
+      label: Which edges to alert on
     alertTopN:
       type: integer
       default: 5
       min: 1
       max: 25
       scope: user
-      label: Hands named in one alert
+      label: Markets named in one alert
     alertMaxPerDay:
       type: integer
       default: 6
@@ -160,7 +160,7 @@ schedules:
     method: POST
     body: {}
     timeoutSeconds: 300
-    description: Scan Kalshi's open markets when the snapshot is due. Jarvis hears about new hands only when Tell Jarvis is on in Settings.
+    description: Scan Kalshi's open markets when the snapshot is due. Jarvis hears about new markets with an edge only when Tell Jarvis is on in Settings.
     offer: Keep my Kalshi edge scan fresh.
 
 tools:
@@ -280,6 +280,11 @@ summary:
   tilesPointer: /tiles
   metricsPointer: /metrics
   itemsPointer: /items
+
+approvals:
+  path: /api/kalshi/approvals-queue
+  itemsPointer: /approvals
+
 integrations:
   offers:
     - id: review-finance

@@ -93,6 +93,8 @@ bindings:
     - { id: save-revision, method: POST, path: '/projects/:id/revisions', allOf: [project.view, project.change] }
     - { id: revisions, method: GET, path: '/projects/:id/revisions', allOf: [project.view, project.read] }
     - { id: revision, method: GET, path: '/projects/:id/revisions/:revision', allOf: [project.view, project.read] }
+    - { id: restore-revision, method: POST, path: '/projects/:id/revisions/restore', allOf: [project.view, project.read, project.change] }
+    - { id: apply-brand, method: POST, path: '/projects/:id/apply-brand', allOf: [project.view, project.read, project.change, brand.read] }
     - { id: delete-project, method: DELETE, path: '/projects/:id', allOf: [project.view, project.delete] }
     - { id: export-project, method: GET, path: '/projects/:id/export', allOf: [project.view, project.read, project.export] }
     - { id: read-image, method: GET, path: '/project-assets/:id', allOf: [project.view, project.read] }
@@ -122,3 +124,8 @@ bindings:
     - { id: create-apply-edits, allOf: [project.view, project.read, project.change] }
     - { id: create-export-document, allOf: [project.view, project.read, project.export] }
     - { id: create-generate-image, allOf: [project.view, project.read, project.generate] }
+    - { id: create-list-revisions, allOf: [project.view, project.read] }
+    - { id: create-restore-revision, allOf: [project.view, project.read, project.change] }
+    - { id: create-read-brand-kit, allOf: [project.view, brand.read] }
+    - { id: create-update-brand-kit, allOf: [project.view, brand.change] }
+    - { id: create-apply-brand, allOf: [project.view, project.read, project.change, brand.read] }

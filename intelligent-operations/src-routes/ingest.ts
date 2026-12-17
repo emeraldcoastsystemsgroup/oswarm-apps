@@ -1,9 +1,9 @@
 // @ts-nocheck
 import {processingTransaction} from './pipeline';
-import {admit,hash} from './intake';
+import {admit,admitMany,hash} from './intake';
 import {HEARTBEAT,SILENT,recordBeat,noteAlerts,watchClock,claimSilence,settleSilence,settleResolve,scanSilence,installationRow,pendingNotices,clearNotices,forgetInstallation,recoveryDoubted,holdResolves,clearedAlerts,retiringAlerts,settleCleared,installationState} from './installations';
 const fail=(status,message)=>{throw Object.assign(Error(message),{status});};
-const KINDS=['kubernetes-pod','container','workload','host'],LABEL=/^[A-Za-z_][A-Za-z0-9_]{0,63}$/,TEXT=/^[\x20-\x7e]{1,128}$/;
+const KINDS=['kubernetes-node','kubernetes-pod','container','workload','host'],LABEL=/^[A-Za-z_][A-Za-z0-9_]{0,63}$/,TEXT=/^[\x20-\x7e]{1,128}$/;
 const SCHEMA='urn:oshal:operations:alert:1',MAX_ALERTS=100;
 const ownerRequired=owner=>{if(typeof owner!=='string'||!owner)fail(401,'A verified caller is required.');};
 const key=sourceId=>'ingest:'+sourceId;
@@ -59,11 +59,13 @@ export async function ingestAlertmanager(pool,owner,sources,sourceId,body,clock=
  if(body.alerts.length>MAX_ALERTS)fail(413,'At most '+MAX_ALERTS+' alerts per delivery.');
  const beats=body.alerts.filter(isHeartbeat),delivered=body.alerts.filter(a=>!isHeartbeat(a)),results=[];
  // Decided before anything is admitted: a resolve from a Prometheus that stopped evaluating says nothing about the site.
- const row=await installationRow(pool,owner,sourceId),at=clock();
+ // Only a delivered alert needs the row read first; a plain heartbeat reads it once, inside its own transaction.
+ const row=delivered.length?await installationRow(pool,owner,sourceId):null,at=clock();
  const held=delivered.filter(a=>a?.status==='resolved'&&row?.alerts?.[a?.fingerprint]&&recoveryDoubted(row,at,a)),alerts=delivered.filter(a=>!held.includes(a));
- for(const alert of alerts){
-  try{const r=await admit(pool,owner,source,alertEvent(mapping,alert),{sameOccurrence:true});results.push({status:r.status,id:r.record?.id||null,decision:r.record?.decision||null,retry:r.retry===true});}
-  catch(error){results.push({status:error.status||500,error:String(error.message||error).slice(0,200)});}
+ // One delivery's alerts together: the attempts of those already admitted go in one statement (Alertmanager re-sends the whole group).
+ for(const o of await admitMany(pool,owner,source,alerts.map(alert=>alertEvent(mapping,alert)),{sameOccurrence:true})){
+  const r=o.reply;
+  results.push(r?{status:r.status,id:r.record?.id||null,decision:r.record?.decision||null,retry:r.retry===true}:{status:o.error.status||500,error:String(o.error.message||o.error).slice(0,200)});
  }
  await noteAlerts(pool,owner,source,mapping,alerts,results,clock);
  if(held.length)await holdResolves(pool,owner,source,held,clock);
@@ -126,5 +128,5 @@ export async function stopWatching(pool,owner,sources,sourceId,clock=Date.now,{d
  // The scans are filed by source URI and scope, so a second revision of this source reporting on the same scope keeps them.
  let shared=false;
  for(const other of sources)if(other.id!==sourceId&&other.source===source.source&&(await installationRow(pool,owner,other.id))?.scope===mapping?.scope)shared=true;
- return {forgotten:Boolean(await forgetInstallation(pool,owner,source,shared?null:mapping?.scope||null,{keepHistory:disconnect})),sourceId,...(disconnect?{disconnected:true}:{})};
+ return {forgotten:Boolean(await forgetInstallation(pool,owner,source,shared?null:mapping?.scope||null,{keepHistory:disconnect,now:clock()})),sourceId,...(disconnect?{disconnected:true}:{})};
 }

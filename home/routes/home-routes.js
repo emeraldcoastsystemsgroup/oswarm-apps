@@ -664,7 +664,13 @@ function createHomeRoutes(ctx) {
             res.status(401).json({ error: 'not_authenticated' });
             return;
         }
-        res.json((0, fridge_weekly_assessment_1.mutateFridgeMealAndCart)(sub, (req.body || {})));
+        // home 1.9.0: a grocery action is refused (the list is Shopping's) and answers 409 with where it lives.
+        const out = (0, fridge_weekly_assessment_1.mutateFridgeMealAndCart)(sub, (req.body || {}));
+        if ('refusal' in out) {
+            res.status(409).json(out.refusal);
+            return;
+        }
+        res.json(out);
     });
     router.post('/fridge-refresh', async (req, res) => {
         const sub = callerSub(req);

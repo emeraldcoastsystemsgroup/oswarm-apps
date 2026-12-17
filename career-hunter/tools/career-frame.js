@@ -1,6 +1,17 @@
 (function (root) {
   'use strict';
 
+  /** The one door a Career page's changes go through (tools/career-pending-writes.js), loaded before any press. */
+  var PENDING_WRITES_PATH = '/api/career-hunter/static/career-pending-writes.js';
+  var HOST_SCRIPT_ID = 'career-frame-host-script';
+  var FRAME_PATH = '/api/career-hunter/static/career-frame.js';
+  (function loadPendingWrites(doc) {
+    if (!root || !doc || (doc.currentScript && doc.currentScript.id === HOST_SCRIPT_ID) || root.CareerPendingWrites || doc.querySelector('script[src="' + PENDING_WRITES_PATH + '"]')) return;
+    var script = doc.createElement('script');
+    script.src = PENDING_WRITES_PATH;
+    (doc.head || doc.documentElement).appendChild(script);
+  })(root && root.document);
+
   var BRAND = 'Intelligent Career';
   /** The profiles whose bar this frame draws: the front door that borrows Career's pages, then Career by itself. */
   var PROFILES = ['intelligent-career', 'career-hunter'];
@@ -34,12 +45,13 @@
    * of a shared page also names the query that opens it and that side.
    */
   var SECTIONS = [
-    ['Home', ['home']],
+    ['Home', ['home', 'goals']],
     ['Find jobs', ['search']],
     ['My jobs', ['board'], 'view=saved', 'jobs'],
+    ['Recruiters', ['recruiters']],
     ['Applications', ['board'], 'view=status', 'applications'],
-    ['Résumé', ['resume-studio', 'experience-library', 'strengthen']],
-    ['Profile & contacts', ['profile-studio', 'portrait-studio', 'social-workspace', 'recruiters']],
+    ['Résumé', ['resume-studio', 'work-history', 'experience-library', 'strengthen']],
+    ['Profile & contacts', ['profile-studio', 'portrait-studio', 'social-workspace']],
   ];
   /** The phone's bottom bar: view, the word under its icon, then the query, side and icon of a section that has them. */
   var BOTTOM = [['home', 'Home'], ['search', 'Find jobs'], ['board', 'My jobs', 'view=saved', 'jobs'], ['board', 'Applications', 'view=status', 'applications', 'applications']];
@@ -52,7 +64,7 @@
   /** Addresses that are a page of a section without being its tile. */
   /** The query shape the cockpit passes on to a screen it opens (its sanitizeToolQuery). */
   var HOST_QUERY = /^[A-Za-z0-9_.~%-]+=[A-Za-z0-9_.~%-]*(?:&[A-Za-z0-9_.~%-]+=[A-Za-z0-9_.~%-]*)*$/;
-  var ALIASES = { '/api/career-hunter': 'board', '/api/career-hunter/approvals': 'board', '/api/career-hunter/board': 'board', '/api/career-hunter/submissions': 'board' };
+  var ALIASES = { '/api/career-hunter': 'board', '/api/career-hunter/approvals': 'board', '/api/career-hunter/board': 'board', '/api/career-hunter/submissions': 'board', '/api/career-hunter/history-ui': 'board' };
   var ICONS = {
     home: '<path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/>',
     search: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2"/>',
@@ -176,15 +188,86 @@
   function isQuiet(view) { return QUIET.indexOf(String(view)) !== -1; }
 
   /**
-   * @description Who frames this page: nothing ('top'), the cockpit ('cockpit'), or something else ('other').
+   * @description A dedicated Career shell yields its chrome; another workspace keeps its own navigation.
    * @param {Window} win The page's window.
-   * @returns {'top'|'cockpit'|'other'} The host.
+   * @returns {'top'|'native'|'cockpit'|'borrowed'|'other'} The host.
    */
   function hostKind(win) {
     try {
       if (win.top === win.self) return 'top';
-      return win.parent.document.querySelector('.cockpit-body, #ribbonContainer') ? 'cockpit' : 'other';
+      var native = win.frameElement?.id === 'active-app-frame';
+      if (!native && !win.parent.document.querySelector('.cockpit-body, #ribbonContainer')) return 'other';
+      var params = new URLSearchParams(win.parent.location.search);
+      var app = params.get('app') || params.get('profile');
+      var focus = native && win.parent.document.body?.dataset?.appFocus || '';
+      if (!PROFILES.includes(app) && !(native && !app && PROFILES.includes(focus))) return 'borrowed';
+      return native ? 'native' : 'cockpit';
     } catch (_) { return 'other'; }
+  }
+
+  /** @description Whether the parent window is currently dedicated to Career (not borrowed by another workspace). */
+  function parentDedicatedApp(pwin, isNative) {
+    try {
+      var params = new URLSearchParams(pwin.location.search);
+      var app = params.get('app') || params.get('profile') || '';
+      var focus = isNative && pwin.document && pwin.document.body && pwin.document.body.dataset ? (pwin.document.body.dataset.appFocus || '') : '';
+      return PROFILES.indexOf(app) !== -1 || (isNative && !app && PROFILES.indexOf(focus) !== -1);
+    } catch (_) { return false; }
+  }
+
+  /** @description Whether a host iframe is currently loading or showing a Career route. */
+  function isCareerIframeSrc(frame, isNative) {
+    var src = String(frame && frame.getAttribute ? (frame.getAttribute('src') || '') : '').trim();
+    if (src.indexOf(OWN_PREFIX) === 0) return true;
+    if (src && src !== 'about:blank') return false;
+    if (!isNative) return false;
+    try {
+      var path = String(frame.contentWindow && frame.contentWindow.location && frame.contentWindow.location.pathname || '');
+      return !path || path === 'blank' || path.indexOf(OWN_PREFIX) === 0;
+    } catch (_) { return true; }
+  }
+
+  /** @description Clear Career host dedication and inset properties when the parent leaves Career. */
+  function clearDedicatedHost(pdoc) {
+    var rootEl = pdoc && pdoc.documentElement;
+    if (pdoc && pdoc.querySelectorAll) {
+      var list = pdoc.querySelectorAll('iframe[data-career-dedicated]');
+      for (var i = 0; i < list.length; i++) list[i].removeAttribute('data-career-dedicated');
+    }
+    if (rootEl && rootEl.hasAttribute && rootEl.hasAttribute('data-career-inset')) {
+      rootEl.style.removeProperty('--oshal-app-bottom-inset');
+      rootEl.removeAttribute('data-career-inset');
+    }
+  }
+
+  /** @description Synchronously stamp or clear `data-career-dedicated` on parent iframes using only `pwin` references. */
+  function syncDedicatedHost(pwin) {
+    try {
+      var pdoc = pwin && pwin.document;
+      if (!pdoc) return;
+      var nativeFrame = pdoc.getElementById ? pdoc.getElementById('active-app-frame') : null;
+      var isNative = Boolean(nativeFrame);
+      if (!parentDedicatedApp(pwin, isNative)) { clearDedicatedHost(pdoc); return; }
+      var frames = isNative ? [nativeFrame] : (pdoc.querySelectorAll ? Array.prototype.slice.call(pdoc.querySelectorAll('.tool-view-container > iframe')) : []);
+      for (var i = 0; i < frames.length; i++) {
+        if (isCareerIframeSrc(frames[i], isNative)) frames[i].setAttribute('data-career-dedicated', '');
+        else frames[i].removeAttribute('data-career-dedicated');
+      }
+    } catch (_) { /* host unreadable */ }
+  }
+
+  /** @description Install a single idempotent observer on `pwin.document.body` inside `pwin`'s own live realm when loaded via host script. */
+  function ensureDedicatedObserver(pwin, forceHost) {
+    if (!pwin || typeof pwin.MutationObserver !== 'function' || !pwin.document || !pwin.document.body) return;
+    if (pwin.__careerDedicatedObserver) {
+      if (!forceHost || pwin.__careerDedicatedObserverRealm === 'host') { syncDedicatedHost(pwin); return; }
+      pwin.__careerDedicatedObserver.disconnect();
+    }
+    var observer = new pwin.MutationObserver(function () { syncDedicatedHost(pwin); });
+    observer.observe(pwin.document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'id', 'data-app-focus'] });
+    pwin.__careerDedicatedObserver = observer;
+    pwin.__careerDedicatedObserverRealm = (pwin === root && forceHost) ? 'host' : 'child';
+    syncDedicatedHost(pwin);
   }
 
   /**
@@ -220,7 +303,7 @@
     var n = function (value) { return Number.isFinite(Number(value)) ? Number(value) : 0; };
     if (!stats) return null;
     if (n(stats.interviewing) > 0) return { count: n(stats.interviewing), label: 'interviewing', query: 'view=interviewing' };
-    var applied = n(stats.tracked) || n(stats.applied);
+    var applied = typeof stats.applied === 'number' ? n(stats.applied) : n(stats.tracked);
     if (applied > 0) return { count: applied, label: 'applied', query: 'view=status' };
     if (n(stats.saved) > 0) return { count: n(stats.saved), label: 'saved', query: 'view=saved' };
     return null;
@@ -233,12 +316,18 @@
    * @returns {string} The stylesheet text.
    */
   function hostStyle() {
-    var showing = 'body:has(.tool-view-container > iframe[src^="' + OWN_PREFIX + '"])';
-    var hidden = ['.header-bar', '.status-bar', '#ribbonContainer', '.ribbon-backdrop', '.chat-panel.collapsed', '.panel-resize-handle', '.tool-view-header',
+    // Native can replace the frame's address without replacing its src attribute.
+    var showing = 'body:has(.tool-view-container > iframe[data-career-dedicated])';
+    var hidden = ['.header-bar', '.status-bar', '#ribbonContainer', '.ribbon-backdrop', '.chat-panel', '.panel-resize-handle', '.tool-view-header',
       '.zen-exit-btn', '#workspaceNavigation', '#workspaceNavigationMore'];
-    return hidden.map(function (selector) { return showing + ' ' + selector; }).join(', ') + ' { display: none !important; } ' +
+    var native = 'body:has(#active-app-frame[data-career-dedicated])';
+    var nativeStyle = native + ' :is(#active-app-concierge, .app-focus-bar, #active-app-tools) { display:none !important; } ' +
+      native + ' #surface-viewer-card { border:0 !important; border-radius:0 !important; box-shadow:none !important; margin:0 !important; background:#f3f5f8 !important; } ' +
+      native + ' #active-app-frame[data-career-dedicated] { background:#f3f5f8 !important; } ';
+    return nativeStyle + hidden.map(function (selector) { return showing + ' ' + selector; }).join(', ') + ' { display: none !important; } ' +
       showing + ' .cockpit-body { padding: 0 !important; gap: 0 !important; height: 100vh !important; height: 100dvh !important; } ' +
-      showing + ' :is(.main-content, .tool-view-container) { border: none !important; border-radius: 0 !important; margin: 0 !important; padding: 0 !important; height: 100% !important; width: 100% !important; } ' +
+      showing + ' :is(.main-content, .tool-view-container) { border: none !important; border-radius: 0 !important; margin: 0 !important; padding: 0 !important; height: 100% !important; width: 100% !important; background: #f3f5f8 !important; } ' +
+      showing + ' .tool-view-container > iframe[data-career-dedicated] { background: #f3f5f8 !important; } ' +
       showing + ' > .visitor-back { bottom: calc(12px + var(--oshal-app-bottom-inset, 0px) + env(safe-area-inset-bottom, 0px)) !important; }';
   }
 
@@ -250,12 +339,13 @@
    * @returns {object} The frame: kind, entries, navigate, mount.
    */
   function createFrame(win) {
-    var w = win, doc = w.document, kind = hostKind(w), cache = { app: '', entries: null, user: null, stats: null }, loading = null, mounted = null;
+    var w = win, doc = w.document, kind = hostKind(w), cache = { app: '', entries: null, user: null, stats: null }, loading = null, mounted = null, disposed = false, freshProfile = false;
     var off = doc.documentElement.getAttribute('data-career-frame') === 'off' || new URLSearchParams(w.location.search).get('frame') === 'off';
     var on = !off && kind !== 'other';
+    var statsPath = doc.documentElement.getAttribute('data-career-surface') === 'insights-ui' ? STATS_PATH + '?includeMatches=0' : STATS_PATH;
 
     function getJson(path) {
-      return w.fetch(path, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
+      return w.fetch(path, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal: w.AbortSignal.timeout(8000) })
         .then(function (r) { return r.ok ? r.json().catch(function () { return null; }) : null; })
         .catch(function () { return null; });
     }
@@ -263,7 +353,7 @@
     function remember() { try { w.sessionStorage.setItem(CACHE_KEY, JSON.stringify({ app: cache.app, entries: cache.entries, name: firstName(cache.user) })); } catch (_) { /* storage is a convenience */ } }
     /** @description The application the cockpit has open (its address says), when it is one this frame draws. */
     function hostApp() {
-      if (kind !== 'cockpit') return '';
+      if (kind !== 'cockpit' && kind !== 'native') return '';
       try { var params = new URLSearchParams(w.parent.location.search), app = params.get('app') || params.get('profile') || ''; return PROFILES.indexOf(app) !== -1 ? app : ''; }
       catch (_) { return ''; }
     }
@@ -280,27 +370,47 @@
       };
       return next(0);
     }
-    /** @description The person's entries, name and counts, read once for the page. */
+    /** @description Update optional frame facts without waiting to show the fresh admitted profile. */
+    function metadata(key, value) {
+      if (disposed) return;
+      cache[key] = value;
+      if (freshProfile && cache.entries.length) remember();
+      if (mounted && freshProfile) draw(mounted, cache);
+    }
+    /** @description Read the fresh admitted entries once; name/counts enrich them independently. */
     function load() {
-      if (!loading) loading = Promise.all([readProfile(), getJson(USER_PATH), getJson(STATS_PATH)]).then(function (answers) {
-        cache.app = answers[0].app; cache.entries = answers[0].entries;
-        cache.user = answers[1]; cache.stats = answers[2];
-        if (cache.entries.length) remember();
-        return cache;
-      });
+      if (disposed) return Promise.resolve(cache);
+      if (!loading) {
+        loading = readProfile().then(function (profile) {
+          if (disposed) return cache;
+          cache.app = profile.app; cache.entries = profile.entries; freshProfile = true;
+          if (cache.entries.length) remember();
+          return cache;
+        });
+        void getJson(USER_PATH).then(function (value) { metadata('user', value); });
+        void getJson(statsPath).then(function (value) { metadata('stats', value); });
+      }
       return loading;
     }
 
     /** @description Give this page the cockpit's whole window (see hostStyle). */
     function takeWindow() {
-      if (kind !== 'cockpit') return;
+      if (kind !== 'cockpit' && kind !== 'native') return;
       try {
         var host = w.parent.document;
+        w.frameElement.setAttribute('data-career-dedicated', '');
         host.title = BRAND;
-        if (host.getElementById(HOST_STYLE_ID) || !host.head) return;
-        var style = host.createElement('style');
-        style.id = HOST_STYLE_ID; style.textContent = hostStyle();
-        host.head.appendChild(style);
+        if (!host.getElementById(HOST_STYLE_ID) && host.head) {
+          var style = host.createElement('style');
+          style.id = HOST_STYLE_ID; style.textContent = hostStyle();
+          host.head.appendChild(style);
+        }
+        ensureDedicatedObserver(w.parent);
+        if (!host.getElementById(HOST_SCRIPT_ID) && host.head) {
+          var hostScript = host.createElement('script');
+          hostScript.id = HOST_SCRIPT_ID; hostScript.src = FRAME_PATH;
+          host.head.appendChild(hostScript);
+        }
       } catch (_) { /* a host this page cannot read keeps its own chrome */ }
     }
 
@@ -312,10 +422,10 @@
      * @returns {void}
      */
     function open(entry, query) {
-      if (!entry) return;
+      if (disposed || !entry) return;
       if (!entry.own) { w.location.href = HOME_PATH + '?open=' + encodeURIComponent(entry.view); return; }
       // The cockpit carries a query only in its own strict shape; any other query loads the page here instead.
-      if (kind === 'cockpit' && (!query || HOST_QUERY.test(query) && query.length <= 512)) {
+      if ((kind === 'cockpit' || kind === 'native') && (!query || HOST_QUERY.test(query) && query.length <= 512)) {
         var message = { type: 'app-navigate', tool: entry.id.slice('tool-'.length) };
         if (query) message.query = query;
         try { w.parent.postMessage(message, w.location.origin); return; } catch (_) { /* fall through to a plain load */ }
@@ -324,7 +434,7 @@
     }
     /** @description Open a page by its view name; unknown or unadmitted names do nothing. */
     function navigate(view, query) {
-      return load().then(function (state) { open(state.entries.filter(function (entry) { return entry.view === view; })[0], query); });
+      return load().then(function (state) { if (!disposed) open(state.entries.filter(function (entry) { return entry.view === view; })[0], query); });
     }
 
     function hrefOf(entry) { return entry.own ? entry.href : HOME_PATH + '?open=' + encodeURIComponent(entry.view); }
@@ -336,7 +446,7 @@
       var href = hrefOf(entry) + (query && entry.own ? (hrefOf(entry).indexOf('?') === -1 ? '?' : '&') + query : '');
       return '<a href="' + esc(href) + '" data-cf-view="' + esc(entry.view) + '"' + (query ? ' data-cf-query="' + esc(query) + '"' : '') + (current ? ' aria-current="page"' : '') + '>' + inner + '</a>';
     }
-    function backLink() { return '<a class="cf-all-applications" href="/cockpit/?screen=applications" target="_top">← All applications</a>'; }
+    function backLink() { return '<a class="cf-all-applications" href="' + (kind === 'native' ? '/admin?view=applications' : '/cockpit/?screen=applications') + '" target="_top">← All applications</a>'; }
     /** @description The More menu: pages of sections that did not fit, each section's other pages, then the rest. */
     function menuHtml(layout, active) {
       var groups = layout.primary.filter(function (part) { return part.pages.length > 1; }).map(function (part) {
@@ -356,7 +466,9 @@
       var name = firstName(state.user) || state.name || '', role = state.remembered ? '' : roleOf(state.entries);
       var inMore = Boolean(active && layout.more.some(function (entry) { return entry.view === active.view; }));
       var menu = menuHtml(layout, active);
-      return '<details class="cf-more cf-more-desk"><summary' + (inMore ? ' aria-current="page"' : '') + '>More ▾</summary><div class="cf-menu">' + menu + '</div></details>' +
+      var wanted = doc.documentElement.dataset.careerConcierge;
+      var concierge = '<button class="cf-concierge-toggle" type="button" aria-expanded="' + (wanted === 'open' ? 'true' : 'false') + '"' + (wanted === 'wanted' ? ' aria-busy="true"' : '') + '>Concierge</button>';
+      return concierge + '<details class="cf-more cf-more-desk"><summary' + (inMore ? ' aria-current="page"' : '') + '>More ▾</summary><div class="cf-menu">' + menu + '</div></details>' +
         (chip && board ? '<a class="cf-chip" href="' + esc(board.href + '?' + chip.query) + '" data-cf-view="board" data-cf-query="' + esc(chip.query) + '"><b>' + chip.count + '</b> ' + esc(chip.label) + '</a>' : '') +
         whoHtml(name, role) +
         '<details class="cf-more cf-more-phone"><summary aria-label="More">⋯</summary><div class="cf-menu">' + (name ? '<div class="cf-menu-label">' + esc(name) + '</div>' : '') +
@@ -404,12 +516,19 @@
       var summary = bar.querySelector('.cf-more-desk > summary');
       if (spill.querySelector('a[aria-current]')) summary.setAttribute('aria-current', 'page');
     }
+    /** @description The row of pages is one line that scrolls sideways on a phone: bring the open page's tab into view. */
+    function showCurrentTab(sub) {
+      var current = sub && !sub.hidden ? sub.querySelector('a[aria-current="page"]') : null;
+      if (!current || sub.scrollWidth <= sub.clientWidth) return;
+      sub.scrollLeft = Math.max(0, current.offsetLeft - (sub.clientWidth - current.offsetWidth) / 2);
+    }
     /** @description Keep the frame's measures true for the page's own layout, and the host's assistant above the phone bar. */
     function measure(bar, sub, bottom) {
+      if (disposed) return;
       var phone = w.matchMedia && w.matchMedia(PHONE_QUERY).matches, style = doc.documentElement.style;
       style.setProperty('--cf-top', (bar.offsetHeight + (sub && !sub.hidden ? sub.offsetHeight : 0)) + 'px');
       style.setProperty('--cf-bottom', (phone && bottom ? bottom.offsetHeight : 0) + 'px');
-      if (kind !== 'cockpit') return;
+      if (kind !== 'cockpit' && kind !== 'native') return;
       try {
         var host = w.parent.document.documentElement;
         if (phone && bottom && bottom.offsetHeight) { host.style.setProperty('--oshal-app-bottom-inset', bottom.offsetHeight + 'px'); host.setAttribute('data-career-inset', ''); }
@@ -417,9 +536,13 @@
       } catch (_) { /* a host this page cannot read */ }
     }
     function releaseHost() {
-      if (kind !== 'cockpit') return;
+      disposed = true;
+      if (kind !== 'cockpit' && kind !== 'native') return;
       try {
-        var host = w.parent.document.documentElement;
+        var pwin = w.parent, host = pwin.document.documentElement, isNative = Boolean(w.frameElement && w.frameElement.id === 'active-app-frame');
+        if (!parentDedicatedApp(pwin, isNative) || !isCareerIframeSrc(w.frameElement, isNative)) {
+          w.frameElement?.removeAttribute('data-career-dedicated');
+        }
         if (host.hasAttribute('data-career-inset')) { host.style.removeProperty('--oshal-app-bottom-inset'); host.removeAttribute('data-career-inset'); }
       } catch (_) { /* nothing was set */ }
     }
@@ -431,19 +554,28 @@
         var a = event.target.closest ? event.target.closest('a[data-cf-view]') : null;
         if (!a || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         var entry = (cache.entries || []).filter(function (candidate) { return candidate.view === a.getAttribute('data-cf-view'); })[0];
-        if (!entry || !entry.own || kind !== 'cockpit') return;
+        if (!entry || !entry.own || (kind !== 'cockpit' && kind !== 'native')) return;
         event.preventDefault();
         open(entry, a.getAttribute('data-cf-query') || '');
       });
       doc.addEventListener('keydown', function (event) { if (event.key === 'Escape') menus().forEach(function (menu) { menu.removeAttribute('open'); }); });
+      // A Concierge press before the concierge has mounted is kept, never lost; career-concierge.mjs opens it on mounting.
+      doc.addEventListener('click', function (event) {
+        var toggle = event.target.closest ? event.target.closest('.cf-concierge-toggle') : null;
+        if (!toggle || toggle.disabled || doc.querySelector('.cf-concierge')) return;
+        doc.documentElement.dataset.careerConcierge = 'wanted';
+        doc.querySelectorAll('.cf-concierge-toggle').forEach(function (button) { button.setAttribute('aria-busy', 'true'); });
+      });
     }
 
     function draw(parts, state) {
+      if (disposed) return;
       var active = activeEntry(state.entries, w.location.pathname, w.location.search), layout = sections(state.entries);
       parts.bar.innerHTML = barHtml(state, layout, active);
       var sub = subnavHtml(layout, active);
       parts.sub.innerHTML = sub; parts.sub.hidden = !sub;
       if (sub) parts.sub.setAttribute('aria-label', layout.primary.filter(function (part) { return part.pages.some(function (page) { return active && page.view === active.view; }); })[0].label);
+      showCurrentTab(parts.sub);
       var bottom = bottomHtml(state, layout, active);
       parts.bottom.innerHTML = bottom; parts.bottom.hidden = !bottom;
       doc.body.classList.toggle('cf-has-bottombar', Boolean(bottom));
@@ -465,10 +597,15 @@
       if (before && Array.isArray(before.entries)) { cache.entries = before.entries; draw(parts, { entries: before.entries, user: null, stats: null, name: before.name, remembered: true }); }
       else parts.bar.innerHTML = '<a class="cf-brand" href="' + HOME_PATH + '"><img src="' + MARK_PATH + '" alt=""><span>' + BRAND + '</span></a>';
       wire();
+      var conciergeStyle = doc.createElement('link'); conciergeStyle.rel = 'stylesheet'; conciergeStyle.href = '/api/career-hunter/static/career-concierge.css'; doc.head.appendChild(conciergeStyle);
+      import('/api/career-hunter/static/career-concierge.mjs').then(function (module) { if (!disposed) return module.mountCareerConcierge(w); }).catch(function () {
+        if (doc.documentElement.dataset.careerConcierge === 'wanted') doc.documentElement.dataset.careerConcierge = 'closed';
+        doc.querySelectorAll('.cf-concierge-toggle').forEach(function (button) { button.disabled = true; button.removeAttribute('aria-busy'); button.title = 'The concierge could not load. Reload this page to try again.'; });
+      });
       var queued = 0;
       w.addEventListener('resize', function () { if (!queued) queued = w.requestAnimationFrame(function () { queued = 0; fit(parts.bar); measure(parts.bar, parts.sub, parts.bottom.hidden ? null : parts.bottom); }); });
       w.addEventListener('pagehide', releaseHost);
-      return load().then(function (state) { draw(parts, state); parts.bar.setAttribute('data-cf-ready', ''); return parts.bar; });
+      return load().then(function (state) { if (disposed) return null; draw(parts, state); parts.bar.setAttribute('data-cf-ready', ''); return parts.bar; });
     }
 
     /**
@@ -477,8 +614,9 @@
      * @returns {Promise<object|null>} The fresh counts, or null when there is no bar.
      */
     function refresh() {
-      if (!on || !mounted) return Promise.resolve(null);
-      return load().then(function () { return getJson(STATS_PATH); }).then(function (stats) {
+      if (!on || !mounted || disposed) return Promise.resolve(null);
+      return load().then(function () { return getJson(statsPath); }).then(function (stats) {
+        if (disposed) return null;
         if (stats) cache.stats = stats;
         draw(mounted, cache);
         return cache.stats;
@@ -494,7 +632,11 @@
     return { kind: kind, on: on, load: load, navigate: navigate, open: open, mount: mount, refresh: refresh, entries: function () { return load().then(function (state) { return state.entries; }); } };
   }
 
-  var exported = { esc: esc, strictQuery: strictQuery, viewOf: viewOf, navEntries: navEntries, sections: sections, activeEntry: activeEntry, sideOf: sideOf, isCurrent: isCurrent, isQuiet: isQuiet, hostKind: hostKind, firstName: firstName, roleOf: roleOf, stageChip: stageChip, hostStyle: hostStyle, createFrame: createFrame };
+  if (root && root.document && root.document.currentScript && root.document.currentScript.id === HOST_SCRIPT_ID) {
+    ensureDedicatedObserver(root, true);
+    return;
+  }
+  var exported = { esc: esc, strictQuery: strictQuery, viewOf: viewOf, navEntries: navEntries, sections: sections, activeEntry: activeEntry, sideOf: sideOf, isCurrent: isCurrent, isQuiet: isQuiet, hostKind: hostKind, parentDedicatedApp: parentDedicatedApp, isCareerIframeSrc: isCareerIframeSrc, syncDedicatedHost: syncDedicatedHost, ensureDedicatedObserver: ensureDedicatedObserver, firstName: firstName, roleOf: roleOf, stageChip: stageChip, hostStyle: hostStyle, createFrame: createFrame };
   if (root && root.document && !root.CareerFrame) root.CareerFrame = Object.assign(createFrame(root), exported);
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
 })(typeof window !== 'undefined' ? window : null);

@@ -79,8 +79,7 @@ function stubPool(answer) {
 }
 
 /**
- * @description Load a compiled route module with a recording express Router. The home-summary route imports nothing but
- * express, so any other import fails the test (a new dependency is noticed, not guessed).
+ * @description Load the compiled route with a recording express Router and the legacy runtime selected.
  * @param {string} file The module path under the package root.
  * @returns {{ exports: object, routes: Array<{method: string, path: string, handler: Function}> }} The module and every route it registers.
  */
@@ -88,7 +87,12 @@ function loadRoutes(file) {
   const routes = [];
   const router = {};
   ['get', 'post', 'put', 'patch', 'delete', 'use'].forEach((method) => { router[method] = (p, ...fns) => { routes.push({ method, path: p, handler: fns[fns.length - 1] }); }; });
-  const load = (name) => { assert.equal(name, 'express', 'unexpected import in ' + file + ': ' + name); return { Router: () => router }; };
+  const load = (name) => {
+    if (name === '@/features/spatial-mapping') return { SpatialMappingService: class {} };
+    if (name === './native-capture-routes') return { nativeCaptureRoot: () => null };
+    assert.equal(name, 'express', 'unexpected import in ' + file + ': ' + name);
+    return { Router: () => router };
+  };
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', fs.readFileSync(path.join(ROOT, file), 'utf8'))(load, mod, mod.exports);
   return { exports: mod.exports, routes };
@@ -272,7 +276,7 @@ test('the main script is gated: under the view it binds, reads and starts nothin
   assert.ok(firstStatement(MAIN).startsWith(GATE), 'the script\x27s one statement carries the gate');
   assert.equal(MAIN.trimEnd().split('\n').pop(), '})();', 'the gated statement runs to the end of the script');
   assert.deepEqual(runMain('family'), { listeners: [], reads: [], timers: 0 });
-  const full = { listeners: ['submit', 'submit', 'click', 'click'], reads: ['GET /api/spaces/scans'], timers: 1 };
+  const full = { listeners: ['submit', 'submit', 'click', 'click', 'click'], reads: ['GET /api/spaces/scans'], timers: 1 };
   assert.deepEqual(runMain(null), full, 'the full page wires its forms and buttons, reads the scan list and starts the refresh');
   assert.deepEqual(runMain(undefined), full, 'a core without the shared kit runs the full page');
 });

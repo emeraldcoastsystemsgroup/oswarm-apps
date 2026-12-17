@@ -56,8 +56,8 @@ perspective: |
   - After a reconstruction, the report under **3 · Model** ends with download
     links: **STL** (the printable mesh), **OBJ** (the same mesh), **SVG** (the
     engineering drawing), **REPORT**, and **GCODE** once a slicer produced one. Tap
-    STL to download the model. Beside them, **Open in CAD Studio →** turns the
-    outlines into an editable CAD part.
+    STL to download the model. Beside them, **Create CAD part** turns the outlines
+    into an editable CAD part. **Open saved CAD part** opens the exact part created.
   - The **3D model** viewer under the report shows that STL, with **Export** (a sheet
     listing the same files) and **Print** under it; the **Engineering drawing** is the SVG.
   - **4 · Print** picks a registered printer, G-code (sliced) or STL (host slices),
@@ -119,7 +119,7 @@ perspective: |
     which printer you will use; the send itself asks them to approve it. A Bambu
     Lab printer gets the model sliced for it and uploaded; it STARTS only when
     the owner turned auto-start on for that printer and the printer accepts
-    oshal's start (Developer Mode on). Otherwise the file waits on the printer
+    Open Swarm's start (Developer Mode on). Otherwise the file waits on the printer
     for them to press Print, and you say so with the reply's outcome.message.
 
   ## Legacy capture-planning output contract — STRICT

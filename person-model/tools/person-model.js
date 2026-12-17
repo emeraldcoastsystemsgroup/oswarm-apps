@@ -55,6 +55,8 @@ function noteFor(err) {
 
 function showTab(name, opts = {}) {
   document.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+  // On a phone the tabs are one row that scrolls sideways: keep the open tab on screen (a ?tab= link may open a later one).
+  document.querySelector(`.tabs [data-tab="${name}"]`)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   document.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== name; });
   const url = new URL(location.href);
   url.searchParams.set('tab', name);
@@ -178,12 +180,16 @@ function mergeAmbientPeopleIntoCards(cards, ambientCards, ambientPeople) {
 
 async function loadProfileCards() {
   try {
-    const [pkgRes, kernelCardsRes, peopleRes] = await Promise.all([
+    const [profileResponse, kernelCardsRes, peopleRes] = await Promise.all([
       getJson('/profile-cards', PKG_API),
       getJson('/business-cards', API).catch(() => ({ ok: false, body: {} })),
       getJson('/people', API).catch(() => ({ ok: false, body: {} })),
     ]);
-    if (!pkgRes.ok) return;
+    if (!profileResponse.ok) return;
+    const pkgRes = profileResponse.body.legacyImportAvailable
+      ? await postJson('/profile-cards', { action: 'import_legacy' }, PKG_API)
+      : profileResponse;
+    if (!pkgRes.ok) throw new Error('The saved profile could not be imported. Please try again.');
     const selfProfile = pkgRes.body.selfProfile;
     const mergedCards = mergeAmbientPeopleIntoCards(
       pkgRes.body.cards || [],
@@ -356,12 +362,18 @@ async function recall() {
   box.hidden = false;
   box.innerHTML = '<p class="meta">Searching your transcripts…</p>';
   try {
-    if (/\b(my address|my profile|who am i|where do i live|my phone|my email|my clearance|learned profile|business card|business cards)\b/i.test(q)) {
-      const pkgRecall = await getJson('/recall?q=' + encodeURIComponent(q), PKG_API);
+    const queryPath = '/recall?q=' + encodeURIComponent(q);
+    const profileQuestion = /\b(my address|my profile|who am i|where do i live|my phone|my email|my clearance|learned profile|business card|business cards)\b/i.test(q);
+    if (profileQuestion) {
+      const pkgRecall = await getJson(queryPath, PKG_API);
       if (pkgRecall.ok) { renderProfileRecallResult(pkgRecall.body); return; }
     }
-    const { ok, status, body } = await getJson('/recall?q=' + encodeURIComponent(q));
+    const { ok, status, body } = await getJson(queryPath);
     if (status === 400) {
+      if (!profileQuestion && /^(?:what['’]s|(?:what|which)\s+(?:is|are|was|were))\s+my\b/i.test(q)) {
+        const pkgRecall = await getJson(queryPath, PKG_API);
+        if (pkgRecall.ok) { renderProfileRecallResult(pkgRecall.body); return; }
+      }
       box.innerHTML = '<div class="note">Try asking “how many times has &lt;person&gt; mentioned &lt;topic&gt;”, or check the Profile &amp; Cards, Asks, People, and Trends tabs.</div>';
       return;
     }
@@ -386,7 +398,7 @@ function playback() {
 function askCard(a) {
   const kind = a.kind === 'commitment' ? 'Commitment' : 'Ask';
   return `<div class="card" data-ask="${esc(a.askId)}"><span class="t">${esc(a.personLabel)} · ${when(a.createdAt)}</span>`
-    + `<b>${kind}:</b> ${esc(a.text)}<span class="inference-tag">oshal's read</span>`
+    + `<b>${kind}:</b> ${esc(a.text)}<span class="inference-tag">Open Swarm's read</span>`
     + `<div class="meta" style="margin:4px 0 0">Heard as: “${esc(a.sourceQuote)}”</div>`
     + '<div class="actions"><button type="button" class="btn small" data-status="done">Mark done</button>'
     + '<button type="button" class="btn small ghost" data-status="dismissed">Dismiss</button></div></div>';

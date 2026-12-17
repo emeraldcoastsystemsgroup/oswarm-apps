@@ -60,7 +60,7 @@ function mountSettingsDom(fetchImpl, appViewActive = null) {
   return { els, getEl };
 }
 
-test('storage--storage-assistant: manifest sets chatBot and defaultView, removes tile safely, and assistant UI uses buttons and on-accent ink', () => {
+test('storage--storage-assistant: manifest sets chatBot and defaultView, removes tile safely, and the assistant page is the one chat window', () => {
   const manifest = fs.readFileSync(path.join(PKG, 'oshal-app.yaml'), 'utf8');
   assert.match(manifest, /^chatBot:\s*storage-assistant$/m);
   assert.match(manifest, /ribbon:[\s\S]*?defaultView:\s*storage-files/);
@@ -76,29 +76,24 @@ test('storage--storage-assistant: manifest sets chatBot and defaultView, removes
   }
 
   const assistant = fs.readFileSync(path.join(PKG, 'tools', 'storage-assistant.html'), 'utf8');
-  const chipButtons = [...assistant.matchAll(/<button[^>]*class="chip"[^>]*>([^<]+)<\/button>/g)].map((m) => m[1]);
-  assert.deepEqual(chipButtons, [
-    'Where do my files save?',
-    'List my files',
-    'Save my files to Dropbox',
-    'Make a GitHub repo',
-  ]);
-  assert.equal((assistant.match(/add\('bot',\s*"Hi —/g) || []).length, 1, 'exactly one greeting');
-  assert.match(assistant, /href="\/api\/files"/, 'assistant links to /api/files');
-  assert.match(assistant, /\.msg\.user\s*\{[^}]*color:var\(--on-accent\)/);
-  assert.match(assistant, /\.bar button\s*\{[^}]*color:var\(--on-accent\)/);
+  assert.match(assistant, /const \{ mountJarvisChat \} = await import\('\/shared\/ui\/js\/jarvis-chat-frame\.js'\);/, 'the page mounts the kernel\'s one chat window');
+  assert.match(assistant, /app: 'storage', bot: 'storage-assistant'/, 'as Storage\'s concierge');
+  const prompts = JSON.parse(/const PROMPTS = (\[[^\]]*\]);/.exec(assistant)[1].replace(/'/g, '"'));
+  assert.deepEqual(prompts, ['Where do my files save?', 'List my files', 'Save my files to Dropbox', 'Make a GitHub repo']);
+  assert.match(assistant, /const HELP = '[^']*Files \(\/api\/files\)[^']*Storage Settings \(\/api\/storage\)/, 'the help line names Files and Storage Settings');
+  assert.doesNotMatch(assistant, /fetch\('\/api\/storage\/assistant'|id="log"|class="msg|class="bar"/, 'no chat of its own');
 });
 
-test('storage--storage-settings: static structure removes Save bar and opacity:.5, uses lowercase oshal, and gates on AppView', () => {
+test('storage--storage-settings: static structure removes Save bar and opacity:.5, names the product Open Swarm, and gates on AppView', () => {
   const html = fs.readFileSync(path.join(PKG, 'tools', 'storage-settings.html'), 'utf8');
   assert.doesNotMatch(html, /id="saveBtn"/, 'Save bar button removed');
   assert.doesNotMatch(html, /opacity\s*:\s*\.5/, 'no opacity:.5 disabled styling');
   assert.match(html, /\.btn:disabled\s*\{[^}]*opacity:1/);
   assert.match(html, /\.btn\.primary\s*\{[^}]*color:var\(--on-accent\)/);
-  assert.match(html, /<title>Storage Settings — oshal<\/title>/);
-  assert.match(html, /Choose where oshal saves what it generates/);
+  assert.match(html, /<title>Storage Settings — Open Swarm<\/title>/);
+  assert.match(html, /Choose where Open Swarm saves what it generates/);
   assert.match(html, /href="\/api\/files"/);
-  assert.doesNotMatch(html, /OSHAL/, 'copy uses lowercase oshal');
+  assert.doesNotMatch(html, /OSHAL/, 'copy names the product Open Swarm');
   assert.match(html, /if \(!window\.AppView \|\| !AppView\.active\(\)\) load\(\);/);
 });
 
@@ -129,7 +124,7 @@ test('storage--storage-settings: unconnected options are disabled, local usage r
   await new Promise((r) => setImmediate(r));
 
   const bodyHtml = getEl('body').innerHTML;
-  assert.match(bodyHtml, /<option value="oshal-local" selected>oshal \(local\)<\/option>/);
+  assert.match(bodyHtml, /<option value="oshal-local" selected>Open Swarm \(local\)<\/option>/);
   assert.doesNotMatch(bodyHtml, /<option[^>]*250 MB/, '250 MB limit is not inside option labels');
   assert.match(bodyHtml, /<option value="dropbox" disabled>Dropbox \(not connected\)<\/option>/);
   assert.match(bodyHtml, /<option value="github">GitHub<\/option>/);

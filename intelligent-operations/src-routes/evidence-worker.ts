@@ -1,14 +1,15 @@
 // @ts-nocheck
 import {processingTransaction as tx} from './pipeline';
 import {processingConfig} from './processing-worker';
-import {pinEvidenceInTransaction} from './telemetry-store';
+import {pinEvidenceInTransaction,inventoried} from './telemetry-store';
+import {readGraph} from './topology-store';
 const fail=(status,message)=>{throw Object.assign(Error(message),{status});};
 const stamp=clock=>new Date(clock()).toISOString();
 async function fence(c,owner,config,work){
  const current=await processingConfig(c,owner,true);
  if(!current.enabled||!current.captureEvidence||current.revision!==config.revision||!current.sourceIds.includes(work.record.sourceId))fail(409,'Evidence capture was stopped or its source configuration changed.');
 }
-async function capture(pool,owner,id,config,clock){
+async function capture(pool,owner,id,config,clock,given={}){
  return tx(pool,async c=>{
   const work=(await c.query('SELECT state, ready_at, record FROM operations_processing WHERE user_sub=$1 AND id=$2 FOR UPDATE',[owner,id])).rows[0];
   if(!work||!['evidence-pending','evidence-retry'].includes(work.state)||new Date(work.ready_at).getTime()>clock())return null;
@@ -16,7 +17,7 @@ async function capture(pool,owner,id,config,clock){
   const reservationId=work.record.reduction?.workId;
   const reserved=(await c.query('SELECT record FROM operations_evidence_work WHERE user_sub=$1 AND id=$2 FOR UPDATE',[owner,reservationId])).rows[0]?.record;
   if(!reserved||reserved.deliveryId!==id||typeof reserved.capture!=='boolean')fail(503,'The matching evidence reservation is unavailable.');
-  const packet=reserved.capture?await pinEvidenceInTransaction(c,owner,reservationId):null;
+  const packet=reserved.capture?await pinEvidenceInTransaction(c,owner,reservationId,{...given,work:reserved}):null;
   const completedAt=stamp(clock),state=packet?'evidence-captured':'evidence-not-requested';
   const captureProcessing={status:packet?'captured':'not-requested',attempts:(work.record.captureProcessing?.attempts||0)+1,configurationRevision:config.revision,completedAt,packetId:packet?.id||null,packetSha256:packet?.sha256||null,coverage:packet?.coverage||null,truncated:packet?.truncated||false};
   await c.query('UPDATE operations_evidence_work SET state=$3, record=$4 WHERE user_sub=$1 AND id=$2',[owner,reservationId,captureProcessing.status,JSON.stringify({...reserved,state:captureProcessing.status,captureProcessing})]);
@@ -39,15 +40,30 @@ async function recordFailure(pool,owner,id,config,error,clock){
 }
 /** @description Preserve reduced evidence before its raw banks rotate, without model or infrastructure authority.
  * @param pool Caller-scoped database. @param owner Verified original user. @param clock Testable receipt clock. @returns Actual bounded capture outcomes. */
-export async function capturePendingEvidence(pool,owner,clock=Date.now,until=Infinity){
+/** @description What the captures of one pass read once, before any write transaction: the admitted deliveries of the candidates that capture (one statement) and, when one of them is a kind with inventory, the recorded topology (in its own read transaction, so the table loads once). @returns {deliveries: Map, graph: graph, Error or undefined}. */
+async function packetInputs(pool,owner,ids){
+ if(!ids.length)return {deliveries:new Map()};
+ const deliveries=new Map((await pool.query('SELECT id, record FROM operations_deliveries WHERE user_sub=$1 AND id IN ('+ids.map((_,i)=>'$'+(i+2)).join(',')+')',[owner,...ids])).rows.map(r=>[r.id,r.record]));
+ if(![...deliveries.values()].some(d=>inventoried(d?.normalized?.data?.resource)))return {deliveries};
+ let graph;try{graph=await tx(pool,c=>readGraph(c,owner));}catch(error){graph=error instanceof Error?error:Error(String(error));}
+ return {deliveries,graph};
+}
+/** @description Capture the evidence of evaluated deliveries, bounded per pass. The tick passes its pace, which decides before each capture whether one more can end in time. @param pool Owner-scoped SQL. @param owner The person. @param clock Milliseconds now. @param until Start nothing after this. @param pace Optional {may(i), spent(ms)} from the tick. @returns What was captured, not requested or failed. */
+export async function capturePendingEvidence(pool,owner,clock=Date.now,until=Infinity,pace=null){
  const config=await processingConfig(pool,owner),results=[],started=Date.now();
  if(!config.enabled||!config.captureEvidence)return {enabled:false,captured:0,notRequested:0,failed:0,results};
  const slots=config.sourceIds.map((_,i)=>'$'+(i+3)).join(',');
- const candidates=(await pool.query("SELECT id FROM operations_processing WHERE user_sub=$1 AND state IN ('evidence-pending','evidence-retry') AND ready_at <= $2 AND record->>'sourceId' IN ("+slots+") ORDER BY ready_at, created_at, id LIMIT 10",[owner,stamp(clock),...config.sourceIds])).rows;
- for(const candidate of candidates.slice(0,config.batchSize)){
-  if(Date.now()-started>=45000||Date.now()>=until)break;
-  try{const result=await capture(pool,owner,candidate.id,config,clock);if(result)results.push(result);}
+ const candidates=(await pool.query("SELECT id, record FROM operations_processing WHERE user_sub=$1 AND state IN ('evidence-pending','evidence-retry') AND ready_at <= $2 AND record->>'sourceId' IN ("+slots+") ORDER BY ready_at, created_at, id LIMIT 10",[owner,stamp(clock),...config.sourceIds])).rows.slice(0,config.batchSize);
+ let inputs=null;
+ for(const [i,candidate] of candidates.entries()){
+  if(Date.now()-started>=45000||Date.now()>=until||(pace&&!pace.may(i)))break;
+  const at=Date.now();
+  try{
+   if(!inputs&&candidate.record?.reduction?.capture!==false)inputs=await packetInputs(pool,owner,candidates.filter(c=>c.record?.reduction?.capture!==false).map(c=>c.id));
+   const result=await capture(pool,owner,candidate.id,config,clock,inputs?{delivery:inputs.deliveries.get(candidate.id),graph:inputs.graph}:{});if(result)results.push(result);
+  }
   catch(error){if(error.status===409)break;await recordFailure(pool,owner,candidate.id,config,error,clock);results.push({deliveryId:candidate.id,error:error.status?String(error.message).slice(0,240):'Retained evidence storage is unavailable.'});break;}
+  finally{pace?.spent(Date.now()-at);}
  }
  return {enabled:true,captured:results.filter(r=>r.status==='captured').length,notRequested:results.filter(r=>r.status==='not-requested').length,failed:results.filter(r=>r.error).length,results};
 }

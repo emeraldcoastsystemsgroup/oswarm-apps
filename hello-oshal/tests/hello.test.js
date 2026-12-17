@@ -1,4 +1,3 @@
-/** Real HTTP behavior of the shipped route; Node built-ins only, ephemeral loopback listeners. */
 'use strict';
 const assert = require('node:assert/strict');
 const { createServer } = require('node:http');
@@ -25,7 +24,8 @@ test('ping returns the installed package identity and real context availability'
       assert.equal(payload.ok, true);
       assert.equal(payload.app, 'hello-oshal');
       assert.equal(payload.contextAvailable, expected);
-      assert.equal(payload.message, 'Hello from an installed OSHAL app package!');
+      assert.equal(payload.message, 'Hello from an installed Open Swarm app package!');
+      assert.equal(payload.greeting, 'Hello from Blue');
       assert.ok(Number.isFinite(Date.parse(payload.at)), 'response contains an actual timestamp');
     });
   }
@@ -37,7 +37,7 @@ test('the app surface serves its real readiness flow and unrelated routes fall t
     assert.equal(response.status, 200);
     assert.match(response.headers.get('content-type'), /text\/html/);
     const html = await response.text();
-    assert.match(html, /<title>Hello oshal<\/title>/);
+    assert.match(html, /<title>Hello Open Swarm<\/title>/);
     assert.match(html, /fetch\('\/api\/hello-oshal\/ping'\)/);
     assert.match(html, /role="status"/);
     const missing = await fetch(base + '/unrelated');

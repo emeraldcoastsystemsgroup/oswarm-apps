@@ -26,7 +26,7 @@ const NATIVE = { host: 'native', imageBytes: 10 * MiB, imagesPerRequest: 12, ima
   depthBytes: 10 * MiB, requestBytes: 10 * MiB };
 
 /** A page sandbox: the shipped helpers and handlers over recording doubles. */
-function page(upload) {
+function page(upload, receive) {
   const calls = { api: [], toasts: [], cleared: [] };
   const fields = { 'pc-voxel': { value: '1' }, 'pc-units': { value: '1000' }, 'pc-up': { value: 'y' }, 'pc-seal': { checked: false } };
   const sandbox = {
@@ -35,7 +35,7 @@ function page(upload) {
     toast: (message, kind) => calls.toasts.push({ message, kind }),
     clearOutputs: (message) => calls.cleared.push(message),
     openJob: async () => undefined,
-    api: async (route, opts) => { calls.api.push({ route, files: opts.body.files }); return { closed: true, frames: 3, viewsFromMarkers: 0 }; },
+    api: async (route, opts) => { calls.api.push({ route, files: opts.body.files }); return receive ? receive() : { closed: true, frames: 3, viewsFromMarkers: 0 }; },
     FormData: class { constructor() { this.files = []; } append(name, value) { if (typeof value === 'object') this.files.push(value.name); } },
   };
   vm.createContext(sandbox);
@@ -74,6 +74,15 @@ test('photos go in requests that each fit the native request bound; an oversized
   const last = calls.toasts.at(-1);
   assert.equal(last.kind, 'error');
   assert.equal(last.message, 'Photos added. Not sent (over 10 MiB): big.jpg.');
+});
+
+test('APP-SCAN-PHOTO-REFUSAL-001 rejected photo explains the input error without clearing the current output', async () => {
+  const explanation = 'Could not read "malformed.png" as a photo. Choose a readable PNG or JPEG and try again.';
+  const { sandbox, calls } = page(NATIVE, () => { throw new Error(explanation); });
+  await sandbox.uploadPhotos([file('malformed.png', 0.1)]);
+  assert.equal(calls.api.length, 1);
+  assert.deepEqual(calls.cleared, []);
+  assert.deepEqual(calls.toasts.at(-1), { message: explanation, kind: 'error' });
 });
 
 test('the plan keeps at most perRequest files per request, and with no request bound only that count splits', () => {

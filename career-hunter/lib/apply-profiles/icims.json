@@ -1,0 +1,2495 @@
+{
+  "id": "icims",
+  "version": 1,
+  "document": "docx",
+  "steps": {},
+  "stepsBar": {
+    "selector": ".iCIMS_Steps",
+    "item": "li",
+    "current": [
+      "Current Step"
+    ],
+    "done": [
+      "Completed Step"
+    ],
+    "todo": [
+      "Incomplete Step"
+    ]
+  },
+  "press": {
+    "open": [
+      "Apply for this job online",
+      "Apply for this job",
+      "Apply",
+      "Apply Now"
+    ],
+    "continue": [
+      "Next",
+      "Continue",
+      "Save and Continue"
+    ],
+    "back": [
+      "Back",
+      "Previous",
+      "Previous Step"
+    ],
+    "add-entry": [],
+    "delete-entry": [],
+    "stepContinue": [
+      "Submit Profile",
+      "Update Profile",
+      "Submit"
+    ]
+  },
+  "signin": {
+    "connect": [
+      "Log in with Google"
+    ]
+  },
+  "confirm": [
+    {
+      "words": [
+        "Use this address anyway?"
+      ],
+      "value": "address"
+    }
+  ],
+  "blocks": [
+    {
+      "words": "Professional Experience",
+      "holds": "roles",
+      "delete": "Delete Professional Experience"
+    },
+    {
+      "words": "Education",
+      "holds": "education",
+      "delete": "Delete Education"
+    }
+  ],
+  "pagedSubmit": {
+    "url": [
+      "isPacket=1"
+    ],
+    "words": [
+      "Submit"
+    ]
+  },
+  "fields": [
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Name of Employer"
+        ],
+        "group": [
+          "Professional Experience (1)"
+        ]
+      },
+      "slot": "work.1.employer"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Your Job Title"
+        ],
+        "group": [
+          "Professional Experience (1)"
+        ]
+      },
+      "slot": "work.1.title"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "City"
+        ],
+        "group": [
+          "Professional Experience (1)"
+        ]
+      },
+      "slot": "work.1.city"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "State/Province"
+        ],
+        "group": [
+          "Professional Experience (1)"
+        ]
+      },
+      "slot": "work.1.state"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Country"
+        ],
+        "group": [
+          "Professional Experience (1)"
+        ]
+      },
+      "slot": "work.1.country"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "May We Contact?"
+        ],
+        "group": [
+          "Professional Experience (1)"
+        ]
+      },
+      "slot": "work.1.may_contact"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Month"
+        ],
+        "group": [
+          "Professional Experience (1) > Start Date"
+        ]
+      },
+      "slot": "work.1.start.month"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Day"
+        ],
+        "group": [
+          "Professional Experience (1) > Start Date"
+        ]
+      },
+      "slot": "work.1.start.day"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Year"
+        ],
+        "group": [
+          "Professional Experience (1) > Start Date"
+        ]
+      },
+      "slot": "work.1.start.year"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Month"
+        ],
+        "group": [
+          "Professional Experience (1) > End Date"
+        ]
+      },
+      "slot": "work.1.end.month"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Day"
+        ],
+        "group": [
+          "Professional Experience (1) > End Date"
+        ]
+      },
+      "slot": "work.1.end.day"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Year"
+        ],
+        "group": [
+          "Professional Experience (1) > End Date"
+        ]
+      },
+      "slot": "work.1.end.year"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Name of Employer"
+        ],
+        "group": [
+          "Professional Experience (2)"
+        ]
+      },
+      "slot": "work.2.employer"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Your Job Title"
+        ],
+        "group": [
+          "Professional Experience (2)"
+        ]
+      },
+      "slot": "work.2.title"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "City"
+        ],
+        "group": [
+          "Professional Experience (2)"
+        ]
+      },
+      "slot": "work.2.city"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "State/Province"
+        ],
+        "group": [
+          "Professional Experience (2)"
+        ]
+      },
+      "slot": "work.2.state"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Country"
+        ],
+        "group": [
+          "Professional Experience (2)"
+        ]
+      },
+      "slot": "work.2.country"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "May We Contact?"
+        ],
+        "group": [
+          "Professional Experience (2)"
+        ]
+      },
+      "slot": "work.2.may_contact"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Month"
+        ],
+        "group": [
+          "Professional Experience (2) > Start Date"
+        ]
+      },
+      "slot": "work.2.start.month"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Day"
+        ],
+        "group": [
+          "Professional Experience (2) > Start Date"
+        ]
+      },
+      "slot": "work.2.start.day"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Year"
+        ],
+        "group": [
+          "Professional Experience (2) > Start Date"
+        ]
+      },
+      "slot": "work.2.start.year"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Month"
+        ],
+        "group": [
+          "Professional Experience (2) > End Date"
+        ]
+      },
+      "slot": "work.2.end.month"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Day"
+        ],
+        "group": [
+          "Professional Experience (2) > End Date"
+        ]
+      },
+      "slot": "work.2.end.day"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Year"
+        ],
+        "group": [
+          "Professional Experience (2) > End Date"
+        ]
+      },
+      "slot": "work.2.end.year"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Name of Employer"
+        ],
+        "group": [
+          "Professional Experience (3)"
+        ]
+      },
+      "slot": "work.3.employer"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Your Job Title"
+        ],
+        "group": [
+          "Professional Experience (3)"
+        ]
+      },
+      "slot": "work.3.title"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "City"
+        ],
+        "group": [
+          "Professional Experience (3)"
+        ]
+      },
+      "slot": "work.3.city"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "State/Province"
+        ],
+        "group": [
+          "Professional Experience (3)"
+        ]
+      },
+      "slot": "work.3.state"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Country"
+        ],
+        "group": [
+          "Professional Experience (3)"
+        ]
+      },
+      "slot": "work.3.country"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "May We Contact?"
+        ],
+        "group": [
+          "Professional Experience (3)"
+        ]
+      },
+      "slot": "work.3.may_contact"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Month"
+        ],
+        "group": [
+          "Professional Experience (3) > Start Date"
+        ]
+      },
+      "slot": "work.3.start.month"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Day"
+        ],
+        "group": [
+          "Professional Experience (3) > Start Date"
+        ]
+      },
+      "slot": "work.3.start.day"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Year"
+        ],
+        "group": [
+          "Professional Experience (3) > Start Date"
+        ]
+      },
+      "slot": "work.3.start.year"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Month"
+        ],
+        "group": [
+          "Professional Experience (3) > End Date"
+        ]
+      },
+      "slot": "work.3.end.month"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Day"
+        ],
+        "group": [
+          "Professional Experience (3) > End Date"
+        ]
+      },
+      "slot": "work.3.end.day"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Year"
+        ],
+        "group": [
+          "Professional Experience (3) > End Date"
+        ]
+      },
+      "slot": "work.3.end.year"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Name of Employer"
+        ],
+        "group": [
+          "Professional Experience (4)"
+        ]
+      },
+      "slot": "work.4.employer"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Your Job Title"
+        ],
+        "group": [
+          "Professional Experience (4)"
+        ]
+      },
+      "slot": "work.4.title"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "City"
+        ],
+        "group": [
+          "Professional Experience (4)"
+        ]
+      },
+      "slot": "work.4.city"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "State/Province"
+        ],
+        "group": [
+          "Professional Experience (4)"
+        ]
+      },
+      "slot": "work.4.state"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Country"
+        ],
+        "group": [
+          "Professional Experience (4)"
+        ]
+      },
+      "slot": "work.4.country"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "May We Contact?"
+        ],
+        "group": [
+          "Professional Experience (4)"
+        ]
+      },
+      "slot": "work.4.may_contact"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Month"
+        ],
+        "group": [
+          "Professional Experience (4) > Start Date"
+        ]
+      },
+      "slot": "work.4.start.month"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Day"
+        ],
+        "group": [
+          "Professional Experience (4) > Start Date"
+        ]
+      },
+      "slot": "work.4.start.day"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Year"
+        ],
+        "group": [
+          "Professional Experience (4) > Start Date"
+        ]
+      },
+      "slot": "work.4.start.year"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Month"
+        ],
+        "group": [
+          "Professional Experience (4) > End Date"
+        ]
+      },
+      "slot": "work.4.end.month"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Day"
+        ],
+        "group": [
+          "Professional Experience (4) > End Date"
+        ]
+      },
+      "slot": "work.4.end.day"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Year"
+        ],
+        "group": [
+          "Professional Experience (4) > End Date"
+        ]
+      },
+      "slot": "work.4.end.year"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Name of Employer"
+        ],
+        "group": [
+          "Professional Experience (5)"
+        ]
+      },
+      "slot": "work.5.employer"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Your Job Title"
+        ],
+        "group": [
+          "Professional Experience (5)"
+        ]
+      },
+      "slot": "work.5.title"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "City"
+        ],
+        "group": [
+          "Professional Experience (5)"
+        ]
+      },
+      "slot": "work.5.city"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "State/Province"
+        ],
+        "group": [
+          "Professional Experience (5)"
+        ]
+      },
+      "slot": "work.5.state"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Country"
+        ],
+        "group": [
+          "Professional Experience (5)"
+        ]
+      },
+      "slot": "work.5.country"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "May We Contact?"
+        ],
+        "group": [
+          "Professional Experience (5)"
+        ]
+      },
+      "slot": "work.5.may_contact"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Month"
+        ],
+        "group": [
+          "Professional Experience (5) > Start Date"
+        ]
+      },
+      "slot": "work.5.start.month"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Day"
+        ],
+        "group": [
+          "Professional Experience (5) > Start Date"
+        ]
+      },
+      "slot": "work.5.start.day"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Year"
+        ],
+        "group": [
+          "Professional Experience (5) > Start Date"
+        ]
+      },
+      "slot": "work.5.start.year"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Month"
+        ],
+        "group": [
+          "Professional Experience (5) > End Date"
+        ]
+      },
+      "slot": "work.5.end.month"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Day"
+        ],
+        "group": [
+          "Professional Experience (5) > End Date"
+        ]
+      },
+      "slot": "work.5.end.day"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Year"
+        ],
+        "group": [
+          "Professional Experience (5) > End Date"
+        ]
+      },
+      "slot": "work.5.end.year"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Name of Employer"
+        ],
+        "group": [
+          "Professional Experience (6)"
+        ]
+      },
+      "slot": "work.6.employer"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Your Job Title"
+        ],
+        "group": [
+          "Professional Experience (6)"
+        ]
+      },
+      "slot": "work.6.title"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "City"
+        ],
+        "group": [
+          "Professional Experience (6)"
+        ]
+      },
+      "slot": "work.6.city"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "State/Province"
+        ],
+        "group": [
+          "Professional Experience (6)"
+        ]
+      },
+      "slot": "work.6.state"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Country"
+        ],
+        "group": [
+          "Professional Experience (6)"
+        ]
+      },
+      "slot": "work.6.country"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "May We Contact?"
+        ],
+        "group": [
+          "Professional Experience (6)"
+        ]
+      },
+      "slot": "work.6.may_contact"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Month"
+        ],
+        "group": [
+          "Professional Experience (6) > Start Date"
+        ]
+      },
+      "slot": "work.6.start.month"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Day"
+        ],
+        "group": [
+          "Professional Experience (6) > Start Date"
+        ]
+      },
+      "slot": "work.6.start.day"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Year"
+        ],
+        "group": [
+          "Professional Experience (6) > Start Date"
+        ]
+      },
+      "slot": "work.6.start.year"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Month"
+        ],
+        "group": [
+          "Professional Experience (6) > End Date"
+        ]
+      },
+      "slot": "work.6.end.month"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Day"
+        ],
+        "group": [
+          "Professional Experience (6) > End Date"
+        ]
+      },
+      "slot": "work.6.end.day"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Year"
+        ],
+        "group": [
+          "Professional Experience (6) > End Date"
+        ]
+      },
+      "slot": "work.6.end.year"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Name of Employer"
+        ],
+        "group": [
+          "Professional Experience (7)"
+        ]
+      },
+      "slot": "work.7.employer"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Your Job Title"
+        ],
+        "group": [
+          "Professional Experience (7)"
+        ]
+      },
+      "slot": "work.7.title"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "City"
+        ],
+        "group": [
+          "Professional Experience (7)"
+        ]
+      },
+      "slot": "work.7.city"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "State/Province"
+        ],
+        "group": [
+          "Professional Experience (7)"
+        ]
+      },
+      "slot": "work.7.state"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Country"
+        ],
+        "group": [
+          "Professional Experience (7)"
+        ]
+      },
+      "slot": "work.7.country"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "May We Contact?"
+        ],
+        "group": [
+          "Professional Experience (7)"
+        ]
+      },
+      "slot": "work.7.may_contact"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Month"
+        ],
+        "group": [
+          "Professional Experience (7) > Start Date"
+        ]
+      },
+      "slot": "work.7.start.month"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Day"
+        ],
+        "group": [
+          "Professional Experience (7) > Start Date"
+        ]
+      },
+      "slot": "work.7.start.day"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Year"
+        ],
+        "group": [
+          "Professional Experience (7) > Start Date"
+        ]
+      },
+      "slot": "work.7.start.year"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Month"
+        ],
+        "group": [
+          "Professional Experience (7) > End Date"
+        ]
+      },
+      "slot": "work.7.end.month"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Day"
+        ],
+        "group": [
+          "Professional Experience (7) > End Date"
+        ]
+      },
+      "slot": "work.7.end.day"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Year"
+        ],
+        "group": [
+          "Professional Experience (7) > End Date"
+        ]
+      },
+      "slot": "work.7.end.year"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Name of Employer"
+        ],
+        "group": [
+          "Professional Experience (8)"
+        ]
+      },
+      "slot": "work.8.employer"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Your Job Title"
+        ],
+        "group": [
+          "Professional Experience (8)"
+        ]
+      },
+      "slot": "work.8.title"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "City"
+        ],
+        "group": [
+          "Professional Experience (8)"
+        ]
+      },
+      "slot": "work.8.city"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "State/Province"
+        ],
+        "group": [
+          "Professional Experience (8)"
+        ]
+      },
+      "slot": "work.8.state"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Country"
+        ],
+        "group": [
+          "Professional Experience (8)"
+        ]
+      },
+      "slot": "work.8.country"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "May We Contact?"
+        ],
+        "group": [
+          "Professional Experience (8)"
+        ]
+      },
+      "slot": "work.8.may_contact"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Month"
+        ],
+        "group": [
+          "Professional Experience (8) > Start Date"
+        ]
+      },
+      "slot": "work.8.start.month"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Day"
+        ],
+        "group": [
+          "Professional Experience (8) > Start Date"
+        ]
+      },
+      "slot": "work.8.start.day"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Year"
+        ],
+        "group": [
+          "Professional Experience (8) > Start Date"
+        ]
+      },
+      "slot": "work.8.start.year"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Month"
+        ],
+        "group": [
+          "Professional Experience (8) > End Date"
+        ]
+      },
+      "slot": "work.8.end.month"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Day"
+        ],
+        "group": [
+          "Professional Experience (8) > End Date"
+        ]
+      },
+      "slot": "work.8.end.day"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Year"
+        ],
+        "group": [
+          "Professional Experience (8) > End Date"
+        ]
+      },
+      "slot": "work.8.end.year"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Name of Employer"
+        ],
+        "group": [
+          "Professional Experience (9)"
+        ]
+      },
+      "slot": "work.9.employer"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Your Job Title"
+        ],
+        "group": [
+          "Professional Experience (9)"
+        ]
+      },
+      "slot": "work.9.title"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "City"
+        ],
+        "group": [
+          "Professional Experience (9)"
+        ]
+      },
+      "slot": "work.9.city"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "State/Province"
+        ],
+        "group": [
+          "Professional Experience (9)"
+        ]
+      },
+      "slot": "work.9.state"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Country"
+        ],
+        "group": [
+          "Professional Experience (9)"
+        ]
+      },
+      "slot": "work.9.country"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "May We Contact?"
+        ],
+        "group": [
+          "Professional Experience (9)"
+        ]
+      },
+      "slot": "work.9.may_contact"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Month"
+        ],
+        "group": [
+          "Professional Experience (9) > Start Date"
+        ]
+      },
+      "slot": "work.9.start.month"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Day"
+        ],
+        "group": [
+          "Professional Experience (9) > Start Date"
+        ]
+      },
+      "slot": "work.9.start.day"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Year"
+        ],
+        "group": [
+          "Professional Experience (9) > Start Date"
+        ]
+      },
+      "slot": "work.9.start.year"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Month"
+        ],
+        "group": [
+          "Professional Experience (9) > End Date"
+        ]
+      },
+      "slot": "work.9.end.month"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Day"
+        ],
+        "group": [
+          "Professional Experience (9) > End Date"
+        ]
+      },
+      "slot": "work.9.end.day"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Year"
+        ],
+        "group": [
+          "Professional Experience (9) > End Date"
+        ]
+      },
+      "slot": "work.9.end.year"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Name of Employer"
+        ],
+        "group": [
+          "Professional Experience (10)"
+        ]
+      },
+      "slot": "work.10.employer"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Your Job Title"
+        ],
+        "group": [
+          "Professional Experience (10)"
+        ]
+      },
+      "slot": "work.10.title"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "City"
+        ],
+        "group": [
+          "Professional Experience (10)"
+        ]
+      },
+      "slot": "work.10.city"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "State/Province"
+        ],
+        "group": [
+          "Professional Experience (10)"
+        ]
+      },
+      "slot": "work.10.state"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Country"
+        ],
+        "group": [
+          "Professional Experience (10)"
+        ]
+      },
+      "slot": "work.10.country"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "May We Contact?"
+        ],
+        "group": [
+          "Professional Experience (10)"
+        ]
+      },
+      "slot": "work.10.may_contact"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Month"
+        ],
+        "group": [
+          "Professional Experience (10) > Start Date"
+        ]
+      },
+      "slot": "work.10.start.month"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Day"
+        ],
+        "group": [
+          "Professional Experience (10) > Start Date"
+        ]
+      },
+      "slot": "work.10.start.day"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Year"
+        ],
+        "group": [
+          "Professional Experience (10) > Start Date"
+        ]
+      },
+      "slot": "work.10.start.year"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Month"
+        ],
+        "group": [
+          "Professional Experience (10) > End Date"
+        ]
+      },
+      "slot": "work.10.end.month"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Day"
+        ],
+        "group": [
+          "Professional Experience (10) > End Date"
+        ]
+      },
+      "slot": "work.10.end.day"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Year"
+        ],
+        "group": [
+          "Professional Experience (10) > End Date"
+        ]
+      },
+      "slot": "work.10.end.year"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "School Name"
+        ],
+        "group": [
+          "Education (1)"
+        ]
+      },
+      "slot": "school.1.name"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Degree Type"
+        ],
+        "group": [
+          "Education (1)"
+        ]
+      },
+      "slot": "school.1.degree"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Major/Field of Study"
+        ],
+        "group": [
+          "Education (1)"
+        ]
+      },
+      "slot": "school.1.field"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Did You Graduate?"
+        ],
+        "group": [
+          "Education (1)"
+        ]
+      },
+      "slot": "school.1.graduated"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "School Name"
+        ],
+        "group": [
+          "Education (2)"
+        ]
+      },
+      "slot": "school.2.name"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Degree Type"
+        ],
+        "group": [
+          "Education (2)"
+        ]
+      },
+      "slot": "school.2.degree"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Major/Field of Study"
+        ],
+        "group": [
+          "Education (2)"
+        ]
+      },
+      "slot": "school.2.field"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Did You Graduate?"
+        ],
+        "group": [
+          "Education (2)"
+        ]
+      },
+      "slot": "school.2.graduated"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "School Name"
+        ],
+        "group": [
+          "Education (3)"
+        ]
+      },
+      "slot": "school.3.name"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Degree Type"
+        ],
+        "group": [
+          "Education (3)"
+        ]
+      },
+      "slot": "school.3.degree"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Major/Field of Study"
+        ],
+        "group": [
+          "Education (3)"
+        ]
+      },
+      "slot": "school.3.field"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Did You Graduate?"
+        ],
+        "group": [
+          "Education (3)"
+        ]
+      },
+      "slot": "school.3.graduated"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Type"
+        ],
+        "group": [
+          "Phones"
+        ]
+      },
+      "slot": "phone.type"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Number"
+        ],
+        "group": [
+          "Phones"
+        ]
+      },
+      "slot": "phone"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "School Name"
+        ],
+        "group": [
+          "Education"
+        ]
+      },
+      "slot": "school.name"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Degree Type"
+        ],
+        "group": [
+          "Education"
+        ]
+      },
+      "slot": "school.degree"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Major/Field of Study"
+        ],
+        "group": [
+          "Education"
+        ]
+      },
+      "slot": "school.field"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Did You Graduate?"
+        ],
+        "group": [
+          "Education"
+        ]
+      },
+      "slot": "school.graduated"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Type"
+        ],
+        "group": [
+          "Addresses"
+        ]
+      },
+      "slot": "address.type"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Name of Employer"
+        ],
+        "group": [
+          "Professional Experience"
+        ]
+      },
+      "slot": "work.employer"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Your Job Title"
+        ],
+        "group": [
+          "Professional Experience"
+        ]
+      },
+      "slot": "work.title"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "City"
+        ],
+        "group": [
+          "Professional Experience"
+        ]
+      },
+      "slot": "work.city"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "State/Province"
+        ],
+        "group": [
+          "Professional Experience"
+        ]
+      },
+      "slot": "work.state"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Country"
+        ],
+        "group": [
+          "Professional Experience"
+        ]
+      },
+      "slot": "work.country"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Month"
+        ],
+        "group": [
+          "Professional Experience > Start Date"
+        ]
+      },
+      "slot": "work.start.month"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Day"
+        ],
+        "group": [
+          "Professional Experience > Start Date"
+        ]
+      },
+      "slot": "work.start.day"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Year"
+        ],
+        "group": [
+          "Professional Experience > Start Date"
+        ]
+      },
+      "slot": "work.start.year"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "May We Contact?"
+        ],
+        "group": [
+          "Professional Experience"
+        ]
+      },
+      "slot": "work.may_contact"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Home Phone",
+          "Mobile Phone",
+          "Phone Number"
+        ]
+      },
+      "slot": "phone"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Zip/Postal Code",
+          "Zip Code"
+        ]
+      },
+      "slot": "address.postal"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "State/Province",
+          "State/Region"
+        ]
+      },
+      "slot": "address.state"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "First Name",
+          "Given Name",
+          "Legal First Name",
+          "First name (legal)"
+        ]
+      },
+      "slot": "name.first"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Middle Name"
+        ]
+      },
+      "slot": "name.middle"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Last Name",
+          "Family Name",
+          "Surname",
+          "Legal Last Name",
+          "Last name (legal)"
+        ]
+      },
+      "slot": "name.last"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Email",
+          "Email Address",
+          "E-mail",
+          "E-mail Address",
+          "Your Email",
+          "Email/Login"
+        ]
+      },
+      "slot": "email"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Login"
+        ],
+        "group": [
+          "Create a login"
+        ]
+      },
+      "slot": "email"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Phone",
+          "Phone Number",
+          "Mobile Phone",
+          "Mobile Phone Number",
+          "Mobile Number",
+          "Cell Phone",
+          "Telephone",
+          "Primary Phone",
+          "Contact Phone"
+        ]
+      },
+      "slot": "phone"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Phone Type",
+          "Phone Device Type"
+        ]
+      },
+      "slot": "phone.type"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Address",
+          "Street Address",
+          "Address Line 1",
+          "Address 1",
+          "Street"
+        ]
+      },
+      "slot": "address.line1"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Address Line 2",
+          "Address 2"
+        ]
+      },
+      "slot": "address.line2"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "City",
+          "Town or City"
+        ]
+      },
+      "slot": "address.city"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "State",
+          "State/Province",
+          "State or Province",
+          "Province"
+        ]
+      },
+      "slot": "address.state"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "ZIP",
+          "ZIP Code",
+          "Postal Code",
+          "ZIP/Postal Code",
+          "Zip / Postal Code",
+          "Postcode"
+        ]
+      },
+      "slot": "address.postal"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Country",
+          "Country/Region"
+        ]
+      },
+      "slot": "address.country"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "LinkedIn",
+          "LinkedIn Profile",
+          "LinkedIn URL",
+          "LinkedIn Profile URL"
+        ]
+      },
+      "slot": "links.linkedin"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Website",
+          "Personal Website",
+          "Portfolio",
+          "Portfolio URL"
+        ]
+      },
+      "slot": "links.website"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "GitHub",
+          "GitHub URL",
+          "GitHub Profile"
+        ]
+      },
+      "slot": "links.github"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "How did you hear about us?",
+          "How did you hear about this job?",
+          "How did you hear about this position?",
+          "How did you hear about this opportunity?"
+        ]
+      },
+      "slot": "source.heard"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Are you legally authorized to work in the United States?",
+          "Are you authorized to work in the United States?",
+          "Are you legally eligible to work in the United States?"
+        ]
+      },
+      "slot": "eligibility.authorized"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Will you now or in the future require sponsorship for employment visa status?",
+          "Will you now or in the future require visa sponsorship?",
+          "Do you now or will you in the future require sponsorship?",
+          "Will you require sponsorship to work in the United States?"
+        ]
+      },
+      "slot": "eligibility.sponsorship"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "I agree to the terms and conditions",
+          "I have read and agree to the terms and conditions",
+          "I have read and consent to the terms and conditions"
+        ]
+      },
+      "slot": "attest.terms"
+    },
+    {
+      "match": {
+        "auto": [],
+        "label": [
+          "Please specify"
+        ],
+        "group": [
+          "Enter your information"
+        ]
+      },
+      "slot": "source.detail"
+    }
+  ],
+  "groups": [],
+  "equivalents": {
+    "MBA": [
+      "MBA",
+      "Master of Business Administration",
+      "Master's Degree",
+      "Masters",
+      "Master's",
+      "Master"
+    ],
+    "MS": [
+      "MS",
+      "M.S.",
+      "Master of Science",
+      "Master's Degree",
+      "Masters",
+      "Master's",
+      "Master"
+    ],
+    "MA": [
+      "MA",
+      "M.A.",
+      "Master of Arts",
+      "Master's Degree",
+      "Masters",
+      "Master's",
+      "Master"
+    ],
+    "BS": [
+      "BS",
+      "B.S.",
+      "Bachelor of Science",
+      "Bachelor's Degree",
+      "Bachelors",
+      "Bachelor's",
+      "Bachelor"
+    ],
+    "BA": [
+      "BA",
+      "B.A.",
+      "Bachelor of Arts",
+      "Bachelor's Degree",
+      "Bachelors",
+      "Bachelor's",
+      "Bachelor"
+    ],
+    "PhD": [
+      "PhD",
+      "Ph.D.",
+      "Doctor of Philosophy",
+      "Doctorate",
+      "Doctoral",
+      "Doctorate Degree"
+    ],
+    "Associate": [
+      "Associate",
+      "Associate's Degree",
+      "Associate of Science",
+      "Associate of Arts",
+      "Associates",
+      "Associate Degree"
+    ],
+    "United States": [
+      "United States",
+      "United States of America",
+      "USA",
+      "US",
+      "U.S."
+    ],
+    "Alabama": [
+      "Alabama",
+      "AL"
+    ],
+    "Alaska": [
+      "Alaska",
+      "AK"
+    ],
+    "Arizona": [
+      "Arizona",
+      "AZ"
+    ],
+    "Arkansas": [
+      "Arkansas",
+      "AR"
+    ],
+    "California": [
+      "California",
+      "CA"
+    ],
+    "Colorado": [
+      "Colorado",
+      "CO"
+    ],
+    "Connecticut": [
+      "Connecticut",
+      "CT"
+    ],
+    "Delaware": [
+      "Delaware",
+      "DE"
+    ],
+    "District of Columbia": [
+      "District of Columbia",
+      "DC"
+    ],
+    "Florida": [
+      "Florida",
+      "FL"
+    ],
+    "Georgia": [
+      "Georgia",
+      "GA"
+    ],
+    "Hawaii": [
+      "Hawaii",
+      "HI"
+    ],
+    "Idaho": [
+      "Idaho",
+      "ID"
+    ],
+    "Illinois": [
+      "Illinois",
+      "IL"
+    ],
+    "Indiana": [
+      "Indiana",
+      "IN"
+    ],
+    "Iowa": [
+      "Iowa",
+      "IA"
+    ],
+    "Kansas": [
+      "Kansas",
+      "KS"
+    ],
+    "Kentucky": [
+      "Kentucky",
+      "KY"
+    ],
+    "Louisiana": [
+      "Louisiana",
+      "LA"
+    ],
+    "Maine": [
+      "Maine",
+      "ME"
+    ],
+    "Maryland": [
+      "Maryland",
+      "MD"
+    ],
+    "Massachusetts": [
+      "Massachusetts",
+      "MA"
+    ],
+    "Michigan": [
+      "Michigan",
+      "MI"
+    ],
+    "Minnesota": [
+      "Minnesota",
+      "MN"
+    ],
+    "Mississippi": [
+      "Mississippi",
+      "MS"
+    ],
+    "Missouri": [
+      "Missouri",
+      "MO"
+    ],
+    "Montana": [
+      "Montana",
+      "MT"
+    ],
+    "Nebraska": [
+      "Nebraska",
+      "NE"
+    ],
+    "Nevada": [
+      "Nevada",
+      "NV"
+    ],
+    "New Hampshire": [
+      "New Hampshire",
+      "NH"
+    ],
+    "New Jersey": [
+      "New Jersey",
+      "NJ"
+    ],
+    "New Mexico": [
+      "New Mexico",
+      "NM"
+    ],
+    "New York": [
+      "New York",
+      "NY"
+    ],
+    "North Carolina": [
+      "North Carolina",
+      "NC"
+    ],
+    "North Dakota": [
+      "North Dakota",
+      "ND"
+    ],
+    "Ohio": [
+      "Ohio",
+      "OH"
+    ],
+    "Oklahoma": [
+      "Oklahoma",
+      "OK"
+    ],
+    "Oregon": [
+      "Oregon",
+      "OR"
+    ],
+    "Pennsylvania": [
+      "Pennsylvania",
+      "PA"
+    ],
+    "Rhode Island": [
+      "Rhode Island",
+      "RI"
+    ],
+    "South Carolina": [
+      "South Carolina",
+      "SC"
+    ],
+    "South Dakota": [
+      "South Dakota",
+      "SD"
+    ],
+    "Tennessee": [
+      "Tennessee",
+      "TN"
+    ],
+    "Texas": [
+      "Texas",
+      "TX"
+    ],
+    "Utah": [
+      "Utah",
+      "UT"
+    ],
+    "Vermont": [
+      "Vermont",
+      "VT"
+    ],
+    "Virginia": [
+      "Virginia",
+      "VA"
+    ],
+    "Washington": [
+      "Washington",
+      "WA"
+    ],
+    "West Virginia": [
+      "West Virginia",
+      "WV"
+    ],
+    "Wisconsin": [
+      "Wisconsin",
+      "WI"
+    ],
+    "Wyoming": [
+      "Wyoming",
+      "WY"
+    ],
+    "Mobile": [
+      "Mobile",
+      "Cell",
+      "Cell Phone",
+      "Mobile Phone"
+    ],
+    "January": [
+      "January",
+      "Jan"
+    ],
+    "February": [
+      "February",
+      "Feb"
+    ],
+    "March": [
+      "March",
+      "Mar"
+    ],
+    "April": [
+      "April",
+      "Apr"
+    ],
+    "May": [
+      "May",
+      "May"
+    ],
+    "June": [
+      "June",
+      "Jun"
+    ],
+    "July": [
+      "July",
+      "Jul"
+    ],
+    "August": [
+      "August",
+      "Aug"
+    ],
+    "September": [
+      "September",
+      "Sep"
+    ],
+    "October": [
+      "October",
+      "Oct"
+    ],
+    "November": [
+      "November",
+      "Nov"
+    ],
+    "December": [
+      "December",
+      "Dec"
+    ],
+    "Computer Science & Computer Engineering": [
+      "Computer Science",
+      "Computer Engineering",
+      "Computer Science and Engineering",
+      "Computer Science/Engineering",
+      "Computer and Information Science",
+      "Computer and Information Sciences",
+      "Computer Information Systems",
+      "Information Technology"
+    ]
+  },
+  "signature": {
+    "page": "questions",
+    "name": [],
+    "date": []
+  },
+  "upload": {
+    "resume": [
+      "resume",
+      "cv",
+      "resume/cv",
+      "résumé",
+      "upload resume",
+      "upload your resume",
+      "attach resume",
+      "resume or cv",
+      "resume upload",
+      "upload a resume"
+    ],
+    "cover": [
+      "cover letter"
+    ]
+  }
+}

@@ -137,7 +137,7 @@ test('the counts say they are a sample, and the tables show what the digest retu
   assert.deepEqual([stat(small, 'unread').hint, stat(small, 'recent').hint], ['in the last 24 h', null]);
   assert.equal(section(small, 'needs').empty, 'Nothing flagged important or starred in the last 24 h.');
   const yahoo = await loadCompany({ ...OK, '/api/email/digest?surface=1': { ...DIGEST, provider: 'yahoo', events: [] } }).company({});
-  assert.deepEqual([section(yahoo, 'calendar').empty, stat(yahoo, 'events').hint], ['Yahoo Mail has no calendar here: oshal reads the Yahoo inbox only.', 'No calendar for Yahoo Mail']);
+  assert.deepEqual([section(yahoo, 'calendar').empty, stat(yahoo, 'events').hint], ['Yahoo Mail has no calendar here: Open Swarm reads the Yahoo inbox only.', 'No calendar for Yahoo Mail']);
 });
 
 test('the saved digest says when the bot wrote it, and a new one is written only on a click', async () => {

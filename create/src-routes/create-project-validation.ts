@@ -63,7 +63,7 @@ export function validateDocument(value: unknown, validate: ProjectValidator): Pr
   const serialized = JSON.stringify(value);
   if (Buffer.byteLength(serialized) > PROJECT_LIMITS.documentBytes) throw new ProjectError(413, 'project_document_too_large');
   try { return validate(JSON.parse(serialized), { assetMode: 'reference' }); }
-  catch { throw new ProjectError(400, 'invalid_project_document'); }
+  catch (error) { throw new ProjectError(400, 'invalid_project_document', error instanceof TypeError ? error.message.slice(0, 200) : undefined); }
 }
 
 /** Validate create/save envelopes independently of Express body-parser configuration. */

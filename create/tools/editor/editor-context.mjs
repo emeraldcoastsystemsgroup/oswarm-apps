@@ -14,6 +14,19 @@ function regionFields() {
   catch (failure) { return { ...fields, regionState: 'stale', regionIssue: clipped(failure.message, 160) }; }
 }
 
+function textContextFields(layer) {
+  return {
+    text: clipped(layer.text, 1000),
+    align: layer.align ?? 'left',
+    ...(layer.italic ? { italic: true } : {}),
+    ...(layer.underline ? { underline: true } : {}),
+    ...(layer.lineHeight !== undefined ? { lineHeight: layer.lineHeight } : {}),
+    ...(layer.letterSpacing !== undefined ? { letterSpacing: layer.letterSpacing } : {}),
+    ...(layer.stroke && layer.strokeWidth > 0 ? { stroke: layer.stroke, strokeWidth: layer.strokeWidth } : {}),
+    ...(layer.shadow ? { shadow: { ...layer.shadow } } : {}),
+  };
+}
+
 /** Context describes the visible selection, never image bytes, asset URLs or the whole document. */
 export function editorSnapshot(reason) {
   const base = { surface: 'create-editor', can: [], customOps: [], fields: { readOnly: true, available: false } };
@@ -27,7 +40,8 @@ export function editorSnapshot(reason) {
   if (selected) Object.assign(fields, { layerId: clipped(selected.id, 100), layerType: selected.type,
     layerName: clipped(selected.name, 120), locked: selected.locked,
     x: selected.x, y: selected.y, width: selected.w, height: selected.h,
-    ...(selected.type === 'text' ? { text: clipped(selected.text, 1000) } : {}) });
+    ...(selected.type !== 'adjustment' ? { flipX: Boolean(selected.flipX), flipY: Boolean(selected.flipY) } : {}),
+    ...(selected.type === 'text' ? textContextFields(selected) : {}) });
   const region = !fields.regionKind ? '' : fields.regionState === 'ready'
     ? ` Region selected (${fields.regionKind}, ${fields.regionWidth} × ${fields.regionHeight} source pixels).` : ' The selected region must be reselected.';
   return { ...base, title: clipped(project.name, 160), ...(state.id ? { recordId: clipped(state.id, 120) } : {}),

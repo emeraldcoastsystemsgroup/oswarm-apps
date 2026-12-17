@@ -114,6 +114,8 @@ test('POST /refresh/run runs one pass inside the request and refuses an unauthen
     await handler({ oidc: { user: { sub: 'person-1' } }, body: {} }, res);
     assert.equal(res.code, 200, JSON.stringify(res.body));
     assert.equal(res.body.ran, true);
+    assert.deepEqual(res.body.result.world, { subjects: 0, newItems: 0 }, 'retired wire ingest spends zero World pulls');
+    assert.equal(pool.sql.some((q) => /INSERT INTO sports_world_pulls|SELECT .* FROM sports_world_pulls/i.test(q)), false, 'retired wire ingest does not read or write sports_world_pulls');
     assert.ok(pool.sql.some((q) => /sports_followed_teams/.test(q)), 'the pass read the caller\'s followed teams through the request pool');
     const status = refresh.refreshStatus();
     assert.ok(status.lastRun, 'the status panel sees the pass');

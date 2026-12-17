@@ -8,7 +8,10 @@ displayName: Home Workspace
 description: >-
   One home ribbon for Smart Home, Switchboard, Social, Intelligent Career,
   Storage and Video Studio. Each destination remains owned by its member app.
-version: 1.0.1
+version: 1.0.2
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
 status: active
 scope: public
 chatBot: home-bot # Metadata-only concierge borrowed from the required Smart Home member.
@@ -24,7 +27,7 @@ dependencies:
     connectors: []
   optional:
     apps: []
-    connectors: [smartthings, google-home, linkedin, twitter, meta-business, facebook, google, anthropic, firecrawl, twilio, dropbox, github, google-drive, outlook, slack]
+    connectors: [smartthings, google-home, linkedin, twitter, meta-business, facebook, google, anthropic, firecrawl, twilio, dropbox, github, google-drive, microsoft, outlook, slack]
 
 toolbar:
   - { app: home,          surface: home-dashboard }

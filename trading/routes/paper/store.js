@@ -29,6 +29,8 @@ const SQL = Object.freeze({
   TICK_CLAIM: `INSERT INTO trading_paper_ticks (user_sub, tick_window, trigger_kind, run_id, outcome, order_count, equity, summary, created_at)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (user_sub, tick_window) DO NOTHING RETURNING tick_window`,
   TICKS_RECENT: 'SELECT tick_window, trigger_kind, outcome, order_count, equity, summary, created_at FROM trading_paper_ticks WHERE user_sub = $1 ORDER BY tick_window DESC LIMIT 20',
+  TICKS_KEEP: 'SELECT tick_window FROM trading_paper_ticks WHERE user_sub = $1 ORDER BY tick_window DESC LIMIT 100',
+  TICKS_PRUNE: 'DELETE FROM trading_paper_ticks WHERE user_sub = $1 AND tick_window < $2',
   ORDER_INSERT: `INSERT INTO trading_paper_orders (order_id, user_sub, tick_window, decision_id, symbol, side, qty, fill_price, notional, reason, realized_pl, status, quote_at, created_at)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'filled', $12, $13)`,
   ORDERS_LIST: 'SELECT order_id, tick_window, decision_id, symbol, side, qty, fill_price, notional, reason, realized_pl, status, quote_at, created_at FROM trading_paper_orders WHERE user_sub = $1 ORDER BY created_at DESC LIMIT 200',
@@ -155,6 +157,9 @@ async function writeTick(pool, sub, write) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    // A window older than every kept tick row lost its row to pruning: refuse it rather than claim it again.
+    const kept = (await client.query(SQL.TICKS_KEEP, [sub])).rows;
+    if (kept.length >= TICKS_KEPT && write.window < kept[TICKS_KEPT - 1].tick_window) { await client.query('ROLLBACK'); return { written: false, reason: 'window_too_old' }; }
     const outcome = write.plan.fills.length ? 'traded' : 'no_trade';
     const claim = await client.query(SQL.TICK_CLAIM, [sub, write.window, write.trigger, write.runId, outcome, write.plan.fills.length,
       write.plan.equity, JSON.stringify(write.plan.summary), write.at]);
@@ -166,6 +171,7 @@ async function writeTick(pool, sub, write) {
     await writeFills(client, sub, write);
     await writePositions(client, sub, write);
     await client.query(SQL.EQUITY_UPSERT, [sub, write.sessionDate, write.plan.equity, write.plan.cash, write.at]);
+    await pruneTicks(client, sub);
     await client.query('COMMIT');
     return { written: true };
   } catch (err) {
@@ -174,6 +180,20 @@ async function writeTick(pool, sub, write) {
   } finally {
     client.release();
   }
+}
+
+/** Tick rows kept per owner (and per book): five times what any reader takes (TICKS_RECENT, 20). */
+const TICKS_KEPT = 100;
+
+/**
+ * @description Remove the owner's tick rows older than the newest TICKS_KEPT, inside the tick's transaction (the kernel has already loaded the table for it).
+ * @param {object} client - Transaction client.
+ * @param {string} sub - Owner.
+ * @returns {Promise<void>}
+ */
+async function pruneTicks(client, sub) {
+  const kept = (await client.query(SQL.TICKS_KEEP, [sub])).rows;
+  if (kept.length >= TICKS_KEPT) await client.query(SQL.TICKS_PRUNE, [sub, kept[TICKS_KEPT - 1].tick_window]);
 }
 
 /**

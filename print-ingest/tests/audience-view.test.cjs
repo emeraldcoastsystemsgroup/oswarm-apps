@@ -148,7 +148,14 @@ async function dispatch(router, method, url, req, res) {
 async function realDocuments({ rows = [], signedIn = true } = {}) {
   const { createPrintIngestRoutes } = requirePackage('routes/print-ingest-routes.js');
   const pool = stubPool((text) => (/FROM print_intake\b/.test(text) ? rows : new Error('unexpected query: ' + text)));
-  const router = createPrintIngestRoutes({ pool, appPackageDir: ROOT });
+  const registered = new Set();
+  const authorization = {
+    storageModel: 'kernel-scoped-documents',
+    currentActor: () => signedIn ? { principalId: 'person-1', sub: SUB, issuer: 'fixture', tenantIds: ['tenant-1'], isActive: true } : null,
+    registerResource: (resource) => registered.add(resource),
+  };
+  const router = createPrintIngestRoutes({ pool, appPackageDir: ROOT, package: APP, authorization });
+  assert.deepEqual([...registered], ['app', 'intake', 'rag.private', 'rag.shared', 'rag.bot']);
   const res = response();
   assert.ok(await dispatch(router, 'get', '/documents', { oidc: oidc(signedIn), params: {}, query: {}, headers: {}, body: {} }, res), 'a real route answers GET /documents');
   return { http: res.statusCode, body: res.body, calls: pool.calls };
@@ -384,9 +391,12 @@ test('under an audience view the body script binds nothing and reads nothing; th
   assert.deepEqual(await runBody(undefined), full);
 });
 
-test('the theme bootstrap leaves the full page its own colour scheme and gives the view the skin', () => {
+test('the theme bootstrap and portal tokens skin the full page and the audience view', () => {
   assert.match(html, /^<!doctype html>\n<html lang="en" data-theme="midnight">/);
   const style = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
   assert.ok(html.indexOf('<style>') > start, 'the page style follows the kit');
-  assert.match(style, /html:not\(\[data-audience\]\) \{ color-scheme: normal; \}/);
+  assert.match(style, /--bg: var\(--bg-primary,/);
+  assert.match(style, /--card: var\(--bg-card,/);
+  assert.match(style, /--ink: var\(--text-primary,/);
+  assert.match(style, /body \{[^}]*background-color: var\(--bg\); color: var\(--ink\);/);
 });

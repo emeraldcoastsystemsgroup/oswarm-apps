@@ -197,6 +197,7 @@ async function addToWatchlist(pool, sub, t) {
     await pool.query(`INSERT INTO movies_watchlist (user_sub, item_key, media_type, tmdb_id, title, year, poster_url, tmdb_url)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (user_sub, item_key) DO NOTHING`, [sub, t.key, t.mediaType, t.id, t.title, t.year, t.posterUrl, t.tmdbUrl]);
 }
+// ── Concierge brain ────────────────────────────────────────────────────────--
 function buildConciergePrompt(o) {
     const p = o.profile || {};
     const profileLine = p.onboarded
@@ -352,6 +353,28 @@ function createMoviesRoutes(ctx) {
          onboarded=(EXCLUDED.onboarded OR movies_profile.onboarded), updated_at=NOW()
        RETURNING *`, [sub, b.displayName ?? null, b.favoriteGenres ?? null, b.services ?? null, b.notes ?? null, b.onboarded ?? null]);
         res.json({ profile: r.rows[0] });
+    }));
+    // ── Taste notes: what the concierge keeps about this viewer (the one chat window's read-movie-taste and remember-movie-taste) ──
+    router.get('/notes', viewer(async (_req, res, sub) => {
+        const profile = await loadProfile(pool, sub);
+        res.json({ notes: await store.loadNotes(sub, 50),
+            profile: { favoriteGenres: profile.favorite_genres || [], services: profile.services || [], notes: profile.notes || null } });
+    }));
+    // Keep a taste the viewer states. Body: { note, said }: said is the viewer's own words, and the note is kept only when they
+    // state it (one of its words of four letters or more is in them), and only once.
+    router.post('/notes', viewer(async (req, res, sub) => {
+        const note = String(req.body?.note || '').trim(), said = String(req.body?.said || '').trim();
+        if (!note || note.length > 200 || !said || said.length > 2000) {
+            res.status(400).json({ error: 'note_and_said_required', message: 'Name the note (200 characters at most) and the words the viewer said.' });
+            return;
+        }
+        const words = said.toLowerCase();
+        const stated = (note.toLowerCase().match(/[a-z0-9]{4,}/g) || []).some((word) => words.includes(word));
+        const kept = (await store.loadNotes(sub, 200)).map((saved) => String(saved).trim().toLowerCase());
+        const remembered = stated && !kept.includes(note.toLowerCase()) ? [note] : [];
+        for (const fresh of remembered)
+            await store.saveNote(sub, fresh);
+        res.json({ remembered });
     }));
     // ── Conversational concierge (brain runs on the bot via the orchestrator) ──
     router.post('/chat', viewer(async (req, res, sub) => {

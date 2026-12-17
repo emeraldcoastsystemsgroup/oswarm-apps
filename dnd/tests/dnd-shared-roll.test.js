@@ -83,6 +83,7 @@ class SharedRollClient {
       this.pool.state = JSON.parse(params[0]); this.pool.rev++; this.pool.updates++;
       return rows([{ rev: this.pool.rev }]);
     }
+    if (/FROM dnd_snapshots|INTO dnd_snapshots/.test(sql)) return rows([]);
     throw new Error('Unexpected shared-roll client SQL: ' + sql);
   }
   release() {}

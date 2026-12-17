@@ -50,6 +50,8 @@ exports.writeSettingsRow = writeSettingsRow;
 exports.resolveConfig = resolveConfig;
 exports.readSnapshot = readSnapshot;
 exports.writeSnapshot = writeSnapshot;
+exports.stakeGate = stakeGate;
+exports.recordPredictions = recordPredictions;
 exports.runScan = runScan;
 exports.alertedTickers = alertedTickers;
 exports.alertsSentToday = alertsSentToday;
@@ -424,41 +426,137 @@ async function writeSnapshot(pool, payload) {
         log.error({ err }, 'kalshi snapshot write failed');
     }
 }
+const PREDICTION_INSERT = `INSERT INTO kalshi_predictions
+         (strategy, ticker, event_ticker, series_ticker, predicted_prob, market_prob, edge_net,
+          stake_fraction, side, rationale, close_time)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`;
+/** Tickers one existence read names at most. */
+const PREDICTION_LOOKUP = 200;
+/** New rows one insert writes at most (eleven parameters a row). */
+const PREDICTION_BATCH = 50;
+/**
+ * @description The prediction insert for `rows` rows: the same columns, one VALUES tuple a row.
+ * @param rows - How many rows.
+ * @returns The statement.
+ */
+function predictionInsert(rows) {
+    const tuples = Array.from({ length: rows }, (_, r) => '(' + Array.from({ length: 11 }, (_, c) => '$' + String(r * 11 + c + 1)).join(',') + ')');
+    return PREDICTION_INSERT.replace('($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)', tuples.join(', '));
+}
+/**
+ * @description May this strategy size a stake now, from a scorecard already read: the kernel's mayStrategyStake rule
+ * (@/features/prediction-markets), without reading the whole ledger a second time. No for a strategy never scored.
+ * @param scores - The scorecard (an empty one when it could not be read: fail closed).
+ * @param strategy - Strategy name.
+ * @returns The gate and its reason.
+ */
+function stakeGate(scores, strategy) {
+    const s = Array.isArray(scores) ? scores.find((x) => x.strategy === strategy) : undefined;
+    if (!s)
+        return { mayStake: false, reason: `UNPROVEN \u2014 "${strategy}" has no graded predictions yet. Stakes are zero until it earns them.` };
+    return { mayStake: s.mayStake, reason: s.reason };
+}
+/** A refusal for a row the (strategy, ticker) key already holds. */
+function duplicatePrediction(err) {
+    const e = err;
+    return e?.code === '23505' || /23505|unique (constraint|key)|duplicate key/i.test(String(e?.message || ''));
+}
+/**
+ * @description Add the rows the ledger does not hold yet; a (strategy, ticker) already recorded keeps its first-seen
+ * row, as `ON CONFLICT DO NOTHING` did. Which are recorded is one read per strategy, and each new row is a plain
+ * INSERT: on the native kernel an ON CONFLICT insert loads the whole table, once per hand. A row a concurrent scan
+ * stored between the read and the insert is skipped; any other failure is logged and the scan carries on.
+ * @param pool - The caller's ledger.
+ * @param rows - The candidate rows.
+ * @returns How many rows were written.
+ */
+async function recordPredictions(pool, rows) {
+    const held = new Set();
+    const strategies = [...new Set(rows.map((r) => r[0]))];
+    for (const strategy of strategies) {
+        const tickers = [...new Set(rows.filter((r) => r[0] === strategy).map((r) => r[1]))];
+        for (let at = 0; at < tickers.length; at += PREDICTION_LOOKUP) {
+            const chunk = tickers.slice(at, at + PREDICTION_LOOKUP);
+            const marks = chunk.map((_, i) => '$' + String(i + 2)).join(', ');
+            const { rows: found } = await pool.query(`SELECT ticker FROM kalshi_predictions WHERE strategy = $1 AND ticker IN (${marks})`, [strategy, ...chunk]);
+            for (const f of found)
+                held.add(strategy + '\u0000' + String(f.ticker));
+        }
+    }
+    const fresh = new Map();
+    for (const row of rows) {
+        const key = row[0] + '\u0000' + row[1];
+        if (held.has(key))
+            continue;
+        held.add(key);
+        fresh.set(row[0], [...(fresh.get(row[0]) ?? []), row]);
+    }
+    let written = 0;
+    for (const batch of fresh.values()) {
+        for (let at = 0; at < batch.length; at += PREDICTION_BATCH)
+            written += await insertPredictions(pool, batch.slice(at, at + PREDICTION_BATCH));
+    }
+    return written;
+}
+/**
+ * @description One statement for a strategy's new rows: on the native kernel each INSERT reads every stored row of its
+ * strategy for the (strategy, ticker) key, so one statement instead of one per row. When it is refused (a row a
+ * concurrent scan stored, or anything else) each row is written alone, as before: a duplicate is skipped, any other
+ * failure is logged and the scan carries on.
+ * @param pool - The caller's ledger.
+ * @param chunk - New rows of one strategy, at most PREDICTION_BATCH.
+ * @returns How many rows were written.
+ */
+async function insertPredictions(pool, chunk) {
+    if (chunk.length > 1) {
+        try {
+            await pool.query(predictionInsert(chunk.length), chunk.flat());
+            return chunk.length;
+        }
+        catch {
+            // One refused row refuses the whole statement; each row is tried alone below.
+        }
+    }
+    let written = 0;
+    for (const row of chunk) {
+        try {
+            await pool.query(PREDICTION_INSERT, row);
+            written += 1;
+        }
+        catch (err) {
+            if (!duplicatePrediction(err))
+                log.error({ err, ticker: row[1], strategy: row[0] }, 'prediction record failed');
+        }
+    }
+    return written;
+}
 /**
  * Pre-register the CONTRARIAN sibling of every extreme hand — the "bet against ourselves" hypothesis,
  * rule fixed in kalshi-scan-config.ts. Same ledger, own strategy name, zero stake, immutable, so the
  * grader scores it against the market exactly as it scores the scan, and the Scorecard can retire it.
  */
-async function recordContrarianPredictions(pool, hands) {
+function contrarianPredictionRows(hands) {
+    const rows = [];
     for (const h of hands) {
         const row = (0, kalshi_scan_config_1.contrarianExtremeRow)(h);
         if (!row)
             continue;
-        await pool.query(`INSERT INTO kalshi_predictions
-         (strategy, ticker, event_ticker, series_ticker, predicted_prob, market_prob, edge_net,
-          stake_fraction, side, rationale, close_time)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-       ON CONFLICT (strategy, ticker) DO NOTHING`, [kalshi_scan_config_1.CONTRARIAN_EXTREME_STRATEGY, row.ticker, row.eventTicker, row.seriesTicker, row.predictedProb, row.marketProb,
-            row.edgeNet, row.stakeFraction, row.side, JSON.stringify(row.rationale), row.closeTime]).catch((err) => log.error({ err, ticker: h.ticker }, 'contrarian prediction record failed'));
+        rows.push([kalshi_scan_config_1.CONTRARIAN_EXTREME_STRATEGY, row.ticker, row.eventTicker, row.seriesTicker, row.predictedProb, row.marketProb,
+            row.edgeNet, row.stakeFraction, row.side, JSON.stringify(row.rationale), row.closeTime]);
     }
+    return rows;
 }
 /* ── the scan ───────────────────────────────────────────────────────────────── */
 /**
  * Pre-register the scan's hands as PREDICTIONS so the strategy you can actually click "Bet" on is
- * also the strategy reality grades. Immutable: ON CONFLICT DO NOTHING, so a hand's first-seen
- * probability is the one it is judged on.
+ * also the strategy reality grades. Immutable: a hand already recorded keeps its first-seen row, so a
+ * hand's first-seen probability is the one it is judged on.
  */
-async function recordScanPredictions(pool, hands) {
-    for (const h of hands) {
-        await pool.query(`INSERT INTO kalshi_predictions
-         (strategy, ticker, event_ticker, series_ticker, predicted_prob, market_prob, edge_net,
-          stake_fraction, side, rationale, close_time)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-       ON CONFLICT (strategy, ticker) DO NOTHING`, [exports.SCAN_STRATEGY, h.ticker, h.eventTicker, h.ticker.split('-')[0], h.trueProb, h.price, h.edgeNet,
-            h.stakeFraction, h.side,
-            JSON.stringify({ strength: h.strength, confidence: h.confidence, calibrationN: h.calibrationN, riskFlags: h.riskFlags }),
-            h.closeTime]).catch((err) => log.error({ err, ticker: h.ticker }, 'scan prediction record failed'));
-    }
+function scanPredictionRows(hands) {
+    return hands.map((h) => [exports.SCAN_STRATEGY, h.ticker, h.eventTicker, h.ticker.split('-')[0], h.trueProb, h.price, h.edgeNet,
+        h.stakeFraction, h.side,
+        JSON.stringify({ strength: h.strength, confidence: h.confidence, calibrationN: h.calibrationN, riskFlags: h.riskFlags }),
+        h.closeTime]);
 }
 /**
  * @description Run one full scan: walk the open-market feed (bounded by the resolved config),
@@ -490,12 +588,13 @@ async function runScan(pool, cfg, appPackageDir) {
     const nowMs = Date.now();
     const markets = walk.markets.map((m) => (0, kalshi_market_explainer_1.browseMarket)(m, seriesByTicker.get(m.seriesTicker), table, prediction_markets_1.evaluateMarket, nowMs));
     // Record BEFORE gating, so the prediction is judged on what the model actually believed.
-    await recordScanPredictions(pool, hands);
-    await recordContrarianPredictions(pool, hands);
-    const gate = await (0, prediction_markets_1.mayStrategyStake)(pool, exports.SCAN_STRATEGY);
+    // The scan's own rows first, then the contrarian siblings, as before: one read per strategy, plain inserts.
+    await recordPredictions(pool, [...scanPredictionRows(hands), ...contrarianPredictionRows(hands)]);
+    // One scorecard read serves the gate and the payload: each is a GROUP BY over the whole ledger on the native kernel.
+    const scorecard = await (0, prediction_markets_1.getScorecard)(pool).catch(() => []);
+    const gate = stakeGate(scorecard, exports.SCAN_STRATEGY);
     if (!gate.mayStake)
         hands = hands.map((h) => ({ ...h, stakeFraction: 0 }));
-    const scorecard = await (0, prediction_markets_1.getScorecard)(pool).catch(() => []);
     const scanMs = Date.now() - started;
     log.info({
         openPaged: walk.paged, evaluable: walk.markets.length, hands: hands.length,

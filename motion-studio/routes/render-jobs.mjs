@@ -11,6 +11,8 @@ import {stringifyNative} from '../tools/native-json.mjs';
 export const JOB_LIMITS=Object.freeze({bytes:RENDER_LIMITS.outputBytes,chunkBytes:8192,sessions:2,receipts:16,lifetimeMs:3600000});
 const hash=value=>createHash('sha256').update(value).digest('hex'),fail=(status,code)=>{throw new MotionError(status,code);};
 export const jobId=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value)?value:fail(400,'motion_invalid_render_id');
+const queuedWorkerGraceMs = 30000;
+const supportedDeadlines = new Set([300000, RENDER_LIMITS.deadlineMs]);
 const digest=value=>typeof value==='string'&&/^[0-9a-f]{64}$/.test(value);
 const require=createRequire(import.meta.url);
 export function renderContinuationDiagnostic(ctx,stage,error){
@@ -25,7 +27,7 @@ async function directory(path){const s=await lstat(path);if(!s.isDirectory()||s.
 async function syncDir(path){const f=await open(path,constants.O_RDONLY|constants.O_DIRECTORY|constants.O_NOFOLLOW);try{await f.sync();}finally{await f.close();}}
 function metadata(v,id){
  const keys=['id','state','project','revision','requestKey','options','signature','documentSha256','compId','frames','frameRate','startTick','endTick','maxSide','created','expires','runUntil','producedBytes','completedFrames','output','error','chunkHashes','title'];
- if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!keys.includes(k))||v.id!==id||jobId(v.id)!==id||!['queued','rendering','ready','failed','cancelled'].includes(v.state)||!digest(v.documentSha256)||!digest(v.signature)||jobId(v.project)!==v.project||jobId(v.requestKey)!==v.requestKey||!Number.isSafeInteger(v.revision)||v.revision<1||v.revision>LIMITS.revisions||!Number.isSafeInteger(v.created)||v.expires-v.created!==JOB_LIMITS.lifetimeMs||v.runUntil!==v.created+RENDER_LIMITS.deadlineMs||!Number.isSafeInteger(v.producedBytes)||v.producedBytes<0||v.producedBytes>JOB_LIMITS.bytes||!Number.isSafeInteger(v.completedFrames)||v.completedFrames<0||v.completedFrames>v.frames||!['mp4','png-sequence'].includes(v.options?.format))fail(503,'motion_render_invalid_metadata');
+ if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!keys.includes(k))||v.id!==id||jobId(v.id)!==id||!['queued','rendering','ready','failed','cancelled'].includes(v.state)||!digest(v.documentSha256)||!digest(v.signature)||jobId(v.project)!==v.project||jobId(v.requestKey)!==v.requestKey||!Number.isSafeInteger(v.revision)||v.revision<1||v.revision>LIMITS.revisions||!Number.isSafeInteger(v.created)||v.expires-v.created!==JOB_LIMITS.lifetimeMs||!supportedDeadlines.has(v.runUntil-v.created)||!Number.isSafeInteger(v.producedBytes)||v.producedBytes<0||v.producedBytes>JOB_LIMITS.bytes||!Number.isSafeInteger(v.completedFrames)||v.completedFrames<0||v.completedFrames>v.frames||!['mp4','png-sequence'].includes(v.options?.format))fail(503,'motion_render_invalid_metadata');
  if(typeof v.title!=='string'||!v.title.trim()||v.title.length>LIMITS.title||typeof v.compId!=='string'||!/^(0|[1-9][0-9]{0,19})$/.test(v.compId)||BigInt(v.compId)>18446744073709551615n||!Number.isSafeInteger(v.frames)||v.frames<1||![v.frameRate?.num,v.frameRate?.den].every(n=>Number.isSafeInteger(n)&&n>0&&n<=4294967295)||!Number.isSafeInteger(v.maxSide)||v.maxSide<1||v.maxSide>4096||![v.startTick,v.endTick].every(t=>typeof t==='string'&&/^(0|[1-9][0-9]{0,18})$/.test(t)&&BigInt(t)<=9223372036854775807n)||BigInt(v.startTick)>=BigInt(v.endTick)||Object.keys(v.options).some(k=>!['format','compId','startTick','endTick','maxSide'].includes(k))||v.signature!==hash(JSON.stringify([v.project,v.revision,v.options])))fail(503,'motion_render_invalid_metadata');
  if(v.state==='ready'&&(!digest(v.output?.sha256)||!Number.isSafeInteger(v.output?.bytes)||v.output.bytes<1||v.output.bytes>JOB_LIMITS.bytes||v.output.project!==v.project||v.output.revision!==v.revision||v.output.documentSha256!==v.documentSha256||v.output.compId!==v.compId||v.output.format!==v.options.format))fail(503,'motion_render_invalid_metadata');
  if(v.state==='ready'&&(!Array.isArray(v.chunkHashes)||v.chunkHashes.length!==Math.ceil(v.output.bytes/65536)||!v.chunkHashes.every(digest)))fail(503,'motion_render_invalid_metadata');
@@ -57,8 +59,17 @@ export class MotionRenderJobs{
   return result;
  }
  async #producer(work,until){
-  const stop=Math.min(until??Date.now()+5000,Date.now()+5000);
-  for(;;){if(Date.now()>=stop)fail(503,'motion_render_busy');try{return await this.#locked(work);}catch(e){if(e.code!=='motion_render_busy')throw e;await new Promise(done=>setTimeout(done,50));}}
+  const retryUntil = Date.now() + 5000;
+  for (;;) {
+   const now = Date.now();
+   if (until !== undefined && now >= until) fail(503, 'motion_export_timeout');
+   if (now >= retryUntil) fail(503, 'motion_render_busy');
+   try { return await this.#locked(work); }
+   catch (error) {
+    if (error.code !== 'motion_render_busy') throw error;
+    await new Promise(done => setTimeout(done, 50));
+   }
+  }
  }
  async #load(path,id){jobId(id);const file=join(path,id+'.json'),f=await open(file,constants.O_RDONLY|constants.O_NOFOLLOW).catch(e=>{if(e.code==='ENOENT')fail(404,'motion_render_not_found');throw e;});try{const initial=regular(await f.stat(),1048576),bytes=await f.readFile(),held=regular(await f.stat(),1048576),current=regular(await lstat(file),1048576);if(bytes.length!==initial.size||held.size!==initial.size||held.ino!==current.ino||held.dev!==current.dev)fail(503,'motion_render_file_changed');let v;try{v=metadata(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)),id);}catch{fail(503,'motion_render_invalid_metadata');}if(v.expires<=Date.now())fail(410,'motion_render_expired');return v;}finally{await f.close();}}
  async #publish(path,v,check){metadata(v,v.id);const bytes=Buffer.from(JSON.stringify(v));if(bytes.length>1048576)fail(503,'motion_render_invalid_metadata');const temp=join(path,randomUUID()+'.tmp'),file=join(path,v.id+'.json'),f=await open(temp,constants.O_CREAT|constants.O_EXCL|constants.O_WRONLY|constants.O_NOFOLLOW,0o600);let renamed=false;try{await f.writeFile(bytes);await f.sync();await f.close();await check();await lstat(file).then(s=>regular(s,1048576)).catch(e=>{if(e.code!=='ENOENT')throw e;});await rename(temp,file);renamed=true;await syncDir(path);await check();}finally{await f.close().catch(()=>{});if(!renamed)await unlink(temp).catch(e=>{if(e.code!=='ENOENT')throw e;});}}
@@ -77,9 +88,30 @@ export class MotionRenderJobs{
   const snapshots=await this.#locked(async(path,check)=>{const jobs=[];for(const name of await readdir(path)){if(!/^[0-9a-f-]{36}\.json$/.test(name))continue;try{jobs.push(await this.#load(path,name.slice(0,-5)));}catch(e){if(e.code!=='motion_render_expired')throw e;}}await check();return jobs;});
   const jobs=[];for(const v of snapshots){try{await this.#source(v);}catch(e){if(e.status===404)continue;throw e;}jobs.push(jobReceipt(v));}return jobs.sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
  }
+ async #lostQueuedWorker(job){
+  if(job.state!=='queued'||Date.now()-job.created<queuedWorkerGraceMs)return false;
+  try{
+   const {runs}=await this.#ctx.intent('package.run_status',{});
+   return Array.isArray(runs)&&runs.every(run=>typeof run?.runId==='string')&&!runs.some(run=>run.runId===job.id);
+  }catch{return false;}
+ }
  async status(id){
-  const v=await this.#locked(async(path,check)=>{const current=await this.#load(path,id);if(['queued','rendering'].includes(current.state)&&Date.now()>=current.runUntil){current.state='failed';current.error='motion_render_interrupted';await this.#publish(path,current,check);}return current;});
-  await this.#source(v);return jobReceipt(await this.#current(join(this.#root,'.motion-render-jobs',hash(this.#original)),v));
+  const v=await this.#locked(async(path,check)=>{const current=await this.#load(path,id);if(['queued','rendering'].includes(current.state)&&Date.now()>=current.runUntil){current.state='failed';current.error='motion_export_timeout';await this.#publish(path,current,check);}return current;});
+  const lostWorker=await this.#lostQueuedWorker(v);
+  await this.#source(v);
+  if(lostWorker){
+   return jobReceipt(await this.#locked(async(path,check)=>{
+    const latest=await this.#load(path,id);
+    if(latest.signature!==v.signature||latest.documentSha256!==v.documentSha256)fail(503,'motion_render_file_changed');
+    if(latest.state==='queued'){
+     latest.state='failed';
+     latest.error='motion_render_continuation_lost';
+     await this.#publish(path,latest,check);
+    }
+    return latest;
+   }));
+  }
+  return jobReceipt(await this.#current(join(this.#root,'.motion-render-jobs',hash(this.#original)),v));
  }
  async cancel(id){return this.#locked(async(path,check)=>{const v=await this.#load(path,id);v.state='cancelled';delete v.output;delete v.chunkHashes;delete v.error;await this.#publish(path,v,check);await unlink(join(path,id+'.data')).catch(e=>{if(e.code!=='ENOENT')throw e;});await check();return jobReceipt(v);});}
  async fail(id,code){return this.#producer(async(path,check)=>{const v=await this.#load(path,id);if(v.state==='cancelled'||v.state==='ready')return;if(!/^[a-z][a-z0-9_]{1,100}$/.test(code))code='motion_render_failed';v.state='failed';v.error=code;delete v.output;delete v.chunkHashes;await this.#publish(path,v,check);await unlink(join(path,id+'.data')).catch(e=>{if(e.code!=='ENOENT')throw e;});});}
@@ -97,7 +129,7 @@ export class MotionRenderJobs{
  try{renderContinuationDiagnostic(this.#ctx,'authority');const namespace=await this.#namespace();renderContinuationDiagnostic(this.#ctx,'namespace');pinned=await this.#load(namespace,id);renderContinuationDiagnostic(this.#ctx,'source');await this.#source(pinned);}
  catch(error){const code=renderContinuationDiagnostic(this.#ctx,'failed',error);if(pinned)await this.fail(id,code).catch(()=>{});throw error;}
  renderContinuationDiagnostic(this.#ctx,'output');try{await this.#producer(async(p,check)=>{v=await this.#load(p,id);if(v.state!=='queued')fail(409,'motion_render_not_queued');if(v.signature!==pinned.signature||v.documentSha256!==pinned.documentSha256)fail(503,'motion_render_file_changed');path=p;f=await open(join(path,id+'.data'),constants.O_CREAT|constants.O_EXCL|constants.O_RDWR|constants.O_NOFOLLOW,0o600);initial=regular(await f.stat());v.state='rendering';await this.#publish(path,v,check);});}catch(error){await this.#discardOwned(path,id,initial,pinned.signature,error.code).catch(()=>{});await f?.close();throw error;}
- let total=0,lastProgress=0;try{const output=await renderExportTo(this.#ctx,this.#store,v.project,v.revision,v.options,async bytes=>{if(await this.#namespace()!==path)fail(401,'motion_identity_changed');const current=await this.#load(path,id);if(current.state!=='rendering')fail(409,'motion_export_cancelled');if(Date.now()>=current.runUntil)fail(503,'motion_export_timeout');await this.#source(current);const s=regular(await lstat(join(path,id+'.data'))),held=regular(await f.stat());if(s.ino!==initial.ino||s.dev!==initial.dev||held.ino!==initial.ino||held.dev!==initial.dev)fail(503,'motion_render_file_changed');if(total+bytes.length>JOB_LIMITS.bytes)fail(413,'motion_export_output_limit');let offset=0;while(offset<bytes.length){const{bytesWritten}=await f.write(bytes,offset,bytes.length-offset,total+offset);if(!bytesWritten)fail(503,'motion_render_write_failed');offset+=bytesWritten;}total+=bytes.length;if(Date.now()-lastProgress>1000){await this.#producer(async(p,check)=>{const progress=await this.#load(p,id);if(progress.state!=='rendering')fail(409,'motion_export_cancelled');progress.producedBytes=total;await this.#publish(p,progress,check);},v.runUntil);lastProgress=Date.now();}}, {onFrame:async completed=>{if(completed===v.frames||Date.now()-lastProgress>1000){await this.#producer(async(p,check)=>{const progress=await this.#load(p,id);if(progress.state!=='rendering')fail(409,'motion_export_cancelled');progress.completedFrames=completed;progress.producedBytes=total;await this.#publish(p,progress,check);},v.runUntil);lastProgress=Date.now();}}});
+ let total=0,lastProgress=0;try{const output=await renderExportTo(this.#ctx,this.#store,v.project,v.revision,v.options,async bytes=>{if(await this.#namespace()!==path)fail(401,'motion_identity_changed');const current=await this.#load(path,id);if(current.state!=='rendering')fail(409,'motion_export_cancelled');if(Date.now()>=current.runUntil)fail(503,'motion_export_timeout');await this.#source(current);const s=regular(await lstat(join(path,id+'.data'))),held=regular(await f.stat());if(s.ino!==initial.ino||s.dev!==initial.dev||held.ino!==initial.ino||held.dev!==initial.dev)fail(503,'motion_render_file_changed');if(total+bytes.length>JOB_LIMITS.bytes)fail(413,'motion_export_output_limit');let offset=0;while(offset<bytes.length){const{bytesWritten}=await f.write(bytes,offset,bytes.length-offset,total+offset);if(!bytesWritten)fail(503,'motion_render_write_failed');offset+=bytesWritten;}total+=bytes.length;if(Date.now()-lastProgress>1000){await this.#producer(async(p,check)=>{const progress=await this.#load(p,id);if(progress.state!=='rendering')fail(409,'motion_export_cancelled');progress.producedBytes=total;await this.#publish(p,progress,check);},v.runUntil);lastProgress=Date.now();}}, {deadlineMs: Math.max(1, v.runUntil - Date.now()), onFrame:async completed=>{if(completed===v.frames||Date.now()-lastProgress>1000){await this.#producer(async(p,check)=>{const progress=await this.#load(p,id);if(progress.state!=='rendering')fail(409,'motion_export_cancelled');progress.completedFrames=completed;progress.producedBytes=total;await this.#publish(p,progress,check);},v.runUntil);lastProgress=Date.now();}}});
  await f.sync();
  // Hash complete immutable bytes outside the metadata lease so cancellation stays available.
  const chunks=[],whole=createHash('sha256');

@@ -34,6 +34,8 @@ test.before(async () => {
     if (url.hostname === 'lh3.googleusercontent.com') return route.fulfill({ status: 200, contentType: 'image/png', body: PIXEL });
     return route.abort();
   });
+  // The Eats Concierge window's own page is a stand-in (registered last, so it is matched first); its rail is not this smoke's.
+  await context.route((url) => url.origin === f.origin && url.pathname === '/api/jarvis/', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><meta charset="utf-8"><title>Eats Concierge</title>' }));
   await context.addInitScript(() => { window.__opened = []; window.open = (...args) => { window.__opened.push(args.map(String)); return null; }; });
   page = await context.newPage();
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
@@ -86,14 +88,11 @@ test('a card\'s Order on Uber Eats fires exactly one hand-off POST with the id a
   assert.match(await frame.locator('#orderHistory').innerText(), /1 opened/);
 });
 
-test('a chat order is a confirm card: nothing is handed off until Confirm, then exactly once', async () => {
-  f.setReply({ say: 'Sushi House is the pick.', show: ['ChIJ-sushi-house'], remember: [], order: 'ChIJ-sushi-house' });
-  await frame.fill('#chatInput', 'sushi, order it');
-  await frame.click('#chatSend');
+test('a relayed order is a confirm card: nothing is handed off until Confirm, then exactly once', async () => {
+  await relay({ op: 'custom', name: 'open_uber_eats', data: { placeId: 'ChIJ-sushi-house' } });
   const card = frame.locator('#bridgeOptions .bridge-propose');
   await card.waitFor();
   assert.match(await card.innerText(), /Open Uber Eats at 1 Synthetic Way, Pensacola, FL 32502, USA with Sushi House searched\?/);
-  assert.deepEqual(await cards(), ['ChIJ-sushi-house'], 'the chat shows its pick');
   assert.equal(handoffs().length, 1, 'no new hand-off POST before the confirm');
   assert.equal((await opened()).length, 1, 'no window.open before the confirm');
   await frame.locator('#bridgeOptions .bridge-confirm').click();

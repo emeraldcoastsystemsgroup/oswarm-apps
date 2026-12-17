@@ -1,0 +1,53 @@
+version: 1
+cases:
+  - id: package-readiness
+    name: Installed package readiness
+    purpose: Verify the declared metadata-only readiness smoke without user data or provider calls.
+    level: integration
+    runner: { kind: smoke, smoke: package-readiness }
+    expected:
+      - The installed capability-ideation readiness marker satisfies its manifest smoke assertions.
+    prerequisites: []
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: safe-smoke
+  - id: package-contract
+    name: Native Capability Ideation manifest and bot contract
+    purpose: Verify that Capability Ideation declares a runnable workflow and concierge bound to its required capability-ideator bot, exposes only the canonical readiness route, and references no platform-only routes.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/package-contract.test.cjs] }
+    expected:
+      - Workflow phases and chatBot resolve to declared or imported required bots without undeclared CLI tools.
+      - Routes declare only the canonical byte-identical package-smoke readiness route and screens reference no platform-only routes.
+    prerequisites: [runner:node-test, dependency:js-yaml]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: native-proposal-handoff-browser
+    name: Preserve a standalone brief and develop a private proposal
+    purpose: Exercise the person-scoped briefing form, its own Cockpit concierge, the saved answer and independent caller isolation in a phone-sized browser.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/ideation-native-handoff-browser.mjs
+    expected:
+      - APP-IDEATION-NATIVE-HANDOFF-001 opens Cockpit with exact title, brief and source link and sends no request until Develop this idea is pressed in Cockpit.
+      - One request goes to the Capability Ideation concierge. The whole proposal displays and reopens from saved history without a workflow approval prompt.
+      - A separate person with the same application roles cannot read the owner's saved answer or open the separate operator Ideator.
+    prerequisites:
+      - runner:node
+      - runner:playwright
+      - browser:chromium
+      - fixture:store-toolchain
+      - fixture:disposable-native-person-and-loopback-inference
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close both browser sessions and retire the database, token journal and loopback inference process.
+    limits:
+      timeoutMs: 120000
+    installation: never

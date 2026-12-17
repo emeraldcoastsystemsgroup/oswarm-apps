@@ -22,7 +22,7 @@ import {
   writeFileAtomicAsync,
   type FileSnapshot,
 } from './career-file-transaction';
-import { callerSub, openUserDb, userPaths } from './career-user-store';
+import { callerSub, findUserPaths, openUserDb, userPaths } from './career-user-store';
 
 const logger = createChildLogger({ module: 'career-resume-studio-routes' });
 const CAREER_AGENT_ID = 'cb000000-0000-0000-0000-000000000001';
@@ -70,12 +70,17 @@ const RENDERED_PACKET_FILES = [
   'application.json',
   'Resume_ATS.html',
   'Resume_ATS.pdf',
+  'Resume_ATS.docx',
+  'Resume_ATS.rtf',
+  'Resume_Parse.docx',
   'Resume_Premium.html',
   'Resume_Premium.pdf',
   'Resume_1page.html',
   'Resume_1page.pdf',
   'CoverLetter.html',
   'CoverLetter.pdf',
+  'CoverLetter.docx',
+  'CoverLetter.rtf',
 ];
 
 async function hasApplicationPacket(appsDir: string, entryName: string): Promise<boolean> {
@@ -117,17 +122,26 @@ async function readDoc(dir: string): Promise<ResumeDocument> {
     resume?: Record<string, unknown>;
     cover?: Record<string, unknown>;
   };
-  const snapshot = data.profile_snapshot as { profile?: { name?: unknown } } | undefined;
+  const dated = require('../lib/career-resume-roles').preserveDates(generated.resume || {}, data.profile_snapshot);
+  const snapshot = data.profile_snapshot as { profile?: Record<string, unknown> } | undefined;
+  const contact = Object.fromEntries(['name', 'credential', 'location', 'email', 'phone', 'linkedin', 'citizenship', 'clearance']
+    .flatMap(key => {
+      const value = snapshot?.profile?.[key];
+      return typeof value === 'string' && value.trim() && value.length <= 4096 ? [[key, value]] : [];
+    }));
   return {
-    resume: generated.resume || {},
+    resume: dated.resume,
     cover: generated.cover || {},
     meta: {
       name: typeof snapshot?.profile?.name === 'string' ? snapshot.profile.name : undefined,
+      contact,
+      dates: dated.dates,
       postingId: data.posting_id,
       company: data.company,
       title: data.title,
       url: data.url,
       include_oshal: data.include_oshal,
+      templateFamily: typeof data.template_family === 'string' ? data.template_family : undefined,
       additionalExperience: data.additional_experience,
       storiesCited: Array.isArray(data.stories_cited) ? data.stories_cited : [],
     },
@@ -202,6 +216,7 @@ async function saveAndRerenderPacket(
   resume: unknown,
   cover: unknown,
   lease: RunLease,
+  templateFamily?: string | null,
 ): Promise<Awaited<ReturnType<typeof runCareerCliAwait>>> {
   const paths = RENDERED_PACKET_FILES.map((name) => path.join(dir, name));
   const snapshots = await snapshotFilesAsync(paths);
@@ -210,9 +225,9 @@ async function saveAndRerenderPacket(
   try {
     await writeDoc(dir, resume, cover);
     previousPaths = pointPacketPaths(userSub, postingId, dir);
-    const result = await runCareerCliAwait(ctx.pool, userSub, ['rerender'], {
-      CH_JOB: String(postingId),
-    }, { preclaimed: lease });
+    const extraEnv: Record<string, string> = { CH_JOB: String(postingId) };
+    if (templateFamily) extraEnv.CH_TEMPLATE_FAMILY = templateFamily;
+    const result = await runCareerCliAwait(ctx.pool, userSub, ['rerender'], extraEnv, { preclaimed: lease });
     committed = result.ok;
     return result;
   } finally {
@@ -255,8 +270,8 @@ function guidePrompt(
     'that built", "led the effort"), never "I built X" as if solo. First person implied, no third-person pronoun or name.',
     'NEVER use em or en dashes. Keep bullets to 1-2 lines, strong past-tense lead verbs, outcome first.',
     '',
-    'CURRENT RESUME (JSON):', JSON.stringify(resume).slice(0, 12000),
-    ...(master ? [] : ['CURRENT COVER (JSON):', JSON.stringify(cover).slice(0, 4000)]),
+    'CURRENT RESUME (JSON):', JSON.stringify(resume).slice(0, 32000),
+    ...(master ? [] : ['CURRENT COVER (JSON):', JSON.stringify(cover).slice(0, 8000)]),
     history ? `\nCONVERSATION SO FAR:\n${history}` : '',
     `\nUSER: ${message}`,
     '',
@@ -289,7 +304,7 @@ function toStrings(value: unknown, count = 24): string[] {
   if (!Array.isArray(value)) return [];
   return value
     .slice(0, count)
-    .map((item) => String(item ?? '').slice(0, 600))
+    .map((item) => String(item ?? '').slice(0, 4096))
     .filter(Boolean);
 }
 
@@ -304,7 +319,7 @@ function experienceAction(raw: Record<string, unknown>, master: boolean): Resume
   if (raw.title && !master) action.title = String(raw.title).slice(0, 200);
   if (raw.org && !master) action.org = String(raw.org).slice(0, 200);
   if (raw.span && !master) action.span = String(raw.span).slice(0, 60);
-  if (raw.bullets) action.bullets = toStrings(raw.bullets, 8);
+  if (raw.bullets) action.bullets = toStrings(raw.bullets, 24);
   return action;
 }
 
@@ -312,7 +327,7 @@ function cleanAction(raw: Record<string, unknown>, master: boolean): ResumeActio
   const op = String(raw.op || '');
   const text = (max: number): string => String(raw.text ?? '').slice(0, max);
   if (op === 'set_headline') return { op, text: text(400) };
-  if (op === 'set_summary') return { op, text: text(1600) };
+  if (op === 'set_summary') return { op, text: text(4000) };
   if (op === 'set_clearance') return { op, text: text(200) };
   if (op === 'set_competencies') return { op, items: toStrings(raw.items) };
   if (op === 'set_skills') return { op, items: toStrings(raw.items) };
@@ -416,7 +431,7 @@ async function getMasterSection(ctx: AppContext, req: Request, res: Response): P
     return /^(0|[1-9]\d{0,6})$/.test(text) && Number(text) <= 1_000_000 ? Number(text) : null;
   };
   const index = integer(req.query.index), offset = integer(req.query.offset);
-  if (!['overview', 'headline', 'summary', 'clearance', 'competencies', 'skills', 'experience', 'education', 'certifications', 'licenses'].includes(field) || index === null || index > 9999 || offset === null) {
+  if (!['overview', 'headline', 'summary', 'clearance', 'competencies', 'skills', 'experience', 'education', 'certifications', 'licenses', 'portfolio', 'years'].includes(field) || index === null || index > 9999 || offset === null) {
     res.status(400).json({ ok: false, error: 'Choose a valid master section and page.' }); return;
   }
   await masterRequest(ctx, sub, 'base-section', { field, index, offset, limit: 20 }, res);
@@ -434,10 +449,38 @@ async function patchMaster(ctx: AppContext, req: Request, res: Response): Promis
   await masterRequest(ctx, sub, 'base-patch', { revision: body.revision, edits: body.edits }, res);
 }
 
+/** Undo names the revision the change left and the revision before it; nothing else reaches the engine. */
+async function undoMaster(ctx: AppContext, req: Request, res: Response): Promise<void> {
+  const sub = callerSub(req);
+  if (!sub) { res.status(401).json({ error: 'unauthorized' }); return; }
+  const body = req.body, digest = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => !['revision', 'restore'].includes(key))
+    || !digest(body.revision) || !digest(body.restore)) {
+    res.status(400).json({ ok: false, error: 'Name the change to undo and the version to put back.' }); return;
+  }
+  await masterRequest(ctx, sub, 'base-undo', { revision: body.revision, restore: body.restore }, res);
+}
+
 async function getResumeDocument(ctx: AppContext, req: Request, res: Response): Promise<void> {
   const userSub = callerSub(req);
   if (!userSub) { res.status(401).json({ error: 'unauthorized' }); return; }
   if (String(req.query.id || '') === MASTER_ID) {
+    if (req.query.view === 'status') {
+      try { res.json(require('../lib/career-resume-source').resumeStatus(findUserPaths(userSub)?.userDir)); }
+      catch { res.status(503).json({ error: 'Your saved résumé could not be read. Open My résumé to check it.' }); }
+      return;
+    }
+    // The My résumé Word document names the main résumé revision it was made from. `earlier` answers the document as
+    // it read at that revision, or with `recent` the few most recent earlier ones, so the page can tell a document
+    // that is only behind from one that holds typed text. Read-only, from the backups Undo reads.
+    if (req.query.earlier !== undefined) {
+      const earlier = String(req.query.earlier);
+      if (earlier !== 'recent' && !/^[a-f0-9]{64}$/.test(earlier)) {
+        res.status(400).json({ ok: false, error: 'Name an earlier revision of your main résumé, or recent.' }); return;
+      }
+      await masterRequest(ctx, userSub, 'base-earlier', earlier === 'recent' ? {} : { revision: earlier }, res);
+      return;
+    }
     await getMasterDocument(ctx, userSub, res);
     return;
   }
@@ -564,8 +607,10 @@ async function saveResume(ctx: AppContext, req: Request, res: Response): Promise
   const lease = tryAcquireRun(userSub, 'user-store');
   if (rejectEngineClaim(res, lease, 'resume rerender')) return;
   try {
+    const family = typeof body.templateFamily === 'string'
+      ? require('../lib/career-docx-export').normalizeFamily(body.templateFamily) : null;
     const result = await saveAndRerenderPacket(
-      ctx, userSub, postingId, dir, body.resume, body.cover, lease,
+      ctx, userSub, postingId, dir, body.resume, body.cover, lease, family,
     );
     if (result.limitReason) {
       rejectEngineStart(
@@ -577,6 +622,11 @@ async function saveResume(ctx: AppContext, req: Request, res: Response): Promise
       logger.error({ err: result.err, userSub, postingId }, 'resume rerender failed');
       res.status(500).json({ ok: false, error: result.err.slice(-400) });
       return;
+    }
+    try {
+      require('../lib/career-application-draft').markEdited(userPaths(userSub).userDir, postingId);
+    } catch (err) {
+      logger.warn({ err, userSub, postingId }, 'resume edit state sync failed');
     }
     res.json({ ok: true });
   } catch (err) {
@@ -597,6 +647,7 @@ export function registerCareerResumeStudio(router: Router, ctx: AppContext): voi
   router.get('/resume/doc', (req, res) => getResumeDocument(ctx, req, res));
   router.get('/resume/master-section', (req, res) => getMasterSection(ctx, req, res));
   router.post('/resume/master-edit', (req, res) => patchMaster(ctx, req, res));
+  router.post('/resume/master-undo', (req, res) => undoMaster(ctx, req, res));
   router.post('/resume/guide', (req, res) => guideResume(ctx, req, res));
   router.post('/resume/save', (req, res) => saveResume(ctx, req, res));
 }

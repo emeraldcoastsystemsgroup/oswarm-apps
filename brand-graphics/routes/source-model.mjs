@@ -1,6 +1,8 @@
 import {randomUUID} from 'node:crypto';
+import renderTypes from './render-types.js';
 /** Owned typed brand source. Rendered evidence is never represented as editable scene layers. */
 import {exact,uuid,integer,text,fail} from './vendor/source-project-store.mjs';
+/** Preserve render choices with the owned brief; legacy models can omit them. */
 export const KIND='brand';
 const MODES=['intro', 'graphic'];
 function link(value){text(value,2000,{empty:true});if(value){try{const parsed=new URL(value,'https://source.invalid');if(!['http:','https:'].includes(parsed.protocol))throw Error();}catch{fail(400,'source_invalid_link');}}return value;}
@@ -16,10 +18,24 @@ function target(value){return value==='brief'?value:uuid(value);}
 function comment(value){exact(value,['id','target','text','at'],['resolved','replies']);const replies=value.replies??[];if(!Array.isArray(replies)||replies.length>COMMENT_LIMITS.replies)fail(400,'source_comment_limit');if(value.resolved!==undefined&&typeof value.resolved!=='boolean')fail(400,'source_invalid_input');
  const out={id:uuid(value.id),target:target(value.target),text:commentText(value.text),at:instant(value.at),resolved:value.resolved===true,replies:replies.map(reply)};if(new Set(out.replies.map(v=>v.id)).size!==out.replies.length)fail(400,'source_duplicate_comment');return out;}
 function comments(list){if(!Array.isArray(list)||list.length>COMMENT_LIMITS.threads)fail(400,'source_comment_limit');const out=list.map(comment);if(new Set(out.map(v=>v.id)).size!==out.length)fail(400,'source_duplicate_comment');return out;}
-export function validate(model){exact(model,['version','kind','title','notes','sourceUrl','mode','scenes'],['comments']);if(model.version!==1||model.kind!==KIND||!MODES.includes(model.mode)||!Array.isArray(model.scenes)||model.scenes.length>32)fail(400,'source_invalid_model');const scenes=model.scenes.map(scene);if(new Set(scenes.map(v=>v.id)).size!==scenes.length)fail(400,'source_duplicate_scene');return{version:1,kind:KIND,title:text(model.title,120),notes:text(model.notes,2000,{empty:true}),sourceUrl:link(model.sourceUrl),mode:model.mode,scenes,comments:comments(model.comments??[])};}
+function renderSettings(value) {
+ const {MUSIC_CHOICES, ASPECT_CHOICES, FORMAT_CHOICES} = renderTypes;
+ exact(value, ['voiceover','music','brandStyle','durationSec','aspect','format']);
+ if (!MUSIC_CHOICES.includes(value.music) || !['my-brand','oshal'].includes(value.brandStyle)
+     || !ASPECT_CHOICES.includes(value.aspect) || !FORMAT_CHOICES.includes(value.format)) {
+  fail(400, 'source_invalid_render_settings');
+ }
+ return {
+  voiceover: text(value.voiceover, 1000, {empty:true}), music: value.music,
+  brandStyle: value.brandStyle, durationSec: value.durationSec === null ? null : integer(value.durationSec, 5, 60),
+  aspect: value.aspect, format: value.format
+ };
+}
+export function validate(model){exact(model,['version','kind','title','notes','sourceUrl','mode','scenes'],['comments','renderSettings']);if(model.version!==1||model.kind!==KIND||!MODES.includes(model.mode)||!Array.isArray(model.scenes)||model.scenes.length>32)fail(400,'source_invalid_model');const scenes=model.scenes.map(scene);if(new Set(scenes.map(v=>v.id)).size!==scenes.length)fail(400,'source_duplicate_scene');return{version:1,kind:KIND,title:text(model.title,120),notes:text(model.notes,2000,{empty:true}),sourceUrl:link(model.sourceUrl),mode:model.mode,scenes,comments:comments(model.comments??[]),...(model.renderSettings === undefined ? {} : {renderSettings:renderSettings(model.renderSettings)})};}
 function thread(next,id){const found=(next.comments??=[]).find(v=>v.id===uuid(id));if(!found)fail(404,'source_comment_missing');return found;}
 export function apply(model,operations){if(!Array.isArray(operations)||!operations.length||operations.length>16)fail(400,'source_invalid_operations');const next=structuredClone(model);for(const op of operations){switch(op.op){
  case 'set-brief':exact(op,['op','values']);exact(op.values,[],['title','notes','sourceUrl','mode']);if(!Object.keys(op.values).length)fail(400,'source_empty_operation');Object.assign(next,op.values);break;
+ case 'set-render-settings':exact(op,['op','settings']);next.renderSettings=renderSettings(op.settings);break;
  case 'replace-scenes':exact(op,['op','scenes']);if(!Array.isArray(op.scenes)||op.scenes.length>32)fail(400,'source_invalid_model');next.scenes=op.scenes.map(scene);break;
  case 'add-scene':exact(op,['op','scene'],['after']);{const value=scene(op.scene);if(next.scenes.some(v=>v.id===value.id))fail(409,'source_duplicate_scene');const at=op.after===undefined?next.scenes.length:next.scenes.findIndex(v=>v.id===uuid(op.after))+1;if(op.after!==undefined&&at===0)fail(404,'source_scene_missing');next.scenes.splice(at,0,value);}break;
  case 'set-scene':exact(op,['op','id','values']);exact(op.values,[],['title','text','duration']);if(!Object.keys(op.values).length)fail(400,'source_empty_operation');{const target=next.scenes.find(v=>v.id===uuid(op.id));if(!target)fail(404,'source_scene_missing');Object.assign(target,op.values);}break;
@@ -37,6 +53,7 @@ export const CONTRACT={kind:KIND,version:1,
  limits:{scenes:32,operations:16,title:120,notes:2000,sceneText:2000,duration:[1,120],comments:COMMENT_LIMITS.threads,replies:COMMENT_LIMITS.replies,commentText:COMMENT_LIMITS.text},operations:{
   'replace-scenes':{op:'replace-scenes',scenes:'complete ordered array of at most 32 typed scenes with stable IDs'},
   'set-brief':{op:'set-brief',values:{title:'optional text <=120 characters',notes:'optional text <=2000 characters',sourceUrl:'optional http(s) link or relative path <=2000 characters',mode:MODES}},
+  'set-render-settings':{op:'set-render-settings',settings:{voiceover:'text <=1000 characters',music:renderTypes.MUSIC_CHOICES,brandStyle:['my-brand','oshal'],durationSec:'integer seconds 5..60, or null for automatic scene length',aspect:renderTypes.ASPECT_CHOICES,format:renderTypes.FORMAT_CHOICES}},
   'add-scene':{op:'add-scene',scene:{id:'new UUID v4',title:'text <=120 characters',text:'text <=2000 characters',duration:'integer seconds 1..120'},after:'optional existing scene UUID; omit to append'},
   'set-scene':{op:'set-scene',id:'existing scene UUID',values:{title:'optional text <=120 characters',text:'optional text <=2000 characters',duration:'optional integer seconds 1..120'}},
   'remove-scene':{op:'remove-scene',id:'existing scene UUID'},'move-scene':{op:'move-scene',id:'existing scene UUID',index:'zero-based index'},

@@ -307,11 +307,13 @@ async function requestDungeonMasterCombatNarration(actor, outcome) {
     });
     if (response && response.ok && response.narration) {
       const accepted = acceptCombatNarration(response);
+      if (typeof handleCombatOutcomeBeats === 'function') handleCombatOutcomeBeats(actor, outcome, accepted.text);
       requestCombatKillCutaway(actor, outcome, accepted.text);
       return accepted;
     }
   } catch (_error) { /* exact rules remain authoritative; use local prose below */ }
   finally { if (timer) clearTimeout(timer); }
+  if (typeof handleCombatOutcomeBeats === 'function') handleCombatOutcomeBeats(actor, outcome, fallback);
   requestCombatKillCutaway(actor, outcome, fallback);
   return { text: fallback, archived: false };
 }

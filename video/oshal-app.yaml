@@ -25,7 +25,7 @@ rating:
       degrade: disable
 displayName: Video Studio
 description: "Edit video clips, captions, audio and transforms on a saved timeline; export real video and bring generated clips into the editor."
-version: 1.14.1
+version: 1.14.18
 status: active
 lastingStorage: true
 chatBot: video-editor
@@ -162,6 +162,7 @@ migrations:
   - migrations/072-video-motion-sources.sql # immutable exact-owner editable Motion source lineage
   - migrations/069-video-edit-exports.sql    # its export jobs, same forced two-arm policy
   - migrations/073-video-edit-export-profiles.sql # 720p/1080p/4K 30/60fps export profiles and frame ceilings
+  - migrations/074-video-edit-webm.sql # original VP8 and VP9 WebM editor media
 
 routes:
   - module: routes/home-summary.js
@@ -351,12 +352,19 @@ tools:
           type: string
           minLength: 1
           maxLength: 120
+        aspectRatio:
+          type: string
+          enum:
+            - "16:9"
+            - "9:16"
+            - "1:1"
       required:
         - title
       additionalProperties: false
     usageInstructions: >-
-      Create only when requested. Returns an owned saved project. Video starts with empty video1/audio1
-      tracks; Create starts with an empty canvas.
+      Create only when requested. Returns an owned saved project. Optional aspectRatio picks 16:9 (landscape,
+      default), 9:16 (vertical) or 1:1 (square). Video starts with empty video1/audio1 tracks; Create starts
+      with an empty canvas.
     routingTags:
       - creative
       - editing
@@ -401,12 +409,16 @@ tools:
                 enum:
                   - migrate
                   - rename
+                  - project
                   - addSource
                   - removeSource
                   - replaceMotionSource
                   - addTrack
+                  - renameTrack
+                  - deleteTrack
                   - track
                   - addClip
+                  - duplicateClip
                   - clip
                   - moveClip
                   - removeClip
@@ -644,6 +656,100 @@ tools:
     routingTags: [creative, editing, motion]
     skills: [creative-editing]
     tags: [route-backed]
+  - name: video-list-media
+    displayName: Video List Media
+    type: api
+    category: creative
+    description: List this person’s own uploaded video clips and audio files with ready sourceMetadata for the timeline.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/video/editor/media
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      additionalProperties: false
+    usageInstructions: >-
+      Discover owned uploads before proposing addSource and addClip. Match a requested clip by upload time,
+      kind, dimensions or duration (ask if ambiguous), copy its sourceMetadata into addSource, and pair with
+      addClip in one video-apply-edits batch. Never invent an upload id or metadata.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: video-list-revisions
+    displayName: Video List Revisions
+    type: api
+    category: creative
+    description: List saved version history revisions for one owned video project.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/video/editor/projects/{input.id}/revisions
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+      required:
+        - id
+      additionalProperties: false
+    usageInstructions: >-
+      Inspect saved revisions (newest first) before restoring an earlier version. Never invent a project id or revision.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: video-restore-revision
+    displayName: Restore video revision
+    type: api
+    category: creative
+    description: Restore an earlier saved revision of an owned video project as a new immutable revision.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/video/editor/projects/{input.id}/revisions/restore
+    defaultAuthMode: ask
+    requiresApproval: true
+    cardText: Restores an earlier saved version of your video project as a new revision.
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        revision:
+          type: integer
+          minimum: 1
+          maximum: 100000
+        baseRevision:
+          type: integer
+          minimum: 1
+          maximum: 100000
+      required:
+        - id
+      additionalProperties: false
+    usageInstructions: >-
+      Use when the person asks to undo the last edit or restore an earlier saved version. Omit revision to restore
+      the immediately previous retained revision, or pass a specific prior revision from video-list-revisions.
+      Always saves a new immutable revision without erasing prior history.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
   - name: video-import-motion-render-job
     displayName: Import owned Motion render
     type: api

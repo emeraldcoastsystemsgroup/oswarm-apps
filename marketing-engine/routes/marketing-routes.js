@@ -37,6 +37,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.formatBudgetApprovals = formatBudgetApprovals;
 exports.createMarketingRoutes = createMarketingRoutes;
 const express_1 = require("express");
 const path = __importStar(require("path"));
@@ -44,9 +45,45 @@ const marketing_support_1 = require("./marketing-support");
 const marketing_publish_1 = require("./marketing-publish");
 const marketing_campaigns_1 = require("./marketing-campaigns");
 const marketing_measure_1 = require("./marketing-measure");
+const marketing_audience_1 = require("./marketing-audience");
+const marketing_compliance_1 = require("./marketing-compliance");
+const marketing_optin_1 = require("./marketing-optin");
+const marketing_broadcast_1 = require("./marketing-broadcast");
+const marketing_sequences_1 = require("./marketing-sequences");
+const marketing_launch_1 = require("./marketing-launch");
+const marketing_budget_1 = require("./marketing-budget");
+const marketing_attribution_1 = require("./marketing-attribution");
+const marketing_sms_1 = require("./marketing-sms");
 // ---------------------------------------------------------------------------
 // Schema + factory
 // ---------------------------------------------------------------------------
+/** @description Map proposed budget-ledger rows into cross-application approval items. */
+function formatBudgetApprovals(proposals) {
+    return proposals
+        .filter((row) => row && row.status === 'proposed' && row.entry_id)
+        .map((row) => {
+        const id = String(row.entry_id);
+        const field = String(row.field || 'budget');
+        const next = String(row.new_value ?? '');
+        const prev = row.old_value != null && String(row.old_value) !== '' ? ` (from ${String(row.old_value)})` : '';
+        const ch = row.channel ? ` · ${String(row.channel)}` : '';
+        const label = field === 'budget_monthly_usd'
+            ? 'Monthly budget'
+            : field === 'channel_allocation'
+                ? 'Channel allocation'
+                : field;
+        return {
+            id,
+            category: 'Budget proposal',
+            title: `${label}: ${next}${prev}`,
+            summary: `Proposed by ${String(row.proposed_by || 'analyst')}${ch}`,
+            createdAt: row.created_at || null,
+            openHref: '/cockpit/?app=marketing-engine',
+            approve: { method: 'POST', path: `/api/marketing/budget/proposals/${encodeURIComponent(id)}/decide`, body: { decision: 'approve', confirm: true }, label: 'Approve' },
+            decline: { method: 'POST', path: `/api/marketing/budget/proposals/${encodeURIComponent(id)}/decide`, body: { decision: 'reject' }, label: 'Decline' },
+        };
+    });
+}
 /**
  * @description Route factory for the marketing-engine package (mounted at /api/marketing, oidc,
  * requiresAuth). Serves the board surface at GET / and the caller-scoped JSON API around it; all
@@ -84,8 +121,17 @@ function createMarketingRoutes(ctx) {
     router.patch('/experiments/:id', (0, marketing_support_1.authed)(ctx, marketing_measure_1.patchExperiment));
     router.get('/budget/proposals', (0, marketing_support_1.authed)(ctx, async (c, sub, _req, res) => {
         const proposals = await (0, marketing_support_1.rows)(c.pool, 'SELECT * FROM oshal_marketing_budget_ledger WHERE user_sub = $1 ORDER BY created_at DESC LIMIT 100', [sub]);
-        res.json({ proposals });
+        res.json({ proposals, approvals: formatBudgetApprovals(proposals) });
     }));
     router.post('/budget/proposals/:id/decide', (0, marketing_support_1.authed)(ctx, marketing_measure_1.decideBudgetProposal));
+    (0, marketing_audience_1.registerAudienceRoutes)(router, ctx);
+    (0, marketing_compliance_1.registerComplianceRoutes)(router, ctx);
+    (0, marketing_optin_1.registerOptInRoutes)(router, ctx);
+    (0, marketing_broadcast_1.registerBroadcastRoutes)(router, ctx);
+    (0, marketing_sequences_1.registerSequenceRoutes)(router, ctx);
+    (0, marketing_launch_1.registerLaunchRoutes)(router, ctx);
+    (0, marketing_budget_1.registerBudgetRoutes)(router, ctx);
+    (0, marketing_attribution_1.registerAttributionRoutes)(router, ctx);
+    (0, marketing_sms_1.registerSmsRoutes)(router, ctx);
     return router;
 }

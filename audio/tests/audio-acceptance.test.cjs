@@ -120,11 +120,11 @@ test.after(async () => {
   fs.rmSync(testVault, { recursive: true, force: true });
 });
 
-test('1. Package readiness smoke probe returns version 1.2.1 and connected storage', async () => {
+test('1. Package readiness smoke probe returns version 1.2.7 and connected storage', async () => {
   const res = await request('GET', '/api/audio/_smoke');
   assert.equal(res.status, 200);
   assert.equal(res.json.package, 'audio');
-  assert.equal(res.json.version, '1.2.1');
+  assert.equal(res.json.version, '1.2.7');
   assert.equal(res.json.status, 'ready');
 });
 

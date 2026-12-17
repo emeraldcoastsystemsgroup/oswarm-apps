@@ -5,6 +5,7 @@ exports.validatePrinterBaseUrl = validatePrinterBaseUrl;
 exports.validateBambuHost = validateBambuHost;
 exports.bambuHostOf = bambuHostOf;
 exports.fileKindOf = fileKindOf;
+exports.extractProgress = extractProgress;
 exports.adapterFor = adapterFor;
 exports.hostAccepts = hostAccepts;
 /** @description Every supported kind. */
@@ -151,6 +152,48 @@ function readPath(body, path) {
     }
     return typeof at === 'string' ? at : 'unknown';
 }
+/** @description Extract a finite number from an arbitrary JSON body at a dotted path. */
+function readNumber(body, path) {
+    let at = body;
+    for (const key of path) {
+        if (!at || typeof at !== 'object')
+            return null;
+        at = at[key];
+    }
+    const value = typeof at === 'string' && at.trim() !== '' ? Number(at) : at;
+    return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+/** @description Round and clamp a percentage into 0..100, or null when missing. */
+function clampPercent(value) {
+    if (value === null || !Number.isFinite(value))
+        return null;
+    return Math.max(0, Math.min(100, Math.round(value)));
+}
+/**
+ * @description Extract a normalised integer completion percentage (0..100) from a printer host's
+ * own status payload (OctoPrint `progress.completion`, Moonraker `display_status.progress` /
+ * `virtual_sdcard.progress`, PrusaLink `job.progress`, Bambu `percent` / `mc_percent`).
+ * @param kind - Printer host kind.
+ * @param detail - Decoded host status payload.
+ * @returns Rounded percentage in `[0, 100]`, or `null` when absent.
+ */
+function extractProgress(kind, detail) {
+    if (kind === 'octoprint')
+        return clampPercent(readNumber(detail, ['progress', 'completion']));
+    if (kind === 'moonraker') {
+        const raw = readNumber(detail, ['result', 'status', 'display_status', 'progress'])
+            ?? readNumber(detail, ['result', 'status', 'virtual_sdcard', 'progress'])
+            ?? readNumber(detail, ['result', 'status', 'print_stats', 'progress']);
+        if (raw === null)
+            return null;
+        return clampPercent(raw >= 0 && raw <= 1 ? raw * 100 : raw);
+    }
+    if (kind === 'prusalink')
+        return clampPercent(readNumber(detail, ['job', 'progress']));
+    if (kind === exports.BAMBU_KIND)
+        return clampPercent(readNumber(detail, ['percent']) ?? readNumber(detail, ['mc_percent']));
+    return null;
+}
 /** @description OctoPrint — `POST /api/files/local` multipart, `select`/`print` flags; `GET /api/job`. */
 const octoprint = {
     kind: 'octoprint',
@@ -162,12 +205,13 @@ const octoprint = {
         }, UPLOAD_TIMEOUT_MS);
         return submission(result, start, [200, 201]);
     },
-    async status(profile, fetchImpl) {
-        const result = await request(fetchImpl, `${profile.baseUrl}/api/job`, { headers: { 'X-Api-Key': profile.apiKey } }, STATUS_TIMEOUT_MS);
-        return { ok: result.status === 200, status: result.status, state: result.status === 200 ? readPath(result.body, ['state']).toLowerCase() : 'offline', detail: result.body };
+    async status(profile, fetchImpl, timeoutMs = STATUS_TIMEOUT_MS) {
+        const result = await request(fetchImpl, `${profile.baseUrl}/api/job`, { headers: { 'X-Api-Key': profile.apiKey } }, timeoutMs);
+        const ok = result.status === 200;
+        return { ok, status: result.status, state: ok ? readPath(result.body, ['state']).toLowerCase() : 'offline', progress: ok ? extractProgress('octoprint', result.body) : null, detail: result.body };
     },
 };
-/** @description Moonraker — `POST /server/files/upload` multipart with `print`; `GET /printer/objects/query?print_stats`. */
+/** @description Moonraker — `POST /server/files/upload` multipart with `print`; `GET /printer/objects/query?print_stats&display_status&virtual_sdcard`. */
 const moonraker = {
     kind: 'moonraker',
     accepts: ['.gcode'],
@@ -178,9 +222,10 @@ const moonraker = {
         }, UPLOAD_TIMEOUT_MS);
         return submission(result, start, [200, 201]);
     },
-    async status(profile, fetchImpl) {
-        const result = await request(fetchImpl, `${profile.baseUrl}/printer/objects/query?print_stats`, { headers: { 'X-Api-Key': profile.apiKey } }, STATUS_TIMEOUT_MS);
-        return { ok: result.status === 200, status: result.status, state: result.status === 200 ? readPath(result.body, ['result', 'status', 'print_stats', 'state']) : 'offline', detail: result.body };
+    async status(profile, fetchImpl, timeoutMs = STATUS_TIMEOUT_MS) {
+        const result = await request(fetchImpl, `${profile.baseUrl}/printer/objects/query?print_stats&display_status&virtual_sdcard`, { headers: { 'X-Api-Key': profile.apiKey } }, timeoutMs);
+        const ok = result.status === 200;
+        return { ok, status: result.status, state: ok ? readPath(result.body, ['result', 'status', 'print_stats', 'state']).toLowerCase() : 'offline', progress: ok ? extractProgress('moonraker', result.body) : null, detail: result.body };
     },
 };
 /** @description PrusaLink — `PUT /api/v1/files/usb/<name>` raw bytes with `Print-After-Upload`; `GET /api/v1/status`. */
@@ -197,9 +242,10 @@ const prusalink = {
         }, UPLOAD_TIMEOUT_MS);
         return submission(result, start, [200, 201, 204]);
     },
-    async status(profile, fetchImpl) {
-        const result = await request(fetchImpl, `${profile.baseUrl}/api/v1/status`, { headers: { 'X-Api-Key': profile.apiKey } }, STATUS_TIMEOUT_MS);
-        return { ok: result.status === 200, status: result.status, state: result.status === 200 ? readPath(result.body, ['printer', 'state']).toLowerCase() : 'offline', detail: result.body };
+    async status(profile, fetchImpl, timeoutMs = STATUS_TIMEOUT_MS) {
+        const result = await request(fetchImpl, `${profile.baseUrl}/api/v1/status`, { headers: { 'X-Api-Key': profile.apiKey } }, timeoutMs);
+        const ok = result.status === 200;
+        return { ok, status: result.status, state: ok ? readPath(result.body, ['printer', 'state']).toLowerCase() : 'offline', progress: ok ? extractProgress('prusalink', result.body) : null, detail: result.body };
     },
 };
 const ADAPTERS = { octoprint, moonraker, prusalink };

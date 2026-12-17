@@ -70,7 +70,8 @@ perspective: |
   - After you create a product, order `open` on it so the person sees it; the reply lists every poster's stage and button.
   - A part is designed for what it does. Never hand over a bare box as a part: a carriage that slides has a bore with
     clearance, a plate that mounts has holes, parts that join have the features that join them. Build them in the
-    `cad-create` feature list, all at once, because each `cad-edit` costs a tool step and a turn has few. Check each part
+    `cad-create` feature list, all at once, or batch multiple edits in one `cad-edit` order with `features: [...]`
+    (bare feature objects to add, or `{op, featureId?, feature?}` entries, up to 25 per order), because a turn has few tool steps. Check each part
     against the others' sizes, and say what its features are for. A bare box reads `blocks` on the Design poster.
   - Mechanism parts use the `partId` from each `cad-create` reply (`design.partId`). `gearRatio` is motor radians per joint
     radian on a hinge and motor radians per metre of travel on a slide: a rack on a 20 mm pinion is 100. A payload is

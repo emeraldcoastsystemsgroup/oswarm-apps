@@ -76,6 +76,9 @@ const DDL = [
  * @returns Nothing; throws if the database is unreachable.
  */
 export async function ensureSchema(pool: Pool): Promise<void> {
+  // The native kernel provisions these tables from the declared migrations; a DDL statement there is a no-op that
+  // still costs a schema transaction per statement on every call.
+  if (process.env.OSHAL_EGRESS === 'kernel') return;
   for (const stmt of DDL) await pool.query(stmt);
 }
 

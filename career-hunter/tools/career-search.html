@@ -440,8 +440,9 @@ function persistLast(value){
 }
 /** Ask the account for its copy of the searches (GET) or change it by one operation (POST). */
 async function accountRequest(method, body){
+  const automatic = !!body && (body.op === 'remember' || body.op === 'adopt');
   const response = await fetch('/api/career-hunter/search-memory', body
-    ? { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { method });
+    ? { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), ...(automatic ? { careerBatch: true } : {}) } : { method });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.message || 'Your account could not keep this search. It is kept in this browser.');
   return data;
@@ -617,22 +618,49 @@ function openJobMenu(trigger){
   menu.querySelector('button')?.focus();
 }
 
+function postedAgeLabel(j){
+  if (typeof j?.posted_age_label === 'string' && j.posted_age_label.trim()) return j.posted_age_label.trim();
+  const raw = j?.posted_date || j?.posted_at || j?.first_seen_at;
+  if (typeof raw !== 'string' || !raw.trim()) return '';
+  const day = /^\d{4}-\d{2}-\d{2}/.test(raw.trim()) ? raw.trim().slice(0, 10) : '';
+  const postedMs = day ? Date.parse(day + 'T00:00:00Z') : Date.parse(raw.trim());
+  if (!Number.isFinite(postedMs)) return '';
+  const todayUtc = Date.parse(new Date().toISOString().slice(0, 10) + 'T00:00:00Z');
+  const postedUtc = Date.parse(new Date(postedMs).toISOString().slice(0, 10) + 'T00:00:00Z');
+  const days = Math.max(0, Math.round((todayUtc - postedUtc) / 86400000));
+  return days === 0 ? 'posted today' : days === 1 ? 'posted 1 day ago' : 'posted ' + days + ' days ago';
+}
+
+function pinSearchButton(j){
+  const on = j.pinned === true;
+  return '<button class="btn pin-btn" type="button" data-pin-job="' + esc(j.id) + '" aria-pressed="' + on + '" aria-label="' + (on ? 'Unpin from top: ' : 'Pin to top: ') + esc(j.title) + '" title="' + (on ? 'Pinned to top — click to unpin' : 'Pin to top of list') + '"><span aria-hidden="true">📌</span></button>';
+}
+function sortSearchPinned(jobs){
+  if (!Array.isArray(jobs) || jobs.length < 2 || !jobs.some(j => j && j.pinned === true)) return jobs;
+  const top = [], rest = [];
+  for (const j of jobs) (j && j.pinned === true ? top : rest).push(j);
+  top.sort((a, b) => String(b.pinnedAt || '').localeCompare(String(a.pinnedAt || '')));
+  return [...top, ...rest];
+}
+let currentBrowseJobs = [];
+
 function jobCard(j){
-  const pay = salary(j);
+  const pay = salary(j), age = postedAgeLabel(j);
   const bits = [
     pay ? '<span class="pay">' + esc(pay) + (['heuristic', 'ai_estimated', 'bls_estimated'].includes(j.salary_source) ? ' · estimate' : '') + '</span>' : '<span title="'+esc(j.salary_estimate_unavailable||'Employer pay unavailable')+'">Pay estimate unavailable</span>',
     j.location ? '<span>' + esc(j.location) + '</span>' : '',
     typeof j.distance_miles === 'number' ? '<span>' + esc(j.distance_miles.toFixed(1)) + ' mi · approximate</span>' : '',
-    j.posted_date ? '<span>posted ' + esc(String(j.posted_date).slice(0, 10)) + '</span>' : '',
+    age ? '<span class="job-age" data-job-age>' + esc(age) + '</span>' : '',
     j.industry ? '<span>' + esc(j.industry) + '</span>' : '',
   ].filter(Boolean).join('');
-  return '<div class="job" id="job-' + esc(j.id) + '" tabindex="-1">'
+  return '<div class="job' + (j.pinned ? ' is-pinned' : '') + '" id="job-' + esc(j.id) + '" tabindex="-1"' + (j.pinned ? ' data-pinned="true"' : '') + '>'
     + '<h2><button class="job-title" data-read-job="'+esc(j.id)+'">'+esc(j.title)+'</button></h2>'
     + '<p class="co">' + esc(j.company || '') + '</p>'
     + '<div class="meta">' + bits + '</div>'
     + aboutRow(j)
     + '<div class="acts">'
     + saveButton(j)
+    + pinSearchButton(j)
     + (j.url ? '<a class="btn" href="' + esc(j.url) + '" target="_blank" rel="noopener">Employer posting ↗</a>' : '')
     + moreActions(j)
     + '</div></div>';
@@ -646,6 +674,17 @@ listEl.addEventListener('click', e => {
   const read=e.target.closest && e.target.closest('[data-read-job]');if(read){void readPosting(Number(read.dataset.readJob));return;}
   const save=e.target.closest && e.target.closest('[data-save-job]');
   if(save){ addToBoard(Number(save.dataset.saveJob),save); return; }
+  const pinBtn=e.target.closest && e.target.closest('[data-pin-job]');
+  if(pinBtn && window.CareerJobActions && window.CareerJobActions.pin){
+    const id=Number(pinBtn.dataset.pinJob), cur=currentBrowseJobs.find(j=>Number(j.id)===id)||{}, next=cur.pinned!==true;
+    pinBtn.disabled=true;
+    window.CareerJobActions.pin(id,next).then(saved=>{
+      currentBrowseJobs=sortSearchPinned(currentBrowseJobs.map(j=>Number(j.id)===id?{...j,pinned:saved.pinned===true,pinnedAt:saved.pinnedAt||(next?new Date().toISOString():null)}:j));
+      listEl.innerHTML=currentBrowseJobs.map(jobCard).join('');
+      searchStatus((saved.pinned===true?'Pinned to top: ':'Unpinned: ')+(cur.title||'this job')+'.');
+    }).catch(err=>{pinBtn.disabled=false;searchStatus(err.message);});
+    return;
+  }
   const b = e.target.closest && e.target.closest('[data-company]');
   if (!b) return;
   $('company').value = b.dataset.company || '';
@@ -671,17 +710,13 @@ async function addToBoard(id,button){
   button.setAttribute('aria-busy','true');
   button.textContent='Saving…';
   try{
-    const result=await window.CareerJobActions.save(id);
+    await window.CareerJobActions.save(id);
     button.textContent='Saved';
     button.removeAttribute('aria-busy');
     const area=button.parentElement;
     const link=document.createElement('a');link.dataset.careerTool='career-board';link.className='btn';link.href='/api/career-hunter/board-native?status=saved&days=';link.textContent='Open My jobs';area.appendChild(link);
     const status=document.createElement('span');status.className='location-note';area.appendChild(status);
-    if(result.error){status.textContent='Saved. Scoring could not start: '+result.error;return;}
-    status.textContent='Scoring against your résumé…';
-    window.CareerJobActions.poll(id,result.requestId,job=>{
-      status.textContent=!job?'Saved. Check your board for scoring progress.':job.board.phase==='failed'?'Saved. Scoring needs attention: '+window.CareerJobActions.message(job.board.error):'Fit: '+job.ai_fit_score+' · Choose Prepare application in My jobs when you want documents.';
-    });
+    status.textContent='Saved to My jobs. Open it when you want to check your fit or prepare an application.';
   }catch(error){button.disabled=false;button.removeAttribute('aria-busy');button.textContent='Try saving again';searchStatus(error.message);}
   finally{savingJobs.delete(id);}
 }
@@ -739,7 +774,8 @@ async function search(firstResult=false){
       mapData = null; if (browser) window.CareerSearchMap?.clear(); searchStatus('');
       return;
     }
-    const jobs = CareerFeedback.unique(data.jobs || []);
+    const jobs = sortSearchPinned(CareerFeedback.unique(data.jobs || []));
+    currentBrowseJobs = jobs;
     CareerFeedback.configure(jobs,data.exclusions||[],(rules,removed)=>{if(removed){refilter();return;}const visible=new Set(CareerFeedback.visible(jobs,rules).map(j=>String(j.id)));for(const el of listEl.querySelectorAll('.job'))if(!visible.has(el.id.replace('job-','')))el.remove();renderCount(data,visible.size);searchStatus('Preference saved. Hidden jobs will stay out of future searches.');});
     listEl.innerHTML = jobs.length ? jobs.map(jobCard).join('')
       : '<div class="empty">Nothing matched.<br/>Try different keywords in the search box above, or remove a filter.</div>';

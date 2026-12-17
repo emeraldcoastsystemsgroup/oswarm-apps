@@ -105,6 +105,12 @@ async function run() {
     const rag = recordingRag(null);
     const results = await executeFanout(rag, planFanout(['private'], CATALOG), DOC);
     assert.strictEqual(stateForResults(results), 'ingested', 'all copies written is ingested');
+    assert.strictEqual(rag.writes.length, 1, 'private-only approval writes exactly one copy');
+    const [copy] = rag.writes;
+    assert.strictEqual(copy.collection, 'my-knowledge');
+    assert.strictEqual(copy.private, true);
+    assert.strictEqual(copy.metadata.visibility, 'private');
+    assert.strictEqual(copy.content, DOC.text);
   });
   await check(() => {
     assert.strictEqual(stateForResults([]), 'failed', 'writing nowhere is never success');

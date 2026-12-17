@@ -26,6 +26,34 @@ test('four-part original identity, forced RLS, immutable revisions/assets, CAS a
  await alice.store.remove(document);await assert.rejects(alice.store.create(input),/publishing_request_deleted/);await alice.store.assetRemove(uploaded.asset.id);assert.equal((await alice.store.assetList()).assets.length,0);
 });
 
+test('one-page PDF keeps the revision fence without repeating identical background reads',async t=>{
+ const f=await fixture();
+ t.after(()=>f.close());
+ const alice=f.context('alice');
+ const {document}=await alice.store.create({title:'Desk label holder',pageCount:1,requestKey:requestKey()});
+ const {job}=await alice.store.begin(document.id,{revision:1,requestKey:requestKey()});
+ const exchanges=[];
+ let jobReads=0;
+ alice.state.sqlHook=async sql=>{if(sql.startsWith('SELECT * FROM publishing_jobs WHERE owner_key=$1 AND id=$2'))jobReads++;};
+ alice.state.hook=async args=>{exchanges.push({op:args.op,name:args.name,jobReads});jobReads=0;};
+ const ready=await alice.store.produce(job.id);
+ alice.state.sqlHook=null;
+ alice.state.hook=null;
+ assert.equal(ready.state,'ready');
+ assert.equal(ready.revision,1);
+ assert.equal(exchanges.find(x=>x.op==='open').jobReads,2,'claim plus one source fence before opening the engine');
+ assert.equal(exchanges.find(x=>x.op==='status').jobReads,1,'one source fence between render and the first status read');
+ const reads=exchanges.filter(x=>x.op==='read');
+ assert.deepEqual(new Set(reads.map(x=>x.name)),new Set(['publication.pdf','preview-1.png']));
+ for(const [index,read] of reads.entries()){
+  const previous=reads[index-1];
+  const completedOutput=previous&&previous.name!==read.name;
+  assert.equal(read.jobReads,completedOutput?3:2,'preserve both chunk fences and one check across complete outputs');
+ }
+ const pdf=await alice.store.content(document.id,1,'pdf');
+ assert.equal(pdf.data.subarray(0,5).toString(),'%PDF-');
+});
+
 test('actual four-page output preserves source, export/read distinction and preflight failures publish no outputs',async t=>{
  const f=await fixture();t.after(()=>f.close());const alice=f.context('alice'),bob=f.context('bob');const created=await create(alice.store),document=created.document.id,{saved,asset,image}=await brochureLayout(alice.store,document);assert.equal(saved.document.revision,2);
  await assert.rejects(alice.store.assetRemove(asset.id),/publishing_asset_retained_by_history/);const forged=structuredClone(saved.document.model.assets);forged[0].sha256='0'.repeat(64);await assert.rejects(alice.store.save(document,{baseRevision:2,requestKey:requestKey(),operations:[{op:'replace-layout',pages:saved.document.model.pages,masters:saved.document.model.masters,stories:saved.document.model.stories,assets:forged}]}),/publishing_asset_changed/);

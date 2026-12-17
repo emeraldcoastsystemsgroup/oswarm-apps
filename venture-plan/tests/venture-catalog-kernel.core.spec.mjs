@@ -50,7 +50,7 @@ test("over every literal route under every mount, the kernel's own matcher binds
   const registration = { app: APP, source: summary.source, version: summary.version, catalog: summary.catalog,
     mode: 'enforce', mountPaths, catalogRevision: summary.catalogRevision };
   const rows = bindings.resolvedRoutes(mountPaths, summary.catalog.bindings.http);
-  assert.equal(rows.length, 50);
+  assert.equal(rows.length, 55);
   for (const row of rows) {
     const kernel = h.core.authorization.resolveOperationPermissions(registration, { app: APP, kind: 'http', method: row.method, path: row.relative });
     assert.ok(Array.isArray(kernel) && kernel.length > 0, `${row.method} ${row.request} is bound by the kernel`);

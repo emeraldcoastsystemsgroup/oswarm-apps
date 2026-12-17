@@ -34,10 +34,11 @@ const TICK_MS = 250;
 const TASKS = ['explore', 'clear-surface', 'fetch-from-appliance'];
 /** @description Sensors a picture or a manual scan can name. */
 const SENSORS = ['drone', 'rover', 'wrist'];
-/** @description The two simulated nodes' manifests — validated at mount, published on /capabilities. */
+/** @description The simulated and hexapod nodes' manifests — validated at mount, published on /capabilities. */
 exports.NODE_MANIFESTS = [
     { nodeId: engine_1.UNIT_NODE_ID, kind: 'mobile-manipulator', model: 'sim-6 arm on a differential base with a lift (simulated)', safetyClass: 2, senses: ['pose', 'joint-state', 'lift', 'gripper', 'tip-budget'], acts: ['drive-to', 'jog', 'stop', 'lift', 'move-to-pose', 'move-joints', 'grasp', 'release', 'abort', 'e-stop'], envelope: { reachM: (0, engine_1.maxReach)(engine_1.SIM_ARM_6), vStowedMps: engine_1.DEFAULT_BASE_LIMITS.vStowed, vLiftedMps: engine_1.DEFAULT_BASE_LIMITS.vLifted, liftMinM: engine_1.DEFAULT_BASE_LIMITS.liftMin, liftMaxM: engine_1.DEFAULT_BASE_LIMITS.liftMax } },
     { nodeId: engine_1.DRONE_NODE_ID, kind: 'drone', model: 'indoor mini quad with a pitched camera (simulated)', safetyClass: 2, senses: ['pose', 'battery', 'camera'], acts: ['takeoff', 'goto', 'hover', 'land', 'observe', 'abort'], envelope: { maxSpeedMps: engine_1.DEFAULT_DRONE_LIMITS.maxSpeed, cruiseAltM: engine_1.DEFAULT_DRONE_LIMITS.cruiseAlt, minMovingAltM: engine_1.DEFAULT_DRONE_LIMITS.minMovingAlt } },
+    engine_1.SPIDER_18_MANIFEST,
 ];
 /**
  * @description Resolve the authenticated caller's sub. The mount is `auth: oidc`; a service-rail

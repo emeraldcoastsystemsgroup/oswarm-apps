@@ -11,13 +11,21 @@
     if (className) e.className = className;
     return e;
   }
+  function revealInStrip(strip, el) {
+    if (!strip || !el || !strip.clientWidth) return;
+    const start = el.offsetLeft, end = start + el.offsetWidth;
+    if (start < strip.scrollLeft) strip.scrollLeft = start;
+    else if (end > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = end - strip.clientWidth;
+  }
   function route() {
     if (location.hash === '#main') return;
     const page = ['overview','incidents','sources'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
     for (const section of document.querySelectorAll('main>section')) section.hidden = section.id !== page;
+    let active = null;
     for (const link of document.querySelectorAll('nav [data-page]')) {
-      if (link.dataset.page === page) link.setAttribute('aria-current','page'); else link.removeAttribute('aria-current');
+      if (link.dataset.page === page) { link.setAttribute('aria-current','page'); active = link; } else link.removeAttribute('aria-current');
     }
+    if (active) revealInStrip(active.parentElement, active);
   }
   function render() {
     const container = $('ticket-list');container.replaceChildren();
@@ -50,7 +58,7 @@
       const response=await fetch('/api/tickets',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
       if(request !== generation)return;
       if(!response.ok) {
-        unavailable(response.status===401 ? 'Sign in to read incident tickets.' : response.status===403 ? 'Your session cannot read these tickets. Access is checked by OSHAL.' : `Incident tickets could not be read (HTTP ${response.status}).`);return;
+        unavailable(response.status===401 ? 'Sign in to read incident tickets.' : response.status===403 ? 'Your session cannot read these tickets. Access is checked by Open Swarm.' : `Incident tickets could not be read (HTTP ${response.status}).`);return;
       }
       const body=await response.json();
       if(request !== generation)return;

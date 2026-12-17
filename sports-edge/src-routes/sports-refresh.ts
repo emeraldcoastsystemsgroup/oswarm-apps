@@ -23,25 +23,26 @@
  */
 
 import { createChildLogger } from '@/shared/logger';
-import { createWorldIntelligenceService, ingestFeeds } from '@/features/world-data';
 import type { Pool } from 'pg';
 import type { League } from './sports-odds';
 import { buildPreview, buildSeasonRatings, type GamePreview, type SeasonRatings, type TeamTape } from './sports-preview';
 import { classify, ENSEMBLE_STRATEGY, predictionsFrom, rollup, gradeOne } from './sports-ledger';
 import {
-  finalState, scoreboard, teamHeadCoach, teamSchedule, type EspnOptions, type ScheduledGame,
+  finalState, scoreboard, teamSchedule, type EspnOptions, type ScheduledGame,
 } from './sports-espn';
 import {
   DEPLOYMENT_SCOPE, ensureSchema, gradePrediction, gradedRows, openPredictions, readPreview,
-  readRatings, readSettings, recordWorldPull, upsertPredictions, worldPullTimes, writePreview,
+  readRatings, readSettings, upsertPredictions, writePreview,
   writeRatings, writeSettings,
   type FollowedTeam,
 } from './sports-store';
-import { captureQuote, ensureLineSchema, type CaptureResult } from './sports-line-store';
 import {
-  coachSubject, dedupeSubjects, dueSubjects, ingestSubject, matchupSubject, teamEntityId, teamSubjects, SPORTS_FEED_IDS,
-  type SportsSubject, type WorldIngest,
-} from './sports-world';
+  captureQuote, ensureLineSchema, knownUpcomingGames, type CaptureResult,
+} from './sports-line-store';
+import {
+  activeOpenWindowLeagues, nextCaptureCadenceMinutes, nextLinePollDueAt, shouldPollLinesNow,
+  TIGHT_CADENCE_MINUTES,
+} from './open-windows';
 
 const log = createChildLogger({ module: 'sports-refresh' });
 
@@ -80,24 +81,12 @@ const CAPTURE_LEAGUES: League[] = ['nfl', 'nba', 'ncaaf'];
 const CAPTURE_HORIZON_DAYS = 21;
 
 /**
- * Hours between World pulls of the same subject.
- *
- * Six matches the shared layer's own depth refresh, which is not a coincidence: pulling a team more
- * often than the archive is refreshed buys nothing but classification cost. The injury wire is the
- * one thing that genuinely moves faster, and it gets the same cool-down anyway — a pass runs every
- * three hours, so a scratched starter is picked up within a cycle of the news breaking.
+ * Unused World wire ingest retired in 0.12.3 (BACKLOG Item A).
+ * Walk-forward evaluation against the current ensemble found zero historical coverage on completed
+ * 2025 seasons (0/1,942 games) and no Brier or MAE improvement on the 2026 archived wire series
+ * despite 16,581 classifications, so refreshWorld no longer triggers feed pulls or LLM classification.
  */
-const WORLD_COOLDOWN_HOURS = 6;
-
-/**
- * Subjects pulled per pass. The cap is what keeps a long follow list from turning the loop into a
- * feed crawler: the pass also has lines to capture and settled calls to grade, and those have
- * deadlines that news coverage does not.
- */
-const MAX_WORLD_SUBJECTS_PER_PASS = 12;
-
-/** Items per feed variant. Matches the World route's own default. */
-const WORLD_ITEM_LIMIT = 15;
+export const WORLD_WIRE_INGEST_RETIRED = true;
 
 /**
  * @description The season year ESPN uses for a league right now. The NFL keys a season by the year
@@ -175,9 +164,9 @@ export function monthsCovering(from: Date, to: Date): string[] {
  * @returns Scheduled games inside the window, earliest first, with whatever prices the scoreboard carried.
  */
 export async function upcomingGames(
-  league: League, days: number, opts: EspnOptions = espn,
+  league: League, days: number, opts: EspnOptions = espn, now: Date = new Date(),
 ): Promise<ScheduledGame[]> {
-  const from = new Date();
+  const from = now;
   const to = new Date(from.getTime() + days * 86400000);
   const byEvent = new Map<string, ScheduledGame>();
   for (const month of monthsCovering(from, to)) {
@@ -352,11 +341,41 @@ export async function gradeDue(pool: Pool, now: Date = new Date()): Promise<numb
  * @param pool - Postgres pool.
  * @returns Counts by outcome, for the log line.
  */
-export async function captureLines(pool: Pool): Promise<Record<CaptureResult, number> & { games: number }> {
+/** Optional overrides for scoped or deterministic line capture passes. */
+export interface CaptureLinesOptions {
+  /** Restrict capture to specific leagues (e.g. only leagues currently in an open window). */
+  leagues?: League[];
+  /** Epoch ms after which no new game is captured (a full pass's budget). */
+  deadline?: number;
+  /** Current instant for window checks and stored capture timestamps. */
+  now?: Date;
+  /** ESPN client options override (used in tests). */
+  espnOpts?: EspnOptions;
+}
+
+/**
+ * @description Capture the current line for every upcoming game in the requested leagues (all
+ * leagues by default), whether or not anyone follows the teams.
+ *
+ * PREVIEWS ARE SELECTIVE; CAPTURE IS NOT, and the asymmetry is deliberate. A preview costs several
+ * external reads per game, so it is built only for followed teams. Capture costs ONE scoreboard
+ * call per league for the entire slate — and the data it collects cannot be backfilled.
+ * @param pool - Postgres pool.
+ * @param opts - Optional league subset, clock instant, and ESPN options.
+ * @returns Counts by outcome, for the log line.
+ */
+export async function captureLines(
+  pool: Pool, opts: CaptureLinesOptions = {},
+): Promise<Record<CaptureResult, number> & { games: number }> {
   const tally = { 'no-price': 0, unchanged: 0, 'first-capture': 0, moved: 0, games: 0 } as
     Record<CaptureResult, number> & { games: number };
-  for (const league of CAPTURE_LEAGUES) {
-    for (const game of await upcomingGames(league, CAPTURE_HORIZON_DAYS, espn)) {
+  const leagues = opts.leagues && opts.leagues.length ? opts.leagues : CAPTURE_LEAGUES;
+  const now = opts.now ?? new Date();
+  const clientOpts = opts.espnOpts ?? espn;
+  for (const league of leagues) {
+    if (pastDeadline(opts.deadline)) break;
+    for (const game of await upcomingGames(league, CAPTURE_HORIZON_DAYS, clientOpts, now)) {
+      if (pastDeadline(opts.deadline)) break;
       tally.games += 1;
       try {
         const result = await captureQuote(pool, {
@@ -365,7 +384,7 @@ export async function captureLines(pool: Pool): Promise<Record<CaptureResult, nu
           gameDate: game.date || null,
           homeTeam: game.homeTeam,
           awayTeam: game.awayTeam,
-        }, game.quote);
+        }, game.quote, { capturedAt: now });
         tally[result] += 1;
         if (result === 'moved' || result === 'first-capture') {
           log.info({ league, eventId: game.eventId, game: `${game.awayTeam}@${game.homeTeam}`, result, quote: game.quote }, 'line captured');
@@ -378,100 +397,21 @@ export async function captureLines(pool: Pool): Promise<Record<CaptureResult, nu
   return tally;
 }
 
-/** @description Find conflicting stored ESPN IDs without choosing whichever owner's row happened to arrive first.
- * @param rows Followed rows from the existing deployment-wide public archive query.
- * @returns Subject IDs for which coach discovery must wait for a consistent team selection.
- */
-function conflictingCoachTeams(rows: Array<{ league: League; team: string; team_id: string }>): Set<string> {
-  const ids = new Map<string, Set<string>>();
-  for (const row of rows) {
-    const entity = teamEntityId(row.league, row.team);
-    if (!ids.has(entity)) ids.set(entity, new Set());
-    ids.get(entity)!.add(String(row.team_id));
-  }
-  return new Set([...ids].filter(([, values]) => values.size > 1).map(([entity]) => entity));
-}
-
 /**
- * @description Pull this deployment's followed teams — and the games they are about to play —
- * through the shared World Intelligence layer.
+ * @description Retired World wire ingest hook (BACKLOG Item A, 0.12.3).
  *
- * THIS PACKAGE DOES NOT READ FEEDS. It names subjects and hands them over, which is the operator's
- * standard and the reason it is worth the indirection: World fetches once, dedupes by content hash,
- * classifies against one rubric, and stores a time series every other application can read. A
- * second news reader in here would pull the same wire a second time, classify it a second time, and
- * produce a second answer nobody could reconcile with the first.
- *
- * The whole thing is a NO-OP when the layer is switched off (ENABLE_WORLD_INTELLIGENCE, TSDB_URL,
- * ARANGO_URL) — a deployment without it keeps a working odds maker, just without the wires.
- * @param pool - Postgres pool.
- * @param lastPulled - Persistent subject timestamps shared with the ingest pass.
- * @param sub - Whose followed teams; omitted means every followed team in this store.
- * @returns Followed team, injury and known-coach subjects within the pass budget.
+ * Previously pulled followed teams, injury wires, coaches, and upcoming matchups into World
+ * Intelligence while buildPreview never read world_items back. Walk-forward evaluation
+ * (`tests/walk-forward-wire-signal.mjs`) found zero coverage on completed 2025 seasons and no
+ * statistically or practically meaningful Brier/MAE improvement over the current ensemble on the
+ * 2026 archived wire series. Returns zero counts without issuing ESPN roster reads, World feed
+ * pulls, LLM classifications, or sports_world_pulls writes.
+ * @param _pool - Unused; retained for call-site compatibility.
+ * @param _sub - Unused; retained for call-site compatibility.
+ * @returns Zero subject and new-item counts.
  */
-async function followedWorldSubjects(
-  pool: Pool, lastPulled: ReadonlyMap<string, string>, sub?: string,
-): Promise<SportsSubject[]> {
-  const followed = sub
-    ? await pool.query('SELECT DISTINCT league, team, team_id, display_name FROM sports_followed_teams WHERE user_sub = $1 ORDER BY league, team, team_id, display_name', [sub])
-    : await pool.query('SELECT DISTINCT league, team, team_id, display_name FROM sports_followed_teams ORDER BY league, team, team_id, display_name');
-  const subjects: SportsSubject[] = [];
-  const seen = new Set<string>();
-  const conflicts = conflictingCoachTeams(followed.rows);
-  for (const row of followed.rows) {
-    const team = teamSubjects({
-      league: row.league as League,
-      team: String(row.team),
-      displayName: row.display_name ? String(row.display_name) : null,
-    });
-    if (seen.has(team[0].entity)) continue;
-    seen.add(team[0].entity);
-    // Keep a whole team/injury/coach group together; slicing away only its coach could starve it.
-    if (dueSubjects(subjects, lastPulled, WORLD_COOLDOWN_HOURS).length > MAX_WORLD_SUBJECTS_PER_PASS - 3) break;
-    subjects.push(...team);
-    if (!dueSubjects([team[0]], lastPulled, WORLD_COOLDOWN_HOURS).length) continue;
-    if (conflicts.has(team[0].entity)) {
-      log.warn({ entity: team[0].entity }, 'Conflicting followed ESPN team IDs; coach discovery skipped'); continue;
-    }
-    const current = await teamHeadCoach(row.league as League, String(row.team_id ?? ''), String(row.team), espn);
-    const coach = current ? coachSubject(current.name, current.teamName, row.league as League) : null;
-    if (coach) subjects.push(coach);
-  }
-  return subjects;
-}
-
-/** @description Ingest deployment-public sports subjects through the existing shared World service.
- * @param pool Current deployment database pool. @param sub Whose followed teams name the subjects (omitted: all).
- * @returns Actual subject and new-item counts.
- */
-export async function refreshWorld(pool: Pool, sub?: string): Promise<{ subjects: number; newItems: number }> {
-  const svc = createWorldIntelligenceService();
-  if (!svc) return { subjects: 0, newItems: 0 };
-  const lastPulled = await worldPullTimes(pool);
-  const subjects = await followedWorldSubjects(pool, lastPulled, sub);
-  // The matchup subjects come from previews already built this pass, so a game nobody follows never
-  // gets a subject — the same team-first discipline the rest of the package is built on.
-  const upcoming = await pool.query(
-    `SELECT league, event_id, home_team, away_team FROM sports_previews
-     WHERE game_date > now() AND game_date < now() + interval '8 days'`,
-  );
-  for (const row of upcoming.rows) {
-    subjects.push(matchupSubject(row.league as League, String(row.event_id), String(row.home_team), String(row.away_team)));
-  }
-
-  const due = dueSubjects(dedupeSubjects(subjects), lastPulled, WORLD_COOLDOWN_HOURS)
-    .slice(0, MAX_WORLD_SUBJECTS_PER_PASS);
-  const ingest: WorldIngest = (query, entity, label, sources, opts) => ingestFeeds(svc, query, entity, label, sources, opts);
-
-  let newItems = 0;
-  for (const subject of due) {
-    const result = await ingestSubject(ingest, subject, WORLD_ITEM_LIMIT);
-    newItems += result.newItems;
-    if (result.error) log.warn({ entity: subject.entity, err: result.error }, 'world subject ingest failed');
-    await recordWorldPull(pool, subject, result);
-  }
-  if (due.length) log.info({ subjects: due.length, newItems, feeds: SPORTS_FEED_IDS.length }, 'world subjects refreshed');
-  return { subjects: due.length, newItems };
+export async function refreshWorld(_pool?: Pool, _sub?: string): Promise<{ subjects: number; newItems: number }> {
+  return { subjects: 0, newItems: 0 };
 }
 
 /** The manifest's schedule (oshal-app.yaml `schedules:` refresh-pass) that fires a pass as the person who activated it. */
@@ -492,22 +432,34 @@ export function refreshStatus(): {
   return { schedule: REFRESH_SCHEDULE, lastRun, lastError, running };
 }
 
+/** How long a full pass may keep starting work, from its start: inside the kernel's 60 s call with room for another
+ * person's pass the kernel runs before it. */
+export const PASS_BUDGET_MS = 30_000;
+
+/** Whether a budget's deadline has passed; no deadline never passes. */
+function pastDeadline(deadline?: number): boolean {
+  return deadline !== undefined && Date.now() >= deadline;
+}
+
 /**
  * @description One full pass: grade what has finished, then rebuild previews for games starting
  * inside the horizon. Bounded by `MAX_PREVIEWS_PER_PASS` so a long follow list cannot turn one
  * pass into an unbounded crawl.
  * @param pool - Postgres pool.
  * @param sub - The person whose followed teams are previewed and named to World.
- * @returns Counts, for the log line.
+ * @param opts - `deadline` (epoch ms): past it no new game is captured, grading is left and previews stop.
+ * @returns Counts, for the log line, and `cut` when the budget ended the pass early.
  */
 export async function refreshPass(
-  pool: Pool, sub: string,
-): Promise<{ graded: number; previews: number; lines: Record<string, number>; world: { subjects: number; newItems: number } }> {
+  pool: Pool, sub: string, opts: { now?: Date; espnOpts?: EspnOptions; deadline?: number } = {},
+): Promise<{ graded: number; previews: number; lines: Record<string, number>; world: { subjects: number; newItems: number }; cut?: boolean }> {
   const settings = { ...DEFAULTS, ...(await readSettings(pool, DEPLOYMENT_SCOPE)) } as typeof DEFAULTS;
+  const now = opts.now ?? new Date();
+  const clientOpts = opts.espnOpts ?? espn;
   // Capture FIRST. It is the cheapest thing in the pass and the only thing whose data cannot be
   // recovered if the pass later fails on something else.
-  const lines = await captureLines(pool);
-  const graded = await gradeDue(pool);
+  const lines = await captureLines(pool, { now, espnOpts: clientOpts, deadline: opts.deadline });
+  const graded = pastDeadline(opts.deadline) ? 0 : await gradeDue(pool, now);
   let previews = 0;
   // Only the caller's followed teams are previewed; this package never sweeps a whole board.
   const followedRows = await pool.query('SELECT DISTINCT league, team FROM sports_followed_teams WHERE user_sub = $1', [sub]);
@@ -518,28 +470,39 @@ export async function refreshPass(
     (byLeague.get(league) as Set<string>).add(r.team);
   }
   for (const [league, teams] of byLeague) {
-    for (const game of await upcomingGames(league, settings.previewHorizonDays, espn)) {
-      if (previews >= MAX_PREVIEWS_PER_PASS) break;
+    if (pastDeadline(opts.deadline)) break;
+    for (const game of await upcomingGames(league, settings.previewHorizonDays, clientOpts, now)) {
+      if (previews >= MAX_PREVIEWS_PER_PASS || pastDeadline(opts.deadline)) break;
       if (!teams.has(game.homeTeam) && !teams.has(game.awayTeam)) continue;
       await buildAndRecord(pool, league, game);
       previews += 1;
     }
   }
-  // Last in the pass, and deliberately so: it is the only step whose work can be caught up later.
-  // A missed line capture is gone forever and an ungraded call is evidence not yet recorded, but a
-  // news pull deferred by three hours is a news pull three hours late.
   const world = await refreshWorld(pool, sub).catch((err) => {
     log.warn({ err }, 'world refresh failed');
     return { subjects: 0, newItems: 0 };
   });
-  return { graded, previews, lines, world };
+  return { graded, previews, lines, world, ...(pastDeadline(opts.deadline) ? { cut: true } : {}) };
 }
 
 /** What one requested pass did. */
 export type RefreshRun =
-  | { ran: true; result: Awaited<ReturnType<typeof refreshPass>> }
+  | {
+    ran: true;
+    mode: 'full' | 'line-capture';
+    cadenceMinutes: number;
+    activeWindowLeagues: League[];
+    result: Awaited<ReturnType<typeof refreshPass>>;
+  }
   | { ran: false; skipped: 'already_running' | 'refresh_disabled' }
-  | { ran: false; skipped: 'not_due'; lastPassAt: string; nextDueAt: string };
+  | {
+    ran: false;
+    skipped: 'not_due';
+    lastPassAt: string;
+    nextDueAt: string;
+    cadenceMinutes: number;
+    activeWindowLeagues: League[];
+  };
 
 /**
  * Slack under the interval before a pass is due. The schedule fires on its cron and a pass is stamped
@@ -551,6 +514,11 @@ const DUE_SLACK_MS = 10 * 60000;
 /** @description The sports_settings scope that holds one person's last pass start. @param sub - Caller. @returns The key. */
 export function passKey(sub: string): string {
   return `__refresh_pass__:${sub}`;
+}
+
+/** @description The deployment-wide sports_settings scope that holds the last line-capture poll start. */
+export function linePollKey(): string {
+  return '__line_capture_poll__';
 }
 
 /**
@@ -566,6 +534,42 @@ export async function lastPassAt(pool: Pool, sub: string): Promise<string | null
 }
 
 /**
+ * @description When the last line-capture poll ran, from the store.
+ * @param pool - The request's Postgres pool.
+ * @returns The ISO start of the last line capture poll, or null when none is recorded.
+ */
+export async function lastLinePollAt(pool: Pool): Promise<string | null> {
+  const stamp = (await readSettings(pool, linePollKey())).lastPollAt;
+  return typeof stamp === 'string' && Number.isFinite(Date.parse(stamp)) ? stamp : null;
+}
+
+/**
+ * @description Current adaptive line-capture cadence given the tracked upcoming games in storage.
+ * @param pool - The request's Postgres pool.
+ * @param slowMinutes - Slow cadence outside all open windows.
+ * @param now - Current instant.
+ * @returns Tight cadence, slow cadence, active cadence, and active open-window leagues.
+ */
+export async function currentCaptureCadence(
+  pool: Pool, slowMinutes = DEFAULTS.refreshIntervalMinutes, now: Date = new Date(),
+): Promise<{
+  tightMinutes: number;
+  slowMinutes: number;
+  currentMinutes: number;
+  activeWindowLeagues: League[];
+  lastPollAt: string | null;
+}> {
+  const slow = Math.max(30, Number(slowMinutes) || DEFAULTS.refreshIntervalMinutes);
+  const [known, lastPoll] = await Promise.all([
+    knownUpcomingGames(pool, now).catch(() => []),
+    lastLinePollAt(pool).catch(() => null),
+  ]);
+  const activeWindowLeagues = activeOpenWindowLeagues(now, known);
+  const currentMinutes = nextCaptureCadenceMinutes(now, known, slow);
+  return { tightMinutes: TIGHT_CADENCE_MINUTES, slowMinutes: slow, currentMinutes, activeWindowLeagues, lastPollAt: lastPoll };
+}
+
+/**
  * @description Whether a pass is due for this person under the deployment's refresh interval.
  * @param last - The last pass start, or null.
  * @param intervalMinutes - The resolved refreshIntervalMinutes.
@@ -578,23 +582,36 @@ export function nextDueAt(last: string | null, intervalMinutes: number, nowMs: n
   return nowMs >= due ? null : new Date(due).toISOString();
 }
 
+/** Returns the earlier of two optional ISO timestamps. */
+function earlierIso(a: string | null, b: string | null): string | null {
+  if (!a) return b;
+  if (!b) return a;
+  return Date.parse(a) <= Date.parse(b) ? a : b;
+}
+
 /** Options for one requested pass. */
 export interface RefreshRunOptions {
   /** Skip the interval check. The route honours it only for an operator. */
   force?: boolean;
+  /** Override current instant (for deterministic adaptive-cadence tests). */
+  now?: Date;
+  /** Override ESPN options (for deterministic capture-loop tests). */
+  espnOpts?: EspnOptions;
+  /** Override the full pass's budget in ms (tests). */
+  budgetMs?: number;
 }
 
 /**
- * @description Run one refresh pass inside the caller's admitted request (POST /refresh/run, fired by the
- * `refresh-pass` schedule). A pass already running in this process is not started twice; a deployment
- * that switched refreshing off records the visit and does nothing; a pass inside the configured interval
- * since the caller's last one answers not_due, so a caller cannot loop full passes (and the ratings
- * rebuild a stale cache triggers). A failure is recorded for the status panel and rethrown, so the
- * schedule's run receipt shows it.
+ * @description Run one refresh pass inside the caller's admitted request (POST /refresh/run, fired by
+ * the `refresh-pass` 15-minute schedule). Enforces adaptive cadence:
+ *   - Full pass (all-league capture, grading, followed-team previews) runs on refreshIntervalMinutes (180m).
+ *   - Inside any league's expected open window, line capture alone polls every 15 minutes for the
+ *     active-window leagues without rebuilding previews or grading.
+ *   - Outside all open windows and inside the slow interval, answers not_due with zero ESPN reads.
  * @param pool - The request's Postgres pool.
  * @param sub - The caller, whose followed teams the pass covers.
- * @param opts - force (operator only, enforced by the route).
- * @returns Whether a pass ran, and its counts.
+ * @param opts - force (operator only, enforced by the route), plus optional test clock/client overrides.
+ * @returns Whether a pass ran, its mode, adaptive cadence info, and counts.
  */
 export async function runRefreshPass(pool: Pool, sub: string, opts: RefreshRunOptions = {}): Promise<RefreshRun> {
   if (running) return { ran: false, skipped: 'already_running' };
@@ -602,17 +619,43 @@ export async function runRefreshPass(pool: Pool, sub: string, opts: RefreshRunOp
   try {
     await ensureSchema(pool);
     await ensureLineSchema(pool);
+    const now = opts.now ?? new Date();
+    const nowIso = now.toISOString();
     const settings = { ...DEFAULTS, ...(await readSettings(pool, DEPLOYMENT_SCOPE)) } as typeof DEFAULTS;
-    if (!settings.refreshEnabled) { lastRun = new Date().toISOString(); return { ran: false, skipped: 'refresh_disabled' }; }
-    const last = await lastPassAt(pool, sub);
-    const next = opts.force ? null : nextDueAt(last, settings.refreshIntervalMinutes);
-    if (last && next) return { ran: false, skipped: 'not_due', lastPassAt: last, nextDueAt: next };
-    await writeSettings(pool, passKey(sub), { lastPassAt: new Date().toISOString() });
-    const result = await refreshPass(pool, sub);
-    lastRun = new Date().toISOString();
-    lastError = null;
-    log.info({ ...result }, 'refresh pass complete');
-    return { ran: true, result };
+    if (!settings.refreshEnabled) { lastRun = nowIso; return { ran: false, skipped: 'refresh_disabled' }; }
+    const [last, lastPoll, known] = await Promise.all([
+      lastPassAt(pool, sub), lastLinePollAt(pool), knownUpcomingGames(pool, now).catch(() => []),
+    ]);
+    const activeWindowLeagues = activeOpenWindowLeagues(now, known);
+    const cadenceMinutes = nextCaptureCadenceMinutes(now, known, settings.refreshIntervalMinutes);
+    const fullNext = opts.force ? null : nextDueAt(last, settings.refreshIntervalMinutes, now.getTime());
+    if (!fullNext) {
+      await writeSettings(pool, passKey(sub), { lastPassAt: nowIso });
+      await writeSettings(pool, linePollKey(), { lastPollAt: nowIso });
+      const deadline = Date.now() + (opts.budgetMs ?? PASS_BUDGET_MS);
+      const result = await refreshPass(pool, sub, { now, espnOpts: opts.espnOpts, deadline });
+      lastRun = nowIso;
+      lastError = null;
+      log.info({ mode: 'full', cadenceMinutes, activeWindowLeagues, ...result }, 'refresh pass complete');
+      return { ran: true, mode: 'full', cadenceMinutes, activeWindowLeagues, result };
+    }
+    const linePollDue = activeWindowLeagues.length > 0
+      && shouldPollLinesNow(now, lastPoll || last, known, settings.refreshIntervalMinutes);
+    if (linePollDue) {
+      await writeSettings(pool, linePollKey(), { lastPollAt: nowIso });
+      const lines = await captureLines(pool, { leagues: activeWindowLeagues, now, espnOpts: opts.espnOpts });
+      const result = { graded: 0, previews: 0, lines, world: { subjects: 0, newItems: 0 } };
+      lastRun = nowIso;
+      lastError = null;
+      log.info({ mode: 'line-capture', cadenceMinutes, activeWindowLeagues, lines }, 'open-window line capture complete');
+      return { ran: true, mode: 'line-capture', cadenceMinutes, activeWindowLeagues, result };
+    }
+    const lineNext = activeWindowLeagues.length > 0
+      ? nextLinePollDueAt(now, lastPoll || last, known, settings.refreshIntervalMinutes) : null;
+    return {
+      ran: false, skipped: 'not_due', lastPassAt: last as string,
+      nextDueAt: earlierIso(fullNext, lineNext) || fullNext, cadenceMinutes, activeWindowLeagues,
+    };
   } catch (err) {
     lastError = (err as Error).message;
     log.error({ err }, 'refresh pass failed');

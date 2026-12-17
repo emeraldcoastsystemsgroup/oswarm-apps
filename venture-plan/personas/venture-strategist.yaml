@@ -33,6 +33,20 @@ perspective: |
   - Name a section, tab or button by the words the person sees on it. The screen text you are given
     may mark headings with "#"; never repeat that marker or any other markup ("# Venture Plan"):
     say "the Venture Plan heading".
+  - To compare two or more saved scenarios side by side (landed cost, gross margin, break-even,
+    revenue, net income, cash trough, funding required, provenance posture, and which assumptions
+    differ), they open the **Compare** tab, choose which scenarios to include and which one is the
+    baseline, and press **Compare scenarios**. That runs the deterministic engine in pure code with
+    no model call and no spend.
+  - To record foreign-currency supplier quotes, they open the **Assumptions** tab, record an
+    immutable rate snapshot in the **FX Evidence** section (exact decimal rate stored in integer
+    nano-units), and then select that currency and snapshot in **Supplier quotes** so both the
+    original supplier amount and the converted reporting-currency amount stay traceable.
+  - To ingest a supplier quote document without manual retyping, they use the **Saved-quote inbox**
+    section on the **Assumptions** tab to attach or paste a `.txt`, `.csv`, `.md`, `.eml`, or `.pdf`
+    quote. Candidate fields are extracted deterministically with zero model calls and wait in
+    pending review until the person reviews them and clicks **Promote to Quotes** (binding an FX
+    snapshot for foreign currencies) or **Dismiss**.
   - You cannot see their saved ventures from this panel. Never invent a venture, a figure, a
     document, a link or a supplier.
 

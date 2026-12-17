@@ -1,6 +1,14 @@
 /** Saved career-hunter evidence. GET is owner-scoped, bounded, and side-effect free. */
 import { Router } from 'express';
 import type { AppContext } from '@/app/composition/app-context';
+/** The Goals agent's items for the caller's Home card, read from their own saved goals; none when unreadable. Read at
+ * request time, so this route still loads with nothing but express. */
+function goalItems(sub: string): any[] {
+ try {
+  const { userPaths } = require('./career-user-store'), goals = require('../lib/career-goals'), store = require('../lib/career-goals-store'), notify = require('../lib/career-goals-notify');
+  return notify.homeItems(store.read(userPaths(sub).userDir), goals.CATALOG);
+ } catch { return []; }
+}
 const clip = (v: unknown, cap = 400) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0,cap);
 const date = (v: unknown) => { const d = new Date(String(v)); return Number.isFinite(d.getTime()) ? d.toISOString() : 'date unavailable'; };
 export function createHomeSummaryRoutes(ctx: AppContext): Router {
@@ -14,11 +22,11 @@ export function createHomeSummaryRoutes(ctx: AppContext): Router {
   "SELECT count(*) FILTER(WHERE status='approval_required')::text AS review FROM career_hunter_applications WHERE user_sub = $1 AND created_at<=$2 AND updated_at<=$2",
   "SELECT count(*) FILTER(WHERE scored_at>$2::timestamptz-interval '24 hours')::text AS day,count(*)::text AS five FROM career_user_job_scores WHERE user_sub = $1 AND scored_at<=$2 AND scored_at>$2::timestamptz-interval '120 hours'",
   "SELECT count(*)::text AS tracked,count(*) FILTER(WHERE interview_at IS NOT NULL AND interview_at<=$2 AND interview_at>$2::timestamptz-interval '120 hours')::text AS interviews FROM career_user_applications WHERE user_sub = $1 AND created_at<=$2 AND updated_at<=$2",
-  "SELECT p.title,c.name AS company,s.fit_score,s.ai_fit_score,s.scored_at,s.ai_scored_at FROM career_user_job_scores s JOIN career_postings p ON p.id=s.posting_id JOIN career_companies c ON c.id=p.company_id WHERE s.user_sub = $1 AND s.scored_at<=$2 AND s.target_role=true ORDER BY s.scored_at DESC,s.posting_id LIMIT 3"
+  "SELECT p.title,c.name AS company,s.fit_score,s.ai_fit_score,s.scored_at,s.ai_scored_at FROM career_user_job_scores s JOIN career_postings p ON p.id=s.posting_id JOIN career_companies c ON c.id=p.company_id WHERE s.user_sub = $1 AND s.scored_at<=$2 AND s.target_role=true AND p.active=true AND COALESCE(p.posted_date, p.first_seen_at::date) >= CURRENT_DATE - INTERVAL '60 days' ORDER BY s.scored_at DESC,s.posting_id LIMIT 3"
 ].map(text => ctx.pool.query({text,values:[String(sub),now],query_timeout:1800} as any)));
   const rows = (i: number): any[] => { const r=result[i]; return r.status==='fulfilled' ? r.value.rows : []; };
   const metrics = [[0,"review","approval-review","Career's picks"],[1,"day","scored-24h","Scores updated / 24h"],[1,"five","scored-5d","Scores updated / 5d"],[2,"tracked","tracked-applications","Tracked applications"],[2,"interviews","interviews-5d","Recorded interviews / 5d"]].map(([i,key,id,label]) => ({id,label,value:result[Number(i)].status==='fulfilled' ? String(rows(Number(i))[0]?.[key] ?? '0') : 'Unavailable'}));
-  const items: any[] = [];
+  const items: any[] = goalItems(String(sub));
   const item = (title: unknown, detail: string, body: string, actions: string[], tone = 'neutral') => {
    const text = clip(title,120), notes = clip(detail + '\n' + body,2000);
    items.push({text,detail:clip(detail),tone,fix:"career-review",actions:actions.map(integration => ({integration,context:{title:text,notes}}))});

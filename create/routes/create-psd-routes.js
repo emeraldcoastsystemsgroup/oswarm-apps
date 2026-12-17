@@ -171,7 +171,8 @@ function registerPsdRoutes(router, env) {
                 const result = await (0, create_psd_1.readPsdSource)(env.store, owner, (0, create_project_validation_1.projectId)(req.params.id), content, confirm);
                 await confirm();
                 if (content)
-                    res.set('X-Content-Type-Options', 'nosniff').set('Content-Disposition', 'attachment; filename="original.psd"').type('image/vnd.adobe.photoshop').send(result.bytes);
+                    res.set('X-Content-Type-Options', 'nosniff').set('Content-Disposition', 'attachment; filename="original.psd"')
+                        .type(req.query.download === '1' ? 'application/octet-stream' : 'image/vnd.adobe.photoshop').send(result.bytes);
                 else
                     res.json({ source: (0, create_psd_1.psdSourceMetadata)(result.source) });
             })().catch(error => env.guards.sendError(res, error)).finally(() => complete(req, res));

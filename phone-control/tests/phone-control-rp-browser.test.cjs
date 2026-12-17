@@ -92,9 +92,12 @@ function serveSharedAsset(req, res) {
     res.end(':root { --bg-primary: #ffffff; --text-primary: #0f172a; --text-secondary: #475569; --accent-primary: #2563eb; } [hidden] { display: none !important; } body { margin: 0; }');
     return true;
   }
-  if (req.url === '/shared/ui/js/surface-bridge-client.js' || req.url === '/shared/ui/js/surface-theme.js' || req.url === '/ui/kernel/table.js') {
+  if (req.url === '/shared/ui/js/surface-bridge-client.js' || req.url === '/shared/ui/js/surface-theme.js' || req.url === '/shared/ui/js/jarvis-chat-frame.js' || req.url === '/ui/kernel/table.js') {
     res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' });
-    res.end(req.url.endsWith('surface-bridge-client.js') ? 'export function createSurfaceBridgeClient(){ return { attach(){}, emitContext(){} }; }' : '');
+    const body = req.url.endsWith('surface-bridge-client.js')
+      ? 'export function createSurfaceBridgeClient(){ return { attach(){}, emitContext(){} }; }'
+      : req.url.endsWith('jarvis-chat-frame.js') ? 'export {};' : '';
+    res.end(body);
     return true;
   }
   return false;
@@ -173,7 +176,7 @@ function handleBridgeVerb(cmd) {
       adb: { ready: true, version: '34.0.4', devices: [] },
       bluetooth: { ready: true, address: 'AA:BB:CC:DD:EE:FF' },
       ble: { registered: true, advertising: true, phones: [{ address: '7C:4B:26:00:00:01', name: "Alex's iPhone", paired: true, connected: true }] },
-      mirror: { ready: true, version: '1.68.2', running: true, receiverName: 'OSHAL Mirror (Spark)', hasFrame: true, message: 'AirPlay on' },
+      mirror: { ready: true, version: '1.68.2', running: true, receiverName: 'Open Swarm Mirror (Spark)', hasFrame: true, message: 'AirPlay on' },
       tvApk: { file: 'Open-Swarm-FireTV-0.7.3-arm64-v8a.apk', bytes: 5120000, sha256: 'abcd1234' },
       ffmpeg: true, readAt: Date.now()
     };
@@ -402,9 +405,9 @@ test('Phone Concierge organizes apps & calibrates on iPhone, TV Concierge adapts
   assert.equal((await page.locator('#conciergeHeading').textContent()).trim(), 'TV Concierge');
   assert.equal(await page.locator('#chipOrganizeApps').isHidden(), true);
   assert.equal((await page.locator('#chipOpenNotes').textContent()).trim(), 'Open YouTube');
-  assert.equal((await page.locator('#conciergeSwipeLeftBtn').textContent()).trim(), 'Open oshal TV');
+  assert.equal((await page.locator('#conciergeSwipeLeftBtn').textContent()).trim(), 'Show Open Swarm TV');
   await page.locator('#conciergeSwipeLeftBtn').click();
-  await page.waitForFunction(() => document.getElementById('conciergeLog').textContent.includes('Opening oshal TV on your TV'));
+  await page.waitForFunction(() => document.getElementById('conciergeLog').textContent.includes('Opening Open Swarm TV on your TV'));
   assert.ok(calls.some((c) => String(c.arguments?.command || '').includes(' adb-launch ')));
   assert.deepEqual(errors, []);
   await page.close();
@@ -511,7 +514,7 @@ test('A listed RDP session (the viewer kept for a future backend) streams frames
   await page.locator('#readScreen').click();
   await page.waitForFunction(() => document.getElementById('screenTextBody').textContent.includes('Netflix'));
   await page.locator('#railTabConcierge').click();
-  await page.locator('#conciergeVoiceBtn').click();
+  await page.locator('#chipReadScreen').click();
   await page.waitForFunction(() => document.getElementById('conciergeLog').textContent.includes('Netflix'));
 
   assert.ok(rdpInputs.some((i) => i.action === 'click' && Number.isFinite(i.x) && Number.isFinite(i.y)));
@@ -561,7 +564,7 @@ test('1.6.1: a TV the computer lost is reconnected by the page; one that stays l
     await tvRow(off).click();
     await off.waitForFunction(() => /^Not live:/.test(document.getElementById('screenNote')?.textContent || ''));
     assert.equal((await off.locator('#screenNote').textContent()).trim(),
-      `Not live: this is the last picture ${name}'s own oshal app sent, not what is on the TV now. ${name} is not connected to Spark. Check that the TV is on and on the same Wi-Fi, then press Sync.`);
+      `Not live: this is the last picture ${name}'s own Open Swarm app sent, not what is on the TV now. ${name} is not connected to Spark. Check that the TV is on and on the same Wi-Fi, then press Sync.`);
     assert.equal(await off.evaluate(pictureShown), true, 'the stored picture is shown, under its note');
     assert.equal(await off.locator('#screenNote').isVisible(), true);
     assert.equal(sentConnects(), 1, 'a TV that did not answer is not asked again at once');

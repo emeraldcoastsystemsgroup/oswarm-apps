@@ -1,7 +1,8 @@
 import { mountPortableRoutes, binaryChunkParser } from './portable-http.mjs';
 import { mountRenderRoutes } from './render-http.mjs';
 import { mountValueRoutes } from './value-http.mjs';
-import { propertiesObservation } from './properties.mjs';
+import { renderBoundedPreviewFrame } from './preview-frame.mjs';
+import { propertiesObservation, scenePropertiesObservation } from './properties.mjs';
 import { fontIndex, textObservation } from './text.mjs';
 import { maskObservation } from './masks.mjs';
 import { parseNative, stringifyNative, hasWideInteger, wireProject, decimalId } from '../tools/native-json.mjs';
@@ -60,7 +61,7 @@ function contextStore(ctx) {
 
 function mountCatalogAndReadRoutes(router, run, root) {
   router.get('/app', run('view', async () => ({ send: res => res.type('html').sendFile(resolve(root, 'tools/workbench.html')) })));
-  for (const file of ['workbench.mjs', 'editor-foundation-adapter.mjs', 'editor-handoff.mjs', 'workbench.css', 'native-json.mjs', 'bundle-client.mjs', 'sha256-stream.mjs', 'value-patch.mjs', 'render-client.mjs', 'media-workbench.mjs', 'busy-retry.mjs'])router.get('/ui/' + file, run('view', async () => ({ send: res => res.type(file.endsWith('.css') ? 'text/css' : 'text/javascript').sendFile(resolve(root, 'tools', file)) })));
+  for (const file of ['workbench.mjs', 'editor-foundation-adapter.mjs', 'editor-handoff.mjs', 'workbench.css', 'native-json.mjs', 'command-params.mjs', 'bundle-client.mjs', 'sha256-stream.mjs', 'value-patch.mjs', 'render-client.mjs', 'media-workbench.mjs', 'canvas-overlay.mjs', 'timeline-drag.mjs', 'history-sheet.mjs', 'busy-retry.mjs'])router.get('/ui/' + file, run('view', async () => ({ send: res => res.type(file.endsWith('.css') ? 'text/css' : 'text/javascript').sendFile(resolve(root, 'tools', file)) })));
   router.get('/permissions', run('view', async (_req, _store, bound) => ({ permissions: await permissions(bound) })));
   router.get('/editing-contract', run('view', async (_req, _store, bound) => editingContract(bound)));
   router.get('/agent-contract', run('view', async (_req, _store, bound) => agentContract(bound)));
@@ -76,7 +77,13 @@ function mountCatalogAndReadRoutes(router, run, root) {
   router.get('/projects/:id/revisions/:revision/receipt', run('read', async (req, store) => ({ project: projectReceipt(await store.get(id(req.params.id), number(Number(req.params.revision), 1, LIMITS.revisions, true))) })));
   router.get('/projects/:id/inspection/:revision/:part/:node/:offset', run('read', async (req, store) => inspectProject(await store.get(id(req.params.id), number(Number(req.params.revision), 1, LIMITS.revisions, true)), { part: req.params.part, node: req.params.node, offset: number(Number(req.params.offset), 0, Number.MAX_SAFE_INTEGER, true) })));
   router.get('/projects/:id/export-receipt', run('export', async (req, store) => exportReceipt(await store.export(id(req.params.id)))));
-  router.get('/projects/:id/revisions/:revision/export', run('export', async (req, store) => { const project = await store.export(id(req.params.id), number(Number(req.params.revision), 1, LIMITS.revisions, true)); return { send: res => res.type('application/json').setHeader('Content-Disposition', 'attachment; filename="composition.ecproj"').send(stringifyNative(project.document)) }; }));
+  router.get('/projects/:id/revisions/:revision/export', run('export', async (req, store) => {
+    const project = await store.export(id(req.params.id), number(Number(req.params.revision), 1, LIMITS.revisions, true));
+    const download = req.query.download === '1';
+    const document = stringifyNative(project.document);
+    const type = download ? 'application/octet-stream' : 'application/json';
+    return { send: res => res.type(type).setHeader('Content-Disposition', 'attachment; filename="composition.ecproj"').send(download ? Buffer.from(document) : document) };
+  }));
   router.get('/projects/:id', run('read', async (req, store) => ({ project: await store.get(id(req.params.id)) })));
   router.get('/projects/:id/revisions', run('read', async (req, store) => ({ revisions: await store.revisions(id(req.params.id)) })));
   router.get('/projects/:id/revisions/:revision', run('read', async (req, store) => ({ project: await store.get(id(req.params.id), number(Number(req.params.revision), 1, LIMITS.revisions, true)) })));
@@ -134,8 +141,9 @@ function mountMutationRoutes(router, run) {
 function mountInspectionRoutes(router, run) {
   router.get('/projects/:id/revisions/:revision/properties/:compId/:layer/:compTimeTicks', run('read', async (req, store, bound) => {
     const time = signedTick(req.params.compTimeTicks), project = await store.get(id(req.params.id), number(Number(req.params.revision), 1, LIMITS.revisions, true));
-    const result = await motionEngine(bound, { op: 'edit', document: project.document, assets: await ownedAssets(project.document, store), comp: nativeId(req.params.compId), commands: [{ command: 'properties.inspectAt', params: { layer: String(nativeId(req.params.layer)), compTimeTicks: time } }] });
-    return propertiesObservation(project, result.results?.[0]);
+    const compId = nativeId(req.params.compId), layerId = nativeId(req.params.layer);
+    const result = await motionEngine(bound, { op: 'edit', document: project.document, assets: await ownedAssets(project.document, store), comp: compId, commands: [{ command: 'properties.inspectAt', params: { layer: String(layerId), compTimeTicks: time } }] });
+    return scenePropertiesObservation(project, result.results?.[0], compId, layerId);
   }));
   router.get('/projects/:id/revisions/:revision/effects/:compId/:layer/:effect/:compTimeTicks', run('read', async (req, store, bound) => {
     const time = signedTick(req.params.compTimeTicks), project = await store.get(id(req.params.id), number(Number(req.params.revision), 1, LIMITS.revisions, true));
@@ -189,6 +197,7 @@ function mountPreviewAndAssetRoutes(router, run) {
     const project = await store.get(id(req.params.id), number(Number(req.params.revision), 1, LIMITS.revisions, true));
     return motionEngine(bound, { op: 'preview', document: project.document, assets: await ownedAssets(project.document, store), comp: BigInt(nativeId(req.params.compId)), time_ticks: BigInt(time), max_side: number(Number(req.params.maxSide), 1, 4096, true), transparent: req.params.transparent === '1' });
   }));
+  router.get('/projects/:id/revisions/:revision/preview-frame/:timeTicks/:compId/:maxSide', run('read', async (req, store, bound) => renderBoundedPreviewFrame(bound, store, req.params)));
   router.get('/projects/:id/revisions/:revision/audio/:compId/:startTicks/:endTicks', run('read', async (req, store, bound) => {
     const startTicks = BigInt(signedTick(req.params.startTicks)), endTicks = BigInt(signedTick(req.params.endTicks));
     if (startTicks < 0n || endTicks <= startTicks) throw new MotionError(400, 'motion_invalid_input');

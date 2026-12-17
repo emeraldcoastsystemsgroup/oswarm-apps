@@ -2,11 +2,11 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {application}=require('./support/native-portfolio-host');
 const root=path.resolve(__dirname,'..');
-const yamlRoots=[__dirname,path.resolve(__dirname,'../../scripts/toolchain'),...(process.env.OSHAL_FRAMEWORK?[path.resolve(process.env.OSHAL_FRAMEWORK)]:[])];
+const yamlRoots=[...(process.env.STORE_CI_TOOLCHAIN?[process.env.STORE_CI_TOOLCHAIN]:[]),__dirname,path.resolve(__dirname,'../../scripts/toolchain'),...(process.env.OSHAL_FRAMEWORK?[path.resolve(process.env.OSHAL_FRAMEWORK)]:[])];
 const yaml=require(require.resolve('js-yaml',{paths:yamlRoots}));
 const manifest=yaml.load(fs.readFileSync(path.join(root,'oshal-app.yaml'),'utf8'));
 const tools=new Map(manifest.tools.map(t=>[t.name,t]));
-const STRATEGY_TOOLS={trading_strategies:'GET /api/trading/portfolio/research',trading_strategy_save:'POST /api/trading/portfolio/strategies',trading_strategy_backtest:'POST /api/trading/portfolio/backtest'};
+const STRATEGY_TOOLS={trading_strategies:'GET /api/trading/portfolio/research?view=brief',trading_strategy_detail:'GET /api/trading/portfolio/research?view=strategy&id={input.id}',trading_strategy_save:'POST /api/trading/portfolio/strategies',trading_strategy_backtest:'POST /api/trading/portfolio/backtest'};
 
 test('the concierge strategy tools are declared route tools over the research endpoints only',()=>{
  for(const[name,endpoint]of Object.entries(STRATEGY_TOOLS)){
@@ -16,6 +16,19 @@ test('the concierge strategy tools are declared route tools over the research en
  }
  assert.deepEqual(tools.get('trading_strategy_save').inputSchema.required,['name','config']);
  assert.deepEqual(tools.get('trading_strategy_backtest').inputSchema.required,['strategyId','accountId','connectionKey','startDate','endDate']);
+ assert.deepEqual(tools.get('trading_strategy_detail').inputSchema.required,['id']);assert.deepEqual(Object.keys(tools.get('trading_strategy_detail').inputSchema.properties),['id']);
+ assert.equal(tools.get('trading_strategies').inputSchema.required,undefined,'the brief read needs no input');
+ for(const name of ['trading_strategies','trading_strategy_detail'])assert.match(tools.get(name).executor.apiEndpoint,/^GET /,name+' is a read');
+ assert.match(tools.get('trading_strategies').usageInstructions,/trading_strategy_detail/);
+ const lookup=tools.get('trading_strategies');
+ assert.doesNotMatch(lookup.description,/class it is for/,'no computed class described as saved');
+ for(const text of [lookup.description,lookup.usageInstructions])assert.match(text,/accountClass[^.]*saved[^.]*daily/,'accountClass is the saved class of a daily strategy');
+ assert.match(lookup.usageInstructions,/accountRule/);assert.match(lookup.usageInstructions,/never say it suits or is for a cash retirement account/);
+ for(const file of ['personas/trading-analyst.yaml','personas/trading-concierge.yaml']){
+  const p=yaml.load(fs.readFileSync(path.join(root,file),'utf8')).perspective.replace(/\s+/g,' ');
+  assert.match(p,/accountClass` is the saved account class of a daily strategy|accountClass is the saved account class of a daily strategy/,file);
+  assert.match(p,/never say it suits or is for a cash retirement account/,file);
+ }
  for(const t of manifest.tools){
   const endpoint=t.executor?.apiEndpoint||'';
   assert.doesNotMatch(endpoint,/portfolio\/(profiles|watch|live|mandate|protection|backstops)|orders|reconcil/,t.name+' must never assign a strategy, activate authority or touch orders');
@@ -25,6 +38,12 @@ test('the concierge strategy tools are declared route tools over the research en
 test('the analyst may use the strategy tools and never claims to put a strategy into use',()=>{
  const persona=yaml.load(fs.readFileSync(path.join(root,'personas/trading-analyst.yaml'),'utf8'));
  for(const name of Object.keys(STRATEGY_TOOLS))assert.equal(persona.authorizations[name],'auto',name);
+ for(const file of ['personas/trading-analyst.yaml','personas/trading-concierge.yaml']){
+  const bot=yaml.load(fs.readFileSync(path.join(root,file),'utf8'));
+  for(const name of Object.keys(STRATEGY_TOOLS))assert.equal(bot.authorizations[name],'auto',file+' '+name);
+ }
+ const routeTools=manifest.tools.filter(t=>t.executor?.executorType==='api').length;
+ assert.ok(routeTools<=64,'the kernel offers at most 64 route tools per application and leaves the rest out: '+routeTools);
  const p=persona.perspective;
  assert.match(p,/save with trading_strategy_save only after the owner agrees/);
  assert.match(p,/backtest the account's assigned strategy over the\s+same window/);
@@ -75,9 +94,10 @@ function files(dir){return fs.readdirSync(path.join(root,dir),{withFileTypes:tru
 const READS=new Set(['list','mandate.status','protection.status','tickets']);
 
 test('approvals cover every module that submits or manages broker orders and nothing presentational',()=>{
- const sources=manifest.orderAuthority?.sources;
- assert.deepEqual(sources,['routes/trading-native-management.js','routes/live/management.js']);
- const covered=closure(sources);
+ const versions=manifest.orderAuthority?.versions;
+ assert.deepEqual(versions?.['1']?.sources,['routes/trading-native-management.js','routes/live/management.js']);
+ const covered=new Set(Object.values(versions).flatMap(version=>[...closure(version.sources)]));
+ assert.equal(closure(versions['1'].sources).size,29,'candidate registration cannot expand legacy authority');
  for(const file of files('routes').filter(f=>/\.(c?js)$/.test(f))){
   const intents=[...fs.readFileSync(path.join(root,file),'utf8').matchAll(/trading\.orders\.([a-z_.]*[a-z_])?/g)].map(m=>m[1]||'');
   if(intents.some(name=>!READS.has(name)))assert.ok(covered.has(file),file+' submits or manages broker orders outside the approved code');

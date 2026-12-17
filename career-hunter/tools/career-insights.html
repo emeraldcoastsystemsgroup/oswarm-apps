@@ -63,6 +63,7 @@
         </div>
       </div>
       <p class="note">Counts of open technology and professional jobs. They are the same for everyone who uses Career, and they are not your progress.</p>
+      <p id="market-pull-status" role="status">Checking the last successful pull…</p>
       <div id="market"><div class="empty">Loading…</div></div>
     </section>
   </div>
@@ -78,7 +79,7 @@ function statCard(v,l){ return `<div class="stat"><div class="v">${v}</div><div 
 function funnelRow(lbl,n,max){ if(n===null)return `<div class="frow"><div class="lbl">${lbl}</div><span class="note unknown">Unavailable</span></div>`; const w=max>0?Math.max(4,Math.round(n/max*100)):4; return `<div class="frow"><div class="lbl">${lbl}</div><div class="bar" style="width:${w}%">${fmt(n)}</div></div>`; }
 let activeDays='';
 /** The person's own steps, in order: the count's key in GET /jobs/stats and the word for it. */
-const OWN_STEPS=[['saved','Saved'],['queued','Getting ready'],['applied','Applied'],['interview','Interviewing'],['offer','Offer']];
+const OWN_STEPS=[['saved','Saved'],['queued','Prepared'],['applied','Applied'],['interview','Interviewing'],['offer','Offer']];
 const el=id=>document.getElementById(id);
 /** The route's pay bands (career-insights bandOf) with their unit; a band it adds later shows as the route names it. */
 const BAND_WORDS={'<150k':'Under $150k a year','150-200k':'$150k to $200k a year','200-250k':'$200k to $250k a year','250-350k':'$250k to $350k a year','350k+':'$350k a year or more','n/a':'No pay figure'};
@@ -89,6 +90,28 @@ async function read(url){
     const res=await fetch(url), data=await res.json().catch(()=>({}));
     return res.ok?{ok:true,data}:{ok:false,why:data.error||data.detail||('HTTP '+res.status)};
   } catch(e){ return {ok:false,why:e.message}; }
+}
+/** Read once. The period filter changes job counts only. */
+async function loadPullStatus() {
+  const line = el('market-pull-status');
+  if (!line) return;
+  const result = await read('/api/career-hunter/run/refresh');
+  const data = result.data || {};
+  const publication = data.lastPublication;
+  const native = data.source === 'native-scheduler';
+  const { counts, sources } = publication || {};
+  const unreadable = counts && sources && sources.confirmed === 0 && counts.new === 0 && counts.refreshed === 0;
+  const timestamp = native ? publication?.publishedAt : data.lastCompletedAt;
+  if (!result.ok || unreadable || !timestamp || !Number.isFinite(Date.parse(timestamp))) {
+    line.textContent = unreadable
+      ? 'Last successful pull unavailable. The last published run returned no readable sources.'
+      : 'Last successful pull unavailable.';
+    return;
+  }
+  const time = document.createElement('time');
+  time.dateTime = timestamp;
+  time.textContent = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(timestamp));
+  line.replaceChildren('Last successful pull ', time);
 }
 /** @description Your search: the person's own counts and nothing shared. @param {object} result - read() of /jobs/stats. @returns {string} Markup. */
 function ownHtml(result){
@@ -133,7 +156,7 @@ function marketHtml(result){
 let ownRead=null;
 async function load(days){
   if(days!==undefined) activeDays=String(days||'');
-  if(!ownRead) ownRead=read('/api/career-hunter/jobs/stats').then(result=>{ el('own').innerHTML=ownHtml(result); });
+  if(!ownRead) ownRead=read('/api/career-hunter/jobs/stats?includeMatches=0').then(result=>{ el('own').innerHTML=ownHtml(result); });
   const market=await read(activeDays?'/api/career-hunter/analytics?days='+encodeURIComponent(activeDays):'/api/career-hunter/analytics');
   el('market').innerHTML=marketHtml(market);
   await ownRead;
@@ -160,5 +183,6 @@ if(typeof document.querySelectorAll==='function'){
   }
 }
 load();
+void loadPullStatus();
 </script>
 </body></html>

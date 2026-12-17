@@ -8,6 +8,11 @@ rating:
       tier: T3
       generation: none
       degrade: disable
+    - id: specialist-analysis
+      unit: specialist analysis ticket
+      tier: T2
+      generation: none
+      degrade: disable
 displayName: Intelligent Operations
 description: >-
   Watch monitored installations and recorded server health: last-heard times, firing alerts, and
@@ -22,7 +27,7 @@ description: >-
   against a resolved signal before the canonical ticket is updated. Four monitoring desks over the
   same pipeline, App Ops, Sec Ops, Platform Ops and Dev Ops, each with its own alert rules, alert
   topic and role: what is firing in security, in the platform, in the applications or in releases.
-version: 1.9.1
+version: 1.9.23
 status: active
 scope: public
 theme: light-blue
@@ -111,6 +116,13 @@ workflow:
       action: complete
       approval:
         approver: admin
+workflows:
+  - id: intelligent-operations:ops-specialist
+    ticketType: ops-specialist
+    name: Operations Specialist Analysis
+    phases:
+      - {name: analyze, bot: ops-rca-specialist}
+      - {name: complete, action: complete}
 chatBot: ops-concierge
 ui:
   static:
@@ -425,14 +437,14 @@ bots:
 schedules:
   - id: operations-process-recorded-alerts
     startsItself: true
-    cron: "* * * * *"
+    cron: "*/2 * * * *"
     runsAs: user
     target: service-route
     route: /api/intelligent-operations/pipeline/process
     method: POST
     body: {}
     description: Evaluate admitted alerts and optionally preserve retained evidence from explicitly enabled source revisions, with durable retries under the activating person's authority. When the person turns on scheduled discovery, also read one chosen cluster and namespace through their own Kubernetes connection (reads only) and save it as a live scan.
-    offer: Process my enabled Operations sources every minute, and refresh my chosen cluster's live inventory if I turn that on. This does not authorize infrastructure actions.
+    offer: Process my enabled Operations sources every two minutes, and refresh my chosen cluster's live inventory if I turn that on. This does not authorize infrastructure actions.
     timeoutSeconds: 120
 
 migrations:
@@ -467,7 +479,12 @@ migrations:
   - migrations/029-external-evidence.sql
   - migrations/030-external-evidence-rls.sql
   - migrations/031-incident-trace-indexes.sql
+  - migrations/032-installation-days.sql
+  - migrations/033-installation-days-rls.sql
 nativeMigrations:
+  - id: migrations/033-installation-days-rls.sql
+    native: skip
+    reason: "Forced PostgreSQL owner policy; native SQL preserves original-person scope for installation day history."
   - id: migrations/030-external-evidence-rls.sql
     native: skip
     reason: "Forced PostgreSQL owner policy; native SQL preserves original-person scope for optional connector evidence."

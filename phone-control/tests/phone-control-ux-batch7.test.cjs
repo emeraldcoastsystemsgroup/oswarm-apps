@@ -61,15 +61,17 @@ test('first screen has one Add a device primary, no in-page tabs, and row overfl
   }
 });
 
-test('Connect sheet orders Set up this computer before Pair an Android phone, hides empty computer headers, and auto-polls 5s/2m', () => {
+test('direct native setup precedes the optional Linux bridge, preserving bridge progression, empty headers and 5s/2m polling', () => {
   const html = read('tools/phone-control.html');
   assert.match(html, /id="connectSheet"[^>]*data-ds-sheet/);
   const setupIdx = html.indexOf('id="setupCard"');
   const androidIdx = html.indexOf('id="androidCard"');
   assert.ok(setupIdx > 0 && androidIdx > setupIdx, 'Set up this computer precedes Pair an Android phone');
 
-  assert.match(html, /<ol id="installSteps" class="pc-steps">\s*<li>Install<\/li>\s*<li>Sign in<\/li>\s*<li>Press Allow<\/li>\s*<\/ol>/);
-  assert.match(html, /id="waitingForComputer"[^>]*>Waiting for your computer…<\/p>/);
+  assert.ok(html.indexOf('id="nativeOrbitSetup"') < html.indexOf('id="computersHeading"'), 'native Orbit setup comes first');
+  assert.match(html, /id="downloadNode"[^>]*href="\/cockpit\/tools\/downloads.html"/);
+  assert.match(html, /id="computersHeading">Optional Linux bridge/);
+  assert.match(html, /id="waitingForComputer"[^>]*>Waiting for a Linux bridge computer…<\/p>/);
   assert.match(html, /<thead id="computersHead" hidden>/);
   const connectSlice = html.slice(html.indexOf('id="connectSheet"'));
   assert.doesNotMatch(connectSlice, />Refresh</i);
@@ -86,9 +88,9 @@ test('Connect sheet orders Set up this computer before Pair an Android phone, hi
     .replace(/export function downloadNodeLabel/, 'function downloadNodeLabel');
   const sandbox = { navigator: { platform: 'Linux x86_64' } };
   vm.runInNewContext(`${fnSource}\nglobalThis.fn = downloadNodeLabel;`, sandbox);
-  assert.equal(sandbox.fn('Win32'), 'Download oshal Node for Windows, macOS or Linux');
-  assert.equal(sandbox.fn('MacIntel'), 'Download oshal Node for macOS, Linux or Windows');
-  assert.equal(sandbox.fn('Linux x86_64'), 'Download oshal Node for Linux, macOS or Windows');
+  assert.equal(sandbox.fn('Win32'), 'Download Orbit for Windows, macOS or Linux');
+  assert.equal(sandbox.fn('MacIntel'), 'Download Orbit for macOS, Linux or Windows');
+  assert.equal(sandbox.fn('Linux x86_64'), 'Download Orbit for Linux, macOS or Windows');
 });
 
 test('session view separates Android bottom bar, 48px Session sheet handle, ships all 13 session controls with zero planned placeholders, End session last, and desktop 340px pane', () => {
@@ -127,7 +129,7 @@ test('session view separates Android bottom bar, 48px Session sheet handle, ship
   assert.match(controller, /view === 'session'[\s\S]*app\.closeSessionSheet\?\.\(true\)/);
 });
 
-test('iPhone card ships real Start mirroring replacing RP-PHC-14, explicit Bluetooth peripheral pairing guidance, and lowercase oshal Node', () => {
+test('iPhone card ships real Start mirroring replacing RP-PHC-14, explicit Bluetooth peripheral pairing guidance, and Orbit/Open Swarm naming', () => {
   const html = stripComments(read('tools/phone-control.html'));
   assert.doesNotMatch(html, /RP-PHC-14/, 'RP-PHC-14 is shipped as real AirPlay mirroring');
   assert.match(html, /id="toggleMirrorSetup"[^>]*>Start mirroring<\/button>/);
@@ -138,10 +140,10 @@ test('iPhone card ships real Start mirroring replacing RP-PHC-14, explicit Bluet
     'tools/phone-control.html', 'tools/phone-control.js', 'tools/phone-stage.js', 'tools/phone-concierge.js',
     'tools/phone-setup.js', 'tools/phone-rdp.js', 'tools/session-computer.js', 'tools/session-media.js', 'tools/session-collab.js'
   ]) {
-    assert.doesNotMatch(stripComments(read(file)), /OSHAL Node/, `${file} still says OSHAL Node`);
+    assert.doesNotMatch(stripComments(read(file)), /OSHAL Node/i, `${file} still says OSHAL Node`);
   }
   assert.match(html, /OSHAL-KB/);
   assert.match(html, /Fire TV phone remote app/);
-  assert.match(html, /id="tvSend"[^>]*>Load oshal TV<\/button>/);
+  assert.match(html, /id="tvSend"[^>]*>Load Open Swarm TV<\/button>/);
   assert.match(html, /id="rdpCard"[\s\S]*id="rdpSetupScript"/);
 });

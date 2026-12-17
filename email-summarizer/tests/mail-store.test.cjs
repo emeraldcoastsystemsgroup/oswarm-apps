@@ -113,6 +113,48 @@ test('a first pass stores mail newest first back to the window, and a later pass
   assert.equal(store.storeIsFresh(state, Date.now() + 31 * 60_000), false, 'a copy no pass has refreshed for 30 minutes is not used');
 });
 
+/** The pool as the pass sees it, recording each statement's text. */
+function recording(pool, before = async () => {}) {
+  const seen = [];
+  return { seen, query: async (sql, params) => { const text = sql.replace(/\s+/g, ' ').trim(); seen.push(text); await before(text, params); return pool.query(sql, params); } };
+}
+
+test('a page costs one stored-key read and one insert, not one of each per message', async (t) => {
+  const db = await database(t);
+  const box = gmail(MAIL, { pageSize: 100 });
+  const pool = recording(db.alice);
+  const first = await store.syncGmail(pool, 'alice', box.reader, Date.now() + 10_000, NOW);
+  assert.equal(first.inserted, 4);
+  assert.equal(pool.seen.filter((s) => /^SELECT msg_key, received_at FROM oshal_email_messages WHERE msg_key IN \(/.test(s)).length, 1, 'one read for the page');
+  assert.equal(pool.seen.filter((s) => /^SELECT received_at FROM oshal_email_messages WHERE msg_key = \$1$/.test(s)).length, 0, 'no read per message');
+  assert.equal(pool.seen.filter((s) => /^INSERT INTO oshal_email_messages /.test(s)).length, 1, 'one INSERT for the page\'s four new messages');
+  const later = gmail([...MAIL, { id: 'new', subject: 'Your ACT score report', at: NOW + 60_000 }], { pageSize: 100 });
+  const again = recording(db.alice);
+  const second = await store.syncGmail(again, 'alice', later.reader, Date.now() + 10_000, NOW + 120_000);
+  assert.equal(second.inserted, 1);
+  assert.deepEqual(later.calls.metadata, ['new'], 'a stored message is found by the page read and never fetched again');
+  assert.equal(again.seen.filter((s) => /^INSERT INTO oshal_email_messages /.test(s)).length, 1);
+  assert.equal((await store.readStoreState(db.alice, 'alice')).stored, 5);
+});
+
+test('an INSERT refused for a duplicate another pass stored meanwhile is written row by row, skipping it', async (t) => {
+  const db = await database(t);
+  const box = gmail(MAIL, { pageSize: 100 });
+  let raced = false;
+  // Between the page read and the page INSERT, a concurrent pass stores the first message.
+  const pool = recording(db.alice, async (text, params) => {
+    if (raced || !/^INSERT INTO oshal_email_messages .*\), \(/.test(text)) return;
+    raced = true;
+    await db.alice.query(`INSERT INTO oshal_email_messages (msg_key, user_sub, provider, message_id, sender, subject, snippet, labels, search_text, received_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`, params.slice(0, 10));
+  });
+  const run = await store.syncGmail(pool, 'alice', box.reader, Date.now() + 10_000, NOW);
+  assert.equal(raced, true);
+  assert.equal(run.inserted, 3, 'the other three are written; the duplicate is skipped, not an error');
+  const { rows } = await db.alice.query("SELECT message_id FROM oshal_email_messages WHERE user_sub = 'alice'");
+  assert.deepEqual(rows.map((r) => r.message_id).sort(), ['act', 'contact', 'old', 'sat']);
+});
+
 test('a pass that reaches its deadline keeps what it stored and the next pass finishes', async (t) => {
   const db = await database(t);
   const box = gmail(MAIL);

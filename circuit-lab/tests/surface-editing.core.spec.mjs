@@ -5,6 +5,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { startFixture } from './surface-editing.core.fixture.mjs';
 
 let fixture, browser, page;
@@ -34,6 +35,48 @@ test('an example opens: parts drawn, wires drawn, readings from the solver', asy
   assert.match(await page.locator('table.readings').innerText(), /D1 \(led\)\s+3\.1 mA · lit/);
   assert.match(await state(), /run 1/);
   assert.equal(fixture.engine.seen[0].cmd, 'simulate');
+});
+
+test('rename stays inside the lab and saves only when submitted', async () => {
+  const heading = page.locator('#design-heading');
+  const originalName = design().title;
+  const nativeDialogs = [];
+  const patches = [];
+  const dismissNative = async (dialog) => { nativeDialogs.push(dialog.type()); await dialog.dismiss(); };
+  const notePatch = (request) => {
+    if (request.method() === 'PATCH' && request.url().endsWith('/designs/' + design().design_id)) patches.push(request.postDataJSON());
+  };
+  page.on('dialog', dismissNative);
+  page.on('request', notePatch);
+  try {
+    await page.getByRole('button', { name: 'Rename', exact: true }).click();
+    assert.deepEqual(nativeDialogs, []);
+    const dialog = page.getByRole('dialog', { name: 'Rename circuit' });
+    await dialog.waitFor({ state: 'visible', timeout: 3000 });
+    const name = dialog.getByRole('textbox', { name: 'Circuit name' });
+    assert.equal(await name.inputValue(), originalName);
+    assert.equal(await name.evaluate((input) => input === document.activeElement), true);
+    await name.fill('Cancel me');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: 'Rename', exact: true }).click();
+    await name.fill('Escape me');
+    await name.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(design().title, originalName);
+    assert.deepEqual(patches, []);
+    await page.getByRole('button', { name: 'Rename', exact: true }).click();
+    await name.fill('Review DC loop');
+    await name.press('Enter');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await heading.textContent(), 'Review DC loop');
+    assert.equal(design().title, 'Review DC loop');
+    assert.deepEqual(patches, [{ title: 'Review DC loop' }]);
+    assert.equal(await page.getByRole('button', { name: 'Rename', exact: true }).evaluate((button) => button === document.activeElement), true);
+  } finally {
+    page.off('dialog', dismissNative);
+    page.off('request', notePatch);
+  }
 });
 
 test('a part dragged from the palette lands where it is dropped, snapped, and the design is saved and solved', async () => {
@@ -382,4 +425,72 @@ test('the solver knobs are saved with the design and sent with the run; emptied 
   assert.equal(latest().sim.gmin, 1e-9, 'the refused value was not stored');
   // the refusal is a real 400, which Chromium logs to the console; that one line is expected, nothing else
   assert.deepEqual(errors.splice(0), ['console: Failed to load resource: the server responded with a status of 400 (Bad Request)']);
+});
+
+test('APP-CIRCUIT-RUN-DOWNLOAD-001 the selected saved run downloads its own three files', async t => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  t.after(() => page.close());
+  await page.goto(fixture.baseUrl + '/api/circuit-lab/app');
+  await page.selectOption('#example-select', 'motor-gearbox');
+  const panel = page.locator('#downloads');
+  await panel.getByText('Run 1 files').waitFor();
+  const active = fixture.pool.tables.circuit_design.find(row => row.title === 'Motor with a 3:1 gearbox');
+  const design = '/api/circuit-lab/designs/' + active.design_id;
+  const request = (method, path) => page.waitForResponse(response =>
+    response.request().method() === method && new URL(response.url()).pathname === path);
+  await page.locator('#sim-stop').fill('0.25');
+  const [changed] = await Promise.all([request('PATCH', design), page.locator('#sim-stop').press('Tab')]);
+  assert.equal(changed.status(), 200);
+  const [solved] = await Promise.all([request('POST', design + '/run'), page.locator('#run').tap()]);
+  assert.equal(solved.status(), 200);
+  await panel.getByText('Run 2 files').waitFor();
+  assert.equal((await solved.json()).design.run_count, 2);
+  const root = design + '/runs/';
+  const show = run => page.locator('#runs li:has(span:text-is("run ' + run + '"))')
+    .getByRole('button', { name: 'show', exact: true }).click();
+  await show(1);
+  await panel.getByText('Run 1 files').waitFor();
+
+  for (const [key, extension] of Object.entries({ waveforms: 'json', netlist: 'cir', report: 'json' })) {
+    const link = panel.getByRole('link', { name: key, exact: true });
+    const href = await link.getAttribute('href');
+    assert.equal(href, root + '1/artifacts/' + key);
+    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), link.click()]);
+    assert.equal(file.suggestedFilename(), 'Motor_with_a_3_1_gearbox-run1-' + key + '.' + extension);
+    const stored = await page.request.get(fixture.baseUrl + href);
+    assert.equal(stored.status(), 200);
+    assert.equal(stored.headers()['content-disposition'], undefined);
+    assert.deepEqual(await readFile(await file.path()), await stored.body());
+  }
+  await show(2);
+  await panel.getByText('Run 2 files').waitFor();
+  assert.equal(await panel.getByRole('link', { name: 'report', exact: true }).getAttribute('href'),
+    root + '2/artifacts/report');
+});
+
+test('APP-CIRCUIT-GEAR-CAD-001 transfers the driven gear and opens the returned CAD part', async t => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 950 } });
+  t.after(() => page.close());
+  const savedId = '541bd58b-53ad-435a-8883-678ce587a3e5';
+  const target = fixture.baseUrl + '/api/cad-studio/app?model=' + savedId;
+  const builds = [];
+  await page.route('**/api/cad-studio/models', async route => {
+    assert.equal(route.request().method(), 'POST');
+    builds.push(route.request().postDataJSON());
+    await route.fulfill({ status: 201, json: { model: { model_id: savedId } } });
+  });
+  await page.route(target, route => route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>Saved CAD gear</h1>' }));
+  await page.goto(fixture.baseUrl + '/api/circuit-lab/app');
+  await page.selectOption('#example-select', 'motor-gearbox');
+  await page.locator('#downloads').getByText('Run 1 files').waitFor();
+  const part = page.locator('svg#canvas g.part:has(text:text-is("G2")) path.fillbody');
+  const body = await part.boundingBox();
+  await part.click({ position: { x: body.width * 0.72, y: body.height * 0.57 } });
+  await Promise.all([page.waitForURL(target), page.getByRole('button', { name: 'Open in CAD Studio', exact: true }).click()]);
+  await page.getByRole('heading', { name: 'Saved CAD gear', exact: true }).waitFor();
+  const [gear] = builds;
+  assert.equal(builds.length, 1);
+  assert.equal(gear.source.partId, 'G2');
+  assert.equal(gear.source.teeth, 60);
+  assert.equal(gear.base.height, 8);
 });

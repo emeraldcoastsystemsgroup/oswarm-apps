@@ -1,7 +1,7 @@
 name: classroom-experience
 displayName: Classroom
 description: Classwork, class schedules and personal learning through existing school roles and roster rules.
-version: 1.0.6
+version: 1.0.7
 status: active
 suite: ai-knowledge
 rating:

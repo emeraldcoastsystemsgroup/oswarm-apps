@@ -169,12 +169,12 @@ export async function projectionsFor(
  */
 export async function seasonFeeds(
   pool: Pool, sub: string, season: number, currentWeek: number, lastWeek: number, opts: { persist?: boolean } = {},
-): Promise<{ feeds: Map<number, Record<number, FantasyPlayer>>; generatedAt: string | null; feed: FeedState }> {
+): Promise<{ feeds: Map<number, Record<number, FantasyPlayer>>; generatedAt: string | null; feed: FeedState; weeks: PlayerWeekActual[] }> {
   const current = await projectionsFor(pool, sub, season, currentWeek, opts);
   const feeds = new Map<number, Record<number, FantasyPlayer>>();
   for (const [week, players] of await readProjectionWeeks(pool, sub, season, Math.max(1, currentWeek - 1), lastWeek)) {
     feeds.set(week, players as Record<number, FantasyPlayer>);
   }
   feeds.set(currentWeek, current.players);
-  return { feeds, generatedAt: current.generatedAt, feed: current.feed };
+  return { feeds, generatedAt: current.generatedAt, feed: current.feed, weeks: current.weeks };
 }

@@ -17,7 +17,7 @@ const own = (manifest.bots || []).map(bot => bot.name);
 const imported = ['required', 'optional'].flatMap(tier => (manifest.dependencies?.[tier]?.bots || []));
 
 test('the package declares something runnable: a concierge or a workflow, each bound to a declared or imported bot', () => {
-  const phases = manifest.workflow?.phases || [];
+  const phases = [manifest.workflow, ...(manifest.workflows || [])].flatMap(wf => wf?.phases || []);
   assert.ok(manifest.chatBot || phases.length, 'an inert declaration opens nothing');
   for (const phase of phases) {
     if (phase.action === 'complete') continue;
@@ -70,7 +70,7 @@ test('no screen points at a platform-only route', () => {
 });
 
 test('Operations owns its workspace and Test Lab catalog while preserving specialist and workflow identities', () => {
-  assert.equal(manifest.version, '1.9.1');
+  assert.equal(manifest.version, '1.9.23');
   assert.equal(manifest.ribbon.defaultView, 'operations-estate');
   assert.deepEqual(manifest.ribbon.hideFrameworkItems, ['chat','calendar','addressbook','dashboard','logs','settings','operations']);
   assert.equal(manifest.ribbon.showPlatformTools, false);
@@ -90,6 +90,14 @@ test('Operations owns its workspace and Test Lab catalog while preserving specia
   const catalog = yaml.load(fs.readFileSync(path.join(root, manifest.testing.catalog), 'utf8'));
   assert.ok(manifest.uses.includes('test-catalog'));
   for (const entry of catalog.cases) for (const file of entry.runner.files || []) assert.ok(fs.existsSync(path.join(root, file)), file);
+});
+
+test('the incident guide points to the installed RCA library', () => {
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  const library = manifest.ui.static.find(tile => tile.toolName === 'operations-library');
+  assert.equal(library.iframeUrl, '/api/intelligent-operations/app#library');
+  assert.ok(readme.includes('/cockpit/?app=intelligent-operations&screen=' + library.toolName));
+  assert.doesNotMatch(readme, /\/apps\/intelligent-operations\/ui\/index\.html/);
 });
 
 test('SAP Incident is described as not yet ported, with its persona in the archived core trunk, never as missing from every repository', { skip: 'reads the maintainers\' own records, which this catalog does not carry' }, () => {
@@ -184,7 +192,9 @@ test('every Operations bot has an explicit own-scope read binding for native Jar
 
 test('first use offers only the personal recorded-alerts route, with its existing writer permission',()=>{
  const jobs=manifest.schedules.filter(job=>job.startsItself);assert.equal(jobs.length,1);
- const job=jobs[0];assert.equal(job.id,'operations-process-recorded-alerts');assert.equal(job.runsAs,'user');assert.equal(job.target,'service-route');assert.equal(job.route,'/api/intelligent-operations/pipeline/process');assert.equal(job.method,'POST');assert.deepEqual(job.body,{});assert.equal(job.bot,undefined);assert.equal(job.startsWhenConnected,undefined);
+ const job=jobs[0];assert.equal(job.id,'operations-process-recorded-alerts');assert.equal(job.runsAs,'user');assert.equal(job.target,'service-route');assert.equal(job.route,'/api/intelligent-operations/pipeline/process');assert.equal(job.method,'POST');assert.deepEqual(job.body,{});
+ assert.equal(job.cron,'*/2 * * * *','every two minutes, so the one process is free for alert deliveries between ticks; under GAP_MS (5 minutes), so a normal tick is never a schedule gap');assert.match(job.offer,/every two minutes/);
+ assert.equal(job.bot,undefined);assert.equal(job.startsWhenConnected,undefined);
  const auth=yaml.load(fs.readFileSync(path.join(root,'authorization.yaml'),'utf8'));
  const binding=auth.bindings.http.find(x=>x.method==='POST'&&x.path==='/pipeline/process');assert.deepEqual(binding.allOf,['records.write']);
  assert.ok(auth.roles.operator.grants.some(g=>g.permission==='records.write'));assert.ok(!auth.roles.reader.grants.some(g=>g.permission==='records.write'));

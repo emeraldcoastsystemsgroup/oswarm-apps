@@ -2,20 +2,19 @@
 
 1.2.3 adds the family audience view beside the company one (ADR-164 D6): Jarvis (the Home shell) opens this package's first surface with `?audience=family`, and the shared kit paints the same account-scoped card in the family grammar; the reads and the model are unchanged. Proven by `tests/audience-view.test.cjs` (Test Lab case `audience-view`) and the store's `scripts/audience-views.browser.cjs` over `tests/audience-view.fixture.cjs`, which expects the same card under both audiences.
 
-Your connected message feeds in one place. Connect Slack at `/utilities` (the
-`communication` connector category); a kernel cron indexes your OWN messages into
-`feed_messages`, and this app's surface shows the live stream + activity trends + hot
-channels + trending topics. The **feeds-curator** bot reasons over the index ("what
-did I miss") and owns the Feeds queue (ticketType `feeds`). Reads are cheap (DB); the
-brain runs on the curator via the orchestrator.
+Use **Connect Slack** to add your account, then choose **Sync now** to index its recent
+channel and direct messages. Live updates refresh the saved feed while the dashboard is
+open and Feed settings allow polling. The dashboard shows the stream, activity, active
+channels and trends. The **feeds-curator** can summarize the saved index.
 
 Carved out of OSHAL core 2026-07-19 (ADR-085 Wave 3, "skill with a surface"):
 
 - **In this package:** the app manifest (ticketType `feeds` + the Feeds Curation
   workflow), the `/api/feeds` routes (dashboard, status, messages, settings GET/PUT,
-  manual sync — a VIEW over the shared index), the dashboard (`tools/feeds.html`), and
-  a package copy of the feeds-curator persona for the registrar.
-- **Stays in the OSHAL kernel:** the feeds-indexing **engine + cron**
+  manual sync), the Native Slack indexer, the dashboard (`tools/feeds.html`), and a
+  package copy of the feeds-curator persona for the registrar. Native adds the credential
+  at the Slack egress boundary, and package reads use the saved index.
+- **Legacy framework:** the feeds-indexing **engine + cron**
   (`startFeedsIndexingCron` / `ensureFeedsSchema` / `indexUserFeed` — the ingest that
   fills `feed_messages`), `scripts/oshal-feeds.js` (the `slack_feed` tool's CLI) and
   `045-feeds-platform.sql` (the schema + curator seed), the feeds-curator **inline

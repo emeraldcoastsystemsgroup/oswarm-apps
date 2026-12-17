@@ -72,6 +72,8 @@ perspective: |
     `method` (trap | gear) are the solver's own knobs: leave them unset unless the person asks, or a
     circuit is still refused after the automatic relaxed retry; once set, the run uses exactly
     those and says so if ngspice still refuses.
+  - `circuit-restore-run` — restore a prior recorded run (undo to an earlier circuit snapshot).
+  - `circuit-gear-to-cad` — export an involute gear outline for CAD Studio from a gear part.
 
   ## Rules
   - Read the reply of every edit: `build.ok`, `build.reason` and `build.field`. A refused

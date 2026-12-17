@@ -24,6 +24,12 @@ test('the application page is the first and default screen, and every earlier sc
   const tools = [...ui.matchAll(/- toolName: (\S+)\n\s+label: (.+)\n\s+icon: .+\n\s+iframeUrl: (\S+)\n\s+section: (\S+)/g)].map((m) => [m[1], m[2], m[3], m[4]]);
   assert.deepEqual(tools, [
     ['finance-app', 'Finance', '/api/finance/app', 'top'],
+    ['finance-accounts', 'Accounts', '/api/finance/p/accounts', 'top'],
+    ['finance-transactions', 'Transactions', '/api/finance/p/transactions', 'top'],
+    ['finance-bills', 'Bills', '/api/finance/p/bills', 'top'],
+    ['finance-recurring', 'Recurring', '/api/finance/p/recurring', 'top'],
+    ['finance-spending', 'Spending', '/api/finance/p/spending', 'top'],
+    ['finance-goals', 'Goals', '/api/finance/p/goals', 'top'],
     ['finance-home', 'Money', '/api/finance/', 'top'],
     ['finance-banks', 'Linked banks', '/api/finance/?view=banks', 'bottom'],
     ['finance-trading', 'Intelligent Trades', '/api/trading/', 'top'],
@@ -81,19 +87,23 @@ test('sections come from the menu the server sends: not this page itself, and ne
   const { sectionsOf } = helpers();
   const item = (id, label, iframeUrl, section = 'top') => ({ id: `tool-${id}`, label, section, toolUi: { iframeUrl } });
   const got = sectionsOf({ profile: { ribbon: { items: [
-    item('finance-app', 'Finance', '/api/finance/app'), item('finance-home', 'Money', '/api/finance/'),
+    item('finance-app', 'Finance', '/api/finance/app'), item('finance-accounts', 'Accounts', '/api/finance/p/accounts'),
+    item('finance-bills', 'Bills', '/api/finance/p/bills'), item('finance-home', 'Money', '/api/finance/'),
     item('finance-banks', 'Linked banks', '/api/finance/?view=banks', 'bottom'), item('finance-trading', 'Intelligent Trades', '/api/trading/'),
     item('finance-new-thing', 'A new screen', '/api/finance/new'), item('finance-elsewhere', 'Elsewhere', 'https://example.com/x'),
     item('finance-slashes', 'Slashes', '//example.com/x'), item('finance-backslashes', 'Backslashes', '/\\example.test/x'),
     item('finance-controls', 'Controls', '/\t/example.test/x'), { id: 'tool-no-page', label: 'No page' },
   ] } } });
   assert.deepEqual(got.map((s) => [s.name, s.label, s.full, s.url, s.more]), [
-    ['finance-home', 'Bank accounts', 'Money', '/api/finance/', false],
+    ['finance-accounts', 'Accounts', 'Accounts', '/api/finance/p/accounts', false],
+    ['finance-bills', 'Bills', 'Bills', '/api/finance/p/bills', false],
+    ['finance-home', 'Bank accounts', 'Money', '/api/finance/', true],
     ['finance-banks', 'Connections', 'Linked banks', '/api/finance/?view=banks', true],
     ['finance-trading', 'Trades', 'Intelligent Trades', '/api/trading/?view=accounts', false],
     ['finance-new-thing', 'A new screen', 'A new screen', '/api/finance/new', true],
   ]);
   assert.deepEqual([...sectionsOf(null)], []);
+  assert.deepEqual(got.filter((s) => s.phone).map((s) => s.name), ['finance-accounts', 'finance-bills'], '1.7.0: a phone\'s bar holds Accounts, Bills and Spending; the rest are under More');
   assert.deepEqual([...sectionsOf({ profile: {} })], []);
 });
 
@@ -101,7 +111,7 @@ test('the page only reads: every request is a GET and nothing is switched on fro
   assert.doesNotMatch(page, /method:\s*['"](POST|PUT|PATCH|DELETE)['"]/i);
   assert.doesNotMatch(page, /\/activate|\/trigger|\/deactivate|\/orders|\/pay\b/);
   const reads = [...page.matchAll(/getJson\((['"])([^'"]+)\1/g)].map((m) => m[2]);
-  assert.deepEqual(reads.sort(), ['/api/finance/status', '/api/finance/summary', '/api/swarm/roles/me', '/api/ui/profile?name=finance', '/api/v1/agent/schedules']);
+  assert.deepEqual(reads.sort(), ['/api/finance/day?today=', '/api/finance/status', '/api/finance/summary', '/api/swarm/roles/me', '/api/ui/profile?name=finance', '/api/v1/agent/schedules']);
   assert.match(page, /summary: '\/api\/finance\/home-summary'/);
   assert.match(page, /summary: '\/api\/trading\/home-summary'/);
   assert.match(page, /summary: '\/api\/kalshi\/home-summary'/);

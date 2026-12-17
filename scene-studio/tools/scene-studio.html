@@ -176,6 +176,10 @@ body.scene-foundation {margin:0;background:var(--bg-primary);color:var(--text-pr
  .scene-foundation .scene-stage {min-height:52dvh}
  .scene-views [role=tab] {padding:8px 10px}
  .scene-sheet {margin:auto 0 0;width:100%;max-width:none;border-radius:14px 14px 0 0}
+ /* 0.4.5, the phone first screen: on the first screen the type cards (or the projects) come first; the execution note
+    follows them, and the one-line prompt under New steps aside. A project keeps the note at the top. */
+ .scene-foundation .scene-viewport:has(> #home:not([hidden])) > #execution-access {order:1}
+ .scene-foundation #home-types > p.muted {display:none}
 }
 </style>
 <link rel="stylesheet" href="/shared/ui/css/editor-foundation.css" />
@@ -215,7 +219,7 @@ body.scene-foundation {margin:0;background:var(--bg-primary);color:var(--text-pr
     <section id="home" class="scene-home" aria-label="Projects">
       <div id="home-types" hidden>
         <h2>New</h2>
-        <p class="muted">Choose what to make. It opens ready, with its first preview.</p>
+        <p class="muted">Choose what to make. The 2-D game opens in Script &amp; build. The 3-D scene and Blender model open with a preview.</p>
         <div class="scene-types" data-scene-types></div>
       </div>
       <div id="home-list" hidden>

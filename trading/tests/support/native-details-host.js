@@ -10,7 +10,8 @@ async function detailsHost(){
  const original=h.ctx.intent;
  h.ctx.intent=async(name,input)=>name==='trading.accounts'?{accounts:h.accounts,errors:[],readAt:'2026-10-23T19:55:00Z'}:original(name,input);
  for(let i=1;i<23;i++)await recordAccountValue(h.ctx,'owner-a',{...a,equity:9500+i*20,cash:3000},'2026-10-'+String(i).padStart(2,'0')+'T19:55:00Z');
- h.app.get('/api/trading/bars',async(q,r)=>r.json(await h.ctx.intent('trading.bars',{symbol:String(q.query.symbol),timeframe:'1Day',connection:q.query.connection})));
+ h.app.get('/api/trading-charts/bars',async(q,r)=>r.json(await h.ctx.intent('trading.bars',{symbol:String(q.query.symbol),timeframe:'1Day',connection:q.query.connection})));
+ h.app.get('/api/trading/paper/values',async(q,r)=>{const out=await require('../../routes/trading-paper-routes').paperHandlers({pool:h.ctx.pool}).values(q);r.status(out.status).json(out.body);});
  h.app.get('/api/trading/accounts',(_q,r)=>r.json({nativeReadOnly:true,accounts:h.accounts,books:[]}));
  h.app.get('/api/trading/summary',(_q,r)=>r.json({accounts:h.accounts.map(a=>({...a,nativeReadOnly:true,notTrading:true})),positions:[]}));
  h.app.get('/api/trading/status',(_q,r)=>r.json({liveEnabled:false,paperConfigured:false,liveConfigured:false,guardrails:{}}));

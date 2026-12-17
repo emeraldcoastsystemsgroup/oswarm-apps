@@ -1,4 +1,12 @@
-# Video Studio (video) — OSHAL app package
+# Video Studio (video) — Open Swarm app package
+
+1.14.6 (`CREATE-TOOL-VIDEO-04`, `-09`, `-12`) delivers owned media library discovery (`GET /editor/media`, `video-list-media`, and the on-screen **Uploaded library** panel in Add media so the concierge and person can place existing uploads with `addSource` + `addClip`), non-destructive version history and concierge undo (`POST /editor/projects/:id/revisions/restore`, `video-list-revisions`, approval-held `video-restore-revision`, and the **Project → Version history…** sheet with per-revision **Restore**), and timeline management parity (`duplicateClip` preserving all clip settings, `renameTrack`, and `deleteTrack` refusing to remove the last remaining track, on screen and through `video-apply-edits`). Uses existing own editor permissions only. Proven across model, forced-RLS PostgreSQL HTTP routes, concierge tools and Chromium Playwright at `1440x900` and `412x915` in `tests/video-tool-parity.test.mjs` (Test Lab case `video-tool-parity`).
+
+1.14.5 (`CREATE-TOOL-VIDEO-02`) adds vertical (`9:16`), square (`1:1`) and landscape (`16:9`, default) project aspect ratios across the manual timeline model (v1 and v2), the FFmpeg sequential and multitrack compilers (even-pixel dimensions for `preview`, `720p`, `1080p` and `4k`), the on-screen **New project** sheet and `#projectAspectRatio` selector (updating the live preview stage and export dimension readout), and the concierge (`video-new-project` optional `aspectRatio`, `video-apply-edits` `project` patch, and `GET /editor/capabilities` `aspectRatios`). Proven with real `ffmpeg`/`ffprobe` MP4 exports (`720x1280`, `720x720`, `1280x720`) and Chromium Playwright at `1440x900` and `412x915` in `tests/editor-aspect-ratio.test.mjs` (Test Lab case `editor-aspect-ratio`).
+
+1.14.4 closes the cold-load / early-press concierge gap on Video's editor inside Today (including Create's `create-video` screen): `editor-concierge-early.js` claims Today's bar Concierge synchronously as `editor.html` parses so Create's floating ball steps aside immediately instead of remaining visible while the editor's ES module graph loads, and any Concierge press during module startup opens Video's own concierge (`video-editor`) once `bindVideoFoundation` finishes instead of being collapsed into zero open windows. Proven at 412x915 and 1440x900 by `tests/video-one-chat-window.test.mjs` (Test Lab case `one-chat-window`).
+
+1.14.3 makes the video editor's Concierge sheet close from the one chat window's own Close on a phone. The editor's Concierge (the tool row's ✦ Concierge) opens a sheet holding the kernel's one Jarvis chat window as Video's concierge (`video-editor`); the window's Close said `editor-concierge:hide` from the pane, which the editor shell hears on a desktop but which never reached it from the sheet, so the sheet stayed over the editor and the next tap landed on the window. The sheet now closes on that event, as AI Office's does. Proven inside the shipped Today page at 412x915 with touch and 1440x900 by `tests/video-one-chat-window.test.mjs` (Test Lab case `one-chat-window`).
 
 1.9.1 adds the company audience view beside the family one (ADR-164 D6): Studio, Orbit and Commons (the Business shells) open this package's first surface with `?audience=company`, and the shared kit paints the same account-scoped card in the company grammar; the reads and the model are unchanged. Proven by `tests/audience-view.test.cjs` (Test Lab case `audience-view`) and the store's `scripts/audience-views.browser.cjs` over `tests/audience-view.fixture.cjs`, which expects the same card under both audiences.
 
@@ -118,6 +126,7 @@ screen (all below).
   validated timeline into one fixed FFmpeg argument array.
   - The only document values that reach the filter graph are range-checked integers.
   - Title text goes to server-named files that drawtext reads with expansion off.
+  - Long titles fit within a horizontal safe area. Preview and export use the same canvas-relative sizing at every output resolution.
   - Media are server-resolved local files, read through the file protocol with an explicit demuxer.
   - Nothing runs through a shell.
 

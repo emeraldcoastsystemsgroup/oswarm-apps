@@ -264,6 +264,15 @@
   .vgrid > * { min-width:0; }
   .vcard .vbar, .vcard .pubwrap { flex-wrap:wrap; }
   .vcard .pubwrap { min-width:0; max-width:100%; }
+  @media (max-width:760px) {
+    .plats {
+      flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden;
+      overscroll-behavior-x:contain; -webkit-overflow-scrolling:touch;
+      scrollbar-width:none; max-width:100%; padding-bottom:2px;
+    }
+    .plats::-webkit-scrollbar { display:none; }
+    .plat { flex:0 0 auto; white-space:nowrap; min-height:44px; }
+  }
   @media (max-width:640px) {
     .wrap { padding:20px 15px 70px; }
     .greet { font-size:23px; }

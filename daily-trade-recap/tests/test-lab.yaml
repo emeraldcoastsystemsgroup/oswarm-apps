@@ -105,3 +105,29 @@ cases:
     limits:
       timeoutMs: 15000
     installation: never
+  - id: read-recorded-recap-browser
+    name: Read the saved summary for a recorded session
+    purpose: Open an already recorded synthetic paper-session recap in the actual Native cockpit.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/daily-trade-recap-recorded-browser.mjs
+    expected:
+      - DAILY-TRADE-RECAP-RECORDED-SUMMARY-001 opens the newest saved summary from the dated row.
+      - The disclosure can close and reopen after Refresh evidence with no external media action.
+      - The companion read verifies that another scoped person sees no report.
+    prerequisites:
+      - runner:node
+      - browser:chromium
+      - fixture:store-toolchain
+      - fixture:disposable-native-recorded-trade-recap
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the browser and retire the synthetic users, database and journal.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never

@@ -14,7 +14,7 @@ const LONG_STRATEGY = 'Congress long-term trend — whole shares — review';
 
 /** A saved report with two connected accounts, one carrying fills and a long strategy name. */
 function savedReport() {
-  return { version: 2, title: 'The OSHAL report', presenter: 'Jamie Lee', sessionDate: SESSION,
+  return { version: 2, title: 'The Open Swarm report', presenter: 'Jamie Lee', sessionDate: SESSION,
     generatedAt: '2026-11-02T23:05:00.000Z',
     headlines: ['2 connected real accounts · $20,000.00 current equity.'],
     live: [{ label: 'Trading …9999', equity: 10000, cash: 500, strategyName: LONG_STRATEGY, authority: 'active',
@@ -86,7 +86,7 @@ const probe = (file) => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-sho
 
 test('the slides say the day and a long value never prints over its label', () => {
   const slides = film.accountSlides(savedReport(), savedReport().live[0]);
-  assert.deepEqual(slides.map((s) => s.title), ['The OSHAL report', 'The account', `Today's trades — ${SESSION}`, 'Positions', 'The desk']);
+  assert.deepEqual(slides.map((s) => s.title), ['The Open Swarm report', 'The account', `Today's trades — ${SESSION}`, 'Positions', 'The desk']);
   assert.match(slides[2].say, /Bought 1 S P Y at 100 dollars\. Sold 2 B I L at 100 dollars/);
   assert.deepEqual(slides[2].lines[0], ['Buy 1 SPY', '$100.00 · $100.00']);
   assert.deepEqual(slides[3].lines[0], ['SPY · 10 shares', '$7,000.00 · 70%']);

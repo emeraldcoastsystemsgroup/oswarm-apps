@@ -1,10 +1,12 @@
 
 export const BASE = '/api/video/editor';
 let nativeChunkBytes = null;
+let originalWebm = false;
 /** @description Select only the server-advertised bounded native transport. */
-export function configureMediaTransport(transport) {
+export function configureMediaTransport(transport, supportsOriginalWebm = false) {
   nativeChunkBytes = Number.isInteger(transport?.chunkBytes) && transport.chunkBytes > 0 && transport.chunkBytes <= 131072
     ? transport.chunkBytes : null;
+  originalWebm = supportsOriginalWebm === true;
 }
 /** @description Hash and send one fixed offset; uncertain mutations are never retried automatically. */
 async function uploadChunks(kind, file) {
@@ -24,6 +26,9 @@ async function uploadChunks(kind, file) {
 
 /** @description Plain-language explanations for the server's stable refusal codes. */
 const WORDS = Object.freeze({
+  video_edit_caption_service_unavailable: 'Speech recognition is unavailable on this installation. Try again later or add captions by hand.',
+  video_edit_caption_audio_unavailable: 'The clip audio could not be prepared for speech recognition. You can add captions by hand.',
+  video_edit_caption_busy: 'The video engine is busy. Try Auto captions again in a moment.',
   video_edit_motion_source_mismatch: 'The composition link does not match your verified media. Import its real Motion render again.',
   video_edit_motion_source_unavailable: 'That Motion source is no longer available with your current access.',
   video_edit_motion_exchange_unavailable: 'Motion exchange is not available on this installation.',
@@ -49,6 +54,9 @@ const WORDS = Object.freeze({
   video_edit_sound_not_found: 'That sound effect is not in the library.',
   video_edit_export_resolution_invalid: 'Choose 720p, 1080p, or 4K resolution.',
   video_edit_export_fps_invalid: 'Choose 30 fps or 60 fps.',
+  video_edit_no_prior_revision: 'There is no earlier saved version to restore yet.',
+  video_edit_revision_already_current: 'That revision is already the current version.',
+  video_edit_revision_not_found: 'That saved revision is no longer available.',
 });
 
 /**
@@ -56,6 +64,9 @@ const WORDS = Object.freeze({
  * @param {Error & {code?: string, status?: number}} error Failure. @returns {string} Sentence.
  */
 export function describe(error) {
+  if (error?.code === 'video_edit_media_unsupported' && originalWebm) {
+    return 'Choose an H.264 MP4 or a VP8 or VP9 WebM clip. Choose WAV for music.';
+  }
   if (error?.code && WORDS[error.code]) return WORDS[error.code];
   if (error?.status === 401) return WORDS.video_edit_verified_identity_required;
   if (error?.status === 403) return WORDS.video_edit_permission_denied;

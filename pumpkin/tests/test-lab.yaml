@@ -1,5 +1,30 @@
 version: 1
 cases:
+  - id: installed-poll-relay
+    name: Installed Pumpkin pairing and poll relay with exact cleanup
+    purpose: >-
+      Run node pumpkin/tests/installed-poll-acceptance.mjs --execute with
+      OSHAL_PUMPKIN_ACCEPTANCE_BASE_URL, OSHAL_PUMPKIN_ACCEPTANCE_TOKEN and
+      OSHAL_PUMPKIN_ACCEPTANCE_OUTPUT. Use an existing authorized actor, one unique
+      room and one synthetic line; the HTTP poll clients are the entire projector
+      fixture. Require fewer than ten saved responses, well below the forty-row
+      retention bound; preserve baseline rows. No projector browser, speech,
+      model/provider, physical output, service-secret bypass or identity grant.
+    level: live
+    runner:
+      kind: external
+      scope: package
+      files: [tests/installed-poll-acceptance.mjs]
+    expected:
+      - The native register route names poll transport; wrong pairing tokens refuse with403, and the correct synthetic speak then Stop events arrive in order for one polling client.
+      - The synthetic line persists once as mimic; delete only its captured exact row, preserve baseline IDs and verify the temporary room expires and then polls as409. Cleanup failure fails the case and retains a private recovery journal.
+    prerequisites: [runner:node, credential:pumpkin-acceptance-actor, install:pumpkin]
+    sideEffects: external-write
+    isolation:
+      mode: live
+      cleanup: Delete only the captured uniquely named synthetic response, preserve preexisting rows, stop polling/heartbeats and verify the90-second idle room expires within125 seconds. Retain public result evidence; keep the private pairing journal only on incomplete cleanup.
+    limits: {timeoutMs: 180000, maxMemoryMb: 256}
+    installation: never
   - id: audience-view
     name: Audience view contract
     purpose: >-
@@ -149,6 +174,7 @@ cases:
       files:
         - tests/pumpkin-views.test.cjs
     expected:
+      - Save as new look uses an in-page name form that keeps invalid input editable and saves a corrected name.
       - Show is the default and holds the look, mode, Speak and Saved responses; Look & setup holds the editor, projector setup and phone remote.
       - Say it and Save as new look are the only primaries; Launch Projector is a secondary with an SVG icon; the selected mode is inverted.
       - Stop is a live secondary control beside Ask the pumpkin bound to stopAll() with no remaining backlog placeholder attributes.
@@ -215,6 +241,28 @@ cases:
       - POST /rooms/stop delivers stop to SSE and polling projectors with a valid pairing token and refuses bad tokens or foreign owners with 403.
       - POST /stop silences the owner's live rooms for concierge OIDC or service secret and refuses MOCK_OIDC, forged secrets, and dark rooms.
       - PumpkinFace.stop() snaps the jaw shut to zero immediately and PumpkinAudio.forceStop() aborts mid-synthesis without falling through to browser TTS.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+
+  - id: pumpkin-bot-tools-contract
+    name: Inline concierge posture, tool schemas, and tool_call fence contract
+    purpose: 'Verify pumpkin-bot declares explicit inline posture, chatBot binding, object inputSchemas on all declared tools, and valid ```tool_call {"tool": ...} syntax for oshald.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/pumpkin-bot-tools-contract.test.cjs
+    expected:
+      - pumpkin-bot declares posture inline and chatBot pumpkin-bot with object inputSchemas on pumpkin-rooms, pumpkin-speak, and pumpkin-stop.
+      - MEDIA-PUMPKIN-LOOK-READ-001 uses the existing owner-scoped GET for the exact named saved look without changing the saved look or a projector.
+      - Every ```tool_call fence in personas/pumpkin-bot.yaml uses the "tool" key (never "name") naming a declared tool.
     prerequisites:
       - runner:node-test
     sideEffects: none

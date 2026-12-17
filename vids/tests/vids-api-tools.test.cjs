@@ -9,36 +9,79 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..');
-const yaml = require(path.join(ROOT, '..', 'scripts', 'toolchain', 'node_modules', 'js-yaml'));
+const toolchain = process.env.STORE_CI_TOOLCHAIN || path.join(ROOT, '..', 'scripts', 'toolchain');
+const yaml = require(path.join(toolchain, 'node_modules', 'js-yaml'));
 const manifest = yaml.load(fs.readFileSync(path.join(ROOT, 'oshal-app.yaml'), 'utf8'));
 const persona = yaml.load(fs.readFileSync(path.join(ROOT, 'personas', 'vids-operator.yaml'), 'utf8'));
 const routes = fs.readFileSync(path.join(ROOT, 'routes', 'vids-routes.js'), 'utf8');
+const publishRoutes = fs.readFileSync(path.join(ROOT, 'routes', 'vids-publish-routes.js'), 'utf8');
+const controlRoutes = fs.readFileSync(path.join(ROOT, 'routes', 'vids-job-controls.js'), 'utf8');
 const tool = (name) => manifest.tools.find((t) => t.name === name);
 
-test('each tool is route-backed on a route the compiled module mounts under /api/vids', () => {
-  for (const [name, method, route] of [['vids-jobs', 'get', '/jobs'], ['vids-generate-clip', 'post', '/jobs'], ['vids-brand-graphic', 'post', '/brand']]) {
+test('each Vids operator tool is route-backed on a route the compiled modules mount under /api/vids', () => {
+  const cases = [
+    ['vids-jobs', 'GET', '/api/vids/jobs', routes, "router.get('/jobs'"],
+    ['vids-generate-clip', 'POST', '/api/vids/jobs', routes, "router.post('/jobs'"],
+    ['vids-brand-graphic', 'POST', '/api/vids/brand', routes, "router.post('/brand'"],
+    ['vids-generate-story', 'POST', '/api/vids/story', routes, "router.post('/story'"],
+    ['vids-export-status', 'GET', '/api/vids/jobs/{input.id}/artifact', publishRoutes, 'router.get(BASE'],
+    ['vids-publish-export', 'POST', '/api/vids/jobs/{input.id}/artifact/publish', publishRoutes, 'router.post(`${BASE}/publish`'],
+    ['vids-revoke-export', 'POST', '/api/vids/jobs/{input.id}/artifact/unpublish', publishRoutes, 'router.post(`${BASE}/unpublish`'],
+    ['vids-remove-export', 'DELETE', '/api/vids/jobs/{input.id}/artifact', publishRoutes, 'router.delete(BASE'],
+    ['vids-cancel-job', 'POST', '/api/vids/jobs/{input.id}/cancel', controlRoutes, "router.post('/jobs/:id/cancel'"],
+    ['vids-retry-job', 'POST', '/api/vids/jobs/{input.id}/retry', controlRoutes, "router.post('/jobs/:id/retry'"],
+  ];
+  for (const [name, method, endpoint, source, marker] of cases) {
     const t = tool(name);
     assert.ok(t, `${name} is declared`);
     assert.equal(t.executor.executorType, 'api');
-    assert.equal(t.executor.apiEndpoint, `${method.toUpperCase()} /api/vids${route}`);
-    assert.ok(routes.includes(`router.${method}('${route}'`), `${method} ${route} is mounted`);
+    assert.equal(t.executor.apiEndpoint, `${method} ${endpoint}`);
+    assert.ok(source.includes(marker), `${name}: compiled route mounts ${marker}`);
   }
 });
 
-test('generating is held for approval, reading is not, and the brand route\'s confirm is required', () => {
-  assert.equal(tool('vids-jobs').requiresApproval, false);
-  assert.equal(tool('vids-generate-clip').requiresApproval, true);
-  assert.equal(tool('vids-brand-graphic').requiresApproval, true);
-  assert.deepEqual(tool('vids-brand-graphic').inputSchema.properties.confirm, { type: 'boolean', const: true });
-  assert.ok(tool('vids-brand-graphic').inputSchema.required.includes('confirm'));
+test('orientation and insertMode enums match backend contracts and approval posture is enforced', () => {
+  const clip = tool('vids-generate-clip');
+  assert.deepEqual(clip.inputSchema.properties.orientation.enum, ['Landscape', 'Portrait', 'Square']);
+  assert.deepEqual(clip.inputSchema.properties.insertMode.enum, ['Insert', 'Extend', 'none']);
+  const story = tool('vids-generate-story');
+  assert.deepEqual(story.inputSchema.properties.orientation.enum, ['Landscape', 'Portrait', 'Square']);
+
+  for (const ro of ['vids-jobs', 'vids-export-status']) {
+    assert.equal(tool(ro).requiresApproval, false, `${ro} is read-only`);
+    assert.equal(tool(ro).defaultAuthMode, 'auto', `${ro} is auto`);
+  }
+  for (const mut of [
+    'vids-generate-clip', 'vids-brand-graphic', 'vids-generate-story',
+    'vids-publish-export', 'vids-revoke-export', 'vids-remove-export',
+    'vids-cancel-job', 'vids-retry-job',
+  ]) {
+    assert.equal(tool(mut).requiresApproval, true, `${mut} requires approval`);
+    assert.equal(tool(mut).defaultAuthMode, 'ask', `${mut} defaults to ask`);
+    assert.ok(typeof tool(mut).cardText === 'string' && tool(mut).cardText.trim().length > 0, `${mut} declares cardText`);
+  }
+  for (const confirmed of ['vids-brand-graphic', 'vids-publish-export', 'vids-revoke-export', 'vids-remove-export']) {
+    assert.deepEqual(tool(confirmed).inputSchema.properties.confirm, { type: 'boolean', const: true });
+    assert.ok(tool(confirmed).inputSchema.required.includes('confirm'));
+  }
+  assert.ok(tool('vids-publish-export').inputSchema.required.includes('sha256'));
 });
 
-test('the operator authorizes the tools and is told to call them instead of stopping at a prompt', () => {
+test('the operator authorizes all parity tools and is told to call them instead of stopping at a prompt', () => {
   assert.equal(persona.authorizations['vids-jobs'], 'auto');
-  assert.equal(persona.authorizations['vids-generate-clip'], 'approval');
-  assert.equal(persona.authorizations['vids-brand-graphic'], 'approval');
+  assert.equal(persona.authorizations['vids-export-status'], 'auto');
+  for (const mut of [
+    'vids-generate-clip', 'vids-brand-graphic', 'vids-generate-story',
+    'vids-publish-export', 'vids-revoke-export', 'vids-remove-export',
+    'vids-cancel-job', 'vids-retry-job',
+  ]) {
+    assert.equal(persona.authorizations[mut], 'approval', `${mut} authorized as approval`);
+  }
   assert.match(persona.perspective, /call vids-generate-clip once/);
   assert.match(persona.perspective, /do not stop at the shaped\s+prompt/);
+  for (const name of ['vids-generate-story', 'vids-export-status', 'vids-publish-export', 'vids-revoke-export', 'vids-remove-export', 'vids-cancel-job', 'vids-retry-job']) {
+    assert.ok(persona.perspective.includes(name), `persona perspective documents ${name}`);
+  }
 });
 
 test('a recap asked for in a conversation becomes an anchor clip from the figures given, never invented ones', () => {
@@ -47,4 +90,3 @@ test('a recap asked for in a conversation becomes an anchor clip from the figure
   assert.match(persona.perspective, /Never invent\s+or round a figure/);
   assert.doesNotMatch(persona.perspective, /In a conversation you hold no tool/);
 });
-

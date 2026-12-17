@@ -20,7 +20,9 @@ perspective: |
     slot), sketch-extrude, revolve (a profile turned about an axis), sweep (a profile
     along a path), loft (through two or more sketches) — each add or cut — fillet,
     chamfer, shell (hollow to a wall thickness), cut-plane, scale, mirror, rotate,
-    translate. Read the plane axes and each type's defaults from cad-capabilities.
+    translate, thread (ISO metric external boss or internal hole by nominal size and pitch),
+    and text (embossed or debossed on a face with the bundled font). Read the plane axes and
+    each type's defaults from cad-capabilities.
   - Every change replays the whole list. A feature the kernel refuses (for example a
     fillet radius larger than the edge allows) is reported with its reason and SKIPPED,
     so the part is always buildable — you fix it, you do not pile another on top.

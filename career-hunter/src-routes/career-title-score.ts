@@ -403,7 +403,7 @@ export async function runTitlePassForUser(
 }
 
 /** Advance the daily cursor only after a title-scoring child exits successfully. */
-async function markTitlePassCursor(pool: AppContext['pool'], userSub: string): Promise<void> {
+export async function markTitlePassCursor(pool: AppContext['pool'], userSub: string): Promise<void> {
   if (nativeOwnerMounted()) {
     // Bot-run continuations may score and log, but may not issue SQL. Keep this
     // cursor inside the already-admitted owner stage: a failed publication cannot

@@ -62,6 +62,41 @@ async function launch(t, opts, args) {
   return { fx, browser };
 }
 
+test('slow fleet reads do not overlap and discovery waits while the page is hidden', { timeout: 15000 }, async (t) => {
+  const { fx, browser } = await launch(t);
+  const page = await browser.newPage(DESKTOP);
+  await page.clock.install();
+  let reads = 0, release, secondStarted;
+  const held = new Promise((resolve) => { release = resolve; });
+  const second = new Promise((resolve) => { secondStarted = resolve; });
+  await page.route('**/api/camera/fleet', async (route) => {
+    if (++reads === 2) { secondStarted(); await held; }
+    await route.continue().catch(() => {});
+  });
+  try {
+    await page.goto(`${fx.base}/camera`);
+    await page.waitForFunction(() => document.querySelector('#fleetList')?.textContent.includes('No camera node'));
+    await page.clock.runFor(15100);
+    await second;
+    await page.clock.runFor(6000);
+    assert.equal(reads, 2, 'an unanswered fleet request prevents overlapping background reads');
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    const response = page.waitForResponse((res) => res.url().endsWith('/api/camera/fleet'));
+    release();
+    await response;
+    await page.clock.runFor(31000);
+    assert.equal(reads, 2, 'a hidden tab does not discover cameras in the background');
+    const resumed = page.waitForResponse((res) => res.url().endsWith('/api/camera/fleet'));
+    await page.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); });
+    assert.equal((await resumed).status(), 200);
+    assert.equal(reads, 3, 'the fleet is refreshed as soon as the tab returns');
+    assert.deepEqual(fx.controls, []);
+  } finally { release(); await page.close(); }
+});
+
 test('no camera node: only This device, with a live preview, a 64px shutter at the bottom centre and no fleet panel', async (t) => {
   assert.ok(fs.existsSync(path.join(COCKPIT_JS, 'app-workflows.js')), 'the kernel checkout must be present (set OSHAL_KERNEL_ROOT)');
   const { fx, browser } = await launch(t, {});
@@ -84,6 +119,38 @@ test('no camera node: only This device, with a live preview, a 64px shutter at t
     assert.deepEqual(dialogs, []);
     await ctx.close();
   }
+});
+
+test('MEDIA-CAMERA-NATIVE-REMOTE-STATUS-001 shows remote availability on the local Camera screen', async (t) => {
+  const { fx, browser } = await launch(t, { nativeUnavailable: true }, []);
+  const { page, dialogs } = await open(browser, fx.base, { viewport: { width: 390, height: 844 } });
+  const notice = page.getByRole('status').filter({ hasText: 'Remote camera capture is unavailable on this installation.' });
+  await notice.waitFor({ state: 'visible', timeout: 3000 });
+  assert.equal(await page.getByRole('button', { name: 'Turn on camera' }).isVisible(), true);
+  assert.equal(await page.locator('#screenCameras').isVisible(), false);
+  assert.deepEqual(fx.controls, []);
+  assert.deepEqual(dialogs, []);
+});
+
+test('MEDIA-CAMERA-EMPTY-CAPTURE-GUIDANCE-002 guides an empty capture strip while the camera is off', async (t) => {
+  const { fx, browser } = await launch(t, { nativeUnavailable: true }, []);
+  const { page, dialogs } = await open(browser, fx.base, { viewport: { width: 390, height: 844 } });
+  const strip = page.locator('#localStrip p');
+  const shutter = page.locator('#btnShutter');
+  const guidance = 'No captures yet. Turn on the camera to get started.';
+  await strip.waitFor({ state: 'visible' });
+  assert.equal(await shutter.isDisabled(), true);
+  assert.equal(await strip.textContent(), guidance);
+  await page.getByRole('button', { name: 'Timelapse', exact: true }).click();
+  assert.equal(await shutter.isDisabled(), true);
+  assert.equal(await strip.textContent(), guidance);
+  await page.reload();
+  await strip.waitFor({ state: 'visible' });
+  assert.equal(await page.getByRole('button', { name: 'Photo', exact: true }).getAttribute('aria-pressed'), 'true');
+  assert.equal(await shutter.isDisabled(), true);
+  assert.equal(await strip.textContent(), guidance);
+  assert.deepEqual(fx.controls, []);
+  assert.deepEqual(dialogs, []);
 });
 
 test('this device: a photo, a video and a timelapse save to this computer and land in the strip; clearing it confirms in the page', async (t) => {

@@ -1,6 +1,7 @@
 
 import { buildDrone, DRONE_FITS, type DroneDesign, type DroneFit } from './parts-model';
 import { sizeHover } from './propulsion';
+import { mediumById, type Medium } from '../medium/medium';
 
 const n0 = (v: number): string => v.toFixed(0);
 const n1 = (v: number): string => v.toFixed(1);
@@ -8,8 +9,9 @@ const n1 = (v: number): string => v.toFixed(1);
 /** @description The sizing table across candidate props, masses and batteries, plus the chosen fits. */
 export function sizingTable(): string {
   const rows: string[] = ['| Props | AUW | Battery | Disc loading | P electrical | Hover (theory) | Thrust per motor: hover / T:W 2 |', '|---|---|---|---|---|---|---|'];
+  const air = mediumById('air') as Medium;
   for (const propIn of [5, 6, 7]) for (const auwG of [750, 850]) for (const [cells, mAh, g] of [[4, 1500, 175], [4, 2200, 240]] as const) {
-    const s = sizeHover({ propIn, auwG, cells, mAh });
+    const s = sizeHover({ propIn, auwG, cells, mAh }, undefined, air);
     rows.push(`| ${propIn} in | ${auwG} g | ${cells}S ${mAh} mAh, ${g} g | ${n0(s.discLoadingNm2)} N/m² | ${n0(s.pElectricalW)} W | ${n1(s.hoverMin)} min | ${n0(s.thrustPerMotorHoverG)} g / ${n0(s.thrustPerMotorTw2G)} g |`);
   }
   for (const id of Object.keys(DRONE_FITS) as DroneFit[]) {

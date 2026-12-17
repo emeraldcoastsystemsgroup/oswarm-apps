@@ -36,7 +36,14 @@ input[type=text],input[type=password],input[type=number],select{min-height:44px}
 label:has(>input[type=checkbox]){display:inline-flex;align-items:center;gap:10px;min-height:44px}
 input[type=checkbox]{width:22px;height:22px}
 @media (pointer: coarse){input,select,textarea{font-size:16px!important}}
-.card[hidden],#nativeWorkflow[hidden]{display:none!important}
+.card[hidden],#nativeWorkflow[hidden],.settings-apply-device[hidden],#settingsApplyDeviceNotice[hidden]{display:none!important}
+.settings-apply-device{margin-top:14px;padding-top:12px;border-top:1px solid var(--ds-hairline,var(--line));max-width:100%;overflow-wrap:anywhere}
+.settings-apply-device .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.settings-apply-device .ready-change{margin-top:8px;padding:10px 12px;border:1px solid var(--ds-edge,var(--line));border-radius:var(--ds-radius-m,10px);background:var(--ds-surface-2,var(--control))}
+.settings-apply-device .ready-change p{margin:0 0 8px}
+.settings-apply-device .ready-change ul{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:8px}
+.settings-apply-device .ready-change li{overflow-wrap:anywhere}
+#settingsApplyDeviceNotice.error{color:var(--bad)}
 @media (max-width: 640px) {
   .lede { display: none; }
   .row { flex-direction: column; align-items: flex-start; }
@@ -59,6 +66,9 @@ input[type=checkbox]{width:22px;height:22px}
     <li><a href="#keys" data-open="keys">Email updates<small>Replies about your applications<span data-administrator>, and the AI and web search Career uses</span></small></a></li>
     <li><a href="#accounts" data-open="accounts">Accounts<small>Gmail for application replies and how LinkedIn uses your browser</small></a></li>
     <li><a href="#materials" data-open="materials">Résumé and materials<small>Your résumé, work samples and other materials</small></a></li>
+    <li><a href="/api/career-hunter/saved-answers-ui" id="savedAnswersLink">Saved answers<small>Answers Career may give on an employer’s form, and the ones you kept</small></a></li>
+    <li><a href="/api/career-hunter/history-ui" id="historyLink">History<small>Archived jobs, 90-day automatic file cleanup, and your submitted or failed outcomes</small></a></li>
+    <li><a href="#refresh" id="applyDeviceLink">Computer for applying<small>Choose which connected computer Career applies from</small></a></li>
   </ul>
   <button type="button" class="ck-tertiary" id="sectionBack">‹ Settings</button>
 
@@ -82,8 +92,8 @@ input[type=checkbox]{width:22px;height:22px}
     <h2>Sources &amp; pull health</h2>
     <p class="hint">Review each employer's careers address, supported job board and last pull result. Add your own careers URLs under Companies I want. Source failures stay separate from a successful refresh.</p>
     <div class="row">
-      <a class="btn" href="/api/career-hunter/search-ui">Open jobs &amp; map</a>
-      <a class="btn" id="adminSources" href="/api/career-hunter/companies-admin" hidden>Source configuration &amp; pull health (administrator)</a>
+      <a class="btn" href="/api/career-hunter/search-ui" data-career-tool="career-search">Open jobs &amp; map</a>
+      <a class="btn" id="adminSources" href="/api/career-hunter/companies-admin" data-career-tool="career-companies" hidden>Source configuration &amp; pull health (administrator)</a>
       <a class="btn" href="#companies" data-open="companies">Companies I want</a>
     </div>
     <p class="hint" id="refreshHealth" role="status">Checking refresh status…</p>
@@ -145,13 +155,31 @@ input[type=checkbox]{width:22px;height:22px}
     </div>
   </div>
 
+  <div class="card" id="applicationWorkflow" data-section="refresh">
+    <h2>Saved-job preparation</h2>
+    <p class="hint">Off unless you turn it on. Career can prepare your saved jobs in the background, using your main résumé and any tailoring already saved for each job. This includes your existing saved jobs. New preparations use the choice below.</p>
+    <p class="hint" id="workflowExperience">Other experience: each job is prepared with its own choice, or with the one you prepared your last application with. Until you have chosen once, Career asks first and the job waits.</p>
+    <label class="choice"><input type="checkbox" id="workflowEnabled" disabled> Prepare saved jobs for me</label>
+    <fieldset id="workflowChoices" disabled><legend>Before an application is ready to submit</legend>
+      <label class="choice"><input type="radio" name="workflowMode" value="review" checked> Review each application first</label>
+      <label class="choice"><input type="radio" name="workflowMode" value="automatic"> Let Career finish preparation by itself</label>
+    </fieldset>
+    <p class="hint">Automatic preparation ends at ready to submit with the employer’s link. Career does not send an application to an employer automatically. Apply on the employer’s form, or separately approve the exact packet for a connected computer to send. Anything stuck stays in Prepared with a reason.</p>
+    <p class="hint">Turning this off stops future preparations. Work already started may finish. Career does not retry stopped work by itself; open it in Prepared to review and retry.</p>
+    <button class="btn primary" id="workflowSave" disabled>Save preparation choice</button>
+    <p id="workflowState" role="status">Reading your preparation choice…</p>
+    <a class="btn" href="/api/career-hunter/board-native?view=queue" data-career-tool="career-submissions">Open Prepared</a>
+  </div>
+
   <div class="card" id="operationAvailability" data-section="refresh">
     <h2>Job preparation &amp; submission</h2>
     <p class="hint" id="operationModeStatus" role="status">Checking available automation controls…</p>
     <div id="nativeWorkflow" hidden>
-      <p class="hint">Nightly matching refreshes your fits. In My jobs, press <b>Prepare application</b> on a job to write its résumé and cover letter with you. On its Send step, <b>Open the employer’s form</b>, apply, and press <b>I applied</b>; with a computer connected, <b>Send it for me from my computer</b> is offered there too. Email updates watch for replies to the applications you have recorded.</p>
-      <a class="btn" href="/api/career-hunter/board-native">Open My jobs</a>
+      <p class="hint">Nightly matching refreshes your fits. In My jobs, press <b>Prepare application</b> on a job to write its résumé and cover letter with you. On its Send step, <b>Open the employer’s form</b>, apply, and press <b>Mark as submitted</b>; with a computer connected, <b>Submit with Orbit</b> is offered there too, using the connected device you choose below or in <a href="/cockpit/?app=job-apply" target="_top">Job Apply</a>. Email updates watch for replies to the applications you have recorded.</p>
+      <a class="btn" href="/api/career-hunter/board-native" data-career-tool="career-board">Open My jobs</a>
     </div>
+    <section class="settings-apply-device" id="settingsApplyDevice" aria-label="The computer Career applies from" hidden></section>
+    <p class="hint" id="settingsApplyDeviceNotice" role="status" aria-live="polite" hidden></p>
   </div>
 
   <div class="card" id="legacyDigest" data-section="keys" hidden>
@@ -248,7 +276,7 @@ input[type=checkbox]{width:22px;height:22px}
     </div>
     <div id="scopeOut" class="hint" role="status"></div>
     <h3>Nightly résumé matches</h3>
-    <p class="hint">After each evening's job refresh, this job matches recent openings to your résumé, then scores up to 50 new or changed jobs using your titles and matching area. It checks for published results every 30 minutes and runs once per evening refresh cycle. Enable, pause or run it below.</p>
+    <p class="hint">After each job refresh, this job matches recent openings to your résumé, then scores up to 50 new or changed jobs using your titles and matching area (more where your installation turns on settled scoring; the line below says what the last night did). It checks for published results every 30 minutes and runs once per evening refresh cycle, continuing at the next checks when settled scoring allows a longer night. Enable, pause or run it below.</p>
     <div id="nightlyMatchOut" class="hint" role="status"></div>
     <div id="nightlyJobState" class="hint" role="status">Checking scheduled job…</div>
     <div class="row">
@@ -481,9 +509,14 @@ async function refreshTitles(){
     : '○ No target titles yet — add some below, or upload a résumé first';
   const scope = s.searchScope;
   const nightly = s.nightlyMatching;
-  $('#nightlyMatchOut').textContent = nightly
-    ? 'Last completed '+new Date(nightly.completedAt).toLocaleString()+': '+nightly.keywordMatched+' keyword matches updated, '+nightly.scored+' AI-scored, '+nightly.skipped+' skipped.'
-    : 'No completed nightly matching pass recorded yet. The line below says whether it is turned on.';
+  $('#nightlyMatchOut').textContent = !nightly
+    ? 'No completed nightly matching pass recorded yet. The line below says whether it is turned on.'
+    : nightly.version===2
+    ? 'Last completed '+new Date(nightly.completedAt).toLocaleString()+': '+nightly.keywordMatched+' keyword matches updated, '+nightly.scored+' AI-scored (each job asked three times), '
+      +nightly.undecided+' close calls not settled yet (asked again the next night; Check my fit on a saved job settles one now), '
+      +nightly.unreadable+' could not be read, '+nightly.failed+' got no usable answer, '+nightly.notReached+' not reached yet'
+      +(nightly.continues?' (tonight\'s pass continues at the next half-hourly check).':' (scored first on the next night).')
+    : 'Last completed '+new Date(nightly.completedAt).toLocaleString()+': '+nightly.keywordMatched+' keyword matches updated, '+nightly.scored+' AI-scored, '+nightly.skipped+' skipped.';
   if (scope) {
     if (document.activeElement !== $('#scopeNear')) $('#scopeNear').value = scope.near;
     if (document.activeElement !== $('#scopeRadius')) $('#scopeRadius').value = scope.radiusMiles;
@@ -647,14 +680,15 @@ $('#targetAdd').onclick = async()=>{
 };
 /* ── UX audit: one Settings home, save on change, one Remote toggle ─────────────── */
 const SECTIONS=['matching','companies','imports','refresh','keys','accounts','materials'];
+function sectionAsked(){ return location.hash.slice(1)||new URLSearchParams(location.search).get('section')||''; }
 function showSection(){
-  const id=location.hash.slice(1), on=SECTIONS.includes(id);
+  const id=sectionAsked(), on=SECTIONS.includes(id);
   if(on) document.documentElement.dataset.settingsSection=id; else delete document.documentElement.dataset.settingsSection;
   document.querySelectorAll('[data-section]').forEach(card=>card.classList.toggle('off-section',on&&card.dataset.section!==id));
   if(on) window.scrollTo({top:0});
 }
 window.addEventListener('hashchange',showSection);
-$('#sectionBack').onclick=()=>{ history.replaceState(null,'',location.pathname+location.search); showSection(); };
+$('#sectionBack').onclick=()=>{ const q=new URLSearchParams(location.search); q.delete('section'); history.replaceState(null,'',location.pathname+(q.size?'?'+q:'')); showSection(); };
 /* Save on change with a quiet "Saved" caption (§5.5); imports and keys keep their buttons, they are events. */
 function savedCaption(key,ok){ const el=document.querySelector('[data-saved="'+key+'"]'); if(el){ el.textContent=ok?'Saved':'Not saved'; clearTimeout(el._t); el._t=setTimeout(()=>{el.textContent='';},4000); } }
 function saveOnChange(ids,button,key){
@@ -694,6 +728,9 @@ refreshNightlyJob();
 refreshMailJob();
 refreshTargets();
 </script>
+<script src="/api/career-hunter/static/career-submit.js"></script>
+<script src="/api/career-hunter/static/career-apply-ready.js"></script>
+<script src="/api/career-hunter/static/career-workflow-settings.js"></script>
 <script src="/api/career-hunter/static/career-settings-support.js"></script>
 <script src="/api/career-hunter/static/career-job-actions.js"></script>
 <script src="/api/career-hunter/static/career-accounts.js"></script>

@@ -107,6 +107,6 @@ test('the shipped Connections page saves a key file through the connect route, l
   await page.locator('#commands-status').getByText('Your SSH connection is revoked and cannot be used: open Connections, Your SSH connection',{exact:false}).waitFor();assert.equal(await page.locator('#commands-history').locator('article').count(),1,'a revoked connection does not clear the page');
   // A lapsed session empties the page and the card names the way back.
   denied=true;await page.goto(base+'#connections');
-  await page.getByText('Access changed.',{exact:false}).first().waitFor();assert.match(await page.locator('#ssh-conn-standing').textContent(),/^(Sign in through OSHAL to continue, then press Refresh records\.|Refresh to read your SSH connection\.)$/,'the card keeps nothing of the earlier connection and names the way back');assert.equal(await page.locator('#provider-rows .provider-row').count(),0);assert.deepEqual(errors,[]);
+  await page.getByText('Access changed.',{exact:false}).first().waitFor();assert.match(await page.locator('#ssh-conn-standing').textContent(),/^(Sign in through Open Swarm to continue, then press Refresh records\.|Refresh to read your SSH connection\.)$/,'the card keeps nothing of the earlier connection and names the way back');assert.equal(await page.locator('#provider-rows .provider-row').count(),0);assert.deepEqual(errors,[]);
  }finally{await browser?.close();if(server){server.closeAllConnections();await new Promise(r=>server.close(r));}await f.close();}
 });

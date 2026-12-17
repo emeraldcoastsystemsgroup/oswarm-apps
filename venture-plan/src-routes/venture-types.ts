@@ -211,6 +211,35 @@ export interface Quote {
   receivedAt: string;
 }
 
+/** Lifecycle status of an attached quote document awaiting operator review. */
+export type QuoteInboxStatus = 'pending' | 'promoted' | 'dismissed';
+
+/** A deterministically parsed supplier quote document in the owner's inbox. */
+export interface QuoteInboxItem {
+  id: string;
+  ventureId: string;
+  filename: string;
+  mimeType: string;
+  byteSize: number;
+  sha256: string;
+  rawExcerpt: string;
+  extracted: {
+    vendorName: string | null;
+    itemLabel: string | null;
+    unitPriceMicros: number | null;
+    currency: string | null;
+    moq: number | null;
+    leadTimeDays: number | null;
+    incoterm: string | null;
+    quoteRef: string | null;
+    extractionNotes: string[];
+  };
+  status: QuoteInboxStatus;
+  promotedQuoteId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 /** An append-only rate snapshot used to convert one or more foreign quotes. */
 export interface FxAssumption {
   id: string;

@@ -95,11 +95,11 @@ cases:
 
   - id: durable-source-projects
     name: Durable owned source and assistant handoff
-    purpose: Drive real Chromium through the package typed HTTP routes into disposable application-owned FORCE-RLS PostgreSQL.
+    purpose: Drive real Chromium through the package typed HTTP routes (including creative-studio-source-list and creative-studio-source-read) into disposable application-owned FORCE-RLS PostgreSQL.
     level: browser
     runner: {kind: node-test, scope: package, files: [tests/source-projects-browser.test.mjs]}
     expected:
-      - Focused edits save and reopen with stable source object IDs and immutable revisions.
+      - Focused edits save and reopen with stable source object IDs and immutable revisions, covering creative-studio-source-list (GET /api/creative-studio/source-projects) and creative-studio-source-read (GET /api/creative-studio/source-projects/{id}).
       - Assistant edits refresh the same document while concurrent browser drafts remain untouched.
       - The AI panel sends actual saved identity and selection and reports an unavailable provider honestly.
       - Original grants and owner isolation remain enforced; generation is never invoked by saving source.
@@ -114,11 +114,11 @@ cases:
 
   - id: bounded-source-contract
     name: Bounded native source operation contract
-    purpose: Execute the actual closed operation examples and keep model-facing contract responses within an 8KiB observation budget.
+    purpose: Execute the actual closed operation examples and creative-studio-source-contract (GET /api/creative-studio/source-projects/contract) while keeping model-facing contract responses within an 8KiB observation budget.
     level: unit
     runner: {kind: node-test, scope: package, files: [tests/source-contract.test.mjs]}
     expected:
-      - Contract and native held-tool description examples execute through the actual package validator.
+      - Contract (creative-studio-source-contract) and native held-tool description examples execute through the actual package validator.
       - Invented operation aliases, type discriminators and unrelated fields remain refused.
     prerequisites: [runner:node, runtime:canonical-store-toolchain]
     sideEffects: none
@@ -199,5 +199,27 @@ cases:
       mode: disposable
       fixtures: [tests/fixtures/editor-source-postgres.fixture.mjs]
       cleanup: Close Chromium, servers, pools, disposable container and temporary package data directory.
+    limits: {timeoutMs: 180000, maxMemoryMb: 2048}
+    installation: never
+
+  - id: story-parity
+    name: Creative Studio 1.5.2 story production parity and persona tool audit
+    purpose: >-
+      Verify CREATE-TOOL-CREATIVE-STUDIO-01 through -05 end to end across route-backed API tools, all three persona
+      files, owner-scoped PostgreSQL 16 forced-RLS story production routes, and real Chromium desktop and mobile UI.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/story-parity.test.mjs]}
+    expected:
+      - "Every creative-studio tool uses executorType api under /api/creative-studio with matching authorization bindings."
+      - "Every persona in creative-studio/personas names only real API tools declared in oshal-app.yaml."
+      - "Make the next story reports no-worker plainly on 503 and queues/records stories into Recorded work when a worker is online."
+      - "Story library shows Made and Not made yet badges and lets people or tools choose any story by slug or title."
+      - "Custom story form and POST /stories/produce persist title, script, sceneCount 1..12, and shape 16:9, 9:16, or 1:1 with zero horizontal overflow at 1440x900 and 412x915."
+    prerequisites: [runner:node, browser:chromium, runtime:canonical-store-toolchain, service:docker-local-postgres16, source:kernel-shared-ui]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures: [tests/fixtures/editor-source-postgres.fixture.mjs]
+      cleanup: Close Chromium, servers, pools, and the disposable PostgreSQL container.
     limits: {timeoutMs: 180000, maxMemoryMb: 2048}
     installation: never

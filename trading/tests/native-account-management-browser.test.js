@@ -32,6 +32,10 @@ test('per-account pages preserve owner binding, research, backstop honesty and e
   await page.goto(h.base+'/?view=accounts&account=a&connection=owned-login');await page.getByRole('heading',{name:'Trading strategy',exact:true}).waitFor();
   assert.match(await page.locator('#nativeAccountManagement').innerText(),/Monthly model/);assert.match(await page.locator('#nativeAccountManagement').innerText(),/Live approval: Inactive/);
   assert.match(await page.locator('#nativeAccountManagement').innerText(),/Watcher schedule is active/);
+  const beforeLocal=[];page.on('request',req=>beforeLocal.push(req.method()+' '+req.url()));
+  await page.locator('[data-native-status-next]').click();
+  assert.deepEqual(beforeLocal,[],'the actual delegated contextual action performs no request');
+  await expand(page,'Strategy settings and approval');
   const boundary=await page.locator('[data-native-account-strategy]').evaluate(el=>({background:getComputedStyle(el).backgroundColor,border:getComputedStyle(el).borderColor,height:el.getBoundingClientRect().height}));assert.notEqual(boundary.background,'rgba(0, 0, 0, 0)','missing theme assets still leave a visible field');assert.notEqual(boundary.border,boundary.background);assert.ok(boundary.height>=42);
   const summaryBox=await page.locator('.native-account-summary').boundingBox(),scheduleBox=await page.locator('.native-schedule-bar').boundingBox(),cardBox=await page.locator('.native-management-panel').first().boundingBox();assert.ok(summaryBox.y+summaryBox.height<=scheduleBox.y+1);assert.ok(scheduleBox.y+scheduleBox.height<=cardBox.y+1,'shared schedule is visible before both control cards');
   const watched=[...h.records.values()].find(r=>r.kind==='watch'),savedWatch=watched.payload;
@@ -103,17 +107,20 @@ test('whole-account strategy is reviewed and personally activated on the account
   const url=h.base+(embedded?'/cockpit/?theme=':'/?theme=')+theme;await shell.goto(url);
   if(embedded)await shell.frameLocator('iframe').getByRole('heading',{name:'Trading strategy',exact:true}).waitFor();
   let page=embedded?shell.frames().find(f=>f!==shell.mainFrame()):shell;
+ await expand(page,'Strategy settings and approval');
  await page.getByRole('button',{name:/^(Review & activate|Refresh activation review)$/}).waitFor();
   assert.equal(await page.locator('[data-native-strategy-scope]').inputValue(),'whole-account');await page.locator('[data-native-strategy-cap]').fill('600');
   await page.getByRole('button',{name:/^(Review & activate|Refresh activation review)$/}).click();await page.getByRole('heading',{name:'REAL MONEY strategy mandate',exact:true}).waitFor();
   await shell.reload();
   if(embedded)await shell.frameLocator('iframe').getByRole('heading',{name:'Trading strategy',exact:true}).waitFor();
   page=embedded?shell.frames().find(f=>f!==shell.mainFrame()):shell;
+  await expand(page,'Strategy settings and approval');
   await page.getByRole('button',{name:'Activate live trading',exact:true}).waitFor();
   assert.equal(await page.locator('[data-native-strategy-cap]').inputValue(),'600','reload preserves the reviewed cap, not an equity-derived replacement');
   assert.equal(await page.getByRole('button',{name:'Activate live trading',exact:true}).isEnabled(),true);
   const reopened=await context.newPage();await reopened.goto(url);
   const freshView=embedded?reopened.frameLocator('iframe'):reopened;
+  await expand(freshView,'Strategy settings and approval');
   await freshView.getByRole('button',{name:'Activate live trading',exact:true}).waitFor();
   assert.equal(await freshView.locator('[data-native-strategy-cap]').inputValue(),'600');await reopened.close();assert.equal(h.count(),0);
   const appearance=await page.locator('.native-review-card').evaluate(el=>({background:getComputedStyle(el).backgroundColor,padding:getComputedStyle(el).padding,theme:document.documentElement.dataset.theme}));
@@ -132,6 +139,7 @@ test('whole-account strategy is reviewed and personally activated on the account
   h.mandate().reviewExpiresAtMs=0;await shell.reload();
   if(embedded)await shell.frameLocator('iframe').getByRole('heading',{name:'Trading strategy',exact:true}).waitFor();
   page=embedded?shell.frames().find(f=>f!==shell.mainFrame()):shell;
+  await expand(page,'Strategy settings and approval');
   await page.getByText('Review expired',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Activate live trading',exact:true}).isEnabled(),false);assert.equal(await page.locator('[data-native-strategy-cap]').inputValue(),'600');
   await page.getByRole('button',{name:'Refresh activation review',exact:true}).click();await page.getByText('Review saved. No strategy authority activated and no broker orders placed.',{exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Activate live trading',exact:true}).isEnabled(),true);assert.equal(h.count(),0);
@@ -149,6 +157,7 @@ test('whole-account strategy is reviewed and personally activated on the account
   await shell.route(/\/portfolio\/live\/reviews\?/,route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'Synthetic saved-review outage'})}));await shell.reload();
   if(embedded)await shell.frameLocator('iframe').getByRole('heading',{name:'Trading strategy',exact:true}).waitFor();
   page=embedded?shell.frames().find(f=>f!==shell.mainFrame()):shell;
+  await expand(page,'Strategy settings and approval');
   await page.getByText('Saved account reviews could not be read. Refresh this account before changing reviewed terms or preparing activation.',{exact:true}).waitFor();assert.equal(await page.locator('[data-native-strategy-cap]').count(),0,'an unreadable review cannot silently replace the cap');
   assert.deepEqual(errors,[]);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await context.close();
  }

@@ -23,6 +23,7 @@ const BRIDGE_FILES = Object.freeze([
   { name: 'oshal_phone_links.py', mode: 0o644 },
   { name: 'oshal_phone_play.py', mode: 0o644 },
   { name: 'oshal_phone_apps.py', mode: 0o644 },
+  { name: 'oshal_phone_front.py', mode: 0o644 },
   { name: 'oshal-phone-bridge', mode: 0o755, text: WRAPPER }
 ]);
 const MAX_SOURCE_BYTES = 240 * 1024;

@@ -90,4 +90,3 @@ function isConfidence(v) {
 function isDomain(v) {
     return typeof v === 'string' && exports.DOMAINS.includes(v);
 }
-//# sourceMappingURL=venture-types.js.map

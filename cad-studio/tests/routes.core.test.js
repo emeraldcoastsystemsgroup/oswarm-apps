@@ -273,6 +273,35 @@ test('owner scoping: a second subject sees nothing; artifacts download by key an
   assert.equal((await call(`/models/${modelId}/artifacts/step?revision=999`)).status, 404);
 });
 
+test('MEDIA-CAD-COCKPIT-ATTACHMENTS-002 keeps the typed and binary bodies of the owned revision identical', async () => {
+  const artifactPath = key => `/models/${modelId}/artifacts/${key}?revision=1`;
+  for (const key of ['step', 'mtl', 'svg-iso', 'report']) {
+    const typed = await call(artifactPath(key));
+    const href = artifactPath(key) + '&download=1';
+    const ready = await call(href, { method: 'HEAD' });
+    const saved = await call(href);
+    assert.equal(typed.status, 200, key);
+    assert.equal(ready.status, 200, key);
+    assert.equal(ready.text, '', key);
+    assert.equal(ready.headers.get('content-type'), 'application/octet-stream');
+    assert.equal(saved.status, 200, key);
+    assert.equal(saved.headers.get('content-type').split(';', 1)[0], 'application/octet-stream');
+    assert.match(saved.headers.get('content-disposition'), /^attachment;/);
+    assert.notEqual(typed.headers.get('content-type'), saved.headers.get('content-type'));
+    assert.ok(typed.text.length);
+    assert.equal(saved.text, typed.text, key);
+  }
+  const path = artifactPath('step') + '&download=1';
+  assert.equal((await call(path.replace('revision=1', 'revision=999'), { method: 'HEAD' })).status, 404);
+  currentSub = 'bob';
+  try {
+    assert.equal((await call(path, { method: 'HEAD' })).status, 404);
+    assert.equal((await call(path)).status, 404);
+  } finally {
+    currentSub = 'alice';
+  }
+});
+
 test('a mesh base upload is stored as a file reference and reaches the engine as base64', async () => {
   const stl = tinyStl();
   const form = new FormData(); form.append('stl', new Blob([stl], { type: 'model/stl' }), 'part.stl');

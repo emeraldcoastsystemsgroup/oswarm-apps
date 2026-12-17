@@ -17,22 +17,32 @@
        letter-spacing:.7px; margin:13px 0 5px; padding-bottom:2px; border-bottom:1px solid #c9d3df; break-after:avoid; }
   .summary { color:#2b3946; }
   .comp { font-size:9.6pt; color:#33414f; }
+  .role-child { margin-left: 0.25in; }
+  .role-child ul { padding-left: 0.175in; }
+  .engagement-label { margin-left: 0.25in; font-weight: bold; break-after: avoid; page-break-after: avoid; }
+  .role-h, .role ul { break-before: avoid; page-break-before: avoid; }
   .role { margin-bottom:8px; break-inside:avoid; page-break-inside:avoid; }
   .role-h { display:flex; justify-content:space-between; align-items:baseline; gap:14px; }
   .rt { font-weight:700; color:#16222e; font-size:10.4pt; }
   .ro { color:#3d4b5a; font-style:italic; }
   .rs { color:#6a7787; font-size:9pt; white-space:nowrap; }
   ul { margin:3px 0 0; padding-left:17px; } li { margin:2px 0; line-height:1.3; }
-  li b { font-weight:700; color:#16304F; }
   .foot { font-size:9.4pt; color:#33414f; margin-top:1px; }
   .foot .lbl { color:#16304F; font-weight:700; }
 </style></head>
 <body>
-  <div class="name">{{ contact.name }}{% if contact.credential %}, {{ contact.credential }}{% endif %}</div>
-  <div class="headline">{{ r.headline }}</div>
-  <div class="contact">
-    {{ contact.location }}{% if contact.email %} &nbsp;·&nbsp; {{ contact.email }}{% endif %}{% if contact.phone %} &nbsp;·&nbsp; {{ contact.phone }}{% endif %}{% if contact.linkedin %} &nbsp;·&nbsp; {{ contact.linkedin }}{% endif %}{% if contact.citizenship %} &nbsp;·&nbsp; {{ contact.citizenship }}{% endif %}{% if r.clearance or contact.clearance %} &nbsp;·&nbsp; <b>{{ r.clearance or contact.clearance }}</b>{% endif %}
-  </div>
+  <div class="name">{{ contact.name }}</div>
+  {% if r.headline %}<div class="headline">{{ r.headline }}</div>{% endif %}
+  {%- set line1 = [] -%}
+  {%- if contact.location %}{% set _ = line1.append(contact.location) %}{% endif -%}
+  {%- if contact.phone %}{% set _ = line1.append(contact.phone) %}{% endif -%}
+  {%- if contact.email %}{% set _ = line1.append(contact.email) %}{% endif -%}
+  {%- set line2 = [] -%}
+  {%- if contact.linkedin %}{% set _ = line2.append(contact.linkedin) %}{% endif -%}
+  {%- if contact.citizenship %}{% set _ = line2.append(contact.citizenship) %}{% endif -%}
+  {%- if r.clearance or contact.clearance %}{% set _ = line2.append(r.clearance or contact.clearance) %}{% endif -%}
+  {% if line1 %}<div class="contact">{{ line1 | join('  |  ') }}</div>{% endif %}
+  {% if line2 %}<div class="contact">{{ line2 | join('  |  ') }}</div>{% endif %}
   <hr class="rule">
 
   <h2>Professional Summary</h2>
@@ -42,12 +52,13 @@
 
   <h2>Professional Experience</h2>
   {% for e in r.experience %}
-  <div class="role">
+  {% if e.group_heading %}<div class="engagement-label">{{ e.group_heading }}</div>{% endif %}
+  <div class="role{% if e.parent_role_id %} role-child{% endif %}">
     <div class="role-h">
       <div><span class="rt">{{ e.title }}</span><span class="ro">, {{ e.org }}</span></div>
       <div class="rs">{{ e.span }}</div>
     </div>
-    <ul>{% for b in e.bullets %}<li>{{ b | boldmetrics }}</li>{% endfor %}</ul>
+    <ul>{% for b in e.bullets %}<li>{{ b }}</li>{% endfor %}</ul>
   </div>
   {% endfor %}
 
@@ -59,7 +70,7 @@
       <div><span class="rt">{{ e.title }}</span>{% if e.org %}<span class="ro">, {{ e.org }}</span>{% endif %}</div>
       <div class="rs">{{ e.span }}</div>
     </div>
-    <ul>{% for b in e.bullets %}<li>{{ b | boldmetrics }}</li>{% endfor %}</ul>
+    <ul>{% for b in e.bullets %}<li>{{ b }}</li>{% endfor %}</ul>
   </div>
   {% endfor %}
   {% endif %}
@@ -71,7 +82,7 @@
       <div><span class="rt">{{ e.title }}</span>{% if e.org %}<span class="ro">, {{ e.org }}</span>{% endif %}</div>
       <div class="rs">{{ e.span }}</div>
     </div>
-    <ul>{% for b in e.bullets %}<li>{{ b | boldmetrics }}</li>{% endfor %}</ul>
+    <ul>{% for b in e.bullets %}<li>{{ b }}</li>{% endfor %}</ul>
   </div>
   {% endfor %}
   {% endif %}

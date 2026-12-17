@@ -72,10 +72,11 @@ test('deliberation around the envelope is never shown', async () => {
 
 test('the surface sends the sliders and lists only the changed fields', () => {
   const page = fs.readFileSync(path.join(__dirname, '..', 'tools', 'aero-lab.js'), 'utf8');
-  assert.match(page, /api\('POST', '\/chat', \{ message: msg, history: state\.chat\.slice\(-8\), design: \{ \.\.\.state\.design \} \}\)/);
-  assert.match(page, /showDraft\(r\.changes\)/);
+  assert.match(page, /api\('POST', '\/draft\/design', \{ design: \{ \.\.\.state\.design \} \}\)/, 'the sliders go before each window turn');
+  assert.match(page, /showDraft\(r\.draft\.changes\)/);
   const ts = fs.readFileSync(path.join(__dirname, '..', 'src-routes', 'aero-lab-routes.ts'), 'utf8');
   assert.match(ts, /parseAeroDesignerEnvelope\(raw, hybridOk, caps\?\.bounds \?\? null, currentDesign\)/);
+  assert.match(ts, /parseAeroDesignerEnvelope\(envelope, hybridOk, caps\?\.bounds \?\? null, current\)/, 'the window\'s draft passes the same check');
 });
 
 test('a named month and latitude are the mission: told to the model and held on the draft', async () => {

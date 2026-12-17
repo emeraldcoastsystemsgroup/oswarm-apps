@@ -41,6 +41,22 @@ html:not(.calendar-compact) .calendar-workspace{min-height:calc(100dvh - 8px);bo
 .calendar-event-text{flex:1;min-width:0}
 .calendar-event-text strong{display:block;font-weight:600}
 .calendar-event-text p{font-size:14px;line-height:20px;margin:4px 0 0;color:var(--cal-ink-2)}
+.calendar-workspace .calendar-event-open{display:block;width:100%;min-height:44px;padding:4px 0;border:0;border-radius:var(--ds-radius-s,6px);background:transparent;color:var(--cal-ink);text-align:left;font-weight:400}
+.calendar-workspace .calendar-event-open:hover{background:var(--cal-surface-2)}
+.calendar-event-line{display:block;font-size:14px;line-height:20px;margin:4px 0 0;color:var(--cal-ink-2)}
+.calendar-event{flex-wrap:wrap}
+.calendar-event>a{font-size:14px;color:var(--ds-accent-ink,var(--cal-accent));text-decoration:underline}
+.calendar-notice{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.calendar-notice .calendar-status{flex:1;min-width:0}
+.calendar-notice .calendar-undo[hidden]{display:none}
+.calendar-view{width:min(520px,calc(100% - 32px))}
+.calendar-view .calendar-sheet-head{min-height:44px}
+.calendar-view .calendar-sheet-head h2{flex:1;min-width:0;overflow-wrap:anywhere}
+.calendar-view .calendar-view-when{font-weight:600}
+.calendar-view p{overflow-wrap:anywhere}
+.calendar-view .calendar-view-notes{white-space:pre-wrap;color:var(--cal-ink-2)}
+.calendar-view .calendar-meta{font-size:14px;line-height:20px;color:var(--cal-ink-2)}
+.calendar-confirm-actions{flex-wrap:wrap}
 .calendar-event-text a{display:inline-block;margin-top:4px;font-size:14px;color:var(--ds-accent-ink,var(--cal-accent));text-decoration:underline}
 .calendar-new{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:5;min-height:52px!important;padding:0 20px!important}
 .calendar-new[hidden]{display:none}

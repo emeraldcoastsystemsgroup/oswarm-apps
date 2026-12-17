@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Phone &amp; Device Control — oshal</title>
+  <title>Phone &amp; Device Control · Open Swarm</title>
   <link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
   <link rel="stylesheet" href="/ui/kernel/screen.css" />
   <link rel="stylesheet" href="/api/phone-control/ui/phone-control.css" />
@@ -113,7 +113,7 @@
               <div id="iosStageGuide" class="pc-ios-stage-guide" role="region" aria-labelledby="iosStageGuideTitle" hidden>
                 <p id="iosStageGuideTitle" class="pc-ios-guide-title">Connect your iPhone live (no iPhone app install needed!)</p>
                 <ol class="pc-ios-guide-steps">
-                  <li><strong>Step 1 (See Screen):</strong> Press <strong>Start mirroring</strong> in the top bar (if not already running), then swipe down <strong>Control Center → Screen Mirroring → <span id="iosMirrorTargetName">OSHAL Mirror</span></strong>.</li>
+                  <li><strong>Step 1 (See Screen):</strong> Press <strong>Start mirroring</strong> in the top bar (if not already running), then swipe down <strong>Control Center → Screen Mirroring → <span id="iosMirrorTargetName">Open Swarm Mirror</span></strong>.</li>
                   <li><strong>Step 2 (Connect Controls):</strong> Open <strong>Settings → Bluetooth → tap OSHAL-KB</strong> (or press <strong>Sync</strong> above).</li>
                   <li><strong>Step 3 (Tap &amp; Swipe):</strong> Turn ON <strong>Settings → Accessibility → Touch → AssistiveTouch</strong> — tap and drag anywhere in this frame as a live touchpad!</li>
                 </ol>
@@ -191,7 +191,6 @@
                   <button type="button" class="pc-rail-close" id="closeConciergeRailBtn" aria-label="Hide concierge" title="Hide concierge">×</button>
                 </header>
                 <p class="ks-help pc-concierge-help" id="conciergeSub">Ask about this device or request an action.</p>
-                <div id="conciergeLog" class="pc-concierge-log" role="log" aria-label="Device conversation" aria-live="polite"></div>
                 <div class="pc-concierge-chips" role="group" aria-label="Quick concierge prompts">
                   <button type="button" class="ks-btn ks-btn-sm pc-pill-chip" id="chipReadScreen">Read screen</button>
                   <button type="button" class="ks-btn ks-btn-sm pc-pill-chip" id="chipScreenshot">Screenshot</button>
@@ -201,23 +200,8 @@
                   <button type="button" class="ks-btn ks-btn-sm pc-pill-chip" id="conciergeSwipeLeftBtn">Swipe left</button>
                   <button type="button" class="ks-btn ks-btn-sm pc-pill-chip" id="conciergeSwipeRightBtn">Swipe right</button>
                 </div>
-                <div id="conciergeComposer" class="pc-composer-card">
-                  <div id="conciergeContextRow" class="pc-composer-context" hidden>
-                    <span id="conciergeContextText"></span>
-                    <button type="button" class="pc-composer-icon pc-context-clear" id="conciergeClearContextBtn" aria-label="Remove screen context">×</button>
-                  </div>
-                  <form id="conciergeForm" class="pc-composer-form">
-                    <label class="pc-sr-only" for="conciergeInput">Ask Phone Concierge</label>
-                    <textarea id="conciergeInput" rows="2" maxlength="600" placeholder="Ask or describe an action…"></textarea>
-                    <div class="pc-composer-controls">
-                      <button type="button" class="pc-composer-icon" id="conciergeAttachBtn" aria-label="Attach current screen context" title="Attach current screen context">+</button>
-                      <button type="button" class="pc-composer-icon" id="conciergeSpeakBtn" aria-label="Read latest reply aloud" title="Read latest reply aloud" aria-pressed="false"><svg class="pc-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4 6 8H3v8h3l5 4V4Zm4 4c2 2 2 6 0 8m3-11c4 4 4 10 0 14"/></svg></button>
-                      <button type="button" class="pc-composer-icon" id="conciergeVoiceBtn" aria-label="Speak to Concierge" title="Speak to Concierge" aria-pressed="false"><svg class="pc-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/></svg></button>
-                      <button type="button" class="ks-btn ks-btn-sm pc-composer-stop" id="conciergeStopBtn" hidden>Stop</button>
-                      <button type="submit" class="pc-composer-send" id="conciergeSendBtn">Send</button>
-                    </div>
-                  </form>
-                </div>
+                <div id="conciergeLog" class="pc-concierge-status" role="status" aria-live="polite"></div>
+                <div id="phoneConciergeWindow" class="pc-concierge-window" aria-label="Device Concierge"></div>
               </section>
 
               <section class="ks-card pc-concierge-card pc-computer-concierge" id="computerConciergeCard" aria-labelledby="computerConciergeHeading" hidden>
@@ -336,7 +320,7 @@
             <button type="button" class="ks-btn" id="refreshScreen">Refresh screen</button>
           </div>
           <div class="pc-pair-row" data-android-only>
-            <button type="button" class="ks-btn" id="installSessionApkBtn" data-android-only data-not-tv>Install oshal Companion APK</button>
+            <button type="button" class="ks-btn" id="installSessionApkBtn" data-android-only data-not-tv>Install Open Swarm Companion APK</button>
           </div>
         </div>
 
@@ -552,23 +536,31 @@
           <button type="button" class="ks-btn" id="askConnectConciergeBtn">Ask Concierge to fix this</button>
         </div>
 
+        <section class="ks-card" id="nativeOrbitSetup" aria-labelledby="nativeOrbitHeading">
+          <div class="ks-card-head">
+            <div>
+              <h2 id="nativeOrbitHeading">Connect with Orbit</h2>
+              <p class="ks-help">Install Orbit on your phone, tablet, supported TV or computer, then sign in to this installation. Review its control settings on the device; signing in does not turn on control.</p>
+            </div>
+            <div class="ks-actions">
+              <a class="ks-btn ks-btn-primary" id="downloadNode" href="/cockpit/tools/downloads.html" target="_top">Install or update Orbit</a>
+            </div>
+          </div>
+          <h3 class="pc-detail-heading">Devices already added</h3>
+          <p id="nativeDevicesStatus" class="ks-help" role="status" aria-live="polite">Reading your devices…</p>
+          <ul id="nativeDevicesList" class="pc-native-devices" aria-label="Your registered devices" hidden></ul>
+        </section>
+
         <section class="ks-card" aria-labelledby="computersHeading">
           <div class="ks-card-head">
             <div>
-              <h2 id="computersHeading">Your computers</h2>
-              <p class="ks-help">A phone or TV connects through the Linux computer next to it. That computer runs oshal Node with control allowed.</p>
-            </div>
-            <div class="ks-actions">
-              <a class="ks-btn ks-btn-primary" id="downloadNode" href="/cockpit/tools/devices.html" target="_top">Download oshal Node for Linux, macOS or Windows</a>
+              <h2 id="computersHeading">Optional Linux bridge</h2>
+              <p class="ks-help">For a phone or TV connected through USB or Wi-Fi ADB, Bluetooth keyboard or AirPlay, choose a Linux computer below. Other signed-in devices remain available directly above.</p>
             </div>
           </div>
           <div id="computersEmpty" class="pc-computers-empty" hidden>
-            <ol id="installSteps" class="pc-steps">
-              <li>Install</li>
-              <li>Sign in</li>
-              <li>Press Allow</li>
-            </ol>
-            <p id="waitingForComputer" class="ks-help" role="status" aria-live="polite">Waiting for your computer…</p>
+            <p class="ks-help">No Linux bridge computer is signed in. This bridge is optional. To use it, install Orbit on a Linux computer, sign in and review its control setting there.</p>
+            <p id="waitingForComputer" class="ks-help" role="status" aria-live="polite">Waiting for a Linux bridge computer…</p>
           </div>
           <p id="computersRefusedMsg" class="ks-help pc-alert" role="alert" hidden></p>
           <div id="computersTableWrap" class="table-scroll" hidden>
@@ -612,7 +604,7 @@
         </section>
 
         <div id="deviceKindGuide" class="ks-card pc-device-guide" hidden>
-          <p class="ks-help"><strong>Choosing iPhone vs Android:</strong> iPhones never need Developer Mode or a 6-digit pairing code — use <strong>Pair an iPhone</strong> (Bluetooth <strong>OSHAL-KB</strong> + AirPlay <strong>OSHAL Mirror</strong>). Android phones use <strong>Pair an Android phone</strong> next to it.</p>
+          <p class="ks-help"><strong>Choosing iPhone vs Android:</strong> iPhones never need Developer Mode or a 6-digit pairing code — use <strong>Pair an iPhone</strong> (Bluetooth <strong>OSHAL-KB</strong> + AirPlay <strong>Open Swarm Mirror</strong>). Android phones use <strong>Pair an Android phone</strong> next to it.</p>
         </div>
 
         <div class="pc-connect-grid">
@@ -628,7 +620,7 @@
               </div>
             </div>
             <ol class="pc-guide-steps">
-              <li><strong>Step 1 (See Screen):</strong> Press <strong>Start mirroring</strong>, then on your iPhone swipe down <strong>Control Center → Screen Mirroring → OSHAL Mirror</strong> on the same Wi-Fi (no iPhone app install needed!).</li>
+              <li><strong>Step 1 (See Screen):</strong> Press <strong>Start mirroring</strong>, then on your iPhone swipe down <strong>Control Center → Screen Mirroring → Open Swarm Mirror</strong> on the same Wi-Fi (no iPhone app install needed!).</li>
               <li><strong>Step 2 (Connect Controls):</strong> Press <strong>Pair an iPhone</strong> (opens a 2-minute window), then open <strong>Settings → Bluetooth → tap OSHAL-KB</strong> under Other Devices, tap <strong>Pair</strong>, and press <strong>Add</strong> below.</li>
               <li><strong>Step 3 (Tap &amp; Swipe):</strong> Turn ON <strong>Settings → Accessibility → Touch → AssistiveTouch</strong> so pointer taps and swipes work live.</li>
             </ol>
@@ -666,7 +658,7 @@
               <button type="submit" class="ks-btn" id="connectSend">Connect</button>
             </form>
             <div class="pc-pair-row pc-top-gap">
-              <button type="button" class="ks-btn" id="pushAndroidApkBtn">Install oshal Companion APK</button>
+              <button type="button" class="ks-btn" id="pushAndroidApkBtn">Install Open Swarm Companion APK</button>
             </div>
             <p id="androidStatus" class="ks-help" role="status" aria-live="polite"></p>
             <div class="table-scroll">
@@ -681,7 +673,7 @@
             <div class="ks-card-head">
               <div>
                 <h2 id="tvHeading">Connect a TV (Fire TV / Android TV)</h2>
-                <p class="ks-help">Enter your Fire Stick IP (or scan Wi-Fi) and press Load oshal TV — connects, waits for Allow, installs the signed oshal TV app and launches it in one step.</p>
+                <p class="ks-help">Enter your Fire Stick IP (or scan Wi-Fi) and press Load Open Swarm TV — connects, waits for Allow, installs the signed Open Swarm TV app and launches it in one step.</p>
               </div>
               <div class="ks-actions">
                 <button type="button" class="ks-btn" id="scanTvBtn">Find TVs on Wi-Fi</button>
@@ -689,17 +681,17 @@
             </div>
             <ol class="pc-guide-steps">
               <li>Using your remote <strong>or the Fire TV phone remote app</strong>: <strong>Settings → My Fire TV → About → tap Fire TV Stick 7 times → Back → Developer Options → turn ADB Debugging ON</strong> (and note IP Address under <strong>About → Network</strong>).</li>
-              <li>Press <strong>Find TVs on Wi-Fi</strong> (or enter the Fire Stick IP below) and press <strong>Load oshal TV</strong>.</li>
+              <li>Press <strong>Find TVs on Wi-Fi</strong> (or enter the Fire Stick IP below) and press <strong>Load Open Swarm TV</strong>.</li>
               <li>When the TV asks <strong>Allow USB debugging?</strong>, tap <strong>Allow</strong> using your remote or the Fire TV phone remote app — installation continues automatically.</li>
             </ol>
             <div id="tvCandidates" class="pc-chip-row" role="group" aria-label="Discovered TVs on Wi-Fi" hidden></div>
             <form id="tvForm" class="ks-form pc-row-form">
               <div class="ks-field"><label for="tvAddress">TV address</label><input id="tvAddress" type="text" inputmode="url" autocomplete="off" placeholder="192.168.1.60 (port 5555 is added)" /></div>
-              <button type="submit" class="ks-btn" id="tvSend">Load oshal TV</button>
+              <button type="submit" class="ks-btn" id="tvSend">Load Open Swarm TV</button>
             </form>
             <div class="pc-pair-row pc-top-gap">
               <button type="button" class="ks-btn" id="tvConnectOnlyBtn">Connect only (already installed)</button>
-              <button type="button" class="ks-btn" id="pushTvApkBtn">Re-push oshal TV app</button>
+              <button type="button" class="ks-btn" id="pushTvApkBtn">Re-push Open Swarm TV app</button>
             </div>
             <p id="tvStatus" class="ks-help" role="status" aria-live="polite"></p>
             <details id="tvPushScriptDrawer" class="pc-drawer pc-top-gap">
@@ -774,15 +766,7 @@
           <summary id="connectConciergeCard">Connection Concierge — Help me connect</summary>
           <div class="pc-collapsible-body">
             <p class="ks-help">Troubleshooting Fire Stick ADB debugging, Wi-Fi discovery, APK installation, Android pairing, Bluetooth OSHAL-KB or AirPlay mirroring.</p>
-            <div id="connectConciergeLog" class="pc-concierge-log" role="log" aria-live="polite"></div>
-            <div id="connectConciergeActions" class="pc-chip-row" role="group" aria-label="Suggested connection fixes"></div>
-            <form id="connectConciergeForm" class="ks-form pc-row-form">
-              <div class="ks-field">
-                <label class="pc-sr-only" for="connectConciergeInput">Describe connection issue</label>
-                <input id="connectConciergeInput" type="text" autocomplete="off" maxlength="600" placeholder="Describe what happened on your TV or phone…" />
-              </div>
-              <button type="submit" class="ks-btn" id="connectConciergeSendBtn">Ask</button>
-            </form>
+            <div id="connectConciergeWindow" class="pc-connect-concierge-window" aria-label="Connection Concierge"></div>
           </div>
         </details>
       </div>

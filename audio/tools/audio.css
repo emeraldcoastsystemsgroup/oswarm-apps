@@ -310,6 +310,21 @@ button:focus-visible {
   color: var(--error, #f87171);
 }
 
+#audio-import-status {
+  color: var(--text-primary, #e6e6ef);
+  font-weight: 600;
+}
+
+#audio-import-status:empty,
+#master-export-status:empty {
+  position: absolute;
+  min-height: 0;
+}
+
+#btn-save-mobile {
+  display: none;
+}
+
 .transport-bar,
 .macro-strip {
   display: flex;
@@ -334,6 +349,12 @@ button:focus-visible {
   letter-spacing: 0.05em;
   color: var(--text-secondary, #a4a8be);
   margin-right: 4px;
+}
+
+/* The transport's two groups (1.2.2) are invisible to a desktop's layout: their children stay the bar's own items. */
+.transport-main,
+.transport-tools {
+  display: contents;
 }
 
 .timecode-readout {
@@ -528,6 +549,10 @@ tbody tr:hover {
     display: none;
   }
 
+  #btn-save-mobile {
+    display: inline-flex;
+  }
+
   .mobile-pane-tabs {
     display: flex;
   }
@@ -570,4 +595,53 @@ tbody tr:hover {
     min-height: 44px;
     font-size: 15px;
   }
+}
+
+/* 1.2.2, a phone opens on the tracks (2026-11-16: the first track started 617 px down a 915 px phone,
+   67%). Shaped like GarageBand or BandLab on a phone: one slim app bar, the section tabs, one transport row, then the
+   tracks; the tools, the status line and the formula macros (one row that scrolls sideways) follow the tracks. */
+@media (max-width: 640px) {
+  .wb-bar { padding: 4px 8px; flex-wrap: nowrap; }
+  .wb-bar-left { gap: 6px; min-width: 0; }
+  .wb-brand .kicker { display: none; }
+  .wb-brand h1 { font-size: 15px; }
+  .nav-back { width: 44px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
+  .nav-back svg { width: 18px; height: 18px; }
+  .mobile-pane-tabs { padding: 4px 8px; }
+
+  .wb-center {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "transport" "tracks" "tools" "status" "macros" "stems";
+    align-content: start;
+    gap: 8px;
+    padding: 6px 8px 8px;
+  }
+  .transport-bar { display: contents; }
+  .transport-main,
+  .transport-tools {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    background: var(--bg-secondary, #121420);
+    border: 1px solid var(--border-color, #2a2d42);
+    border-radius: 14px;
+  }
+  .transport-main { grid-area: transport; flex-wrap: nowrap; justify-content: space-between; }
+  .transport-main .button-row { flex-wrap: nowrap; gap: 6px; }
+  .transport-tools { grid-area: tools; flex-wrap: wrap; justify-content: space-between; }
+  #track-list { grid-area: tracks; }
+  #status { grid-area: status; }
+  .macro-strip { grid-area: macros; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .macro-strip::-webkit-scrollbar { display: none; }
+  .macro-strip > * { flex: none; }
+  .wb-center > .pane-section { grid-area: stems; }
+
+  /* Pause, Stop and Record as icons (their names stay Pause, Stop and Record Take); Play keeps its word. */
+  #btn-pause, #btn-stop, #btn-transport-record { width: 44px; padding: 0; font-size: 0; display: inline-flex; align-items: center; justify-content: center; }
+  #btn-pause::before { content: ""; width: 12px; height: 14px; box-sizing: border-box; border-left: 4px solid currentColor; border-right: 4px solid currentColor; }
+  #btn-stop::before { content: ""; width: 13px; height: 13px; border-radius: 2px; background: currentColor; }
+  #btn-transport-record::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: currentColor; }
+  .timecode-readout { font-size: 13px; padding: 5px 8px; white-space: nowrap; }
 }

@@ -119,6 +119,14 @@ test('the real Python node (fake body) heartbeats in, answers the seam over a re
     assert.match(hb.buildHash, /^[0-9a-f]{64}$/, 'the node reports the sha256 of its runtime files');
     const fleet = new E.DroneNodeFleet({ endpointHosts: ['127.0.0.1'] });
     fleet.ingest(hb, T0);
+    const listed = fleet.list(T0).find((n) => n.nodeId === 'spider-real');
+    assert.equal(listed.tickHz, 50, 'the real Python node heartbeat publishes its tickHz onto the rail listing');
+    assert.equal(listed.senses.find((s) => s.name === 'lidar').rateHz, 10);
+    assert.equal(listed.senses.find((s) => s.name === 'imu').rateHz, 100);
+    assert.equal(listed.senses.find((s) => s.name === 'joint-state').rateHz, 50);
+    for (const bad of [{ ...hb, tickHz: 0 }, { ...hb, tickHz: -5 }, { ...hb, tickHz: '50' }, { ...hb, senses: [{ name: 'lidar', rateHz: 0 }] }, { ...hb, senseRates: { imu: -1 } }]) {
+      assert.throws(() => fleet.ingest(bad, T0), E.NodeValidationError);
+    }
     const record = { ...fleet.get('spider-real', T0), commandKey: KEY };
     const spider = E.RailHexapodNode.connect(record, { timeoutMs: 10000 });
     assert.equal(spider.nodeId, 'spider-real'); assert.equal(spider.hello().buildHash, hb.buildHash);

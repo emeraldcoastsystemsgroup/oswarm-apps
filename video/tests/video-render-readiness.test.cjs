@@ -12,21 +12,24 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'tools', 'video.html'), 
 const REASON = 'native Video image/storyboard/render executor is not configured';
 
 /** Run the main script with a stub DOM; /pump/status answers `node`. Returns the elements and the page's helpers. */
-async function runPage(node) {
+async function runPage(node, { beforeReadiness } = {}) {
   const open = html.indexOf('<script>', html.indexOf('<body>'));
-  const src = html.slice(open + 8, html.indexOf('</script>', open)) + '\n;return { generateError };';
+  const registration = html.split('\n').find(line => line.startsWith('receiveHandoff('));
+  const src = html.slice(open + 8, html.indexOf('</script>', open)) +
+    `\n;return { generateError, receive(receiveHandoff) { const input = $('idea'); ${registration} } };`;
   const elements = new Map();
   const byId = (id) => {
     if (!elements.has(id)) elements.set(id, { id, value: '20', textContent: '', innerHTML: '', className: '', title: '', disabled: false,
-      style: {}, open: false, setAttribute() {}, focus() {}, dispatchEvent() {}, addEventListener() {} });
+      style: {}, open: false, setAttribute() {}, focus() { this.focused = true; }, dispatchEvent() {}, addEventListener() {} });
     return elements.get(id);
   };
   const fetchStub = (url) => Promise.resolve({ ok: true, status: 200,
     json: () => Promise.resolve(url.startsWith('/api/video/pump/status') ? { ok: true, node } : { videos: [], series: [] }) });
   const page = new Function('window', 'AppView', 'document', 'fetch', src)({ AppView: undefined }, undefined,
     { getElementById: byId, querySelectorAll: () => [] }, fetchStub);
+  beforeReadiness?.(page);
   for (let i = 0; i < 3; i += 1) await new Promise((done) => setImmediate(done));
-  return { genBtn: byId('genBtn'), genHint: byId('genHint'), studioSub: byId('studioSub'), unconfiguredCard: byId('unconfiguredCard'), studioSplit: byId('studioSplit'), list: byId('list'), page };
+  return { genBtn: byId('genBtn'), genHint: byId('genHint'), studioSub: byId('studioSub'), unconfiguredCard: byId('unconfiguredCard'), studioSplit: byId('studioSplit'), list: byId('list'), idea: byId('idea'), ideaPane: byId('stepPane2'), page };
 }
 
 test('an installation without a render executor withholds the studio split behind Open Video editor and disables Generate', async () => {
@@ -62,4 +65,19 @@ test('the first paint says rendering is not configured and what Storyboard it of
   assert.match(html, /<div class="sub" id="studioSub">/, 'the subtitle is the element the page rewrites');
   const busy = await runPage({ available: false, check: 'busy', reason: 'rendering another episode' });
   assert.equal(busy.studioSub.textContent, '', 'a busy node leaves the render promise in the markup alone');
+});
+
+test('the Creative brief stays editable even without a render executor', async () => {
+  const context = { title: 'Lighthouse return', notes: '1. Harbor (5s)\nA blue boat returns.', sourceUrl: 'https://example.com/sample' };
+  const unconfigured = { available: false, check: 'native-render-unconfigured', reason: REASON };
+  for (const early of [true, false]) {
+    const result = await runPage(unconfigured, { beforeReadiness: early ? page => page.receive((_, consume) => consume(context)) : undefined });
+    if (!early) result.page.receive((_, consume) => consume(context));
+    assert.equal(result.studioSplit.hidden, false);
+    assert.equal(result.ideaPane.hidden, false);
+    assert.equal(result.idea.focused, true);
+    assert.equal(result.unconfiguredCard.hidden, true);
+    assert.equal(result.genBtn.disabled, true);
+    assert.equal(result.idea.value, 'Lighthouse return\n\n1. Harbor (5s)\nA blue boat returns.\n\nSource: https://example.com/sample');
+  }
 });

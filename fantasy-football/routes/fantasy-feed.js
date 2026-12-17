@@ -150,6 +150,6 @@ async function seasonFeeds(pool, sub, season, currentWeek, lastWeek, opts = {}) 
         feeds.set(week, players);
     }
     feeds.set(currentWeek, current.players);
-    return { feeds, generatedAt: current.generatedAt, feed: current.feed };
+    return { feeds, generatedAt: current.generatedAt, feed: current.feed, weeks: current.weeks };
 }
 //# sourceMappingURL=fantasy-feed.js.map

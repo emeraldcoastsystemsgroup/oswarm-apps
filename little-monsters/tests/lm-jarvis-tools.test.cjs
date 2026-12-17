@@ -2,6 +2,7 @@
  *
  *
  *
+ *
  * Dependency-free node:test over the shipped manifest, authorization catalog and page frame.
  */
 'use strict';
@@ -21,11 +22,14 @@ const TOOLS = [
   'lm-test-prep-my-training','lm-test-prep-training-content','lm-test-prep-save-training','lm-test-prep-save-plan',
   'lm-test-prep-progress','lm-my-classes', 'lm-add-class', 'lm-my-schedule', 'lm-my-assignments', 'lm-add-reminder', 'lm-remove-reminder',
   'lm-my-lectures', 'lm-lecture-notes', 'lm-make-flashcards', 'lm-make-quiz', 'lm-lecture-summary-pdf',
-  'lm-my-books', 'lm-book-chapter'];
+  'lm-my-books', 'lm-book-chapter',
+  'lm-read-to-me-tapes', 'lm-read-to-me-create', 'lm-read-to-me-bookmark', 'lm-read-to-me-watches', 'lm-read-to-me-watch-save',
+  'lm-code-drills', 'lm-code-drill', 'lm-code-drill-done', 'lm-study-package-progress'];
 const WRITES = new Set(['lm-add-class', 'lm-add-reminder', 'lm-remove-reminder']);
 /** Automatic study-material generation for the person's own classes (like AI Office decks). */
 const GENERATES = new Set(['lm-make-flashcards', 'lm-make-quiz', 'lm-lecture-summary-pdf',
-  'lm-test-prep-start','lm-test-prep-create-training','lm-test-prep-save-training','lm-test-prep-save-plan']);
+  'lm-test-prep-start','lm-test-prep-create-training','lm-test-prep-save-training','lm-test-prep-save-plan',
+  'lm-read-to-me-create', 'lm-read-to-me-bookmark', 'lm-read-to-me-watch-save', 'lm-code-drill-done']);
 
 /** @description The declared tool by name. @param {string} name @returns {object} */
 function tool(name) {

@@ -53,12 +53,32 @@ function bindProperties() {
   });
   $('applyCrop').onclick = handle(() => changeSelected({ crop: Object.fromEntries(['x', 'y', 'w', 'h'].map(key => [key, Number($(`crop${key.toUpperCase()}`).value) / 100])) }));
   $('resetCrop').onclick = handle(() => changeSelected({ crop: { x: 0, y: 0, w: 1, h: 1 } }));
+  $('flipHorizontal').onclick = handle(() => { const layer = state.project.layers.find(item => item.id === state.selected); if (layer) changeSelected({ flipX: !layer.flipX }); });
+  $('flipVertical').onclick = handle(() => { const layer = state.project.layers.find(item => item.id === state.selected); if (layer) changeSelected({ flipY: !layer.flipY }); });
+  for (const [id, align] of [['textAlignLeft', 'left'], ['textAlignCenter', 'center'], ['textAlignRight', 'right']]) {
+    const btn = $(id);
+    if (btn) btn.onclick = handle(() => {
+      const layer = state.project.layers.find(item => item.id === state.selected);
+      if (layer?.type === 'text' && layer.align !== align) changeSelected({ align });
+    });
+  }
   for (const [id, look] of Object.entries(IMAGE_FILTER_LOOKS)) $('filterLook').append(new Option(look.label, id));
   $('filterLook').onchange = handle(() => {
     const id = $('filterLook').value; $('filterLook').value = '';
     if (Object.hasOwn(IMAGE_FILTER_LOOKS, id)) changeSelected({ ...IMAGE_FILTER_LOOKS[id].patch });
   });
-  $('projectName').onchange = handle(() => edit({ type: 'project', patch: { name: $('projectName').value || 'Untitled image' } }));
+  const nameField = $('projectName');
+  const rename = handle(() => {
+    const name = nameField.value.trim() || 'Untitled image';
+    if (name !== state.project.name) edit({ type: 'project', patch: { name } });
+    nameField.value = state.project.name;
+  });
+  nameField.onchange = rename;
+  nameField.onkeydown = event => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    rename();
+  };
 }
 
 function reorder(direction) {
@@ -190,11 +210,30 @@ async function start() {
   void bindEditorHandoff().catch(failure => error(`The concierge cannot synchronize this document: ${failure.message}`));
   try {
     const result = await api('/permissions'); state.permissions = result.permissions || {};
-    const id = new URLSearchParams(location.search).get('project');
+    const query = new URLSearchParams(location.search);
+    const id = query.get('project'), exportRevision = query.get('exportRevision');
     if (id && /^[a-f0-9-]{36}$/i.test(id) && state.permissions.read) {
-      const { project } = await api(`/projects/${id}`); openDocument(project.document, project);
+      const { project } = await api(`/projects/${id}`);
+      if (exportRevision && String(project.revision) !== exportRevision) {
+        throw new Error('The saved revision changed. Prepare the export again from the Image menu.');
+      }
+      openDocument(project.document, project);
     }
-    state.loading = false; notify(); void loadRegionProvider(); await brandReady; acceptIncomingTemplate(); await acceptIncomingArtifact();
+    state.loading = false; notify();
+    if (exportRevision && state.id && state.permissions.export && !window.frameElement?.hasAttribute('sandbox')) {
+      const format = query.get('format');
+      const action = new Map([['image/png','exportPng'],['image/jpeg','exportJpeg'],['svg','exportSvg'],['json','exportJson']]).get(format);
+      $('exportMenu').open = true;
+      if (action) $(action)?.focus({preventScroll:true});
+    }
+    void loadRegionProvider();
+    if (query.has('artifact') && !query.has('size') && !query.has('template') && query.get('templates') !== '1') {
+      await Promise.all([brandReady, acceptIncomingArtifact()]);
+    } else {
+      await brandReady;
+      acceptIncomingTemplate();
+      await acceptIncomingArtifact();
+    }
   } catch (failure) { state.loading = false; notify(); error(failure.message); }
 }
 start();

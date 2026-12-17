@@ -8,7 +8,7 @@
 
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Video Studio — OSHAL</title>
+<title>Video Studio — Open Swarm</title>
 <!-- Framework theme tokens + the bootstrap that picks the operator's theme (and follows it live).
      Theme files scope to [data-theme="…"] with NO :root fallback, so the default on <html> above
      matters — without it the surface would have no colors at all. -->
@@ -334,6 +334,7 @@ const $ = (id) => document.getElementById(id);
 let SB = null; // current storyboard
 let SB_ABORT = null;
 const DRAFT_KEY = 'oshal.video.storyboardDraft.v1';
+let storyboardRequested = false;
 
 function setStep(step) {
   [1, 2, 3, 4].forEach((n) => {
@@ -355,9 +356,20 @@ function openVideoEditor() {
 }
 
 function revealStoryboardOnly() {
+  storyboardRequested = true;
   if ($('unconfiguredCard')) $('unconfiguredCard').hidden = true;
   if ($('studioHeader')) $('studioHeader').hidden = false;
   if ($('studioSplit')) $('studioSplit').hidden = false;
+}
+
+function openIncomingBrief(context) {
+  const idea = $('idea');
+  const source = context.sourceUrl ? 'Source: ' + context.sourceUrl : '';
+  idea.value = [context.title, context.notes, source].filter(Boolean).join('\n\n');
+  idea.dispatchEvent(new Event('input', { bubbles: true }));
+  revealStoryboardOnly();
+  setStep(2);
+  idea.focus();
 }
 
 function saveStoryboardDraft(metaText) {
@@ -506,9 +518,11 @@ async function renderReadiness() {
     $('genBtn').disabled = true; $('genBtn').title = RENDER_UNCONFIGURED;
     $('genHint').textContent = RENDER_UNCONFIGURED;
     if ($('unconfiguredReason')) $('unconfiguredReason').textContent = RENDER_UNCONFIGURED + ' Open Video editor to assemble, caption and export clips.';
-    if ($('unconfiguredCard')) $('unconfiguredCard').hidden = false;
-    if ($('studioHeader')) $('studioHeader').hidden = true;
-    if ($('studioSplit')) $('studioSplit').hidden = true;
+    if (!storyboardRequested) {
+      if ($('unconfiguredCard')) $('unconfiguredCard').hidden = false;
+      if ($('studioHeader')) $('studioHeader').hidden = true;
+      if ($('studioSplit')) $('studioSplit').hidden = true;
+    }
     // Said at the top from the first paint: the Generate hint only shows after a storyboard, so the screen (and the
     // concierge reading it) promised a rendered .mp4 here. What this installation does offer is named instead.
     $('studioSub').textContent = 'Shape it → storyboard it. ' + RENDER_UNCONFIGURED + ' Storyboard it writes the scenes, '
@@ -761,7 +775,7 @@ import {mountConnectedActions} from '/cockpit/js/app-workflows.js';
 // The full page only: under an audience view no handoff listener is added, no section is appended and no connected-actions offer is fetched.
 if (!window.AppView || !AppView.active()) {
 const input=document.getElementById('idea');
-receiveHandoff({"app":"video","action":"prepare-brief","contextType":"research-brief","version":1,"fields":["title","notes","sourceUrl"]},context=>{input.value=[context.title,context.notes,context.sourceUrl?'Source: '+context.sourceUrl:''].filter(Boolean).join('\n\n');input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();});
+receiveHandoff({"app":"video","action":"prepare-brief","contextType":"research-brief","version":1,"fields":["title","notes","sourceUrl"]},context=>openIncomingBrief(context));
 const element=document.createElement('section');element.className='connected-app-actions';element.setAttribute('aria-label','Connected application actions');element.style.cssText='margin:16px auto;padding:16px;max-width:1200px;border:1px solid currentColor;border-radius:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap';document.body.append(element);
 void mountConnectedActions({app:'video',element,contextForOffer:()=>{const notes=input.value.trim().slice(0,2000);return notes?{title:'Review my video brief',notes}:null;}});
 }

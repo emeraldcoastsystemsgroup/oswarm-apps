@@ -220,6 +220,8 @@ async function enrichStoredPreview(
       netSpreadMove: move.netSpreadMove,
       openerConfidence: move.openerConfidence,
       openerLeadHours: move.openerLeadHours,
+      firstInOpenWindow: move.firstInOpenWindow,
+      firstPriorPollAbsent: move.firstPriorPollAbsent,
     } : null,
   };
 }

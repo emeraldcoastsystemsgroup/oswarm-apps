@@ -307,9 +307,16 @@ async function checkOrphanAudio() {
   var info = document.getElementById('draftInfo');
   var mins = Math.round(rows.length * 10 / 60);
   var a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'lecture-recovered.webm';
-  a.textContent = '🎧 Download audio (~' + (mins || 1) + ' min)';
+  if (window.self === window.top) {
+    a.href = URL.createObjectURL(blob);
+    a.download = 'lecture-recovered.webm';
+    a.textContent = '🎧 Download audio (~' + (mins || 1) + ' min)';
+  } else {
+    a.href = location.pathname + location.search;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = 'Open recovered audio in new tab';
+  }
   info.appendChild(document.createTextNode(' '));
   info.appendChild(a);
   banner.classList.remove('hide');
@@ -412,10 +419,11 @@ async function uploadRecording(lectureId) {
     var resp = await fetch('/api/education/lectures/' + encodeURIComponent(lectureId) + '/audio', { method: 'POST', body: fd });
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
     var url = '/api/education/lectures/' + encodeURIComponent(lectureId) + '/audio';
+    var downloadUrl = url + '?download=1';
     // ADR-139 standard tag on the download anchor: a saved lecture recording is a sendable
     // artifact (the shared component adds the chip + right-click).
     el.innerHTML = '🎧 Recording saved (' + Math.round(blob.size / 1024 / 102.4) / 10 + ' MB) — ' +
-      '<a href="' + url + '" target="_blank">listen</a> · <a href="' + url + '" download="lecture.webm"' +
+      '<a href="' + url + '" target="_blank" rel="noopener">listen</a> · <a href="' + downloadUrl + '"' +
       ' data-artifact-source="' + url + '" data-artifact-type="audio/webm" data-artifact-name="lecture.webm">download</a>';
     clearChunks();
   } catch (e) {
@@ -780,11 +788,20 @@ async function uploadAudioFile(file) {
   formData.append('lectureDate', new Date().toISOString().split('T')[0]);
   try {
     var resp = await fetch('/api/education/process-lecture', { method: 'POST', body: formData });
-    if (!resp.ok) throw new Error('Upload failed: ' + resp.status);
-    var data = await resp.json();
-    setUploadStatus('Uploaded! Processing in the background (ticket ' + (data.ticketId || '—') + '). Check the class page in a few minutes.');
-  } catch (err) {
-    setUploadStatus('Upload failed: ' + err.message, true);
+    var data = await resp.json().catch(function () { return {}; });
+    if (!resp.ok) {
+      setUploadStatus(data.error || ('Upload failed (HTTP ' + resp.status + ').'), true);
+      return;
+    }
+    if (typeof data.ticketId !== 'string' || !data.ticketId) {
+      setUploadStatus('Unable to confirm the processing ticket. Check your class before trying again.', true);
+      return;
+    }
+    var transcriptMessage = data.transcript && data.transcript.message;
+    setUploadStatus('Recording saved. ' + (transcriptMessage ? transcriptMessage + '. ' : '') +
+      'Processing ticket ' + data.ticketId + '. Check your class for updates.');
+  } catch (_err) {
+    setUploadStatus('Unable to confirm the upload. Check your class before trying again.', true);
   }
 }
 

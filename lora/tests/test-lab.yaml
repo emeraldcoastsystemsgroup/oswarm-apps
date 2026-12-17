@@ -1,5 +1,24 @@
 version: 1
 cases:
+  - id: installed-worker-training-handoff
+    name: Train and validate an owned LoRA character on an approved worker
+    purpose: >-
+      Follow the signed-in recipe for an approved native GPU worker, an actual caption
+      acknowledgement, one trained model version, an independently decoded scorecard
+      image and the offered receiving workflow.
+    level: live
+    runner: {kind: external, scope: package, files: [tests/installed-worker-training-handoff.md]}
+    expected:
+      - MEDIA-LORA-INSTALLED-WORKER-TRAINING-003 ties the saved caption edit and worker acknowledgement to the same original bytes and source revision after reopening.
+      - A single approved training claim produces a new model artifact for that applied dataset revision. Validation produces a decodable hosted scorecard image on the exact version.
+      - The offered receiving workflow saves and reopens the verified validation artifact. An ungranted fixture identity is refused on protected reads.
+    prerequisites: [install:lora, browser:chromium, credential:lora-acceptance-owner, device:approved-lora-gpu-worker, runtime:native-lora-executor, runtime:safetensors-inspector]
+    sideEffects: external-write
+    isolation:
+      mode: live
+      cleanup: Retire only the fixture character, version, worker artifacts and sessions. Restore its dedicated worker lease and remove only the temporary local evidence copies.
+    limits: {timeoutMs: 3600000, maxMemoryMb: 1024}
+    installation: never
   - id: character-required-fields
     name: Save character names an empty required field
     purpose: Run the page's own requiredGaps and saveCharacter over a labelled form double.
@@ -10,9 +29,9 @@ cases:
       files:
         - tests/character-required-fields.test.cjs
     expected:
-      - An empty Hero image reads 'Fill in Hero image to save the character. Nothing was saved.', opens the closed Advanced, is focused, and no request is sent.
+      - An empty Hero image reads 'Fill in Hero image to save the character. Nothing was saved.', receives focus, and sends no request.
       - A blank Subject slug is made from the Name; a typed one is kept.
-      - Step 1 holds Name, Trigger word and Identity sentence; the other six fields are under Advanced, and no label says "on the worker".
+      - Identity shows Name, Trigger word, Identity sentence and the required Hero image with its reference-file hint. Optional settings are under Advanced.
       - A filled form posts /characters and reports the save.
     prerequisites:
       - runner:node-test
@@ -319,11 +338,14 @@ cases:
     level: browser
     runner: {kind: node-test, scope: package, files: [tests/workspace-foundation.test.mjs]}
     expected:
-      - With no character selected the work area is New character step 1 with Create character, Advanced closed, and steps 2-4 waiting for a character.
-      - Properties never repeats the creation form, and there is no inline Concierge column or pane button.
-      - Create character posts once with the Subject slug made from the Name and continues at 2 Dataset; a missing Hero image opens Advanced and sends nothing.
+      - With no character selected the work area is New character step 1 with Create character, the required and described Hero image visible, Advanced closed, and steps 2-4 waiting for a character.
+      - Properties never repeats the creation form, and LoRA Studio's own concierge starts closed so New character keeps the work area.
+      - Create character posts once with the Subject slug made from the Name and continues at 2 Dataset; an empty Hero image receives focus and sends nothing.
       - A phone opens on the character list (versions, best score) with one + New character at the bottom right, and a tap opens the character.
       - Train, Validate, Improve and Overnight are withheld unless GET /worker reports a GPU worker, and offered when it does.
+      - MEDIA-LORA-NATIVE-WORKER-STATUS-001 explains unavailable native GPU training and sync while leaving device photo uploads available.
+      - MEDIA-LORA-QUEUED-CAPTION-GUIDANCE-002 distinguishes saving the initial photo caption from editing it after the original finishes importing.
+      - MEDIA-LORA-SCORECARD-IMAGE-HANDOFF-004 sends a hosted cell through the exact protected source path to Create and explains when the cell expires.
       - Shared properties edit the actual source controls without horizontal overflow or provider calls.
     prerequisites: [runner:node, browser:chromium, source:core-dependencies, source:kernel-shared-ui]
     sideEffects: fixture-write
@@ -360,7 +382,7 @@ cases:
     purpose: Drive the shipped shared workspace through actual owned SQL and typed metadata/caption routes, with recorded worker dispatch and no automatic acknowledgement.
     level: browser
     runner: {kind: external, scope: package, files: [tests/editor-source-browser.test.mjs]}
-    expected: [Focused fields save and reopen from real SQL, Pending captions retain the actual applied source and gate training, Explicit retry dispatches the exact saved source revision, Desktop and phone retain usable document and property panes]
+    expected: [Focused fields save and reopen from real SQL, Pending captions retain the actual applied source and gate training, APP-LORA-QUEUED-CAPTION-001 explains an import refusal and keeps the typed draft, APP-LORA-CAPTION-CONFIRMATION-001 shows local text separately and no worker caption on a queued import, Explicit retry dispatches the exact saved source revision, Desktop and phone retain usable document and property panes]
     prerequisites: [runner:node, browser:chromium, service:postgres-disposable-35689, runtime:store-toolchain, source:kernel-shared-ui]
     sideEffects: fixture-write
     isolation: {mode: disposable, cleanup: "Close the exact loopback fixture and browser, then drop only the unique SQL schema and non-bypass role. Initial directory reads are named fixture seams; worker commands are recorded without GPU or production calls."}
@@ -395,5 +417,57 @@ cases:
     prerequisites: [runner:node, runtime:canonical-store-toolchain]
     sideEffects: none
     isolation: {mode: none}
+    limits: {timeoutMs: 15000, maxMemoryMb: 512}
+    installation: never
+
+  - id: one-chat-window
+    name: Every concierge entry opens LoRA Studio's own chat window
+    purpose: Open LoRA Studio inside the shipped Today page (the kernel platform export), standalone and as Create's LoRA screen, with no characters and with a saved character, and press every concierge entry a person sees with Playwright's own actionability.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/lora-one-chat-window.test.mjs]}
+    expected:
+      - At 1440x900 with a mouse and at 412x915 with touch, every visible concierge entry opens LoRA Studio's own one Jarvis chat window (/api/jarvis/?concierge=lora&bot=lora-director), never Today's outer rail and never Create's concierge.
+      - The window shows its model menu, Files, Tap to talk, Keep trying, New conversation and Recent conversations, and its own Close button dismisses it cleanly at both desktop and phone widths.
+      - A turn from New character start reaches lora-director with context.app lora and no saved document; a turn with a saved character selected carries its character UUID, subject and revision.
+    prerequisites: [runner:node, browser:chromium, runtime:canonical-store-toolchain, source:kernel-shared-ui]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the exact owned browser contexts and loopback fixture. Only synthetic data is used; no model is called.
+    limits: {timeoutMs: 240000, maxMemoryMb: 1536}
+    installation: never
+
+  - id: tool-parity
+    name: LoRA Studio tool parity across models, characters, concierge actions, and single-version deletion
+    purpose: "Exercise CREATE-TOOL-LORA-01, -02, -05, and -13 against the real compiled routes and Chromium at desktop and phone viewports."
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/lora-tool-parity.test.mjs]}
+    expected:
+      - "GET /api/lora/models works with no subject (all owned versions newest first) and with ?subject= filtering."
+      - "GET /api/lora/characters returns datasetCount, activeModelVersion, and trainingState/activeRunState and the studio renders them on desktop and phone."
+      - "All read tools (lora-scorecard, lora-dataset) and approval-held action tools (create character, train, validate, improve, activate, overnight, delete character, dataset import, delete model) match authorization.yaml HTTP bindings using existing permissions only."
+      - "DELETE /api/lora/models/:subject/:version deletes only the target version, score, and thumbnails while preserving sibling versions and refusing foreign owners; the studio confirms inline with an active-version warning and no native confirm dialog."
+    prerequisites: [runner:node, browser:chromium, runtime:canonical-store-toolchain, source:kernel-shared-ui]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the owned browser contexts and loopback fixture. Only synthetic data is used.
+    limits: {timeoutMs: 120000, maxMemoryMb: 1536}
+    installation: never
+
+  - id: schedule-route
+    name: Mounted /api/lora/schedule service route contract
+    purpose: Verify the compiled createLoraScheduleRoutes Express router mounted at /api/lora/schedule refuses direct HTTP POST, non-POST methods, and subpaths with 404 scheduler_only and zero SQL, ticket, or worker side effects while manifest wiring binds lora-autonomous-overnight to runLoraOvernightSchedule.
+    level: integration
+    runner: {kind: node-test, scope: package, files: [tests/lora-schedule-route.test.mjs]}
+    expected:
+      - Manifest binds /api/lora/schedule (auth service) to createLoraScheduleRoutes and lora-autonomous-overnight (runsAs system) to runLoraOvernightSchedule.
+      - POST /api/lora/schedule answers 404 scheduler_only and non-POST methods or subpaths answer 404 with zero SQL, ticket, or worker calls.
+      - runLoraOvernightSchedule settles cleanly with zero dispatches when no autonomous characters are enabled.
+    prerequisites: [runner:node-test, dependency:express, dependency:js-yaml]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the loopback HTTP server; no database or worker is contacted.
     limits: {timeoutMs: 15000, maxMemoryMb: 512}
     installation: never

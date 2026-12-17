@@ -26,13 +26,21 @@ test('the front desk is ops-concierge, inline and outside the RCA pipeline; the 
     [CONCIERGE, 'personas/ops-concierge.yaml', 'inline', 'operations/concierge']);
   assert.equal(front.container, undefined);
   assert.equal(front.requiresOwnNode, undefined);
-  const phaseBots = manifest.workflow.phases.map((phase) => phase.bot).filter(Boolean);
-  assert.ok(!phaseBots.includes('ops-concierge'), 'the concierge runs no phase of the RCA pipeline');
+  const phaseBots = [manifest.workflow, ...(manifest.workflows || [])]
+    .flatMap((wf) => (wf?.phases || []).map((phase) => phase.bot))
+    .filter(Boolean);
+  assert.ok(!phaseBots.includes('ops-concierge'), 'the concierge runs no phase of any Operations workflow');
 });
 
-test('the workers stay as they were: the phases, both worker personas and the screens that ask the specialist for packets', () => {
+test('the workers stay as they were: the phases, both worker personas and the ops-specialist workflow that runs packet analyses', () => {
   assert.deepEqual(manifest.workflow.phases.map((phase) => [phase.name, phase.bot || phase.action]),
     [['investigate', 'ops-rca-specialist'], ['review', 'ops-incident-reviewer'], ['revise', 'ops-rca-specialist'], ['queue-deliver', 'complete']]);
+  assert.deepEqual(manifest.workflows, [{
+    id: 'intelligent-operations:ops-specialist',
+    ticketType: 'ops-specialist',
+    name: 'Operations Specialist Analysis',
+    phases: [{ name: 'analyze', bot: 'ops-rca-specialist' }, { name: 'complete', action: 'complete' }]
+  }]);
   assert.deepEqual([bot('ops-rca-specialist').agentId, bot('ops-rca-specialist').persona], [SPECIALIST, 'personas/ops-rca-specialist.yaml']);
   assert.deepEqual([bot('ops-incident-reviewer').agentId, bot('ops-incident-reviewer').persona], [REVIEWER, 'personas/ops-incident-reviewer.yaml']);
   const specialist = persona('ops-rca-specialist').perspective;
@@ -40,7 +48,10 @@ test('the workers stay as they were: the phases, both worker personas and the sc
     assert.ok(specialist.includes(packet), `the specialist keeps its ${packet} JSON contract`);
   }
   for (const screen of ['experience/console.js', 'experience/pod-console.js', 'experience/command-helper.js']) {
-    assert.match(read(screen), /\/api\/swarm\/bots\/ops-rca-specialist\/ask/, `${screen} still asks the specialist for its packet`);
+    const src = read(screen);
+    assert.match(src, /\/shared\/ui\/js\/jarvis-chat-frame\.js/, `${screen} mounts the kernel's one chat window`);
+    assert.match(src, /bot:\s*['"]ops-concierge['"]/, `${screen} mounts ops-concierge for conversation`);
+    assert.match(src, /\/api\/intelligent-operations\/specialist-analyses/, `${screen} dispatches packets onto ops-specialist tickets`);
   }
 });
 

@@ -10,11 +10,9 @@ rating:
       degrade: disable
 displayName: Capability Ideation
 description: >-
-  Describe a business process as a ticket and Capability Ideator proposes up to three tools or
-  integrations for it, each with the inputs, steps, what it needs to verify and how to measure it.
-  Opens Capability Ideator's review screen, where recorded work continues in Presentations or
-  Venture Plan.
-version: 1.0.1
+  Turn a business process brief into a proposal with inputs, steps, connections to verify, and a
+  measure of success. Continue the brief in Presentations or Venture Plan when available.
+version: 1.0.2
 status: active
 scope: person
 source:
@@ -24,6 +22,10 @@ source:
   ref: main
 uses:
   - app-dependencies
+  - test-catalog
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
 smoke:
   - name: package-readiness
     method: GET
@@ -43,14 +45,12 @@ routes:
     requiresAi: false
 dependencies:
   required:
-    apps: [capability-ideator]
-    bots:
-      - app: capability-ideator
-        name: capability-ideator
+    apps: []
+    bots: []
     tools: []
     connectors: []
   optional:
-    apps: []
+    apps: [capability-ideator]
     tools: []
     connectors: []
 
@@ -59,10 +59,30 @@ workflow:
   name: Capability Ideation
   phases:
     - name: ideate
-      bot: capability-ideator
+      bot: ideation-brief-concierge
     - name: deliver
       action: complete
-chatBot: capability-ideator
+chatBot: ideation-brief-concierge
+bots:
+  - name: ideation-brief-concierge
+    agentId: 348913a4-c176-4e0a-9920-ca8eb29e9684
+    role: ai-engineering/capability-ideation
+    persona: personas/brief-concierge.yaml
+    capabilities: [capability-discovery, proposal-generation]
+integrations:
+  offers:
+    - id: prepare-document
+      label: Develop an implementation brief
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: explore-venture
+      label: Explore the business process
+      targetApp: venture-plan
+      targetAction: research-idea
+      contextType: research-brief
+      version: 1
 ui:
   static:
     - toolName: capability-ideation-review

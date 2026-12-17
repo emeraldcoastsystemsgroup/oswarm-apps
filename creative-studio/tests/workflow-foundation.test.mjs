@@ -18,7 +18,7 @@ async function fixture(t,width=1280){
  const app=express(),requests=[];
  app.use((req,res,next)=>{requests.push({method:req.method,path:req.path});if(!['GET','HEAD'].includes(req.method))return res.status(405).json({error:'no_generation_in_fixture'});next();});
  app.get('/fixture',(_req,res)=>res.type('html').send(`<!doctype html><html><head><style>body{margin:0}iframe{display:block;width:100%;height:100vh;border:0}</style></head><body><iframe id="studio"></iframe><script type="module">import{bindAppHandoffs}from'/cockpit/js/app-workflows.js';window.handoffs=[];window.navigations=[];const frame=document.getElementById('studio');window.addEventListener('message',event=>{if(event.origin===location.origin&&event.source===frame.contentWindow&&event.data?.type==='oshal:request-app-context')handoffs.push(event.data);});bindAppHandoffs(frame,(id,options)=>navigations.push({id,options}));frame.src='${SURFACE}';</script></body></html>`));
- app.get('/api/'+APP+'/source-project-editor.mjs',(_req,res)=>res.type('text/javascript').sendFile(resolve(root,'tools/source-project-editor.mjs')));
+ for(const file of ['source-project-editor.mjs','creative-studio-rp.mjs','creative-studio-stories.mjs'])app.get('/api/'+APP+'/'+file,(_req,res)=>res.type('text/javascript').sendFile(resolve(root,'tools',file)));
  app.get('/api/'+APP+'/source-projects',(_req,res)=>res.json({projects:[]}));
  app.get(SURFACE,(_req,res)=>res.sendFile(resolve(root,'tools/review.html')));
  app.use('/shared/ui',express.static(resolve(platform,'src/shared/ui')));app.use('/cockpit',express.static(resolve(platform,'src/pages/cockpit')));

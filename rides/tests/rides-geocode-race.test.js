@@ -63,7 +63,7 @@ function loadSurface({ waitImmediately = false } = {}) {
   const net = manualNetwork();
   const els = {};
   for (const id of ['#pickup', '#dropoff', '#options', '#requestBtn', '#distanceRow', '#distanceLabel',
-    '#mapHelp', '#pickupLabel', '#dropoffLabel', '#orderSubtitle']) els[id] = element();
+    '#mapHelp', '#estimateIssue', '#pickupLabel', '#dropoffLabel', '#orderSubtitle']) els[id] = element();
   els['#pickup'].value = 'Tampa, FL';
   const sandbox = {
     Number, String, Object, Promise, URLSearchParams, encodeURIComponent, Array, JSON,
@@ -153,4 +153,25 @@ test('a lookup started after the estimate still moves the pin and retracts the o
   assert.equal(sandbox.osm.points.dropoff.lat, 30.42, 'the new address did not move the pin');
   assert.match(els['#options'].innerHTML, /Route changed/, 'a fare for the old destination is still shown');
   assert.equal(els['#requestBtn'].disabled, true);
+});
+
+test('a priced retry clears the previous unresolved fare warning', async () => {
+  const { api, els, net } = loadSurface();
+  els['#dropoff'].value = 'Pensacola International Airport';
+  const warning = () => [els['#mapHelp'], els['#estimateIssue']].map(el => el.textContent).join(' ');
+  const first = api.estimate();
+  await flush();
+  net.answer('/api/rides/estimate', {
+    basis: 'unresolved', rail: 'keyless', note: 'No fare: one of these places did not resolve.',
+    options: [{ type: 'uberx', label: 'UberX', fareLow: null, fareHigh: null }],
+  });
+  await first;
+  assert.match(warning(), /No fare/);
+  const retry = api.estimate();
+  await flush();
+  net.answer('/api/rides/estimate', ESTIMATE);
+  await retry;
+  assert.match(els['#options'].innerHTML, /\$94-120/);
+  assert.equal(els['#distanceRow'].hidden, false);
+  assert.doesNotMatch(warning(), /No fare/);
 });

@@ -11,6 +11,10 @@
   var params = new URLSearchParams(location.search);
   var ref = params.get('artifact');
   var action = params.get('artifactAction');
+  if (ref && action === 'read-to-me' && /^art_[A-Za-z0-9_-]{8,64}$/.test(ref)) {
+    location.replace('/api/education/read-to-me?artifact=' + encodeURIComponent(ref));
+    return;
+  }
   if (ref && action !== 'class-material' && /^art_[A-Za-z0-9_-]{8,64}$/.test(ref)) {
     location.replace('/api/education/tutor?artifact=' + encodeURIComponent(ref));
   }
@@ -178,12 +182,18 @@
     <div class="lm-grid" id="classList" style="--min:250px"><div class="lm-skeleton"></div><div class="lm-skeleton"></div><div class="lm-skeleton"></div></div>
   </section>
 
+  <section class="lm-section hide" id="pendingClassDeletions" aria-labelledby="pendingClassDeletionsHeading">
+    <div class="lm-section-head"><h2 id="pendingClassDeletionsHeading">Class deletions pending</h2></div>
+    <div class="lm-row is-wrap" id="pendingClassDeletionLinks"></div>
+  </section>
+
   <!-- ── Learner stats ── -->
   <section class="lm-section hide" id="statsSection">
     <div class="lm-grid is-tight is-fit lm-stat-grid" style="--min:150px">
       <div class="lm-stat is-info"><div class="lm-stat-icon">🃏</div><div class="lm-stat-value" id="flashcardCount">—</div><div class="lm-stat-label">Cards reviewed</div></div>
       <div class="lm-stat is-success"><div class="lm-stat-icon">🎯</div><div class="lm-stat-value" id="quizAvg">—</div><div class="lm-stat-label">Quiz average</div></div>
       <div class="lm-stat is-accent"><div class="lm-stat-icon">🎤</div><div class="lm-stat-value" id="lectureCount">—</div><div class="lm-stat-label">Lectures</div></div>
+      <div class="lm-stat is-info hide" id="drillStat"><div class="lm-stat-icon">⌨️</div><div class="lm-stat-value" id="drillCount">—</div><div class="lm-stat-label">Code drills done</div></div>
       <div class="lm-stat is-streak hide" id="streakStat"><div class="lm-stat-icon">🔥</div><div class="lm-stat-value" id="streakCount">—</div><div class="lm-stat-label">Day streak</div></div>
     </div>
   </section>
@@ -552,7 +562,7 @@ function renderClasses(classes) {
   populateTextbookTargetClassSelect();
   var container = $('classList');
   if (!classes || classes.length === 0) {
-    container.innerHTML = '<div class="lm-empty" style="grid-column:1/-1"><div class="lm-empty-icon">🎒</div><strong>No classes yet.</strong>' + (isTeacher() ? 'Create a class and publish it so your students can join.' : 'Join your teachers’ classes from the class bank, or create a private study class.') + '<div class="lm-row is-wrap lm-mt-md" style="justify-content:center">' + (isTeacher() ? '<button type="button" class="lm-btn lm-btn-primary" onclick="showAddClass()">➕ Create a class</button>' : '<button type="button" class="lm-btn lm-btn-primary" onclick="showCatalog()">📚 Browse the class bank</button><button type="button" class="lm-btn lm-btn-ghost" onclick="showAddClass()">Create my own</button>') + '</div></div>';
+    container.innerHTML = '<div class="lm-empty" style="grid-column:1/-1"><div class="lm-empty-icon">🎒</div><strong>No active classes.</strong>' + (isTeacher() ? 'Create a class and publish it so your students can join.' : 'Join your teachers’ classes from the class bank, or create a private study class.') + '<div class="lm-row is-wrap lm-mt-md" style="justify-content:center">' + (isTeacher() ? '<button type="button" class="lm-btn lm-btn-primary" onclick="showAddClass()">➕ Create a class</button>' : '<button type="button" class="lm-btn lm-btn-primary" onclick="showCatalog()">📚 Browse the class bank</button><button type="button" class="lm-btn lm-btn-ghost" onclick="showAddClass()">Create my own</button>') + '</div></div>';
     return;
   }
   container.innerHTML = classes.map(function (cls) {
@@ -566,6 +576,27 @@ function renderClasses(classes) {
   }).join('');
   container.querySelectorAll('[data-class]').forEach(function (b) { b.addEventListener('click', function () { openClass(b.dataset.class); }); });
 
+}
+async function loadPendingClassDeletions() {
+  try {
+    var resp = await fetch('/api/education/classes?includeArchived=true');
+    if (!resp.ok) return;
+    var data = await resp.json();
+    var pending = (data.classes || []).filter(function (c) {
+      return c.status === 'archived' && c.metadata && c.metadata.retirementStarted === true &&
+        (ME.role === 'admin' || c.teacher_student_id === ME.studentId);
+    });
+    if (!pending.length) return;
+    var container = $('pendingClassDeletionLinks');
+    pending.forEach(function (c) {
+      var link = document.createElement('a');
+      link.href = '/api/education/class?classId=' + encodeURIComponent(c.class_id);
+      link.className = 'lm-btn lm-btn-soft';
+      link.textContent = 'Resume deletion for ' + (c.name || 'class');
+      container.appendChild(link);
+    });
+    show('pendingClassDeletions', true);
+  } catch (e) { /* The rest of Home remains usable if archived classes cannot be read. */ }
 }
 function renderUpcoming(items) {
   var container = $('upcomingList');
@@ -754,6 +785,7 @@ async function init() {
     await initGuardianSummary();
     return;
   }
+  if (isTeacher()) loadPendingClassDeletions();
   loadRecentLectures();
   fetchOpenClasses().then(renderDemoStrip);
   if (typeof LMMascot !== 'undefined' && !mascot) { mascot = new LMMascot($('mascot-container')); mascot.setMood('happy'); }
@@ -770,6 +802,7 @@ async function init() {
         if (!isTeacher()) {
           updateXP(data.student.xp || 0, data.student.level || 1);
           countUp('flashcardCount', data.stats.flashcardsReviewed || 0);
+          if (Number(data.stats.drillsDone) > 0) { show('drillStat', true); countUp('drillCount', Number(data.stats.drillsDone)); }
           var quizAvg = Number(data.stats.quizAverage);
           $('quizAvg').textContent = Number.isFinite(quizAvg) && quizAvg > 0 ? Math.round(quizAvg) + '%' : '—';
           var streak = Number(data.student.streak_days) || 0;

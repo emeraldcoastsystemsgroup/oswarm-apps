@@ -162,7 +162,7 @@ test('a refusal and a failure each read as what they are', async () => {
 });
 
 /** @returns {object} A stub element with the members the page's module script touches on start. */
-function node() { return { value: '', textContent: '', className: '', disabled: false, append() {}, replaceChildren() {}, addEventListener() {} }; }
+function node() { return { value: '', textContent: '', className: '', disabled: false, hidden: false, dataset: {}, setAttribute() {}, append() {}, replaceChildren() {}, addEventListener() {} }; }
 
 /**
  * @description Run the page's module script (imports stripped) against stub modules, a stub DOM and a stub fetch. The
@@ -183,5 +183,5 @@ async function runModule(activeView) {
 test('under an audience view the page\x27s module script binds nothing, mounts nothing and reads nothing; the full page still runs every start step', async () => {
   assert.deepEqual(await runModule('company'), { handoffs: 0, mounted: 0, reads: [] });
   // UX audit: the full page no longer takes a brief, so it binds no hand-off and mounts no connected actions.
-  assert.deepEqual(await runModule(null), { handoffs: 0, mounted: 0, reads: ['GET /api/job-apply/home-summary'] });
+  assert.deepEqual(await runModule(null), { handoffs: 0, mounted: 0, reads: ['GET /api/apply-operator/workers'] });
 });

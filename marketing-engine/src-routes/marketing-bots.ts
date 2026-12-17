@@ -67,15 +67,22 @@ function campaignSummary(campaign: any): string {
  * @param brief - The operator brief.
  * @returns The assembled prompt.
  */
-export function draftPrompt(campaign: any, channel: string, brief: string): string {
-  return [
+export function draftPrompt(campaign: any, channel: string, brief: string, templateId?: string): string {
+  const parts = [
     'You are drafting ONE marketing post. A human reviews and publishes it — you never publish.',
     campaignSummary(campaign),
     `Brief: ${brief}`,
     `Channel constraints: ${CHANNEL_CONSTRAINTS[channel]}`,
+  ];
+  if (channel === 'email') {
+    const tpl = templateId || 'announcement';
+    parts.push(`Target email template: ${tpl} (draft copy into this template only — never output raw HTML or strip the compliance footer).`);
+  }
+  parts.push(
     HONESTY_RULES,
-    'Return ONLY the post text (for email: subject line first, blank line, then the body). No preamble, no markdown fences.',
-  ].join('\n\n');
+    'Return ONLY the post text (for email: "Subject: …" on line 1, blank line, then the body). No preamble, no markdown fences.',
+  );
+  return parts.join('\n\n');
 }
 
 /**

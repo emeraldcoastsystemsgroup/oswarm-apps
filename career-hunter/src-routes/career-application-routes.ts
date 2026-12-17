@@ -12,7 +12,9 @@ import { readAutomationSettingsSystem } from './career-automation';
 import { runCareerCliAwait } from './career-engine-dispatch';
 import { rejectEngineClaim } from './career-engine-response';
 import { releaseRun, tryAcquireRun, type RunLease } from './career-engine-runner';
-import { callerSub, careerTenant, openUserDb } from './career-user-store';
+import { callerSub, careerTenant, openUserDb, userPaths } from './career-user-store';
+const companySent = require('../lib/career-company-sent');
+const goalCalendar = require('../lib/career-goals-calendar');
 
 const logger = createChildLogger({ module: 'career-application-routes' });
 const TENANT = careerTenant();
@@ -353,6 +355,64 @@ async function denyApplication(ctx: AppContext, req: Request, res: Response): Pr
   }
 }
 
+/** @description Project `approval_required` application rows onto cross-application approval items. */
+export function formatCareerApprovals(rows: Record<string, unknown>[]): Record<string, unknown>[] {
+  return (Array.isArray(rows) ? rows : [])
+    .filter((row) => row && row.status === 'approval_required' && Number.isSafeInteger(Number(row.posting_id)) && Number(row.posting_id) > 0)
+    .map((row) => {
+      const id = String(Number(row.posting_id));
+      const company = String(row.company || '').trim();
+      const title = String(row.title || '').trim() || `Posting #${id}`;
+      return {
+        id,
+        category: 'Job application',
+        title: company ? `${title} · ${company}` : title,
+        summary: 'Ready for your approval before Career submits this application.',
+        createdAt: row.updated_at || null,
+        openHref: '/cockpit/?app=intelligent-career&screen=career-hunter--career-board',
+        approve: { method: 'POST', path: `/api/career-hunter/applications/${id}/approve`, body: {}, label: 'Approve' },
+        decline: { method: 'POST', path: `/api/career-hunter/applications/${id}/deny`, body: {}, label: 'Decline' },
+      };
+    });
+}
+
+/**
+ * @description The calendar blocks the Goals agent proposed and that wait for the person, as approvals rows; none when they
+ * cannot be read, so the application approvals are always listed.
+ * @param userSub - The signed-in person.
+ * @returns Approval rows.
+ */
+function calendarApprovals(userSub: string): Record<string, unknown>[] {
+  try { return goalCalendar.approvals(userPaths(userSub).userDir); } catch { return []; }
+}
+function decorateApplicationRows(userSub: string, rows: Record<string, unknown>[]) {
+  const nowMs = Date.now(), signals = new Map<number, { applied_at?: string | null }>();
+  let db: ReturnType<typeof openUserDb> = null;
+  try { db = openUserDb(userSub); } catch { db = null; }
+  try {
+    const ids = rows.map((r) => Number(r.posting_id)).filter((id) => Number.isSafeInteger(id) && id > 0);
+    if (db && ids.length) {
+      try {
+        const found = db.prepare(`SELECT posting_id, applied_at FROM user_signals WHERE posting_id IN (${ids.map(() => '?').join(',')})`).all(...ids) as { posting_id: number; applied_at?: string | null }[];
+        for (const item of found) signals.set(Number(item.posting_id), item);
+      } catch { /* minimal test store without user_signals */ }
+    }
+    const extraSent = rows.filter((r) => r.status === 'applied').map((r) => ({
+      posting_id: r.posting_id, company: r.company, status: 'applied',
+      applied_at: signals.get(Number(r.posting_id))?.applied_at ?? r.updated_at ?? null,
+    }));
+    const counts = companySent.companySentCounts(db, nowMs, extraSent);
+    const applications = rows.map((row) => {
+      const sigAt = signals.get(Number(row.posting_id))?.applied_at ?? null;
+      const appliedAt = sigAt || (row.status === 'applied' ? row.updated_at ?? null : null);
+      return { ...row, ...(sigAt && row.applied_at === undefined ? { applied_at: sigAt } : {}),
+        companySentCount: companySent.countForCompany(counts, row.company),
+        ...companySent.applicationAgeFields(appliedAt, nowMs) };
+    });
+    return { applications, asOfDate: companySent.asOfDateString(nowMs), approvals: [...formatCareerApprovals(applications), ...calendarApprovals(userSub)] };
+  } finally { try { db?.close(); } catch { /* ignore close error */ } }
+}
+
 async function listApplications(ctx: AppContext, req: Request, res: Response): Promise<void> {
   const userSub = callerSub(req);
   if (!userSub) { res.status(401).json({ error: 'unauthorized' }); return; }
@@ -363,7 +423,7 @@ async function listApplications(ctx: AppContext, req: Request, res: Response): P
       ORDER BY updated_at DESC LIMIT 200`,
     [TENANT, userSub],
   );
-  res.json({ applications: result.rows });
+  res.json(decorateApplicationRows(userSub, result.rows as Record<string, unknown>[]));
 }
 
 async function enqueueDrafts(ctx: AppContext, req: Request, res: Response): Promise<void> {

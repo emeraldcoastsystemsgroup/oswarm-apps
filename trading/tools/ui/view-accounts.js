@@ -26,24 +26,40 @@ let ACCT_TILES = [];
 let ACCT_EVENT_REFS = new Set();
 
 /**
- * @description The static skeleton of the landing page: hero, tiles host, rollup panel, roster panel.
- * Every dynamic region is an id'd host the async steps fill in place.
- * @returns {string} HTML for #main.
+ * @description The balances part of the landing: hero, tiles host and rollup panel, with the watchlist between them unless
+ * it is embedded in the first screen's closed section (the watchlist lives on Research).
+ * @param {boolean} embedded - true inside the first screen's closed section.
+ * @returns {string} HTML.
  */
-function accountsSkeleton() {
+function accountsBodySkeleton(embedded) {
   return '<div class="panel" id="heroPanel" hidden><div class="hero-total"><span class="n" id="heroTotal">…</span><span class="sub" id="heroSub">Total value · all accounts</span> <span id="heroDay" class="sub"></span></div>' +
       '<div class="err" id="heroMissing" style="font-size:12px;margin-top:6px" hidden></div></div>' +
-    '<div class="tiles" id="tiles" data-ds-work><div style="grid-column:1/-1">' + spinner('Loading accounts…') + '</div></div>' +
-    '<div class="panel" id="wlHost">' + spinner('Loading watchlist…') + '</div>' +
-    '<div class="panel"><h2>Positions across all accounts</h2><div id="rollup">' + spinner('Reading every account…') + '</div></div>' +
-    // The connected-login roster and Discover are configuration: they open from the ⚙ Settings screen (openSettings in
-    // app.js moves this panel there), not on the landing (UX audit decision intelligent-trades--intelligent-trades-home).
-    '<div class="panel" id="rosterPanel" hidden>' +
+    '<div class="tiles" id="tiles"' + (embedded ? '' : ' data-ds-work') + '><div style="grid-column:1/-1">' + spinner('Loading accounts…') + '</div></div>' +
+    (embedded ? '' : '<div class="panel" id="wlHost">' + spinner('Loading watchlist…') + '</div>') +
+    '<div class="panel"><h2>Positions across all accounts</h2><div id="rollup">' + spinner('Reading every account…') + '</div></div>';
+}
+
+/**
+ * @description The connected-login roster and Discover. They are configuration: they open from the ⚙ Settings screen
+ * (openSettings in app.js moves this panel there), not on the landing (UX audit decision intelligent-trades--intelligent-trades-home).
+ * @returns {string} HTML.
+ */
+function rosterPanelHtml() {
+  return '<div class="panel" id="rosterPanel" hidden>' +
       '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px"><h2 style="margin:0">Connected Schwab accounts</h2>' +
         '<button class="btn ghost sm" style="margin-left:auto" id="discoverBtn">Discover accounts</button></div>' +
       '<div class="foot" style="margin:0 0 10px">Log into Schwab once from the cockpit (Settings → Connections) and every account under that login pulls in here. Re-run discovery after connecting a new login — and check <strong>all accounts</strong> on Schwab’s consent screen.</div>' +
       '<div id="discovered">' + spinner('Loading accounts…') + '</div>' +
     '</div>';
+}
+
+/**
+ * @description The static skeleton of the landing page: hero, tiles host, rollup panel, roster panel.
+ * Every dynamic region is an id'd host the async steps fill in place.
+ * @returns {string} HTML for #main.
+ */
+function accountsSkeleton() {
+  return accountsBodySkeleton(false) + rosterPanelHtml();
 }
 
 /**
@@ -494,11 +510,12 @@ function paperFallbackTile() {
  * accounts service is unavailable, the Paper tile so the page is still usable, and every other host
  * marked unavailable (no summary attempt — it lives behind the same service).
  * @param {Error} err - The loadBooks() failure.
+ * @param {Element} [panelHost] - Where the error panel goes: #main, or the first screen's closed section.
  * @returns {void}
  */
-function paintAccountsUnavailable(err) {
+function paintAccountsUnavailable(err, panelHost) {
   const msg = err && err.message ? err.message : 'unknown error';
-  main.insertAdjacentHTML('afterbegin', '<div class="panel err">The accounts service is unavailable (GET /accounts failed: ' + esc(msg) + '). ' +
+  (panelHost || main).insertAdjacentHTML('afterbegin', '<div class="panel err">The accounts service is unavailable (GET /accounts failed: ' + esc(msg) + '). ' +
     'Live accounts, books and balances cannot be listed right now; the Paper reference book is still open below. Use Refresh to retry.</div>');
   paintTiles([paperFallbackTile()]);
   paintHero(null, err, []);
@@ -519,25 +536,43 @@ function paintWatchlistHost() {
 }
 
 /**
- * @description VIEW 'accounts' — the landing page. Paints the skeleton, refreshes the roster, shows
- * one tile per book immediately, then fills balances from GET /summary. Every async step checks
- * stale(token) before painting so a navigation away can never be overpainted. A failed roster load
- * degrades to paintAccountsUnavailable() instead of blanking the page. The watchlist is its own
- * route, so it is kicked off before the roster load and fills either way.
+ * @description VIEW 'accounts'. The portfolio overview (view-overview.js) takes the render, or the Trading status tab
+ * (view-home.js) when the address says sub=status, when it can read the person's saved records. A bookmark that names an
+ * account, or a read that cannot be made, gets this landing instead; a failed read is said in one line above it.
  * @param {number} token - RENDER_TOKEN at dispatch time.
  * @returns {Promise<void>}
  */
 async function renderAccountsView(token) {
+  const status = SUB === 'status';
+  const screen = status ? (typeof renderHomeView === 'function' ? renderHomeView : null) : (typeof renderOverviewView === 'function' ? renderOverviewView : null);
+  if (screen && await screen(token)) return;
+  if (stale(token)) return;
   main.innerHTML = accountsSkeleton();
-  wireTiles(); wireDiscovered();
-  paintWatchlistHost();
+  const failed = status ? (typeof HOME !== 'undefined' && HOME.failed) : (typeof OVERVIEW !== 'undefined' && OVERVIEW.failed);
+  if (failed) main.insertAdjacentHTML('afterbegin', '<div class="panel foot" id="homeFallback" role="status">Saved activity could not be read, so balances read from your broker are shown instead. Reason: ' + esc(String(failed).replace(/[.\s]+$/, '')) + '.</div>');
+  await fillAccountsLanding(token, false);
+}
+
+/**
+ * @description Fill the landing's balances: refresh the roster, show one tile per book immediately, then fill balances from
+ * GET /summary. Every async step checks stale(token) before painting so a navigation away can never be overpainted. A failed
+ * roster load degrades to paintAccountsUnavailable() instead of blanking the page. The watchlist is its own route, so it is
+ * kicked off before the roster load and fills either way. Embedded in the first screen's closed section, the watchlist and
+ * the connected-login list are that screen's own, so they are not wired a second time.
+ * @param {number} token - RENDER_TOKEN at dispatch time.
+ * @param {boolean} embedded - true inside the first screen's closed section.
+ * @returns {Promise<void>}
+ */
+async function fillAccountsLanding(token, embedded) {
+  wireTiles();
+  if (!embedded) { wireDiscovered(); paintWatchlistHost(); }
   try {
     await loadBooks();
   } catch (e) {
-    if (!stale(token)) paintAccountsUnavailable(e);
+    if (!stale(token) && $('tiles')) paintAccountsUnavailable(e, embedded ? $('homeBrokerBody') : main);
     return;
   }
-  if (stale(token)) return;
+  if (stale(token) || !$('tiles')) return;
   ACCT_EVENT_REFS = new Set();
   const models = tileModelsFromBooks();
   paintTiles(models);
@@ -552,10 +587,10 @@ async function renderAccountsView(token) {
     paintTiles(models); paintHero(null, e, models); paintRollup(null, e);
     return;
   }
-  if (stale(token)) return;
+  if (stale(token) || !$('tiles')) return;
   mergeSummaryIntoTiles(models, summary);
   paintTiles(models); paintHero(summary, null, models); paintRollup(summary, null);
-  if (typeof showFocusedNativeAccount === 'function' && showFocusedNativeAccount(models)) return;
+  if (!embedded && typeof showFocusedNativeAccount === 'function' && showFocusedNativeAccount(models)) return;
   if (typeof loadNativeDashboardState === 'function') loadNativeDashboardState(token);
 }
 
@@ -610,14 +645,51 @@ async function nativeHistoryView(model) {
     if ($('nativeHistoryStatus')) $('nativeHistoryStatus').textContent = 'Schwab execution history · read only.';
     host.innerHTML = '<p>Schwab · ' + rows.length + ' equity executions · through ' + esc(new Date(end).toLocaleString()) + '. This history does not certify that the ledger is reconciled.</p>' +
       (unsupported ? '<p class="err">' + unsupported + ' records require review because they are not unambiguous equity fills. Automatic reconciliation is withheld.</p>' : '') +
-      '<button class="btn sm" id="downloadNativeHistory">Download execution CSV</button><div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Side</th><th>Symbol</th><th>Quantity</th><th>Price</th><th>Fees</th></tr></thead><tbody>' +
+      '<button class="btn sm" id="downloadNativeHistory">Download execution CSV</button><p id="nativeHistoryDownload" role="status"></p><div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Side</th><th>Symbol</th><th>Quantity</th><th>Price</th><th>Fees</th></tr></thead><tbody>' +
       rows.slice().reverse().map(row => '<tr><td>' + esc(row.tradeDate) + '</td><td>' + esc(row.side) + '</td><td>' + esc(row.symbol) + '</td><td>' + esc(String(row.qty)) + '</td><td>' + money(row.price) + '</td><td>' + money(row.fees) + '</td></tr>').join('') + '</tbody></table></div>';
-    $('downloadNativeHistory').onclick = () => {
+    // A page inside the cockpit frame saves no Blob download: the browser saves the app's own GET attachment link, once its
+    // receipt matches this history (account, binding, rows, unsupported records, size and the exact link).
+    let fileFrame = null;
+    $('downloadNativeHistory').onclick = async () => {
+      if (fileFrame) { fileFrame.remove(); fileFrame = null; }
+      const button = $('downloadNativeHistory'), said = $('nativeHistoryDownload');
       const columns = ['accountId','accountBinding','windowFrom','windowTo','unsupportedRecords','transactionId','orderId','symbol','side','qty','price','fees','netAmount','tradeDate','activityAt'];
       const quote = value => '"' + String(value == null ? '' : value).replace(/"/g,'""') + '"';
       const csv = [columns.join(','), ...rows.map(row => columns.map(key => quote(({accountId:model.accountId,accountBinding:binding,windowFrom:new Date(start).toISOString(),windowTo:new Date(end).toISOString(),unsupportedRecords:unsupported,...row})[key])).join(','))].join('\r\n');
-      const blob = new Blob([csv],{type:'text/csv;charset=utf-8'}), url = URL.createObjectURL(blob), a = document.createElement('a');
-      a.href = url; a.download = 'schwab-executions-' + model.accountMasked.replace(/[^0-9]/g,'') + '.csv'; a.click(); URL.revokeObjectURL(url);
+      const selectors = new URLSearchParams({accountId:model.accountId,connection:model.connectionKey,from:new Date(start).toISOString(),to:new Date(end).toISOString(),digits:String(model.accountMasked || '').replace(/[^0-9]/g,'')});
+      button.disabled = true; said.textContent = 'Preparing the execution CSV…';
+      try {
+        if (!globalThis.crypto?.subtle) throw new Error('This browser cannot verify the execution file. Open Trading over HTTPS or localhost and try again.');
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(csv));
+        if (stale(token) || $('downloadNativeHistory') !== button) return;
+        const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2,'0')).join('');
+        selectors.set('sha256',sha256);
+        const url = '/api/trading/reconciliation/history/download?' + selectors;
+        const receipt = await api('/reconciliation/history/export?' + selectors);
+        if (stale(token) || $('downloadNativeHistory') !== button) return;
+        if (receipt.status !== 'ready' || receipt.accountId !== model.accountId || receipt.accountBinding !== binding || receipt.rows !== rows.length || receipt.unsupportedRecords !== unsupported ||
+          receipt.bytes !== new TextEncoder().encode(csv).length || receipt.sha256 !== sha256 || receipt.downloadUrl !== url) throw new Error('the file does not match the history shown. View the execution history again.');
+        const target = document.createElement('iframe');
+        target.hidden = true; target.name = 'trading-history-file-' + token; target.dataset.historyDownload = '';
+        target.onload = () => {
+          if (stale(token) || fileFrame !== target || $('downloadNativeHistory') !== button) return;
+          try {
+            if (target.contentWindow.location.href !== new URL(receipt.downloadUrl, location.href).href) return;
+            const refusal = JSON.parse(target.contentDocument.body.textContent || '{}');
+            if (typeof refusal.error !== 'string') return;
+            const words = String(refusal.message || 'The file request was refused. View the execution history again.');
+            said.textContent = 'Execution CSV not downloaded: ' + words.charAt(0).toUpperCase() + words.slice(1);
+          } catch { /* A native attachment has no readable error document; the browser owns its save. */ }
+        };
+        fileFrame = target; host.append(target);
+        const link = document.createElement('a');
+        link.href = receipt.downloadUrl; link.target = target.name; link.hidden = true; document.body.append(link); link.click(); link.remove();
+        said.textContent = 'Download requested for ' + rows.length + ' equity execution' + (rows.length === 1 ? '' : 's') + ' · ' + receipt.name + '.';
+      } catch (error) {
+        if (stale(token) || $('downloadNativeHistory') !== button) return;
+        const words = String(error && error.message || 'the file could not be prepared.');
+        said.textContent = 'Execution CSV not downloaded: ' + words.charAt(0).toUpperCase() + words.slice(1);
+      } finally { if ($('downloadNativeHistory') === button) button.disabled = false; }
     };
   } catch (error) {
     if (!stale(token) && $('nativeHistoryBody') === host && $('nativeHistoryStatus')) $('nativeHistoryStatus').textContent = 'Execution history unavailable.';

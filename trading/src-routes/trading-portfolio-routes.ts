@@ -7,10 +7,12 @@ import {normalizePortfolioStrategy,simulatePortfolio} from './trading-portfolio-
 import {fingerprint,getRecord,listRecords,saveRecord,removeRecord,type Data} from './trading-portfolio-store';
 import {portfolioHistory} from './trading-portfolio-history';
 import {congressStrategyEvidence} from './trading-congress-candidates';
-import {registerPortfolioPlanRoutes} from './trading-portfolio-plan-routes';
+import {registerPortfolioPlanRoutes,type PlanRouteRegister} from './trading-portfolio-plan-routes';
 import {registerNativeManagementRoutes} from './trading-native-management';
 import {validDay,sessionDates,portfolioResearchWindow} from './trading-portfolio-calendar';
 import {recordAccountValues,registerAccountValueRoutes} from './trading-account-values';
+import {researchView,researchBrief,strategyDetail} from './trading-portfolio-research-brief';
+const continuity=require('../routes/live/continuity/monitor') as {registerContinuityRoutes:(route:PlanRouteRegister,ctx:AppContext,deps:{clock:()=>Date;selected:(owner:string,binding:Data,at:Date)=>Promise<Data>})=>void};
 const running=new Set<string>();
 function portfolioWindow(now:Date) {
  const w=portfolioResearchWindow(now);
@@ -61,9 +63,12 @@ export function registerTradingPortfolioRoutes(router:Router,ctx:AppContext,opti
  };
  registerPortfolioPlanRoutes(route,ctx,{clock,selected:(owner,binding,now)=>selected(ctx,owner,binding,now),witness:portfolioWitness});
  registerNativeManagementRoutes(route,ctx,{clock,selected:(owner:string,binding:Data,now:Date)=>selected(ctx,owner,binding,now)});
+ continuity.registerContinuityRoutes(route,ctx,{clock,selected:(owner:string,binding:Data,now:Date)=>selected(ctx,owner,binding,now)});
  registerAccountValueRoutes(route,ctx,{selected:(owner:string,binding:Data,now:Date)=>selected(ctx,owner,binding,now)});
  route('get','/portfolio',async(_req,owner,at)=>{const snapshot=await portfolioSnapshot(ctx,owner,at);await recordAccountValues(ctx,owner,snapshot.native);return snapshot.report;});
- route('get','/portfolio/research',async(_req,owner,at)=>{
+ route('get','/portfolio/research',async(req,owner,at)=>{
+  const view=researchView(req.query);
+  if(view.kind==='strategy')return strategyDetail(await getRecord(ctx,owner,'strategy',view.id),await listRecords(ctx,owner,'run'),require('./strategy/policies').PRESETS);
   const [strategies,runs,records,profiles]=await Promise.all([listRecords(ctx,owner,'strategy'),listRecords(ctx,owner,'run'),listRecords(ctx,owner,'review'),listRecords(ctx,owner,'profile')]);
   const approvals=new Map(records.filter(row=>row.status==='research-approved'&&row.reviewId).map(row=>[row.reviewId,row]));
   const reviews=records.filter(row=>!row.reviewId).map(row=>{
@@ -72,14 +77,16 @@ export function registerTradingPortfolioRoutes(router:Router,ctx:AppContext,opti
     {...row,status:at.getTime()>=Date.parse(row.expiresAt)?'expired':row.status};
   });
   const accounts=profiles.map(p=>({accountId:p.accountId,connectionKey:p.connectionKey,label:p.label,strategyId:p.strategyId??null}));
-  return {strategyPresets:require('./strategy/policies').PRESETS,strategies,runs:runs.slice(0,100).map(({history,result,...row})=>({...row,metrics:result?.metrics,window:result?.window,costs:result?.costs,maintenanceTriggered:result?.maintenanceTriggered,validation:result?.validation})),reviews,accounts,liveExecutionAvailable:false};
+  const research={strategyPresets:require('./strategy/policies').PRESETS,strategies,runs:runs.slice(0,100).map(({history,result,...row})=>({...row,metrics:result?.metrics,window:result?.window,costs:result?.costs,maintenanceTriggered:result?.maintenanceTriggered,validation:result?.validation})),reviews,accounts,liveExecutionAvailable:false};
+  return view.kind==='brief'?researchBrief(research,runs):research;
  });
  route('post','/portfolio/profiles',async(req,owner,at)=>{
   const b=req.body||{},current=await selected(ctx,owner,b,at),reg=registration(b.registration);
   const strategyId=Object.hasOwn(b,'strategyId')?(b.strategyId||null):(current.profile?.strategyId||null);
   const active=(await listRecords(ctx,owner,'watch')).find(w=>accountKey(w)===accountKey(current.account)&&w.automatedTrading);
   if(active&&strategyId!==active.strategyId)throw new PortfolioError(409,'active_strategy_assignment_locked','Stop this account’s active automatic strategy before changing its assignment. Backtests can review another saved strategy without assigning it.');
-  if(strategyId){const strategy=await getRecord(ctx,owner,'strategy',strategyId);if(strategy.config?.modelVersion===3)require('./strategy/policies').assertAccount(normalizePortfolioStrategy(strategy.config),current.account,reg);}
+  if(strategyId){const strategy=await getRecord(ctx,owner,'strategy',strategyId);if(strategy.config?.modelVersion===3)require('./strategy/policies').assertAccount(normalizePortfolioStrategy(strategy.config),current.account,reg);
+   else if(Number(strategy.config?.grossExposurePct)>100&&!accountConstraints(current.account,reg).leverageSimulationAllowed)throw strategyId===current.profile?.strategyId?new PortfolioError(409,'assigned_strategy_borrowing_refused',"This account's assigned strategy borrows (over 100% gross exposure), and borrowing scenarios require a confirmed taxable margin account. Choose a strategy at or under 100% for this account or remove its strategy, or confirm the account as taxable on a margin account, then save again."):new PortfolioError(422,'retirement_or_cash_leverage_refused','Borrowing scenarios require a confirmed taxable margin account.');}
   const profile={accountId:current.account.accountId,connectionKey:current.account.connectionKey,registration:reg,label:label(b.label,'Account label'),strategyId};
   return {profile:await saveRecord(ctx,owner,'profile',profile,selector(b)),strategyAppliedToBroker:false};
  });

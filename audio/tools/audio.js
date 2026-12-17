@@ -13,6 +13,7 @@
     targetLufs: -14.0,
     tempo: 120,
     tracks: [],
+    removedStemIds: new Set(),
     selectedTrackIdx: 0,
     activeSourceNodes: [],
     currentProject: null,
@@ -25,8 +26,8 @@
 
   const el = (id) => document.getElementById(id);
 
-  function setStatus(message, isError = false) {
-    const node = el('status');
+  function setStatus(message, isError = false, id = 'status') {
+    const node = el(id);
     if (!node) return;
     node.textContent = message || '';
     node.className = isError ? 'status error' : 'status';
@@ -149,7 +150,7 @@
           <input type="hidden" class="trk-eq-mid" value="${Number(track.eqMidDb || 0)}" data-bridge-field="track:${roleKey}:eqMidDb">
           <input type="hidden" class="trk-eq-high" value="${Number(track.eqHighDb || 0)}" data-bridge-field="track:${roleKey}:eqHighDb">
           <input type="hidden" class="trk-comp-ratio" value="${Number(track.compRatio || 2.5)}" data-bridge-field="track:${roleKey}:compRatio">
-          <input type="hidden" class="trk-reverb-mix" value="${Number(track.reverbMix || 0.08)}" data-bridge-field="track:${roleKey}:reverbMix">
+          <input type="hidden" class="trk-reverb-mix" value="${Number(track.reverbMix ?? 0.08)}" data-bridge-field="track:${roleKey}:reverbMix">
           <label class="check-label"><input type="checkbox" class="trk-duck" ${track.ducking ? 'checked' : ''} data-bridge-field="track:${roleKey}:ducking"> Duck</label>
           <button type="button" class="btn ghost btn-select-trk">Strip</button>
           <button type="button" class="btn danger btn-remove-trk">Remove</button>
@@ -168,6 +169,7 @@
       setMobilePane('right');
     });
     card.querySelector('.btn-remove-trk').addEventListener('click', () => {
+      if (track.persisted) StudioState.removedStemIds.add(track.id);
       StudioState.tracks.splice(idx, 1);
       StudioState.isDirty = true;
       selectTrackIndex(StudioState.selectedTrackIdx);
@@ -241,7 +243,8 @@
     track.eqMidDb = Number(el('strip-eq-mid')?.value) || 0;
     track.eqHighDb = Number(el('strip-eq-high')?.value) || 0;
     track.compRatio = Math.max(1, Number(el('strip-comp-ratio')?.value) || 2.5);
-    track.reverbMix = Math.max(0, Math.min(1, Number(el('strip-reverb-mix')?.value) || 0.08));
+    const reverbMix = Number(el('strip-reverb-mix')?.value);
+    track.reverbMix = Math.max(0, Math.min(1, Number.isFinite(reverbMix) ? reverbMix : 0.08));
     track.distortionMode = el('strip-distortion-mode')?.value || 'bypass';
     track.driveDb = Math.max(0, Number(el('strip-drive-db')?.value) || 0);
     track.hpf = Boolean(el('strip-hpf')?.checked);
@@ -313,167 +316,22 @@
     syncChannelStripFromSelectedTrack();
   }
 
-  async function fetchProjectsList() {
-    try {
-      const res = await fetch('/api/audio/editor/projects');
-      if (!res.ok) return;
-      const data = await res.json();
-      StudioState.projects = Array.isArray(data.projects) ? data.projects : [];
-      renderProjectsSelectorAndTable();
-      if (!StudioState.currentProject && StudioState.projects.length > 0) {
-        await loadProjectById(StudioState.projects[0].id);
-      }
-    } catch {}
-  }
-
-  function renderProjectsSelectorAndTable() {
-    const sel = el('select-project-list');
-    const tbody = el('projects-tbody');
-    if (sel) {
-      sel.innerHTML = '<option value="">Unsaved Session</option>';
-      StudioState.projects.forEach((p) => {
-        const opt = document.createElement('option');
-        opt.value = p.id;
-        opt.textContent = `${p.title} (Rev ${p.revision || 1})`;
-        if (StudioState.currentProject?.id === p.id) opt.selected = true;
-        sel.appendChild(opt);
-      });
-    }
-    if (tbody) {
-      tbody.innerHTML = '';
-      StudioState.projects.forEach((p) => {
-        const tr = document.createElement('tr');
-        if (StudioState.currentProject?.id === p.id) tr.className = 'active';
-        const bpm = p.master?.tempo || p.tempo || 120;
-        tr.innerHTML = `<td>${p.title}</td><td class="num">${bpm}</td><td class="num">${p.revision || 1}</td>`;
-        tr.addEventListener('click', () => loadProjectById(p.id));
-        tbody.appendChild(tr);
-      });
-    }
-  }
-
-  async function loadProjectById(projectId) {
-    if (!projectId) return;
-    const res = await fetch(`/api/audio/editor/projects/${encodeURIComponent(projectId)}`);
-    if (!res.ok) return;
-    const { project } = await res.json();
-    if (!project) return;
-    await applyServerProjectState(project);
-    setStatus(`Loaded "${project.title}" (Rev ${project.revision || 1}).`);
-  }
-
-  async function applyServerProjectState(project) {
-    StudioState.currentProject = project;
-    StudioState.isDirty = false;
-    StudioState.sampleRate = Number(project.sampleRate || 48000);
-    StudioState.tempo = Number(project.tempo || project.master?.tempo || 120);
-    StudioState.masterGainDb = Number(project.master?.masterGainDb ?? 0);
-    if (el('project-title')) el('project-title').textContent = project.title;
-    if (el('input-project-title')) el('input-project-title').value = project.title;
-    if (el('input-tempo')) el('input-tempo').value = String(StudioState.tempo);
-    if (el('slider-master-gain')) el('slider-master-gain').value = String(StudioState.masterGainDb);
-    if (el('val-master-gain')) el('val-master-gain').textContent = `${StudioState.masterGainDb.toFixed(1)} dB`;
-    if (el('revision-badge')) el('revision-badge').textContent = `Rev ${project.revision || 1}`;
-
-    if (Array.isArray(project.stems) && project.stems.length > 0) {
-      const loaded = [];
-      for (const s of project.stems) {
-        const audio = await window.AudioUIHelpers.fetchStemPcm(s, StudioState.sampleRate);
-        const trk = createTrackObject(s.name || s.trackName, s.trackName || 'vocals', audio.left, StudioState.sampleRate, audio.right);
-        Object.assign(trk, {
-          id: s.id, persisted: true, blobHash: s.blobHash,
-          gainDb: Number(s.gainDb ?? 0), pan: Number(s.pan ?? 0),
-          eqLowDb: Number(s.eqLowDb ?? 0), eqMidDb: Number(s.eqMidDb ?? 0), eqHighDb: Number(s.eqHighDb ?? 0),
-          compRatio: Number(s.compRatio ?? 2.5), reverbMix: Number(s.reverbMix ?? 0.08),
-          distortionMode: s.distortionMode || 'bypass', driveDb: Number(s.driveDb ?? 0),
-          hpf: Boolean(s.hpf), ducking: Boolean(s.ducking), muted: Boolean(s.muted), solo: Boolean(s.solo),
-        });
-        recomputeTrackDsp(trk);
-        loaded.push(trk);
-      }
-      StudioState.tracks = loaded;
-      StudioState.selectedTrackIdx = Math.min(StudioState.selectedTrackIdx, Math.max(0, loaded.length - 1));
-      renderTracksDom();
-      syncChannelStripFromSelectedTrack();
-    }
-    renderProjectsSelectorAndTable();
-    emitSurfaceContext();
-  }
-
-  async function createNewProject() {
-    const title = el('input-project-title')?.value?.trim() || 'Studio Arrangement';
-    const tempo = Number(el('input-tempo')?.value) || 120;
-    const sampleRate = Number(el('select-sample-rate')?.value) || 48000;
-    const res = await fetch('/api/audio/editor/agent-projects', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title, tempo, sampleRate }),
-    });
-    if (!res.ok) { setStatus('Unable to create project.', true); return null; }
-    const { project } = await res.json();
-    StudioState.currentProject = project;
-    await fetchProjectsList();
-    setStatus(`Created session "${project.title}" (Rev ${project.revision}).`);
-    return project;
-  }
-
-  async function persistUnsavedStems(projectId) {
-    for (const trk of StudioState.tracks) {
-      if (trk.persisted && trk.blobHash) continue;
-      const b64 = window.AudioUIHelpers.encodeTrackToWavBase64(trk, StudioState.sampleRate);
-      const res = await fetch(`/api/audio/editor/projects/${encodeURIComponent(projectId)}/stems`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: projectId, name: trk.name, trackName: trk.role, audioBase64: b64, mimeType: 'audio/wav' }),
-      });
-      if (res.ok) {
-        const out = await res.json();
-        trk.id = out.stem.id;
-        trk.blobHash = out.blobHash;
-        trk.persisted = true;
-      }
-    }
-  }
-
-  async function saveCurrentProjectRevision() {
-    let proj = StudioState.currentProject || await createNewProject();
-    if (!proj) return false;
-    await persistUnsavedStems(proj.id);
-    const freshRes = await fetch(`/api/audio/editor/projects/${encodeURIComponent(proj.id)}`);
-    if (freshRes.ok) proj = (await freshRes.json()).project || proj;
-
-    const title = el('input-project-title')?.value?.trim() || proj.title;
-    const tempo = Number(el('input-tempo')?.value) || 120;
-    const operations = [
-      { type: 'rename', title },
-      { type: 'setTempo', tempo },
-      { type: 'setMaster', masterGainDb: StudioState.masterGainDb, targetLufs: StudioState.targetLufs },
-      ...StudioState.tracks.filter((t) => t.persisted).map((t) => ({
-        type: 'setChannelStrip',
-        trackId: t.id,
-        config: {
-          name: t.name, role: t.role, gainDb: t.gainDb, pan: t.pan, hpf: t.hpf, ducking: t.ducking,
-          muted: t.muted, solo: t.solo, eqLowDb: t.eqLowDb, eqMidDb: t.eqMidDb, eqHighDb: t.eqHighDb,
-          compRatio: t.compRatio, reverbMix: t.reverbMix, distortionMode: t.distortionMode, driveDb: t.driveDb,
-        },
-      })),
-    ];
-    const res = await fetch(`/api/audio/editor/projects/${encodeURIComponent(proj.id)}/operations`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: proj.id, baseRevision: proj.revision || 1, operations: operations.slice(0, 32) }),
-    });
-    if (!res.ok) { setStatus('Failed to save revision.', true); return false; }
-    const data = await res.json();
-    if (data.project) await applyServerProjectState(data.project);
-    await fetchProjectsList();
-    setStatus(`Saved revision ${data.project?.revision || ''}.`);
-    return true;
-  }
+  const sessions = new window.AudioSession({ state: StudioState, el, createTrackObject, recomputeTrackDsp, renderTracksDom, syncChannelStripFromSelectedTrack, emitSurfaceContext, setStatus });
+  const fetchProjectsList = (...args) => sessions.fetchProjectsList(...args);
+  const loadProjectById = (...args) => sessions.loadProjectById(...args);
+  const applyServerProjectState = (...args) => sessions.applyServerProjectState(...args);
+  const createNewProject = (...args) => sessions.createNewProject(...args);
+  const saveCurrentProjectRevision = (...args) => sessions.saveCurrentProjectRevision(...args);
 
   async function handleFileImport(ev) {
-    const file = ev.target.files?.[0];
+    const input = ev.target;
+    const file = input.files?.[0];
     if (!file) return;
+    const feedback = el('audio-import-status');
+    input.value = '';
+    input.disabled = true;
+    input.removeAttribute('aria-invalid');
+    feedback.textContent = '';
     setStatus(`Decoding "${file.name}"...`);
     try {
       const ctx = ensureAudioContext();
@@ -486,8 +344,12 @@
       syncChannelStripFromSelectedTrack();
       setMobilePane('center');
       setStatus(`Imported "${file.name}" (${(decoded.left.length / StudioState.sampleRate).toFixed(1)}s).`);
-    } catch (err) {
-      setStatus(`Import failed: ${err.message}`, true);
+    } catch {
+      setStatus('');
+      input.setAttribute('aria-invalid', 'true');
+      feedback.textContent = `Could not read "${file.name}". Choose another WAV, MP3, OGG or FLAC file and try again.`;
+    } finally {
+      input.disabled = false;
     }
   }
 
@@ -576,38 +438,43 @@
     }
   }
 
-  async function renderAndDownloadMaster(forceFormat) {
+  async function renderAndDownloadMaster(forceFormat, report = setStatus) {
     const format = forceFormat || el('select-export-format')?.value || 'wav';
-    const saved = await saveCurrentProjectRevision();
-    if (!saved || !StudioState.currentProject) {
-      const mix = renderStereoMix();
-      window.DSPEngine.normalizeStereoLoudness(mix.left, mix.right, -14.0, -1.0, StudioState.sampleRate);
-      const wav = window.DSPEngine.encodeWav([mix.left, mix.right], StudioState.sampleRate);
+    const label = format.toUpperCase();
+    report(`Preparing ${label} master...`);
+    try {
+      const saved = await saveCurrentProjectRevision();
+      const project = StudioState.currentProject;
+      if (!saved || !project) {
+        const reason = el('status')?.textContent?.trim() || 'The session could not be saved.';
+        report(`No ${label} master exported. ${reason} Your current mix is still open.`, true);
+        return;
+      }
+      report(`Rendering -14.0 LUFS ${label} master...`);
+      const res = await fetch(`/api/audio/editor/projects/${encodeURIComponent(project.id)}/render`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: project.id, format, normalize: true }),
+      });
+      if (!res.ok) {
+        report(`No ${label} master exported. Rendering failed. Your current mix is still open.`, true);
+        return;
+      }
+      const out = await res.json();
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
-      a.download = 'studio_master.wav';
+      a.href = out.downloadUrl;
+      a.download = `${(project.title || 'master').replace(/\s+/g, '_')}.${format}`;
       a.click();
-      return;
+      report(`Master rendered (${out.mixdown.lufsIntegrated} LUFS, ${label}). Download requested.`);
+    } catch {
+      report(`No ${label} master exported. The request failed. Your current mix is still open.`, true);
     }
-    setStatus(`Rendering -14.0 LUFS ${format.toUpperCase()} master...`);
-    const res = await fetch(`/api/audio/editor/projects/${encodeURIComponent(StudioState.currentProject.id)}/render`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: StudioState.currentProject.id, format, normalize: true }),
-    });
-    if (!res.ok) { setStatus('Master render failed.', true); return; }
-    const out = await res.json();
-    setStatus(`Master rendered (${out.mixdown.lufsIntegrated} LUFS, ${format.toUpperCase()}).`);
-    const a = document.createElement('a');
-    a.href = out.downloadUrl;
-    a.download = `${(StudioState.currentProject.title || 'master').replace(/\s+/g, '_')}.${format}`;
-    a.click();
   }
 
   async function runConciergeInstruction(instructionText) {
     const instruction = String(instructionText || el('concierge-input')?.value || '').trim();
     if (!instruction) return;
-    await saveCurrentProjectRevision();
+    if (!await saveCurrentProjectRevision()) return;
     const res = await fetch('/api/audio/editor/concierge', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -739,7 +606,24 @@
     for (const [id, key] of macroBindings) el(id)?.addEventListener('click', () => applyClientMacro(key));
   }
 
+  function registerStudioHandoff() {
+    return Promise.all([
+      import('/api/audio/editor-handoff.mjs'),
+      import('/shared/ui/js/document-handoff.js'),
+    ]).then(([studio, handoff]) => {
+      studio.connectAudioEditorHandoff({
+        getState: () => ({ project: StudioState.currentProject, tracks: StudioState.tracks, masterGainDb: StudioState.masterGainDb }),
+        isDirty: () => StudioState.isDirty,
+        saveProject: saveCurrentProjectRevision,
+        loadProject: loadProjectById,
+        registerSession: handoff.registerDocumentSession,
+      });
+      return true;
+    }).catch(() => false);
+  }
+
   function bindNavigationAndSurfaceBridge() {
+    const handoffReady = registerStudioHandoff();
     el('btn-nav-create-home')?.addEventListener('click', () => {
       try { window.parent.postMessage({ type: 'app-navigate', tool: 'create-home' }, '*'); } catch {}
     });
@@ -748,10 +632,14 @@
       el('concierge-panel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
     el('btn-cockpit-ask')?.addEventListener('click', async () => {
-      const prompt = el('concierge-input')?.value?.trim() || 'Inspect my current Audio Studio mix and suggest mastering improvements.';
-      await saveCurrentProjectRevision();
-      try { window.parent.postMessage({ type: 'oshal-cockpit-ask', app: 'audio', prompt }, '*'); } catch {}
-      setStatus('Sent active session context to Cockpit Concierge.');
+      if (window.parent === window || !await handoffReady) {
+        setStatus('Open Audio Studio in Cockpit to use its concierge.', true);
+        return;
+      }
+      const text = el('concierge-input')?.value?.trim() || 'Inspect my current Audio Studio mix and suggest mastering improvements.';
+      if (!await saveCurrentProjectRevision()) return;
+      window.parent.postMessage({ type: 'app-ask', app: 'audio', text }, window.location.origin);
+      setStatus('Sent the question to Cockpit Concierge.');
     });
     document.querySelectorAll('.pane-tab').forEach((btn) => {
       btn.addEventListener('click', () => setMobilePane(btn.dataset.paneTarget || 'center'));
@@ -759,16 +647,6 @@
     window.addEventListener('message', (event) => {
       if (event?.data?.channel === 'oshal-surface-bridge') applySurfaceBridgeDirective(event.data);
     });
-    import('/api/audio/editor-handoff.mjs')
-      .then((mod) => {
-        mod.connectAudioEditorHandoff?.({
-          getState: () => ({ project: StudioState.currentProject, tracks: StudioState.tracks, masterGainDb: StudioState.masterGainDb }),
-          isDirty: () => StudioState.isDirty,
-          saveProject: () => saveCurrentProjectRevision(),
-          loadProject: (id) => loadProjectById(id),
-        });
-      })
-      .catch(() => {});
   }
 
   function bindTransportAndSessionControls() {
@@ -784,6 +662,7 @@
     el('btn-mod-start-mic')?.addEventListener('click', toggleMicRecording);
     el('btn-create-project')?.addEventListener('click', createNewProject);
     el('btn-save-project')?.addEventListener('click', saveCurrentProjectRevision);
+    el('btn-save-mobile')?.addEventListener('click', saveCurrentProjectRevision);
     el('btn-refresh-projects')?.addEventListener('click', fetchProjectsList);
     el('select-project-list')?.addEventListener('change', (e) => { if (e.target.value) loadProjectById(e.target.value); });
     el('audio-file-input')?.addEventListener('change', handleFileImport);
@@ -811,7 +690,8 @@
     el('btn-inject-voice-track')?.addEventListener('click', () => synthesizeVoiceTrack(false));
     el('btn-export-wav')?.addEventListener('click', () => renderAndDownloadMaster('wav'));
     el('btn-render-mixdown')?.addEventListener('click', () => renderAndDownloadMaster());
-    el('btn-download-master')?.addEventListener('click', () => renderAndDownloadMaster());
+    el('btn-download-master')?.addEventListener('click', () =>
+      renderAndDownloadMaster(undefined, (message, isError) => setStatus(message, isError, 'master-export-status')));
     el('btn-live-publish')?.addEventListener('click', publishSelectedTrackLive);
     el('slider-master-gain')?.addEventListener('input', (e) => {
       StudioState.masterGainDb = Number(e.target.value) || 0;

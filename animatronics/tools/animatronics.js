@@ -134,12 +134,38 @@
       catch (e) { toast('Jog refused: ' + e.message, 'error'); }
     }, 120);
   }
-  async function capturePose() {
-    const name = (prompt('Pose name (UPPER_CASE, e.g. LOOK_LEFT_UP)') || '').trim();
-    if (!name) return;
-    const axes = {}; axesOf().forEach((a) => { const ch = channelOfAxis(a); axes[a] = Number.isFinite(state.angles[a]) ? state.angles[a] : ch.neutralDeg; });
-    try { adopt(await api('/rigs/' + state.rig.rig_id + '/poses/' + encodeURIComponent(name), { method: 'PUT', json: { axes } })); toast('Pose ' + name + ' saved', 'ok'); renderPoses(); }
-    catch (e) { toast('Refused: ' + e.message, 'error'); }
+  function showNameDialog(title, save) {
+    const dialog = $('name-dialog'), form = $('name-form'), input = $('behavior-name');
+    const feedback = $('name-error'), submit = $('name-submit'), cancel = $('name-cancel');
+    $('name-heading').textContent = title;
+    form.reset(); feedback.textContent = ''; input.removeAttribute('aria-invalid');
+    cancel.onclick = () => dialog.close();
+    dialog.oncancel = event => { if (submit.disabled) event.preventDefault(); };
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (submit.disabled) return;
+      const name = input.value.trim();
+      if (!/^[A-Z][A-Z0-9_]{0,39}$/.test(name)) {
+        feedback.textContent = 'Enter a valid name using 1–40 characters.';
+        input.setAttribute('aria-invalid', 'true'); input.focus(); return;
+      }
+      input.removeAttribute('aria-invalid'); feedback.textContent = '';
+      submit.disabled = cancel.disabled = true;
+      try { await save(name); dialog.close(); }
+      catch (e) { feedback.textContent = 'Could not save: ' + e.message; }
+      finally { submit.disabled = cancel.disabled = false; }
+    };
+    dialog.showModal();
+  }
+
+  async function capturePose(name) {
+    const axes = {};
+    axesOf().forEach(axis => {
+      const channel = channelOfAxis(axis);
+      axes[axis] = Number.isFinite(state.angles[axis]) ? state.angles[axis] : channel.neutralDeg;
+    });
+    adopt(await api('/rigs/' + state.rig.rig_id + '/poses/' + encodeURIComponent(name), { method: 'PUT', json: { axes } }));
+    toast('Pose ' + name + ' saved', 'ok'); renderPoses();
   }
 
   // ── Poses ─────────────────────────────────────────────────────────────────────
@@ -186,13 +212,12 @@
     try { adopt(await api('/rigs/' + state.rig.rig_id + '/scenarios/' + state.scenarioId, { method: 'PUT', json: parsed })); toast('Scenario ' + state.scenarioId + ' saved', 'ok'); renderScenarios(); }
     catch (e) { toast('Refused: ' + e.message + (e.body && e.body.field ? ' [' + e.body.field + ']' : ''), 'error'); }
   }
-  async function newScenario() {
-    const name = (prompt('Scenario name (UPPER_CASE, e.g. GREET)') || '').trim();
-    if (!name) return;
+  async function newScenario(name) {
+    if (Object.hasOwn(state.rig.scenarios, name)) throw new Error('A scenario already has that name.');
     const pose = Object.keys(state.rig.poses)[0];
     const steps = pose ? [{ kind: 'move', pose, ms: 500, ease: 'in-out' }, { kind: 'hold', ms: 300 }] : [{ kind: 'hold', ms: 300 }];
-    try { adopt(await api('/rigs/' + state.rig.rig_id + '/scenarios/' + encodeURIComponent(name), { method: 'PUT', json: { steps, description: 'new scenario' } })); state.scenarioId = name; renderScenarios(); }
-    catch (e) { toast('Refused: ' + e.message, 'error'); }
+    adopt(await api('/rigs/' + state.rig.rig_id + '/scenarios/' + encodeURIComponent(name), { method: 'PUT', json: { steps, description: 'new scenario' } }));
+    state.scenarioId = name; renderScenarios();
   }
   async function deleteScenario() {
     if (!state.scenarioId || !confirm('Delete scenario ' + state.scenarioId + '?')) return;
@@ -346,10 +371,10 @@
     $('delete-no').addEventListener('click', () => { $('delete-confirm').hidden = true; });
     $('delete-yes').addEventListener('click', async () => { $('delete-confirm').hidden = true; try { await api('/rigs/' + state.rig.rig_id, { method: 'DELETE' }); stopAnimation(); state.rig = null; state.frames = null; state.report = null; await loadRigs(); } catch (e) { toast(e.message, 'error'); } });
     $('save-rig').addEventListener('click', saveRig);
-    $('capture-pose').addEventListener('click', capturePose);
+    $('capture-pose').addEventListener('click', () => showNameDialog('Capture a pose', capturePose));
     $('jog-neutral').addEventListener('click', () => { axesOf().forEach((a) => { const ch = channelOfAxis(a); state.angles[a] = ch.neutralDeg; }); stopAnimation(); state.frames = null; renderJog(); view(); if (state.rig.armed && linkUp()) rehearseOrPlayNeutral(); });
     $('scenario-select').addEventListener('change', (e) => { state.scenarioId = e.target.value; renderScenarios(); });
-    $('new-scenario').addEventListener('click', newScenario);
+    $('new-scenario').addEventListener('click', () => showNameDialog('New scenario', newScenario));
     $('delete-scenario').addEventListener('click', deleteScenario);
     $('save-scenario').addEventListener('click', saveScenario);
     $('rehearse').addEventListener('click', () => rehearse({ scenario: state.scenarioId }));

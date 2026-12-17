@@ -28,6 +28,7 @@ __exportStar(require("./geometry/mesh-ops"), exports);
 __exportStar(require("./raster/raster-types"), exports);
 __exportStar(require("./raster/silhouette"), exports);
 __exportStar(require("./raster/face-marker"), exports);
+__exportStar(require("./raster/fiducial"), exports);
 __exportStar(require("./grid/views"), exports);
 __exportStar(require("./grid/occupancy-grid"), exports);
 __exportStar(require("./grid/silhouette-carver"), exports);

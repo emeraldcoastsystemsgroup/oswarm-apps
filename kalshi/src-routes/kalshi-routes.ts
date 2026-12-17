@@ -41,6 +41,7 @@ import { gradeDue, gradingSummary, type MarketReader } from './kalshi-grade';
 import {
   ALERT_TOPIC, KALSHI_SCAN_SCHEDULE, manualRunAllowed, scanNow, scanRuntimeStatus, scheduledTick, type CalibrationTurn,
 } from './kalshi-scan-cron';
+import { registerKalshiApprovalsReadRoutes } from './kalshi-approvals-read';
 
 /** One turn of the calibration rebuild over the caller's own tables (lib/kalshi-calibration-store.js). */
 const calibrationStore = require('../lib/kalshi-calibration-store') as {
@@ -562,5 +563,6 @@ export function createKalshiRoutes(ctx: AppContext): Router {
     }
   });
 
+  registerKalshiApprovalsReadRoutes(router, pool, log);
   return router;
 }

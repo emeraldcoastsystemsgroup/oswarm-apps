@@ -210,10 +210,15 @@ test('a foreign caller cannot start a run, read documents, or export', async () 
     ['get', '/ventures/:id/rebaseline-policy'],
     ['put', '/ventures/:id/rebaseline-policy'],
     ['post', '/ventures/:id/rebaseline-policy/preview'],
+    ['get', '/ventures/:id/scenarios/compare'],
+    ['get', '/ventures/:id/quote-inbox'],
+    ['post', '/ventures/:id/quote-inbox'],
+    ['post', '/ventures/:id/quote-inbox/:itemId/promote'],
+    ['post', '/ventures/:id/quote-inbox/:itemId/dismiss'],
   ]) {
     const pool = ownedBy('alice');
     const before = bot.calls.length;
-    const res = await call(pool, method, route, Object.assign({ params: { id: 'v1' } }, FOREIGN));
+    const res = await call(pool, method, route, Object.assign({ params: { id: 'v1', itemId: 'qi-1' } }, FOREIGN));
     assert.equal(res.statusCode, 404, `${method} ${route} must 404 for a foreign caller`);
     assert.equal(bot.calls.length, before, `${method} ${route} must not spend for a foreign caller`);
   }

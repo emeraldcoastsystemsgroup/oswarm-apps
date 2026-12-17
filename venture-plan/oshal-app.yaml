@@ -40,7 +40,7 @@ description: >-
   Bots supply assumptions with a source, a band and a confidence; a deterministic engine does
   every calculation. Every number is either computed and traceable, or visibly a labelled guess
   you should go replace with a quote.
-version: 1.5.4
+version: 1.5.9
 status: active
 scope: person
 
@@ -213,7 +213,9 @@ migrations:
   - migrations/003-venture-outputs.sql
   - migrations/004-venture-fx.sql
   - migrations/005-venture-rebaseline.sql
+  - migrations/006-venture-quote-inbox.sql
   - migrations/native/001-venture-plan.sql
+  - migrations/native/002-venture-quote-inbox.sql
 nativeMigrations:
   - id: migrations/001-venture-core.sql
     native: skip
@@ -230,6 +232,9 @@ nativeMigrations:
   - id: migrations/005-venture-rebaseline.sql
     native: skip
     reason: "Its policy table, run schedule/cost columns, checks and indexes are in migrations/native/001-venture-plan.sql; its PL/pgSQL rebaseline-owner, run-owner and cost-transition triggers and its RLS DO block are PostgreSQL-only."
+  - id: migrations/006-venture-quote-inbox.sql
+    native: skip
+    reason: "Its table, constraints and index are in migrations/native/002-venture-quote-inbox.sql; its owner-or-operator RLS DO block is PostgreSQL-only, and the native per-person scope and its owner-field check keep each person's quote inbox items their own."
 
 integrations:
   accepts:

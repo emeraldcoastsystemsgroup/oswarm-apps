@@ -27,6 +27,8 @@ const SANDBOX_INSTITUTION = process.env.PLAID_SANDBOX_INSTITUTION || 'ins_109508
 export interface PlaidError extends Error {
   plaidCode?: string;
   status?: number;
+  reauthenticationRequired?: boolean;
+  institution?: string;
 }
 
 /** A single bank/brokerage account in the compact aggregate. */
@@ -52,6 +54,40 @@ export interface FinanceHolding {
   accountName: string;
 }
 
+/** Provider-reported transaction-window coverage, independently of bank-history completeness. */
+export interface FinanceTransactionInstitutionCoverage {
+  institution: string;
+  state: 'complete' | 'partial' | 'unknown';
+  returned: number;
+  total: number | null;
+  pages: number;
+  reason: TransactionCoverageReason;
+}
+
+/** Combined evidence across every institution included in this aggregate. */
+export interface FinanceTransactionCoverage {
+  state: 'complete' | 'partial' | 'unknown';
+  returned: number;
+  total: number | null;
+  institutions: FinanceTransactionInstitutionCoverage[];
+}
+
+type TransactionCoverageReason = 'page_limit' | 'unknown_total' | 'total_changed' | 'invalid_total'
+  | 'invalid_page' | 'short_page' | 'unavailable' | 'invalid_metadata'
+  | 'invalid_transaction_id' | 'duplicate_transaction' | null;
+type FinanceTransaction = { date: string; name: string; amount: number; category: string };
+interface TransactionAccumulator {
+  txns: FinanceTransaction[];
+  notes: string[];
+  transactionCoverage: FinanceTransactionInstitutionCoverage[];
+}
+interface AggregateAccumulator extends TransactionAccumulator {
+  accounts: FinanceAccount[];
+  holdings: FinanceHolding[];
+  balancesComplete: boolean;
+}
+interface TransactionWindow { rows: PlaidApiTxn[]; total: number | null; pages: number; reason: TransactionCoverageReason; }
+
 /** The compact, bot-ready view of a user's finances (read-only aggregation). */
 export interface FinanceAggregate {
   generatedAt: string;
@@ -59,6 +95,8 @@ export interface FinanceAggregate {
   currency: string;
   netWorth: { assets: number | null; liabilities: number | null; net: number | null };
   balancesComplete?: boolean;
+  transactionsComplete?: boolean;
+  transactionCoverage?: FinanceTransactionCoverage;
   accounts: FinanceAccount[];
   holdings: FinanceHolding[];
   topSpending: Array<{ category: string; total: number; count: number }>;
@@ -116,7 +154,7 @@ export async function plaidRequest<T = Record<string, unknown>>(pathname: string
 export async function createLinkToken(userSub: string): Promise<string> {
   const body: Record<string, unknown> = {
     user: { client_user_id: userSub },
-    client_name: 'OSHAL Finance',
+    client_name: 'Open Swarm Finance',
     products: ['transactions'],
     optional_products: ['investments'],
     country_codes: ['US'],
@@ -226,11 +264,17 @@ async function foldItem(
   accessToken: string,
   institution: string,
   windowDays: number,
-  acc: { accounts: FinanceAccount[]; holdings: FinanceHolding[]; txns: Array<{ date: string; name: string; amount: number; category: string }>; notes: string[]; balancesComplete: boolean },
+  acc: AggregateAccumulator,
 ): Promise<void> {
   await foldBalances(accessToken, institution, acc);
   await foldHoldings(accessToken, institution, acc);
   await foldTransactions(accessToken, institution, windowDays, acc);
+}
+
+/** True when Plaid rejected the item's login or access token so the person must reconnect it. */
+function isPlaidReconnectError(err: unknown): err is PlaidError {
+  const e = err as PlaidError | null | undefined;
+  return Boolean(e && (e.reauthenticationRequired === true || e.plaidCode === 'ITEM_LOGIN_REQUIRED' || e.plaidCode === 'INVALID_ACCESS_TOKEN'));
 }
 
 /** Add an item's account balances to the aggregate. */
@@ -247,6 +291,7 @@ async function foldBalances(accessToken: string, institution: string, acc: { acc
       });
     }
   } catch (err) {
+    if (isPlaidReconnectError(err)) { err.reauthenticationRequired = true; err.institution = institution; throw err; }
     acc.balancesComplete = false;
     acc.notes.push(`balances unavailable for ${institution} (${(err as PlaidError).plaidCode || 'error'})`);
   }
@@ -272,6 +317,7 @@ async function foldHoldings(accessToken: string, institution: string, acc: { hol
       });
     }
   } catch (err) {
+    if (isPlaidReconnectError(err)) { err.reauthenticationRequired = true; err.institution = institution; throw err; }
     const code = (err as PlaidError).plaidCode;
     if (code !== 'PRODUCTS_NOT_SUPPORTED' && code !== 'NO_INVESTMENT_ACCOUNTS') {
       acc.notes.push(`holdings unavailable for ${institution} (${code || 'error'})`);
@@ -279,25 +325,17 @@ async function foldHoldings(accessToken: string, institution: string, acc: { hol
   }
 }
 
-/** Add an item's recent transactions to the aggregate. */
+/** Add available rows and independently reported coverage without inventing full-window totals. */
 async function foldTransactions(
-  accessToken: string, institution: string, windowDays: number,
-  acc: { txns: Array<{ date: string; name: string; amount: number; category: string }>; notes: string[] },
+  accessToken: string, institution: string, windowDays: number, acc: TransactionAccumulator,
 ): Promise<void> {
   const end = new Date();
   const start = new Date(end.getTime() - windowDays * 86_400_000);
   const fmt = (d: Date): string => d.toISOString().slice(0, 10);
   try {
-    const rows: PlaidApiTxn[] = [];
-    for (let page = 0; page < 4; page++) {
-      const tx = await plaidRequest<{ transactions: PlaidApiTxn[]; total_transactions?: number }>('/transactions/get', {
-        access_token: accessToken, start_date: fmt(start), end_date: fmt(end), options: { count: 500, offset: rows.length },
-      });
-      const batch = tx.transactions || [];
-      rows.push(...batch);
-      if (batch.length < 500 || rows.length >= Number(tx.total_transactions || 0)) break;
-    }
-    for (const t of rows) {
+    const window = await readTransactionWindow(accessToken, fmt(start), fmt(end));
+    recordTransactionCoverage(acc, institution, window);
+    for (const t of window.rows) {
       acc.txns.push({
         date: t.date || '', name: t.merchant_name || t.name || 'Transaction',
         amount: Number(t.amount || 0),
@@ -305,8 +343,94 @@ async function foldTransactions(
       });
     }
   } catch (err) {
+    if (isPlaidReconnectError(err)) { err.reauthenticationRequired = true; err.institution = institution; throw err; }
+    acc.transactionCoverage.push({ institution: institution.slice(0, 200), state: 'unknown', returned: 0,
+      total: null, pages: 0, reason: 'unavailable' });
     acc.notes.push(`transactions not ready for ${institution} (${(err as PlaidError).plaidCode || 'error'}) — try syncing again shortly`);
   }
+}
+
+/** Keep the existing four-page read budget and require consistent reported counts. */
+async function readTransactionWindow(accessToken: string, start: string, end: string): Promise<TransactionWindow> {
+  const window: TransactionWindow = { rows: [], total: null, pages: 0, reason: 'page_limit' };
+  const identities = new Set<string>();
+  for (let page = 0; page < 4; page++) {
+    const response = await plaidRequest<{ transactions?: unknown; total_transactions?: unknown }>('/transactions/get', {
+      access_token: accessToken, start_date: start, end_date: end, options: { count: 500, offset: window.rows.length },
+    });
+    window.pages++;
+    const batch = response.transactions;
+    if (!Array.isArray(batch) || batch.length > 500
+      || !batch.every(row => row && typeof row === 'object' && !Array.isArray(row))) {
+      window.reason = 'invalid_page';
+      break;
+    }
+    window.rows.push(...batch as PlaidApiTxn[]);
+    const reported = transactionTotal(response.total_transactions, window.total, window.rows.length);
+    window.total = reported.total;
+    if (reported.reason !== null) {
+      window.reason = reported.reason;
+      break;
+    }
+    const identityFailure = transactionIdentity(batch as PlaidApiTxn[], identities);
+    if (identityFailure !== null) {
+      window.reason = identityFailure;
+      break;
+    }
+    if (window.total === window.rows.length) {
+      window.reason = null;
+      break;
+    }
+    if (batch.length < 500) {
+      window.reason = 'short_page';
+      break;
+    }
+  }
+  return window;
+}
+
+/** Missing, inconsistent or impossible provider totals cannot attest complete coverage. */
+function transactionTotal(value: unknown, previous: number | null, returned: number): { total: number | null; reason: TransactionCoverageReason } {
+  if (!Number.isSafeInteger(value) || (value as number) < 0) return { total: null, reason: 'unknown_total' };
+  const total = value as number;
+  if (previous !== null && previous !== total) return { total: null, reason: 'total_changed' };
+  if (total < returned) return { total: null, reason: 'invalid_total' };
+  return { total, reason: null };
+}
+
+/** An opaque provider identity is case-sensitive and never normalized or silently deduplicated. */
+function transactionIdentity(rows: PlaidApiTxn[], seen: Set<string>): TransactionCoverageReason {
+  for (const row of rows) {
+    const id = row.transaction_id;
+    if (typeof id !== 'string' || !id.trim() || Buffer.byteLength(id, 'utf8') > 512) return 'invalid_transaction_id';
+    if (seen.has(id)) return 'duplicate_transaction';
+    seen.add(id);
+  }
+  return null;
+}
+
+/** Keep the bounded reason and available row count with the institution that reported it. */
+function recordTransactionCoverage(acc: TransactionAccumulator, institution: string, window: TransactionWindow): void {
+  const state = window.reason === null ? 'complete'
+    : window.reason === 'page_limit' && window.total !== null ? 'partial' : 'unknown';
+  acc.transactionCoverage.push({ institution: institution.slice(0, 200), state, returned: window.rows.length,
+    total: window.total, pages: window.pages, reason: window.reason });
+  if (state !== 'complete') {
+    const count = window.total === null ? `${window.rows.length} available` : `${window.rows.length} of ${window.total} reported`;
+    acc.notes.push(`Transaction coverage is ${state} for ${institution}: ${count} transactions. Full-window spending and income totals are unavailable.`);
+  }
+}
+
+/** Unknown evidence dominates partial evidence; no institution means no verified provider window. */
+function combinedTransactionCoverage(institutions: FinanceTransactionInstitutionCoverage[]): FinanceTransactionCoverage {
+  let state: FinanceTransactionCoverage['state'] = !institutions.length || institutions.some(c => c.state === 'unknown') ? 'unknown'
+    : institutions.some(c => c.state === 'partial') ? 'partial' : 'complete';
+  const returned = institutions.reduce((sum, c) => sum + c.returned, 0);
+  const sum = institutions.length && institutions.every(c => c.total !== null)
+    ? institutions.reduce((total, c) => total + (c.total as number), 0) : null;
+  const total = sum !== null && Number.isSafeInteger(sum) ? sum : null;
+  if (!Number.isSafeInteger(returned) || sum !== null && total === null) state = 'unknown';
+  return { state, returned, total, institutions };
 }
 
 /**
@@ -320,22 +444,24 @@ export async function fetchFinanceAggregate(
   items: Array<{ accessToken: string; institution: string }>,
   windowDays = 90,
 ): Promise<FinanceAggregate> {
-  const acc = { accounts: [] as FinanceAccount[], holdings: [] as FinanceHolding[], txns: [] as Array<{ date: string; name: string; amount: number; category: string }>, notes: [] as string[], balancesComplete: true };
+  const acc = { accounts: [] as FinanceAccount[], holdings: [] as FinanceHolding[], txns: [] as Array<{ date: string; name: string; amount: number; category: string }>, notes: [] as string[], balancesComplete: true, transactionCoverage: [] as FinanceTransactionInstitutionCoverage[] };
   for (const it of items) await foldItem(it.accessToken, it.institution, windowDays, acc);
   return assembleAggregate(acc, windowDays);
 }
 
 /** Roll the raw accumulators into the final aggregate (net worth + spend analytics). */
 function assembleAggregate(
-  acc: { accounts: FinanceAccount[]; holdings: FinanceHolding[]; txns: Array<{ date: string; name: string; amount: number; category: string }>; notes: string[]; balancesComplete: boolean },
+  acc: AggregateAccumulator,
   windowDays: number,
 ): FinanceAggregate {
   const assets = acc.balancesComplete ? sumAmounts(acc.accounts.filter((a) => !LIABILITY_TYPES.has(a.type)).map((a) => a.balance)) : null;
   const liabilities = acc.balancesComplete ? sumAmounts(acc.accounts.filter((a) => LIABILITY_TYPES.has(a.type)).map((a) => a.balance === null ? null : Math.abs(a.balance))) : null;
   const currency = acc.accounts.find((a) => a.currency)?.currency || 'USD';
+  const transactionCoverage = combinedTransactionCoverage(acc.transactionCoverage);
+  const transactionsComplete = transactionCoverage.state === 'complete';
   const spendByCat = new Map<string, { total: number; count: number }>();
   const byMonth = new Map<string, { spend: number; income: number }>();
-  for (const t of acc.txns) {
+  for (const t of transactionsComplete ? acc.txns : []) {
     const month = (t.date || '').slice(0, 7);
     const m = byMonth.get(month) || { spend: 0, income: 0 };
     if (t.amount > 0) { // Plaid: positive = money out
@@ -347,7 +473,7 @@ function assembleAggregate(
   }
   return {
     generatedAt: new Date().toISOString(), sourceEnvironment: PLAID_ENV, currency,
-    balancesComplete: acc.balancesComplete,
+    balancesComplete: acc.balancesComplete, transactionsComplete, transactionCoverage,
     netWorth: { assets: roundAmount(assets), liabilities: roundAmount(liabilities), net: assets === null || liabilities === null ? null : round(assets - liabilities) },
     accounts: acc.accounts.map((a) => ({ ...a, balance: roundAmount(a.balance) })),
     holdings: acc.holdings.sort((a, b) => b.value - a.value).map((h) => ({ ...h, value: round(h.value) })),
@@ -367,4 +493,4 @@ function round(n: number): number { return Math.round(n * 100) / 100; }
 interface PlaidApiAccount { account_id: string; name?: string; official_name?: string; type?: string; subtype?: string; mask?: string; balances?: { current?: number | null; available?: number | null; iso_currency_code?: string }; }
 interface PlaidApiSecurity { security_id: string; name?: string; ticker_symbol?: string; type?: string; close_price?: number; }
 interface PlaidApiHolding { account_id: string; security_id: string; quantity?: number; institution_value?: number; cost_basis?: number; }
-interface PlaidApiTxn { date?: string; name?: string; merchant_name?: string; amount?: number; category?: string[]; personal_finance_category?: { primary?: string }; }
+interface PlaidApiTxn { transaction_id?: unknown; date?: string; name?: string; merchant_name?: string; amount?: number; category?: string[]; personal_finance_category?: { primary?: string }; }

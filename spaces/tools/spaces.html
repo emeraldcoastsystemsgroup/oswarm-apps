@@ -221,33 +221,34 @@
         <form id="upload-form">
           <div class="row">
             <label for="title">Scan name</label>
-            <input type="text" id="title" name="title" placeholder="Living room" maxlength="120" />
+            <input type="text" id="title" disabled name="title" placeholder="Living room" maxlength="120" />
           </div>
           <div class="row">
             <label for="video">Walk-through video</label>
-            <input type="file" id="video" name="video" accept="video/*" required />
+            <input type="file" id="video" disabled name="video" accept="video/*" required />
           </div>
-          <button type="submit" id="submit-btn">Reconstruct 3D scene</button>
-          <p class="note" id="phase-note" hidden><strong>No GPU box connected:</strong> this produces a <strong>synthetic demo room</strong> to try the flow — <em>not</em> a reconstruction of your video. Point <code>RECON_URL</code> at a GPU reconstruction box for the real thing. <strong>For an accurate model of your real space right now, use Import below</strong> (iPhone/iPad LiDAR export).</p>
+          <button type="submit" id="submit-btn" disabled>Reconstruct 3D scene</button>
+          <p class="note" id="phase-note" role="status">Checking scan availability…</p>
+          <button type="button" id="availability-retry" class="ghost" hidden>Retry availability</button>
         </form>
-        <button type="button" id="guide-btn" class="ghost" style="margin-top:10px">Guided capture — tell me where to go</button>
+        <button type="button" id="guide-btn" disabled class="ghost" style="margin-top:10px">Guided capture — tell me where to go</button>
         <div id="guide-panel" style="display:none"></div>
-        <p class="note" style="margin-top:6px">On a phone? <a id="live-capture" href="/api/spaces/capture?target=room" target="_blank" rel="noopener" style="color:var(--accent)">Open LIVE guided capture</a> — camera view with pan/walk arrows driven by your compass + motion sensors.</p>
+        <p class="note" style="margin-top:6px">On a phone? <a id="live-capture" aria-disabled="true" title="Checking scan availability" target="_blank" rel="noopener" style="color:var(--accent)">Open LIVE guided capture</a> — camera view with pan/walk arrows driven by your compass + motion sensors.</p>
         <p class="note" style="text-align:center;margin:12px 0 4px;opacity:.55">— or —</p>
         <form id="import-form">
           <div class="row">
             <label for="model">Import a finished 3D capture</label>
-            <input type="file" id="model" name="model" accept=".ply,.splat" required />
+            <input type="file" id="model" disabled name="model" accept=".ply,.splat" required />
           </div>
-          <button type="submit" id="import-btn" class="ghost">Import scan</button>
+          <button type="submit" id="import-btn" disabled class="ghost">Import scan</button>
           <p class="note">Already scanned with an iPhone/iPad Pro (LiDAR), a depth camera, or a drone app? Export a <code>.ply</code> or <code>.splat</code> and drop it here — no GPU needed.</p>
         </form>
         <p class="note" style="text-align:center;margin:12px 0 4px;opacity:.55">— or —</p>
-        <button type="button" id="drone-scan-btn" class="ghost">Drone scan (sim) — fly the pattern for me</button>
+        <button type="button" id="drone-scan-btn" disabled class="ghost">Drone scan (sim) — fly the pattern for me</button>
         <p class="note">A sim drone flies an overlap-derived photo orbit (two altitude rings, camera facing in) and the captures flow the same pipeline. Real-drone media lands with the MAVLink media follow-up.</p>
       </div>
       <h2 class="section">Your scans</h2>
-      <div id="scan-list"><div class="empty">No scans yet.<br />Upload a video to make your first 3D space.</div></div>
+      <div id="scan-list"><div class="empty">Loading your scans…</div></div>
     </div>
   </aside>
   <main>
@@ -336,52 +337,90 @@ if (!window.AppView || !AppView.active()) (() => {
     finally { dimsLoading.delete(id); }
   }
 
-  // The scan list's availability marker ({ configured:false, reason, detail }) when this installation has no
-  // reconstruction engine: every capture control is switched off and the server's own sentence is shown,
-  // instead of offering an upload (and a demo room) that can only fail.
-  let unavailable = null;
-  function applyAvailability(data) {
-    unavailable = data && data.configured === false ? (data.detail || data.reason || "This installation has no scan engine.") : null;
-    const note = document.getElementById("phase-note");
-    ["submit-btn", "import-btn", "drone-scan-btn", "guide-btn"].forEach((id) => { const b = document.getElementById(id); if (b) b.disabled = !!unavailable; });
-    ["video", "model", "title"].forEach((id) => { const i = document.getElementById(id); if (i) i.disabled = !!unavailable; });
-    if (unavailable) { note.innerHTML = "<strong>Not available here:</strong> " + esc(unavailable) + " Video reconstruction, import, guided capture and the drone scan need a scan engine connected to this installation."; }
-    note.hidden = false;
-    setLiveCapture(!unavailable);
+  // An admitted scan listing confirms which controls can work on this installation.
+  let unavailable = "Checking scan availability…";
+  let refreshing = false;
+  let importReady = false;
+  let nativeImportMode = false;
+  const captureBusy = new Set();
+  const retry = document.getElementById("availability-retry");
+
+  function setCaptureAvailability(message, imports = false) {
+    unavailable = message;
+    importReady = !message || imports;
+    ["submit-btn", "import-btn", "drone-scan-btn", "guide-btn", "video", "model", "title"].forEach((id) => {
+      const control = document.getElementById(id);
+      const importControl = id === "model" || id === "import-btn" || id === "title";
+      control.disabled = Boolean(importControl ? !importReady : message) || captureBusy.has(control);
+    });
+    setLiveCapture(!message, message);
   }
-  // The LIVE guided capture page steps through the same capture plan; where this installation cannot run it the
-  // link is switched off like the buttons (it stayed a live link that opened a page with no plan).
-  function setLiveCapture(on) {
+
+  function setCaptureBusy(control, busy) {
+    if (busy) captureBusy.add(control);
+    else captureBusy.delete(control);
+    control.disabled = busy || Boolean(control.id === 'import-btn' ? !importReady : unavailable);
+  }
+
+  function applyAvailability(data) {
+    const absent = data.configured === false ? (data.detail || data.reason || "This installation has no scan engine.") : null;
+    const note = document.getElementById("phase-note");
+    nativeImportMode = data.importConfigured === true && data.sceneExportConfigured === false;
+    setCaptureAvailability(absent, data.importConfigured === true);
+    retry.hidden = true;
+    if (absent && importReady) {
+      const maxMiB = Number(data.maxImportBytes) / (1024 * 1024);
+      note.textContent = "Import a finished PLY or SPLAT capture up to " + maxMiB + " MiB. Video reconstruction and guided capture require a connected scan engine.";
+    } else if (absent) {
+      note.innerHTML = "<strong>Not available here:</strong> " + esc(absent) + " Video reconstruction, import, guided capture and the drone scan need a scan engine connected to this installation.";
+    } else {
+      note.textContent = "Without a connected GPU reconstructor, video creates a synthetic practice room. You can also import a finished 3D capture.";
+    }
+  }
+
+  function setLiveCapture(on, message) {
     const link = document.getElementById("live-capture");
     if (!link) return;
-    if (on) { link.setAttribute("href", "/api/spaces/capture?target=room"); link.removeAttribute("aria-disabled"); link.removeAttribute("title"); link.style.pointerEvents = ""; link.style.opacity = ""; return; }
+    if (on) {
+      link.setAttribute("href", "/api/spaces/capture?target=room");
+      link.removeAttribute("aria-disabled");
+      link.removeAttribute("title");
+      link.style.pointerEvents = "";
+      link.style.opacity = "";
+      return;
+    }
     link.removeAttribute("href");
     link.setAttribute("aria-disabled", "true");
-    link.title = "Not available here: live guided capture needs a scan engine connected to this installation.";
+    link.title = message || "Not available here: live guided capture needs a scan engine connected to this installation.";
     link.style.pointerEvents = "none";
     link.style.opacity = ".55";
   }
   function render() {
     if (!scans.length) {
-      listEl.innerHTML = unavailable ? '<div class="empty">No scans on this installation.<br />' + esc(unavailable) + '</div>' : '<div class="empty">No scans yet.<br />Upload a video to make your first 3D space.</div>';
+      listEl.innerHTML = importReady ? '<div class="empty">No scans yet.<br />Import a finished 3D capture to get started.</div>'
+        : '<div class="empty">No scans on this installation.<br />' + esc(unavailable) + '</div>';
       return;
     }
     listEl.innerHTML = scans.map((s) => {
       const badge = '<span class="badge ' + s.status + '">' + s.status + "</span>";
       const gauss = s.status === "ready" && s.gaussianCount ? '<span>' + s.gaussianCount.toLocaleString() + " gaussians</span>" : "";
-      const eng = s.provider ? '<span>· ' + (s.provider === "sim" ? "sim" : "GPU") + "</span>" : "";
+      const eng = s.provider ? '<span>· ' + (s.provider === "sim" ? "Practice room" : s.provider === "import" ? "Imported capture" : "GPU") + "</span>" : "";
       const err = s.status === "failed" && s.error ? '<div class="err">' + esc(s.error) + "</div>" : "";
       const dimDiv = s.status === "ready" ? '<div class="dims" data-dims="' + s.id + '" style="margin:4px 0 2px;font-size:.9em">' + (dimsCache[s.id] ? fmtDims(dimsCache[s.id]) : "") + "</div>" : "";
       const sceneUrl = API + "/scans/" + encodeURIComponent(s.id) + "/scene";
-      const view = s.status === "ready" ? dimDiv + '<div class="actions"><button class="ghost" data-view="' + s.id + '">' + (activeId === s.id ? "Viewing" : "Open 3D scene") + '</button><a class="ghost" href="' + API + '/scans/' + encodeURIComponent(s.id) + '/geometry" download style="text-decoration:none;text-align:center">⬇ Download model</a><button class="ghost" data-rf="' + s.id + '">Wi-Fi coverage</button><a class="ghost" href="' + sceneUrl + '?download=1" download title="The room as an embodied hidden scene: obstacle boxes carved from the splat, metres, z-up. Send it to the embodied tile with the 📤 chip." style="text-decoration:none;text-align:center">🛸 Scene for drones</a></div>' : "";
+      const extras = nativeImportMode ? '<button class="ghost" data-remove="' + s.id + '">Delete capture</button>'
+        : '<button class="ghost" data-rf="' + s.id + '">Wi-Fi coverage</button><a class="ghost" href="' + sceneUrl + '?download=1" download title="Download the room as a scene">🛸 Scene for drones</a>';
+      const download = nativeImportMode ? 'download="' + esc(s.sourceName) + '"' : 'download';
+      const view = s.status === "ready" ? dimDiv + '<div class="actions"><button class="ghost" data-view="' + s.id + '">' + (activeId === s.id ? "Viewing" : "Open 3D scene") + '</button><a class="ghost" href="' + API + '/scans/' + encodeURIComponent(s.id) + '/geometry" ' + download + ' style="text-decoration:none;text-align:center">⬇ Download model</a>' + extras + '</div>' : "";
       // ADR-139 source tag: a ready scan offers itself as an embodied scene (the send-to component wires the 📤 chip + right-click).
-      const artifactTag = s.status === "ready"
+      const artifactTag = s.status === "ready" && !nativeImportMode
         ? ' data-artifact-source="' + esc(sceneUrl) + '" data-artifact-type="application/vnd.oshal.embodied-scene+json" data-artifact-name="' + esc(s.title) + '.scene.json"'
         : "";
       return '<div class="scan ' + (activeId === s.id ? "active" : "") + '"' + artifactTag + '><div class="title">' + esc(s.title) + "</div>" +
         '<div class="meta">' + badge + gauss + eng + "</div>" + err + view + "</div>";
     }).join("");
     listEl.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => openScene(b.getAttribute("data-view"))));
+    listEl.querySelectorAll("[data-remove]").forEach((b) => b.addEventListener("click", () => removeCapture(b)));
     listEl.querySelectorAll("[data-rf]").forEach((b) => b.addEventListener("click", () => rfDemo(b.getAttribute("data-rf"))));
     // Lazily fetch the real-world footprint for each ready scan and fill its dimensions line.
     scans.filter((s) => s.status === "ready" && !dimsCache[s.id] && !dimsLoading.has(s.id)).forEach((s) => loadDims(s.id));
@@ -394,6 +433,29 @@ if (!window.AppView || !AppView.active()) (() => {
     // The viewer page loads the .splat itself via ?url= (same-origin, cookie-authed artifact route).
     viewer.src = "/api/spaces/viewer?url=" + encodeURIComponent(API + "/scans/" + encodeURIComponent(id) + "/artifact");
     render();
+  }
+
+  async function removeCapture(button) {
+    const id = button.dataset.remove;
+    const scan = scans.find((item) => item.id === id);
+    if (!scan || !window.confirm('Delete “' + scan.title + '” from Spaces?')) return;
+    button.disabled = true;
+    try {
+      await j(API + "/scans/" + encodeURIComponent(id), { method: "DELETE" });
+      scans = scans.filter((item) => item.id !== id);
+      delete dimsCache[id];
+      if (activeId === id) {
+        activeId = null;
+        viewer.removeAttribute("src");
+        viewer.style.display = "none";
+        placeholder.style.display = "";
+      }
+      render();
+      toast("Capture deleted");
+    } catch (error) {
+      button.disabled = false;
+      toast("Could not delete capture: " + error.message);
+    }
   }
 
   // Increment B: compute a Wi-Fi coverage overlay (no-hardware demo — synthesizes RSSI at the
@@ -417,14 +479,26 @@ if (!window.AppView || !AppView.active()) (() => {
   }
 
   async function refresh() {
+    if (refreshing) return;
+    refreshing = true;
+    retry.disabled = true;
     try {
       const data = await j(API + "/scans");
-      scans = data.scans || [];
+      if (!Array.isArray(data?.scans)) throw new Error("Unreadable scan list");
+      scans = data.scans;
       applyAvailability(data);
       render();
-      // keep polling any scan still in flight
       scans.forEach((s) => { if ((s.status === "queued" || s.status === "reconstructing") && !polling.has(s.id)) pollScan(s.id); });
-    } catch (e) { /* transient; next refresh retries */ }
+    } catch {
+      const message = "Could not check scan availability. Retry to check again.";
+      setCaptureAvailability(message);
+      document.getElementById("phase-note").textContent = message;
+      retry.hidden = false;
+      if (!scans.length) listEl.innerHTML = '<div class="empty">Saved scans could not be loaded.</div>';
+    } finally {
+      refreshing = false;
+      retry.disabled = false;
+    }
   }
 
   async function pollScan(id) {
@@ -451,9 +525,10 @@ if (!window.AppView || !AppView.active()) (() => {
 
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
+    if (unavailable || captureBusy.has(submitBtn)) return;
     const fileInput = document.getElementById("video");
     if (!fileInput.files || !fileInput.files[0]) { toast("Choose a video first"); return; }
-    submitBtn.disabled = true; submitBtn.textContent = "Uploading…";
+    setCaptureBusy(submitBtn, true); submitBtn.textContent = "Uploading…";
     try {
       const fd = new FormData();
       fd.append("video", fileInput.files[0]);
@@ -469,7 +544,7 @@ if (!window.AppView || !AppView.active()) (() => {
     } catch (e) {
       toast("Upload failed: " + e.message);
     } finally {
-      submitBtn.disabled = false; submitBtn.textContent = "Reconstruct 3D scene";
+      setCaptureBusy(submitBtn, false); submitBtn.textContent = "Reconstruct 3D scene";
     }
   });
 
@@ -477,9 +552,10 @@ if (!window.AppView || !AppView.active()) (() => {
   const importBtn = document.getElementById("import-btn");
   importForm.addEventListener("submit", async (ev) => {
     ev.preventDefault();
+    if (!importReady || captureBusy.has(importBtn)) return;
     const modelInput = document.getElementById("model");
     if (!modelInput.files || !modelInput.files[0]) { toast("Choose a .ply or .splat first"); return; }
-    importBtn.disabled = true; importBtn.textContent = "Importing…";
+    setCaptureBusy(importBtn, true); importBtn.textContent = "Importing…";
     try {
       const fd = new FormData();
       fd.append("model", modelInput.files[0]);
@@ -490,12 +566,12 @@ if (!window.AppView || !AppView.active()) (() => {
       importForm.reset();
       scans.unshift(scan);
       render();
-      pollScan(scan.id);
-      toast("Import started" + (anchorNote(anchor) || " — converting your capture"));
+      if (scan.status !== "ready") pollScan(scan.id);
+      toast(scan.status === "ready" ? "Capture ready to explore" : "Import started" + (anchorNote(anchor) || " — converting your capture"));
     } catch (e) {
       toast("Import failed: " + e.message);
     } finally {
-      importBtn.disabled = false; importBtn.textContent = "Import scan";
+      setCaptureBusy(importBtn, false); importBtn.textContent = "Import scan";
     }
   });
 
@@ -534,7 +610,7 @@ if (!window.AppView || !AppView.active()) (() => {
   // Drone scan (sim) — the mapper-drafted orbit flown by the sim drone.
   const droneBtn = document.getElementById("drone-scan-btn");
   droneBtn.addEventListener("click", async () => {
-    droneBtn.disabled = true; droneBtn.textContent = "Flying sim scan…";
+    setCaptureBusy(droneBtn, true); droneBtn.textContent = "Flying sim scan…";
     try {
       const out = await j(API + "/drone-scan", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
       toast("Sim drone flew " + out.mission.waypoints + " waypoints, " + out.mission.photos + " photos (" + out.mission.rings + " rings) — reconstructing");
@@ -544,10 +620,11 @@ if (!window.AppView || !AppView.active()) (() => {
     } catch (e) {
       toast("Drone scan failed: " + e.message);
     } finally {
-      droneBtn.disabled = false; droneBtn.textContent = "Drone scan (sim) — fly the pattern for me";
+      setCaptureBusy(droneBtn, false); droneBtn.textContent = "Drone scan (sim) — fly the pattern for me";
     }
   });
 
+  retry.addEventListener("click", refresh);
   refresh();
   setInterval(refresh, 8000);
 })();

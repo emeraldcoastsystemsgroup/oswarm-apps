@@ -77,7 +77,7 @@ const app = {
       app.state.computersRefused = '';
     } catch (error) {
       app.state.computerList = [];
-      app.state.computersRefused = error.status === 401 ? 'Sign in through oshal to see your computers.' : `Your computers could not be read: ${error.message}`;
+      app.state.computersRefused = error.status === 401 ? 'Sign in through Open Swarm to see your computers.' : `Your computers could not be read: ${error.message}`;
     }
     app.state.rdpSessions = hasStoredRdp() ? await app.rdp.list().catch(() => []) : [];
     app.state.loadedOnce = true;

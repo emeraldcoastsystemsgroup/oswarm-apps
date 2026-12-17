@@ -62,6 +62,7 @@ exports.computeFinanceTotals = computeFinanceTotals;
 exports.createFinanceRoutes = createFinanceRoutes;
 const express_1 = require("express");
 const path = __importStar(require("path"));
+const crypto_1 = require("crypto");
 const logger_1 = require("@/shared/logger");
 const database_1 = require("@/shared/services/database");
 const agent_management_1 = require("@/features/agent-management");
@@ -74,6 +75,9 @@ const session_crypto_1 = require("./session-crypto");
 const finance_values_1 = require("./finance-values");
 const finance_facts_1 = require("./finance-facts");
 const finance_brief_1 = require("./finance-brief");
+const finance_analysis_1 = require("./finance-analysis");
+const finance_sample_1 = require("./finance-sample");
+const finance_projects_1 = require("./finance-projects");
 const logger = (0, logger_1.createChildLogger)({ module: 'finance-routes' });
 /** Package install dir — set by the loader on the context; env fallback for tool-style callers. */
 let packageDir = process.env.OSHAL_APP_PACKAGE_DIR || '';
@@ -82,6 +86,14 @@ const FINANCE_AGENT_ID = 'a0000000-0000-0000-0000-000000000044';
 const botClient = new agent_management_1.BotNodeClient((0, agent_management_1.createRegistryEndpointResolver)());
 /** What a person reads when no payment rail is set up: where to go, never an environment variable. */
 const PAYMENTS_UNAVAILABLE = 'Sending money from Finance is not set up on this installation. To take payments, connect Stripe on the Connections page and use the Payments app.';
+/** Request analysis must answer within this, well inside the native kernel's 60 s package call (host CALL_DEADLINE). */
+const ANALYSIS_BUDGET_MS = 45_000;
+/** The one rewrite is asked only while at least this much of the budget is left. */
+const REWRITE_MIN_MS = 15_000;
+const ANALYSIS_TIMEOUT_MESSAGE = 'Your finance analyst did not answer within 45 seconds, so nothing was saved. Your earlier analysis, if any, is unchanged. Try Request analysis again in a few minutes.';
+const ANALYST_UNAVAILABLE_MESSAGE = 'Your finance analyst could not answer just now, so nothing was saved. Your earlier analysis, if any, is unchanged. Try Request analysis again in a few minutes.';
+/** Save an analysis only over the exact snapshot it was asked about. */
+const SAVE_BRIEF = 'UPDATE oshal_finance_data SET brief = $2, brief_at = now() WHERE user_sub = $1 AND aggregate = $3::jsonb RETURNING brief_at';
 /** Transaction look-back used when (re)building the aggregate. */
 const TXN_WINDOW_DAYS = 90;
 /** Signed-in caller's OIDC sub. */
@@ -101,28 +113,34 @@ function servePage(surfaceDir, file) {
         });
     };
 }
-/** Create or validate the finance-owned stores: linked items, aggregate, and payments. */
-async function ensureFinanceSchema(pool) {
-    await (0, database_1.runRuntimeSchemaBootstrap)({
-        pool,
-        moduleName: 'finance routes',
-        statements: [
-            `CREATE TABLE IF NOT EXISTS oshal_finance_items (
+const FINANCE_SCHEMA_REQUIREMENTS = [
+    { table: 'oshal_finance_items', columns: ['item_id', 'user_sub', 'institution', 'access_token', 'linked_at'] },
+    { table: 'oshal_finance_data', columns: ['user_sub', 'aggregate', 'brief', 'synced_at', 'brief_at'] },
+    { table: 'oshal_finance_analysis', columns: ['user_sub', 'run_id', 'state', 'snapshot', 'requested_at', 'finished_at', 'failure'] },
+    { table: 'oshal_finance_payments', columns: ['transfer_id', 'user_sub', 'provider', 'amount_cents', 'currency', 'payee', 'description', 'status', 'raw_status', 'test_mode', 'created_at', 'updated_at'] },
+];
+const ensuredPools = new WeakSet();
+const isPgPool = (pool) => Boolean(pool && pool.storageModel !== 'kernel-scoped-documents' && typeof pool.connect === 'function');
+const isLockTimeoutError = (err) => Boolean(err && (err.code === '55P03' || /lock timeout/i.test(String(err.message || ''))));
+/** Build the idempotent DDL + owner-scoped forced-RLS statements for finance-owned stores. */
+function buildFinanceSchemaStatements() {
+    return [
+        `CREATE TABLE IF NOT EXISTS oshal_finance_items (
         item_id TEXT PRIMARY KEY,
         user_sub TEXT NOT NULL,
         institution TEXT,
         access_token TEXT NOT NULL,
         linked_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )`,
-            'CREATE INDEX IF NOT EXISTS oshal_finance_items_user ON oshal_finance_items (user_sub)',
-            `CREATE TABLE IF NOT EXISTS oshal_finance_data (
+        'CREATE INDEX IF NOT EXISTS oshal_finance_items_user ON oshal_finance_items (user_sub)',
+        `CREATE TABLE IF NOT EXISTS oshal_finance_data (
         user_sub TEXT PRIMARY KEY,
         aggregate JSONB,
         brief TEXT,
         synced_at TIMESTAMPTZ,
         brief_at TIMESTAMPTZ
       )`,
-            `CREATE TABLE IF NOT EXISTS oshal_finance_payments (
+        `CREATE TABLE IF NOT EXISTS oshal_finance_payments (
         transfer_id TEXT PRIMARY KEY,
         user_sub TEXT NOT NULL,
         provider TEXT NOT NULL,
@@ -136,37 +154,75 @@ async function ensureFinanceSchema(pool) {
         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )`,
-            'CREATE INDEX IF NOT EXISTS oshal_finance_payments_user ON oshal_finance_payments (user_sub)',
-            /* ── owner-scoped RLS (A1.2): applied at the lazy-DDL chokepoint so a
-               fresh database enforces isolation the moment these tables are created,
-               instead of waiting for migration 060 to re-run (it skips absent tables).
-               Inert while the runtime connects as a superuser role. ─────────────── */
-            ...(0, database_1.buildOwnerRlsPolicyStatements)('oshal_finance_items', 'user_sub'),
-            ...(0, database_1.buildOwnerRlsPolicyStatements)('oshal_finance_data', 'user_sub'),
-            ...(0, database_1.buildOwnerRlsPolicyStatements)('oshal_finance_payments', 'user_sub'),
-        ],
-        requirements: [
-            { table: 'oshal_finance_items', columns: ['item_id', 'user_sub', 'institution', 'access_token', 'linked_at'] },
-            { table: 'oshal_finance_data', columns: ['user_sub', 'aggregate', 'brief', 'synced_at', 'brief_at'] },
-            {
-                table: 'oshal_finance_payments',
-                columns: [
-                    'transfer_id',
-                    'user_sub',
-                    'provider',
-                    'amount_cents',
-                    'currency',
-                    'payee',
-                    'description',
-                    'status',
-                    'raw_status',
-                    'test_mode',
-                    'created_at',
-                    'updated_at',
-                ],
-            },
-        ],
-    });
+        'CREATE INDEX IF NOT EXISTS oshal_finance_payments_user ON oshal_finance_payments (user_sub)',
+        `CREATE TABLE IF NOT EXISTS oshal_finance_analysis (
+        user_sub TEXT PRIMARY KEY,
+        run_id TEXT NOT NULL,
+        state TEXT NOT NULL,
+        snapshot TEXT NOT NULL,
+        requested_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        finished_at TIMESTAMPTZ,
+        failure TEXT
+      )`,
+        ...['oshal_finance_items', 'oshal_finance_data', 'oshal_finance_payments', 'oshal_finance_analysis'].flatMap((t) => (0, database_1.buildOwnerRlsPolicyStatements)(t, 'user_sub')),
+    ];
+}
+/** Read PostgreSQL catalog metadata first so already-migrated databases issue zero DDL locks. */
+async function catalogMatchesFinanceSchema(pool) {
+    try {
+        const tables = FINANCE_SCHEMA_REQUIREMENTS.map((r) => r.table);
+        const cols = (await pool.query('SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ANY($1::text[])', [tables])).rows || [];
+        const rls = (await pool.query('SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = current_schema() AND c.relname = ANY($1::text[])', [tables])).rows || [];
+        const byTable = new Map();
+        for (const row of cols)
+            byTable.set(row.table_name, (byTable.get(row.table_name) || new Set()).add(row.column_name));
+        const rlsMap = new Map(rls.map((row) => [String(row.relname), Boolean(row.relrowsecurity && row.relforcerowsecurity)]));
+        return FINANCE_SCHEMA_REQUIREMENTS.every((req) => rlsMap.get(req.table) === true && req.columns.every((c) => byTable.get(req.table)?.has(c)));
+    }
+    catch {
+        return false;
+    }
+}
+/** Apply missing PostgreSQL finance tables/RLS inside a transaction with a 2-second lock_timeout. */
+async function applyPgFinanceSchema(pool) {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        await client.query("SET LOCAL lock_timeout = '2s'");
+        for (const stmt of buildFinanceSchemaStatements())
+            await client.query(stmt);
+        await client.query('COMMIT');
+        ensuredPools.add(pool);
+    }
+    catch (err) {
+        await client.query('ROLLBACK').catch(() => { });
+        if (!isLockTimeoutError(err))
+            throw err;
+        logger.warn({ err }, 'finance schema bootstrap skipped due to concurrent lock');
+    }
+    finally {
+        client.release();
+    }
+}
+/** Create or validate the finance-owned stores once at mount/bootstrap, never per HTTP request. */
+async function ensureFinanceSchema(pool) {
+    if (isPgPool(pool)) {
+        if (ensuredPools.has(pool))
+            return;
+        if (await catalogMatchesFinanceSchema(pool)) {
+            ensuredPools.add(pool);
+            return;
+        }
+        return applyPgFinanceSchema(pool);
+    }
+    try {
+        await (0, database_1.runRuntimeSchemaBootstrap)({ pool, moduleName: 'finance routes', statements: buildFinanceSchemaStatements(), requirements: FINANCE_SCHEMA_REQUIREMENTS });
+    }
+    catch (err) {
+        if (!isLockTimeoutError(err))
+            throw err;
+        logger.warn({ err }, 'finance schema bootstrap skipped due to concurrent lock');
+    }
 }
 /**
  * @description Disconnect a linked item at Plaid so it stops sharing data and being billed.
@@ -216,6 +272,11 @@ const ACCOUNT_GROUPS = {
     depository: 'cashAndDeposits', investment: 'investmentAccounts', brokerage: 'investmentAccounts',
     credit: 'creditOwed', loan: 'loansOwed',
 };
+/** A reported unit, or the explicitly saved aggregate unit for a legacy omitted field. */
+function accountUnit(account, fallback) {
+    const value = Object.prototype.hasOwnProperty.call(account, 'currency') ? account.currency : fallback;
+    return typeof value === 'string' && /^[A-Z]{3}$/.test(value) ? value : null;
+}
 /**
  * @description Sum the aggregate's balances in whole cents by account group. The analyst model got
  * a "total liquid" of $120,660.84 for depository accounts that add up to $62,589, so every total the
@@ -229,6 +290,11 @@ function computeFinanceTotals(agg) {
         for (const key of Object.keys(cents).filter((key) => key !== 'holdings'))
             cents[key] = null;
     const accounts = Array.isArray(agg.accounts) ? agg.accounts : [];
+    const units = new Set(accounts.map((a) => accountUnit(a, agg.currency)));
+    const unsafeUnits = units.has(null) || units.size > 1 || [...units].some((unit) => unit !== agg.currency);
+    if (unsafeUnits)
+        for (const key of Object.keys(cents))
+            cents[key] = null;
     for (const account of accounts) {
         const amount = (0, finance_values_1.finiteAmount)(account.balance);
         const value = amount === null ? null : Math.round(amount * 100);
@@ -236,15 +302,17 @@ function computeFinanceTotals(agg) {
         cents[group] = (0, finance_values_1.sumAmounts)([cents[group], value !== null && (group === 'creditOwed' || group === 'loansOwed') ? Math.abs(value) : value]);
     }
     for (const holding of Array.isArray(agg.holdings) ? agg.holdings : []) {
-        const amount = (0, finance_values_1.finiteAmount)(holding.value);
+        const amount = accountUnit(holding, agg.currency) === agg.currency ? (0, finance_values_1.finiteAmount)(holding.value) : null;
         cents.holdings = (0, finance_values_1.sumAmounts)([cents.holdings, amount === null ? null : Math.round(amount * 100)]);
     }
+    if (agg.holdingsComplete === false)
+        cents.holdings = null;
     const assets = (0, finance_values_1.sumAmounts)([cents.cashAndDeposits, cents.investmentAccounts, cents.otherAssets]);
     const liabilities = (0, finance_values_1.sumAmounts)([cents.creditOwed, cents.loansOwed]);
     const dollars = (value) => value === null ? null : value / 100;
     return {
         currency: agg.currency || 'USD',
-        mixedCurrencies: new Set(accounts.map((a) => a.currency || agg.currency || 'USD')).size > 1,
+        mixedCurrencies: new Set(accounts.map((a) => accountUnit(a, agg.currency)).filter(Boolean)).size > 1,
         accountCount: accounts.length,
         cashAndDeposits: dollars(cents.cashAndDeposits), investmentAccounts: dollars(cents.investmentAccounts),
         otherAssets: dollars(cents.otherAssets), creditOwed: dollars(cents.creditOwed), loansOwed: dollars(cents.loansOwed),
@@ -318,65 +386,190 @@ async function runAnalyst(ctx, sub, agg, review) {
  * @param agg - The caller's saved aggregate.
  * @returns The brief Markdown, or '' when the analyst returned nothing.
  */
-async function writeBrief(ctx, sub, agg) {
+async function writeBrief(ctx, sub, agg, deadline) {
     const totals = computeFinanceTotals(agg);
     const figures = (0, finance_brief_1.briefFigures)(agg, totals);
     const allowed = (0, finance_brief_1.quotableAmounts)(agg, totals);
     const prompt = (0, finance_brief_1.buildCommentaryPrompt)(agg, figures, allowed);
-    let commentary = await askAnalyst(ctx, sub, prompt);
+    let commentary = await withinDeadline(askAnalyst(ctx, sub, prompt), deadline);
     const check = (0, finance_brief_1.checkCommentary)(commentary, allowed);
     if (commentary && (check.unverified.length || check.working.length)) {
-        logger.warn({ unverified: check.unverified.length, working: check.working.length }, 'finance commentary stated unlisted amounts or its working - asking once for a rewrite');
-        commentary = (await askAnalyst(ctx, sub, (0, finance_brief_1.buildRewritePrompt)(prompt, commentary, check))) || commentary;
+        const left = deadline - Date.now();
+        if (left < REWRITE_MIN_MS) {
+            logger.warn({ unverified: check.unverified.length, working: check.working.length, leftMs: left }, 'finance commentary stated unlisted amounts but no time is left for a rewrite - unmatched sentences are left out');
+        }
+        else {
+            logger.warn({ unverified: check.unverified.length, working: check.working.length }, 'finance commentary stated unlisted amounts or its working - asking once for a rewrite');
+            commentary = (await rewriteWithin(ctx, sub, (0, finance_brief_1.buildRewritePrompt)(prompt, commentary, check), deadline)) || commentary;
+        }
     }
     return commentary ? (0, finance_brief_1.composeBrief)(figures, commentary, allowed) : '';
 }
-/** A demo installation's sample household: named banks, healthy balances, dated relative to now. */
-function sampleAggregate() {
-    const day = (back) => new Date(Date.now() - back * 86400000).toISOString().slice(0, 10);
-    const month = (back) => new Date(Date.now() - back * 30 * 86400000).toISOString().slice(0, 7);
-    const accounts = [
-        { name: 'Everyday Checking', type: 'depository', subtype: 'checking', mask: '4821', balance: 4820.44, currency: 'USD', institution: 'Harbor Bank' },
-        { name: 'Rainy-day Savings', type: 'depository', subtype: 'savings', mask: '7730', balance: 18400.00, currency: 'USD', institution: 'Harbor Bank' },
-        { name: 'Money Market', type: 'depository', subtype: 'money market', mask: '2214', balance: 12500.00, currency: 'USD', institution: 'Coastal Credit Union' },
-        { name: 'Brokerage', type: 'investment', subtype: 'brokerage', mask: '9043', balance: 77180.00, currency: 'USD', institution: 'Blue Sky Brokerage' },
-        { name: 'Retirement 401(k)', type: 'investment', subtype: '401k', mask: '5512', balance: 46700.00, currency: 'USD', institution: 'Blue Sky Brokerage' },
-        { name: 'Travel Rewards Card', type: 'credit', subtype: 'credit card', mask: '0082', balance: 1240.317, currency: 'USD', institution: 'Harbor Bank' },
-        { name: 'Auto Loan', type: 'loan', subtype: 'auto', mask: '6619', balance: 9800.00, currency: 'USD', institution: 'Coastal Credit Union' },
-    ];
-    const holdings = [
-        { name: 'Total Stock Market Index', ticker: 'VTI', type: 'etf', quantity: 180, value: 48960.00, costBasis: 41200, institution: 'Blue Sky Brokerage', accountName: 'Brokerage' },
-        { name: 'Apple Inc', ticker: 'AAPL', type: 'equity', quantity: 60, value: 15780.00, costBasis: 11900, institution: 'Blue Sky Brokerage', accountName: 'Brokerage' },
-        { name: 'US Bond Index', ticker: 'BND', type: 'etf', quantity: 120, value: 8920.00, costBasis: 9100, institution: 'Blue Sky Brokerage', accountName: 'Brokerage' },
-        { name: 'Money market sweep', ticker: null, type: 'cash', quantity: 1, value: 3520.00, costBasis: 3520, institution: 'Blue Sky Brokerage', accountName: 'Brokerage' },
-    ];
-    const assets = accounts.filter((a) => a.type !== 'credit' && a.type !== 'loan').reduce((s, a) => s + a.balance, 0);
-    const liabilities = accounts.filter((a) => a.type === 'credit' || a.type === 'loan').reduce((s, a) => s + a.balance, 0);
+/** The one rewrite, when it answers in time; a late rewrite keeps the first answer (its unmatched sentences are left out). */
+async function rewriteWithin(ctx, sub, prompt, deadline) {
+    try {
+        return await withinDeadline(askAnalyst(ctx, sub, prompt), deadline);
+    }
+    catch (err) {
+        if (!(err instanceof AnalysisTimeout))
+            throw err;
+        logger.error({ err }, 'finance commentary rewrite did not answer within the analysis budget - keeping the first answer');
+        return '';
+    }
+}
+/**
+ * @description Resolve the analyst's answer, or reject with AnalysisTimeout at the deadline. The native kernel ends a
+ * package request at 60 s (host CALL_DEADLINE) and the page then reads only a status code; answering first lets the
+ * person read what happened. A turn that answers after the deadline is logged and discarded, never saved.
+ * @param work - The analyst's turn.
+ * @param deadline - Epoch milliseconds by which the analysis must have answered.
+ * @returns The turn's answer.
+ */
+function withinDeadline(work, deadline) {
+    let timer;
+    let late = false;
+    const cut = new Promise((_resolve, reject) => {
+        timer = setTimeout(() => { late = true; reject(new AnalysisTimeout()); }, Math.max(0, deadline - Date.now()));
+    });
+    work.catch((err) => { if (late)
+        logger.error({ err }, 'finance analyst failed after the analysis budget had passed'); });
+    return Promise.race([work, cut]).finally(() => clearTimeout(timer));
+}
+/** The analyst gave no answer within the analysis budget. */
+class AnalysisTimeout extends Error {
+    constructor() { super('analysis_timeout'); this.name = 'AnalysisTimeout'; }
+}
+/**
+ * @description Answer a failed Request analysis in words. Nothing was saved in either case: a timeout says so, and a
+ * refused or empty analyst turn is named without the engine's own text.
+ * @param res - The response.
+ * @param err - What the analysis threw.
+ * @returns Nothing.
+ */
+function analysisFailed(res, err) {
+    if (err instanceof AnalysisTimeout) {
+        res.status(504).json({ error: 'analysis_timeout', message: ANALYSIS_TIMEOUT_MESSAGE });
+        return;
+    }
+    res.status(502).json({ error: 'analyst_unavailable', message: ANALYST_UNAVAILABLE_MESSAGE });
+}
+/**
+ * @description The caller's analysis request, to ride along on the saved-brief read so the page needs no second read.
+ * It is optional there: with no request, or when its state cannot be read for any reason, nothing is added and the
+ * saved read answers exactly as it did before this existed. It only reads.
+ * @param pool - The caller's store.
+ * @param sub - The caller.
+ * @returns `{ analysis }` for a request that is working or closed, else an empty object.
+ */
+async function analysisOnBrief(pool, sub) {
+    try {
+        const view = await (0, finance_analysis_1.currentAnalysis)(pool, sub, logger);
+        return view.state === 'idle' ? {} : { analysis: view };
+    }
+    catch (err) {
+        logger.error({ err }, 'finance analysis state read failed - the saved analysis is answered without it');
+        return {};
+    }
+}
+/**
+ * @description Request analysis on a kernel that can run the analyst's turn after the press has answered. The request
+ * is recorded as working with the exact snapshot it reads, the kernel is asked for one turn, and the press is answered
+ * at once; the kernel hands the answer to POST /brief/analysis-result. A request already working is answered as
+ * working and starts nothing. Nothing is saved here, so the earlier analysis stays as it is.
+ * @param ctx - App context.
+ * @param turns - The kernel's background-run port.
+ * @param sub - The caller.
+ * @param aggregate - The caller's saved snapshot, normalized.
+ * @param original - That snapshot exactly as stored, which the saved analysis is fenced to.
+ * @param res - The response.
+ * @returns True when the press was answered; false when this kernel could not start the turn and the 45 s path runs.
+ */
+async function requestBackgroundAnalysis(ctx, turns, sub, aggregate, original, res) {
+    const current = await (0, finance_analysis_1.currentAnalysis)(ctx.pool, sub, logger);
+    if (current.state === 'working') {
+        res.status(202).json({ analysis: current });
+        return true;
+    }
+    const totals = computeFinanceTotals(aggregate);
+    const prompt = (0, finance_brief_1.buildCommentaryPrompt)(aggregate, (0, finance_brief_1.briefFigures)(aggregate, totals), (0, finance_brief_1.quotableAmounts)(aggregate, totals));
+    const runId = `analysis-${(0, crypto_1.randomUUID)()}`;
+    await (0, finance_analysis_1.openAnalysis)(ctx.pool, sub, runId, original);
+    try {
+        await turns.backgroundTurn({ runId, agentId: FINANCE_AGENT_ID, text: prompt, deliverTo: finance_analysis_1.ANALYSIS_RESULT_ROUTE, maxSeconds: finance_analysis_1.ANALYSIS_TURN_SECONDS });
+    }
+    catch (err) {
+        if (!/background_turn_in_progress/.test(String(err?.message || err))) {
+            logger.error({ err }, 'finance analysis could not start after the request - using the 45 second path');
+            await (0, finance_analysis_1.dropAnalysis)(ctx.pool, sub, runId);
+            return false;
+        }
+        logger.error({ err }, 'finance analysis not started: the kernel still holds an earlier turn of this person');
+        await (0, finance_analysis_1.closeAnalysis)(ctx.pool, sub, runId, finance_analysis_1.ANALYSIS_BUSY_MESSAGE);
+        res.status(409).json({ error: 'analysis_in_progress', message: finance_analysis_1.ANALYSIS_BUSY_MESSAGE });
+        return true;
+    }
+    res.status(202).json({ analysis: await (0, finance_analysis_1.currentAnalysis)(ctx.pool, sub, logger) });
+    return true;
+}
+/**
+ * @description Take the kernel's hand-over for the caller's working request: save the analysis over the exact snapshot
+ * it was asked about, or record in words why nothing was saved. The figures are written in code as always and a
+ * sentence stating an unlisted amount is left out with the visible note; the analyst is not asked again here, because
+ * a turn inside this request would outlast it.
+ * @param pool - The caller's store.
+ * @param sub - The caller.
+ * @param handed - The kernel's body: the run id and the answer, or the code and words of why there is none.
+ * @returns Whether the hand-over was for the working request, and whether an analysis was saved.
+ */
+async function takeAnalysis(pool, sub, handed) {
+    const runId = String(handed.runId || '');
+    const row = await (0, finance_analysis_1.readAnalysis)(pool, sub);
+    if (!row || row.run_id !== runId || row.state !== 'working')
+        return { taken: false, saved: false };
+    const unsaved = async (message) => { await (0, finance_analysis_1.closeAnalysis)(pool, sub, runId, message); return { taken: true, saved: false }; };
+    const commentary = handed.ok === true && typeof handed.response === 'string' ? handed.response.trim() : '';
+    if (!commentary) {
+        logger.error({ code: handed.error, detail: handed.message }, 'finance analysis gave no answer - nothing saved');
+        return unsaved(handed.error === 'background_turn_time_limit' ? finance_analysis_1.ANALYSIS_LATE_MESSAGE : ANALYST_UNAVAILABLE_MESSAGE);
+    }
+    const snapshot = typeof row.snapshot === 'string' ? row.snapshot : JSON.stringify(row.snapshot);
+    const aggregate = normalizeAggregate(JSON.parse(snapshot));
+    if (!aggregate)
+        return unsaved(finance_analysis_1.SNAPSHOT_CHANGED_MESSAGE);
+    const totals = computeFinanceTotals(aggregate);
+    const brief = (0, finance_brief_1.composeBrief)((0, finance_brief_1.briefFigures)(aggregate, totals), commentary, (0, finance_brief_1.quotableAmounts)(aggregate, totals));
+    const saved = await pool.query(SAVE_BRIEF, [sub, brief, snapshot]);
+    if (!saved.rows[0])
+        return unsaved(finance_analysis_1.SNAPSHOT_CHANGED_MESSAGE);
+    await (0, finance_analysis_1.closeAnalysis)(pool, sub, runId, null);
+    return { taken: true, saved: true };
+}
+/**
+ * The demo's household as Finance's own records too, marked as sample, so Accounts, Transactions,
+ * Bills, Spending and Goals have the same household to show. The saved snapshot written above stands;
+ * a records failure is logged and leaves it standing.
+ */
+async function sampleIntoRecords(pool, sub) {
+    try {
+        return (await (0, finance_sample_1.loadSample)(pool, sub)).transactions.length;
+    }
+    catch (err) {
+        logger.error({ err }, 'finance demo records failed');
+        return null;
+    }
+}
+/** Build the person-facing 409 reconnect payload when Plaid rejected an expired or revoked item credential. */
+function syncReconnectResponse(err) {
+    const e = err;
+    const code = String(e?.plaidCode || '');
+    if (!e || (e.reauthenticationRequired !== true && code !== 'ITEM_LOGIN_REQUIRED' && code !== 'INVALID_ACCESS_TOKEN'))
+        return null;
+    const institution = typeof e.institution === 'string' && e.institution.trim() ? e.institution.trim() : null;
+    const who = institution || 'A linked bank';
     return {
-        generatedAt: new Date().toISOString(), sourceEnvironment: 'sample', currency: 'USD',
-        netWorth: { assets: Math.round(assets * 100) / 100, liabilities: Math.round(liabilities * 100) / 100, net: Math.round((assets - liabilities) * 100) / 100 },
-        accounts: accounts.map((a) => ({ ...a, balance: Math.round(a.balance * 100) / 100 })), holdings,
-        topSpending: [
-            { category: 'Groceries', total: 612.40, count: 14 }, { category: 'Dining out', total: 284.15, count: 9 },
-            { category: 'Utilities', total: 231.60, count: 4 }, { category: 'Gas', total: 148.90, count: 6 },
-            { category: 'Streaming', total: 41.97, count: 3 },
-        ],
-        spendByMonth: [
-            { month: month(2), spend: 3180.22, income: 6400.00 }, { month: month(1), spend: 3324.75, income: 6400.00 },
-            { month: month(0), spend: 1319.02, income: 3200.00 },
-        ],
-        recentTransactions: [
-            { date: day(1), name: 'Harbor Market', amount: 84.31, category: 'Groceries' },
-            { date: day(2), name: 'City Utilities', amount: 112.40, category: 'Utilities' },
-            { date: day(3), name: 'Corner Trattoria', amount: 52.80, category: 'Dining out' },
-            { date: day(5), name: 'Paycheck — Emerald Systems', amount: -3200.00, category: 'Income' },
-            { date: day(6), name: 'Shell Station', amount: 38.55, category: 'Gas' },
-            { date: day(8), name: 'Streaming Plus', amount: 13.99, category: 'Streaming' },
-            { date: day(9), name: 'Harbor Market', amount: 96.12, category: 'Groceries' },
-            { date: day(11), name: 'Auto loan payment', amount: 285.00, category: 'Loan payment' },
-        ],
-        transactionWindowDays: TXN_WINDOW_DAYS,
-        notes: ['Sample data for this demo installation. Link a real account to replace it.'],
+        error: 'plaid_reconnect_needed',
+        institution,
+        message: `${who} needs you to sign in again through Plaid before balances and activity can refresh. Open Manage bank connections to reconnect it; your earlier saved snapshot was kept unchanged.`,
     };
 }
 /** The aggregate of no readable connection: nothing invented, the notes say why. */
@@ -385,38 +578,66 @@ function emptyAggregate(windowDays) {
         balancesComplete: false, netWorth: { assets: null, liabilities: null, net: null }, accounts: [], holdings: [], topSpending: [], spendByMonth: [],
         recentTransactions: [], transactionWindowDays: windowDays, notes: [] };
 }
-/** Ensure every array and netWorth field on a stored aggregate is well-formed before returning or analyzing it. */
+/** Normalize a saved account without fabricating a missing unit or coercing its amount. */
+function normalizedAccount(raw, fallback) {
+    const unit = accountUnit(raw, fallback);
+    return { ...raw, currency: unit || '', balance: unit ? (0, finance_values_1.finiteAmount)(raw.balance) : null };
+}
+/** Normalize stored evidence without rewriting it or guessing whether an old numeric zero was missing. */
 function normalizeAggregate(raw) {
     if (!raw || typeof raw !== 'object')
         return null;
     const r = raw;
     const nw = r.netWorth && typeof r.netWorth === 'object' ? r.netWorth : {};
+    const inventory = Array.isArray(r.accounts);
+    const accounts = inventory ? r.accounts.filter((a) => a && typeof a === 'object').map((a) => normalizedAccount(a, r.currency)) : [];
+    const units = new Set(accounts.map((a) => a.currency));
+    const complete = inventory && accounts.length === r.accounts.length && r.balancesComplete !== false;
+    const monetaryUnsafe = units.has('') || units.size > 1 || !accountUnit({}, r.currency) || [...units].some((unit) => unit !== r.currency);
+    const unsafe = !complete || monetaryUnsafe;
+    const notes = Array.isArray(r.notes) ? [...r.notes] : [];
+    const transactionsComplete = (0, finance_facts_1.transactionCoverageComplete)(r);
+    const coverageNotice = (0, finance_facts_1.transactionCoverageNotice)(r);
+    if (coverageNotice && !notes.includes(coverageNotice))
+        notes.push(coverageNotice);
+    const totals = computeFinanceTotals({ ...r, accounts, balancesComplete: complete });
+    const holdings = (Array.isArray(r.holdings) ? r.holdings : []).filter((h) => h && typeof h === 'object').map((h) => accountUnit(h, r.currency) === r.currency ? h : { ...h, value: null, costBasis: null });
+    if (units.has(''))
+        notes.push('An account did not report a currency. Its monetary balance is unknown.');
+    if (units.size === 1 && !units.has(r.currency))
+        notes.push('Account currency does not match the saved snapshot currency. Combined totals are unknown.');
+    if (units.size > 1)
+        notes.push('Accounts use different or unknown currencies. Combined totals are unknown; no currency conversion was performed.');
     return {
-        ...r,
-        generatedAt: typeof r.generatedAt === 'string' ? r.generatedAt : new Date().toISOString(),
-        currency: typeof r.currency === 'string' && r.currency ? r.currency : 'USD',
-        netWorth: {
-            assets: (0, finance_values_1.finiteAmount)(nw.assets !== undefined ? nw.assets : r.assets),
-            liabilities: (0, finance_values_1.finiteAmount)(nw.liabilities !== undefined ? nw.liabilities : r.debts),
-            net: (0, finance_values_1.finiteAmount)(nw.net !== undefined ? nw.net : r.net_worth),
-        },
-        balancesComplete: Array.isArray(r.accounts) && r.balancesComplete !== false,
-        accounts: Array.isArray(r.accounts) ? r.accounts.filter((a) => a && typeof a === 'object').map((a) => ({ ...a, balance: (0, finance_values_1.finiteAmount)(a.balance) })) : [],
-        holdings: Array.isArray(r.holdings) ? r.holdings : [],
-        topSpending: Array.isArray(r.topSpending) ? r.topSpending : [],
-        spendByMonth: Array.isArray(r.spendByMonth) ? r.spendByMonth : [],
+        ...r, generatedAt: typeof r.generatedAt === 'string' ? r.generatedAt : new Date().toISOString(),
+        currency: accountUnit({}, r.currency) || '',
+        netWorth: { assets: unsafe || totals.totalAssets === null ? null : (0, finance_values_1.finiteAmount)(nw.assets !== undefined ? nw.assets : r.assets),
+            liabilities: unsafe || totals.totalLiabilities === null ? null : (0, finance_values_1.finiteAmount)(nw.liabilities !== undefined ? nw.liabilities : r.debts),
+            net: unsafe || totals.netWorth === null ? null : (0, finance_values_1.finiteAmount)(nw.net !== undefined ? nw.net : r.net_worth) },
+        balancesComplete: complete, accounts, holdings, transactionsComplete,
+        transactionCoverage: r.transactionCoverage && typeof r.transactionCoverage === 'object' && !Array.isArray(r.transactionCoverage)
+            ? { ...r.transactionCoverage, state: (0, finance_facts_1.transactionCoverageState)(r) } : undefined,
+        topSpending: (transactionsComplete && Array.isArray(r.topSpending) ? r.topSpending : []).map((row) => monetaryUnsafe ? { ...row, total: null, amount: null } : row),
+        spendByMonth: (transactionsComplete && Array.isArray(r.spendByMonth) ? r.spendByMonth : []).map((row) => monetaryUnsafe ? { ...row, spend: null, income: null } : row),
         recentTransactions: Array.isArray(r.recentTransactions) ? r.recentTransactions : [],
-        transactionWindowDays: Number(r.transactionWindowDays) || TXN_WINDOW_DAYS,
-        notes: Array.isArray(r.notes) ? r.notes : [],
+        transactionWindowDays: Number(r.transactionWindowDays) || TXN_WINDOW_DAYS, notes,
     };
 }
 /** Persist a fresh account snapshot while retaining the independently dated saved analysis. */
 async function syncAggregate(pool, sub) {
     const { items, notes } = await loadItems(pool, sub);
-    const agg = items.length ? await (0, finance_plaid_1.fetchFinanceAggregate)(items, TXN_WINDOW_DAYS) : emptyAggregate(TXN_WINDOW_DAYS);
+    const agg = normalizeAggregate(items.length ? await (0, finance_plaid_1.fetchFinanceAggregate)(items, TXN_WINDOW_DAYS) : emptyAggregate(TXN_WINDOW_DAYS));
     if (notes.length) {
         agg.balancesComplete = false;
         agg.netWorth = { assets: null, liabilities: null, net: null };
+        agg.transactionsComplete = false;
+        agg.topSpending = [];
+        agg.spendByMonth = [];
+        if (agg.transactionCoverage)
+            agg.transactionCoverage = { ...agg.transactionCoverage, state: 'unknown', total: null };
+        const notice = (0, finance_facts_1.transactionCoverageNotice)(agg);
+        if (!agg.notes.includes(notice))
+            agg.notes.push(notice);
     }
     agg.notes = [...notes, ...(agg.notes || [])];
     await pool.query(`INSERT INTO oshal_finance_data (user_sub, aggregate, brief, synced_at, brief_at)
@@ -462,6 +683,8 @@ function createFinanceRoutes(ctx) {
     const surfaceDir = packageDir ? path.join(packageDir, 'tools') : path.resolve(process.cwd(), 'tools');
     const router = (0, express_1.Router)();
     registerFinanceFacts(ctx);
+    if (isPgPool(ctx.pool))
+        void ensureFinanceSchema(ctx.pool).catch((err) => logger.warn({ err }, 'finance mount schema check failed'));
     router.get('/', servePage(surfaceDir, 'finance.html'));
     router.get('/ui', servePage(surfaceDir, 'finance.html'));
     router.get('/app', servePage(surfaceDir, 'finance-app.html'));
@@ -473,7 +696,6 @@ function createFinanceRoutes(ctx) {
             return;
         }
         try {
-            await ensureFinanceSchema(ctx.pool);
             const items = (await ctx.pool.query('SELECT item_id, institution, linked_at FROM oshal_finance_items WHERE user_sub = $1', [sub])).rows;
             const row = (await ctx.pool.query('SELECT (aggregate IS NOT NULL) AS has_data, (brief IS NOT NULL) AS has_brief, synced_at, brief_at FROM oshal_finance_data WHERE user_sub = $1', [sub])).rows[0];
             res.json({
@@ -521,7 +743,6 @@ function createFinanceRoutes(ctx) {
             return;
         }
         try {
-            await ensureFinanceSchema(ctx.pool);
             const item = await (0, finance_plaid_1.exchangePublicToken)(publicToken);
             await storeItem(ctx.pool, sub, item);
             res.json({ ok: true, institution: item.institution });
@@ -548,7 +769,6 @@ function createFinanceRoutes(ctx) {
             return;
         }
         try {
-            await ensureFinanceSchema(ctx.pool);
             const institutionId = String(req.body?.institutionId || '').trim() || undefined;
             const item = await (0, finance_plaid_1.createSandboxItem)(institutionId);
             await storeItem(ctx.pool, sub, item);
@@ -571,12 +791,12 @@ function createFinanceRoutes(ctx) {
             return;
         }
         try {
-            await ensureFinanceSchema(ctx.pool);
-            const agg = sampleAggregate();
+            const agg = (0, finance_sample_1.sampleAggregate)(TXN_WINDOW_DAYS);
             await ctx.pool.query(`INSERT INTO oshal_finance_data (user_sub, aggregate, brief, synced_at, brief_at)
            VALUES ($1, $2, NULL, now(), NULL)
          ON CONFLICT (user_sub) DO UPDATE SET aggregate = EXCLUDED.aggregate, brief = NULL, synced_at = now(), brief_at = NULL`, [sub, JSON.stringify(agg)]);
-            res.json({ ok: true, netWorth: agg.netWorth, accounts: agg.accounts.length, holdings: agg.holdings.length });
+            const transactions = await sampleIntoRecords(ctx.pool, sub);
+            res.json({ ok: true, netWorth: agg.netWorth, accounts: agg.accounts.length, holdings: agg.holdings.length, transactions });
         }
         catch (err) {
             logger.error({ err }, 'finance demo data failed');
@@ -591,7 +811,6 @@ function createFinanceRoutes(ctx) {
             return;
         }
         try {
-            await ensureFinanceSchema(ctx.pool);
             const count = (await ctx.pool.query('SELECT COUNT(*)::int AS n FROM oshal_finance_items WHERE user_sub = $1', [sub])).rows[0]?.n || 0;
             if (!count) {
                 res.status(409).json({ error: 'no_accounts', message: 'Link a bank or brokerage first.' });
@@ -601,6 +820,12 @@ function createFinanceRoutes(ctx) {
             res.json({ ok: true, netWorth: agg.netWorth, accounts: agg.accounts.length, holdings: agg.holdings.length, notes: agg.notes });
         }
         catch (err) {
+            const reconnect = syncReconnectResponse(err);
+            if (reconnect) {
+                logger.warn({ err, institution: reconnect.institution }, 'finance sync requires Plaid reauthentication; saved snapshot kept');
+                res.status(409).json(reconnect);
+                return;
+            }
             logger.error({ err }, 'finance sync failed');
             res.status(502).json({ error: err.message });
         }
@@ -613,7 +838,6 @@ function createFinanceRoutes(ctx) {
             return;
         }
         try {
-            await ensureFinanceSchema(ctx.pool);
             const row = (await ctx.pool.query('SELECT aggregate, synced_at FROM oshal_finance_data WHERE user_sub = $1', [sub])).rows[0];
             const aggregate = normalizeAggregate(row?.aggregate);
             if (!aggregate) {
@@ -635,18 +859,18 @@ function createFinanceRoutes(ctx) {
             return;
         }
         try {
-            if (String(req.query.cached || '') !== '1')
-                await ensureFinanceSchema(ctx.pool);
             const row = (await ctx.pool.query('SELECT aggregate, brief, brief_at FROM oshal_finance_data WHERE user_sub = $1', [sub])).rows[0];
             if (!row || !row.aggregate) {
                 res.status(404).json({ error: 'no_data', message: 'Link accounts and sync first.' });
                 return;
             }
+            // A request that is working or closed rides along; with none, or when it cannot be read, the answer is as before.
+            const request = await analysisOnBrief(ctx.pool, sub);
             if (!row.brief) {
-                res.status(404).json({ error: 'no_saved_brief', message: 'No saved analysis yet. Choose Re-analyze to request one.' });
+                res.status(404).json({ error: 'no_saved_brief', message: 'No saved analysis yet. Choose Re-analyze to request one.', ...request });
                 return;
             }
-            res.json({ brief: row.brief, briefAt: row.brief_at || null, cached: true });
+            res.json({ brief: row.brief, briefAt: row.brief_at || null, cached: true, ...request });
         }
         catch (err) {
             logger.error({ err }, 'finance brief read failed');
@@ -661,20 +885,36 @@ function createFinanceRoutes(ctx) {
             return;
         }
         try {
-            await ensureFinanceSchema(ctx.pool);
             const row = (await ctx.pool.query('SELECT aggregate FROM oshal_finance_data WHERE user_sub = $1', [sub])).rows[0];
             if (!row || !row.aggregate) {
                 res.status(409).json({ error: 'no_data', message: 'Link accounts and sync first.' });
                 return;
             }
-            const brief = await writeBrief(ctx, sub, row.aggregate);
+            const original = typeof row.aggregate === 'string' ? row.aggregate : JSON.stringify(row.aggregate);
+            const aggregate = normalizeAggregate(typeof row.aggregate === 'string' ? JSON.parse(row.aggregate) : row.aggregate);
+            if (!aggregate) {
+                res.status(409).json({ error: 'no_data', message: 'Link accounts and sync first.' });
+                return;
+            }
+            const turns = (0, finance_analysis_1.backgroundTurns)();
+            if (turns && await requestBackgroundAnalysis(ctx, turns, sub, aggregate, original, res))
+                return;
+            let brief;
+            try {
+                brief = await writeBrief(ctx, sub, aggregate, Date.now() + ANALYSIS_BUDGET_MS);
+            }
+            catch (err) {
+                logger.error({ err }, 'finance analysis did not finish');
+                analysisFailed(res, err);
+                return;
+            }
             if (!brief) {
                 res.status(502).json({ error: 'empty_brief', message: 'The analyst returned nothing — try again.' });
                 return;
             }
-            const saved = await ctx.pool.query('UPDATE oshal_finance_data SET brief = $2, brief_at = now() WHERE user_sub = $1 RETURNING brief_at', [sub, brief]);
+            const saved = await ctx.pool.query(SAVE_BRIEF, [sub, brief, original]);
             if (!saved.rows[0]) {
-                res.status(409).json({ error: 'no_data', message: 'Link accounts and sync first.' });
+                res.status(409).json({ error: 'snapshot_changed', message: 'The account snapshot changed while analysis was running. The previous saved analysis is unchanged. Request analysis again.' });
                 return;
             }
             res.json({ brief, briefAt: saved.rows[0].brief_at || null, cached: false });
@@ -682,6 +922,42 @@ function createFinanceRoutes(ctx) {
         catch (err) {
             logger.error({ err }, 'finance brief refresh failed');
             res.status(502).json({ error: err.message });
+        }
+    });
+    /** GET /brief/analysis — what the caller's latest analysis request reads as now. A read: nothing is written. */
+    router.get('/brief/analysis', async (req, res) => {
+        const sub = callerSub(req);
+        if (!sub) {
+            res.status(401).json({ error: 'not_authenticated' });
+            return;
+        }
+        try {
+            res.json({ analysis: await (0, finance_analysis_1.currentAnalysis)(ctx.pool, sub, logger) });
+        }
+        catch (err) {
+            logger.error({ err }, 'finance analysis state read failed');
+            res.status(500).json({ error: err.message });
+        }
+    });
+    /** POST /brief/analysis-result — the kernel hands a background analysis over as the person who asked for it. Its
+     *  x-oshal-trigger header is one the HTTP door never forwards, so a browser's request is refused. */
+    router.post('/brief/analysis-result', async (req, res) => {
+        if (req.get('x-oshal-trigger') !== finance_analysis_1.ANALYSIS_TRIGGER) {
+            res.status(403).json({ error: 'kernel_only', message: 'Only the kernel hands an analysis over.' });
+            return;
+        }
+        const sub = callerSub(req);
+        if (!sub) {
+            res.status(401).json({ error: 'not_authenticated' });
+            return;
+        }
+        try {
+            const result = await takeAnalysis(ctx.pool, sub, req.body && typeof req.body === 'object' ? req.body : {});
+            res.status(result.taken ? 200 : 409).json(result);
+        }
+        catch (err) {
+            logger.error({ err }, 'finance analysis hand-over failed');
+            res.status(500).json({ error: 'analysis_not_saved' });
         }
     });
     /** Explicit advisory review of a draft against the caller's saved aggregate. Never transfers money. */
@@ -715,7 +991,7 @@ function createFinanceRoutes(ctx) {
                 res.status(409).json({ error: 'no_saved_accounts', message: 'Link and sync your accounts before asking for a financial review.' });
                 return;
             }
-            const brief = await runAnalyst(ctx, sub, row.aggregate, { title: body.title.trim(), notes: body.notes.trim(), ...(body.sourceUrl ? { sourceUrl: body.sourceUrl } : {}) });
+            const brief = await runAnalyst(ctx, sub, normalizeAggregate(row.aggregate), { title: body.title.trim(), notes: body.notes.trim(), ...(body.sourceUrl ? { sourceUrl: body.sourceUrl } : {}) });
             if (!brief) {
                 res.status(502).json({ error: 'empty_review' });
                 return;
@@ -772,7 +1048,6 @@ function createFinanceRoutes(ctx) {
             return;
         }
         try {
-            await ensureFinanceSchema(ctx.pool);
             const adapter = (0, payments_1.getPaymentAdapter)();
             if (!adapter.configured()) {
                 res.status(503).json({ error: 'payments_not_configured', message: PAYMENTS_UNAVAILABLE });
@@ -822,7 +1097,6 @@ function createFinanceRoutes(ctx) {
             return;
         }
         try {
-            await ensureFinanceSchema(ctx.pool);
             const rows = (await ctx.pool.query(`SELECT transfer_id, provider, amount_cents, currency, payee, description, status, test_mode, created_at
            FROM oshal_finance_payments WHERE user_sub = $1 ORDER BY created_at DESC LIMIT 50`, [sub])).rows;
             res.json({ payments: rows });
@@ -867,6 +1141,7 @@ function createFinanceRoutes(ctx) {
             res.status(500).json({ error: err.message });
         }
     });
+    if (typeof finance_projects_1.mountFinanceProjectsRoutes === 'function') (0, finance_projects_1.mountFinanceProjectsRoutes)(router, ctx.pool);
     return router;
 }
 //# sourceMappingURL=finance-routes.js.map

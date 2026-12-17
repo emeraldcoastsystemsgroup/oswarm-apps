@@ -26,10 +26,10 @@ cases:
       files:
         - tests/contract-features.test.js
     expected:
-      - Sixteen feature types and five base kinds validate; a typo'd parameter is refused naming the field.
+      - Eighteen feature types and five base kinds validate; a typo'd parameter is refused naming the field.
       - The worker's FEATURES registry and PLANE_AXES, read from cad_worker.py's source, equal the contract's.
       - settings.featureBudgetMs outside 1..600000 whole ms is refused naming the field, and the range equals the worker's.
-      - engine-build-hash.js and cad_engine_bridge.py --build-hash produce the same digest.
+      - engine-build-hash.js and cad_engine_bridge.py --build-hash produce the same digest including the bundled font.
     prerequisites:
       - runner:node-test
       - python3
@@ -95,6 +95,7 @@ cases:
     expected:
       - 401 without a caller, 404 across owners, 400 with the field for bad input, 422 for a refused base, 503 naming install-engine.sh when the bridge is gone.
       - A cancel mid-rebuild answers the triggering request 409 and keeps the last good revision, and another subject's cancel is 404.
+      - MEDIA-CAD-COCKPIT-ATTACHMENTS-002 serves the exact saved bytes through binary and typed reads, with a bodyless preflight and the same owner and revision refusals.
     prerequisites:
       - runner:node-test
       - fixture:core-checkout
@@ -132,17 +133,27 @@ cases:
     installation: never
   - id: engine-kernel
     name: Real-kernel worker suite (engine image)
-    purpose: Prove the worker on the real OCCT kernel — every base and feature builds to analytic volumes, a refused feature is reported and skipped, STEP is byte-stable across rebuilds, a mesh round-trips through sewing, and the protocol answers every line. Runs inside the engine container, not under node.
+    purpose: Prove the worker on the real OCCT kernel — every base and feature builds to analytic volumes, a refused
+      feature is reported and skipped, STEP is byte-stable across rebuilds, a mesh round-trips through sewing, and
+      the protocol answers every line. Runs inside the engine container, not under node. Mount the current package
+      engine/tests read-only into the provenance-matched existing image so a test-only update uses the current tests.
+      Reopen actual exported STEP with the OCCT reader and verify geometry independently of the rebuild report; a
+      malformed reader control must fail.
     level: integration
     runner:
       kind: external
       scope: package
       files:
-        - engine/tests/test_cad_worker.py
+      - engine/tests/test_cad_worker.py
     expected:
-      - 28 unittest cases pass under `python -m unittest discover -s tests` in oshal-cad-studio-engine, including revolve, sweep and loft to analytic volumes and the per-feature budget.
+    - All worker tests pass under python -m unittest discover -s tests in the existing reviewed engine image with
+      current package tests mounted read-only, including analytic base/features, budgets, threads, text and mesh validation.
+    - An actual STEP export reopens as one valid solid with the expected analytic volume, bounds, hole void and solid
+      upright; a header alone is insufficient.
+    - The importer refuses a malformed STEP reader-control file; this is an output-reader control, not a claim that
+      the application imports STEP.
     prerequisites:
-      - engine-container:oshal-cad-studio-engine
+    - engine-container:oshal-cad-studio-engine
     sideEffects: none
     isolation:
       mode: disposable
@@ -160,6 +171,13 @@ cases:
       files:
         - tests/surface-lifecycle.core.spec.mjs
     expected:
+      - MEDIA-CAD-NEW-PART-FEEDBACK-001 shows creation in progress and admits only one request across the canvas and Part menu.
+      - MEDIA-CAD-BOOT-READINESS-001 lets New part respond while readiness is pending.
+      - MEDIA-CAD-POLL-BACKPRESSURE-001 allows one background read at a time and resumes refreshing once it settles.
+      - MEDIA-CAD-STEP-BUSY-001 keeps the open part when its saved STEP link returns 503 and lets the user retry the same revision.
+      - MEDIA-CAD-COCKPIT-ATTACHMENTS-002 confirms the protected revision by HEAD, downloads the exact attachment after a busy retry, and gives the OBJ and MTL files the same saved revision stem.
+      - MEDIA-CAD-DRAWINGS-DEMAND-001 requests engineering drawings only when opened and reuses the same saved drawings on reopen.
+      - MEDIA-CAD-EDITOR-BOOT-001 reopens the exact part after a transient editor module failure and offers a visible retry after a second failure, without writing a part.
       - A late response for another part or retired revision cannot replace the selected part or its preview.
       - Deletion clears the selected preview while late deletion replies cannot hide another part.
       - Background refresh preserves newer unsaved feature input.
@@ -357,4 +375,90 @@ cases:
     sideEffects: fixture-write
     isolation: {mode: disposable, cleanup: "Remove only the labelled fixture engine container, temporary artifact directory and unique SQL schema/role; preserve shared services."}
     limits: {timeoutMs: 180000, maxMemoryMb: 4096}
+    installation: never
+  - id: b3-print-handoff
+    name: STL handoff to Scan to Print and ADR-139 artifacts.provides (B3)
+    purpose: Verify caller-scoped GET /api/cad-studio/artifacts listing, revision-row Print in Scan to Print link with ADR-139 attributes, and confirmed Scan to Print multipart model upload.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/b3-print-handoff.test.js
+    expected:
+      - GET /api/cad-studio/artifacts returns caller-scoped built STL/3MF/OBJ/STEP entries with Cache-Control private, no-store and refuses invalid cursors.
+      - queueViaScanToPrint requires confirmation, posts multipart field "model" for the chosen revision, and renders outcome messages cleanly.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: cad-bot-tools-contract
+    name: Inline concierge posture, tool schemas, tool_call fence, and route principal execution
+    purpose: 'Verify cad-studio-designer declares explicit inline posture, chatBot binding, object inputSchemas on all ten tools, plain-prose + ```tool_call {"tool": ...} syntax, and route execution under caller principal.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/bot-tools-contract.test.js
+    expected:
+      - cad-studio-designer declares posture inline and chatBot cad-studio-designer with object inputSchemas on all ten tools.
+      - personas/cad-studio-designer.yaml teaches plain prose and ```tool_call with "tool" naming all ten tools.
+      - GET /capabilities and GET /models execute cleanly under caller principal.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: b5-budget-cancel
+    name: Per-feature timing budget telemetry, native cancel, and bridge kill-on-close (B5)
+    purpose: Prove native engine.exchange in-flight cancellation preserving last good revision and freeing slots, structured budgetExceeded reporting on rebuildModel, real cad_engine_bridge.py SIGKILL of hung worker process group on cancel, and UI per-feature timing + featureBudgetMs controls.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/b5-budget-cancel.test.js
+    expected:
+      - Native engine.exchange cancelRebuild rejects the active build as cancelled, frees its slot immediately, discards late replies, and preserves lastGoodRevision.
+      - Real cad_engine_bridge.py SIGKILLs a hung worker process group when the client closes the connection on cancel and serves the next rebuild on the released slot.
+      - rebuildModel surfaces structured budgetExceeded entries naming featureId and elapsed ms, and tools/cad-studio.{html,js} renders per-feature timing and featureBudgetMs settings.
+    prerequisites:
+      - runner:node-test
+      - python3
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Temporary engine dir and loopback bridge child process are terminated and removed in test cleanup.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: b4-thread-text-mesh
+    name: Threads, text, bundled OFL font, and binary STL mesh validation (B4)
+    purpose: Verify the self-contained binary STL mesh validator (watertight edge census, winding, positive volume, degenerate check, Euler chi=2), bundled LiberationSans-Regular.ttf OFL-1.1 font and LICENSE integrity, and UI form handling for thread and text features.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/b4-thread-text-mesh.test.js
+    expected:
+      - Binary STL validator accepts closed outward manifold solids (chi=2) and rejects open, inverted, and mis-wound meshes.
+      - engine/fonts/LiberationSans-Regular.ttf has a valid TrueType SFNT header alongside engine/fonts/LICENSE.txt (SIL OFL 1.1).
+      - tools/cad-studio.js renders typed select and string inputs for thread and text parameters without coercing text to NaN.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
     installation: never

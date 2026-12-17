@@ -313,9 +313,47 @@ function runMain(activeView) {
 
 test('every top-level start step of the main script is gated: under the view it binds, reads and starts nothing; without it the page starts', () => {
   const steps = MAIN.split('\n').filter((line) => /^[^\s}/)]/.test(line) && !/^(function |async function |let |const |var |'use strict')/.test(line));
-  assert.deepEqual(steps.map((line) => line.startsWith(GATE)), [true, true, true, true, true], 'the five start steps (camera wiring, map click, resize, chat key, boot) each carry the gate');
+  assert.deepEqual(steps.map((line) => line.startsWith(GATE)), [true, true, true, true], 'the four start steps (camera wiring, map click, resize, boot) each carry the gate; the Operator chat is the one chat window');
   assert.deepEqual(runMain('family'), { listeners: [], reads: [], timers: 0 });
-  assert.deepEqual(runMain(null), { listeners: ['mousedown', 'mouseup', 'mousemove', 'wheel', 'dblclick', 'click', 'resize', 'keydown'], reads: ['GET /api/drone/conversation'], timers: 0 });
+  assert.deepEqual(runMain(null), { listeners: ['mousedown', 'mouseup', 'mousemove', 'wheel', 'dblclick', 'click', 'resize'], reads: ['GET /api/drone/fleet'], timers: 0 });
+});
+
+/**
+ * @description Run the page's own module (the last block) against a stub document and a stub mount, so its start step,
+ * mounting the one chat window, is asserted under a view, without a view and without the kit. Any fetch is a failure.
+ * @param {string|null|undefined} activeView What AppView.active() answers; undefined means no kit at all.
+ * @param {Function} [mount] What the window's module exports as mountJarvisChat; a function that throws stands for an
+ *   import that failed.
+ * @returns {Promise<object[]>} Every mount the page asked for (the host's id and the options), with the modules it loaded,
+ *   the window events it listened for and what the host element was left saying.
+ */
+async function runModule(activeView, mount) {
+  const marker = '<script type="module">', open = html.lastIndexOf(marker), loads = [], listens = [], host = { id: 'operatorChat', textContent: '' };
+  assert.ok(open > html.lastIndexOf('<script>'), 'the module is the page\x27s last block');
+  const src = html.slice(open + marker.length, html.indexOf('</script>', open)).replace(/await import\(('[^']+')\)/, 'await load($1)');
+  const mounts = [], kit = activeView === undefined ? undefined : { active: () => activeView };
+  const mountJarvisChat = mount || ((element, options) => { mounts.push({ host: element.id, ...options }); return { setHelp() {}, setPrompts() {} }; });
+  const AsyncFunction = (async () => {}).constructor;
+  await new AsyncFunction('window', 'AppView', 'document', 'fetch', 'load', src)({ AppView: kit, addEventListener: (type) => listens.push(type) }, kit,
+    { getElementById: (id) => (id === 'operatorChat' ? host : { id }) }, () => { throw new Error('the page fetched on load'); },
+    async (url) => { loads.push(url); if (mount === null) throw new Error('synthetic import failure'); return mount === undefined || typeof mount === 'function' ? { mountJarvisChat } : {}; });
+  return Object.assign(mounts, { loads, listens, said: host.textContent });
+}
+
+test('under an audience view the module mounts and loads nothing; without the audience, or without the kit, the Operator chat is the one chat window', async () => {
+  const under = await runModule('family');
+  assert.deepEqual([under.length, under.loads, under.listens], [0, [], []]);
+  const full = await runModule(null), [mounted] = full;
+  assert.deepEqual(full.loads, ['/shared/ui/js/jarvis-chat-frame.js']);
+  assert.deepEqual([mounted.host, mounted.app, mounted.bot, mounted.closable, mounted.lazy], ['operatorChat', 'drone', 'drone-operator', false, true]);
+  assert.deepEqual([typeof mounted.chatHost.prepare, typeof mounted.chatHost.refresh], ['function', 'function'], 'each turn asks the page for its screen, and the page reads its missions after it');
+  assert.deepEqual(full.listens, ['oshal-package-tool-done'], 'a Drone Ops card that ran makes the page read missions, fleet and show again');
+  assert.equal((await runModule(undefined)).length, 1);
+  for (const missing of [null, 'no export']) {
+    const none = await runModule(null, missing === null ? null : 'no export');
+    assert.deepEqual([none.length, none.listens], [0, []], 'a kernel without the window mounts nothing and listens for nothing');
+    assert.match(none.said, /needs the Open Swarm chat window, which this installation does not have yet/, 'and says so in the panel');
+  }
 });
 
 /**

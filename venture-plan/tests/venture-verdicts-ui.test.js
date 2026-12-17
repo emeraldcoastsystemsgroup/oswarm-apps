@@ -33,7 +33,7 @@ function fnSource(name) {
 }
 
 const HELPERS = ['esc', 'isNum', 'group', 'usd', 'roundHalfUp', 'pctOfBps', 'pctOfRatio', 'count', 'fmtUnit', 'fmtLoose',
-  'figConfidence', 'findAssumption', 'pstat', 'postureWord', 'postureNote', 'documentsBlockedNeed'];
+  'figConfidence', 'findAssumption', 'pstat', 'postureWord', 'postureNote', 'documentsBlockedNeed', 'ventureHasProductScope'];
 const UNDER_TEST = ['parseWarnings', 'figValue', 'provenanceCounts', 'invRow', 'sellThroughRow', 'renderInversionCard', 'renderHeader', 'renderStages'];
 
 /** The page's functions bound to a state object and stub elements. */
@@ -151,7 +151,7 @@ test('stored "[severity] where: message" warnings are issues, so the refused mod
 
 test('the header and the stage strip agree with the issues and the guessed chips', () => {
   const model = { figures: FIGURES, posture: 'estimate', canPublish: false, traceability: { byConfidence: { low: 4 } }, issues: page({}).fns.parseWarnings(WARNINGS) };
-  const S = { venture: { name: 'Reading light' }, ventureId: 'v1', model, assumptions: ASSUMPTIONS, documents: [] };
+  const S = { venture: { name: 'Reading light', spec: { productClass: 'Desk accessory' } }, ventureId: 'v1', model, assumptions: ASSUMPTIONS, documents: [] };
   const { fns, els } = page(S);
   fns.renderHeader();
   assert.match(els.publishBanner.innerHTML, /This model will not publish\.<\/b> 1 blocking issue\(s\)/);

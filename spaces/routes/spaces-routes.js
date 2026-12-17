@@ -62,6 +62,7 @@ const drone_1 = require("@/features/drone");
 const cli_token_routes_1 = require("@/app/routes/cli-token-routes");
 const embodied_scene_1 = require("./embodied-scene");
 const import_upload_gate_1 = require("./import-upload-gate");
+const native_capture_routes_1 = require("./native-capture-routes");
 const logger = (0, logger_1.createChildLogger)({ module: 'spaces-routes' });
 /** Max accepted upload size — a room walkthrough clip, not a movie. */
 const MAX_UPLOAD_BYTES = 300 * 1024 * 1024;
@@ -209,6 +210,9 @@ async function flySimScanMission() {
 function createSpacesRoutes(ctx) {
     const router = (0, express_1.Router)();
     const service = new spatial_mapping_1.SpatialMappingService(ctx.pool);
+    const nativeRoot = (0, native_capture_routes_1.nativeCaptureRoot)(service);
+    if (nativeRoot)
+        router.use((0, native_capture_routes_1.createNativeCaptureRoutes)(nativeRoot));
     const rf = new spatial_mapping_1.RfOverlayService(ctx.pool);
     const appHtml = surfaceHtml(ctx.appPackageDir, 'spaces.html');
     const viewerHtml = surfaceHtml(ctx.appPackageDir, 'spaces-viewer.html');
@@ -882,4 +886,3 @@ function streamArtifact(req, res, filePath, id) {
         res.end(); });
     stream.pipe(res);
 }
-//# sourceMappingURL=spaces-routes.js.map

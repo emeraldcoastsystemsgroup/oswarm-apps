@@ -38,6 +38,12 @@ function routes(app, models, requests, bodyHolds) {
     res.json({ contract: { ...real, features: { boss: { doc: 'Synthetic boss', required: { height: 'Height' }, optional: {} }, ...sketch } }, defaults: { densityGcm3: 1.24 }, engine: { connected: true } });
   });
   app.get(BASE + '/models', (_req, res) => res.json({ models: [...models.values()].map(value => structuredClone(value)) }));
+  app.post(BASE + '/models', (req, res) => {
+    const id = 'fixture-created-' + models.size;
+    const value = { ...model(id, req.body.base.sizeX), title: req.body.title, base: req.body.base };
+    models.set(id, value);
+    res.status(201).json({ ...detail(value), build: { ok: true, ms: 1 } });
+  });
   app.get(BASE + '/models/:id', (req, res) => { const value = models.get(req.params.id); res.status(value ? 200 : 404).json(value ? detail(value) : { error: 'not_found' }); });
   app.get(BASE + '/models/:id/artifacts/:key', async (req, res) => {
     const value = models.get(req.params.id); if (!value) { res.status(404).end(); return; }
@@ -77,6 +83,7 @@ export async function startFixture() {
   app.get(BASE + '/app', (_req, res) => res.sendFile(path.join(packageRoot, 'tools/cad-studio.html')));
   if (process.env.CAD_LIFECYCLE_SOURCE) app.get(BASE + '/assets/cad-studio.js', (_req, res) => res.sendFile(path.resolve(process.env.CAD_LIFECYCLE_SOURCE)));
   app.use(BASE + '/assets', express.static(path.join(packageRoot, 'tools')));
+  app.get('/api/artifacts/send-to.js', (_req, res) => res.type('application/javascript').send(''));
   routes(app, models, requests, bodyHolds);
   app.use((_req, res) => res.status(404).json({ error: 'fixture_route_unavailable' }));
   const server = app.listen(0, '127.0.0.1'); await new Promise(resolve => server.once('listening', resolve));

@@ -15,10 +15,10 @@ rating:
       degrade: disable
 displayName: Spotify
 description: >-
-  AI music concierge — search your Spotify, see what's playing and your playlists,
-  get recommendations from your taste, and build playlists on your account. Other
-  swarm bots can ask it to find music or assemble a playlist.
-version: 1.1.8
+  AI music concierge — search your Spotify, see what's playing and your playlists, get
+  recommendations from your taste, and build playlists on your account. Playback opens in your
+  own Spotify app.
+version: 1.1.10
 testing:
   version: 1
   catalog: tests/test-lab.yaml
@@ -143,6 +143,51 @@ tools:
       Call with {} before claiming live Spotify access. If not_connected, ask the user to connect Spotify.
     routingTags: [music, spotify, connection]
     skills: [now-playing-awareness, playlist-building]
+    tags: [spotify, route-backed]
+  - name: top-tracks
+    displayName: Your Top Tracks
+    type: api
+    category: media
+    description: The listener's most played tracks on Spotify, each with its URI for build-playlist.
+    executor: { executorType: api, apiEndpoint: "GET /api/spotify/top-tracks" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
+    usageInstructions: >-
+      Call with {} to know the listener's taste before recommending, or when they ask for a mix of their favorites.
+    routingTags: [music, spotify, taste]
+    skills: [music-search, recommendation]
+    tags: [spotify, route-backed]
+  - name: read-music-taste
+    displayName: Read the Listener's Tastes
+    type: api
+    category: media
+    description: What the concierge keeps about this listener - remembered notes and the profile's favorite genres and artists.
+    executor: { executorType: api, apiEndpoint: "GET /api/spotify/notes" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
+    usageInstructions: Read before recommending, so picks follow what the listener has said they like.
+    routingTags: [music, spotify, preferences]
+    skills: [music-taste-learning]
+    tags: [spotify, route-backed]
+  - name: remember-music-taste
+    displayName: Remember a Taste
+    type: api
+    category: media
+    description: Keep a taste the listener states (a genre, an artist, a mood they like) for later picks.
+    executor: { executorType: api, apiEndpoint: "POST /api/spotify/notes" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        note: { type: string, description: "The short note to keep, such as \"loves 90s trip-hop\"" }
+        said: { type: string, description: "The listener's own words this turn that state it, copied exactly" }
+      required: [note, said]
+    usageInstructions: Call when the listener states a taste worth keeping, with said copied from their own words; a note their words do not state is not kept.
+    routingTags: [music, spotify, preferences]
+    skills: [music-taste-learning]
     tags: [spotify, route-backed]
 
 ui:

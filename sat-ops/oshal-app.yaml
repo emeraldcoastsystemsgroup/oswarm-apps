@@ -15,7 +15,7 @@ description: >-
   from SGP4, pairwise conjunction screening, and an approval-gated command
   console (point / detumble / desat / safe). Sim engines only: the in-process
   RK4 gyrostat or the NASA 42 referee. Commands cannot leave simulation.
-version: 1.2.5
+version: 1.2.8
 testing:
   version: 1
   catalog: tests/test-lab.yaml
@@ -55,6 +55,7 @@ uses:
 bots:
   - agentId: b0102000-0000-0000-0000-000000000001
     name: sat-operator
+    posture: inline
     persona: personas/sat-operator.yaml
     role: space/satellite-operations-planning
     capabilities:
@@ -85,6 +86,7 @@ tools:
     executor: { executorType: api, apiEndpoint: "GET /api/sat/fleet" }
     defaultAuthMode: auto
     requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
     usageInstructions: >-
       Read-only. The fleet listing is the only source of which sats exist, which are reachable,
       and what their ADCS/estimator state is.
@@ -99,6 +101,7 @@ tools:
     executor: { executorType: api, apiEndpoint: "GET /api/sat/catalog" }
     defaultAuthMode: auto
     requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
     usageInstructions: >-
       Read-only. Orbit identity is decoupled from attitude nodes; join by satId.
     routingTags: [satellite, orbit, tle, catalog]
@@ -256,6 +259,8 @@ routes:
     auth: service-or-oidc   # what core server.ts mounted (ADR-085 D2)
     requiresAuth: true
     requiresContext: true
+
+chatBot: sat-operator
 
 ribbon:
   hideFrameworkItems:

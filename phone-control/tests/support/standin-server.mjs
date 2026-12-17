@@ -219,6 +219,11 @@ function jsonResponse(res, data, status = 200) {
 }
 
 function handleAsset(req, res) {
+  if (req.url.startsWith('/api/jarvis/?') || req.url === '/api/jarvis/' || req.url === '/api/jarvis') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Concierge</title></head><body></body></html>');
+    return true;
+  }
   if (req.url === '/api/phone-control/ui' || req.url === '/api/phone-control/ui/') {
     const html = readFileSync(join(TOOLS_DIR, 'phone-control.html'), 'utf-8');
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });

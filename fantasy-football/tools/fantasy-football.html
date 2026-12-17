@@ -69,25 +69,19 @@
   main { padding: 0 16px 24px; max-width: 1180px; margin: 0 auto; }
   .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
   .card > h2 { margin: 0 0 10px; font-size: 18px; line-height: 24px; font-weight: 600; }
-  .muted { color: var(--dim); }
-  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .muted { color: var(--dim); } .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   button.act { background: var(--ds-accent, var(--blue)); color: var(--ds-on-accent, var(--text-on-accent, #ffffff)); border: 1px solid var(--ds-accent, var(--blue)); border-radius: 10px; padding: 0 16px; min-height: 44px; font: 600 15px/22px inherit; cursor: pointer; }
   button.ghost { background: var(--ds-surface-2, var(--panel)); color: var(--text); border: 1px solid var(--ds-line-control, var(--border)); border-radius: 10px; padding: 0 14px; min-height: 44px; font: 600 15px/22px inherit; cursor: pointer; }
-  button.ghost:hover { border-color: var(--blue); }
-  button:disabled { opacity: 1; background: var(--ds-surface-2, var(--panel)); border-color: var(--border); color: var(--ds-ink-disabled, var(--dim)); cursor: default; }
+  button.ghost:hover { border-color: var(--blue); } button:disabled { opacity: 1; background: var(--ds-surface-2, var(--panel)); border-color: var(--border); color: var(--ds-ink-disabled, var(--dim)); cursor: default; }
   input, textarea, select { background: var(--ds-surface, var(--bg)); color: var(--text); border: 1px solid var(--ds-line-control, var(--border)); border-radius: 10px; padding: 8px 12px; min-height: 44px; font: 16px/24px inherit; }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }
-  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
-  th { color: var(--dim); font-weight: 600; font-size: 12px; line-height: 16px; }
-  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
-  .pos { color: var(--green); } .neg { color: var(--red); }
-  .lines { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; } th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--dim); font-weight: 600; font-size: 12px; line-height: 16px; } td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .pos { color: var(--green); } .neg { color: var(--red); } .lines { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
   .linebox { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
   .linebox .k { color: var(--dim); font-size: 12px; line-height: 16px; text-transform: uppercase; letter-spacing: .4px; }
   .linebox .v { font-size: 24px; line-height: 32px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
   .banner { border-left: 3px solid var(--amber); background: var(--bg); padding: 10px 12px; border-radius: 6px; margin-bottom: 12px; font-size: 14px; line-height: 20px; }
-  .banner.hard { border-left-color: var(--red); }
-  .mhead { margin: 12px 0 6px; font-size: 18px; line-height: 24px; font-weight: 600; }
+  .banner.hard { border-left-color: var(--red); } .mhead { margin: 12px 0 6px; font-size: 18px; line-height: 24px; font-weight: 600; }
   .mform { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 8px; }
   .mf { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; font-size: 14px; line-height: 20px; color: var(--dim); min-width: 0; }
   .mf input, .mf textarea, .mf select { width: 100%; box-sizing: border-box; color: var(--text); }
@@ -109,6 +103,7 @@
   .meta, .mstepline { color: var(--dim); font-size: 12px; line-height: 16px; margin: 4px 0 8px; }
   .mbar { position: sticky; bottom: 0; z-index: 4; display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 10px 0; margin-top: 12px; background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; border-top: 1px solid var(--border); }
   .mbar .grow { flex: 1 1 auto; }
+  @media (max-width: 640px) { .mbar { padding-right: 64px; } }
   .rowmenu { position: relative; display: inline-block; }
   .rowmenu summary { list-style: none; cursor: pointer; min-width: 44px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--ds-line-control, var(--border)); border-radius: 10px; background: var(--ds-surface-2, var(--panel)); }
   .rowmenu summary::-webkit-details-marker { display: none; }
@@ -119,7 +114,6 @@
   [hidden] { display: none !important; }
 </style>
 <link rel="stylesheet" href="/api/fantasy-football/concierge.css" />
-<script src="/api/jarvis/assets/jarvis-package-tools.js"></script>
 <script src="/api/fantasy-football/concierge.js" defer></script>
 </head>
 <body>
@@ -131,29 +125,8 @@
 <main data-ds-work><div id="fantasyBody" class="muted">loading&hellip;</div></main>
 </div>
 
-<aside id="conciergeRail" class="concierge-rail" aria-label="Concierge">
-  <div class="concierge-header"><h2>Concierge</h2><button type="button" id="conciergeClose" class="concierge-icon" aria-label="Hide concierge" title="Hide concierge">×</button></div>
-  <p class="concierge-help">Ask Fantasy Quant who to start at flex, best waiver wire upgrades, or your weekly win-probability swing. Lineup and waiver changes require your approval.</p>
-  <div id="conciergeLog" class="concierge-log" role="log" aria-label="Fantasy Quant conversation" aria-live="polite"></div>
-  <div class="concierge-chips" aria-label="Quick prompts">
-    <button type="button" class="concierge-chip" data-concierge-prompt="Who should I start at flex?">Who should I start at flex?</button>
-    <button type="button" class="concierge-chip" data-concierge-prompt="Best waiver wire upgrades">Best waiver wire upgrades</button>
-    <button type="button" class="concierge-chip" data-concierge-prompt="Matchup win probability breakdown">Matchup win probability breakdown</button>
-  </div>
-  <div id="conciergeComposer" class="concierge-composer">
-    <div id="conciergeContextRow" class="concierge-context-row"></div>
-    <form id="conciergeForm" class="concierge-form">
-      <textarea id="conciergeInput" rows="2" maxlength="12000" placeholder="Ask Fantasy Quant about flex, waivers, or matchup odds…" aria-label="Message to Fantasy Quant"></textarea>
-      <div class="concierge-controls">
-        <button type="button" id="conciergeAttach" class="concierge-icon" aria-label="Attach active board context" title="Attach active board context">+</button>
-        <button type="button" id="conciergeSpeaker" class="concierge-icon" aria-label="Read latest reply aloud" aria-pressed="false" title="Read latest reply aloud"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4 6 8H3v8h3l5 4V4Zm4 4c2 2 2 6 0 8m3-11c4 4 4 10 0 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-        <button type="button" id="conciergeMic" class="concierge-icon" aria-label="Voice input" aria-pressed="false" title="Voice input"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm7 9a7 7 0 0 1-14 0m7 7v3m-4 0h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-        <button type="submit" id="conciergeSend" class="concierge-send">Send</button>
-      </div>
-    </form>
-    <p id="conciergeNotice" class="concierge-notice" role="status"></p>
-  </div>
-</aside>
+<!-- The kernel's one chat window as Fantasy Quant's concierge (concierge.js mounts it here and it fills the rail). -->
+<aside id="conciergeRail" class="concierge-rail" aria-label="Fantasy Quant"></aside>
 
 <script>
 // Classic script, no modules — the surface convention across this codebase.
@@ -167,19 +140,23 @@ function esc(s) {
   });
 }
 function box(k, v) { return '<div class="linebox"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>'; }
-function jget(url) {
-  return fetch(url, { credentials: 'same-origin' }).then(function (r) {
-    return r.json().then(function (b) { if (!r.ok) throw new Error(b.error || r.status); return b; });
+function jsonReply(response) {
+  if (response.ok) return response.json();
+  return response.json().catch(function () { return {}; }).then(function (body) {
+    var error = new Error((body && body.error) || String(response.status));
+    error.status = response.status;
+    throw error;
   });
+}
+function jget(url) {
+  return fetch(url, { credentials: 'same-origin' }).then(jsonReply);
 }
 function jbody(method, url, obj) {
   return fetch(url, {
     method: method, credentials: 'same-origin',
     headers: { 'content-type': 'application/json' },
     body: obj === undefined ? undefined : JSON.stringify(obj)
-  }).then(function (r) {
-    return r.json().then(function (b) { if (!r.ok) throw new Error(b.error || r.status); return b; });
-  });
+  }).then(jsonReply);
 }
 
 function loadFantasy() {
@@ -466,7 +443,8 @@ function scoringRefusedCard(d, what) {
 function feedFailureCard(d) {
   var f = d.projectionFeed || {};
   return '<div class="card"><h2>' + esc(d.team.name) + ' &middot; week ' + esc(d.league.week) + '</h2>' +
-    '<p><strong>Projections are unavailable for this week</strong>, so no lineup can be recommended and nothing was recorded.</p>' +
+    '<p><strong>Projections are unavailable for this week</strong>, so no lineup can be recommended' +
+    (d.recordingUnconfirmed ? '.' : ' and nothing was recorded.') + '</p>' +
     '<p class="muted">The projection feed said: ' + esc(f.reason || 'no reason given') + '</p>' +
     (d.matchup && d.matchup.opponentName ? '<p class="muted">Your opponent this week: ' + esc(d.matchup.opponentName) + '.</p>' : '') +
     '</div>';
@@ -477,7 +455,9 @@ function renderLineup(d) {
   if (!d.optimal) { el('lineupBody').innerHTML = feedFailureCard(d); loadFantasyRecord(); return; }
   var gain = Math.round((d.optimal.total - d.currentTotal) * 100) / 100;
   if (d.matchup) d.matchup.week = d.league.week;
-  el('lineupBody').innerHTML = [matchupCard(d.matchup),
+  var recordingNote = d.recordingUnconfirmed
+    ? '<p class="card muted" role="status">Lineup shown. Recording this week could not be confirmed. Choose Lineup to try again.</p>' : '';
+  el('lineupBody').innerHTML = [recordingNote, matchupCard(d.matchup),
     '<div class="card"><h2>' + esc(d.team.name) + ' &middot; week ' + esc(d.league.week) + '</h2>' +
     '<div class="lines">' + box('Lineup as set', d.currentTotal.toFixed(1)) +
       box('Recommended lineup', d.optimal.total.toFixed(1)) +
@@ -541,9 +521,12 @@ function recordLeagueKey() {
 
 function loadFantasyRecord() {
   var key = recordLeagueKey();
-  jget(API + '/record?limit=50' + (key ? '&leagueKey=' + encodeURIComponent(key) : '')).then(function (d) {
+  if (!key) return;
+  var seq = boardSeq;
+  jget(API + '/record?limit=50&leagueKey=' + encodeURIComponent(key)).then(function (d) {
+    if (seq !== boardSeq || key !== recordLeagueKey()) return;
     if (!d.record.graded && !(d.calls || []).length && !(d.weeks && d.weeks.weeks)) return;
-    el('lineupBody').innerHTML += recordHtml(d);
+    el('lineupBody').insertAdjacentHTML('beforeend', recordHtml(d));
   }).catch(function () { /* the record is additive; its absence must not blank the lineup */ });
 }
 
@@ -562,6 +545,17 @@ var shownBoard = null;
 // Only the newest board request may paint: a slow Lineup answering after Waivers was chosen used to replace it.
 var boardSeq = 0;
 
+function loadLineup(source, season, id, query, seq) {
+  var selection = source === 'manual' ? { manualId: id, season: Number(season) } : { leagueId: id, season: Number(season) };
+  return jbody('POST', API + '/lineup/record', selection).catch(function (error) {
+    if (error.status !== 503 || seq !== boardSeq) throw error;
+    return jget(BOARDS.lineup + '?' + query).then(function (lineup) {
+      lineup.recordingUnconfirmed = true;
+      return lineup;
+    });
+  });
+}
+
 function loadBoard(source, season, id, kind) {
   shownBoard = { source: source, id: String(id) };
   shownKind = kind;
@@ -573,13 +567,17 @@ function loadBoard(source, season, id, kind) {
   var render = { lineup: renderLineup, season: renderSeason, waivers: renderWaivers, trades: renderTrades }[kind];
   // The lineup is the one board that records: viewing it registers the week's decision and its
   // start/sit calls (the forward test), so it is a POST. The other boards are reads.
-  var load = kind === 'lineup'
-    ? jbody('POST', API + '/lineup/record', source === 'manual'
-      ? { manualId: id, season: Number(season) } : { leagueId: id, season: Number(season) })
-    : jget(BOARDS[kind] + '?' + q);
   var seq = ++boardSeq;
+  var load = kind === 'lineup'
+    ? loadLineup(source, season, id, q, seq)
+    : jget(BOARDS[kind] + '?' + q);
   load.then(function (d) { if (seq === boardSeq) render(d); })
-    .catch(function (e) { if (seq === boardSeq) el('lineupBody').innerHTML = '<div class="card muted">' + esc(e.message) + '</div>'; });
+    .catch(function (e) {
+      if (seq !== boardSeq) return;
+      var message = kind === 'lineup' && e.status === 503
+        ? 'The lineup is temporarily unavailable. Choose Lineup to try again.' : e.message;
+      el('lineupBody').innerHTML = '<div class="card muted" role="status">' + esc(message) + '</div>';
+    });
 }
 
 // Which remaining weeks came from ESPN's own weekly projection and which from this week's projection
@@ -606,49 +604,62 @@ function boardFeedFailure(d, what) {
   return true;
 }
 
+function playoffNote(p) {
+  if (!p) return '';
+  return p.available
+    ? '<p class="muted" style="margin:9px 0 0">Playoff odds simulated over ' + esc(p.fixturesSimulated) + ' remaining regular-season fixtures (top ' + esc(p.playoffTeams) + (p.playoffTeamsAssumed ? ' assumed' : '') + ' qualify, ' + esc(p.trials) + ' deterministic trials; ties broken by points scored).</p>'
+    : '<p class="muted" style="margin:9px 0 0">P(playoffs) not simulated: ' + esc(p.reason || 'standings or remaining schedule unavailable') + '</p>';
+}
+function playoffCell(r) {
+  if (typeof r.playoffProbWith !== 'number') return '<td class="num muted">&mdash;</td>';
+  var d = Number(r.playoffDelta || 0), cls = d > 0 ? ' pos' : d < 0 ? ' neg' : '';
+  return '<td class="num' + cls + '">' + (r.playoffProbWith * 100).toFixed(1) + '% (' + (d >= 0 ? '+' : '') + (d * 100).toFixed(1) + ' pp)</td>';
+}
 function renderSeason(d) {
   if (boardFeedFailure(d, 'rest of season')) return;
-  el('lineupBody').innerHTML = '<div class="card"><h2>' + esc(d.team.name) + ' &middot; rest of season</h2>' +
-    '<div class="lines">' + box('Season value', d.total.toFixed(1)) +
-      box('Weeks left', (d.byWeek || []).length) +
-      box('Cheapest to drop', d.drop ? esc(d.drop.name) + ' (' + d.drop.cost.toFixed(1) + ')' : '—') +
-    '</div><p class="muted" style="margin:10px 0 0">The points your best legal starting lineup scores in every week ' +
-    'that remains, under your league’s rules. Every waiver claim and trade below is priced as the change in this number.</p>' +
-    provenance(d) + '</div>';
+  var pBox = d.playoffs && d.playoffs.available ? box('Playoff chance', (d.playoffs.baselineProb * 100).toFixed(1) + '%') : '';
+  el('lineupBody').innerHTML = '<div class="card"><h2>' + esc(d.team.name) + ' &middot; rest of season</h2><div class="lines">' +
+    box('Season value', d.total.toFixed(1)) + pBox + box('Weeks left', (d.byWeek || []).length) +
+    box('Cheapest to drop', d.drop ? esc(d.drop.name) + ' (' + d.drop.cost.toFixed(1) + ')' : '—') +
+    '</div><p class="muted" style="margin:10px 0 0">The points your best legal starting lineup scores in every week that remains, under your league’s rules. Every waiver claim and trade below is priced as the change in this number.</p>' +
+    playoffNote(d.playoffs) + provenance(d) + '</div>';
 }
-
 function renderWaivers(d) {
   if (boardFeedFailure(d, 'waiver board')) return;
+  var hasP = !!(d.playoffs && d.playoffs.available);
   var rows = (d.rows || []).map(function (r) {
     return '<tr><td class="pos"><strong>' + esc(r.add.name) + '</strong>' + (r.scarcity ? ' <span class="muted">(fills a replacement-level slot)</span>' : '') + '</td>' +
-      '<td>' + esc(r.drop.name) + '</td><td class="num">+' + r.gain.toFixed(1) + '</td>' +
+      '<td>' + esc(r.drop.name) + '</td>' + (hasP ? playoffCell(r) : '') + '<td class="num">+' + r.gain.toFixed(1) + '</td>' +
       '<td class="num">' + esc(r.weeksStarting) + '</td><td class="num">' + (r.bid === null ? 'priority' : '$' + esc(r.bid)) + '</td></tr>';
   }).join('');
   var streams = (d.streaming || []).map(function (s) {
     return '<tr><td><strong>' + esc(s.add.name) + '</strong></td><td>' + esc(s.drop.name) + '</td><td class="num">+' + s.gain.toFixed(1) + '</td></tr>';
   }).join('');
-  el('lineupBody').innerHTML = '<div class="card"><h2>Waiver board &middot; ' + esc(d.team.name) + '</h2>' +
-    (d.mode === 'faab' ? '<div class="lines">' + box('Budget left', '$' + esc(d.budget)) + box('Most one claim may spend', '$' + esc(d.cap)) + '</div>' : '<p class="muted">This league claims by waiver priority, so there is no bid.</p>') +
-    (rows ? '<table style="margin-top:10px"><tr><th>Add</th><th>Drop</th><th class="num">Rest-of-season gain</th><th class="num">Weeks starting</th><th class="num">Bid</th></tr>' + rows + '</table>'
+  var pBox = hasP ? box('Playoff chance', (d.playoffs.baselineProb * 100).toFixed(1) + '%') : '';
+  var top = d.mode === 'faab'
+    ? '<div class="lines">' + pBox + box('Budget left', '$' + esc(d.budget)) + box('Most one claim may spend', '$' + esc(d.cap)) + '</div>'
+    : (pBox ? '<div class="lines">' + pBox + '</div>' : '') + '<p class="muted">This league claims by waiver priority, so there is no bid.</p>';
+  el('lineupBody').innerHTML = '<div class="card"><h2>Waiver board &middot; ' + esc(d.team.name) + '</h2>' + top +
+    (rows ? '<table style="margin-top:10px"><tr><th>Add</th><th>Drop</th>' + (hasP ? '<th class="num">P(playoffs)</th>' : '') + '<th class="num">Rest-of-season gain</th><th class="num">Weeks starting</th><th class="num">Bid</th></tr>' + rows + '</table>'
       : '<p class="muted">Nobody on the wire improves your starting lineup over the weeks that remain.</p>') +
-    provenance(d) + '</div>' +
-    '<div class="card"><h2>Streaming &middot; this week only</h2>' +
+    playoffNote(d.playoffs) + provenance(d) + '</div><div class="card"><h2>Streaming &middot; this week only</h2>' +
     (streams ? '<table><tr><th>Add</th><th>Drop</th><th class="num">Gain this week</th></tr>' + streams + '</table>' : '<p class="muted">No streamer beats who you have this week.</p>') +
     '<p class="muted" style="margin:9px 0 0">Streaming is priced on this week alone and never spends the rest-of-season budget. Nothing is claimed for you.</p></div>';
 }
-
 function renderTrades(d) {
   if (boardFeedFailure(d, 'trade finder')) return;
+  var hasP = !!(d.playoffs && d.playoffs.available);
   var list = (d.proposals || []).map(function (t) {
     var names = function (xs) { return xs.map(function (x) { return esc(x.name); }).join(' + '); };
     return '<tr><td>' + esc(t.teamName) + '</td><td class="neg">' + names(t.give) + '</td><td class="pos">' + names(t.get) + '</td>' +
-      '<td class="num pos">+' + t.youGain.toFixed(1) + '</td><td class="num pos">+' + t.themGain.toFixed(1) + '</td></tr>';
+      (hasP ? playoffCell(t) : '') + '<td class="num pos">+' + t.youGain.toFixed(1) + '</td><td class="num pos">+' + t.themGain.toFixed(1) + '</td></tr>';
   }).join('');
   el('lineupBody').innerHTML = '<div class="card"><h2>Trades both sides gain from &middot; ' + esc(d.team.name) + '</h2>' +
-    (list ? '<table><tr><th>With</th><th>You give</th><th>You get</th><th class="num">Your gain</th><th class="num">Their gain</th></tr>' + list + '</table>'
+    (hasP ? '<div class="lines">' + box('Playoff chance', (d.playoffs.baselineProb * 100).toFixed(1) + '%') + '</div>' : '') +
+    (list ? '<table style="margin-top:10px"><tr><th>With</th><th>You give</th><th>You get</th>' + (hasP ? '<th class="num">P(playoffs)</th>' : '') + '<th class="num">Your gain</th><th class="num">Their gain</th></tr>' + list + '</table>'
       : '<p class="muted">No trade was found that improves both starting lineups over the weeks that remain.</p>') +
     '<p class="muted" style="margin:9px 0 0">Every proposal gains for the other manager too — their gain is the argument that gets it accepted. Nothing is sent to ESPN.</p>' +
-    provenance(d) + '</div>';
+    playoffNote(d.playoffs) + provenance(d) + '</div>';
 }
 
 // ---- hand-typed leagues ----------------------------------------------------------------------
@@ -715,7 +726,8 @@ function manualListsText(l) {
     scoring: (l.scoring || []).map(function (r) { return statName(r.statId) + ' = ' + r.points; }).join('\n'),
     slots: (l.slots || []).map(function (x) { return (Object.prototype.hasOwnProperty.call(SLOT_NAMES, x.slotId) ? SLOT_NAMES[x.slotId] : x.slotId) + ' x ' + x.count; }).join('\n'),
     schedule: (l.schedule || []).map(function (m) { return m.week + ': ' + m.home + (m.away === null || m.away === undefined ? '' : ' vs ' + m.away); }).join('\n'),
-    byes: Object.keys(l.byes || {}).map(function (t) { return proTeamName(t) + ' = ' + l.byes[t]; }).join('\n')
+    byes: Object.keys(l.byes || {}).map(function (t) { return proTeamName(t) + ' = ' + l.byes[t]; }).join('\n'),
+    standings: (l.standings || []).map(function (s) { return s.teamId + ': ' + s.wins + '-' + s.losses + (s.ties ? '-' + s.ties : '') + ', ' + s.pointsFor; }).join('\n')
   };
 }
 
@@ -732,9 +744,9 @@ function manualTeamHtml(t, i) {
 function manualRawFromLeague(l) {
   var lists = manualListsText(l), faab = l.faab || null, text = function (v) { return v === null || v === undefined ? '' : String(v); };
   return {
-    name: text(l.name), season: text(l.season), lastWeek: text(l.lastWeek), playoff: text(l.playoffStart),
+    name: text(l.name), season: text(l.season), lastWeek: text(l.lastWeek), playoff: text(l.playoffStart), playoffTeams: text(l.playoffTeams),
     faabBudget: faab ? text(faab.budget) : '', faabSpent: faab ? text(faab.spent) : '',
-    scoring: lists.scoring, slots: lists.slots, schedule: lists.schedule, byes: lists.byes,
+    scoring: lists.scoring, slots: lists.slots, schedule: lists.schedule, byes: lists.byes, standings: lists.standings,
     teams: (l.teams || []).map(function (t) { return { teamId: text(t.teamId), name: text(t.name), mine: t.mine === true, roster: (t.roster || []).join(', '), starting: (t.starting || []).join(', ') }; })
   };
 }
@@ -744,8 +756,8 @@ function manualRawFromForm() {
   for (var i = 0; i < manualTeamCount; i++) {
     teams.push({ teamId: el('mTeamId' + i).value, name: el('mTeamName' + i).value, mine: !!el('mMine' + i).checked, roster: el('mRoster' + i).value, starting: el('mStart' + i).value });
   }
-  return { name: el('mName').value, season: el('mSeason').value, lastWeek: el('mLastWeek').value, playoff: el('mPlayoff').value,
-    faabBudget: el('mFaabBudget').value, faabSpent: el('mFaabSpent').value, scoring: el('mScoring').value, slots: el('mSlots').value, schedule: el('mSchedule').value, byes: el('mByes').value, teams: teams };
+  return { name: el('mName').value, season: el('mSeason').value, lastWeek: el('mLastWeek').value, playoff: el('mPlayoff').value, playoffTeams: el('mPlayoffTeams').value,
+    faabBudget: el('mFaabBudget').value, faabSpent: el('mFaabSpent').value, scoring: el('mScoring').value, slots: el('mSlots').value, schedule: el('mSchedule').value, byes: el('mByes').value, standings: el('mStandings').value, teams: teams };
 }
 
 function renderManualForm(l, id) { drawManualForm(manualRawFromLeague(l), id); }
@@ -769,11 +781,13 @@ function drawManualForm(r, id) {
     '<p class="mstepline" id="mStepLine">Step ' + (manualStep + 1) + ' of ' + MANUAL_STEPS.length + ' &middot; ' + MANUAL_STEPS[manualStep] + '</p>' +
     step(0, '<div class="mform">' + mField('mName', 'League name', mInput('mName', r.name)) + mField('mSeason', 'Season (year)', mInput('mSeason', r.season, 'number', ' min="2000" max="2100"')) +
       mField('mLastWeek', 'Last regular-season week', mInput('mLastWeek', r.lastWeek, 'number', ' min="1" max="25"')) + mField('mPlayoff', 'Playoffs start in week (blank if none)', mInput('mPlayoff', r.playoff, 'number', ' min="1" max="25"')) +
+      mField('mPlayoffTeams', 'Playoff spots (blank for default)', mInput('mPlayoffTeams', r.playoffTeams, 'number', ' min="1" max="19"')) +
       mField('mFaabBudget', 'FAAB budget in dollars (blank if none)', mInput('mFaabBudget', r.faabBudget, 'number', ' min="0"')) + mField('mFaabSpent', 'FAAB spent in dollars', mInput('mFaabSpent', r.faabSpent, 'number', ' min="0"')) + '</div>') +
     step(1, statPickerHtml() + '<div class="mform">' + mField('mScoring', 'Scoring: one rule per line, ESPN stat id = points or stat name = points (for example Passing TD = 4)', mArea('mScoring', r.scoring, 6)) + '</div>') +
     step(2, '<div class="mform">' + mField('mSlots', 'Starting slots: one per line, position x count (for example RB x 2; QB, RB, WR, TE, FLEX, D/ST, K)', mArea('mSlots', r.slots, 6)) + '</div>') +
     step(3, byePickerHtml() + '<div class="mform">' + mField('mSchedule', 'Schedule: one game per line, week: home team id vs away team id', mArea('mSchedule', r.schedule, 4)) +
-      mField('mByes', 'Bye weeks: one per line, NFL team = week (for example KC = 6)', mArea('mByes', r.byes, 4)) + '</div>') +
+      mField('mByes', 'Bye weeks: one per line, NFL team = week (for example KC = 6)', mArea('mByes', r.byes, 4)) +
+      mField('mStandings', 'Standings (optional, for P(playoffs): team id: W-L-T, points)', mArea('mStandings', r.standings, 3)) + '</div>') +
     step(4, r.teams.map(manualTeamHtml).join('') + '<button class="ghost" type="button" id="mAddTeam">Add a team</button>') +
     '<div class="mbar" data-no-glass><span class="muted grow" id="mNote" role="status"></span>' +
     (manualStep > 0 ? '<button class="ghost" type="button" id="mBack">Back</button>' : allLeagues().length ? '<button class="ghost" type="button" id="mCancel">Cancel</button>' : '') +
@@ -917,6 +931,11 @@ function readManualForm() {
     lastWeek: numOrNull(el('mLastWeek').value) || 17,
     playoffStart: numOrNull(el('mPlayoff').value)
   };
+  var playoffTeams = numOrNull(el('mPlayoffTeams') && el('mPlayoffTeams').value);
+  if (playoffTeams !== null) league.playoffTeams = playoffTeams;
+  var standings = manualLines(el('mStandings') && el('mStandings').value, /^(\d+)\s*:\s*(\d+)\s*-\s*(\d+)(?:\s*-\s*(\d+))?(?:\s*[,;]\s*(\d+(?:\.\d+)?))?$/, 'Standings', '"team id: W-L-T, points"', problems,
+    function (m) { return { teamId: Number(m[1]), wins: Number(m[2]), losses: Number(m[3]), ties: m[4] ? Number(m[4]) : 0, pointsFor: m[5] ? Number(m[5]) : 0 }; });
+  if (standings.length) league.standings = standings;
   if (!league.scoring.some(function (r) { return r.points !== 0; })) {
     problems.push(league.scoring.length
       ? 'Scoring: every rule is worth 0 points, so every player would project 0.0. Enter your league\u2019s scoring as stat id = points.'

@@ -66,6 +66,7 @@ const sports_refresh_1 = require("./sports-refresh");
 const sports_fantasy_moved_1 = require("./sports-fantasy-moved");
 const sports_line_history_1 = require("./sports-line-history");
 const sports_line_store_1 = require("./sports-line-store");
+const open_windows_1 = require("./open-windows");
 const sports_quant_1 = require("./sports-quant");
 const log = (0, logger_1.createChildLogger)({ module: 'sports-routes' });
 /** Leagues this package will answer for. Anything else is a 400, never a silent empty result. */
@@ -151,10 +152,18 @@ function registerLineRoutes(router, pool) {
         if (!requireSub(req, res))
             return;
         try {
-            const stats = await (0, sports_line_store_1.captureStats)(pool);
-            // "since" is the honest headline: this dataset's whole value is how long we have been
-            // watching, and it cannot be improved retroactively.
-            res.json({ ...stats, note: 'Opening lines cannot be backfilled — this history starts when capture started.' });
+            const [stats, deployment] = await Promise.all([
+                (0, sports_line_store_1.captureStats)(pool),
+                (0, sports_store_1.readSettings)(pool, sports_store_1.DEPLOYMENT_SCOPE).catch(() => ({})),
+            ]);
+            const slowMinutes = Number(deployment.refreshIntervalMinutes) || 180;
+            const cadence = await (0, sports_refresh_1.currentCaptureCadence)(pool, slowMinutes);
+            res.json({
+                ...stats,
+                openWindows: open_windows_1.LEAGUE_OPEN_WINDOWS,
+                cadence,
+                note: 'Opening lines cannot be backfilled — confirmed-open requires capturing inside the league open window right after a no-price poll.',
+            });
         }
         catch (err) {
             log.error({ err }, 'line status failed');
@@ -171,10 +180,12 @@ function registerLineRoutes(router, pool) {
                 res.status(404).json({ error: 'no line history captured for that game' });
                 return;
             }
+            const kickoff = typeof req.query.kickoff === 'string' && req.query.kickoff
+                ? req.query.kickoff : (rows[0]?.gameDate ?? null);
             res.json({
                 eventId: String(req.params.eventId),
                 observations: rows,
-                movement: (0, sports_line_history_1.summariseMovement)(rows, typeof req.query.kickoff === 'string' ? req.query.kickoff : null),
+                movement: (0, sports_line_history_1.summariseMovement)(rows, kickoff),
             });
         }
         catch (err) {
@@ -350,9 +361,10 @@ function registerGameRoutes(router, pool) {
         const last = await (0, sports_refresh_1.lastPassAt)(pool, sub).catch(() => null);
         const deployment = await (0, sports_store_1.readSettings)(pool, sports_store_1.DEPLOYMENT_SCOPE).catch(() => ({}));
         const intervalMinutes = Number(deployment.refreshIntervalMinutes) || 180;
+        const lineCaptureCadence = await (0, sports_refresh_1.currentCaptureCadence)(pool, intervalMinutes).catch(() => null);
         res.json({
             season: { nfl: (0, sports_refresh_1.currentSeason)('nfl'), nba: (0, sports_refresh_1.currentSeason)('nba') },
-            refresh: { ...(0, sports_refresh_1.refreshStatus)(), lastPassAt: last, intervalMinutes },
+            refresh: { ...(0, sports_refresh_1.refreshStatus)(), lastPassAt: last, intervalMinutes, lineCaptureCadence, openWindows: open_windows_1.LEAGUE_OPEN_WINDOWS },
         });
     });
     // One refresh pass for the caller, inside this request: the `refresh-pass` schedule's target. Bounded by
@@ -493,4 +505,3 @@ function registerSettingsRoutes(router, pool) {
         }
     });
 }
-//# sourceMappingURL=sports-routes.js.map

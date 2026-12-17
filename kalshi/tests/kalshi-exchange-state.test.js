@@ -47,10 +47,11 @@ function surface(source, names, respond, extra = {}) {
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'tools', 'kalshi.html'), 'utf8');
 
-test('no scan yet, or an unreadable exchange status, reads as unknown and never as halted', () => {
+test('no scan yet claims nothing, an unreadable status reads as unknown, and only a scan that read it says paused', () => {
   const { fns } = surface(html, ['exchangeState'], () => [200, {}]);
-  assert.match(fns.exchangeState({ awaitingFirstScan: true, generatedAt: null, exchangeActive: false }).label, /unknown/);
-  assert.match(fns.exchangeState({ generatedAt: '2026-10-11T00:00:00Z', exchangeActive: null }).label, /unknown/);
-  assert.equal(fns.exchangeState({ generatedAt: '2026-10-11T00:00:00Z', exchangeActive: false }).label, 'trading halted');
-  assert.equal(fns.exchangeState({ generatedAt: '2026-10-11T00:00:00Z', exchangeActive: true }).label, 'trading active');
+  assert.deepEqual({ ...fns.exchangeState({ awaitingFirstScan: true, generatedAt: null, exchangeActive: false }) }, { tone: '', label: '' });
+  assert.equal(fns.exchangeState({ generatedAt: '2026-10-11T00:00:00Z', exchangeActive: null }).label, 'Kalshi status unknown');
+  assert.equal(fns.exchangeState({ generatedAt: '2026-10-11T00:00:00Z', exchangeActive: false }).label, 'Kalshi has paused trading');
+  assert.deepEqual({ ...fns.exchangeState({ generatedAt: '2026-10-11T00:00:00Z', exchangeActive: true }) }, { tone: 'ok', label: '' }, 'an open exchange is not said as "trading active"');
+  assert.doesNotMatch(html, /'trading active'/, 'no script says it');
 });

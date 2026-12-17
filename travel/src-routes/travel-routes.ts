@@ -346,6 +346,32 @@ export function createTravelRoutes(ctx: AppContext): Router {
   }));
 
   // ── Conversational concierge (brain runs on the bot via the orchestrator) ──
+  // ── Travel notes: what the concierge keeps about this traveller (the one chat window's read-travel-notes and remember-travel-note) ──
+  router.get('/notes', traveller(async (_req, res, sub) => {
+    const profile = await loadProfile(pool, sub);
+    const notes = (await pool.query(`SELECT note FROM travel_feedback WHERE user_sub = $1 ORDER BY created_at DESC LIMIT 50`, [sub])).rows.map((r) => r.note);
+    res.json({ notes, profile: { homeAirport: profile.home_airport || null, preferredCabin: profile.preferred_cabin || 'economy',
+      preferredAirlines: profile.preferred_airlines || [], hotelBrands: profile.hotel_brands || [], avoid: profile.avoid || [], notes: profile.notes || null } });
+  }));
+
+  // Keep a note the traveller states. Body: { note, said }: said is the traveller's own words, and the note is kept only when
+  // they state it (one of its words of four letters or more is in them), and only once.
+  router.post('/notes', traveller(async (req, res, sub) => {
+    const note = String(req.body?.note || '').trim(), said = String(req.body?.said || '').trim();
+    if (!note || note.length > 200 || !said || said.length > 2000) {
+      res.status(400).json({ error: 'note_and_said_required', message: 'Name the note (200 characters at most) and the words the traveller said.' });
+      return;
+    }
+    const words = said.toLowerCase();
+    const stated = (note.toLowerCase().match(/[a-z0-9]{4,}/g) || []).some((word) => words.includes(word));
+    const kept = (await pool.query(`SELECT note FROM travel_feedback WHERE user_sub = $1`, [sub])).rows.map((r) => String(r.note).trim().toLowerCase());
+    const remembered = stated && !kept.includes(note.toLowerCase()) ? [note] : [];
+    for (const fresh of remembered) {
+      await pool.query(`INSERT INTO travel_feedback (user_sub, note) VALUES ($1,$2) ON CONFLICT (user_sub, lower(note)) DO NOTHING`, [sub, fresh]);
+    }
+    res.json({ remembered });
+  }));
+
   router.post('/chat', traveller(async (req, res, sub) => {
     const message = String(req.body?.message || '').trim();
     if (!message) { res.status(400).json({ error: 'message is required' }); return; }

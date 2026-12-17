@@ -147,12 +147,24 @@ const qualificationLine = lineOf((e) => {
   return head ? join([head + (span ? ` (${span})` : ''), text(e.note)], '. ') : '';
 });
 
-const projectLine = lineOf((p) => {
-  const months = text(p.duration_months);
-  const head = join([text(p.project), join([text(p.role), text(p.industry), months && `${months} months`], ' · ')], ' — ');
-  return head ? join([head, texts(p.tech).length ? `Technology: ${texts(p.tech).join(', ')}` : '',
-    p.public === false ? '(marked not public)' : ''], '. ') : '';
-});
+/**
+ * One client engagement as a line: its name, role, industry, months or length, the job it was done under (1.68.4 links
+ * it by that job's id), its technology and every bullet written on Work history, so the record misses nothing saved.
+ */
+function projectLineOf(raw) {
+  const roles = list(raw.roles).map(record);
+  const jobOf = (id) => {
+    const role = text(id) && roles.find((r) => text(r.id) === text(id));
+    return role ? join([text(role.title), text(role.org) || text(role.employer)], ' at ') : '';
+  };
+  return lineOf((p) => {
+    const months = text(p.duration_months), span = join([text(p.start), text(p.end)], '–'), job = jobOf(p.job);
+    const head = join([text(p.project), join([text(p.role), text(p.industry), span, months && `${months} months`], ' · ')], ' — ');
+    return head ? join([head, job && `Done under ${job}`, texts(p.tech).length ? `Technology: ${texts(p.tech).join(', ')}` : '',
+      texts(p.bullets).length ? `What was done: ${texts(p.bullets).join(' • ')}` : '',
+      p.public === false ? '(marked not public)' : ''], '. ') : '';
+  });
+}
 
 const speakingLine = lineOf((s) => {
   const head = join([text(s.event), join([text(s.topic), text(s.location), text(s.year)], ' · ')], ' — ');
@@ -169,7 +181,7 @@ const employerLine = lineOf((e) => {
 function evidenceOf(raw) {
   return {
     metrics: list(raw.metrics_bank).map(lineOf(() => '')).filter(Boolean),
-    projects: list(raw.project_ledger).map(projectLine).filter(Boolean),
+    projects: list(raw.project_ledger).map(projectLineOf(raw)).filter(Boolean),
     accounts: Object.entries(record(raw.named_accounts)).map(([group, items]) => ({ group: human(group), items: texts(items) })),
     speaking: list(raw.speaking).map(speakingLine).filter(Boolean),
     employers: list(raw.employers).map(employerLine).filter(Boolean),

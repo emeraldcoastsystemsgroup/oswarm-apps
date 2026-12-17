@@ -357,7 +357,9 @@ async function runChatCommand(camera, audit, sub, cameraId, action) {
 function noCameraReply(camera) {
     const availability = runtimeAvailability(camera);
     const detail = availability.detail || 'No camera is registered with this installation.';
-    return { reply: `${detail} Start a camera node for this installation, then ask again.`, executed: null,
+    const reply = availability.native === true && availability.configured === false
+      ? detail : `${detail} Start a camera node for this installation, then ask again.`;
+    return { reply, executed: null,
         actionErrors: [], confirmNeededOp: null, available: false, reason: availability.reason || 'no_camera' };
 }
 function registerChatRoutes(router, viewer, ctx, camera, audit) {

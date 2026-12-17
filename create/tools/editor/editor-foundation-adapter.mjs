@@ -29,6 +29,22 @@ function applyCanvasProperty(key, value, expected) {
   edit({ type: 'project', patch });
 }
 
+function textProperties(layer) {
+  return [
+    text('text', 'Text', layer.text, 'textarea'),
+    { ...number('fontSize', 'Font size', layer.fontSize, 1, 1024), group: 'Text' },
+    { key: 'fontFamily', label: 'Font', type: 'select', value: layer.fontFamily, group: 'Text', options: fontChoices(layer.fontFamily) },
+    { key: 'fontWeight', label: 'Weight', type: 'select', value: String(layer.fontWeight), group: 'Text', options: Array.from({ length: 9 }, (_, index) => ({ value: String((index + 1) * 100), label: ({ 400: 'Regular', 700: 'Bold' })[(index + 1) * 100] ?? String((index + 1) * 100) })) },
+    { key: 'align', label: 'Alignment', type: 'select', value: layer.align, group: 'Text', options: ['left', 'center', 'right'].map(value => ({ value, label: value[0].toUpperCase() + value.slice(1) })) },
+    { key: 'italic', label: 'Italic', type: 'checkbox', value: Boolean(layer.italic), group: 'Text' },
+    { key: 'underline', label: 'Underline', type: 'checkbox', value: Boolean(layer.underline), group: 'Text' },
+    { ...number('lineHeight', 'Line height', layer.lineHeight ?? 1.2, 0.8, 3, ''), group: 'Text', step: 0.05 },
+    { ...number('letterSpacing', 'Letter spacing', layer.letterSpacing ?? 0, -10, 100, 'px'), group: 'Text', step: 0.5 },
+    { ...number('strokeWidth', 'Outline width', layer.strokeWidth ?? 0, 0, 32, 'px'), group: 'Text', step: 0.5 },
+    { key: 'stroke', label: 'Outline color', type: 'color', value: layer.stroke ?? '#000000', group: 'Text' },
+  ];
+}
+
 /** Expose only properties the current renderer and immutable model actually support. */
 export function createLayerProperties() {
   const layer = selected(); if (!layer) return canvasProperties();
@@ -59,11 +75,7 @@ export function createLayerProperties() {
       {...number('shadowX','Shadow X',layer.shadow.offsetX,-512,512),group:'Shadow'},
       {...number('shadowY','Shadow Y',layer.shadow.offsetY,-512,512),group:'Shadow'});
   }
-  if (layer.type === 'text') fields.push(text('text', 'Text', layer.text, 'textarea'),
-    { ...number('fontSize', 'Font size', layer.fontSize, 1, 1024), group: 'Text' },
-    { key: 'fontFamily', label: 'Font', type: 'select', value: layer.fontFamily, group: 'Text', options: fontChoices(layer.fontFamily) },
-    { key: 'fontWeight', label: 'Weight', type: 'select', value: String(layer.fontWeight), group: 'Text', options: Array.from({ length: 9 }, (_, index) => ({ value: String((index + 1) * 100), label: ({ 400: 'Regular', 700: 'Bold' })[(index + 1) * 100] ?? String((index + 1) * 100) })) },
-    { key: 'align', label: 'Alignment', type: 'select', value: layer.align, group: 'Text', options: ['left', 'center', 'right'].map(value => ({ value, label: value[0].toUpperCase() + value.slice(1) })) });
+  if (layer.type === 'text') fields.push(...textProperties(layer));
   const locked = worldLayer(state.project, layer).locked;
   return fields.map(field => ({ ...field, disabled: locked }));
 }
@@ -77,6 +89,8 @@ export function applyLayerProperty(key, value, expected) {
   const field = createLayerProperties().find(property => property.key === key);
   if (!field || field.disabled) throw new Error('This property cannot be changed on the selected layer.');
   let patch = { [key]: key === 'opacity' ? value / 100 : key === 'fontWeight' ? Number(value) : value };
+  if (layer.type === 'text' && key === 'stroke') patch = { stroke: value, ...(layer.strokeWidth > 0 ? {} : { strokeWidth: 2 }) };
+  if (layer.type === 'text' && key === 'strokeWidth') patch = value > 0 ? { strokeWidth: value, ...(layer.stroke ? {} : { stroke: '#000000' }) } : { strokeWidth: 0 };
   if(key==='dash'){if(typeof value!=='string'||value.length>160)throw Error('Use at most 16 positive dash lengths separated by commas.');patch={dash:value.trim()?value.trim().split(/[\s,]+/).map(Number):[]};}
   if(key==='shadowEnabled'){if(typeof value!=='boolean')throw Error('Choose whether to show a shadow.');patch={shadow:value?{color:'#000000',opacity:.3,blur:12,offsetX:4,offsetY:4}:null};}
   const shadowKey={shadowColor:'color',shadowOpacity:'opacity',shadowBlur:'blur',shadowX:'offsetX',shadowY:'offsetY'}[key];
@@ -112,12 +126,17 @@ export async function bindEditorFoundation() {
     subscribe, actions: { undo: () => $('undo').click(), redo: () => $('redo').click(), save: () => saveProject() } });
   // The canvas keeps its column: the concierge opens from its one entry (the Today bar's Concierge, or the pane bar) instead of starting open.
   root.querySelector('[data-editor-foundation]')?.dispatchEvent(new CustomEvent('editor-concierge:hide'));
+  const flipControls = $('flipControls'), textAlignControls = $('textAlignControls'), commonProperties = root.querySelector('.ef-common-properties');
+  const flipMarker = flipControls && commonProperties ? document.createComment('flip controls original position') : null;
+  const alignMarker = textAlignControls && commonProperties ? document.createComment('text align controls original position') : null;
+  if (flipMarker) { flipControls.before(flipMarker); commonProperties.after(flipControls); }
+  if (alignMarker) { textAlignControls.before(alignMarker); (flipMarker ? flipControls : commonProperties).after(textAlignControls); }
   if (document.activeElement?.closest?.('.ef-panes')) document.activeElement.blur();
   state.foundation = foundation;
   const pendingFields = () => notify();
   root.addEventListener('editor-foundation:draft', pendingFields);
   window.addEventListener('pagehide', event => {
-    if (!event.persisted) { root.removeEventListener('editor-foundation:draft', pendingFields);releaseAssistant();assistant.destroy(); foundation.destroy(); }
+    if (!event.persisted) { if (alignMarker?.parentNode) alignMarker.replaceWith(textAlignControls); if (flipMarker?.parentNode) flipMarker.replaceWith(flipControls); root.removeEventListener('editor-foundation:draft', pendingFields);releaseAssistant();assistant.destroy(); foundation.destroy(); }
   }, { once: true });
   return foundation;
 }

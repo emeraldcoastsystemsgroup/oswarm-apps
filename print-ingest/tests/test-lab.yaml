@@ -20,7 +20,7 @@ cases:
       - On open the company view makes two reads, GET /api/print-ingest/documents and /home-summary, and the real routes behind them (the whole print-ingest router and the Home summary route) only SELECT the caller's own rows; it never approves, rejects, imports, reads the destinations or the readiness count, and writes nothing.
       - Fed by the package's real routes, the inbox reads as four stats (awaiting approval, failed or partial, received in 5 days, fully filed), a title ladder, a table of the newest ten with state, origin, characters, the machine's proposal or where each copy went and the receipt time, a failed-or-partly-filed list with the route's reasons and the route's notes; the declared user, client address and document text never reach the view.
       - A full 200-row list, odd rows, counts the summary could not check, signed out, refused (the catalog-less admin-only admission named), the route's own failure, an unreadable answer and an unreachable server each read as what they are; the one action opens the full Print Inbox in the frame without the audience.
-      - Under the company view the body script binds no approve, reject or tab listener and reads nothing; the full page, and a core without the kit, still run the inbox read and every listener, and the full page keeps its own colour scheme under the theme bootstrap.
+      - Under the company view the body script binds no approve, reject or tab listener and reads nothing; the full page, and a core without the kit, still run the inbox read and every listener, and the full page uses the portal background, card and text tokens.
     prerequisites:
       - runner:node-test
     sideEffects: none
@@ -71,12 +71,13 @@ cases:
       timeoutMs: 15000
     installation: never
   - id: printed-collect
-    name: Documents printed to the owner's computers are taken into the inbox awaiting approval
+    name: Printed and shared documents reach the owner's inbox awaiting approval
     purpose: >-
       T11: POST /api/print-ingest/printed/collect over the package's real compiled router, with the kernel's
       print_jobs.list and print_jobs.take as a stand-in queue: each printed job is filed as the caller's own intake row
       awaiting approval with the computer it was printed to, the sending address, pages, size and time, and taken from
       the kernel only after its row exists.
+      The same native queue accepts document text from an owner-bound file handle.
     level: unit
     runner:
       kind: node-test
@@ -88,9 +89,31 @@ cases:
       - The same text filed before is a duplicate and is still taken; a failed insert takes nothing, so the jobs wait in the kernel for the next try (502 in words).
       - Seven waiting jobs are taken in two rounds of at most five; signed out is 401 and a kernel without intents 503, neither touching the queue.
       - authorization.yaml binds POST /api/print-ingest/printed/collect to app.open and intake.write.
+      - APP-PRINT-ARTIFACT-INTAKE-001 reads the original document handle through the native reader. Only readable text enters the caller's approval queue. Foreign or unreadable artifacts create no row.
     prerequisites:
       - runner:node-test
     sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: private-filing
+    name: Approving private filing writes only the owner's copy
+    purpose: Run the package's compiled destination planner and filing code with a synthetic document and a recording knowledge store.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/run.js
+    expected:
+      - APP-PRINT-PRIVATE-FILING-001 writes one owner-private copy when private is the only destination that was selected.
+      - Destinations that were not selected receive no copy. Selected copies carry the same document identity and preserve their respective visibility.
+      - A successful copy is ingested. Mixed results are partly ingested, and a failed write is reported as failed with its reason.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none outside the synthetic fixture
     isolation:
       mode: none
     limits:
@@ -120,4 +143,75 @@ cases:
       mode: none
     limits:
       timeoutMs: 15000
+    installation: never
+  - id: phone-first-screen
+    name: Print Inbox shows its list near the top on a phone
+    purpose: "Guard 0.4.1: the real inbox in a stand-in for Today with no documents and the printed-documents collect refused (its note shows), at 412x915, 390x844 and 360x780 with touch and at 1440x900."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/print-phone-first-screen.test.cjs
+    expected:
+      - On a phone the list starts within the top 30% of the screen (it was 264 px, 29%) and the one-line explanation is not drawn; the note and both tabs still show.
+      - Nothing scrolls sideways and nothing to tap is under the floating Jarvis button at the end; the desktop keeps the explanation.
+      - The only write on open is taking printed documents in (refused in the fixture); no page error.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: shelf-ops-undo
+    name: Shelf publisher ops and undo scripts keep receipt and tenant paths as arguments
+    purpose: Verify print-ingest/scripts/ops.mjs and print-ingest/scripts/undo.py embed zero personal UUIDs or home paths, refuse missing receipt/tenant arguments, and compute exact dry-run removal plans over synthetic receipts.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/shelf-ops-undo.test.cjs
+    expected:
+      - Neither scripts/ops.mjs nor scripts/undo.py embeds developer home paths or hardcoded UUID literals, and print-ingest/README.md documents the incremental shelf-update and undo commands.
+      - undo.py refuses missing --receipt or --tenant arguments and computes exact dry-run chunk removal counts for both books and shelf modes against a synthetic psql stub.
+      - ops.mjs resolves explicit --record, --token-file, and session-file arguments and performs a dry-run remove-person without mutating or printing credentials.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Temporary receipt and fake docker directory removed on teardown.
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: native-private-retrieval-browser
+    name: File a document privately and retrieve it only as the filer
+    purpose: Approve an extracted-text intake through the real Print Inbox and ask Jarvis the same question from two separate signed-in browser sessions.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/print-native-private-retrieval-browser.mjs
+    expected:
+      - APP-PRINT-NATIVE-PRIVATE-RETRIEVAL-001 approves only the private destination and shows Private to me — filed after reopening the inbox.
+      - Jarvis retrieves the synthetic fact for the owner. The local fixture inference checks that the answer was grounded in Print Inbox's private source and that the question did not include the answer.
+      - A second signed-in person has an empty inbox, receives no match to the same question, and gets HTTP 404 on the owner's saved turn.
+    prerequisites:
+      - runner:node
+      - runner:playwright
+      - browser:chromium
+      - fixture:store-toolchain
+      - fixture:disposable-native-print-jarvis-loopback-inference
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close both browser sessions and retire the database, session journal, and loopback inference process.
+    limits:
+      timeoutMs: 125000
     installation: never

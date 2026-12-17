@@ -18,7 +18,7 @@ cases:
     installation: safe-smoke
   - id: commerce-bridge
     name: Eats assistant rail contract
-    purpose: Prove the manifest declares its surface-bridge ops from the closed vocabulary, the page loads the shared client and producer, advertises exactly the custom ops it applies (search, open_uber_eats), opens Uber Eats from the explicit hand-off only with the place id and address, turns a chat proposal into a confirm card, and keeps its context digest under the contract cap.
+    purpose: Prove the manifest declares its surface-bridge ops from the closed vocabulary, the page loads the shared client and producer, advertises exactly the custom ops it applies (search, open_uber_eats), opens Uber Eats from the explicit hand-off only with the place id and address, sends no chat turn of its own (its concierge is the kernel's one chat window), and keeps its context digest under the contract cap.
     level: unit
     runner:
       kind: node-test
@@ -27,7 +27,7 @@ cases:
         - tests/eats-commerce-bridge.test.js
     expected:
       - surface.ops lists context, set_field, field_change, custom, propose, submit and notify, all from the bridge vocabulary.
-      - The only window.open is inside requestOrder(); the chat reply turns a proposal into a propose card; a relayed open_uber_eats proposes and never opens.
+      - The only window.open is inside requestOrder(); a relayed open_uber_eats proposes and never opens; the page mounts the one chat window as eats / eats-concierge and an approved card only reloads the history.
       - A 40-restaurant list digests to at most 4000 characters.
     prerequisites:
       - runner:node-test
@@ -87,7 +87,7 @@ cases:
     installation: never
   - id: routes-real-restaurants
     name: Real restaurants near the address, the place cache and the Uber Eats hand-off
-    purpose: Drive the compiled Eats routes with an in-memory pool and a recording Google Places double through the address, the search, the per-person cache, the hand-off, the chat proposal, ownership, the native read-only admission and the photo route.
+    purpose: Drive the compiled Eats routes (including ask-eats-concierge on POST /api/eats/chat) with an in-memory pool and a recording Google Places double through the address, the search, the per-person cache, the hand-off, the chat proposal, ownership, the native read-only admission and the photo route.
     level: integration
     runner:
       kind: node-test
@@ -98,7 +98,7 @@ cases:
       - A search without an address is 400 in words before any Places call; with one it resolves the address once and lists the restaurants Google returned, each with an Uber Eats link whose token carries the address's place id; the saved profile address is the default; coordinates resolve through the Geocoding reverse lookup.
       - A POST search saves the address, the search and the cards; a second POST within a day asks Google nothing (served saved); Refresh asks Google and replaces the row; at Google's quota a saved search older than a day is served with its saved time and the reason; past thirty days nothing saved is served; GET /search reads the saved rows and never writes.
       - Places API not enabled and a missing kernel key are 503 with the sentence, never an empty list; an unknown address is 404.
-      - POST /order records the hand-off row and answers the Uber Eats search link for the chosen restaurant, from the saved card when there is one; a chat "order" choice is a proposal that writes nothing.
+      - POST /order records the hand-off row and answers the Uber Eats search link for the chosen restaurant, from the saved card when there is one; an ask-eats-concierge chat "order" choice is a proposal that writes nothing.
       - One diner never sees another's hand-offs; an anonymous caller is 401 before any query or Places call; every GET answers under read-only admission with no SQL write; the photo route answers Google's image URL key-free.
     prerequisites:
       - runner:node-test
@@ -157,7 +157,7 @@ cases:
     installation: never
   - id: surface-mobile-commerce
     name: Eats at phone width in Chromium
-    purpose: Drive the actual Eats surface at 390 x 844 inside a parent frame over the compiled router and the real core bridge client - the start on the saved address, a search that fills a grid the page scrolls through, a card's Order on Uber Eats, a chat order that waits for Confirm, the floating assistant's relayed ops, the photos through the server, and the context envelopes the parent receives.
+    purpose: Drive the actual Eats surface at 390 x 844 inside a parent frame over the compiled router and the real core bridge client - the start on the saved address, a search that fills a grid the page scrolls through, a card's Order on Uber Eats, a relayed order that waits for Confirm, the floating assistant's relayed ops, the photos through the server, and the context envelopes the parent receives.
     level: browser
     runner:
       kind: playwright
@@ -167,7 +167,7 @@ cases:
     expected:
       - No horizontal overflow; the restaurants Google answered render with their facts and a photo fetched through the server.
       - A card's Order on Uber Eats fires exactly one POST /order carrying only placeId and address and opens ubereats.com/search once with the restaurant and the location token.
-      - A chat order renders a confirm card with no hand-off POST and no window.open; Confirm fires exactly one POST /order and opens Uber Eats once; Cancel on a relayed proposal hands off nothing.
+      - A relayed order renders a confirm card with no hand-off POST and no window.open; Confirm fires exactly one POST /order and opens Uber Eats once; Cancel on a relayed proposal hands off nothing.
       - The parent frame receives context envelopes naming the restaurants and a submit for the confirm; the page raises no errors.
       - Under the native admission rule no GET in the session attempts a SQL write.
     prerequisites:
@@ -225,7 +225,7 @@ cases:
       files:
         - tests/eats-not-connected.test.js
     expected:
-      - A refused search and concierge turn show the server's own words; a real empty answer still reads as no match; restaurants render with an Order on Uber Eats button.
+      - A refused search shows the server's own words; a real empty answer still reads as no match; restaurants render with an Order on Uber Eats button; the restaurants the server held back for the diner's allergies are said under the heading, and a refused search clears that line.
     prerequisites:
       - runner:node-test
     sideEffects: none
@@ -363,23 +363,82 @@ cases:
     limits:
       timeoutMs: 15000
     installation: never
-  - id: allergy-surface
-    name: The page shows the allergy check under the reply
+  - id: allergy-tools
+    name: Every caller of the restaurant search and the hand-off gets the allergy guard
     purpose: >-
-      In Chromium at 412x915 the person types the demo's peanut-allergy message into the shipped Eats page and presses Send;
-      the compiled chat route on real express answers with the demo's own Pad Thai reply as the scripted model.
+      Through the compiled routes with a recording Places double, for the callers the page's own chat never covered (the
+      search-restaurants and open-uber-eats tools the Eats concierge and Jarvis's hand-off to Eats call, and the page's Find):
+      a saved allergy (a remembered note or the profile's diet) or one the caller names (avoid) holds a conflicting restaurant
+      back and says so, the hand-off refuses a held restaurant, and a stated allergy is kept for the next search.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/eats-allergy-tools.test.js
+    expected:
+      - With a remembered peanut allergy, POST and GET /search answer only Thai Garden and Green Curry House, naming peanuts and the held Pad Thai Kitchen and Peanut Palace.
+      - The profile's saved diet holds back the same way; avoid holds back the same way with nothing saved; with neither every place is offered.
+      - POST /order refuses Peanut Palace with 409 allergy_conflict, no link and nothing recorded, and hands Thai Garden off.
+      - POST /notes keeps a stated allergy and the next search holds by it; a note the person did not state is not kept; another diner's search is untouched.
+      - The manifest binds search-restaurants, open-uber-eats (an approval) and remember-eats-note to these routes, with avoid declared.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/eats-routes-harness.js
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: reply-check
+    name: A dish the concierge names is checked against the diner's allergies after the turn
+    purpose: >-
+      Through the compiled routes, the call the kernel makes after each turn of the Eats concierge (manifest replyCheck: the
+      person's words and the bot's reply, as that person), for diners with a saved, profile or stated peanut allergy.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/eats-reply-check.test.js
+    expected:
+      - A reply naming Pad Thai for a diner with a saved peanut allergy is answered with the line "Allergy and diet check - Pad Thai usually contains peanuts (you avoid peanuts)", and the check only reads.
+      - The profile's diet and an allergy said in the person's words flag the same way.
+      - A reply that warns in the same sentence, a diner with nothing saved and another diner's notes give no line; a call with no reply is refused.
+      - The manifest names replyCheck path /api/eats/reply-check with its label and unavailable line, and mounts that exact POST route (createEatsReplyCheckRoutes).
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/eats-routes-harness.js
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: one-chat-window
+    name: The Eats Concierge is the kernel's one chat window
+    purpose: >-
+      In Chromium at 1440x900 and 412x915 the shipped Order Food page over the compiled router, beside the kernel's one chat
+      window served from a kernel platform export with its stand-in kernel, for a diner whose saved diet is a peanut allergy.
     level: browser
     runner:
       kind: node-test
       scope: package
       files:
-        - tests/eats-allergy-surface.test.cjs
+        - tests/eats-one-chat-window.test.js
     expected:
-      - The reply bubble is the concierge's words unchanged, and the next line is the status "Allergy and diet check - Pad Thai usually contains peanuts (you avoid peanuts)".
+      - The page's own search shows only the places without peanuts and says which it held back.
+      - The Eats Concierge is the window (concierge=eats, bot=eats-concierge) in the side panel, on a phone in the sheet behind its button, with its model menu, Files, Tap to talk, Keep trying and conversations.
+      - A turn reaches eats-concierge with context.app eats, the picked model, and the screen (the delivery address, the restaurants with their place ids, the held-back ones, the saved diet and allergies); no POST /api/eats/chat and no message box on the page.
+      - Approved in the window, the hand-off to Peanut Palace is refused for the allergy and records nothing; Thai Garden is handed off once and listed under Opened in Uber Eats.
     prerequisites:
       - runner:node-test
       - dependency:playwright
       - browser:chromium
+      - harness:kernel-platform-export
     sideEffects: none
     isolation:
       mode: disposable
@@ -390,7 +449,7 @@ cases:
       maxMemoryMb: 1024
     installation: never
   - id: address-saved
-    name: The delivery address a diner types is kept
+    name: Save or clear a delivery address
     purpose: >-
       Drive the compiled POST /profile over a pool that refuses NULL in the NOT NULL list columns as the native store does, and run the page's own rememberAddress over a recording fetch.
     level: unit
@@ -402,7 +461,8 @@ cases:
         - tests/eats-routes-harness.js
     expected:
       - A first save of only the address answers 200 and reads back; a later save keeps the saved diet and cuisines.
-      - The page saves a typed address once, never an empty or unchanged one; a person-asked search and a concierge turn save it, the boot read does not.
+      - A person-asked search and a concierge window turn save a new typed address once. Typing a blank field or booting the page makes no write.
+      - EATS-CLEAR-SAVED-ADDRESS-001 removes the saved address across reload, keeps the other profile fields, and handles a failed or concurrent save.
     prerequisites:
       - runner:node-test
     sideEffects: none
@@ -452,4 +512,24 @@ cases:
       mode: none
     limits:
       timeoutMs: 20000
+    installation: never
+  - id: phone-first-screen
+    name: Eats shows the restaurants near the top on a phone
+    purpose: "Guard 1.5.6: the real page in a stand-in for Today, for a new person and for one with a saved address and three synthetic restaurants, at 412x915, 390x844 and 360x780 with touch and at 1440x900."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/eats-phone-first-screen.test.js
+    expected:
+      - On a phone the restaurants section starts within the top 30% of the screen (it was 438 px, 48%) and the first restaurant within the top 40%.
+      - The brand and the headline are not drawn on a phone; Settings is a whole 44 px gear beside the first row; the desktop keeps its brand bar and headline.
+      - No sideways scroll, the Eats Concierge button covers nothing at the end of the page, no write and no page error on open.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
     installation: never

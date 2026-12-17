@@ -179,23 +179,56 @@ export async function ensurePresentationsSchema(pool: AppContext['pool']): Promi
   });
 }
 
-/** Retain complete draft source for Edit & regenerate, not the old cropped preview. */
-function previewOutline(sections: RenderableSlide[]): Array<{ title: string; bullets: string[]; sourceVersion: number }> {
-  return sections.map((s) => ({
-    title: String(s.title || ''),
-    bullets: String(s.content ?? '').split('\n'),
-    sourceVersion: 2,
-  }));
+/** Maximum speaker-notes length per slide carried across saves, imports and Guide actions. */
+const MAX_NOTES_LENGTH = 4000;
+/** Maximum cover subtitle length carried across saves, reopens, exports and Guide actions. */
+const MAX_SUBTITLE_LENGTH = 200;
+
+/** Bound an optional string speaker-notes field; non-strings return undefined. */
+function cleanNotes(raw: unknown): string | undefined {
+  return typeof raw === 'string' ? raw.slice(0, MAX_NOTES_LENGTH) : undefined;
 }
 
-/** A slide the bot proposes (title + bullets) — used by set_outline / update_slide / add_slide. */
-interface GuideSlide { title: string; bullets: string[] }
+/** Bound an optional single-line cover subtitle string; non-strings return undefined (empty string allowed to clear). */
+function cleanSubtitle(raw: unknown): string | undefined {
+  return typeof raw === 'string' ? raw.replace(/[\r\n]+/g, ' ').trim().slice(0, MAX_SUBTITLE_LENGTH) : undefined;
+}
+
+/** Extract the saved cover subtitle from a stored outline record (if present). */
+function savedSubtitle(outline: unknown): string | null {
+  if (!Array.isArray(outline) || !outline.length) return null;
+  const raw = (outline[0] as { coverSubtitle?: unknown } | null)?.coverSubtitle;
+  const cleaned = cleanSubtitle(raw);
+  return cleaned ? cleaned : null;
+}
+
+/** Retain complete draft source for Edit & regenerate, not the old cropped preview. */
+function previewOutline(
+  sections: RenderableSlide[],
+  subtitle?: string,
+): Array<{ title: string; bullets: string[]; notes?: string; coverSubtitle?: string; sourceVersion: number }> {
+  const coverSub = cleanSubtitle(subtitle);
+  return sections.map((s, idx) => {
+    const notes = cleanNotes(s.notes);
+    return {
+      title: String(s.title || ''),
+      bullets: String(s.content ?? '').split('\n'),
+      ...(notes ? { notes } : {}),
+      ...(idx === 0 && coverSub ? { coverSubtitle: coverSub } : {}),
+      sourceVersion: 2,
+    };
+  });
+}
+
+/** A slide the bot proposes (title + bullets + optional speaker notes) — used by set_outline / update_slide / add_slide. */
+interface GuideSlide { title: string; bullets: string[]; notes?: string }
 /** A surface edit the bot wants applied to the Studio editor (ADR-043 phase C). */
 type GuideAction =
-  | { op: 'set_title'; title: string }
+  | { op: 'set_title'; title: string; subtitle?: string }
+  | { op: 'set_subtitle'; subtitle: string }
   | { op: 'set_outline'; slides: GuideSlide[] }
-  | { op: 'update_slide'; index: number; title?: string; bullets?: string[] }
-  | { op: 'add_slide'; title: string; bullets: string[] }
+  | { op: 'update_slide'; index: number; title?: string; bullets?: string[]; notes?: string }
+  | { op: 'add_slide'; title: string; bullets: string[]; notes?: string }
   | { op: 'set_theme'; theme: DeckThemeId }
   | { op: 'update_cell'; index: number; cell: string; value: string };
 
@@ -215,7 +248,8 @@ function cleanSlides(raw: unknown): GuideSlide[] {
   return raw.slice(0, 30).map((s) => {
     const o = (s || {}) as Record<string, unknown>;
     const bullets = Array.isArray(o.bullets) ? o.bullets.slice(0, 12).map(cleanBullet) : [];
-    return { title: String(o.title || '').slice(0, 200), bullets };
+    const notes = cleanNotes(o.notes);
+    return { title: String(o.title || '').slice(0, 200), bullets, ...(notes ? { notes } : {}) };
   }).filter((s) => s.title || s.bullets.length);
 }
 
@@ -226,15 +260,28 @@ function cleanActions(raw: unknown): GuideAction[] {
   for (const a of raw.slice(0, 30)) {
     const o = (a || {}) as Record<string, unknown>;
     const op = String(o.op || '');
-    if (op === 'set_title' && o.title) out.push({ op, title: String(o.title).slice(0, 200) });
+    if (op === 'set_title' && o.title) {
+      if (o.subtitle !== undefined && typeof o.subtitle !== 'string') continue;
+      const subtitle = cleanSubtitle(o.subtitle);
+      out.push({ op, title: String(o.title).slice(0, 200), ...(subtitle !== undefined ? { subtitle } : {}) });
+    }
+    else if (op === 'set_subtitle' && typeof o.subtitle === 'string') {
+      out.push({ op, subtitle: cleanSubtitle(o.subtitle) ?? '' });
+    }
     else if (op === 'set_theme' && isThemeId(o.theme)) out.push({ op, theme: o.theme });
     else if (op === 'update_cell' && Number.isInteger(Number(o.index)) && Number(o.index) >= 1 && Number(o.index) <= 30 && /^[A-Z]{1,2}[1-9][0-9]{0,2}$/.test(String(o.cell || '')) && o.value != null && !/[|\r\n]/.test(String(o.value))) out.push({op, index: Number(o.index), cell: String(o.cell), value: String(o.value).slice(0, 1000)});
     else if (op === 'set_outline') out.push({ op, slides: cleanSlides(o.slides) });
-    else if (op === 'add_slide' && o.title) out.push({ op, title: String(o.title).slice(0, 200), bullets: cleanSlides([{ title: 'x', bullets: o.bullets }])[0]?.bullets ?? [] });
+    else if (op === 'add_slide' && o.title) {
+      if (o.notes !== undefined && typeof o.notes !== 'string') continue;
+      const notes = cleanNotes(o.notes);
+      out.push({ op, title: String(o.title).slice(0, 200), bullets: cleanSlides([{ title: 'x', bullets: o.bullets }])[0]?.bullets ?? [], ...(notes ? { notes } : {}) });
+    }
     else if (op === 'update_slide' && Number.isInteger(Number(o.index)) && Number(o.index) >= 1 && Number(o.index) <= 30) {
+      if (o.notes !== undefined && typeof o.notes !== 'string') continue;
       const upd: GuideAction = { op, index: Math.floor(Number(o.index)) };
       if (o.title != null) upd.title = String(o.title).slice(0, 200);
       if (Array.isArray(o.bullets)) upd.bullets = o.bullets.slice(0, 12).map(cleanBullet);
+      if (typeof o.notes === 'string') upd.notes = o.notes.slice(0, MAX_NOTES_LENGTH);
       out.push(upd);
     }
   }
@@ -242,13 +289,13 @@ function cleanActions(raw: unknown): GuideAction[] {
 }
 
 /** Build the deck-builder turn: live editor state as context + the structured-output contract. */
-function guidePrompt(message: string, title: string, slides: GuideSlide[], history: string, theme: string, kind: string, selection: string): string {
+function guidePrompt(message: string, title: string, slides: GuideSlide[], history: string, theme: string, kind: string, selection: string, subtitle = ''): string {
   const state = slides.length
-    ? slides.map((s, i) => `${i + 1}. ${s.title}${s.bullets.length ? '\n   - ' + s.bullets.join('\n   - ') : ''}`).join('\n')
+    ? slides.map((s, i) => `${i + 1}. ${s.title}${s.bullets.length ? '\n   - ' + s.bullets.join('\n   - ') : ''}${s.notes ? '\n   Notes: ' + s.notes.replace(/\r?\n/g, ' ') : ''}`).join('\n')
     : '(empty)';
   const themes = themeCatalog().map((t) => `${t.id} (${t.mood})`).join(', ');
   return [
-    `You are the AI partner in OSHAL AI Office, editing a ${kind === 'xlsx' ? 'workbook' : kind === 'docx' ? 'document' : 'presentation'}.`,
+    `You are the AI partner in Open Swarm AI Office, editing a ${kind === 'xlsx' ? 'workbook' : kind === 'docx' ? 'document' : 'presentation'}.`,
     'Reply conversationally and propose edits. The user reviews actions before applying them; do not claim they are already saved or applied.',
     'The action vocabulary uses slides for compatibility: each slide means a workbook sheet, document section or presentation slide according to the kind.',
     kind === 'xlsx' ? 'For sheets preserve pipe-table rows and numeric Label: value syntax. User-entered formulas are text in this exporter; do not claim they are evaluated. Preserve every unaffected row and cell when editing a sheet.' : '',
@@ -257,10 +304,11 @@ function guidePrompt(message: string, title: string, slides: GuideSlide[], histo
     'Respond with ONLY a JSON object (no prose, no code fences):',
     '{"reply":"<short conversational reply>","actions":[ ...zero or more... ]}',
     'Action types — include ONLY what the user asked for this turn (use [] when none):',
-    '- {"op":"set_title","title":"Deck title"}',
-    '- {"op":"set_outline","slides":[{"title":"Slide title","bullets":["one idea","one idea"]}]}  // replaces the whole outline',
-    '- {"op":"update_slide","index":2,"title":"New title","bullets":["..."]}  // 1-based; include title and/or bullets',
-    '- {"op":"add_slide","title":"...","bullets":["..."]}',
+    '- {"op":"set_title","title":"Deck title","subtitle":"optional cover subtitle"}',
+    '- {"op":"set_subtitle","subtitle":"Cover subtitle"}  // optional cover subtitle ("" clears it)',
+    '- {"op":"set_outline","slides":[{"title":"Slide title","bullets":["one idea","one idea"],"notes":"optional speaker notes"}]}  // replaces the whole outline',
+    '- {"op":"update_slide","index":2,"title":"New title","bullets":["..."],"notes":"optional speaker notes"}  // 1-based; include title, bullets and/or notes ("" clears notes)',
+    '- {"op":"add_slide","title":"...","bullets":["..."],"notes":"optional speaker notes"}',
     kind === 'xlsx' ? '- {"op":"update_cell","index":1,"cell":"B2","value":"100"} // edits only this cell; prefer this for targeted changes, preserving all other rows' : '',
     '- {"op":"set_theme","theme":"executive"}  // only when the user describes a LOOK or an audience',
     `Themes: ${themes}`,
@@ -270,6 +318,7 @@ function guidePrompt(message: string, title: string, slides: GuideSlide[], histo
     'An "#image: (attached)" line is an image file the person added. Its data is not shown to you and your edits never remove it — the editor keeps it automatically. Never output an #image: line yourself unless the person gave an https image URL.',
     'Rules: one idea per bullet; never invent facts/metrics (mark placeholders); keep "reply" brief.',
     `Current deck title: ${title || '(none)'}`,
+    `Current cover subtitle: ${subtitle || '(none)'}`,
     `Current theme: ${theme || STUDIO_DEFAULT_THEME}`,
     `Current outline:\n${state}`,
     history ? `Recent conversation:\n${history}` : '',
@@ -400,7 +449,7 @@ export function createBotPresentationRoutes(ctx: AppContext): Router {
       // lowercased path basename — match regardless of case.
       const byName = new Map(rows.map((r) => [String(r.file_name).toLowerCase(), r]));
       const toDeck = (r: Record<string, unknown>, over?: { downloadUrl?: string; url?: string }) => ({
-        title: r.title, fileName: r.file_name, provider: r.provider,
+        title: r.title, subtitle: savedSubtitle(r.outline), fileName: r.file_name, provider: r.provider,
         downloadUrl: over?.downloadUrl ?? r.download_url, url: over?.url ?? r.url, slides: r.slides,
         outline: r.outline ?? null, outlineComplete: Array.isArray(r.outline) && r.outline.length > 0 && r.outline.every((s: { sourceVersion?: unknown }) => s?.sourceVersion === 2), theme: r.theme ?? null, format: r.format ?? 'pptx',
         createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
@@ -439,7 +488,7 @@ export function createBotPresentationRoutes(ctx: AppContext): Router {
   router.post('/guide', async (req: Request, res: Response) => {
     const sub = callerSub(req);
     if (!sub) { res.status(401).json({ error: 'not_authenticated' }); return; }
-    const body = req.body as { message?: string; title?: string; slides?: GuideSlide[]; theme?: string; kind?: string; selection?: { index?: unknown; cell?: unknown; value?: unknown }; history?: Array<{ role?: string; text?: string }> };
+    const body = req.body as { message?: string; title?: string; subtitle?: string; slides?: GuideSlide[]; theme?: string; kind?: string; selection?: { index?: unknown; cell?: unknown; value?: unknown }; history?: Array<{ role?: string; text?: string }> };
     const message = String(body.message || '').trim();
     if (!message) { res.status(400).json({ error: 'message required' }); return; }
     try {
@@ -452,7 +501,7 @@ export function createBotPresentationRoutes(ctx: AppContext): Router {
       const history = (Array.isArray(body.history) ? body.history : []).slice(-6)
         .map((h) => `${h.role === 'guide' ? 'Guide' : 'You'}: ${String(h.text || '').slice(0, 500)}`).join('\n');
       const result = await executeBotOrInline(ctx, botClient, DECK_BUILDER_AGENT_ID, {
-        text: guidePrompt(message, String(body.title || ''), slides, history, String(body.theme || ''), kind, selection),
+        text: guidePrompt(message, String(body.title || ''), slides, history, String(body.theme || ''), kind, selection, cleanSubtitle(body.subtitle) ?? ''),
         taskId: `deckguide-${sub}`, workspaceFolderId: `deckguide-${sub}`,
         agentId: DECK_BUILDER_AGENT_ID, agenticMode: false, direct: true, userSub: sub,
       });
@@ -515,9 +564,10 @@ export function createBotPresentationRoutes(ctx: AppContext): Router {
         }
         if (!sections || !sections.length) { res.status(400).json({ error: 'provide sections[] or topic' }); return; }
 
+        const subtitle = cleanSubtitle(body.subtitle) || undefined;
         const buf = await fmt.render(title, sections, {
           theme: look,
-          subtitle: body.subtitle ? String(body.subtitle).slice(0, 200) : undefined,
+          subtitle,
           byline: body.byline ? String(body.byline).slice(0, 120) : undefined,
           autoLayout: body.autoLayout !== false,
           slideNumbers: body.slideNumbers !== false,
@@ -541,13 +591,16 @@ export function createBotPresentationRoutes(ctx: AppContext): Router {
           await ctx.pool.query(
             `INSERT INTO oshal_presentations (user_sub, title, file_name, provider, download_url, url, slides, outline, theme, format)
              VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-            [sub, title, savedName, saved.provider, saved.downloadUrl ?? null, saved.url ?? null, sections.length, JSON.stringify(previewOutline(sections)), theme, kind],
+            [sub, title, savedName, saved.provider, saved.downloadUrl ?? null, saved.url ?? null, sections.length, JSON.stringify(previewOutline(sections, subtitle)), theme, kind],
           ).catch((err) => logger.warn({ err: err?.message }, 'record office artifact failed'));
           // A topic draft hands back the outline it wrote, so the studio can show the Title and Outline the file
           // was built from (they stayed empty, and every connected action then had no work to hand on).
-          const outline = drafted ? sections.map((s) => ({ title: String(s.title || ''), content: String(s.content ?? '') })) : undefined;
+          const outline = drafted ? sections.map((s) => {
+            const notes = cleanNotes(s.notes);
+            return { title: String(s.title || ''), content: String(s.content ?? ''), ...(notes ? { notes } : {}) };
+          }) : undefined;
           const note = cutOff ? `The outline came back cut off, so this file has the ${sections.length} complete slides.` : undefined;
-          res.json({ ok: true, format: kind, provider: saved.provider, savedTo: saved.location, slides: sections.length, theme, downloadUrl: saved.downloadUrl, url: saved.url, title, openUrl: `/cockpit/?app=presentations&open=${encodeURIComponent(savedName)}`, ...(outline ? { outline } : {}), ...(note ? { note } : {}) });
+          res.json({ ok: true, format: kind, provider: saved.provider, savedTo: saved.location, slides: sections.length, theme, downloadUrl: saved.downloadUrl, url: saved.url, title, ...(subtitle ? { subtitle } : {}), openUrl: `/cockpit/?app=presentations&open=${encodeURIComponent(savedName)}`, ...(outline ? { outline } : {}), ...(note ? { note } : {}) });
           return;
         }
         res.setHeader('Content-Type', fmt.mime);
@@ -657,7 +710,7 @@ export function createBotPresentationRoutes(ctx: AppContext): Router {
       const mail = {
         to,
         subject: String(body.subject || '').trim().slice(0, 300) || title,
-        body: String(body.note || '').slice(0, 4000) || `${title} is attached.\n\nGenerated with OSHAL AI Office.`,
+        body: String(body.note || '').slice(0, 4000) || `${title} is attached.\n\nGenerated with Open Swarm AI Office.`,
         attachment: { filename: fileName, contentBase64: buf.toString('base64'), mimeType: fmt.mime },
       };
       if (kernelEgress()) {

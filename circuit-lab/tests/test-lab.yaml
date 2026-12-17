@@ -120,6 +120,9 @@ cases:
       files:
         - tests/surface-editing.core.spec.mjs
     expected:
+      - CATALOG-CIRCUIT-RENAME-001. Rename opens the editor dialog with focus on the existing name. Cancel and Escape leave the stored circuit alone. Enter saves once and returns focus to Rename.
+      - APP-CIRCUIT-RUN-DOWNLOAD-001. After two saved solves, selecting the earlier run offers its own three downloads with distinct names and exact protected bytes, even without an attachment header. Selecting the later run restores its links.
+      - APP-CIRCUIT-GEAR-CAD-001. Selecting the driven gear in the gearbox creates one part with the exact gear data and opens the CAD model ID returned by the receiving route.
       - Through the real core bridge client the page publishes the open design as a context envelope on the bridge channel (surface schematic, its record id, a digest naming the parts with a sketch as its line count, the circuit_action op) and a circuit_action delivered as the client's DOM event edits a part through the routes, solves once and toasts.
       - A resistor dropped at 75 % across and 80 % down the canvas is saved at (720, 380) with the contract's defaults and solved as run 2.
       - Pin-to-pin wiring, wire deletion, undo, redo, restore, a property edit, a group move and a wire re-route each produce a new run; a net voltage is written on a wire when values are on; a clicked wire's net joins the plots; no page errors.
@@ -193,8 +196,8 @@ cases:
       files:
         - tests/driver-catalog.test.js
     expected:
-      - Every declared row loads except those whose owner package is not installed beside this one, each withheld with a reason naming the owner and nothing put in its place; with Animatronics and Embodied present that is all six rows (the STS3215 bus servo reads embodied's jointDrive block), and installed alone it is the two this package owns outright.
-      - A stall current of 0 or an unknown nameplate key fails the load naming drivers[i].props.<key>; each embodied fit's motor row resolves to embodied's own name, mass, price and KV, with noLoadRpm = KV x this lab's operating point (26640 rpm for the 2306 at 14.8 V).
+      - Every declared row loads except those whose owner package is not installed beside this one, each withheld with a reason naming the owner and nothing put in its place; with Animatronics and Embodied present that is all ten rows (all five animatronics servos, embodied's two motors and 12 V STS3215 bus servo, plus the two owned rows), and installed alone it is the two this package owns outright.
+      - A stall current of 0 or an unknown nameplate key fails the load naming drivers[i].props.<key>; each embodied fit's motor row and all five animatronics servo rows resolve to their owner's numbers and validate against the part contract.
     prerequisites:
       - runner:node-test
     sideEffects: none
@@ -214,12 +217,11 @@ cases:
       files:
         - tests/shared-parts.test.js
     expected:
-      - The resolved SG90 row carries the owner's name, mass, price and source line, and its pulse, travel, speed, torque and current nameplate fields are derived from the owner's numbers in this lab's units.
-      - A fixture owner declaring different numbers changes the resolved row; an absent owner withholds it naming animatronics and leaves the other four rows loading.
-      - A fixture embodied with different numbers moves each motor's name, mass, price, source, KV and noLoadRpm while this lab's electrical block stays its own; embodied absent withholds exactly the two motor rows naming embodied.
-      - An embodied with no such row, no motors list, an unreadable file, no propulsion block or a non-numeric KV, mass or source withholds the motor row with that reason; restating name, massG, approxUsd, source, kv or noLoadRpm, or dropping nominalVolts, is refused naming the field.
+      - All five animatronics servo rows (SG90, MG90S, MG996R, DS3218, STS3215 7.4 V) carry the owner's identity and derived nameplate fields; a fixture owner moves the resolved row and an absent owner withholds all five naming animatronics.
+      - A fixture embodied with different numbers moves each motor's name, mass, price, source, KV and noLoadRpm while this lab's electrical block stays its own; embodied absent withholds its three rows naming embodied.
+      - A shared stepper row reads identity and core datasheet specs (stepsPerRev, phaseOhms, phaseMh, ratedAmps, holdingTorqueMnm) from flat fields or a stepper block, withholds fail-closed on absent or malformed owners, refuses restated owned fields, and unknown types stay refused at load.
       - Restating name, massG, approxUsd, source or an owned nameplate field is refused naming drivers[0].<field>, and a nominalVolts outside the owner's window is refused naming drivers[0].nameplate.nominalVolts.
-      - This package copied ALONE into an empty directory, with no sibling packages (three rows withheld), still passes its own tests/driver-catalog.test.js in a child process; putting back the assumption that the owner is always installed makes that isolated run fail, which is also what proves the child's verdict is read at all.
+      - This package copied ALONE into an empty directory, with no sibling packages (eight shared rows withheld), still passes its own tests/driver-catalog.test.js in a child process; putting back the assumption that the owner is always installed makes that isolated run fail.
     prerequisites:
       - runner:node-test
     sideEffects: fixture-write
@@ -410,6 +412,27 @@ cases:
     expected:
       - The design app row ends with auto-run and the Run primary.
       - The canvas and board hints sit inside the canvas-help disclosure.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: circuit-bot-tools-contract
+    name: Inline concierge posture, tool schemas, tool_call fence, and route principal execution
+    purpose: 'Verify circuit-lab-engineer declares explicit inline posture, chatBot binding, object inputSchemas on all thirteen tools, plain-prose + ```tool_call {"tool": ...} syntax, and route execution under caller principal.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/bot-tools-contract.test.js
+    expected:
+      - circuit-lab-engineer declares posture inline and chatBot circuit-lab-engineer with object inputSchemas on all thirteen tools.
+      - personas/circuit-lab-engineer.yaml teaches plain prose and ```tool_call with "tool" naming all thirteen tools.
+      - GET /capabilities and GET /designs execute cleanly under caller principal.
     prerequisites:
       - runner:node-test
     sideEffects: none

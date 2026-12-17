@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {startApplicationFixture,chromium} from '../application-fixture.mjs';
+import {chatWindow,windowControls} from '../../../scripts/one-chat-window/kernel-window.mjs';
+import {windowAddress} from '../../../scripts/one-chat-window/today-host.mjs';
+/** The window the Concierge opened is Motion's own concierge, by its address. */
+async function motionConcierge(scope){const where=await windowAddress(scope);assert.deepEqual([where.path,where.app,where.bot],['/api/jarvis/','motion-studio','motion-editor'],'the one chat window as Motion\'s own concierge');}
 const PHONE={viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2.5};
 const overlaps=(a,b)=>Boolean(a&&b&&a.x<b.x+b.width&&b.x<a.x+a.width&&a.y<b.y+b.height&&b.y<a.y+a.height);
 
@@ -38,27 +42,68 @@ test('Add layer then Text saves the blank composition with live playback, and a 
  assert.equal(overlaps(boxes.sheet,boxes.panes),false,'the sheet stays above the pane bar '+JSON.stringify(boxes));assert.equal(overlaps(boxes.sheet,boxes.bar),false,'and below the app bar');
 });
 
-/** Each Concierge composer control: its box, whether it lies inside the panel and whether a tap at its centre lands on it. */
-const composer=page=>page.evaluate(()=>{const panel=document.querySelector('.ef-assistant').getBoundingClientRect();return[...document.querySelectorAll('.ef-assistant-controls button')].map(node=>{const box=node.getBoundingClientRect(),x=box.left+box.width/2,y=box.top+box.height/2,hit=document.elementFromPoint(x,y);
- return{label:node.getAttribute('aria-label')||node.textContent.trim(),width:Math.round(box.width),inside:box.left>=panel.left-1&&box.right<=panel.right+1&&box.right<=innerWidth,hit:hit===node||node.contains(hit),background:getComputedStyle(node).backgroundColor};});});
+/**
+ * Each control of the concierge's composer, which is the one chat window's (a frame in the pane): its name, whether it
+ * lies inside the pane and the screen, and whether a press at its centre lands on it (the page hits the window's frame
+ * there, and the window the control).
+ */
+async function composer(page,pane){
+ const frame=await(await page.locator(pane+' iframe.jarvis-chat-frame').elementHandle()).contentFrame();
+ const outer=await page.evaluate(pane=>{const box=node=>node.getBoundingClientRect().toJSON();return{pane:box(document.querySelector(pane)),frame:box(document.querySelector(pane+' iframe.jarvis-chat-frame')),width:innerWidth,height:innerHeight};},pane);
+ const inner=await frame.evaluate(()=>[...document.querySelectorAll('.jc-composer :is(button,summary)')].filter(node=>node.getClientRects().length&&getComputedStyle(node).visibility!=='hidden').map(node=>{
+  const box=node.getBoundingClientRect(),x=box.left+box.width/2,y=box.top+box.height/2,hit=document.elementFromPoint(x,y);
+  return{id:node.id||(node.closest('#typer')&&node.type==='submit'?'send':''),label:node.getAttribute('aria-label')||node.textContent.trim(),left:box.left,right:box.right,top:box.top,bottom:box.bottom,x,y,hit:hit===node||node.contains(hit)};}));
+ const onFrame=await page.evaluate(({pane,points})=>{const frame=document.querySelector(pane+' iframe.jarvis-chat-frame');return points.map(([x,y])=>document.elementFromPoint(x,y)===frame);},{pane,points:inner.map(control=>[outer.frame.x+control.x,outer.frame.y+control.y])});
+ return inner.map((control,i)=>{const left=outer.frame.x+control.left,right=outer.frame.x+control.right,top=outer.frame.y+control.top,bottom=outer.frame.y+control.bottom;
+  return{id:control.id,label:control.label,inside:left>=outer.pane.x-1&&right<=outer.pane.x+outer.pane.width+1&&top>=outer.pane.y-1&&bottom<=outer.pane.y+outer.pane.height+1&&right<=outer.width&&bottom<=outer.height,hit:control.hit&&onFrame[i]};});
+}
+/** The window's own composer controls a person must reach: the model menu, Files, Tap to talk, Keep trying and Send. */
+const REQUIRED=['jarvisModelBtn','addMediaBtn','mic','effortToggle','send'];
 
-test('the Concierge sheet on a phone: Send and Read latest reply aloud are on screen and under the finger',{timeout:180000},async t=>{
+test('the Concierge sheet on a phone is the one chat window: its model menu, Files, Tap to talk, Keep trying and Send are on screen and under the finger',{timeout:180000},async t=>{
  const {page}=await open(t);
  await page.locator('.motion-toolrow').getByRole('button',{name:'Concierge',exact:true}).tap();await page.locator('dialog[open] .ef-assistant').waitFor({state:'visible'});
- const controls=await composer(page);
- const labels=controls.map(control=>control.label);assert.deepEqual(labels,['Attach a reference document','Read latest reply aloud',...(labels.includes('Dictate a message')?['Dictate a message']:[]),'Send']);
+ const chat=await chatWindow(page.locator('dialog[open] .ef-assistant'));await windowControls(chat);await motionConcierge(page.locator('dialog[open] .ef-assistant'));
+ const controls=await composer(page,'dialog[open] .ef-assistant');
+ assert.deepEqual(REQUIRED.filter(id=>!controls.some(control=>control.id===id)),[],'every control of the window\'s composer is drawn '+JSON.stringify(controls));
  for(const control of controls){assert.equal(control.inside,true,control.label+' is inside the sheet '+JSON.stringify(controls));assert.equal(control.hit,true,control.label+' is under the finger '+JSON.stringify(controls));}
- for(const control of controls.filter(control=>control.label!=='Send')){assert.ok(control.width<=56,control.label+' is an icon button, not a full-width bar '+JSON.stringify(controls));assert.equal(control.background,'rgba(0, 0, 0, 0)',control.label+' wears the shared composer look, not Motion\'s filled field');}
  if(process.env.MOTION_PHONE_SHOT)await page.screenshot({path:process.env.MOTION_PHONE_SHOT});
- await page.locator('.ef-assistant textarea').tap();await page.keyboard.type('Make the title bigger');
- assert.equal(await page.locator('.ef-assistant-send').isEnabled(),true,'Send is live once there is a message');
+ await chat.locator('#typein').tap();await page.keyboard.type('Make the title bigger');
+ assert.equal(await chat.locator('#typein').inputValue(),'Make the title bigger','the words land in the window\'s box');
+ assert.equal(await chat.locator('#typer button[type=submit]').isEnabled(),true,'Send is live once there is a message');
 });
 
-test('the Concierge column at 1440x900: the composer controls sit in one row inside it',{timeout:180000},async t=>{
+test('the Concierge column at 1440x900: the window\'s composer controls sit inside it and can be clicked',{timeout:180000},async t=>{
  const f=await startApplicationFixture(),browser=await chromium.launch({headless:true});t.after(async()=>{await browser.close();await f.close();});
  const page=await browser.newPage({viewport:{width:1440,height:900}});await page.goto(f.origin+'/api/motion-studio/app');await page.locator('.ef-shell').waitFor();
  const concierge=page.locator('.ef-concierge');if(!await concierge.isVisible())await page.locator('.motion-toolrow').getByRole('button',{name:'Concierge',exact:true}).click();await concierge.waitFor({state:'visible'});
- const controls=await composer(page);
+ const chat=await chatWindow(concierge);await windowControls(chat);await motionConcierge(concierge);
+ const controls=await composer(page,'.ef-concierge');
+ assert.deepEqual(REQUIRED.filter(id=>!controls.some(control=>control.id===id)),[],'every control of the window\'s composer is drawn '+JSON.stringify(controls));
  for(const control of controls){assert.equal(control.inside,true,control.label+' is inside the column '+JSON.stringify(controls));assert.equal(control.hit,true,control.label+' can be clicked '+JSON.stringify(controls));}
- for(const control of controls.filter(control=>control.label!=='Send'))assert.ok(control.width<=56,control.label+' is an icon button '+JSON.stringify(controls));
+});
+
+
+test('native media pickers open before the menu loses the click and a photo becomes a saved layer', {timeout:90000}, async t => {
+  const {f, page} = await open(t);
+  const menu = page.getByRole('dialog', {name:'Add', exact:true});
+  for (const [label, id] of [['Video…', 'videoFile'], ['Audio…', 'audioFile'], ['Photo…', 'image']]) {
+    await page.getByRole('button', {name:'Add layer', exact:true}).tap();
+    const pending = page.waitForEvent('filechooser', {timeout:3000});
+    await menu.getByRole('menuitem', {name:label, exact:true}).tap();
+    const chooser = await pending;
+    assert.equal(await chooser.element().getAttribute('id'), id);
+    assert.equal(await menu.isVisible(), true, 'the chooser must open before menu history changes');
+    if (id === 'image') {
+      await chooser.setFiles({name:'create-picker.png', mimeType:'image/png', buffer:await f.image()});
+    } else {
+      await page.locator('#' + id).dispatchEvent('cancel');
+      assert.ok(!f.state.requests.some(request => request.method === 'POST'
+        && /\/(projects|assets)$/.test(request.path)), 'cancel creates no project or asset');
+    }
+    await menu.waitFor({state:'hidden'});
+  }
+  await page.locator('#revision').filter({hasText:'revision 2'}).waitFor({timeout:30000});
+  await page.locator('#timeline').getByText('create-picker.png', {exact:true}).waitFor({state:'attached'});
+  assert.equal(f.state.requests.filter(request => request.method === 'POST' && request.path.endsWith('/assets')).length, 1);
 });

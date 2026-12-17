@@ -180,7 +180,7 @@ describe('symbols/search + reports/movers routes — auth + honest bounds (ADR-1
   });
 
   it('the movers source label states exactly what is in scope (no holdings) and carries the free-IEX lag note', () => {
-    expect(route).toContain("const MOVERS_SOURCE = 'oshal universe + your watchlist';");
+    expect(route).toContain("const MOVERS_SOURCE = 'Open Swarm universe + your watchlist';");
     expect(route).toMatch(/const MOVERS_NOTE = 'End-of-last-session daily closes on the free IEX feed/);
   });
 });

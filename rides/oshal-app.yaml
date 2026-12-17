@@ -15,10 +15,10 @@ rating:
       degrade: disable
 displayName: Get a Ride
 description: >-
-  AI transportation concierge on a real map — set pickup and destination by pin or
-  address, see the measured distance, compare Uber ride types, and hand off a ready
-  Uber ride link. Other swarm bots can ask it to plan a trip.
-version: 1.5.8
+  AI Uber Rides concierge on a real map — set pickup and destination by pin or address, see the
+  measured distance, compare ride types with labelled fare estimates, and hand off a ready deep
+  link you confirm and pay in your own Uber app.
+version: 1.5.11
 status: active
 
 source:

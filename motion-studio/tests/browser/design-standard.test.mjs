@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {startApplicationFixture,chromium} from '../application-fixture.mjs';
+import {chatWindow} from '../../../scripts/one-chat-window/kernel-window.mjs';
+import {windowAddress} from '../../../scripts/one-chat-window/today-host.mjs';
 const PHONE={viewport:{width:412,height:743},isMobile:true,hasTouch:true,deviceScaleFactor:2};
 const overlaps=(a,b)=>Boolean(a&&b&&a.x<b.x+b.width&&b.x<a.x+a.width&&a.y<b.y+b.height&&b.y<a.y+a.height);
 
@@ -17,6 +19,38 @@ async function addText(page,press){
  await page.locator('#revision').filter({hasText:'revision 2'}).waitFor({timeout:90000});
 }
 
+test('quick Add text renders visibly over the default solid', { timeout: 180000 }, async t => {
+ const { page, press } = await open(t, { viewport: { width: 1440, height: 900 } });
+ await page.getByRole('spinbutton', { name: 'Width', exact: true }).fill('320');
+ await page.getByRole('spinbutton', { name: 'Height', exact: true }).fill('180');
+ await press(page.getByRole('button', { name: 'Add layer', exact: true }));
+ await press(page.getByRole('menuitem', { name: 'Solid', exact: true }));
+ await page.locator('#revision').filter({ hasText: 'revision 2' }).waitFor();
+ await press(page.getByRole('button', { name: 'Add', exact: true }));
+ const response = page.waitForResponse(result => result.ok() && /\/revisions\/3\/preview(?:\/|-ticks\/)/.test(result.url()));
+ await press(page.getByRole('menuitem', { name: 'Text', exact: true }));
+ const { png } = await (await response).json();
+ const colors = await page.evaluate(async data => {
+  const image = new Image();
+  image.src = 'data:image/png;base64,' + data;
+  await image.decode();
+  const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
+  const context = canvas.getContext('2d');
+  context.drawImage(image, 0, 0);
+  const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+  let solid = 0, text = 0;
+  for (let offset = 0; offset < pixels.length; offset += 4) {
+   const [red, green, blue, alpha] = pixels.subarray(offset, offset + 4);
+   if (alpha === 255 && red === 255 && green === 51 && blue === 102) solid++;
+   if (alpha === 255 && red >= 245 && green >= 245 && blue >= 245) text++;
+  }
+  return { solid, text };
+ }, png);
+ assert.ok(colors.solid > 100, 'the original solid is still visible');
+ assert.ok(colors.text > 10, 'the caption contributes visible white pixels');
+ assert.equal(await page.locator('#add input[name=color]').inputValue(), '#ff3366', 'the ordinary color control retains its value');
+});
+
 test('a blank composition opens with Add layer as its one primary; + Add holds live Text, Shape, Solid, Photo, Video, Audio and Camera or light; the first layer saves it',{timeout:180000},async t=>{
  const {page,press}=await open(t);
  const contract=await page.evaluate(()=>({category:document.documentElement.dataset.dsCategory,first:document.documentElement.dataset.dsFirstAction,work:document.querySelector('[data-ds-work]')?.id,text:document.body.innerText}));
@@ -32,7 +66,6 @@ test('a blank composition opens with Add layer as its one primary; + Add holds l
  const planned=await menu.locator('[data-ds-not-yet]').count();
  assert.equal(planned,0,'RP-MOT-01 placeholders are replaced by live Video… and Audio…');
  assert.equal(await page.locator('[data-ds-backlog="RP-ALL-01"]').count(),0,'no duplicate greyed RP-ALL-01 Summarize placeholder');
- assert.equal(await page.locator('[data-concierge-prompt="Summarize"]').count(),1,'kernel-owned live Summarize prompt is present');
  const sheet=await page.locator('dialog[open]').boundingBox(),row=await page.locator('.motion-toolrow').boundingBox();assert.equal(overlaps(sheet,row),false,'the menu sheet stays clear of the bottom bar '+JSON.stringify({sheet,row}));
  await press(page.getByRole('menuitem',{name:'Text',exact:true}));await page.locator('#revision').filter({hasText:'revision 2'}).waitFor({timeout:90000});
  const saved=await page.evaluate(async()=>{const id=document.getElementById('projects').value,body=JSON.parse(await (await fetch('/api/motion-studio/projects/'+id)).text()),comp=Object.values(body.project.document.items).find(item=>item.kind.type==='Comp').kind;return{width:comp.width,height:comp.height,layers:comp.layers.map(l=>l.name),title:body.project.title};});
@@ -40,6 +73,13 @@ test('a blank composition opens with Add layer as its one primary; + Add holds l
  assert.deepEqual(await primaries(page),['Render'],'with a layer, Render is the one primary');
  assert.equal(await page.locator('#timeline .motion-row-name').filter({hasText:'Your caption'}).isVisible(),true,'the layer is a timeline row');
  assert.equal(await page.locator('#play').isEnabled(),true,'Play is live once there is a layer');
+ // RP-ALL-01: the kernel's live Summarize prompt is a starter of the one chat window the Concierge opens.
+ await press(page.locator('.motion-toolrow').getByRole('button',{name:'Concierge',exact:true}));await page.locator('dialog[open] .ef-assistant').waitFor({state:'visible'});
+ const chat=await chatWindow(page.locator('dialog[open] .ef-assistant'));
+ const where=await windowAddress(page.locator('dialog[open] .ef-assistant'));assert.deepEqual([where.path,where.app,where.bot],['/api/jarvis/','motion-studio','motion-editor'],'the bottom bar\'s Concierge opens the one chat window as Motion\'s own concierge');
+ await chat.locator('[data-concierge-prompt="Summarize"]').waitFor({state:'visible'});
+ assert.equal(await chat.locator('[data-concierge-prompt="Summarize"]').count(),1,'kernel-owned live Summarize prompt is present in the window');
+ assert.equal(await page.locator('[data-ds-backlog="RP-ALL-01"]').count(),0,'and no greyed RP-ALL-01 placeholder beside it');
 });
 
 test('on a phone the Back button closes an open sheet and stays in the app; with no layer chosen the panel shows the composition and live Motion blur controls',{timeout:180000},async t=>{
@@ -69,6 +109,159 @@ test('a diamond on a property row adds a key at the current time and opens it; U
  assert.match(await page.locator('#revision').textContent(),/revision 5/,'Cancel keeps the composition');
 });
 
+test('Motion export sends the saved work area or an explicitly selected full composition', async t => {
+ const { page, press } = await open(t);
+ await addText(page, press);
+ await press(page.locator('.motion-tool[data-tool=layers]'));
+ await press(page.getByRole('button', { name: 'Composition', exact: true }));
+ await press(page.getByRole('button', { name: 'Done', exact: true }));
+ await press(page.locator('.motion-tool[data-tool=properties]'));
+ await page.getByLabel('Start (seconds)', { exact: true }).fill('0.5');
+ await page.getByLabel('End, exclusive (seconds)', { exact: true }).fill('0.6');
+ await press(page.getByRole('button', { name: 'Save work area', exact: true }));
+ await page.locator('#revision').filter({ hasText: 'revision 3' }).waitFor();
+ await press(page.getByRole('button', { name: 'Done', exact: true }));
+ await press(page.getByRole('button', { name: 'Render', exact: true }));
+ const dialog = page.locator('dialog[open]');
+ const start = dialog.getByRole('button', { name: 'Start render', exact: true });
+ await dialog.locator('#renderSize').selectOption('320');
+ const matchesStart = request => request.method() === 'POST' && request.url().endsWith('/render-jobs');
+ // Observe the browser boundary without claiming that the fixture ran a detached native job.
+ await page.route('**/render-jobs', route => route.abort());
+ const [limited] = await Promise.all([page.waitForRequest(matchesStart), press(start)]);
+ const limitedBody = limited.postDataJSON();
+ assert.equal(limitedBody.revision, 3);
+ assert.equal(limitedBody.maxSide, 320);
+ assert.equal(limitedBody.startTick, '127008000000');
+ assert.equal(limitedBody.endTick, '152409600000');
+ await page.locator('#error').waitFor();
+ const range = dialog.locator('#renderRange');
+ assert.equal(await range.inputValue(), 'work-area');
+ await range.selectOption('composition');
+ const [full] = await Promise.all([page.waitForRequest(matchesStart), press(start)]);
+ const fullBody = full.postDataJSON();
+ assert.equal(fullBody.project, limitedBody.project);
+ assert.equal(fullBody.compId, limitedBody.compId);
+ assert.equal(fullBody.revision, limitedBody.revision);
+ assert.notEqual(fullBody.requestKey, limitedBody.requestKey);
+ assert.equal(Object.hasOwn(fullBody, 'startTick'), false);
+ assert.equal(Object.hasOwn(fullBody, 'endTick'), false);
+});
+
+test('Motion Export shows only the selected composition’s render', async t => {
+ const { page, press } = await open(t, { viewport: { width: 1400, height: 1000 } });
+ await addText(page, press);
+ const exportDialog = page.getByRole('dialog', { name: 'Export' });
+ const projectMenu = page.getByRole('button', { name: /^Composition:/ });
+ const jobId = '00000000-0000-4000-8000-000000000023';
+ let source;
+ await page.route('**/render-jobs', route => {
+  source = route.request().postDataJSON();
+  return route.fulfill({ json: { render: {
+   id: jobId, project: source.project, revision: source.revision, compId: source.compId,
+   documentSha256: 'f'.repeat(64), format: 'mp4', state: 'failed',
+   frames: 3, completedFrames: 0, maxSide: 320, error: 'motion_export_timeout',
+  } } });
+ });
+ const openExport = () => press(page.getByRole('button', { name: 'Render', exact: true }));
+ const closeExport = () => press(exportDialog.getByRole('button', { name: 'Done', exact: true }));
+ await openExport();
+ await press(exportDialog.getByRole('button', { name: 'Start render', exact: true }));
+ await exportDialog.getByText(new RegExp(jobId)).waitFor();
+ assert.match(await exportDialog.getByRole('link', { name: 'Open rendered source revision' }).getAttribute('href'), new RegExp(source.project));
+ await closeExport();
+ await press(projectMenu);
+ await press(page.getByRole('menuitem', { name: 'New', exact: true }));
+ await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Independent export');
+ await addText(page, press);
+ await openExport();
+ assert.equal(await exportDialog.getByText(new RegExp(jobId)).count(), 0);
+ assert.equal(await exportDialog.getByRole('link', { name: 'Open rendered source revision' }).count(), 0);
+ assert.equal(await exportDialog.getByRole('button', { name: 'Start render', exact: true }).isEnabled(), true);
+ assert.equal(await exportDialog.getByRole('button', { name: 'Refresh render', exact: true }).isEnabled(), false);
+ await closeExport();
+ await press(projectMenu);
+ await press(page.getByRole('menuitem', { name: 'Open…', exact: true }));
+ await press(page.getByRole('button', { name: 'Untitled composition', exact: true }));
+ await page.locator('#revision').filter({ hasText: 'Untitled composition · revision 2' }).waitFor();
+ await press(page.getByRole('dialog', { name: 'Your compositions' }).getByRole('button', { name: 'Done', exact: true }));
+ await openExport();
+ await exportDialog.getByText(new RegExp(jobId)).waitFor();
+});
+
+test('a direct render link reveals the receipt after a busy metadata read', async t => {
+ const { page, press } = await open(t, { viewport: { width: 1400, height: 1000 } });
+ await addText(page, press);
+ const project = await page.locator('#projects').inputValue();
+ const compId = await page.locator('#comps').inputValue();
+ const jobId = '00000000-0000-4000-8000-000000000024';
+ let reads = 0;
+ await page.route('**/render-jobs/' + jobId, route => {
+  reads++;
+  if (reads === 1) return route.fulfill({ status: 503, json: { error: 'motion_render_busy' } });
+  return route.fulfill({ json: { render: {
+   id: jobId, project, revision: 2, compId,
+   documentSha256: 'f'.repeat(64), sha256: 'e'.repeat(64), bytes: 521,
+   format: 'mp4', state: 'ready', frames: 3, completedFrames: 3, maxSide: 320,
+  } } });
+ });
+ await page.goto(new URL('/api/motion-studio/app?renderJob=' + jobId, page.url()).href);
+ const exportDialog = page.getByRole('dialog', { name: 'Export' });
+ const download = exportDialog.getByRole('button', { name: 'Download render', exact: true });
+ await download.waitFor({ state: 'visible' });
+ assert.equal(await download.isEnabled(), true);
+ assert.ok(reads >= 2, 'one busy read does not lose the linked render');
+ assert.match(await page.locator('#revision').textContent(), /Untitled composition · revision 2/);
+ assert.equal(await exportDialog.getByRole('link', { name: 'Open rendered source revision' }).getAttribute('href'),
+  '/api/motion-studio/app?project=' + project + '&revision=2&compId=' + compId);
+});
+
+test('MEDIA-MOTION-COCKPIT-RENDER-002 opens the ready receipt outside the cockpit frame', async t=>{
+ const {f,page,press}=await open(t,{viewport:{width:1440,height:900}});
+ await addText(page,press);
+ const project=await page.locator('#projects').inputValue(),compId=await page.locator('#comps').inputValue();
+ const jobId='00000000-0000-4000-8000-000000000026';
+ await page.context().route('**/render-jobs/'+jobId,route=>route.fulfill({json:{render:{
+  id:jobId,project,revision:2,compId,state:'ready',format:'mp4',bytes:521,
+  documentSha256:'f'.repeat(64),sha256:'e'.repeat(64),frames:3,completedFrames:3,maxSide:320,
+ }}}));
+ const source='/api/motion-studio/app?renderJob='+jobId;
+ await page.route('**/render-download-fixture',route=>route.fulfill({contentType:'text/html',
+  body:`<!doctype html><iframe title="Motion" width="100%" height="800" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads" src="${source}"></iframe>`}));
+ await page.goto(f.origin+'/render-download-fixture');
+ const frame=page.frameLocator('iframe');
+ await frame.getByRole('button',{name:'Download render',exact:true}).click();
+ const link=frame.getByRole('link',{name:'Open render download in new tab',exact:true});
+ assert.equal(await link.getAttribute('href'),source);
+ const [standalone]=await Promise.all([page.context().waitForEvent('page'),link.click()]);
+ const dialog=standalone.getByRole('dialog',{name:'Export',exact:true});
+ await dialog.getByRole('button',{name:'Download render',exact:true}).waitFor();
+ assert.match(await standalone.locator('#revision').textContent(),/revision 2/);
+ await standalone.close();
+});
+
+test('an expired render link explains how to return to the saved composition', async t => {
+ const { page, press } = await open(t, { viewport: { width: 1440, height: 900 } });
+ await addText(page, press);
+ const linkedId = '00000000-0000-4000-8000-000000000025';
+ const link = new URL('/api/motion-studio/app?renderJob=' + linkedId, page.url()).href;
+ const alert = page.locator('#error');
+ const cases = [
+  [410, 'motion_render_expired', 'This render has expired.'],
+  [404, 'motion_render_not_found', 'This render link is unavailable.'],
+ ];
+ for (const [status, code, prefix] of cases) {
+  await page.route('**/render-jobs/' + linkedId, route => route.fulfill({ status, json: { error: code } }), { times: 1 });
+  await page.goto(link);
+  await alert.filter({ hasText: prefix + ' Open the saved composition and start a new render.' }).waitFor();
+  assert.equal((await alert.textContent()).includes(code), false);
+  assert.equal(await page.getByRole('dialog', { name: 'Export' }).isVisible(), false);
+ }
+ await press(page.getByRole('region', { name: 'Your compositions' }).getByRole('button', { name: 'Untitled composition', exact: true }));
+ await page.locator('#revision').filter({ hasText: 'revision 2' }).waitFor();
+ assert.equal(await page.getByRole('button', { name: 'Render', exact: true }).isEnabled(), true);
+});
+
 test('with a composition saved the first screen is the list, newest first, with one + New that opens a blank composition',{timeout:180000},async t=>{
  const {page,press}=await open(t);await addText(page,press);
  await page.reload();await page.locator('.ef-shell').waitFor();const home=page.locator('.motion-home');await home.waitFor();
@@ -77,4 +270,31 @@ test('with a composition saved the first screen is the list, newest first, with 
  await press(page.getByRole('button',{name:'+ New',exact:true}));await home.waitFor({state:'hidden'});assert.deepEqual(await primaries(page),['Add layer']);
  await press(page.locator('.motion-doc'));await press(page.getByRole('menuitem',{name:'Open…',exact:true}));await press(page.locator('dialog[open] .motion-home-row').first());
  await page.locator('#revision').filter({hasText:'revision 2'}).waitFor();assert.equal(await page.locator('#timeline .motion-row-name').count(),1);
+});
+
+test('a lost Undo reply keeps one restore key and recovers the actual saved revision',{timeout:90000},async t=>{
+ const {page,press}=await open(t,{viewport:{width:1440,height:900}});
+ await addText(page,press);
+ const diamond=page.locator('.motion-diamond[data-path="transform/position"]');
+ await press(diamond);
+ await page.locator('#revision').filter({hasText:'revision 3'}).waitFor();
+ const requests=[];
+ page.on('request',request=>{if(request.method()==='POST'&&request.url().endsWith('/restore'))requests.push(request.postDataJSON());});
+ await page.route('**/projects/*/restore',async route=>{
+  const response=await route.fetch();
+  assert.equal(response.ok(),true);
+  await route.abort('failed');
+ },{times:1});
+ const undo=page.getByRole('button',{name:'Undo',exact:true});
+ await press(undo);
+ await page.locator('#error').filter({hasText:/could not confirm Undo.*same request/i}).waitFor({timeout:5000});
+ assert.equal(requests.length,1);
+ assert.match(await page.locator('#revision').textContent(),/revision 3/);
+ await press(undo);
+ await page.locator('#revision').filter({hasText:'revision 4'}).waitFor({timeout:15000});
+ assert.deepEqual(requests,[requests[0],requests[0]]);
+ assert.equal(requests[0].baseRevision,3);
+ assert.equal(requests[0].revision,2);
+ assert.equal(await page.locator('#timeline .keyButton').count(),0);
+ assert.equal(await page.getByRole('button',{name:'Redo',exact:true}).isEnabled(),true);
 });

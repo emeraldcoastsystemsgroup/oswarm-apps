@@ -109,7 +109,7 @@ async function kernel(path,init={}){
  return {ok:r.ok,status:r.status,body:await r.json().catch(()=>({}))};
 }
 /** @description A refusal in the kernel's own words. Pure. @param r A kernel answer. @returns The words. */
-const why=r=>!r?'this page could not reach the installation':r.status===401?'sign in through OSHAL first':'HTTP '+r.status+(r.body?.detail||r.body?.error?': '+(r.body.detail||r.body.error):'');
+const why=r=>!r?'this page could not reach the installation':r.status===401?'sign in through Open Swarm first':'HTTP '+r.status+(r.body?.detail||r.body?.error?': '+(r.body.detail||r.body.error):'');
 
 /** @description Build the panel's parts once. @param panel Its element. @param origin This page's origin. @returns The parts later reads fill. */
 function build(panel,origin){

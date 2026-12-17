@@ -137,8 +137,8 @@ test('Guide drives the shipped AI Office page into a visible owner-scoped receip
       page.waitForResponse((response) => response.url().endsWith('/api/presentations/sections/pptx') && response.status() === 200),
       page.locator('#genBtn').click(),
     ]);
-    await page.waitForFunction(() => document.querySelector('#result')?.textContent?.includes('saved to OSHAL local'));
-    assert.match(await page.locator('#result').innerText(), /saved to OSHAL local/);
+    await page.waitForFunction(() => document.querySelector('#result')?.textContent?.includes('saved to Open Swarm local'));
+    assert.match(await page.locator('#result').innerText(), /saved to Open Swarm local/);
     assert.equal(app.receipts.length, 1);
     assert.equal(app.receipts[0].owner, OWNER);
     assert.equal(app.receipts[0].body.title, 'Quarterly Review');

@@ -53,7 +53,7 @@ Module._load = function (request, ...rest) {
   return origLoad.call(this, request, ...rest);
 };
 const { createPayrollRoutes } = require('../routes/payroll-routes.js');
-const { VOID_NEGATED_COLUMNS } = require('../routes/payroll-store.js');
+const { VOID_NEGATED_COLUMNS, ytdBefore } = require('../routes/payroll-store.js');
 
 /* ── tiny harness ────────────────────────────────────────────────────────── */
 function makePool(impl) {
@@ -85,6 +85,34 @@ async function call(pool, method, route, req) {
 // Match the STATEMENT verb, not the word anywhere — `SELECT … FOR UPDATE` is a
 // read, and counting it as a write made this helper lie.
 const mutating = (pool) => pool.calls.filter((c) => /^\s*(INSERT|UPDATE|DELETE)\b/i.test(c.sql));
+
+test('same calendar pay date is included in the stub and the wage-base lookup', async () => {
+  const payDate = '2026-12-04';
+  const pool = makePool((sql) => {
+    if (sql.includes('SELECT * FROM payroll_runs')) return {rows: [{run_id: 'r1', status: 'paid', pay_date: payDate + 'T00:00:00.000Z'}]};
+    if (sql.includes('SELECT * FROM payroll_employees')) return {rows: [{employee_id: 'e1'}]};
+    if (sql.includes('SELECT * FROM payroll_run_lines')) return {rows: [{gross_cents: 150000, net_cents: 128910}]};
+    if (sql.includes('SUM(l.gross_cents)')) return {rows: [{gross: 150000, net: 128910}]};
+    if (sql.includes('SUM(l.fica_taxable_cents)')) return {rows: [{wages: 150000}]};
+    if (sql.includes('SELECT * FROM payroll_companies')) return {rows: [{company_name: 'Synthetic Payroll'}]};
+    return {rows: []};
+  });
+
+  const response = await call(pool, 'get', '/stub/:runId/:employeeId',
+    {...AUTHED, params: {runId: 'r1', employeeId: 'e1'}});
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.body.ytd.gross, 150000);
+  assert.equal(response.body.ytd.net, 128910);
+  const ytd = await ytdBefore(pool, 'user-1', {employee_id: 'e1'}, payDate, 'current-run');
+  assert.equal(ytd.taxableWagesCents, 150000);
+
+  const aggregates = pool.calls.filter(({sql}) => /SUM\(l\.(gross|fica_taxable)_cents\)/.test(sql));
+  assert.deepEqual(aggregates.map(({params}) => params), [
+    ['user-1', 'e1', 'r1', payDate, '2026'],
+    ['user-1', 'e1', 'current-run', payDate, 2026],
+  ]);
+  for (const {sql} of aggregates) assert.match(sql, /r\.pay_date::date <= \$4::date/);
+});
 
 /* ── money-action gates ──────────────────────────────────────────────────── */
 
@@ -336,6 +364,28 @@ test('TENANT ISOLATION: every payroll query BINDS user_sub to the caller', async
   assert.deepEqual(offenders, [], `queries missing tenant scoping:\n${offenders.join('\n')}`);
 });
 
+test('company filing and settlement settings reach the owner-scoped update as normalized values', async () => {
+  const pool = makePool((sql) => /payroll_company/.test(sql)
+    ? { rows: [{ user_sub: 'user-1' }], rowCount: 1 } : { rows: [], rowCount: 0 });
+  const result = await call(pool, 'put', '/company', { ...AUTHED, body: {
+    bankName: 'Fixture Savings', bsoUserId: ' test0001 ', contactName: 'Fixture Operator',
+    contactPhone: '(202) 555-0142', contactEmail: 'fixture@example.test',
+    kindOfEmployer: 'N', employmentCode: 'R', unexpectedColumn: 'forbidden',
+  } });
+  assert.equal(result.statusCode, 200);
+  const write = pool.calls.find(({ sql }) => /^UPDATE payroll_company SET/.test(sql));
+  assert.ok(write);
+  const fields = [...write.sql.matchAll(/([a-z_]+) = \$([0-9]+)/g)];
+  const values = Object.fromEntries(fields.map(([, field, position]) => [field, write.params[Number(position) - 1]]));
+  assert.deepEqual(Object.fromEntries(Object.entries(values).filter(([field]) =>
+    /^(bank_name|bso_user_id|contact_(name|phone|email)|kind_of_employer|employment_code|user_sub)$/.test(field))), {
+    bank_name: 'Fixture Savings', bso_user_id: 'TEST0001', contact_name: 'Fixture Operator',
+    contact_phone: '2025550142', contact_email: 'fixture@example.test',
+    kind_of_employer: 'N', employment_code: 'R', user_sub: 'user-1',
+  });
+  assert.ok(!write.sql.includes('unexpectedColumn'));
+});
+
 test('GET /company auto-creates the settings row for a new caller', async () => {
   const pool = makePool((sql) => /INSERT INTO payroll_company/.test(sql)
     ? { rows: [{ user_sub: 'user-1', company_name: 'My Company', pay_frequency: 'biweekly' }], rowCount: 1 }
@@ -358,6 +408,63 @@ test('run creation rejects an inverted period and a pay date before period end',
     ...AUTHED, body: { periodStart: '2026-07-01', periodEnd: '2026-07-14', payDate: '2026-07-02' } });
   assert.equal(early.statusCode, 400);
   assert.equal(early.body.error, 'bad_pay_date');
+});
+
+/** A pool that answers run creation: company settings, no prior run, the INSERT echoed back, no employees. */
+function runCreationPool(company) {
+  return makePool((sql, params) => {
+    if (/FROM payroll_company/.test(sql)) return { rows: [{ user_sub: 'user-1', pay_frequency: 'biweekly', ...company }], rowCount: 1 };
+    if (/INSERT INTO payroll_runs/.test(sql)) {
+      return { rows: [{ run_id: params[0], period_start: params[2], period_end: params[3], pay_date: params[4] }], rowCount: 1 };
+    }
+    return { rows: [], rowCount: 0 };
+  });
+}
+
+test('a pay date on a Reserve Bank HOLIDAY moves to the banking day before, and says why', async () => {
+  // Christmas Day 2026 is a Friday and a K.8 closure. A weekend-only check
+  // would have kept it and nobody would have been paid that day.
+  const pool = runCreationPool({ shift_pay_date: true });
+  const res = await call(pool, 'post', '/runs', {
+    ...AUTHED, body: { periodStart: '2026-12-07', periodEnd: '2026-12-20', payDate: '2026-12-25' } });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.payDate.requested, '2026-12-25');
+  assert.equal(res.body.payDate.payDate, '2026-12-24');
+  assert.equal(res.body.payDate.shifted, true);
+  assert.match(res.body.payDate.reason, /Christmas Day — Federal Reserve Banks are closed/);
+  const insert = pool.calls.find((c) => /INSERT INTO payroll_runs/.test(c.sql));
+  assert.equal(insert.params[4], '2026-12-24', 'the run is STORED on the day that funds');
+});
+
+test('with moving turned off the holiday pay date is kept, and the answer says it will not fund', async () => {
+  const pool = runCreationPool({ shift_pay_date: false });
+  const res = await call(pool, 'post', '/runs', {
+    ...AUTHED, body: { periodStart: '2026-12-07', periodEnd: '2026-12-20', payDate: '2026-12-25' } });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.payDate.payDate, '2026-12-25');
+  assert.equal(res.body.payDate.shifted, false);
+  assert.match(res.body.payDate.reason, /payroll would not fund\./);
+  assert.match(res.body.payDate.reason, /kept because moving pay dates is turned off in Settings/);
+});
+
+test('Friday 2026-07-03 funds: an IRS holiday is NOT a Reserve Bank closure, so the date stays', async () => {
+  const pool = runCreationPool({ shift_pay_date: true });
+  const res = await call(pool, 'post', '/runs', {
+    ...AUTHED, body: { periodStart: '2026-06-15', periodEnd: '2026-06-28', payDate: '2026-07-03' } });
+  assert.equal(res.body.payDate.payDate, '2026-07-03');
+  assert.equal(res.body.payDate.shifted, false);
+  assert.equal(res.body.payDate.reason, '');
+});
+
+test('a pay date outside the tax year the tables hold is REFUSED in words, with nothing written', async () => {
+  const pool = runCreationPool({ shift_pay_date: true });
+  const res = await call(pool, 'post', '/runs', {
+    ...AUTHED, body: { periodStart: '2026-12-21', periodEnd: '2027-01-03', payDate: '2027-01-08' } });
+  assert.equal(res.statusCode, 422);
+  assert.equal(res.body.error, 'tax_year_not_covered');
+  assert.match(res.body.message, /Pay date 2027-01-08 is in 2027\. The federal tax tables held here are for tax year 2026 only/);
+  assert.match(res.body.message, /Nothing was taken from another year/);
+  assert.deepEqual(pool.calls.filter((c) => /^\s*(INSERT|UPDATE|DELETE)\b/i.test(c.sql)), [], 'no run was created');
 });
 
 test('surface inline scripts parse (vm.Script — the world 1.0.1 lesson)', () => {

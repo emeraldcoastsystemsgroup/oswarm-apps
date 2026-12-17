@@ -84,6 +84,7 @@ const trading_engine_1 = require("@/app/trading-engine");
 const trading_routes_book_read_builders_1 = require("./trading-routes-book-read-builders");
 const trading_routes_order_flow_builders_1 = require("./trading-routes-order-flow-builders");
 const trading_routes_algo_builders_1 = require("./trading-routes-algo-builders");
+const trading_approvals_read_1 = require("./trading-approvals-read");
 const trading_portfolio_routes_1 = require("./trading-portfolio-routes");
 const trading_accounts_routes_1 = require("./trading-accounts-routes");
 const trading_manual_order_routes_1 = require("./trading-manual-order-routes");
@@ -308,5 +309,6 @@ function createTradingRoutes(ctx) {
     });
     (0, trading_routes_algo_builders_1.registerTradingAlgoRoutes)(router, ctx);
     (0, trading_routes_algo_builders_1.registerTradingTuningRoutes)(router, ctx);
+    (0, trading_approvals_read_1.registerTradingApprovalsReadRoutes)(router, ctx, logger);
     return router;
 }

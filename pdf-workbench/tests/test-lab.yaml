@@ -1,5 +1,31 @@
 version: 1
 cases:
+  - id: pdf-import-feedback
+    name: Invalid PDF uploads show a correction
+    purpose: Give the user a corrective message for a rejected PDF without changing server validation.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/import-feedback.test.mjs] }
+    expected:
+      - A synthetic non-PDF source with a PDF filename is rejected and the interface explains what to choose.
+      - The byte limit remains enforced and the multipart error tells the user to choose one file within the limit.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 10000 }
+    installation: never
+  - id: pdf-edit-contract-discovery
+    name: Find the editing contract before preparing a PDF change
+    purpose: Make ordinary notes and editable PDF requests discover the existing current contract before the real approval proposal.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/edit-contract-discovery.test.mjs] }
+    expected:
+      - The existing contract read is identified by ordinary sticky note and edit wording.
+      - The real saved edit still requires the exact revision, fresh request key and held approval.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 10000 }
+    installation: never
   - id: model
     name: Bounded immutable page model
     purpose: >-
@@ -28,8 +54,9 @@ cases:
   - id: http-tools
     name: Actual HTTP and artifact contract guards
     purpose: >-
-      Actual HTTP and artifact contract guards. Source fixture seams remain explicit; this is not
-      installed kernel admission.
+      Actual HTTP and artifact contract guards covering pdf-editing-contract, pdf-list-documents,
+      pdf-read-document, pdf-create-document, and pdf-delete-document. Source fixture seams remain
+      explicit; this is not installed kernel admission.
     level: integration
     runner:
       kind: external
@@ -38,6 +65,7 @@ cases:
         - tests/http-tools.test.mjs
     expected:
       - Actual HTTP and artifact contract guards succeeds with genuine bounded source fixtures.
+      - Tool routes for pdf-editing-contract, pdf-list-documents, pdf-read-document, pdf-create-document, and pdf-delete-document enforce auth, bounds, and schema validation.
     prerequisites:
       - runner:node
       - runtime:express-multer
@@ -110,8 +138,9 @@ cases:
   - id: workbench-browser
     name: Human PDF revision and history workflow
     purpose: >-
-      Human PDF revision and history workflow. Source fixture seams remain explicit; this is not
-      installed kernel admission.
+      Human PDF revision and history workflow covering pdf-list-sources, pdf-import-artifact,
+      pdf-restore-revision, pdf-list-documents, pdf-read-document, and pdf-create-document. Source
+      fixture seams remain explicit; this is not installed kernel admission.
     level: integration
     runner:
       kind: external
@@ -120,6 +149,7 @@ cases:
         - tests/workbench-browser.test.mjs
     expected:
       - Human PDF revision and history workflow succeeds with genuine bounded source fixtures.
+      - Tool endpoints pdf-list-sources, pdf-import-artifact, and pdf-restore-revision operate end to end alongside document list, read, and create routes.
     prerequisites:
       - runner:node
       - runtime:pypdf-pinned
@@ -247,6 +277,7 @@ cases:
     expected:
       - Actual source objects and image assets retain stable IDs through native immutable revisions.
       - Invalid drafts, phone drawers and unavailable or source-fixture AI boundaries remain explicit.
+      - The concierge is the one chat window; a turn reaches pdf-editor with the person's words alone and the automatically saved revision and selected object on the context, and an approval card waits in the window bound to that revision while native inline and form edits stay local and nothing runs before Approve.
     prerequisites:
       - runner:node
       - runtime:pypdf-pinned
@@ -276,6 +307,7 @@ cases:
         - tests/browser/phone-start.test.mjs
     expected:
       - Upload a PDF in the document menu opens the PDF in one step; More lists only what the seat can do as an opaque modal menu.
+      - MEDIA-PDF-COLD-START-001. With the real permission reply held, the document and More buttons wait and the first usable Document menu opens the PDF.
       - The first screen is a blank page under one app row (the document menu, Undo, Redo, Add text, More) with the modes as the bottom bar; every Format item on screen is under the finger.
     prerequisites:
       - runner:node
@@ -366,6 +398,7 @@ cases:
     expected:
       - Every RP-PDF-01..10 UI workflow persists or exports valid PDF/OOXML bytes and view preferences without mutating PDF bytes on view toggles.
       - Zero data-ds-not-yet placeholders remain and Concierge renders live Summarize this PDF and Ask about this page prompts.
+      - The concierge is the one chat window; its Summarize this PDF starter sends those words alone to pdf-editor with the saved document on the context, and the answer shows in the window.
     prerequisites:
       - runner:node
       - runtime:pypdf-pinned
@@ -381,3 +414,148 @@ cases:
     limits:
       timeoutMs: 180000
       maxMemoryMb: 768
+  - id: ocr-and-text-tools
+    name: Page text and OCR tool contracts and HTTP guards
+    purpose: >-
+      Verify pdf-read-page-text, pdf-start-ocr, and pdf-read-ocr-text manifest schemas, fail-closed
+      authorization bindings, and pre-storage HTTP guards for scope spoofing, invalid selectors,
+      denied permissions, and inactive callers.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/ocr-and-text-tools.test.mjs
+    expected:
+      - Manifest and authorization.yaml bind pdf-read-page-text, pdf-start-ocr, and pdf-read-ocr-text to their backing routes fail-closed.
+      - Page-text and OCR HTTP routes refuse scope spoofing, invalid revisions or languages, denied grants, and inactive callers before reaching SQL or the worker.
+    prerequisites:
+      - runner:node
+      - runtime:express-multer
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: No persistent resources are created.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 768
+    installation: never
+  - id: ocr-and-text-routes
+    name: End-to-end selectable text and Tesseract OCR routes
+    purpose: >-
+      Verify GET /documents/:document/text/:page/:offset, POST /documents/:document/ocr, and
+      GET /jobs/:job/ocr/:page/:offset against real Express routes, forced-RLS disposable PostgreSQL,
+      Poppler text extraction, and Tesseract OCR on real PDF fixtures.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/ocr-and-text-routes.test.mjs
+    expected:
+      - Selectable text reads return exact UTF-16 slices with private no-store headers and enforce 404 cross-owner, 403 denied-read, and 401 inactive refusals.
+      - Starting and reading English OCR runs real Tesseract extraction without altering original PDF bytes, replays idempotent request keys, and enforces 409 conflict, 404 ownership, 403 permission, and 401 auth refusals.
+    prerequisites:
+      - runner:node
+      - runtime:pypdf-pinned
+      - runtime:poppler-tesseract-eng
+      - service:postgres-disposable-35689
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Remove only this fixture's unique database, role, engine worker and temporary paths; preserve shared PostgreSQL 35689.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 768
+    installation: never
+  - id: tool-parity-tools
+    name: Tool parity contracts for export, delete-source, navigate and annotation updates
+    purpose: >-
+      Verify pdf-workbench 0.4.2 manifest schemas, fail-closed authorization bindings, update-annotation
+      geometry remapping and HTTP guards for pdf-export, pdf-delete-source and pdf-go-to-page.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/tool-parity-tools.test.mjs
+    expected:
+      - "Manifest declares pdf-export, pdf-delete-source, pdf-go-to-page and surface custom ops with bounded native schemas."
+      - "update-annotation remaps quadPoints and ink points on rect moves and enforces page bounds."
+    prerequisites:
+      - runner:node
+      - runtime:express-multer
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: No persistent resources are created.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 768
+    installation: never
+  - id: tool-parity-browser
+    name: Browser E2E proof for pdf-workbench 0.4.2 reader, annotations list and concierge parity
+    purpose: >-
+      Prove CREATE-TOOL-PDF-WORKBENCH-08 (pdf-export and pdf-delete-source), CREATE-TOOL-PDF-WORKBENCH-05
+      (annotations list edit/move/delete and update-annotation revisions) and CREATE-TOOL-PDF-WORKBENCH-03
+      (zoom, fit width, pinch zoom, page jump, selectable text copy, print and pdf-go-to-page navigation)
+      at 1440x900 and 412x915 touch in Chromium against real routes, PDF worker and disposable PostgreSQL.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/browser/tool-parity.test.mjs
+    expected:
+      - "Export links return verified PDF bytes under document.export and unused-source deletion refuses sources retained by history."
+      - "Annotations list edits, moves and deletes annotations into saved revisions; reader zoom, page jump, text copy, print and pdf-go-to-page work cleanly at desktop and 412px phone widths."
+    prerequisites:
+      - runner:node
+      - runtime:pypdf-pinned
+      - runtime:poppler-tesseract-eng
+      - runtime:chromium
+      - service:postgres-disposable-35689
+      - runtime:kernel-shared-ui
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Remove only this run's unique fixture database, role, browser context and temporary paths; preserve shared PostgreSQL 35689.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 768
+    installation: never
+  - id: office-opening-acceptance
+    name: PDF-converted Office documents open with text and images
+    purpose: Run the pinned PDF Python tests/office-opening-acceptance.py --execute, optionally --output proof-root.
+      Use this package converter on a real two-page PDF with text, table cells and an image. Independently open DOCX/XLSX/PPTX
+      with LibreOffice, then inspect re-exported PDFs with Poppler and Pillow. This bounded fixture permits pagination
+      reflow and does not prove general layout fidelity.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+      - tests/office-opening-acceptance.py
+    expected:
+    - All three actual Office archives have parseable XML and open in independent LibreOffice.
+    - Every output retains both-page text and table markers; DOCX and PPTX preserve independently decoded red and
+      yellow image pixels on an output page.
+    - Spreadsheet output is checked for detected cells, with no image preservation promise.
+    - APP-PDF-WORD-COLUMNS-001 keeps the complete left prose before the right prose, with genuine table cells and the following page retained.
+    - APP-PDF-WORD-TABLE-GRID-002 declares a positive grid column width for every material table column and retains its editable cells.
+    prerequisites:
+    - runner:python
+    - runtime:pdf-pinned-python
+    - runtime:libreoffice
+    - runtime:poppler-pdftotext
+    - runtime:poppler-pdftoppm
+    - runtime:pillow
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Delete only this run's unique LibreOffice profiles and temporary artifacts unless an explicit output
+        root retains its new unique child. No account, database or provider is used.
+    limits:
+      timeoutMs: 240000
+      maxMemoryMb: 1536
+    installation: never

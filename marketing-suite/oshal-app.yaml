@@ -6,12 +6,17 @@ rating:
   features: []   # no model in the loop (T0)
 displayName: Marketing
 description: >-
-  One front door for taking a product to market: the campaign board with its
-  consent gates and weekly scorecard, the compose desk and scheduled calendar,
-  your social presence and the signals you follow, and the graphics, decks and
-  clips a launch needs — with a setup page that shows what is armed and what
-  still needs you.
-version: 1.1.3
+  One front door for taking a product to market. Marketing is a group with no
+  work of its own: one toolbar that opens its member applications' screens, and
+  a setup page that shows what is armed and what still needs you. Each member
+  does its own work: Marketing Engine the campaign board with its consent gates
+  and weekly scorecard, Switchboard the compose desk and scheduled calendar,
+  Social your social presence and the signals you follow, and Brand Graphics,
+  AI Office and Video Studio the graphics, decks and clips a launch needs.
+version: 1.1.5
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
 status: active
 scope: public
 theme: light-blue

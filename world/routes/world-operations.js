@@ -2,9 +2,8 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.createWorldOperationsRoutes = createWorldOperationsRoutes;
 /**
- * /api/world/operations — operator-only. The manifest mounts it with `auth: operator`
- * (requiresAuth + requiresOperator at the mount), so no route here is reachable by a
- * non-operator. Collector runs additionally check the original caller and current native writer.
+ * /api/world/operations uses the operator role from the admitted request for the whole router.
+ * Collector runs additionally check current native writer admission.
  * Reads and writes go through the kernel's
  * world-data skill (source control on the series store); this package owns only the surface.
  */
@@ -31,14 +30,6 @@ function validCollectorRequest(body) {
 /** @description Execute one operator-requested collection without exporting credentials or manufacturing completion.
  * @param req Original operator-mounted request. @param res Express response. */
 async function runCollector(req, res) {
-    try {
-        if (!(0, authz_1.getCaller)(req).sub)
-            throw new Error('caller missing');
-    }
-    catch {
-        res.status(401).json({ error: 'authentication_required' });
-        return;
-    }
     const id = String(req.params.id);
     if (!COLLECTORS.includes(id)) {
         res.status(404).json({ error: 'unknown_world_collector' });
@@ -81,6 +72,14 @@ async function runCollector(req, res) {
  */
 function createWorldOperationsRoutes() {
     const router = (0, express_1.Router)();
+    router.use((req, res, next) => {
+        if (!(0, authz_1.getCaller)(req).sub) {
+            res.status(401).json({ error: 'authentication_required' });
+            return;
+        }
+        if ((0, authz_1.requireOperator)(req, res))
+            next();
+    });
     router.post('/collectors/:id/run', runCollector);
     // The dashboard shows its link only on a 200 here, so answer 200 only when this core carries the
     // engine half (core #1026); on an older core the page's reads would fail.

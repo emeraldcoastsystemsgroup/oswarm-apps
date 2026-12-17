@@ -36,8 +36,9 @@ export function canvasToSource(layer, asset, point) {
  * @returns {{x:number,y:number}} Canvas-space point. */
 export function sourceToCanvas(layer, asset, point) {
   const crop = layer.crop, angle = layer.rotation * Math.PI / 180;
-  const dx = (point.x / asset.width - crop.x) / crop.w * layer.w - layer.w / 2;
-  const dy = (point.y / asset.height - crop.y) / crop.h * layer.h - layer.h / 2;
+  const fx = layer.flipX ? -1 : 1, fy = layer.flipY ? -1 : 1;
+  const dx = ((point.x / asset.width - crop.x) / crop.w * layer.w - layer.w / 2) * fx;
+  const dy = ((point.y / asset.height - crop.y) / crop.h * layer.h - layer.h / 2) * fy;
   return { x: layer.x + layer.w / 2 + dx * Math.cos(angle) - dy * Math.sin(angle),
     y: layer.y + layer.h / 2 + dx * Math.sin(angle) + dy * Math.cos(angle) };
 }

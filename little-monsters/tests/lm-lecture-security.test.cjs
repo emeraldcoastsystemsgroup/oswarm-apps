@@ -140,7 +140,7 @@ function identityQuery(sql, params) {
 }
 
 function writableClassQuery(sql, params) {
-  if (!/SELECT class_id, name, subject\s+FROM lm_classes/i.test(sql)) return undefined;
+  if (!/SELECT class_id, name, subject(?:, metadata)?\s+FROM lm_classes/i.test(sql)) return undefined;
   const [classId, tenantId, role, actorId] = params;
   const found = classes.find((item) => item.class_id === classId && item.tenant_id === tenantId
     && (role === 'admin' || item.teacher_student_id === actorId));
@@ -186,6 +186,7 @@ function makePool(outsidePath = path.resolve('outside-lecture-artifact')) {
     if (lecture !== undefined) return lecture;
     const access = classAccessQuery(sql, params);
     if (access !== undefined) return access;
+    if (/^UPDATE lm_lectures SET status = 'failed'/i.test(sql)) return { rows: [], rowCount: 1 };
     if (/^(INSERT|UPDATE|DELETE)/i.test(sql)) return result([]);
     throw new Error(`unexpected lecture test SQL: ${sql}`);
   };
@@ -219,10 +220,9 @@ function appContext(pool) {
   };
 }
 
-async function callRoute(router, method, routePath, req) {
+async function callRoute(router, method, routePath, req, res = makeResponse()) {
   const handler = router.routes.get(`${method} ${routePath}`);
   assert.ok(handler, `compiled router must register ${method} ${routePath}`);
-  const res = makeResponse();
   await handler(req, res);
   return res;
 }
@@ -417,6 +417,43 @@ test('authorized upload ignores the original extension and returns no internal p
   }
 });
 
+test('private lecture uploads preserve the verified ticket owner and expose admission failures', async () => {
+  const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-lecture-owner-'));
+  const priorCwd = process.cwd();
+  process.chdir(sandbox);
+  try {
+    const pool = makePool();
+    const ctx = appContext(pool);
+    const submitted = [];
+    ctx.ticketService.createTicket = async (ticket) => {
+      submitted.push(ticket);
+      if (submitted.length === 2) throw new Error('ticket admission refused');
+      return { ticketId: 'owned-ticket' };
+    };
+    const router = uploadRoutes.createEducationLectureUploadRoutes(ctx);
+    const wav = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WAVEfmt ')]);
+    const request = () => requestFor('oidc-student-a', {
+      body: { classId: CLASS_PRIVATE_A, lectureDate: '2026-08-05', ownerSub: 'oidc-teacher-b' },
+      file: { buffer: wav, size: wav.length, mimetype: 'audio/wav' },
+    });
+    const accepted = await callRoute(router, 'post', '/process-lecture', request());
+    const refused = await callRoute(router, 'post', '/process-lecture', request());
+    assert.equal(accepted.statusCode, 201);
+    assert.equal(accepted.body.ticketId, 'owned-ticket');
+    assert.deepEqual(submitted.map((ticket) => ticket.ownerSub), ['oidc-student-a', 'oidc-student-a']);
+    assert.equal(refused.statusCode, 503);
+    assert.match(refused.body.error, /recording was saved/i);
+    assert.equal(refused.body.status, 'failed');
+    const changes = writeQueries(pool);
+    assert.equal(changes.length, 3);
+    assert.match(changes[2].sql, /^UPDATE lm_lectures SET status = 'failed'.*status = 'processing'/);
+    assert.deepEqual(changes[2].params, [changes[1].params[0], CLASS_PRIVATE_A]);
+  } finally {
+    process.chdir(priorCwd);
+    fs.rmSync(sandbox, { recursive: true, force: true });
+  }
+});
+
 test('cross-tenant transcript denial precedes credentials, RAG, model, files, storage, and writes', async () => {
   resetEffects();
   const priorKey = process.env.ANTHROPIC_API_KEY;
@@ -487,6 +524,38 @@ test('lecture read/export/audio matrix denies a peer and never touches artifacts
   assert.equal(writeQueries(pool).length, 0);
 });
 
+test('authorized lecture recording streams through the exact lasting path for playback and download', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-lecture-playback-'));
+  const previous = process.env.OSHAL_PACKAGE_DATA_DIR;
+  process.env.OSHAL_PACKAGE_DATA_DIR = dataDir;
+  try {
+    const file = security.writeRandomLectureArtifact({
+      classId: CLASS_A, instanceId: LECTURE_A, subdirectory: 'lectures',
+      prefix: 'recording', extension: 'wav', data: Buffer.from('RIFF0000WAVE'),
+    });
+    const router = readRoutes.createEducationLectureReadRoutes(appContext(makePool(file)));
+    for (const download of [undefined, '1']) {
+      const res = makeResponse();
+      res.setHeader = (name, value) => { res.header = { name, value }; };
+      res.lastingFile = (relative, options) => { res.file = { relative, ...options }; };
+      await callRoute(router, 'get', '/lectures/:lectureId/audio', requestFor('oidc-teacher-a', {
+        params: { lectureId: LECTURE_A }, query: { download },
+      }), res);
+      assert.equal(res.statusCode, 200);
+      assert.deepEqual(res.file, {
+        relative: path.relative(fs.realpathSync(dataDir), file), filename: 'lecture-recording.wav', inline: !download,
+      });
+      assert.match(res.file.relative, /^workspace-shared\/education\//);
+      assert.equal(res.sentFile, null);
+      assert.deepEqual(res.header, { name: 'content-type', value: 'audio/wav' });
+    }
+  } finally {
+    if (previous === undefined) delete process.env.OSHAL_PACKAGE_DATA_DIR;
+    else process.env.OSHAL_PACKAGE_DATA_DIR = previous;
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
 test('central lecture lookup is tenant-bound before class artifact authorization', async () => {
   const pool = makePool();
   const router = readRoutes.createEducationLectureReadRoutes(appContext(pool));
@@ -517,6 +586,18 @@ test('a student writes the lectures of their own private class and no other clas
   assert.equal(own.classId, CLASS_PRIVATE_A);
   await assert.rejects(security.authorizeLectureClassWrite(pool, student, CLASS_A), (error) => error.status === 403);
   assert.equal(writeQueries(pool).length, 0);
+});
+
+test('an authorized owner cannot start a lecture while class deletion is pending', async () => {
+  const current = classes.find((row) => row.class_id === CLASS_PRIVATE_A);
+  const owner = { studentId: STUDENT_A, role: 'student', tenantId: TENANT_A, email: null, name: 'Student A' };
+  current.metadata = { retirementStarted: true };
+  try {
+    await assert.rejects(security.authorizeLectureClassWrite(makePool(), owner, CLASS_PRIVATE_A),
+      (error) => error.status === 409 && /deletion is in progress/.test(error.message));
+  } finally {
+    delete current.metadata;
+  }
 });
 
 test('transcribeOnly turns a recording into text and keeps no lecture, file or ticket', async () => {

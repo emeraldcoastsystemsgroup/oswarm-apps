@@ -54,7 +54,7 @@ test.before(async () => {
   await app.query(MIGRATION);
 });
 test.after(async () => {
-  try { await app?.end(); await admin?.end(); } finally { execFileSync('docker', ['rm', '-f', NAME], { stdio: 'ignore' }); }
+  try { await app?.end(); await admin?.end(); } finally { execFileSync('docker', ['rm', '-f', '-v', NAME], { stdio: 'ignore' }); }
 });
 
 const rev = (n) => ({ action: 'write-file', detail: { path: 'a.gd', n }, fileCount: 1, totalBytes: 10, blob: `${n}-aaaaaaaaaaaa.json.gz`, engineBuild: null });

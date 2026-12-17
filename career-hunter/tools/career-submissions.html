@@ -154,11 +154,14 @@
   <div class="apply-counters" id="applyCounters" aria-label="Submission runs"></div>
   <p id="submissionNotice" role="status" hidden></p>
   <div id="list" data-ds-work><div class="empty">Loading…</div></div>
+  <section id="assistActivity" hidden aria-labelledby="assistActivityTitle"><h2 id="assistActivityTitle">Filled in on your Chrome</h2><div id="assistList"></div></section>
 </div>
 <div class="lb" id="lb" onclick="this.classList.remove('show')"><img id="lbimg" alt="Submission screenshot"/></div>
 
 <script src="/api/career-hunter/static/career-job-actions.js"></script>
+<script src="/api/career-hunter/static/career-status-line.js"></script>
 <script src="/api/career-hunter/static/career-submit.js"></script>
+<script src="/api/career-hunter/static/career-apply-receipt.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 // APPLICATION_PROVENANCE_START
@@ -228,13 +231,14 @@ function queueFromNative(applications, workers, submissions=[]){
       :!a.nativeTicketId?'Approval saved; finish queueing this application.'
       :!a.nativeWorkId?'Ticket saved; finish starting the approved application.'
       :'Approved and waiting for your browser worker.';
-    const lane={queued:'queued',claimed:'submitting',reviewing:'submitting',submitting:'submitting',submitted:'applied',needs_you:'needs_you',failed:'failed',unknown:'needs_you',cancelled:'dismissed'}[a.status]||'needs_you';
+    const lane={queued:'queued',claimed:'submitting',reviewing:'submitting',submitting:'submitting',submitted:'applied',needs_you:'needs_you',failed:'failed',unknown:'needs_you',cancelled:'dismissed',resolved_sent:'applied',resolved_not_sent:'dismissed'}[a.status]||'needs_you';
     return {ticketId:a.id,submissionId:a.id,postingId:a.postingId,title:a.title,company:a.company,lane,status:a.status,
       executionState:['claimed','reviewing','submitting'].includes(a.status)?'working':'settled',
       executionDetail:a.reason||({queued:queuedDetail,claimed:'Worker claimed this application.',reviewing:'Filling and verifying your approved application.',submitting:'Final action authorized; awaiting employer confirmation.'}[a.status]||a.status),
       canResume:a.status==='queued'&&!a.nativeWorkId&&!expired,
       updatedAt:a.updatedAt,jobUrl:a.url,assignedClientId:a.nativeNodeId,questions:a.questions||[],milestones:a.milestones||[],
-      metrics:a.metrics,confirmationFile:a.confirmationFile,application_source:a.status==='submitted'?'worker-reported':null};
+      presses:a.presses||[],pressesAllowed:a.pressesAllowed,pressPictures:a.pressPictures||[],confirmationText:a.confirmationText,
+      metrics:a.metrics,confirmationFile:a.confirmationFile,application_source:a.status==='submitted'?'worker-reported':a.status==='resolved_sent'?'manual-mark':null};
   });
   const submittedIds=new Set(nativeItems.map(i=>i.postingId));
   // A job Career only picked (approval_required) is not activity: it leads Saved in My jobs until the person prepares or removes it.
@@ -314,7 +318,7 @@ function beatHtml(t,b){
 function storyHtml(it){
   if(it.submissionId){
     const evidence=it.confirmationFile?`<p><a target="_blank" rel="noopener" href="/api/career-hunter/submission-queue/${encodeURIComponent(it.submissionId)}/confirmation">View retained employer confirmation ↗</a></p>`:'';
-    return `<div class="story"><p>${esc(it.executionDetail||'')}</p>${(it.milestones||[]).map(m=>`<p>✓ ${esc(m.replace(/_/g,' '))}</p>`).join('')}${it.metrics?`<p>${esc(it.metrics.actions||0)} actions · ${esc(it.metrics.screenshots||0)} screenshots</p>`:''}${evidence}${it.status==='needs_you'&&it.questions?.length?`<button class="btn" onclick="answerSubmission('${it.submissionId}',${Number(it.postingId)})">Answer employer questions</button>`:''}</div>`;
+    return `<div class="story"><p>${esc(it.executionDetail||'')}</p>${CareerStatusLine.pressHistory(it)}${it.metrics?`<p>${esc(it.metrics.actions||0)} actions · ${esc(it.metrics.screenshots||0)} screenshots</p>`:''}${evidence}${it.status==='needs_you'&&it.questions?.length?`<button class="btn" onclick="answerSubmission('${it.submissionId}',${Number(it.postingId)})">Answer employer questions</button>`:''}</div>`;
   }
   const beats=stories[it.ticketId];
   if(beats===undefined) return `<div class="story"><div class="empty">Loading the run…</div></div>`;
@@ -476,10 +480,24 @@ async function poll(){
   }finally{pollBusy=false;}
 }
 
+/* Fill it in on my Chrome: each assisted application, its state, its job, and the receipt of what Career did once it has one. */
+const ASSIST_WORDS={approved:'Opening the form',queued:'Waiting for your computer',running:'Career is filling in the form',waiting:'Waiting for you',ready:'Ready for you to submit',
+  submitted:'Submitted by you',not_seen:'Not seen yet',paused:'Paused',failed:'Your computer stopped',stopped:'Stopped'};
+let assistSig='';
+async function renderAssist(){
+  let runs=[];
+  try{const r=await fetch('/api/career-hunter/apply-runs',{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);runs=(await r.json()).runs||[];}
+  catch(e){console.warn('career: assisted applications unread',e.message);return;}
+  const sig=JSON.stringify(runs.map(r=>[r.id,r.status,r.updatedAt]));if(sig===assistSig)return;assistSig=sig;
+  $('assistActivity').hidden=!runs.length;
+  $('assistList').innerHTML=runs.map(r=>`<details class="assist-row" data-run="${esc(r.id)}"><summary><b>${esc(r.title)}</b> · ${esc(r.company)} · ${esc(ASSIST_WORDS[r.status]||r.status)}</summary><p><a href="/api/career-hunter/board-native?view=queue&amp;application=${encodeURIComponent(r.postingId)}&amp;step=review" data-career-tool="career-board">Open this application</a></p><div data-receipt></div></details>`).join('');
+  $('assistList').querySelectorAll('details').forEach(d=>d.addEventListener('toggle',()=>{if(d.open&&unread(d))CareerApplyReceipt.mount(d.dataset.run,d.querySelector('[data-receipt]'));}));
+}
+const unread=d=>!d.querySelector('[data-receipt]').childElementCount;
 const nsel=$('nodeSel');
 if(nsel) nsel.addEventListener('change', ()=>{ lastSig=''; poll(); });
 loadWorkers();
-poll();
-setInterval(()=>{ if(!document.hidden){loadWorkers();poll();} }, 15000);
+poll();renderAssist();
+setInterval(()=>{ if(!document.hidden){loadWorkers();poll();renderAssist();} }, 15000);
 </script>
 </body></html>

@@ -2,6 +2,7 @@
  *
  *
  *
+ *
  * FRAMEWORK-COUPLED: OSHAL_CORE_ROOT=$HOME/Documents/projects/oshal/src node --test tests/design-studio.spec.mjs
  */
 import { test, before, after, afterEach } from 'node:test';
@@ -133,8 +134,11 @@ test('Close the phase binds the engine\'s read and records the closure; the body
   assert.deepEqual(femur.rangeRad, [-2.0944, 2.0944]); assert.equal(femur.continuousNm, d.joints[1].usableNm); assert.equal(femur.stallNm, d.servo.stallNm);
   assert.equal(after.json.walker.policySha256, 'fixture-sha-d15f6a7d2048e7ce'); assert.equal(after.json.walker.kind, 'certified-gait');
   assert.deepEqual(after.json.node, { kind: 'hexapod', endpoint: 'http://spider-pi.local:7421' });
-  assert.equal(after.json.plant.tickS, null, 'the rail listing states no tick rate, so none is invented');
-  assert.ok(after.json.missing.some((m) => /plant\.tickS/.test(m)));
+  assert.equal(after.json.plant.tickS, 0.02, 'B3: plant.tickS is derived from the hexapod rail node tickHz (50 Hz -> 0.02 s)');
+  assert.equal(after.json.senses.find((s) => s.name === 'lidar').rateHz, 10);
+  assert.equal(after.json.senses.find((s) => s.name === 'imu').rateHz, 100);
+  assert.equal(after.json.senses.find((s) => s.name === 'joints').rateHz, 50);
+  assert.deepEqual(after.json.missing, [], 'B3: a closed spider publishes plant.tickS and senses[].rateHz with missing: []');
   assert.equal(after.json.senses.find((s) => s.name === 'lidar').mount, 'Head (LiDAR nose)');
   // The brief: Confirm the brief closes it; Edit the brief re-opens the walkthrough with the words.
   await page.click('#act-brief'); await page.locator('#close-dialog[open]').waitFor({ timeout: 5000 }); await page.click('#close-dialog button[value="close"]');
@@ -143,9 +147,15 @@ test('Close the phase binds the engine\'s read and records the closure; the body
   await page.click('#act-brief'); await page.locator('#studio[data-screen="new"][data-ready="1"]').waitFor({ timeout: 10000 });
   assert.equal(await text('#title'), 'Edit the brief'); assert.equal(await page.locator('#new-name').inputValue(), 'spider-18');
   assert.equal(await page.locator('#proposal-card').isHidden(), true, 'the chain is kept when the brief is edited');
+  assert.equal(await text('#create'), 'Save the brief');
+  assert.equal(await page.locator('#create').isVisible(), true);
+  await page.fill('#new-name', 'spider-18 revised');
+  await page.click('#create');
+  await page.locator('#title').filter({ hasText: 'spider-18 revised' }).waitFor({ timeout: 15000 });
+  assert.equal((await api('GET', `/projects/${id}`)).json.project.name, 'spider-18 revised');
   // A stale closure: the design moves on, the closure says so.
   f.design.massBudget.totalG += 1;
-  await goto(`#/product/${id}`);
+  await reload();
   assert.equal(await page.locator('#studio').getAttribute('data-screen'), 'product');
   assert.match(await text('#poster-design .closed'), /^stale · closed/);
   assert.equal(await text('#act-design'), 'Close the phase');
@@ -166,7 +176,7 @@ test('absent engines read "no engine on this swarm for this phase"; a failed rea
   await reload();
   assert.equal(await stage('controller'), 'failed'); assert.match(await text('#controller-stage'), /^embodied is not working on this installation right now: engine unavailable \(fixture\)\. Try again later/); assert.doesNotMatch(await text('#controller-stage'), /\/api\//);
   assert.equal(await stage('simulate'), 'failed'); assert.match(await text('#simulate-stage'), /^embodied is not working on this installation right now: fixture_failure\. Try again later/);
-  assert.equal(await stage('electrical'), 'refused'); assert.match(await text('#electrical-stage'), /^Circuit Lab refused this account \(HTTP 403\)$/);
+  assert.equal(await stage('electrical'), 'refused'); assert.match(await text('#electrical-stage'), /^Circuit Lab refused this account \(HTTP 403\) — access required: ask an administrator to assign your account a role for Circuit Lab/);
   assert.equal(await stage('design'), 'parts-complete', 'the design still reads');
   assert.equal(await text('#act-controller'), 'Node status');
   await page.click('#act-controller');
@@ -597,4 +607,96 @@ test('any machine, not only the example: a product from a brief with parts the p
   const late = await api('POST', `/projects/${id}/orders`, { action: 'press', input: { phase: 'simulate', button: 'Run the baselines' } });
   assert.equal(late.json.order.status, 'failed', JSON.stringify(late.json.order.result)); assert.match(late.json.order.result.refused, /no Run the baselines button/); assert.ok(late.json.order.result.buttons.includes('Build the plant'));
 });
+
+test('B9: Design poster checks each joint\'s clearance in mm, blocks parts-complete on interference, and reports strength honesty', async () => {
+  await open({ models: [], reports: cannedReports([]) });
+  const created = await api('POST', '/projects', { example: 'lift-1' });
+  const id = created.json.project.id;
+  await goto(`#/product/${id}`);
+  await page.click('#act-design'); await page.locator('#make-dialog[open]').waitFor({ timeout: 5000 }); await page.locator('#make-close:not([disabled])').waitFor({ timeout: 30000 });
+  const n = Number(await page.locator('#studio').getAttribute('data-reads')); await page.click('#make-close'); await page.locator(`#studio[data-reads="${n + 1}"]`).waitFor({ timeout: 15000 });
+  assert.equal(await stage('design'), 'parts-complete');
+  assert.match(await text('#design-fit-note'), /carriage-slide \+1\.00 mm/);
+  assert.match(await text('#design-strength-note'), /No engine strength estimate measured for 2 kg payload on carriage/);
+  assert.equal(await page.locator('#design-strength-note').getAttribute('data-strength-status'), 'unmeasured');
+  // Shrink the carriage pocket to 38x38 mm around the 40x40 mm column -> -1.00 mm interference blocks parts-complete.
+  const carriage = f.models.find((m) => m.source && m.source.designStudio && m.source.designStudio.part === 'carriage');
+  carriage.features[0].params.size = [38, 38, 42];
+  await reload();
+  assert.equal(await stage('design'), 'interference');
+  assert.equal(await text('#design-figure'), '-1.00 mm');
+  assert.match(await text('#design-stage'), /carriage-slide \(column \/ carriage\): -1\.00 mm interference/);
+  assert.equal(await text('#act-design'), 'Open in CAD Studio', 'interference blocks Close the phase / parts-complete');
+  // Restore pocket clearance and bind a measured engine strength result -> poster displays the measured safety factor.
+  carriage.features[0].params.size = [42, 42, 42];
+  const cur = (await api('GET', `/projects/${id}`)).json.bindings.design.artifact;
+  await api('POST', `/projects/${id}/bind`, { phase: 'design', artifact: { ...cur, read: { ...(cur.read || {}), strength: { engine: 'calculix-fea', safetyFactor: 2.35, maxStressMpa: 18.4, allowableStressMpa: 43.2 } } } });
+  await reload(); // the product is already open: the same address makes no new read, Reload does
+  assert.equal(await stage('design'), 'parts-complete');
+  assert.equal(await page.locator('#design-strength-note').getAttribute('data-strength-status'), 'ok');
+  assert.match(await text('#design-strength-note'), /safety factor 2\.35 \(18\.4 MPa \/ 43\.2 MPa\) measured by calculix-fea/);
+});
+
+test('an explicit CAD mass target withholds Design closure but keeps the prototype printable', async () => {
+  await open({ design: null, models: [], cadBox: { title: 'Desk label prototype' } });
+  const model = f.models[0];
+  model.features = [{ kind: 'hole' }];
+  model.report.massG = 104.21;
+  const made = await api('POST', '/projects', { name: 'Desk label holder', brief: {
+    what: 'A freestanding holder for a folded paper desk label', requirements: ['hold the paper upright'], targets: { massG: 50 },
+  } });
+  assert.equal(made.status, 201);
+  const id = made.json.project.id;
+  const bound = await api('POST', `/projects/${id}/bind`, {
+    phase: 'design', artifact: { engine: 'cad-studio', kind: 'cad-models', modelIds: [f.cadBoxId] },
+  });
+  assert.equal(bound.status, 201);
+  await goto(`#/product/${id}`);
+  assert.equal(await stage('design'), 'over-mass');
+  assert.match(await text('#design-stage'), /104\.21 g.*50 g target/);
+  assert.equal(await text('#act-design'), 'Open in CAD Studio');
+  assert.equal(await text('#act-fabricate'), 'Make the print set');
+  assert.equal(await page.locator('#act-fabricate').isEnabled(), true);
+
+  delete model.report.massG;
+  await reload();
+  assert.equal(await stage('design'), 'mass-unverified');
+  assert.match(await text('#design-stage'), /mass unavailable.*50 g target/);
+  assert.equal(await text('#act-design'), 'Open in CAD Studio');
+
+  model.report.massG = 50;
+  await reload();
+  assert.equal(await stage('design'), 'parts-complete');
+  assert.match(await text('#design-stage'), /50 g.*50 g target/);
+  assert.equal(await text('#act-design'), 'Close the phase');
+});
+
+test('B15: Pi bay thermal solve option in brief and honest reasoned-only phase closure banner/metadata in Chromium', async () => {
+  await open({});
+  await goto('#/new');
+  await page.fill('#new-name', 'pi-rover');
+  await page.fill('#new-what', 'a wheeled Pi rover');
+  await page.fill('#new-requirements', 'holds a Raspberry Pi\ntwo drive motors');
+  await page.check('#new-thermal-solve');
+  await page.locator('#new-thermal-note').waitFor({ state: 'visible', timeout: 5000 });
+  await page.fill('#new-thermal-note', 'Pi 5 active cooler in vented bay');
+  await page.locator('#proposal li.unsolved').waitFor({ timeout: 5000 });
+  assert.match(await text('#proposal li.unsolved'), /Pi bay thermal solve.*no thermal engine/i);
+  await page.click('#create');
+  await page.locator('#studio[data-screen="product"][data-ready="1"]').waitFor({ timeout: 10000 });
+  assert.match(await text('#brief-thermal-note'), /Pi bay thermal solve requested.*no thermal engine measured this yet \(reasoned only\): Pi 5 active cooler in vented bay/);
+  assert.equal(await stage('mechanical'), 'reasoned');
+  assert.match(await text('#mechanical-unmeasured-banner'), /No engine measured this phase \(reasoned only\)/);
+  await page.click('#act-mechanical');
+  await page.locator('#close-dialog[open]').waitFor({ timeout: 5000 });
+  assert.match(await text('#close-what'), /No engine measured this phase \(reasoned only\)/);
+  await page.fill('#close-evidence', 'drive torque checked by hand');
+  await page.fill('#close-revision', 'hand-calc-r1');
+  await page.click('#close-dialog button[value="close"]');
+  await page.locator('#poster-mechanical[data-closed="1"]').waitFor({ timeout: 10000 });
+  assert.equal(await page.locator('#poster-mechanical .closed').getAttribute('data-reasoned-only'), '1');
+  assert.match(await text('#poster-mechanical .closed'), /^closed \(reasoned only — no engine measured this phase\)/);
+  assert.equal(await page.locator('.phase-step-pill[data-phase="mechanical"]').getAttribute('data-reasoned-only'), '1');
+});
+
 

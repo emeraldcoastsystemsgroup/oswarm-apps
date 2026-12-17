@@ -87,8 +87,9 @@
         <div class="form">
           <label class="field">
             <span>Import audio file (.wav, .mp3, .ogg, .flac)</span>
-            <input type="file" id="audio-file-input" accept="audio/*">
+            <input type="file" id="audio-file-input" accept="audio/*" aria-describedby="audio-import-status">
           </label>
+          <p id="audio-import-status" class="status error" role="status" aria-live="polite"></p>
           <label class="field">
             <span>Instrument generator</span>
             <select id="select-instrument-type">
@@ -146,26 +147,31 @@
     <!-- Center Stage: Transport, ADR-208 Macros, Multitrack Waveform Timeline & Track Table -->
     <section class="pane wb-center" aria-label="Multitrack timeline">
       <div class="transport-bar">
-        <div class="button-row">
-          <button id="btn-play" class="btn primary" type="button">
-            <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.5v11l9-5.5-9-5.5z"/></svg>
-            <span>Play</span>
-          </button>
-          <button id="btn-pause" class="btn secondary" type="button">Pause</button>
-          <button id="btn-stop" class="btn secondary" type="button">Stop</button>
-          <button id="btn-transport-record" class="btn danger" type="button">Record Take</button>
-        </div>
-        <div class="timecode-readout" id="timecode">00:00.000</div>
-        <div class="button-row">
-          <button id="btn-slice-at-playhead" class="btn ghost" type="button">Slice</button>
-          <button id="btn-loop-all" class="btn ghost" type="button">Loop 16s</button>
-        </div>
-        <div class="meter-box">
-          <span class="meter-label">LUFS</span>
-          <div class="meter-bar-bg">
-            <div id="master-lufs-fill" class="meter-bar-fill"></div>
+        <div class="transport-main">
+          <div class="button-row">
+            <button id="btn-play" class="btn primary" type="button">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.5v11l9-5.5-9-5.5z"/></svg>
+              <span>Play</span>
+            </button>
+            <button id="btn-pause" class="btn secondary" type="button">Pause</button>
+            <button id="btn-stop" class="btn secondary" type="button">Stop</button>
+            <button id="btn-transport-record" class="btn danger" type="button">Record Take</button>
           </div>
-          <span id="master-lufs-value" class="meter-val">-14.0 LUFS</span>
+          <div class="timecode-readout" id="timecode">00:00.000</div>
+        </div>
+        <div class="transport-tools">
+          <div class="button-row">
+            <button id="btn-slice-at-playhead" class="btn ghost" type="button">Slice</button>
+            <button id="btn-loop-all" class="btn ghost" type="button">Loop 16s</button>
+            <button id="btn-save-mobile" class="btn secondary" type="button">Save Revision</button>
+          </div>
+          <div class="meter-box">
+            <span class="meter-label">LUFS</span>
+            <div class="meter-bar-bg">
+              <div id="master-lufs-fill" class="meter-bar-fill"></div>
+            </div>
+            <span id="master-lufs-value" class="meter-val">-14.0 LUFS</span>
+          </div>
         </div>
       </div>
 
@@ -230,6 +236,7 @@
             </div>
           </div>
         </div>
+        <p id="master-export-status" class="status" role="status" aria-live="polite"></p>
       </section>
 
       <section class="pane-section" id="channel-strip-section">
@@ -367,6 +374,7 @@
   <script src="/api/audio/dsp_synth.js"></script>
   <script src="/api/audio/dsp_engine.js"></script>
   <script src="/api/audio/audio-ui-helpers.js"></script>
+  <script src="/api/audio/ui/audio-session.js"></script>
   <script src="/api/audio/audio.js"></script>
 </body>
 </html>

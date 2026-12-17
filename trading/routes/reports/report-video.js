@@ -126,7 +126,7 @@ async function reportToFilm(pool, owner, body, now) {
 async function tickVideos(deps, owner, body, now) {
  const { session, saved } = await reportToFilm(deps.pool, owner, body, now);
  if (!saved) return { status: 200, body: { ok: true, session, waiting: 'report', videos: [],
-  message: 'No saved OSHAL report yet. The daily report schedule saves it at 5:05 pm Central; this job films it afterwards.' } };
+  message: 'No saved Open Swarm report yet. The daily report schedule saves it at 5:05 pm Central; this job films it afterwards.' } };
  const report = JSON.parse(saved.payload);
  if (!(report.live || []).length) return { status: 200, body: { ok: true, session, waiting: 'accounts', videos: [],
   message: 'This report has no connected accounts, so there is nothing to film. Local paper accounts stay in the briefing.' } };

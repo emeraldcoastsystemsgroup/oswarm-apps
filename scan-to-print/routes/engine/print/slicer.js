@@ -1,9 +1,12 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SLICER_TIMEOUT_ENV = exports.SLICER_CMD_ENV = void 0;
+exports.GCODE_SLICE_LIMITS = exports.GCODE_PROFILES = exports.SLICER_TIMEOUT_ENV = exports.SLICER_CMD_ENV = void 0;
 exports.resolveSlicerConfig = resolveSlicerConfig;
 exports.buildSlicerArgv = buildSlicerArgv;
 exports.sliceStl = sliceStl;
+exports.resolveSlicerBackend = resolveSlicerBackend;
+exports.defaultGcodeProfileForKind = defaultGcodeProfileForKind;
+exports.parseGcodeSliceSettings = parseGcodeSliceSettings;
 /** @description Environment variable names this module reads. */
 exports.SLICER_CMD_ENV = 'SCAN_TO_PRINT_SLICER_CMD';
 exports.SLICER_TIMEOUT_ENV = 'SCAN_TO_PRINT_SLICER_TIMEOUT_MS';
@@ -79,5 +82,93 @@ async function sliceStl(config, inputPath, outputPath, execFileImpl, outputExist
         const stderr = typeof error.stderr === 'string' ? error.stderr.slice(-4000) : '';
         return { ok: false, durationMs: Date.now() - started, stderr, error: message };
     }
+}
+/**
+ * @description Determine whether G-code slicing is configured via explicit CLI command or the package engine.
+ * @param env - Environment (checked for SCAN_TO_PRINT_SLICER_CMD first).
+ * @param engineConfigured - True when the package's slicer engine (`slice_gcode`) is configured.
+ * @returns Backend and resolved command config (when backend is `'command'`).
+ */
+function resolveSlicerBackend(env, engineConfigured) {
+    let command = null;
+    try {
+        command = resolveSlicerConfig(env);
+    }
+    catch {
+        command = null;
+    }
+    if (command)
+        return { configured: true, backend: 'command', command };
+    if (engineConfigured)
+        return { configured: true, backend: 'engine', command: null };
+    return { configured: false, backend: 'none', command: null };
+}
+/** @description Generic G-code profiles supported by the package slicer engine (`slice_gcode`). */
+exports.GCODE_PROFILES = ['marlin', 'klipper'];
+const GCODE_PROFILE_ALIASES = {
+    generic: 'marlin', marlin: 'marlin', octoprint: 'marlin', prusalink: 'marlin', klipper: 'klipper', moonraker: 'klipper',
+};
+/** @description Bounds for generic STL-to-G-code slicing settings (mirrored by engine/slicer_worker.py). */
+exports.GCODE_SLICE_LIMITS = Object.freeze({
+    layerHeightMm: Object.freeze({ min: 0.05, max: 0.6, default: 0.2 }),
+    infillPct: Object.freeze({ min: 0, max: 100, default: 15 }),
+    wallLoops: Object.freeze({ min: 1, max: 10, default: 2 }),
+    nozzleTempC: Object.freeze({ min: 150, max: 320, default: 210 }),
+    bedTempC: Object.freeze({ min: 0, max: 120, default: 60 }),
+});
+/** @description Default generic G-code profile for an HTTP printer host kind. */
+function defaultGcodeProfileForKind(printerKind) {
+    return printerKind === 'moonraker' ? 'klipper' : 'marlin';
+}
+function readBoundedGcodeNum(raw, key, integer) {
+    const value = raw[key];
+    if (value === undefined || value === null || value === '')
+        return undefined;
+    if (typeof value !== 'number' || !Number.isFinite(value))
+        throw new RangeError(`${key} must be a finite number`);
+    const { min, max } = exports.GCODE_SLICE_LIMITS[key];
+    if (integer && !Number.isInteger(value))
+        throw new RangeError(`${key} must be an integer between ${min} and ${max}`);
+    if (value < min || value > max)
+        throw new RangeError(`${key} must be between ${min} and ${max}`);
+    return value;
+}
+/**
+ * @description Parse optional bounded generic G-code settings from a request body.
+ * @param input - Plain object carrying optional slice settings.
+ * @returns Only the explicitly provided, validated fields.
+ * @throws RangeError when any supplied setting is outside bounds.
+ */
+function parseGcodeSliceSettings(input) {
+    if (input === undefined || input === null)
+        return {};
+    if (typeof input !== 'object' || Array.isArray(input))
+        throw new RangeError('sliceSettings must be an object');
+    const raw = input;
+    const out = {};
+    const lh = readBoundedGcodeNum(raw, 'layerHeightMm', false);
+    if (lh !== undefined)
+        out.layerHeightMm = lh;
+    const infill = readBoundedGcodeNum(raw, 'infillPct', true);
+    if (infill !== undefined)
+        out.infillPct = infill;
+    const walls = readBoundedGcodeNum(raw, 'wallLoops', true);
+    if (walls !== undefined)
+        out.wallLoops = walls;
+    const nozzle = readBoundedGcodeNum(raw, 'nozzleTempC', true);
+    if (nozzle !== undefined)
+        out.nozzleTempC = nozzle;
+    const bed = readBoundedGcodeNum(raw, 'bedTempC', true);
+    if (bed !== undefined)
+        out.bedTempC = bed;
+    if (raw.profile !== undefined && raw.profile !== null && raw.profile !== '') {
+        if (typeof raw.profile !== 'string')
+            throw new RangeError('profile must be a string');
+        const mapped = GCODE_PROFILE_ALIASES[raw.profile.trim().toLowerCase()];
+        if (!mapped)
+            throw new RangeError(`unknown generic profile "${raw.profile}"`);
+        out.profile = mapped;
+    }
+    return out;
 }
 //# sourceMappingURL=slicer.js.map

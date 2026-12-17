@@ -57,7 +57,8 @@ def wait_until(check, seconds, what):
 
 
 def start_database(name):
-    run('docker', 'run', '-d', '--rm', '--name', name, '-e', 'POSTGRES_USER=kernel', '-e', 'POSTGRES_PASSWORD=kernel',
+    run('docker', 'run', '-d', '--rm', '--name', name, '--tmpfs', '/var/lib/postgresql/data:rw,size=256m',
+        '-e', 'POSTGRES_USER=kernel', '-e', 'POSTGRES_PASSWORD=kernel',
         '-e', 'POSTGRES_DB=kernel', '-p', '127.0.0.1::5432', 'postgres:16')
     def ready():
         return subprocess.run(['docker', 'exec', name, 'pg_isready', '-U', 'kernel', '-d', 'kernel', '-h', '127.0.0.1'],

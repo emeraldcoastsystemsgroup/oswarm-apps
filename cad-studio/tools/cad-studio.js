@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const ENGINE_DOWN = 'The CAD engine is not answering on this installation, so parts cannot be built right now. Try again shortly.';
   const ENGINE_SHORT = 'The CAD engine is not answering on this installation.';
-  const state = { models: [], model: null, revisions: [], caps: null, viewer: null, editing: null, lastSeen: '', pollTimer: null, selection: 0, listRequest: 0, previewRequest: 0, building: {}, writes: new Set(), densityShown: null, editBaseline: '' };
+  const state = { models: [], model: null, revisions: [], caps: null, viewer: null, editing: null, lastSeen: '', pollTimer: null, selection: 0, listRequest: 0, previewRequest: 0, building: {}, writes: new Set(), densityShown: null, budgetShown: null, editBaseline: '', creating: false };
 
   /** Capture user selection without reconstructing or changing server authority. */
   const selection = () => ({ epoch: state.selection, modelId: state.model && state.model.model_id });
@@ -22,7 +22,7 @@
   /** Begin an explicit part selection; same-part background refresh never resets the draft form. */
   function clearSelection() {
     state.selection += 1; stopPoll(); clearPreview();
-    state.model = null; state.revisions = []; state.lastSeen = ''; state.densityShown = null;
+    state.model = null; state.revisions = []; state.lastSeen = ''; state.densityShown = null; state.budgetShown = null;
     $('model-panel').hidden = true; $('features-panel').hidden = true; $('empty-panel').hidden = false;
     $('feature-submit').disabled = false; $('header-title').textContent = ''; renderPartControls(false);
     endEdit(); renderStop();
@@ -74,9 +74,11 @@
   async function refreshEngine() {
     if (enginePollStopped) return;
     try {
-      const caps = await api('/capabilities');
+      const caps = await api('/capabilities', { signal: AbortSignal.timeout(15000) });
       if (enginePollStopped) return;
+      const firstContract = !state.caps;
       state.caps = caps;
+      if (firstContract) renderTypeOptions();
       renderEngine(caps.engine);
     } catch (_) {
       if (enginePollStopped) return;
@@ -120,7 +122,13 @@
   }
   function showBuild(build) {
     if (!build) return;
-    if (build.ok) return;
+    if (build.ok) {
+      if (Array.isArray(build.budgetExceeded) && build.budgetExceeded.length) {
+        const names = build.budgetExceeded.map((b) => (b.featureId || ('#' + (b.index + 1))) + ' (' + b.ms + ' ms)').join(', ');
+        toast('Feature timing budget exceeded and discarded: ' + names + '.', 'error');
+      }
+      return;
+    }
     if (build.code === 'capability_unavailable' || build.code === 'engine_busy' || build.code === 'engine_timeout') { renderEngine({ connected: false, lastError: buildWords(build) }); void refreshEngine(); }
     toast('Rebuild failed: ' + buildWords(build), 'error');
   }
@@ -181,15 +189,25 @@
   }
   /** The base box a new part starts from, in mm; the person changes it in Properties once the part is open. */
   const NEW_PART = { title: 'Untitled part', base: { kind: 'box', sizeX: 60, sizeY: 40, sizeZ: 30 } };
-  /** New part opens a ready part at once: no prompt (DS-30); its name is edited in place and its base in Properties. */
+  function setCreating(creating) {
+    state.creating = creating;
+    const command = $('new-model');
+    command.disabled = creating;
+    command.textContent = creating ? 'Creating part…' : 'New part';
+    editorFoundation?.refresh();
+  }
+  /** Create the initial base and keep both entry points in sync while the engine responds. */
   async function createModel() {
+    if (state.creating) return;
     const intent = selection();
+    setCreating(true);
     try {
       const out = await api('/models', { method: 'POST', json: { title: NEW_PART.title, base: Object.assign({}, NEW_PART.base) } });
       if (!applyResponse(out, intent, true)) return;
       await loadModels(); if (!selected(intent)) return;
-      startPoll(); // the part opening on the canvas is the confirmation; no toast (§4.8)
+      closeMenu(); startPoll(); // the part opening on the canvas is the confirmation; no toast (§4.8)
     } catch (e) { if (!selected(intent)) return; if (e.body && e.body.model) applyResponse(e.body, intent, true); if (e.body && e.body.build) showBuild(e.body.build); else toast(e.message, 'error'); }
+    finally { setCreating(false); }
   }
   /** Rename puts the caret in the part's heading, where the name is edited in place (no prompt). */
   function startRename() {
@@ -232,6 +250,9 @@
     const density = (m.settings && m.settings.densityGcm3) || (state.caps && state.caps.defaults.densityGcm3) || 1.24;
     if (!densityDirty()) $('density').value = density;
     state.densityShown = { id: m.model_id, value: Number(density) };
+    const budgetEl = $('feature-budget-ms');
+    const budget = (m.settings && m.settings.featureBudgetMs) || (state.caps && state.caps.defaults && state.caps.defaults.featureBudgetMs) || 60000;
+    if (budgetEl) { if (!budgetDirty()) budgetEl.value = budget; state.budgetShown = { id: m.model_id, value: Number(budget) }; }
   }
   function renderBase(m) {
     const b = m.base || {};
@@ -257,12 +278,29 @@
     card.appendChild(el('dl', {}, rows.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])));
     if (m.failure_reason) card.appendChild(el('p', { class: 'feature-error', text: 'Last rebuild failed: ' + m.failure_reason + ' (showing revision ' + m.revision + ')' }));
     const links = $('downloads'); links.replaceChildren();
-    ['step', 'stl', 'obj', '3mf', 'svg-front', 'svg-top', 'svg-right', 'svg-iso', 'report'].forEach((k) => { const u = exportUrl(m, k); if (u) links.appendChild(el('a', { href: u + '&download', text: k.toUpperCase() })); });
+    ['step', 'stl', 'obj', '3mf', 'svg-front', 'svg-top', 'svg-right', 'svg-iso', 'report'].forEach((key) => {
+      const url = exportUrl(m, key);
+      if (url) links.appendChild(el('a', { href: url + '&download', text: key.toUpperCase(),
+        onclick: (event) => { event.preventDefault(); void downloadArtifact(m, key, url); } }));
+    });
   }
   function renderViews(m) {
-    const wrap = $('views'); wrap.replaceChildren();
-    if (!m.artifacts) return;
-    ['front', 'top', 'right', 'iso'].forEach((v) => { const url = m.artifacts['svg-' + v]; if (url) wrap.appendChild(el('figure', {}, [el('img', { src: url + '&t=' + Date.parse(m.updated_at), alt: v + ' view' }), el('figcaption', { text: v.toUpperCase() })])); });
+    const wrap = $('views'), disclosure = wrap.closest('details');
+    const version = JSON.stringify([m.model_id, m.revision, m.updated_at]);
+    if (wrap.dataset.drawingVersion === version) return;
+    wrap.replaceChildren();
+    delete wrap.dataset.drawingVersion;
+    if (!m.artifacts || (disclosure && !disclosure.open)) return;
+    wrap.dataset.drawingVersion = version;
+    for (const view of ['front', 'top', 'right', 'iso']) {
+      const url = m.artifacts['svg-' + view];
+      if (!url) continue;
+      const image = el('img', { alt: view + ' view', onerror: () => {
+        if (wrap.dataset.drawingVersion === version) delete wrap.dataset.drawingVersion;
+      } });
+      image.src = url + '&t=' + Date.parse(m.updated_at);
+      wrap.appendChild(el('figure', {}, [image, el('figcaption', { text: view.toUpperCase() })]));
+    }
   }
   async function loadStl(m) {
     clearPreview();
@@ -307,27 +345,52 @@
     m.features.forEach((f, i) => {
       const st = statusOf(m, f.id);
       const failed = st && st.ok === false;
+      const overBudget = failed && st.code === 'budget_exceeded';
+      const timing = st && typeof st.ms === 'number' && Number.isFinite(st.ms)
+        ? el('span', { class: 'feature-timing' + (overBudget ? ' over-budget' : ''), 'data-feature-ms': String(st.ms), text: (overBudget ? 'budget exceeded · ' : '') + st.ms + ' ms' })
+        : null;
+      const headChildren = [
+        el('button', { class: 'cad-feature-selection', text: String(i + 1)+'. '+f.type+(f.label?' — '+f.label:''), 'aria-pressed': String(state.editing===f.id), onclick: () => {if(featureDraft()&&state.editing!==f.id)return toast('Save or cancel your feature form first.','error');if(!featureDraft())beginEdit(f);} }),
+      ];
+      if (timing) headChildren.push(timing);
+      headChildren.push(el('details', { class: 'cad-feature-menu' }, [el('summary', {text:'Actions'}),
+        el('button', {text:'Move earlier',onclick:()=>moveFeature(f.id,i-1)}),el('button',{text:'Move later',onclick:()=>moveFeature(f.id,i+1)}),
+        el('button',{text:'Native parameter form',onclick:()=>{beginEdit(f);editorFoundation?.showFeatureForm();}}),
+        el('button',{text:f.enabled?'Disable':'Enable',onclick:()=>updateFeature(f.id,{enabled:!f.enabled})}),el('button',{text:'Remove feature',onclick:()=>removeFeature(f.id)})]));
       const item = el('li', { class: (failed ? 'failed ' : '') + (f.enabled ? '' : 'disabled ') + (state.editing === f.id ? 'selected' : '') }, [
-        el('div', { class: 'feature-head' }, [
-          el('button', { class: 'cad-feature-selection', text: String(i + 1)+'. '+f.type+(f.label?' — '+f.label:''), 'aria-pressed': String(state.editing===f.id), onclick: () => {if(featureDraft()&&state.editing!==f.id)return toast('Save or cancel your feature form first.','error');if(!featureDraft())beginEdit(f);} }),
-          el('details', { class: 'cad-feature-menu' }, [el('summary', {text:'Actions'}),
-            el('button', {text:'Move earlier',onclick:()=>moveFeature(f.id,i-1)}),el('button',{text:'Move later',onclick:()=>moveFeature(f.id,i+1)}),
-            el('button',{text:'Native parameter form',onclick:()=>{beginEdit(f);editorFoundation?.showFeatureForm();}}),
-            el('button',{text:f.enabled?'Disable':'Enable',onclick:()=>updateFeature(f.id,{enabled:!f.enabled})}),el('button',{text:'Remove feature',onclick:()=>removeFeature(f.id)})]),
-        ]),
+        el('div', { class: 'feature-head' }, headChildren),
         el('div', { class: 'feature-params', text: paramsText(f.params) }),
       ]);
-      if (failed) item.appendChild(el('div', { class: 'feature-error', text: 'skipped: ' + st.error }));
+      if (failed) item.appendChild(el('div', { class: 'feature-error', text: (overBudget ? 'budget exceeded: ' : 'skipped: ') + st.error }));
       list.appendChild(item);
     });
   }
   function renderRevisions() {
     const list = $('revisions'); list.replaceChildren();
-    state.revisions.forEach((r) => list.appendChild(el('li', {}, [
-      el('span', { text: 'r' + r.revision + ' · ' + new Date(r.created_at).toLocaleString() + ' · ' + r.featureCount + ' features · ' + (r.volumeMm3 !== null && r.volumeMm3 !== undefined ? fmt(Number(r.volumeMm3) / 1000, 2) + ' cm³' : '') }),
-      el('span', { class: 'spacer', style: 'flex:1' }),
-      state.model && r.revision !== state.model.revision ? el('button', { class: 'link', text: 'restore', onclick: () => restoreRevision(r.revision) }) : el('span', { class: 'muted', text: 'current' }),
-    ])));
+    const m = state.model;
+    const stem = m ? (String(m.title || '').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'part') : 'part';
+    state.revisions.forEach((r) => {
+      const stlUrl = m ? BASE + '/models/' + encodeURIComponent(m.model_id) + '/artifacts/stl?revision=' + r.revision : '';
+      const row = [
+        el('span', { text: 'r' + r.revision + ' · ' + new Date(r.created_at).toLocaleString() + ' · ' + r.featureCount + ' features · ' + (r.volumeMm3 !== null && r.volumeMm3 !== undefined ? fmt(Number(r.volumeMm3) / 1000, 2) + ' cm³' : '') }),
+        el('span', { class: 'spacer', style: 'flex:1' }),
+      ];
+      if (m) {
+        row.push(el('a', {
+          class: 'link',
+          href: '#print-r' + r.revision,
+          'data-print-revision': String(r.revision),
+          'data-artifact-source': stlUrl,
+          'data-artifact-type': 'model/stl',
+          'data-artifact-name': stem + '-r' + r.revision + '.stl',
+          'data-artifact-ui': 'context',
+          text: 'Print in Scan to Print',
+          onclick: (ev) => { ev.preventDefault(); viewportTools?.openPrinterSheet?.(r.revision); },
+        }));
+      }
+      row.push(m && r.revision !== m.revision ? el('button', { class: 'link', text: 'restore', onclick: () => restoreRevision(r.revision) }) : el('span', { class: 'muted', text: 'current' }));
+      list.appendChild(el('li', {}, row));
+    });
   }
 
   // ── Feature editing ────────────────────────────────────────────────────────
@@ -336,16 +399,24 @@
   const JSON_PLACEHOLDERS = { points: '[[0,0],[30,0],[0,30]]', path: '[[0,0],[0,40],[30,40]]', size: '[x, y, z]', center: '[x, y, z]',
     sections: '[{"points":[[-10,-10],[10,-10],[10,10],[-10,10]],"offset":20},{"points":[[-5,-5],[5,-5],[5,5],[-5,5]],"offset":50}]' };
   const BOOLEAN_PARAMS = new Set(['through', 'ruled']);
+  const STRING_PARAMS = new Set(['text']);
   function renderTypeOptions() {
     const sel = $('feature-type'); sel.replaceChildren();
     Object.keys((state.caps && state.caps.contract.features) || {}).forEach((t) => sel.appendChild(el('option', { value: t, text: t })));
     renderParamsForm({});
   }
-  function fieldFor(name, doc, value) {
+  function fieldFor(name, doc, value, type) {
     const enumMatch = /one of|\(default '([^']+)'\)/.test(doc) ? doc : null;
-    const selectors = { edges: state.caps.contract.edgeSelectors, openFace: state.caps.contract.faceSelectors, axis: state.caps.contract.axes, plane: state.caps.contract.planes, pathPlane: state.caps.contract.planes, keep: ['below', 'above'], mode: ['add', 'cut'] };
+    const selectors = {
+      edges: state.caps.contract.edgeSelectors, openFace: state.caps.contract.faceSelectors,
+      face: ['top', 'bottom', 'front', 'back', 'left', 'right'], axis: state.caps.contract.axes,
+      plane: state.caps.contract.planes, pathPlane: state.caps.contract.planes,
+      keep: ['below', 'above'], kind: ['external', 'internal'], handedness: ['right', 'left'],
+      mode: type === 'text' ? ['emboss', 'deboss'] : ['add', 'cut'],
+    };
     if (selectors[name]) { const s = el('select', { 'data-param': name }, [el('option', { value: '', text: '(default)' })].concat(selectors[name].map((v) => el('option', { value: v, text: v })))); if (value !== undefined) s.value = String(value); return s; }
     if (BOOLEAN_PARAMS.has(name)) { const s = el('select', { 'data-param': name }, [el('option', { value: '', text: '(default)' }), el('option', { value: 'true', text: 'true' }), el('option', { value: 'false', text: 'false' })]); if (value !== undefined) s.value = String(value); return s; }
+    if (STRING_PARAMS.has(name)) return el('input', { type: 'text', 'data-param': name, 'data-string': '1', placeholder: 'Open Swarm', value: value !== undefined ? String(value) : '', style: 'width:220px' });
     if (JSON_PLACEHOLDERS[name]) return el('input', { type: 'text', 'data-param': name, 'data-json': '1', placeholder: JSON_PLACEHOLDERS[name], value: value !== undefined ? JSON.stringify(value) : '', style: 'width:220px' });
     void enumMatch;
     return el('input', { type: 'number', step: 'any', 'data-param': name, value: value !== undefined ? String(value) : '' });
@@ -358,7 +429,7 @@
     if (!spec) return;
     [['required', spec.required], ['optional', spec.optional]].forEach(([group, params]) => Object.entries(params).forEach(([name, doc]) => {
       form.appendChild(el('label', { text: name + (group === 'required' ? ' *' : '') }));
-      form.appendChild(fieldFor(name, doc, values[name]));
+      form.appendChild(fieldFor(name, doc, values[name], type));
       form.appendChild(el('div', { class: 'doc', text: doc }));
     }));
   }
@@ -368,6 +439,7 @@
       const name = node.getAttribute('data-param'); const raw = node.value;
       if (raw === '' || raw === undefined) return;
       if (node.getAttribute('data-json')) { params[name] = JSON.parse(raw); return; }
+      if (node.getAttribute('data-string')) { params[name] = raw; return; }
       if (BOOLEAN_PARAMS.has(name)) { params[name] = raw === 'true'; return; }
       params[name] = node.tagName === 'SELECT' ? raw : Number(raw);
     });
@@ -430,7 +502,10 @@
   async function saveSettings() {
     if (!state.model) return;
     const intent = selection();
-    try { applyResponse(await api('/models/' + intent.modelId, { method: 'PATCH', json: { settings: { densityGcm3: Number($('density').value) } }, rebuilds: intent.modelId }), intent); } catch (e) { if (selected(intent)) toast(e.message, 'error'); }
+    const settings = { densityGcm3: Number($('density').value) };
+    const budgetEl = $('feature-budget-ms');
+    if (budgetEl && budgetEl.value !== '') settings.featureBudgetMs = Math.round(Number(budgetEl.value));
+    try { applyResponse(await api('/models/' + intent.modelId, { method: 'PATCH', json: { settings }, rebuilds: intent.modelId }), intent); } catch (e) { if (selected(intent)) toast(e.message, 'error'); }
   }
 
   /** Stop the selected part's running rebuild; the server keeps the part at its last good revision. */
@@ -450,22 +525,30 @@
   // tick while a press is in progress and for 1.5 s after it. Registered on the window's capture phase from the start, so
   // it also sees presses that a planned control keeps from the page's own handlers.
   let pressedUntil = 0;
+  let pollPending = false;
   if (typeof window.addEventListener === 'function') window.addEventListener('pointerdown', () => { pressedUntil = Date.now() + 1500; }, true);
   function startPoll() {
     stopPoll();
     state.lastSeen = state.model ? state.model.updated_at : '';
     state.pollTimer = setInterval(async () => {
-      if (!state.model || document.hidden || Date.now() < pressedUntil) return;
+      if (pollPending || exportInFlight || !state.model || document.hidden || Date.now() < pressedUntil) return;
       const intent = selection(), model = state.model;
+      pollPending = true;
       try {
-        const out = await api('/models/' + model.model_id);
+        const out = await api('/models/' + model.model_id, {
+          signal: AbortSignal.timeout(75000),
+        });
         if (!selected(intent) || state.model !== model || out.model.model_id !== model.model_id || olderModel(out.model)) return;
         if (out.model.updated_at !== state.lastSeen) { state.lastSeen = out.model.updated_at; state.model = out.model; state.revisions = out.revisions || []; renderModel(); loadModels().catch(() => {}); }
         renderEngine(out.engine);
-      } catch (_) { /* transient */ }
+      } catch (_) { /* The next tick can recover from a transient read failure. */ }
+      finally { pollPending = false; }
     }, 3000);
   }
-  function stopPoll() { if (state.pollTimer) clearInterval(state.pollTimer); state.pollTimer = null; }
+  function stopPoll() {
+    if (state.pollTimer) clearInterval(state.pollTimer);
+    state.pollTimer = null;
+  }
 
   // ── Side by side with the concierge (the shared document handoff) ─────────
   /** True when the feature form holds input the part does not have yet: a changed edit, or any value for a new feature. */
@@ -479,9 +562,13 @@
     const shown = state.densityShown;
     return Boolean(shown && state.model && shown.id === state.model.model_id && Number($('density').value) !== shown.value);
   }
+  function budgetDirty() {
+    const shown = state.budgetShown, elBudget = $('feature-budget-ms');
+    return Boolean(shown && elBudget && state.model && shown.id === state.model.model_id && Number(elBudget.value) !== shown.value);
+  }
   async function settleWrites() { while (state.writes.size) await Promise.allSettled(Array.from(state.writes)); }
   const newerModel = (a, b) => a.revision > b.revision || Date.parse(a.updated_at) > Date.parse(b.updated_at);
-  const draftWords = () => [featureDraft() ? 'feature in the editor' : '', densityDirty() ? 'density' : ''].filter(Boolean).join(' and ');
+  const draftWords = () => [featureDraft() ? 'feature in the editor' : '', densityDirty() ? 'density' : '', budgetDirty() ? 'feature budget' : ''].filter(Boolean).join(' and ');
   /** The saved part's identity and revision: what the assistant is told it is reading. */
   function documentSnapshot(m) {
     return { app: 'cad-studio', screen: 'surface', surface: 'cad-studio', recordId: m.model_id, title: String(m.title).slice(0, 200),
@@ -496,7 +583,7 @@
     const id = state.model.model_id;
     const unsaved = (what) => new Error('The ' + what + ' you are editing could not be saved (' + $('toast').textContent + '). It is still on the page; correct or clear it, then ask again.');
     if (featureDraft()) { await submitFeature(); await settleWrites(); if (featureDraft()) throw unsaved('feature'); }
-    if (densityDirty()) { await saveSettings(); await settleWrites(); if (densityDirty()) throw unsaved('density'); }
+    if (densityDirty() || budgetDirty()) { await saveSettings(); await settleWrites(); if (densityDirty() || budgetDirty()) throw unsaved('settings'); }
     if (!state.model || state.model.model_id !== id) throw new Error('The open part changed while it was being saved. Ask again from the part you want to edit.');
     return documentSnapshot(state.model);
   }
@@ -564,7 +651,44 @@
     return null;
   }
   /** The saved file's name: the part's title made safe, then its kind's extension (the native kernel sends no Content-Disposition). */
-  function fileName(title, key) { return (String(title || '').replace(/[^A-Za-z0-9_.-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'part') + '.' + (key === 'report' ? 'json' : key.startsWith('svg-') ? key.slice(4) + '.svg' : key); }
+  function fileName(model, key) {
+    const title = String(model.title || '').replace(/[^A-Za-z0-9_.-]+/g, '_');
+    if (key === 'obj' || key === 'mtl') return `${title.slice(0, 60) || 'model'}-r${model.revision}.${key}`;
+    const extension = key === 'report' ? 'json' : key.startsWith('svg-') ? key.slice(4) + '.svg' : key;
+    return `${title.replace(/^_+|_+$/g, '').slice(0, 60) || 'part'}.${extension}`;
+  }
+  let exportInFlight = false;
+  /** Check the attachment before requesting it so a busy response leaves the editor open. */
+  async function downloadArtifact(model, key, url) {
+    if (exportInFlight) { toast('A download is already being prepared.'); return; }
+    exportInFlight = true;
+    toast('Preparing the saved part download…');
+    try {
+      const path = new URL(url, window.location.href);
+      const route = BASE + '/models/' + encodeURIComponent(model.model_id) + '/artifacts/' + key;
+      if (path.origin !== window.location.origin || path.pathname !== route || path.searchParams.get('revision') !== String(model.revision)) {
+        throw new Error('The saved file changed. Reopen the part before downloading.');
+      }
+      path.searchParams.set('download', '1');
+      const href = path.pathname + path.search;
+      const response = await fetch(href, { method: 'HEAD', credentials: 'same-origin', signal: AbortSignal.timeout(75000) });
+      if ([429, 502, 503, 504].includes(response.status)) throw new Error('CAD Studio is busy. Try the download again.');
+      const type = response.headers.get('content-type') || '';
+      if (!response.ok || response.redirected || type !== 'application/octet-stream') {
+        throw new Error('The saved file is unavailable. Reopen the part and try the download again.');
+      }
+      const link = el('a', { href, download: fileName(model, key) });
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      toast('Download requested.');
+    } catch (error) {
+      toast(error.name === 'TimeoutError' ? 'The download took too long. Try it again.' :
+        error instanceof TypeError ? 'The connection was interrupted. Try the download again.' : error.message, 'error');
+    } finally {
+      exportInFlight = false;
+    }
+  }
   /** The Export sheet lists the files this revision has, the first one chosen. */
   function renderExport(m) {
     const list = $('export-list'); if (!list) return;
@@ -578,9 +702,8 @@
     const chosen = document.querySelector('input[name="export-kind"]:checked');
     const url = chosen ? exportUrl(state.model, chosen.value) : null;
     if (!state.model || !chosen || !url) return;
-    const link = el('a', { href: url + '&download', download: fileName(state.model.title, chosen.value) });
-    document.body.appendChild(link); link.click(); link.remove();
     $('export-sheet').close();
+    void downloadArtifact(state.model, chosen.value, url);
   }
   let asking = null;
   /**
@@ -629,19 +752,9 @@
   // ── Boot ───────────────────────────────────────────────────────────────────
   let editorFoundation = null;
   let viewportTools = null;
-  window.CadStudioApp = { getState: () => state, getModel: () => state.model, getViewer: () => state.viewer, api, toast };
-  async function boot() {
-    window.addEventListener('pagehide', stopEnginePoll);
-    const {bindCadFoundation}=await import('/api/cad-studio/assets/editor-foundation-adapter.mjs');
-    editorFoundation=await bindCadFoundation({state,createPart:()=>createModel(),dirty:()=>featureDraft()||densityDirty(),prepare:prepareDocumentHandoff,selectBase:()=>{if(featureDraft())return toast('Save or cancel the feature form before selecting the base.','error');endEdit();editorFoundation.refresh();},changeProperty:async(key,value)=>{
-      const intent=selection(),m=state.model,feature=m.features.find(f=>f.id===state.editing);let path='/models/'+m.model_id,body;
-      if(feature){body=key==='label'?{label:value}:key==='enabled'?{enabled:value}:{params:{[key.slice(6)]:typeof feature.params[key.slice(6)]==='object'?JSON.parse(value):value}};path+='/features/'+feature.id;}
-      else body=key==='title'?{title:value}:key==='density'?{settings:{densityGcm3:value}}:{base:{...m.base,[key.slice(5)]:value}};
-      const out=await api(path,{method:'PATCH',json:body,rebuilds:intent.modelId});if(!applyResponse(out,intent))throw new Error('The part changed while rebuilding.');if(out.build&&out.build.ok===false)throw new Error(buildWords(out.build));if(feature){const latest=state.model.features.find(f=>f.id===feature.id);if(latest)beginEdit(latest);}
-    }});
-    viewportTools = window.CadViewportTools ? window.CadViewportTools.initCadViewportTools(window.CadStudioApp) : null;
-    try { state.caps = await api('/capabilities'); renderEngine(state.caps.engine); renderTypeOptions(); } catch (e) { toast('Capabilities unavailable: ' + e.message, 'error'); }
-    $('new-model').addEventListener('click', () => { closeMenu(); createModel().catch((e) => toast(e.message, 'error')); });
+  window.CadStudioApp = { getState: () => state, getModel: () => state.model, getViewer: () => state.viewer, api, toast, ask };
+  function wirePartActions() {
+    $('new-model').addEventListener('click', () => { createModel().catch((e) => toast(e.message, 'error')); });
     $('rename-model').addEventListener('click', () => { closeMenu(); startRename(); });
     $('delete-model').addEventListener('click', () => { closeMenu(); deleteModel(); });
     $('rebuild-model').addEventListener('click', () => { closeMenu(); rebuildModel(); });
@@ -652,6 +765,44 @@
     $('feature-cancel').addEventListener('click', endEdit);
     $('mesh-upload').addEventListener('change', (ev) => { uploadMesh(ev.target.files[0]); ev.target.value = ''; });
     $('save-settings').addEventListener('click', saveSettings);
+  }
+  async function loadEditorModule() {
+    const url = BASE + '/assets/editor-foundation-adapter.mjs';
+    try { return await import(url); }
+    catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      return import(url + '?retry=' + Date.now());
+    }
+  }
+  function showEditorStartupFailure() {
+    $('engine-pill').textContent = 'Editor unavailable';
+    $('part-menu').disabled = true;
+    $('export-model').hidden = true;
+    $('cancel-rebuild').hidden = true;
+    $('empty-panel').replaceChildren(
+      el('p', { role: 'status', text: 'The CAD editor could not load. Retry to open the same page.' }),
+      el('button', { class: 'primary', type: 'button', text: 'Retry opening CAD Studio', onclick: () => location.reload() }),
+    );
+  }
+  async function bindEditor() {
+    const {bindCadFoundation}=await loadEditorModule();
+    editorFoundation=await bindCadFoundation({state,createPart:()=>createModel(),dirty:()=>featureDraft()||densityDirty(),prepare:prepareDocumentHandoff,selectBase:()=>{if(featureDraft())return toast('Save or cancel the feature form before selecting the base.','error');endEdit();editorFoundation.refresh();},changeProperty:async(key,value)=>{
+      const intent=selection(),m=state.model,feature=m.features.find(f=>f.id===state.editing);let path='/models/'+m.model_id,body;
+      if(feature){body=key==='label'?{label:value}:key==='enabled'?{enabled:value}:{params:{[key.slice(6)]:typeof feature.params[key.slice(6)]==='object'?JSON.parse(value):value}};path+='/features/'+feature.id;}
+      else body=key==='title'?{title:value}:key==='density'?{settings:{densityGcm3:value}}:{base:{...m.base,[key.slice(5)]:value}};
+      const out=await api(path,{method:'PATCH',json:body,rebuilds:intent.modelId});if(!applyResponse(out,intent))throw new Error('The part changed while rebuilding.');if(out.build&&out.build.ok===false)throw new Error(buildWords(out.build));if(feature){const latest=state.model.features.find(f=>f.id===feature.id);if(latest)beginEdit(latest);}
+    }});
+  }
+  async function boot() {
+    wirePartActions();
+    window.addEventListener('pagehide', stopEnginePoll);
+    try { await bindEditor(); }
+    catch { showEditorStartupFailure(); return; }
+    viewportTools = window.CadViewportTools ? window.CadViewportTools.initCadViewportTools(window.CadStudioApp) : null;
+    $('views').closest('details')?.addEventListener('toggle', (event) => {
+      if (event.currentTarget.open && state.model) renderViews(state.model);
+    });
+    void refreshEngine();
     window.addEventListener('pagehide', stopPoll);
     registerDocumentHandoff();
     await loadModels().catch((e) => toast(e.message, 'error'));

@@ -25,10 +25,23 @@ roles:
       - { permission: career.administer, scope: own }
 bindings:
   http:
+    - { id: goals-ui, method: GET, path: /goals, allOf: [app.open] }
+    - { id: goals-state, method: GET, path: /goals/state, allOf: [career.read] }
+    - { id: goals-wake, method: POST, path: /goals/wake, allOf: [career.read, career.execute] }
+    - { id: goals-run-all, method: POST, path: /goals/run-all, allOf: [career.read, career.execute] }
+    - { id: goals-run, method: POST, path: /goals/:id/run, allOf: [career.read, career.execute] }
+    - { id: goals-settings, method: POST, path: /goals/:id/settings, allOf: [career.change] }
+    - { id: goals-answer, method: POST, path: /goals/answer, allOf: [career.change] }
     - { id: interview-ui, method: GET, path: /interview, allOf: [app.open] }
     - { id: interview-read, method: GET, path: /interview/:postingId, allOf: [career.read] }
     - { id: interview-prepare, method: POST, path: /interview/:postingId/prepare, allOf: [career.execute] }
     - { id: interview-practice, method: POST, path: /interview/:postingId/practice, allOf: [career.execute] }
+    - { id: interview-step, method: POST, path: /interview/:postingId/step, allOf: [career.change] }
+    - { id: interview-helper-sweep, method: POST, path: /interview-helper/sweep, allOf: [career.execute] }
+    - { id: interview-study, method: POST, path: /interview/:postingId/study, allOf: [career.execute] }
+    - { id: interview-study-remove, method: POST, path: /interview/:postingId/study/remove, allOf: [career.change] }
+    - { id: interview-study-sent, method: POST, path: /interview/:postingId/study/sent, allOf: [career.change] }
+    - { id: interview-study-package, method: GET, path: /interview/:postingId/study-package, allOf: [career.read] }
     - { id: submission-list, method: GET, path: /submission-queue, allOf: [career.read] }
     - { id: submission-review, method: GET, path: /submission-review/:postingId, allOf: [career.read] }
     - { id: submission-approve, method: POST, path: /submission-queue, allOf: [career.change] }
@@ -36,9 +49,63 @@ bindings:
     - { id: submission-start, method: POST, path: /submission-queue/:id/start, allOf: [career.execute] }
     - { id: submission-sync, method: POST, path: /submission-queue/:id/sync, allOf: [career.change] }
     - { id: submission-answers, method: POST, path: /submission-queue/:id/answers, allOf: [career.change] }
+    - { id: submission-resolve, method: POST, path: /submission-queue/:id/resolve, allOf: [career.change] }
+    - { id: submission-press-picture, method: GET, path: /submission-queue/:id/press-picture/:step, allOf: [career.read] }
+    - { id: submission-outcome-picture, method: GET, path: /submission-queue/:id/outcome-picture, allOf: [career.read] }
     - { id: submission-cancel, method: POST, path: /submission-queue/:id/cancel, allOf: [career.change] }
     - { id: submission-confirmation, method: GET, path: /submission-queue/:id/confirmation, allOf: [career.read] }
+    - { id: apply-review, method: GET, path: /apply-review/:postingId, allOf: [career.read] }
+    - { id: apply-runs, method: GET, path: /apply-runs, allOf: [career.read] }
+    - { id: apply-approve, method: POST, path: /apply-runs, allOf: [career.change] }
+    - { id: apply-bind, method: POST, path: /apply-runs/:id/bind, allOf: [career.change] }
+    - { id: apply-start, method: POST, path: /apply-runs/:id/start, allOf: [career.execute] }
+    - { id: apply-go-on, method: POST, path: /apply-runs/:id/go-on, allOf: [career.execute] }
+    - { id: apply-sync, method: POST, path: /apply-runs/:id/sync, allOf: [career.change] }
+    - { id: apply-not-sent, method: POST, path: /apply-runs/:id/not-sent, allOf: [career.change] }
+    - { id: apply-kept, method: POST, path: /apply-runs/:id/kept, allOf: [career.change] }
+    - { id: apply-record-answers, method: POST, path: /apply-runs/:id/record-answers, allOf: [career.change] }
+    - { id: apply-receipt, method: GET, path: /apply-runs/:id/receipt, allOf: [career.read] }
+    - { id: apply-picture, method: GET, path: /apply-runs/:id/picture/:attempt/:n, allOf: [career.read] }
+    - { id: apply-confirmation, method: GET, path: /apply-runs/:id/confirmation, allOf: [career.read] }
+    - { id: apply-batch-read, method: GET, path: /apply-batch, allOf: [career.read] }
+    - { id: apply-batch-approve, method: POST, path: /apply-batch, allOf: [career.change, career.execute] }
+    - { id: apply-batch-advance, method: POST, path: /apply-batch/advance, allOf: [career.execute] }
+    - { id: apply-batch-tick, method: POST, path: /apply-batch/tick, allOf: [career.execute] }
+    - { id: apply-batch-go-on, method: POST, path: /apply-batch/go-on, allOf: [career.execute] }
+    - { id: apply-batch-pause, method: POST, path: /apply-batch/pause, allOf: [career.change] }
+    - { id: apply-batch-stop, method: POST, path: /apply-batch/stop, allOf: [career.change] }
+    - { id: apply-batch-skip, method: POST, path: /apply-batch/skip, allOf: [career.change] }
+    - { id: apply-batch-next, method: POST, path: /apply-batch/next, allOf: [career.change] }
+    - { id: apply-batch-clear, method: POST, path: /apply-batch/clear, allOf: [career.change] }
+    - { id: didnt-go-through, method: GET, path: /didnt-go-through, allOf: [career.read] }
+    - { id: apply-quality, method: GET, path: /apply-quality, allOf: [career.read] }
+    - { id: answers-to-review-ui, method: GET, path: /answers-to-review-ui, allOf: [app.open] }
+    - { id: answers-to-review, method: GET, path: /answers-to-review, allOf: [career.read] }
+    - { id: answers-to-review-refresh, method: POST, path: /answers-to-review/refresh, allOf: [career.change, career.execute] }
+    - { id: answers-to-review-approve, method: POST, path: /answers-to-review/approve, allOf: [career.change, career.execute] }
+    - { id: answers-to-review-skip, method: POST, path: /answers-to-review/skip, allOf: [career.change] }
+    - { id: answers-to-review-reopen, method: POST, path: /answers-to-review/reopen, allOf: [career.change] }
+    - { id: regenerate-read, method: GET, path: /regenerate, allOf: [career.read] }
+    - { id: regenerate-older, method: GET, path: /regenerate/older, allOf: [career.read] }
+    - { id: regenerate-start, method: POST, path: /regenerate, allOf: [career.change, career.execute] }
+    - { id: regenerate-advance, method: POST, path: /regenerate/advance, allOf: [career.execute] }
+    - { id: regenerate-go-on, method: POST, path: /regenerate/go-on, allOf: [career.execute] }
+    - { id: regenerate-pause, method: POST, path: /regenerate/pause, allOf: [career.change] }
+    - { id: regenerate-stop, method: POST, path: /regenerate/stop, allOf: [career.change] }
+    - { id: regenerate-clear, method: POST, path: /regenerate/clear, allOf: [career.change] }
+    - { id: saved-answers-ui, method: GET, path: /saved-answers-ui, allOf: [app.open] }
+    - { id: saved-answers-read, method: GET, path: /saved-answers, allOf: [career.read] }
+    - { id: saved-answers-write, method: POST, path: /saved-answers, allOf: [career.change] }
+    - { id: history-ui, method: GET, path: /history-ui, allOf: [app.open] }
+    - { id: history-read, method: GET, path: /history, allOf: [career.read] }
+    - { id: history-archive, method: POST, path: /history/archive, allOf: [career.change] }
+    - { id: history-sweep, method: POST, path: /history/sweep, allOf: [career.change] }
+    - { id: apply-contact, method: POST, path: /apply-contact, allOf: [career.change] }
     - { id: application-mail-check, method: POST, path: /jobs/updates/check, allOf: [career.change] }
+    - { id: application-mail-resolve, method: POST, path: /jobs/updates/resolve, allOf: [career.change] }
+    - { id: apply-code, method: POST, path: /apply-code, allOf: [career.change] }
+    - { id: apply-verify-link, method: POST, path: /apply-verify-link, allOf: [career.change] }
+    - { id: apply-settle, method: POST, path: /apply-settle, allOf: [career.change] }
     - { id: board-native, method: GET, path: /board-native, allOf: [app.open] }
     - { id: search-ui, method: GET, path: /search-ui, allOf: [app.open] }
     - { id: recruiters-ui, method: GET, path: /recruiters-ui, allOf: [app.open] }
@@ -48,6 +115,7 @@ bindings:
     - { id: settings-ui, method: GET, path: /settings, allOf: [app.open] }
     - { id: home-ui, method: GET, path: /home, allOf: [app.open] }
     - { id: resume-studio-ui, method: GET, path: /resume-studio, allOf: [app.open] }
+    - { id: work-history-ui, method: GET, path: /work-history, allOf: [app.open] }
     - { id: mobile-ui, method: GET, path: /mobile, allOf: [app.open] }
     - { id: submissions-ui, method: GET, path: /submissions, allOf: [app.open] }
     - { id: profile-studio-ui, method: GET, path: /profile-studio, allOf: [app.open] }
@@ -65,10 +133,20 @@ bindings:
     - { id: experience-bank-write, method: POST, path: /experience-bank, allOf: [career.change] }
     - { id: master-record-ui, method: GET, path: /master-record-ui, allOf: [app.open] }
     - { id: master-record-read, method: GET, path: /master-record, allOf: [career.read] }
+    - { id: master-record-download, method: GET, path: /master-record/download, allOf: [career.read] }
+    - { id: browser-download-keep, method: POST, path: /downloads, allOf: [career.change] }
+    - { id: browser-download-read, method: GET, path: /downloads/:token, allOf: [career.read] }
+    - { id: worker-setup-read, method: GET, path: /worker-setup, allOf: [career.read] }
+    - { id: worker-setup-keep, method: POST, path: /worker-setup, allOf: [career.change] }
+    - { id: worker-setup-config, method: GET, path: /worker-setup/config, allOf: [career.read] }
+    - { id: worker-setup-handed, method: POST, path: /worker-setup/handed, allOf: [career.change] }
+    - { id: worker-setup-forget, method: POST, path: /worker-setup/forget, allOf: [career.change] }
     - { id: jobs, method: GET, path: /jobs, allOf: [career.read] }
     - { id: job, method: GET, path: /jobs/:id, allOf: [career.read] }
     - { id: job-goal, method: POST, path: /jobs/goal, allOf: [career.change] }
+    - { id: job-status-batch, method: POST, path: /jobs/status-batch, allOf: [career.change] }
     - { id: job-status, method: POST, path: /jobs/:id/status, allOf: [career.change] }
+    - { id: job-details, method: POST, path: /jobs/:id/details, allOf: [career.change] }
     - { id: job-generated-purge, method: DELETE, path: /jobs/purge-generated, allOf: [career.change] }
     - { id: job-generate, method: POST, path: /jobs/:id/generate, allOf: [career.execute] }
     - { id: job-packet-remove, method: DELETE, path: /jobs/:id/packet, allOf: [career.change] }
@@ -82,6 +160,12 @@ bindings:
     - { id: application-approve, method: POST, path: /applications/:postingId/approve, allOf: [career.change] }
     - { id: application-applied, method: POST, path: /applications/:postingId/applied, allOf: [career.change] }
     - { id: application-deny, method: POST, path: /applications/:postingId/deny, allOf: [career.change] }
+    - { id: applications-tracking-ui, method: GET, path: /applications-tracking, allOf: [app.open] }
+    - { id: applications-lifecycle, method: GET, path: /applications/lifecycle, allOf: [career.read] }
+    - { id: applications-lifecycle-sync, method: POST, path: /applications/lifecycle/sync, allOf: [career.change] }
+    - { id: applications-backfill, method: POST, path: /applications/backfill, allOf: [career.change] }
+    - { id: application-undo-close, method: POST, path: /applications/:postingId/undo-close, allOf: [career.change] }
+    - { id: applications-review, method: POST, path: /applications/review, allOf: [career.change] }
     - { id: enqueue-drafts, method: POST, path: /enqueue-drafts, allOf: [career.execute] }
     - { id: test-lab-application-plant, method: POST, path: /test-lab/applications, allOf: [career.change] }
     - { id: test-lab-application-remove, method: DELETE, path: /test-lab/applications/:postingId/:tag, allOf: [career.change] }
@@ -91,6 +175,7 @@ bindings:
     - { id: resume-guide, method: POST, path: /resume/guide, allOf: [career.execute] }
     - { id: resume-save, method: POST, path: /resume/save, allOf: [career.change] }
     - { id: resume-master-edit, method: POST, path: /resume/master-edit, allOf: [career.change] }
+    - { id: resume-master-undo, method: POST, path: /resume/master-undo, allOf: [career.change] }
     - { id: resume-local-import, method: POST, path: /resume/local-import, allOf: [career.change] }
     - { id: artifacts, method: GET, path: /artifacts, allOf: [career.read] }
     - { id: artifact-upload, method: POST, path: /artifacts/upload, allOf: [career.execute] }
@@ -117,9 +202,21 @@ bindings:
     - { id: strengthen-answer, method: POST, path: /strengthen/answer, allOf: [career.execute] }
     - { id: strengthen-status, method: POST, path: /strengthen/:key/status, allOf: [career.change] }
     - { id: recruiters, method: GET, path: /recruiters, allOf: [career.read] }
+    - { id: recruiter-agencies, method: GET, path: /recruiter-agencies, allOf: [career.read] }
+    - { id: recruiter-import, method: POST, path: /recruiter-import, allOf: [career.change] }
+    - { id: recruiter-leads, method: GET, path: /recruiter-leads, allOf: [career.read] }
+    - { id: recruiter-lead-settle, method: POST, path: /recruiter-leads/:id, allOf: [career.change] }
+    - { id: recruiter-import-linkedin, method: POST, path: /recruiter-import-linkedin, allOf: [career.change] }
+    - { id: recruiter-outreach, method: GET, path: /recruiter-outreach, allOf: [career.read] }
+    - { id: recruiter-outreach-save, method: POST, path: /recruiter-outreach, allOf: [career.change] }
+    - { id: recruiter-outreach-check, method: POST, path: /recruiter-outreach/check, allOf: [career.change] }
+    - { id: recruiter-intro, method: POST, path: /recruiters/:id/intro, allOf: [career.change] }
+    - { id: recruiter-find, method: POST, path: /recruiter-find, allOf: [career.change] }
     - { id: recruiter-create, method: POST, path: /recruiters, allOf: [career.change] }
     - { id: recruiter-update, method: POST, path: /recruiters/:id, allOf: [career.change] }
     - { id: recruiter-delete, method: DELETE, path: /recruiters/:id, allOf: [career.change] }
+    - { id: application-workflow-read, method: GET, path: /application-workflow, allOf: [career.read] }
+    - { id: application-workflow-save, method: POST, path: /application-workflow, allOf: [career.change] }
     - { id: settings-state, method: GET, path: /settings/state, allOf: [career.read] }
     - { id: settings-anthropic, method: POST, path: /settings/anthropic, allOf: [career.change] }
     - { id: settings-firecrawl, method: POST, path: /settings/firecrawl, allOf: [career.change] }
@@ -148,18 +245,24 @@ bindings:
     - { id: engine-complete, method: POST, path: /complete, allOf: [career.execute] }
     - { id: companies-admin-ui, method: GET, path: /companies-admin, allOf: [career.administer] }
     - { id: companies-admin-list, method: GET, path: /companies-admin/list, allOf: [career.administer] }
+    - { id: companies-admin-brief-download, method: GET, path: /companies-admin/briefs/:id/download, allOf: [career.administer] }
     - { id: companies-admin-seturl, method: POST, path: /companies-admin/seturl, allOf: [career.administer] }
     - { id: companies-admin-add, method: POST, path: /companies-admin/add, allOf: [career.administer] }
     - { id: companies-admin-remove, method: POST, path: /companies-admin/remove, allOf: [career.administer] }
     - { id: companies-admin-restore, method: POST, path: /companies-admin/restore, allOf: [career.administer] }
     - { id: companies-admin-keep, method: POST, path: /companies-admin/keep, allOf: [career.administer] }
-    - { id: companies-admin-maintenance-report, method: POST, path: /companies-admin/maintenance-report, allOf: [career.administer] }
+    - { id: companies-admin-decision-sync, method: POST, path: /companies-admin/decision-sync, allOf: [career.administer, career.execute] }
+    - { id: companies-admin-maintenance-report, method: POST, path: /companies-admin/maintenance-report, allOf: [career.administer, career.execute] }
     - { id: cutover-status, method: GET, path: /status, allOf: [career.administer] }
   tools:
     - { id: career_job, allOf: [career.read] }
     - { id: career_save, allOf: [career.change] }
     - { id: career_promote, allOf: [career.change] }
     - { id: career_documents, allOf: [career.read] }
+    - { id: career_goals, allOf: [career.read] }
+    - { id: career_goal_run, allOf: [career.read, career.execute] }
+    - { id: career_goal_answer, allOf: [career.change] }
+    - { id: career_goal_set, allOf: [career.change] }
     - { id: career_interview, allOf: [career.read] }
     - { id: career_interview_prepare, allOf: [career.execute] }
     - { id: career_interview_practice, allOf: [career.execute] }
@@ -186,9 +289,40 @@ bindings:
     - { id: career_resume_save, allOf: [career.change] }
     - { id: career_resume_local_export, allOf: [career.read] }
     - { id: career_resume_local_import, allOf: [career.change] }
+    - { id: career_jobs, allOf: [career.read] }
+    - { id: career_job_update, allOf: [career.change] }
+    - { id: career_job_track, allOf: [career.change] }
+    - { id: career_market, allOf: [career.read] }
+    - { id: career_submission_cancel, allOf: [career.change] }
+    - { id: career_resume_undo, allOf: [career.change] }
+    - { id: career_experience_save, allOf: [career.change] }
+    - { id: career_strengthen, allOf: [career.read] }
+    - { id: career_strengthen_answer, allOf: [career.execute] }
+    - { id: career_settings, allOf: [career.read] }
+    - { id: career_titles_set, allOf: [career.change] }
+    - { id: career_area_set, allOf: [career.change] }
+    - { id: career_remote_only_set, allOf: [career.change] }
+    - { id: career_preparation, allOf: [career.read] }
+    - { id: career_preparation_set, allOf: [career.change] }
+    - { id: career_digest, allOf: [career.read] }
+    - { id: career_digest_set, allOf: [career.change] }
+    - { id: career_targets, allOf: [career.read] }
+    - { id: career_target_add, allOf: [career.change] }
+    - { id: career_target_remove, allOf: [career.change] }
+    - { id: career_companies, allOf: [career.administer] }
+    - { id: career_company_add, allOf: [career.administer] }
+    - { id: career_company_remove, allOf: [career.administer] }
+    - { id: career_company_restore, allOf: [career.administer] }
+    - { id: career_company_board, allOf: [career.administer] }
+    - { id: career_recruiters, allOf: [career.read] }
+    - { id: career_recruiter_add, allOf: [career.change] }
+    - { id: career_recruiter_update, allOf: [career.change] }
+    - { id: career_recruiter_remove, allOf: [career.change] }
   bots:
     - { id: cb000000-0000-0000-0000-000000000005, allOf: [app.open, career.execute] }
     - { id: cb000000-0000-0000-0000-000000000001, allOf: [app.open, career.execute] }
     - { id: cb000000-0000-0000-0000-000000000004, allOf: [app.open, career.execute] }
+    - { id: cb000000-0000-0000-0000-000000000006, allOf: [app.open, career.execute] }
+    - { id: cb000000-0000-0000-0000-000000000007, allOf: [app.open, career.execute] }
   artifactActions:
     - { id: absorb, allOf: [app.open, career.execute] }

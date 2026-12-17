@@ -220,8 +220,8 @@ async function spotifyCreatePlaylist(_token, userId, name, trackUris, opts) {
     const created = await call(`/users/${encodeURIComponent(userId)}/playlists`, {
         method: 'POST',
         body: JSON.stringify({
-            name: String(name || 'OSHAL Mix').slice(0, 100),
-            description: String(opts?.description || 'Built by the OSHAL Spotify concierge').slice(0, 300),
+            name: String(name || 'Open Swarm Mix').slice(0, 100),
+            description: String(opts?.description || 'Built by the Open Swarm Spotify concierge').slice(0, 300),
             public: opts?.isPublic ?? false,
         }),
     });

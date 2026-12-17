@@ -108,7 +108,8 @@ export function createVidsClipGenerator(doc,layers){
 }
 
 export async function bindVideoFoundation(adapter){
- const {createEditorFoundation}=await import('/shared/ui/js/editor-foundation.js'),{plannedControl}=await import('/shared/ui/js/planned-control.js'),$=id=>document.getElementById(id);
+ const [{createEditorFoundation},{plannedControl},{createRegisteredEditorAssistant}]=await Promise.all([
+  import('/shared/ui/js/editor-foundation.js'),import('/shared/ui/js/planned-control.js'),import('/shared/ui/js/editor-assistant.js')]),$=id=>document.getElementById(id);
  const root=document.body,main=document.querySelector('main.workspace'),media=main.querySelector('.media'),preview=main.querySelector('.preview'),legacy=main.querySelector('.inspector'),advanced=main.querySelector('.multitrack'),output=main.querySelector('.export');
  const inspector=document.createElement('div'),track=document.createElement('div'),hold=make('div','');hold.hidden=true;inspector.className='video-extra-tools';track.className='video-timeline';
  inspector.append(disclosure('Add titles and music',legacy),disclosure('Track, keyframe and caption tools',advanced));
@@ -119,13 +120,16 @@ export async function bindVideoFoundation(adapter){
  const contextMatches=context=>context.documentId===(adapter.state.projectId??'draft:'+adapter.state.draftEpoch)&&context.revision===adapter.state.revision&&JSON.stringify(context.selection)===JSON.stringify(currentSelection());
  let foundation;
  const getState=()=>({documentId:adapter.state.projectId??'draft:'+adapter.state.draftEpoch,revision:adapter.state.revision,title:adapter.doc().name,dirty:adapter.dirty(),busy:adapter.state.busy,readOnly:!adapter.editable(),canUndo:adapter.state.history.canUndo(),canRedo:adapter.state.history.canRedo(),error:$('error').hidden?null:$('error').textContent});
- const {createRegisteredEditorAssistant}=await import('/shared/ui/js/editor-assistant.js');
  const assistant=await createRegisteredEditorAssistant({app:'video',bot:'video-editor',title:'Video AI partner',root,getState:()=>{const value=getState();return{...value,dirty:value.dirty||foundation?.hasPending()};},getSelection:currentSelection});
+ const early=window.__videoConciergeEarly,outerChat=early?.outerDoc?.getElementById('chatPanel');
+ const wantedConcierge=document.documentElement.dataset.videoConcierge==='wanted'||Boolean(outerChat&&!outerChat.classList.contains('collapsed'));
+ delete document.documentElement.dataset.videoConcierge;
  foundation=createEditorFoundation({root,navigationLabel:'Media',ai:assistant.element,header:document.querySelector('header.bar'),navigation:media,viewport:preview,inspector,timeline:track,status:document.querySelector('.status-strip'),
   getState,getSelection:currentSelection,getProperties:()=>videoProperties(adapter.doc(),adapter.selection()),
   applyProperty:(key,value,context)=>{if(!contextMatches(context))throw new Error('The selected timeline object changed. Select it again.');if(!adapter.apply(current=>editVideoProperty(current,adapter.selection(),key,value)))throw new Error($('error').textContent||'This timeline edit was refused.');},actions:{save:adapter.save,undo:adapter.undo,redo:adapter.redo}});
+ early?.release(false);
  main.hidden=true;root.classList.add('video-foundation');
- // One assistant entry (DS-33): the editor opens with its concierge closed; the tool row or the Today header opens it.
+ // One assistant entry (DS-33): the editor opens with its concierge closed unless Concierge was pressed while modules loaded.
  root.querySelector('.ef-shell').dispatchEvent(new CustomEvent('editor-concierge:hide'));
  const layers=createLayers(document),vidsClip=createVidsClipGenerator(document,layers),wide=()=>!matchMedia('(max-width:800px)').matches,act=work=>async()=>{try{await work();}catch(error){$('error').textContent=error.message;$('error').hidden=false;}};
  const rp=createRpSheets({doc:document,adapter,exporter:adapter.exporter,layers,make,act,setStatus:adapter.setStatus});
@@ -148,19 +152,28 @@ export async function bindVideoFoundation(adapter){
  const tool=(label,glyph,run)=>{const button=make('button','video-tool');button.type='button';button.append(make('span','video-glyph',glyph),make('span','video-word',label));button.firstChild.setAttribute('aria-hidden','true');button.onclick=act(run);return button;};
  const menu=(title,items,anchor)=>{const layer=layers.create(title,'ds-menu'),list=make('div','ds-menu-list');list.setAttribute('role','menu');
   for(const item of items){if(item==='-'){list.append(make('hr','ds-menu-sep'));continue;}if(item.planned){list.append(plannedControl(document,{backlog:item.planned,label:item.label,variant:'menu',className:'ds-menu-row'}));continue;}
-   const entry=make('button','ds-menu-row'+(item.danger?' ds-danger':''),item.label);entry.type='button';entry.disabled=Boolean(item.disabled);entry.setAttribute('role','menuitem');entry.onclick=act(async()=>{await layers.close(layer.dialog);await item.run();});list.append(entry);}
+   const entry=make('button','ds-menu-row'+(item.danger?' ds-danger':''),item.label);entry.type='button';entry.disabled=Boolean(item.disabled);entry.setAttribute('role','menuitem');
+   if(item.disabledFrom){
+    const sync=()=>{entry.disabled=item.disabledFrom.disabled;};
+    const observer=new MutationObserver(sync);
+    sync();
+    observer.observe(item.disabledFrom,{attributes:true,attributeFilter:['disabled']});
+    layer.dialog.addEventListener('close',()=>observer.disconnect(),{once:true});
+   }
+   entry.onclick=act(async()=>{await layers.close(layer.dialog);await item.run();});list.append(entry);}
   layer.body.append(list);return layers.open(layer,{anchor});};
  const help=make('p','video-help','Space plays · ←/→ one frame (Shift: one second) · S splits at the playhead · [ and ] move · Delete removes · Ctrl+Z undoes · Ctrl+S saves.');
  const moreTools=button=>menu('More tools',[{label:'Track, keyframe and caption tools…',run:()=>sheet('Tracks and captions',[advanced])},{label:'Link a Motion composition…',run:()=>sheet('Motion',[$('motionImportPanel')])},{label:'Render preview…',run:()=>openExport()},'-',{label:'Keyboard shortcuts',run:()=>sheet('Keyboard shortcuts',[],[help])}],button);
  const audioRow=legacy.querySelector('#bedSource')?.closest('.row'),musicHeading=[...legacy.querySelectorAll('h2')].find(node=>node.textContent==='Music');
  function mainTools(){const more=tool('More','⋯',()=>moreTools(more));return[
-  tool('Add','+',async()=>sheet('Add media',[media],await vidsClip.extraNodes())),
+  tool('Add','+',async()=>{void adapter.loadUploadedMedia?.();return sheet('Add media',[media],await vidsClip.extraNodes());}),
   tool('Text','T',()=>sheet('Text',[$('titlesHeading'),$('titleForm'),$('titles')],[rp.buildAutoCaptionsNode()])),
   tool('Audio','♪',()=>sheet('Audio',[musicHeading,audioRow],[rp.buildAudioActionsNode()])),
   conciergeTool(),tool('Stickers','☺',()=>rp.openStickersSheet()),tool('Filters','◐',()=>rp.openLooksSheet('global')),more];}
  function clipTools(isVideoClip=true){const more=tool('More','⋯',()=>moreTools(more)),version2=adapter.doc().version===2;return[
   tool('Done','✓',()=>{adapter.clearSelection();refresh();}),
   tool('Split','✂',()=>{if(version2){$('multiSplitFrame').value=String(adapter.frame());$('multiSplit').click();}else $('split').click();}),
+  tool('Duplicate','⧉',()=>{if(version2)$('multiDuplicate').click();else $('duplicateSegment').click();}),
   tool('Adjust','≡',()=>adjust()),
   ...(version2?[]:[tool('Earlier','←',()=>$('moveLeft').click()),tool('Later','→',()=>$('moveRight').click())]),
   destructive(tool('Delete','⌫',()=>version2?$('multiRemove').click():$('removeSegment').click())),
@@ -172,7 +185,10 @@ export async function bindVideoFoundation(adapter){
  function adjust(){if(wide()){root.querySelector('.ef-inspector')?.scrollIntoView({block:'nearest'});root.querySelector('.ef-inspector [data-editor-property]')?.focus({preventScroll:true});return;}return sheet('Adjust',[root.querySelector('.ef-inspector')]);}
  async function openConcierge(){
   if(wide()){if(root.dataset.editorConcierge==='open')root.querySelector('.ef-shell').dispatchEvent(new CustomEvent('editor-concierge:hide'));else foundation.showPanel('ai');return;}
-  await sheet('Concierge',[assistant.element]);assistant.element.querySelector('textarea')?.focus({preventScroll:true});
+  // The phone's Concierge sheet holds the one chat window, and the window's own Close closes the sheet too: it says
+  // editor-concierge:hide from the pane, which the editor shell hears on a desktop but which never reaches it from here.
+  const layer=layers.create('Concierge','ds-sheet');layer.dialog.addEventListener('editor-concierge:hide',()=>void layers.close(layer.dialog));
+  await layers.open(layer,{nodes:[assistant.element]});assistant.element.querySelector('textarea')?.focus({preventScroll:true});
  }
  async function openExport(){
   if(adapter.dirty()&&adapter.editable())await adapter.save();
@@ -183,7 +199,7 @@ export async function bindVideoFoundation(adapter){
   tools.append(...controls.slice(1));layer.body.append(rows,tools);
  }
  exportButton.onclick=act(()=>openExport());
- projectMenu.onclick=act(()=>{const s=adapter.state;return menu('Project',[{label:'New project',run:()=>$('newProject').click(),disabled:$('newProject').disabled},{label:'Open…',run:()=>openProjects(),disabled:$('projectList').disabled},{label:'Duplicate',run:()=>$('saveAsNew').click(),disabled:$('saveAsNew').disabled},'-',{label:'Delete project',danger:true,run:()=>confirmDelete(),disabled:$('deleteProject').disabled||!s.projectId}],projectMenu);});
+ projectMenu.onclick=act(()=>{const s=adapter.state;return menu('Project',[{label:'New project',run:()=>rp.openNewProjectSheet(),disabled:$('newProject').disabled},{label:'Aspect ratio…',run:()=>rp.openAspectRatioSheet(),disabled:!adapter.editable()},{label:'Open…',run:()=>openProjects(),disabledFrom:$('projectList')},{label:'Version history…',run:()=>rp.openRevisionsSheet(),disabled:!s.projectId||!adapter.permissions().read},{label:'Duplicate',run:()=>$('saveAsNew').click(),disabled:$('saveAsNew').disabled},'-',{label:'Delete project',danger:true,run:()=>confirmDelete(),disabled:$('deleteProject').disabled||!s.projectId}],projectMenu);});
  function openProjects(){const list=make('div','ds-menu-list');for(const option of [...$('projectList').options].filter(option=>option.value)){const entry=make('button','ds-menu-row',option.textContent);entry.type='button';entry.onclick=act(async()=>{await layers.close(layers.top());$('projectList').value=option.value;$('projectList').dispatchEvent(new Event('change'));});list.append(entry);}return sheet('Your projects',[],[list]);}
  function confirmDelete(){const layer=layers.create('Delete this project?','ds-sheet ds-confirm'),text=make('p','',`Delete "${adapter.doc().name}" and its exports? This cannot be undone.`),actionsRow=make('div','ds-confirm-actions'),cancel=make('button','ds-layer-done','Cancel'),remove=make('button','ds-danger-fill','Delete project');
   cancel.type=remove.type='button';remove.dataset.dsDestructive='';cancel.onclick=()=>void layers.close(layer.dialog);remove.onclick=act(async()=>{await layers.close(layer.dialog);adapter.confirmNext();$('deleteProject').click();});actionsRow.append(cancel,remove);layer.body.append(text,actionsRow);return layers.open(layer);}
@@ -201,5 +217,6 @@ export async function bindVideoFoundation(adapter){
   const kind=clip?(isVideoClip?'clip-video':'clip-audio'):'main';if(kind!==rowKind||!row.children.length){rowKind=kind;row.replaceChildren(...(clip?clipTools(isVideoClip):mainTools()));}
   const shellOwns=root.querySelector('.ef-panes [aria-controls$="-concierge"]')?.hidden;row.querySelector('.video-concierge')?.classList.toggle('video-phone-only',Boolean(shellOwns));
   foundation.refresh();assistant.refresh();};
+ if(wantedConcierge)await openConcierge();
  return{...foundation,destroy:()=>{assistant.destroy();foundation.destroy();},refresh,layers,confirmDelete};
 }

@@ -109,6 +109,7 @@ class PromptPool {
       this.archive.push({ seq: params[2], kind: params[3], content: params[4] });
       return this.rows([]);
     }
+    if (/FROM dnd_snapshots|INTO dnd_snapshots/.test(sql)) return this.rows([]);
     throw new Error(`Unexpected SQL in spatial prompt test: ${sql}`);
   }
 

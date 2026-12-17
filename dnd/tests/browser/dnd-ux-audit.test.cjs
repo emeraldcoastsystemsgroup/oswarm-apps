@@ -17,8 +17,8 @@ let browser;
 test.before(async () => { browser = await playwright().chromium.launch({ headless: true }); });
 test.after(async () => { await browser?.close(); });
 
-async function table(viewport, url) {
-  const opened = await openPage(browser, viewport, { url: url || '/api/dnd/table', files: FILES, reads: READS });
+async function table(viewport, url, reads = READS) {
+  const opened = await openPage(browser, viewport, { url: url || '/api/dnd/table', files: FILES, reads });
   await opened.page.waitForFunction(() => typeof showGameMenu === 'function' && typeof setMoreMenu === 'function');
   return opened;
 }
@@ -72,6 +72,29 @@ test('My Games: one action per row, Recap and Delete Campaign in its ⋯ menu', 
     assert.deepEqual(await page.locator('.campaign-row .row-more-menu button:visible').allInnerTexts(), ['⟲ Recap', 'Delete Campaign']);
     await page.click('[data-delete-campaign]');
     assert.match(await page.locator('#overlayCard h1').innerText(), /Delete Ambush on the Coast Road\?/, 'Delete still confirms in the page');
+  } finally { await context.close(); }
+});
+
+test('My Games distinguishes two saved campaigns with the same title', async () => {
+  const base = CAMPAIGNS.campaigns[0];
+  const first = { ...base, created_at: '2026-11-30T16:00:00Z' };
+  const second = { ...base, campaign_id: 'c2', created_at: '2026-12-01T18:10:00Z' };
+  const specialty = { ...READS, '/api/dnd/campaigns': { campaigns: [first, second] } };
+  const { page, context, writes } = await table(PHONE, undefined, specialty);
+  try {
+    await page.evaluate(() => showGameMenu());
+    const cards = page.locator('.campaign-row');
+    await cards.nth(1).waitFor({ timeout: 5000 });
+    const dates = await cards.locator('time').allTextContents();
+    assert.equal(dates.length, 2);
+    assert.notEqual(dates[0], dates[1]);
+    for (const [index, campaign] of [first, second].entries()) {
+      const card = cards.nth(index), resume = card.getByRole('button', { name: 'Resume', exact: true });
+      assert.equal(await card.locator('time').getAttribute('datetime'), new Date(campaign.created_at).toISOString());
+      assert.equal(await resume.getAttribute('aria-describedby'), await card.locator('p').getAttribute('id'));
+      assert.equal(await resume.getAttribute('data-resume'), campaign.campaign_id);
+    }
+    assert.deepEqual(writes, []);
   } finally { await context.close(); }
 });
 

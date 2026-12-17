@@ -232,11 +232,42 @@ test('manifest and persona bind sports-quant and require approval before recordi
   const manifest = fs.readFileSync(path.join(PKG_DIR, 'oshal-app.yaml'), 'utf8');
   const persona = fs.readFileSync(path.join(PKG_DIR, 'personas', 'sports-quant.yaml'), 'utf8');
   const html = fs.readFileSync(path.join(PKG_DIR, 'tools', 'sports-edge.html'), 'utf8');
+  const concierge = fs.readFileSync(path.join(PKG_DIR, 'tools', 'concierge.js'), 'utf8');
   assert.match(manifest, /^chatBot:\s*sports-quant$/m);
   assert.match(manifest, /name:\s*sports_edge_record_pick[\s\S]*?defaultAuthMode:\s*ask[\s\S]*?requiresApproval:\s*true/);
   assert.match(manifest, /name:\s*sports_edge_tonight[\s\S]*?defaultAuthMode:\s*auto[\s\S]*?requiresApproval:\s*false/);
   assert.match(persona, /^name:\s*sports-quant$/m);
   assert.match(persona, /sports_edge_tonight/);
-  assert.match(html, /id="conciergeRail"/);
-  assert.match(html, /Which games have edge tonight\?/);
+  // The rail is the one chat window: the page draws no transcript or message box, and every turn is the window's.
+  assert.match(html, /<aside id="conciergeRail" class="concierge-rail" aria-label="Sports Quant"><\/aside>/);
+  assert.doesNotMatch(html, /conciergeLog|conciergeInput|<textarea/);
+  assert.match(concierge, /import\('\/shared\/ui\/js\/jarvis-chat-frame\.js'\)/);
+  assert.match(concierge, /var BOT_NAME = 'sports-quant';/);
+  assert.match(concierge, /var APP_ID = 'sports-edge';/);
+  assert.match(concierge, /mountJarvisChat\(rail, \{\s*app: APP_ID, bot: BOT_NAME,/);
+  assert.match(concierge, /Which games have edge tonight\?/);
+  assert.match(concierge, /prepare: function \(\) \{ return Promise\.resolve\(\{ screen_state: screenState\(\) \}\); \}/);
+  assert.doesNotMatch(concierge, /\/api\/swarm\/bots\/|fetch\(/, 'the page sends no chat turn of its own');
+});
+
+test('sports_edge_roi strategy filter and sports_edge_game eventId/league inputs stay read-only', async () => {
+  const preview = storedFixturePreview();
+  const settled = makeSettledRows(Array.from({ length: 24 }, () => ({ pnl: 0.95, clv: 0.03, brier: 0.17, marketBrier: 0.23 })), 12);
+  const pool = quantReaderPool(preview, settled);
+  const router = routes.createSportsEdgeRoutes({ pool, appPackageDir: PKG_DIR });
+
+  const roiRes = resDouble();
+  await getHandler(router, 'get', '/quant/roi')({ ...PERSON, query: { strategy: 'ensemble' } }, roiRes);
+  assert.equal(roiRes.code, 200);
+  assert.equal(roiRes.body.strategy, 'ensemble');
+
+  const gameById = resDouble();
+  await getHandler(router, 'get', '/quant/game')({ ...PERSON, query: { eventId: preview.eventId, league: 'nfl' } }, gameById);
+  assert.equal(gameById.code, 200);
+  assert.equal(gameById.body.eventId, preview.eventId);
+
+  const missingGame = resDouble();
+  await getHandler(router, 'get', '/quant/game')({ ...PERSON, query: {} }, missingGame);
+  assert.equal(missingGame.code, 404);
+  assert.equal(pool.sql.some((q) => WRITE_SQL.test(q)), false, 'parameterized quant reads never write');
 });

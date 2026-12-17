@@ -2,12 +2,14 @@ import type { MotionSource } from './video-edit-compiler';
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { acquireEditorWrite } from './video-editor-write-gate';
-import { EditorError, EDITOR_LIMITS, type ConfirmEditorAccess, type EditorContext, type EditorMedia, type EditorOwner,
-  type EditorProjectInput, type EditorProjectMetadata, type EditorProjectSnapshot, type EditorRevisionMetadata } from './video-editor-types';
+import { mediaContentType } from './video-editor-media';
+import { EditorError, EDITOR_LIMITS, type ConfirmEditorAccess, type EditorContext, type EditorMedia, type EditorMediaListItem,
+  type EditorMediaSourceMetadata, type EditorOwner, type EditorProjectInput, type EditorProjectMetadata,
+  type EditorProjectSnapshot, type EditorRevisionMetadata, type EditorRevisionRestoreResult } from './video-editor-types';
 
 interface ProjectRow { project_id: string; title: string; current_revision: number; created_at: Date | string; updated_at: Date | string; document?: EditorProjectInput['document'] }
-interface MediaRow { asset_id: string; kind: 'video' | 'audio'; byte_length: string | number; sha256: string; container: 'mp4' | 'wav'; video_codec: 'h264' | null;
-  audio_codec: string | null; width: number | null; height: number | null; frames: number; duration_ms: number; has_audio: boolean }
+interface MediaRow { asset_id: string; kind: 'video' | 'audio'; byte_length: string | number; sha256: string; container: EditorMedia['container']; video_codec: EditorMedia['videoCodec'];
+  audio_codec: string | null; width: number | null; height: number | null; frames: number; duration_ms: number; has_audio: boolean; created_at?: Date | string }
 const METADATA = 'project_id,title,current_revision,created_at,updated_at';
 const MEDIA = 'asset_id,kind,byte_length,sha256,container,video_codec,audio_codec,width,height,frames,duration_ms,has_audio';
 
@@ -18,6 +20,26 @@ function metadata(row: ProjectRow): EditorProjectMetadata {
 function media(row: MediaRow): EditorMedia {
   return { id: row.asset_id, kind: row.kind, bytes: Number(row.byte_length), sha256: row.sha256, container: row.container, videoCodec: row.video_codec,
     audioCodec: row.audio_codec, width: row.width, height: row.height, frames: row.frames, durationMs: row.duration_ms, hasAudio: row.has_audio };
+}
+function mediaListItem(row: MediaRow, motion?: MotionSource): EditorMediaListItem {
+  const item = media(row), secs = (item.durationMs / 1000).toFixed(1);
+  const title = item.kind === 'video' ? `Uploaded clip (${item.width}x${item.height}, ${secs}s)` : `Uploaded audio (${secs}s)`;
+  const sourceMetadata: EditorMediaSourceMetadata = item.kind === 'video'
+    ? { kind: 'video', asset: item.id, name: title, frames: item.frames, width: item.width!, height: item.height!, audio: item.hasAudio, ...(motion ? { motion } : {}) }
+    : { kind: 'audio', asset: item.id, name: title, frames: item.frames };
+  return { ...item, title, mimeType: mediaContentType(item.container),
+    createdAt: new Date(row.created_at ?? Date.now()).toISOString(), sourceMetadata };
+}
+function revisionSummary(doc: EditorProjectInput['document'] | undefined): string {
+  if (!doc || typeof doc !== 'object') return 'Saved revision';
+  const ratio = (doc as { aspectRatio?: string }).aspectRatio ?? '16:9';
+  if (doc.version === 2) {
+    const tracks = Array.isArray(doc.tracks) ? doc.tracks : [];
+    const clips = tracks.reduce((sum, item) => sum + (Array.isArray(item.clips) ? item.clips.length : 0), 0);
+    return `${clips} ${clips === 1 ? 'clip' : 'clips'} · ${tracks.length} ${tracks.length === 1 ? 'track' : 'tracks'} · ${ratio}`;
+  }
+  const segs = Array.isArray(doc.segments) ? doc.segments.length : 0;
+  return `${segs} ${segs === 1 ? 'clip' : 'clips'} · ${ratio}`;
 }
 
 /** @description Every source a document references must be one of the owner's uploads with exactly the recorded metadata. */
@@ -133,10 +155,40 @@ export class VideoEditorStore {
     return this.transaction(owner, false, async client => {
       const project = await client.query('SELECT 1 FROM video_edit_projects WHERE owner_issuer=$1 AND owner_sub=$2 AND project_id=$3', [owner.issuer, owner.sub, id]);
       if (!project.rows.length) throw new EditorError(404, 'video_edit_project_not_found');
-      const result = await client.query<{ revision: number; title: string; created_at: Date | string }>(`SELECT revision,title,created_at FROM video_edit_revisions
+      const result = await client.query<{ revision: number; title: string; created_at: Date | string; document: EditorProjectInput['document'] }>(
+        `SELECT revision,title,created_at,document FROM video_edit_revisions
         WHERE owner_issuer=$1 AND owner_sub=$2 AND project_id=$3 ORDER BY revision DESC LIMIT ${EDITOR_LIMITS.retainedRevisions}`, [owner.issuer, owner.sub, id]);
-      return result.rows.map(row => ({ revision: row.revision, title: row.title, createdAt: new Date(row.created_at).toISOString() }));
+      return result.rows.map(row => ({ revision: row.revision, title: row.title, createdAt: new Date(row.created_at).toISOString(), summary: revisionSummary(row.document) }));
     });
+  }
+
+  /** @description Non-destructively restore a prior retained revision (or immediately previous revision when omitted) as a new immutable revision. */
+  async restore(owner: EditorOwner, id: string, targetRevision: number | undefined, expectedBase: number | undefined,
+    confirm: ConfirmEditorAccess): Promise<EditorRevisionRestoreResult> {
+    return this.transaction(owner, true, async client => {
+      await this.ownerLock(client, owner);
+      const locked = await client.query<ProjectRow>(`SELECT ${METADATA} FROM video_edit_projects WHERE owner_issuer=$1 AND owner_sub=$2 AND project_id=$3 FOR UPDATE`, [owner.issuer, owner.sub, id]);
+      if (!locked.rows[0]) throw new EditorError(404, 'video_edit_project_not_found');
+      const current = locked.rows[0].current_revision;
+      if (expectedBase !== undefined && current !== expectedBase) throw new EditorError(409, 'video_edit_revision_conflict');
+      if (current >= EDITOR_LIMITS.revisionNumber) throw new EditorError(409, 'video_edit_revision_limit');
+      if (targetRevision !== undefined && targetRevision === current) throw new EditorError(409, 'video_edit_revision_already_current');
+      const source = targetRevision === undefined
+        ? await client.query<{ revision: number; title: string; document: EditorProjectInput['document'] }>(
+          'SELECT revision,title,document FROM video_edit_revisions WHERE owner_issuer=$1 AND owner_sub=$2 AND project_id=$3 AND revision<$4 ORDER BY revision DESC LIMIT 1',
+          [owner.issuer, owner.sub, id, current])
+        : await client.query<{ revision: number; title: string; document: EditorProjectInput['document'] }>(
+          'SELECT revision,title,document FROM video_edit_revisions WHERE owner_issuer=$1 AND owner_sub=$2 AND project_id=$3 AND revision=$4',
+          [owner.issuer, owner.sub, id, targetRevision]);
+      if (!source.rows[0]?.document) throw new EditorError(targetRevision === undefined ? 409 : 404, targetRevision === undefined ? 'video_edit_no_prior_revision' : 'video_edit_revision_not_found');
+      const chosen = source.rows[0], input: EditorProjectInput = { title: chosen.title, document: chosen.document };
+      await this.appendRevision(client, owner, id, current + 1, input);
+      const updated = await client.query<ProjectRow>(`UPDATE video_edit_projects SET title=$4,current_revision=$5,updated_at=NOW()
+        WHERE owner_issuer=$1 AND owner_sub=$2 AND project_id=$3 AND current_revision=$6 RETURNING ${METADATA}`,
+      [owner.issuer, owner.sub, id, input.title, current + 1, current]);
+      if (!updated.rows.length) throw new EditorError(409, 'video_edit_revision_conflict');
+      return { project: { ...metadata(updated.rows[0]), document: input.document }, restoredFromRevision: chosen.revision };
+    }, confirm);
   }
 
   /** @description Create a project at revision 1. @param owner - Owner. @param input - Validated input. @param confirm - Recheck. @returns Snapshot. */
@@ -179,6 +231,23 @@ export class VideoEditorStore {
       await client.query('DELETE FROM video_edit_projects WHERE owner_issuer=$1 AND owner_sub=$2 AND project_id=$3 AND current_revision=$4', [owner.issuer, owner.sub, id, expected]);
       return exports.rows.map(row => row.export_id);
     }, confirm);
+  }
+
+  /** @description List the owner's uploaded media newest first with ready sourceMetadata for addSource. */
+  async listMedia(owner: EditorOwner): Promise<EditorMediaListItem[]> {
+    return this.transaction(owner, false, async client => {
+      const result = await client.query<MediaRow>(
+        `SELECT ${MEDIA},created_at FROM video_edit_assets WHERE owner_issuer=$1 AND owner_sub=$2 ORDER BY created_at DESC,asset_id LIMIT ${EDITOR_LIMITS.ownerMedia}`,
+        [owner.issuer, owner.sub]);
+      const ids = result.rows.map(row => row.asset_id), lineage = new Map<string, MotionSource>();
+      if (ids.length) {
+        const links = await client.query<{ asset_id: string; source: MotionSource }>(
+          'SELECT asset_id,source FROM video_edit_motion_sources WHERE owner_issuer=$1 AND owner_sub=$2 AND asset_id=ANY($3::uuid[])',
+          [owner.issuer, owner.sub, ids]);
+        for (const link of links.rows) lineage.set(link.asset_id, link.source);
+      }
+      return result.rows.map(row => mediaListItem(row, lineage.get(row.asset_id)));
+    });
   }
 
   /** @description One of the owner's uploads. @param owner - Owner. @param id - Media UUID. @returns Metadata; another owner's is 404. */

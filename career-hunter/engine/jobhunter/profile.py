@@ -25,6 +25,19 @@ _AUGMENT_PROFILE_TRUNCATION = "\n[CURRENT PROFILE OUTLINE TRUNCATED TO INPUT BUD
 _QUALIFICATION_FIELDS = ('education', 'certifications', 'licenses')
 _QUALIFICATION_MAX_ITEMS = 128
 _QUALIFICATION_MAX_CHARS = 2000
+_VALID_EMAIL = re.compile(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$')
+
+
+def _validated_email(value: str, source: str) -> str:
+    """Ensure an extracted resume email is either empty or valid and directly present in source text."""
+    email = value.strip()
+    if not email:
+        return ''
+    if len(email) > 254 or any(ord(c) < 32 or ord(c) == 127 for c in email) or not _VALID_EMAIL.fullmatch(email):
+        raise ValueError('resume profile email must be empty or a valid address; the profile was not changed')
+    if email.casefold() not in source.casefold():
+        raise ValueError('email must appear in the resume; the profile was not changed')
+    return email
 
 
 def _read_profile_text() -> str:
@@ -633,6 +646,8 @@ def _validate_ingested_profile(data, source: str) -> dict:
         if value and not (_supported_statement(value, evidence[0]) or _supported_header_field(
                 key, value, source, data['profile'].get('name', ''), evidence[0])):
             raise ValueError(f'{key} must copy a complete supported source statement or header field, including status and dates; the profile was not changed')
+    if 'email' in data['profile']:
+        data['profile']['email'] = _validated_email(data['profile'].get('email', ''), source)
     return data
 
 
@@ -655,7 +670,7 @@ def build_from_resume(file_path: str) -> dict:
         "RESUME:\n" + text + "\n\n"
         "Return STRICT JSON only, exactly this shape:\n"
         "{\n"
-        '  "profile": {"name":"","credential":"","location":"","clearance":"","citizenship":"","experience_summary":""},\n'
+        '  "profile": {"name":"","email":"","credential":"","location":"","clearance":"","citizenship":"","experience_summary":""},\n'
         '  "roles": [{"title":"","org":"","start":"YYYY-MM","end":"YYYY-MM or null","deliverables":["achievement bullet, active voice"]}],\n'
         '  "skills": {"<concise group name>": {"items": ["skill phrase"]}},\n'
         '  "metrics_bank": ["quantified achievement — only if the resume states a number"],\n'
@@ -799,11 +814,11 @@ _MASTER_MAX_COMPETENCIES = 40
 _MASTER_MAX_SKILLS = 1024
 _MASTER_MAX_BULLETS = 128
 _MASTER_ITEM_MAX_CHARS = 200
-_MASTER_BULLET_MAX_CHARS = 1000
+_MASTER_BULLET_MAX_CHARS = 4096
 # ADR-141 D7: the story review's evidence travels with the document it proves. Bounded for the
 # same reason every other field here is — the studio round-trips this over HTTP.
 _MASTER_MAX_STORIES = 6
-_MASTER_STORY_MAX_CHARS = 1200
+_MASTER_STORY_MAX_CHARS = 2400
 
 
 def _master_stories(role: dict) -> list:
@@ -846,13 +861,9 @@ def base_document(snapshot: dict | None = None) -> dict:
     the evidence under the claim. Returns {resume, cover, meta{master: True}}."""
     d = load() if snapshot is None else snapshot
     p = d.get("profile", {}) or {}
-    experience = [{
-        "title": r.get("title", ""),
-        "org": r.get("org", ""),
-        "span": f"{r.get('start', '')}–{r.get('end') or 'present'}",
-        "bullets": [str(b) for b in (r.get("deliverables") or [])],
-        "stories": _master_stories(r),
-    } for r in d.get("roles", []) or []]
+    from . import role_hierarchy
+    roles = d.get("roles", []) or []
+    experience = role_hierarchy.document_roles(roles, _master_stories)
     flat_skills = []
     for group in (d.get("skills", {}) or {}).values():
         flat_skills.extend(str(item) for item in (group or {}).get("items", []) or [])
@@ -866,7 +877,7 @@ def base_document(snapshot: dict | None = None) -> dict:
             "clearance": p.get("clearance", ""),
         },
         "cover": {},
-        "meta": {"master": True, "name": p.get("name", "")},
+        "meta": {"master": True, "name": p.get("name", ""), "email": p.get("email", "")},
     }
 
 

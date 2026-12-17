@@ -41,10 +41,17 @@ const engineRuns = require('../lib/career-engine-runs') as {
 
 const logger = createChildLogger({ module: 'career-worker-rail' });
 const CAREER_AGENT_ID = 'cb000000-0000-0000-0000-000000000001';
+const RESUME_REVIEWER_AGENT_ID = 'cb000000-0000-0000-0000-000000000006';
+const RAIL_BOTS = {
+  'career-hunter': CAREER_AGENT_ID,
+  'career-resume-reviewer': RESUME_REVIEWER_AGENT_ID,
+} as const;
+type RailBot = keyof typeof RAIL_BOTS;
 const JSON_ONLY = 'Respond with ONLY a single JSON object, no prose, no code fence.';
 
-/** Preserve the engine's bounded output allowance through the native bot bridge. */
-interface RailInput { system: string; prompt: string; jsonMode: boolean; maxTokens: number; expectedModelIdentity?: string }
+/** Preserve the engine's bounded output allowance and optional explicit model choice through the native bot bridge. */
+interface RailChoice { provider: string; model: string }
+interface RailInput { system: string; prompt: string; jsonMode: boolean; maxTokens: number; bot?: RailBot; choice?: RailChoice; expectedModelIdentity?: string }
 interface RailOutcome { status: number; body: Record<string, unknown> }
 type BodyResult = { ok: true; value: unknown } | { ok: false; outcome: RailOutcome };
 type WorkerCall = (run: EngineRunRecord, subject: string, input: RailInput) => Promise<BotNodeResponse>;
@@ -135,6 +142,20 @@ function admittedRun(req: Request, res: Response): EngineRunRecord | null {
   return run;
 }
 
+/** Resolve the declared Career agentId for a validated rail request. */
+function agentIdOf(input: RailInput): string {
+  return input.bot ? RAIL_BOTS[input.bot] : CAREER_AGENT_ID;
+}
+
+/** Validate an optional explicit `{ provider, model }` pair; malformed shapes fail closed. */
+function railChoice(value: unknown): RailChoice | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const fields = value as Record<string, unknown>;
+  if (Object.keys(fields).length !== 2) return null;
+  if (!modelLabel(fields.provider) || !modelLabel(fields.model)) return null;
+  return { provider: fields.provider, model: fields.model };
+}
+
 /** Validate the completion document the engine sends; anything else is refused. */
 function railInput(value: unknown): RailInput | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -142,11 +163,22 @@ function railInput(value: unknown): RailInput | null {
   const system = doc.system === undefined ? '' : doc.system;
   if (typeof system !== 'string' || typeof doc.prompt !== 'string' || !doc.prompt.trim()) return null;
   if (doc.jsonMode !== undefined && typeof doc.jsonMode !== 'boolean') return null;
+  if (doc.bot !== undefined && (typeof doc.bot !== 'string' || !Object.prototype.hasOwnProperty.call(RAIL_BOTS, doc.bot))) return null;
+  const bot = doc.bot as RailBot | undefined;
+  let choice: RailChoice | undefined;
+  if (doc.choice !== undefined) {
+    if (doc.expectedModelIdentity !== undefined) return null;
+    const parsed = railChoice(doc.choice);
+    if (!parsed) return null;
+    choice = parsed;
+  }
   const maxTokens = doc.maxTokens === undefined ? 2048 : doc.maxTokens;
   if (typeof maxTokens !== 'number' || !Number.isInteger(maxTokens) || maxTokens<1 || maxTokens>8192) return null;
-  if (doc.expectedModelIdentity !== undefined && (process.env.OSHAL_EGRESS !== 'kernel'
+  if (doc.expectedModelIdentity !== undefined && (bot === 'career-resume-reviewer' || process.env.OSHAL_EGRESS !== 'kernel'
     || typeof doc.expectedModelIdentity !== 'string' || !/^[a-f0-9]{64}$/.test(doc.expectedModelIdentity))) return null;
   return { system, prompt: doc.prompt, jsonMode: doc.jsonMode !== false, maxTokens,
+    ...(bot === undefined ? {} : { bot }),
+    ...(choice === undefined ? {} : { choice }),
     ...(doc.expectedModelIdentity === undefined ? {} : {expectedModelIdentity: doc.expectedModelIdentity as string}) };
 }
 
@@ -183,24 +215,47 @@ function railPrompt(input: RailInput): string {
 }
 
 /** The accountable, owner-scoped bot request: direct, non-agentic, one task per engine run. */
-function workerRequest(run: EngineRunRecord, subject: string, input: RailInput): BotNodeRequest & {max_output_tokens: number; expectedModelIdentity?: string} {
+function workerRequest(run: EngineRunRecord, subject: string, input: RailInput): BotNodeRequest & {max_output_tokens: number; choice?: RailChoice; expectedModelIdentity?: string} {
   return {
     text: railPrompt(input),
     taskId: `career-engine-${run.runId}`,
     workspaceFolderId: `career-engine-${subject}`,
-    agentId: CAREER_AGENT_ID,
+    agentId: agentIdOf(input),
     direct: true,
     agenticMode: false,
     userSub: subject,
     max_output_tokens: input.maxTokens,
+    ...(input.choice === undefined ? {} : { choice: input.choice }),
     ...(input.expectedModelIdentity === undefined ? {} : {expectedModelIdentity:input.expectedModelIdentity}),
   };
 }
 
+/** Whether an error indicates the requested explicit `{ provider, model }` rail is unavailable or unauthorized on this host. */
+function isChoiceUnavailable(err: unknown): boolean {
+  const msg = typeof (err as { message?: unknown })?.message === 'string' ? (err as { message: string }).message : '';
+  return /(?:inference (?:provider|model) .* is not registered|not authorized for inference rail|selection is locked by policy|cannot be chosen by name|use automatic|choose one of yours|model choice policy is not configured|no provider named|does not offer)/i.test(msg);
+}
+
+/** Run the worker call, falling back to installation Automatic only when an explicit model choice is unregistered/unauthorized. */
+async function dispatchWithChoiceFallback(
+  deps: RailDeps, run: EngineRunRecord, subject: string, input: RailInput, signal: AbortSignal,
+): Promise<BotNodeResponse> {
+  if (!input.choice) return deps.execute(run, subject, input);
+  try {
+    return await deps.execute(run, subject, input);
+  } catch (err) {
+    if (!isChoiceUnavailable(err) || signal.aborted) throw err;
+    logger.warn({ runId: run.runId, provider: input.choice.provider, model: input.choice.model }, 'requested resume model rail unavailable; falling back to installation default');
+    return deps.execute(run, subject, { ...input, choice: undefined });
+  }
+}
+
 /** Require a dedicated Career node and a fresh, online heartbeat before any model-bearing call. */
-async function workerPreflight(deps: RailDeps): Promise<{ ok: true } | { ok: false; detail: string }> {
+async function workerPreflight(deps: RailDeps, input: RailInput): Promise<{ ok: true } | { ok: false; detail: string }> {
   // Native kernel: its bot turn resolves the declared bot and refuses when it cannot run.
   if (process.env.OSHAL_EGRESS === 'kernel') return { ok: true };
+  // Inline bots (career-resume-reviewer) run directly on the controller without a dedicated node.
+  if (agentIdOf(input) === RESUME_REVIEWER_AGENT_ID) return { ok: true };
   if (!deps.botClient.hasEndpoint(CAREER_AGENT_ID)) return { ok: false, detail: 'no-dedicated-node' };
   const registry = deps.ctx.swarm?.runtimeRegistryService;
   if (!registry) return { ok: false, detail: 'heartbeat-registry-unavailable' };
@@ -259,6 +314,12 @@ function failureOf(err: unknown): RailOutcome {
   }
   if (e?.code === 'NO_HOSTED_BRAIN') return { status: 424, body: { ok: false, error: 'no-configured-brain' } };
   if (e?.statusCode === 403) return { status: 403, body: { ok: false, error: 'not-entitled' } };
+  // The kernel refuses a model answer with no text ("returned an empty completion", "inference returned an empty
+  // answer") as unavailable. Same status and code as before, so every engine reads it as it did; the detail lets a
+  // settled nightly pass count that one run as unanswered instead of ending the whole pass.
+  if (typeof e?.message === 'string' && /\bempty (?:answer|completion)\b/i.test(e.message)) {
+    return { status: 503, body: { ok: false, error: 'career-worker-unavailable', detail: 'empty-answer' } };
+  }
   return { status: 503, body: { ok: false, error: 'career-worker-unavailable' } };
 }
 
@@ -323,7 +384,7 @@ async function executeOnWorker(
       deps.semaphore.release();
       return abandonedOutcome(run, call.timedOut());
     }
-    const work = deps.execute(run, subject, input).finally(() => deps.semaphore.release());
+    const work = dispatchWithChoiceFallback(deps, run, subject, input, call.signal).finally(() => deps.semaphore.release());
     const raced = await raceAbort(work, call.signal);
     if (!raced.done) {
       work.catch((err) => logger.error({ err, runId: run.runId }, 'abandoned career rail call failed'));
@@ -342,7 +403,7 @@ async function executeOnWorker(
 async function railOutcome(
   deps: RailDeps, run: EngineRunRecord, subject: string, input: RailInput,
 ): Promise<RailOutcome> {
-  const preflight = await workerPreflight(deps);
+  const preflight = await workerPreflight(deps, input);
   if (!preflight.ok) {
     logger.warn({ runId: run.runId, detail: preflight.detail }, 'career worker unavailable');
     return { status: 503, body: { ok: false, error: 'career-worker-unavailable', detail: preflight.detail } };
@@ -399,7 +460,7 @@ export function createCareerWorkerRailRoutes(ctx: AppContext): Router {
   const deps: RailDeps = {
     ctx, botClient, limits,
     semaphore: new RailSemaphore(limits.concurrency),
-    execute: (run, subject, input) => executeBotOrInline(ctx, botClient, CAREER_AGENT_ID, workerRequest(run, subject, input)),
+    execute: (run, subject, input) => executeBotOrInline(ctx, botClient, agentIdOf(input), workerRequest(run, subject, input)),
   };
   const router = Router();
   router.post('/complete', (req: Request, res: Response) => {

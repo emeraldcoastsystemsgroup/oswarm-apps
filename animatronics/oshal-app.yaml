@@ -17,7 +17,7 @@ description: >-
   streams the exact controller lines from the page over Web Serial to an ESP32 or Arduino driving
   a PCA9685. Look-at splits a bearing between eyes and neck. Arm with a confirm, e-stop always.
   The director in the chat rail edits and rehearses the same libraries; it cannot arm or play.
-version: 0.2.6
+version: 0.2.9
 status: active
 scope: person
 
@@ -99,6 +99,7 @@ tools:
     executor: { executorType: api, apiEndpoint: "GET /api/animatronics/capabilities" }
     defaultAuthMode: auto
     requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
     usageInstructions: Read this FIRST before adding or changing anything; axis keys, step kinds and easings come from here and from the rig, never from memory.
     routingTags: [animatronics, capabilities, contract]
     tags: [animatronics, route-backed]
@@ -111,6 +112,7 @@ tools:
     executor: { executorType: api, apiEndpoint: "GET /api/animatronics/rigs" }
     defaultAuthMode: auto
     requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
     usageInstructions: Owner-scoped. Use it to find the rigId the person is talking about; ask when two could match.
     routingTags: [animatronics, rigs, list]
     tags: [animatronics, route-backed]

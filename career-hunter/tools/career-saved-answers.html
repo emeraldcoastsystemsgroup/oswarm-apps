@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="en" data-career-surface="saved-answers" data-ds-category="settings" data-ds-first-action="tap">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saved answers</title>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
+<script src="/shared/ui/js/surface-theme.js"></script>
+<link rel="stylesheet" href="/api/career-hunter/static/career-theme.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ds-page); color: var(--ds-ink); font: 15px/1.55 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 16px 24px 48px; }
+  .wrap, .wrap * { overflow-wrap: anywhere; }
+  h1 { font-size: 22px; line-height: 28px; margin: 4px 0 6px; }
+  h2 { font-size: 18px; line-height: 24px; margin: 0 0 8px; }
+  .lead, .note { color: var(--ds-ink-2); margin: 0 0 12px; }
+  .card { background: var(--ds-surface); border: 1px solid var(--ds-edge); border-radius: var(--ds-radius-l); padding: 14px 16px; margin: 14px 0; }
+  .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+  label { display: block; font-weight: 600; font-size: 14px; }
+  select, input { display: block; width: 100%; min-height: 44px; margin-top: 6px; padding: 0 10px; font: inherit; color: var(--ds-ink);
+    background: var(--ds-surface-2); border: 1px solid var(--ds-line-control); border-radius: var(--ds-radius-m); }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+  .actions button { min-height: 44px; }
+  ul.answers { list-style: none; margin: 0; padding: 0; }
+  ul.answers li { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--ds-hairline); }
+  ul.answers li:first-child { border-top: 0; }
+  .question { margin: 0; }
+  .answer { margin: 2px 0 0; font-weight: 600; }
+  .from { margin: 2px 0 0; color: var(--ds-ink-2); font-size: 13px; }
+  .answers button { min-height: 44px; flex: 0 0 auto; }
+  #status:empty { display: none; }
+  label.switch { display: flex; gap: 14px; align-items: flex-start; font-weight: 400; margin: 14px 0 0; cursor: pointer; }
+  label.switch b { display: block; font-size: 15px; }
+  label.switch small { display: block; color: var(--ds-ink-2); font-size: 13px; line-height: 18px; margin-top: 2px; }
+  label.switch input { appearance: none; flex: 0 0 64px; width: 64px; height: 44px; min-height: 44px; margin: 0; padding: 0; border: 0; border-radius: 22px;
+    background: var(--ds-surface-3, #ccd1df); position: relative; cursor: pointer; }
+  label.switch input::before { content: ''; position: absolute; top: 6px; left: 6px; width: 32px; height: 32px; border-radius: 50%; background: var(--ds-surface, #fff); transition: left .15s; }
+  label.switch input:checked { background: var(--ds-accent, #2f6fde); }
+  label.switch input:checked::before { left: 26px; }
+  fieldset.choices { border: 0; margin: 14px 0 0; padding: 0; }
+  fieldset.choices legend { font-weight: 600; margin-bottom: 4px; }
+  fieldset.choices label.choice { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; margin: 8px 0 0; min-height: 44px; cursor: pointer; }
+  fieldset.choices label.choice input { width: 22px; height: 22px; margin: 2px 0 0; flex: 0 0 22px; }
+  fieldset.choices label.choice small { display: block; color: var(--ds-ink-2); font-size: 13px; line-height: 18px; }
+  label.switch input:focus-visible { outline: 2px solid var(--ds-accent-ink, #1d4fa8); outline-offset: 2px; }
+  label.switch input:disabled { opacity: .5; cursor: not-allowed; }
+  label.switch small.soon { color: var(--ds-ink); font-weight: 600; }
+  .why { margin: 4px 0 0 78px; font-size: 13px; line-height: 18px; }
+  .always { margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--ds-hairline); font-weight: 600; }
+  a { color: var(--ds-accent-ink); }
+  ul.rules { margin: 12px 0 0; padding-left: 20px; color: var(--ds-ink-2); font-size: 14px; }
+  ul.rules li { margin: 4px 0; }
+  .per { margin: 14px 0 0; max-width: 360px; }
+  .per small { display: block; margin-top: 4px; font-weight: 400; font-size: 13px; line-height: 18px; }
+  #forMeLast:empty { display: none; }
+  textarea { display: block; width: 100%; min-height: 88px; margin-top: 6px; padding: 8px 10px; font: inherit; color: var(--ds-ink);
+    background: var(--ds-surface-2); border: 1px solid var(--ds-line-control); border-radius: var(--ds-radius-m); resize: vertical; }
+  #addForm label + label { margin-top: 12px; }
+  @media (max-width: 640px) { .wrap { padding: 12px 14px 40px; } .fields { grid-template-columns: minmax(0, 1fr); } ul.answers li { flex-direction: column; } .per { max-width: none; } }
+</style>
+<link rel="stylesheet" href="/api/career-hunter/static/career-frame.css"><script src="/api/career-hunter/static/career-frame.js"></script></head>
+<body>
+<main class="wrap" data-ds-work>
+  <p><a data-career-tool="career-settings" href="/api/career-hunter/settings">← Settings</a></p>
+  <h1>Saved answers</h1>
+  <p class="lead">When Career fills in an employer’s form on your Chrome, it uses these answers. A question none of them answers comes to you as a card.</p>
+  <p id="status" role="status" aria-live="polite">Loading your saved answers…</p>
+  <section class="card" id="paused" hidden aria-labelledby="pausedTitle">
+    <h2 id="pausedTitle">Applications paused</h2>
+    <label class="switch" for="pausedOn"><input type="checkbox" role="switch" id="pausedOn"><span><b>Pause all applications</b><small>On, Career approves no job into Fill in several, starts none and puts none back: not Apply for me, not Answers to review, not your own Approve. Your answers, documents and jobs stay as they are. Off, Career applies as your settings below say.</small></span></label>
+    <p class="note" id="pausedSince" role="status"></p>
+    <div class="actions"><span class="note" id="pausedSaved" role="status"></span><button type="button" class="ck-btn" id="pausedUndo" hidden>Undo</button></div>
+  </section>
+  <form class="card" id="standing" hidden>
+    <h2>Answers you give up front</h2>
+    <div class="fields">
+      <label for="workAuthorization">Authorized to work where the job is
+        <select id="workAuthorization"><option value="">Ask me each time</option><option>Yes</option><option>No</option></select></label>
+      <label for="sponsorship">Needs visa sponsorship
+        <select id="sponsorship"><option value="">Ask me each time</option><option>No</option><option>Yes</option></select></label>
+      <label for="heard">How you heard about the job
+        <input id="heard" maxlength="200" placeholder="For example: LinkedIn">
+        <small class="note">Blank: Career never answers it for you, and asks you when the form requires it.</small></label>
+      <label for="phoneType">Phone type
+        <select id="phoneType"><option value="">Ask me each time</option><option>Mobile</option><option>Home</option><option>Work</option></select></label>
+      <label for="website">Website
+        <input id="website" maxlength="300" placeholder="For example: example.com">
+        <small class="note">Career types it where a form asks for your website or portfolio. Blank: only the one your résumé record holds, if any; otherwise Career asks you when the form requires it.</small></label>
+      <label for="github">GitHub
+        <input id="github" maxlength="300" placeholder="For example: https://github.com/your-name">
+        <small class="note">Career types it where a form asks for your GitHub. Blank: only the one your résumé record holds, if any; otherwise Career asks you when the form requires it.</small></label>
+      <label for="veteranStatus">Protected veteran
+        <select id="veteranStatus"><option value="">Ask me each time</option><option>No</option><option>Yes</option><option>Prefer not to say</option></select>
+        <small class="note">Career answers an employer’s veteran question with it. Blank: Career never answers it for you, and asks you when the form requires it. Prefer not to say: Career picks the form’s own choice for not saying.</small></label>
+      <label for="disabilityStatus">Disability
+        <select id="disabilityStatus"><option value="">Ask me each time</option><option>No</option><option>Yes</option><option>Prefer not to say</option></select>
+        <small class="note">Career answers an employer’s disability question with it. Blank: Career never answers it for you, and asks you when the form requires it. Prefer not to say: Career picks the form’s own choice for not saying.</small></label>
+      <label for="gender">Gender
+        <select id="gender"><option value="">Ask me each time</option><option>Male</option><option>Female</option><option>Prefer not to say</option></select>
+        <small class="note">Career answers an employer’s gender question with it. Blank: Career never answers it for you, and asks you when the form requires it. Prefer not to say: Career picks the form’s own choice for not saying.</small></label>
+      <label for="hispanicLatino">Hispanic or Latino
+        <select id="hispanicLatino"><option value="">Ask me each time</option><option>No</option><option>Yes</option><option>Prefer not to say</option></select>
+        <small class="note">Career answers an employer’s Hispanic or Latino question with it. Blank: Career never answers it for you, and asks you when the form requires it. Prefer not to say: Career picks the form’s own choice for not saying.</small></label>
+      <label for="race">Race
+        <select id="race"><option value="">Ask me each time</option><option>White</option><option>Black or African American</option><option>Asian</option><option>American Indian or Alaska Native</option><option>Native Hawaiian or Other Pacific Islander</option><option>Two or more races</option><option>Prefer not to say</option></select>
+        <small class="note">Career answers an employer’s race question with it. Blank: Career never answers it for you, and asks you when the form requires it. Prefer not to say: Career picks the form’s own choice for not saying.</small></label>
+      <label for="sexualOrientation">Sexual orientation
+        <select id="sexualOrientation"><option value="">Ask me each time</option><option>Heterosexual/Straight</option><option>Gay or Lesbian</option><option>Bisexual</option><option>Another orientation</option><option>Prefer not to say</option></select>
+        <small class="note">Career answers an employer’s sexual orientation question with it. Blank: Career never answers it for you, and asks you when the form requires it. Prefer not to say: Career picks the form’s own choice for not saying.</small></label>
+      <label for="transgender">Transgender
+        <select id="transgender"><option value="">Ask me each time</option><option>No</option><option>Yes</option><option>Prefer not to say</option></select>
+        <small class="note">Career answers “Do you identify as transgender?” with it, and with your sexual orientation “Are you a member of the LGBTQ+ community?”. Blank: Career never answers it for you, and asks you when the form requires it. Prefer not to say: Career picks the form’s own choice for not saying.</small></label>
+      <label for="pronouns">Pronouns
+        <select id="pronouns"><option value="">Ask me each time</option><option>He/him</option><option>She/her</option><option>They/them</option><option>Prefer not to say</option></select>
+        <small class="note">Career answers an employer’s pronouns question with it. Blank: Career never answers it for you, and asks you when the form requires it. Prefer not to say: Career picks the form’s own choice for not saying.</small></label>
+      <label for="citizenship">Citizenship
+        <input id="citizenship" maxlength="200" placeholder="For example: U.S. citizen">
+        <small class="note">For a form that asks it apart from work authorization. Blank: Career leaves it to you.</small></label>
+      <label for="relativesAtEmployer">Relatives working at the employer
+        <select id="relativesAtEmployer"><option value="">Ask me each time</option><option>No</option><option>Yes</option></select>
+        <small class="note">Answers “Do you have any relatives working for …?” at every employer. Blank: Career leaves it to you.</small></label>
+      <label for="restrictiveAgreements">Bound by a non-compete or other restrictive agreement
+        <select id="restrictiveAgreements"><option value="">Ask me each time</option><option>No</option><option>Yes</option></select>
+        <small class="note">Answers “Are you subject to a non-competition or confidentiality agreement that could restrict your work here?” and post-employment obligations; with No, an “If yes, describe … If no, respond N/A” follow-up takes N/A. Blank: Career leaves it to you.</small></label>
+      <label for="plannedTimeOff">Three or more consecutive days off planned
+        <select id="plannedTimeOff"><option value="">Ask me each time</option><option>No</option><option>Yes</option></select>
+        <small class="note">Answers “Do you have more than 3 consecutive days scheduled off in the next 120 days?” and “Any planned time off?”. Blank: Career leaves it to you.</small></label>
+      <label for="travel">Travel for work
+        <select id="travel"><option value="">Ask me each time</option><option>None</option><option>Up to 10%</option><option>Up to 25%</option><option>Up to 50%</option><option>Up to 75%</option><option>Up to 100%</option></select>
+        <small class="note">Answers “This role travels up to 25%. Are you willing?” and a first week in the office. Blank: Career leaves it to you.</small></label>
+      <label for="smsConsent">Text messages about my applications
+        <select id="smsConsent"><option value="">Not chosen</option><option>Yes</option><option>No</option></select>
+        <small class="note">Answers “I agree to receive text messages about my application”. Not chosen: Career never answers it for you, and asks you when the form requires it.</small></label>
+      <label for="contactConsent">Employers may contact me about other roles
+        <select id="contactConsent"><option value="">Not chosen</option><option>Yes</option><option>No</option></select>
+        <small class="note">Answers “Join our talent community”, “Contact me about future opportunities” and the employer’s newsletter or marketing emails. Not chosen: Career never answers it for you, and asks you when the form requires it.</small></label>
+      <label for="whatsapp">WhatsApp
+        <select id="whatsapp"><option value="">Not chosen</option><option>I use WhatsApp</option><option value="I don't use WhatsApp">I don’t use WhatsApp</option></select>
+        <small class="note">I don’t use WhatsApp: Career answers No to “Can we contact you on WhatsApp?”, or picks None, and leaves a WhatsApp number to you. I use WhatsApp: that question follows your answer on text messages. Not chosen: Career leaves it to you.</small></label>
+    </div>
+    <div class="actions"><button type="submit" class="ck-primary" id="save">Save answers</button><span class="note" id="saved" role="status"></span><button type="button" class="ck-btn" id="savedUndo" hidden>Undo</button></div>
+  </form>
+  <section class="card" id="attest" hidden aria-labelledby="attestTitle">
+    <h2 id="attestTitle">Attestations</h2>
+    <p class="note">Some employers ask you to agree to their terms and to sign their self-identification form. Career does these for you only when you switch them on here, only on a form you approved, and always in your name.</p>
+    <label class="switch" for="attestTerms"><input type="checkbox" role="switch" id="attestTerms"><span><b>Tick the employer’s terms box for me</b><small>Career ticks the box that says you agree to the employer’s terms, in your name. Off, Career stops there and you tick it yourself.</small></span></label>
+    <label class="switch" for="attestSign"><input type="checkbox" role="switch" id="attestSign"><span><b>Sign the self-identification form and signature lines with my name and today’s date</b><small>Career types your name and today’s date as your signature on the employer’s self-identification form, and on an application’s signature line that asks for your name and the date (such as an acknowledgment), in your name. Off, Career stops there and you sign it yourself.</small></span></label>
+    <div class="actions"><span class="note" id="attestSaved" role="status"></span><button type="button" class="ck-btn" id="attestUndo" hidden>Undo</button></div>
+  </section>
+  <section class="card" id="written" hidden aria-labelledby="writtenTitle">
+    <h2 id="writtenTitle">Written questions</h2>
+    <p class="note">Some employers ask a question you answer in your own words, such as “What platform have you built from scratch?”. Career drafts an answer from your record and the cover letter it wrote for that job, and lists it on <a href="/api/career-hunter/answers-to-review-ui">Answers to review</a>.</p>
+    <label class="switch" for="writtenAuto"><input type="checkbox" role="switch" id="writtenAuto"><span><b>Answer written questions without my review</b><small>On, Career uses its draft straight away, and your written answers on other jobs too, and puts the job back in Fill in several; the answer is still listed on Answers to review as answered automatically, for you to change. Off, each draft waits for you to approve it, and an answer you approved or typed for one job waits for you again before another job uses it.</small></span></label>
+    <div class="actions"><span class="note" id="writtenSaved" role="status"></span><button type="button" class="ck-btn" id="writtenUndo" hidden>Undo</button></div>
+  </section>
+  <section class="card" id="flags" hidden aria-labelledby="flagsTitle">
+    <h2 id="flagsTitle">How Career fills in a form</h2>
+    <p class="note" id="flagsWhy">Like a person is the default. It is slower, and it changes nothing inside the employer’s page: Career only reads the page, and your computer’s own mouse and keyboard do every click, key and paste, as you would. Fast is quicker, but the browser add-on then sets each value inside the page, which a site can tell from a person.</p>
+    <fieldset class="choices" id="flagInput"><legend>Typing</legend>
+      <label class="choice"><input type="radio" name="flagInput" value="person-like"><span><b>Like a person</b><small>Slower; nothing is changed inside the page. Needs the window in front.</small></span></label>
+      <label class="choice"><input type="radio" name="flagInput" value="fast"><span><b>Fast</b><small>The add-on sets each value inside the page.</small></span></label></fieldset>
+    <fieldset class="choices" id="flagWindow"><legend>Window</legend>
+      <label class="choice"><input type="radio" name="flagWindow" value="foreground"><span><b>In front</b><small>You see it work and can take over at any time.</small></span></label>
+      <label class="choice"><input type="radio" name="flagWindow" value="background"><span><b>Behind my other windows</b><small>Only with Fast.</small></span></label></fieldset>
+    <fieldset class="choices" id="flagSubmit"><legend>Submit</legend>
+      <label class="choice"><input type="radio" name="flagSubmit" value="stop-before-submit"><span><b>Stop before Submit</b><small>You press Submit yourself.</small></span></label>
+      <label class="choice"><input type="radio" name="flagSubmit" value="submit-after-approval"><span><b>Submit after I approve</b><small>When you approve a job, Career checks the Review page and presses Submit once if nothing is wrong, and keeps the employer’s confirmation.</small></span></label></fieldset>
+    <div class="actions"><span class="note" id="flagsSaved" role="status"></span><button type="button" class="ck-btn" id="flagsUndo" hidden>Undo</button></div>
+  </section>
+  <section class="card" id="forMe" hidden aria-labelledby="forMeTitle">
+    <h2 id="forMeTitle">Apply for me</h2>
+    <p class="note">Career picks your next jobs from your saved jobs and applies to them on your Chrome, with no page open: it writes a job’s résumé and cover letter again when they are not today’s, and puts each job whose documents are ready in Fill in several, a few at a time.</p>
+    <label class="switch" for="forMeOn"><input type="checkbox" role="switch" id="forMeOn"><span><b>Apply for me</b><small id="forMeApproval">Turning this on is your approval for each job Career picks under the rules below, as if you approved it yourself. Submit follows your Submit setting under How Career fills in a form: <span id="forMeSubmit">now Stop before Submit, so you press Submit yourself.</span> Off, Career applies to nothing by itself.</small></span></label>
+    <ul class="rules" id="forMeRules">
+      <li>Which jobs: your saved jobs you have not applied to, remote or within your Matching area, never one in another country or one that would mean moving.</li>
+      <li>Order: best fit first; among equal fits, the newest posting first.</li>
+      <li>The same job listed twice at one employer is applied to once.</li>
+      <li>Every job Career leaves out is listed on My jobs, Failed, as not applied, with the reason.</li>
+      <li>Each job approved this way says Approved by Apply for me.</li>
+    </ul>
+    <label class="per" for="forMePer">Most applications to one employer
+      <select id="forMePer"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select>
+      <small class="note">Counting the ones sent in the days below and the ones waiting or started, whoever approved them, your own Approve and start included. Your best fits there come first.</small></label>
+    <label class="per" for="forMeWindow">Counted over these many days
+      <input id="forMeWindow" type="number" min="1" max="365" step="1" inputmode="numeric">
+      <small class="note">An application sent more days ago than this no longer counts toward the limit. 50 unless you choose another.</small></label>
+    <fieldset class="choices" id="forMeOverrides"><legend>Overrides for one employer</legend>
+      <p class="note">Only an override lets Career apply to a different number of jobs at one employer within those days.</p>
+      <ul class="answers" id="overrideList"></ul>
+      <div class="fields"><label for="overrideEmployer">Employer
+        <input id="overrideEmployer" maxlength="120" autocomplete="off" placeholder="For example: Example Corp"></label>
+        <label for="overrideCount">Most applications there
+        <select id="overrideCount"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select></label></div>
+      <div class="actions"><button type="button" class="ck-btn" id="overrideAdd">Add override</button></div>
+    </fieldset>
+    <fieldset class="choices" id="forMeReady"><legend>Sites that need your own account</legend>
+      <p class="note">Career waits on these until you mark your account there ready.</p>
+      <label class="switch" for="forMeWorkday"><input type="checkbox" role="switch" id="forMeWorkday"><span><b>My Workday account is ready</b><small>Each employer’s Workday site keeps its own account. Off, Career leaves Workday jobs out with “Needs your account on Workday.”</small></span></label>
+      <label class="switch" for="forMeBrassring"><input type="checkbox" role="switch" id="forMeBrassring"><span><b>My BrassRing account is ready</b><small>Off, Career leaves BrassRing jobs out with “Needs your account on BrassRing.”</small></span></label>
+    </fieldset>
+    <p class="note" id="forMeLast" role="status"></p>
+    <div class="actions"><span class="note" id="forMeSaved" role="status"></span><button type="button" class="ck-btn" id="forMeUndo" hidden>Undo</button></div>
+  </section>
+  <section class="card" id="help" hidden aria-labelledby="helpTitle">
+    <h2 id="helpTitle">What Career does by itself on an employer’s site</h2>
+    <p class="note">Sign in, Create an account and Read a verification code are on unless you switch them off; the next three and Answer questions my data answers in other words are off until you switch them on; the two not available yet stay off. Each is used only on a form you approved, and the approval screen says which are on for that job.</p>
+    <label class="switch" for="helpSiteMemory"><input type="checkbox" role="switch" id="helpSiteMemory" disabled><span><b>Remember each employer site</b><small>Career keeps what worked on a site: which field takes which of your facts, the choices a list really offers, the order of its pages. It keeps no value of yours. Every value is read again from the application you approve.</small><small class="soon">Not available yet, so it stays off.</small></span></label>
+    <label class="switch" for="helpScreen"><input type="checkbox" role="switch" id="helpScreen" disabled><span><b>Look at the page before moving on</b><small>After filling a page, Career takes pictures of it and this installation’s own picture model checks them: red errors, empty required fields, a file that did not attach, a value that looks different. Career fixes what it can and looks again, up to 3 times.</small><small class="soon">Not available yet, so it stays off.</small></span></label>
+    <label class="switch" for="helpSignIn"><input type="checkbox" role="switch" id="helpSignIn"><span><b>Sign in with the login Chrome saved</b><small>When the site asks you to sign in, Chrome fills your saved login and Career presses Sign in. Career never sees, types or keeps a password.</small></span></label>
+    <label class="switch" for="helpCreateAccount"><input type="checkbox" role="switch" id="helpCreateAccount" aria-describedby="helpCreateWhy"><span><b>Create an account or profile with Chrome’s suggested password</b><small>When you have no account there, Career makes the account or profile the site asks for, a profile button such as Submit Profile included, and accepts the strong password Chrome suggests, and Chrome saves it. Career never sees it.</small></span></label>
+    <p class="note why" id="helpCreateWhy" hidden>Needs “Sign in with the login Chrome saved” switched on: Career signs in with the account it made.</p>
+    <label class="switch" for="helpMailCodes"><input type="checkbox" role="switch" id="helpMailCodes"><span><b>Read a verification code from my mail</b><small>When the site emails you a code, Career reads that one message in your mailbox (only mail that arrived after the code was asked for, from the employer’s or the job site’s address) and types the code. It reads nothing else.</small></span></label>
+    <label class="switch" for="helpConnectProvider"><input type="checkbox" role="switch" id="helpConnectProvider"><span><b>Sign in with a provider the site names</b><small>When the site offers Log in with Google, or another provider Career’s rules for that site name, Career presses it once, and your account there comes from your sign-in with that provider. Career never sees a password.</small></span></label>
+    <label class="switch" for="helpConfirmRecorded"><input type="checkbox" role="switch" id="helpConfirmRecorded"><span><b>Confirm my recorded value when the site could not verify it</b><small>When the site asks whether to keep a value it could not verify, such as “Use this address anyway?”, Career ticks the box that keeps it, only when the page shows your recorded value beside it.</small></span></label>
+    <label class="switch" for="helpRemoveExtraBlocks"><input type="checkbox" role="switch" id="helpRemoveExtraBlocks"><span><b>Delete extra blocks the site makes</b><small>When the site makes more work history or education blocks than your résumé has entries, Career deletes the extra ones with each block’s own Delete button.</small></span></label>
+    <label class="switch" for="helpAnswering"><input type="checkbox" role="switch" id="helpAnswering"><span><b>Answer questions my data answers in other words</b><small>When a question asks in other words what your saved answers or your record already answer (“Have you ever served in the military?” beside your saved No to another wording of it), this installation’s own model answers it from them and names the answers it used. A number your data does not hold, pay, self-identification, a statement to certify and an essay still come to you. Off, Career answers only from a saved answer to that same question or your record.</small></span></label>
+    <p class="always" id="helpAlways">A “verify you are human” check is always yours. Career never solves or skips one.</p>
+    <div class="actions"><span class="note" id="helpSaved" role="status"></span><button type="button" class="ck-btn" id="helpUndo" hidden>Undo</button></div>
+  </section>
+  <form class="card" id="addForm" hidden aria-labelledby="addTitle">
+    <h2 id="addTitle">Add an answer</h2>
+    <p class="note">Answered a question on a form yourself? Keep it here and Career gives your answer at every employer that asks it, in these words or others that mean the same. A question about one employer, an essay for one job, and a check that you are a person stay yours on the form.</p>
+    <label for="addText">The question, as the form asks it
+      <input id="addText" maxlength="500" autocomplete="off" placeholder="For example: Do you have a driver’s license?"></label>
+    <label for="addValue">Your answer
+      <textarea id="addValue" maxlength="2000" placeholder="For example: Yes"></textarea>
+      <small class="note">Say what is true and, when a form lists choices, which one is yours; Career picks the form’s own choice that says it.</small></label>
+    <div class="actions"><button type="submit" class="ck-primary" id="addSave">Keep this answer</button><span class="note" id="addSaved" role="status"></span><button type="button" class="ck-btn" id="addUndo" hidden>Undo</button></div>
+  </form>
+  <section class="card" id="keptCard" hidden aria-labelledby="keptTitle">
+    <h2 id="keptTitle">Answers you kept from applications</h2>
+    <ul class="answers" id="kept"></ul>
+  </section>
+</main>
+<script>
+'use strict';
+(() => {
+  const API = '/api/career-hunter', $ = (id) => document.getElementById(id), FIELDS = ['workAuthorization', 'sponsorship', 'heard', 'phoneType', 'veteranStatus', 'disabilityStatus', 'citizenship', 'gender', 'hispanicLatino', 'race', 'relativesAtEmployer', 'restrictiveAgreements', 'plannedTimeOff', 'travel', 'smsConsent', 'contactConsent', 'whatsapp', 'sexualOrientation', 'transgender', 'pronouns', 'website', 'github'];
+  const FLAGS = { input: 'flagInput', window: 'flagWindow', submit: 'flagSubmit' };
+  const HELP = { siteMemory: 'helpSiteMemory', screen: 'helpScreen', signIn: 'helpSignIn', createAccount: 'helpCreateAccount', mailCodes: 'helpMailCodes', connectProvider: 'helpConnectProvider', confirmRecorded: 'helpConfirmRecorded', removeExtraBlocks: 'helpRemoveExtraBlocks', answering: 'helpAnswering' };
+  /** @description A switch's state as kept: answering is on for the reasoning profile, every other switch when true. */
+  const on = (help, key) => key === 'answering' ? help.answering === 'reasoning' : help[key] === true;
+  /** @description What a switch's box saves: answering's profile word, every other switch's true or false. */
+  const value = (key, box) => key === 'answering' ? (box.checked ? 'reasoning' : 'strict') : box.checked;
+  const FROM = { card: 'Kept from an application card', review: 'Approved on Answers to review', automatic: 'Answered automatically from Career’s draft', own: 'Added by you on this page' };
+  const SCOPE = { general: 'Used at every employer', employer: 'Used only at the employer it was given at', job: 'Used only for the jobs it was given for' };
+  const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let current = null;
+  /** @description One request to the Saved answers route; a refusal says why in words. @returns {Promise<object>} */
+  async function call(body) {
+    const response = await fetch(API + '/saved-answers', { method: body ? 'POST' : 'GET', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw Error(data.error || 'Saved answers are unavailable (HTTP ' + response.status + ').');
+    return data;
+  }
+  function when(value) { const at = Date.parse(value); return Number.isFinite(at) ? new Date(at).toLocaleDateString() : ''; }
+  /** @description Draw the form and the kept answers from what the route answered. @returns {void} */
+  function draw(data) {
+    current = data;
+    for (const key of FIELDS) $(key).value = data.standing[key] || '';
+    $('attestTerms').checked = data.attest.terms === true;
+    $('attestSign').checked = data.attest.selfIdSignature === true;
+    $('writtenAuto').checked = data.written?.auto === true;
+    for (const [key, name] of Object.entries(FLAGS)) for (const box of document.getElementsByName(name)) box.checked = box.value === data.flags[key];
+    for (const box of document.getElementsByName('flagWindow')) if (box.value === 'background') box.disabled = data.flags.input === 'person-like';
+    for (const [key, id] of Object.entries(HELP)) $(id).checked = on(data.help, key);
+    $('helpCreateAccount').disabled = data.help.signIn !== true;
+    $('helpCreateWhy').hidden = data.help.signIn === true;
+    drawForMe(data);
+    drawPaused(data);
+    $('standing').hidden = false;
+    $('attest').hidden = false;
+    $('written').hidden = false;
+    $('flags').hidden = false;
+    $('help').hidden = false;
+    $('forMe').hidden = false;
+    $('keptCard').hidden = false;
+    $('addForm').hidden = false;
+    $('kept').innerHTML = data.answers.length ? data.answers.map((item) => `<li><div><p class="question">${esc(item.text)}</p><p class="answer">${esc(item.value)}</p><p class="from">${FROM[item.source] || 'Saved here'}${when(item.savedAt) ? ' · ' + esc(when(item.savedAt)) : ''}${SCOPE[item.scope] ? ' · ' + SCOPE[item.scope] : ''}</p></div><button type="button" class="ck-btn" data-remove="${esc(item.id)}" aria-label="Remove the answer to ${esc(item.text)}">Remove</button></li>`).join('')
+      : '<li><p class="note">None yet. An answer you add above, keep on a question card with Keep this answer for next time, or approve on Answers to review, is listed here.</p></li>';
+    $('status').textContent = '';
+  }
+  $('standing').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    $('save').disabled = true;
+    try {
+      draw(await call({ revision: current.revision, standing: Object.fromEntries(FIELDS.map((key) => [key, $(key).value.trim()])) }));
+      saved('saved', 'savedUndo', 'Saved.');
+    } catch (error) { $('status').textContent = error.message; } finally { $('save').disabled = false; }
+  });
+  /** @description Say a save worked, and offer Undo while it is the last change. @returns {void} */
+  function saved(line, undo, words) { $(line).textContent = words; $(undo).hidden = !current.undo; for (const other of ['savedUndo', 'attestUndo', 'writtenUndo', 'flagsUndo', 'helpUndo', 'forMeUndo', 'pausedUndo', 'addUndo']) if (other !== undo) $(other).hidden = true; }
+  async function flag(key, box) {
+    for (const other of document.getElementsByName(FLAGS[key])) other.disabled = true;
+    try { draw(await call({ revision: current.revision, flags: { [key]: box.value } })); saved('flagsSaved', 'flagsUndo', 'Saved.'); }
+    catch (error) { draw(current); $('flagsSaved').textContent = error.message; }
+    finally { for (const other of document.getElementsByName(FLAGS[key])) other.disabled = key === 'window' && other.value === 'background' && current.flags.input === 'person-like'; }
+  }
+  for (const [key, name] of Object.entries(FLAGS)) for (const box of document.getElementsByName(name)) box.addEventListener('change', () => flag(key, box));
+  async function attest(key, box) {
+    box.disabled = true;
+    try { draw(await call({ revision: current.revision, attest: { [key]: box.checked } })); saved('attestSaved', 'attestUndo', 'Saved.'); }
+    catch (error) { box.checked = !box.checked; $('attestSaved').textContent = error.message; } finally { box.disabled = false; }
+  }
+  /** @description Save one switch at once; a refusal puts the switch back and says why. @returns {Promise<void>} */
+  async function help(key, box) {
+    box.disabled = true;
+    try { draw(await call({ revision: current.revision, help: { [key]: value(key, box) } })); saved('helpSaved', 'helpUndo', 'Saved.'); }
+    catch (error) { draw(current); $('helpSaved').textContent = error.message; }
+    finally { box.disabled = key === 'createAccount' && current.help.signIn !== true; }
+  }
+  for (const [key, id] of Object.entries(HELP)) $(id).addEventListener('change', () => help(key, $(id)));
+  /** @description Save Answer written questions without my review at once; a refusal puts the switch back and says why. */
+  async function written(box) {
+    box.disabled = true;
+    try { draw(await call({ revision: current.revision, written: { auto: box.checked } })); saved('writtenSaved', 'writtenUndo', box.checked ? 'Saved. Career uses its drafts without asking you.' : 'Saved. Each draft waits for you.'); }
+    catch (error) { box.checked = !box.checked; $('writtenSaved').textContent = error.message; } finally { box.disabled = false; }
+  }
+  $('writtenAuto').addEventListener('change', () => written($('writtenAuto')));
+  $('attestTerms').addEventListener('change', () => attest('terms', $('attestTerms')));
+  $('attestSign').addEventListener('change', () => attest('selfIdSignature', $('attestSign')));
+  async function undo(line, button) {
+    button.disabled = true;
+    try { draw(await call({ revision: current.revision, undo: current.undo })); $(line).textContent = 'Put back as it was.'; button.hidden = true; }
+    catch (error) { $(line).textContent = error.message; } finally { button.disabled = false; }
+  }
+  $('attestUndo').addEventListener('click', () => undo('attestSaved', $('attestUndo')));
+  $('flagsUndo').addEventListener('click', () => undo('flagsSaved', $('flagsUndo')));
+  $('writtenUndo').addEventListener('click', () => undo('writtenSaved', $('writtenUndo')));
+  $('helpUndo').addEventListener('click', () => undo('helpSaved', $('helpUndo')));
+  $('savedUndo').addEventListener('click', () => undo('saved', $('savedUndo')));
+  $('forMeUndo').addEventListener('click', () => undo('forMeSaved', $('forMeUndo')));
+  $('pausedUndo').addEventListener('click', () => undo('pausedSaved', $('pausedUndo')));
+  $('addUndo').addEventListener('click', () => undo('addSaved', $('addUndo')));
+  /** @description Keep the person's own answer at once; a refusal says why and keeps what they typed. @returns {Promise<void>} */
+  $('addForm').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const text = $('addText').value.trim(), answer = $('addValue').value.trim();
+    if (!text || !answer) { $('addSaved').textContent = 'Write the question and your answer.'; return; }
+    $('addSave').disabled = true;
+    try {
+      draw(await call({ revision: current.revision, add: { text, value: answer } }));
+      $('addText').value = ''; $('addValue').value = '';
+      saved('addSaved', 'addUndo', 'Kept. Career gives this answer wherever a form asks it.');
+    } catch (error) { $('addSaved').textContent = error.message; } finally { $('addSave').disabled = false; }
+  });
+  /** @description Draw Applications paused from what the route answered: the switch and since when. @returns {void} */
+  function drawPaused(data) {
+    const paused = data.paused || { on: false };
+    $('pausedOn').checked = paused.on === true;
+    $('pausedSince').textContent = paused.on ? `Paused${paused.since ? ' since ' + at(paused.since) : ''}. Career approves, starts and puts back no job until you switch this off.` : 'Not paused: Career applies as your settings below say.';
+    $('paused').hidden = false;
+  }
+  /** @description Save Applications paused at once; a refusal puts the switch back and says why. @returns {Promise<void>} */
+  async function pause(box) {
+    box.disabled = true;
+    try { draw(await call({ revision: current.revision, paused: { on: box.checked } })); saved('pausedSaved', 'pausedUndo', box.checked ? 'Saved. Applications are paused.' : 'Saved. Applications are no longer paused.'); }
+    catch (error) { box.checked = !box.checked; $('pausedSaved').textContent = error.message; } finally { box.disabled = false; }
+  }
+  $('pausedOn').addEventListener('change', () => pause($('pausedOn')));
+  /** The Submit setting as the Apply for me switch names it. */
+  const SUBMIT = { 'stop-before-submit': 'now Stop before Submit, so you press Submit yourself.', 'submit-after-approval': 'now Submit after I approve, so Career presses Submit once after it checks the Review page.' };
+  /** @description When a time was, as a person reads it. @returns {string} */
+  function at(value) { const when = new Date(value); return Number.isNaN(when.getTime()) ? '' : when.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
+  /** @description What Apply for me's last step did, in one line. @returns {string} */
+  function lastLine(last) {
+    if (!last) return '';
+    const parts = [`${last.approved} approved into Fill in several since you switched it on`, `${last.waiting} waiting there now`, `${last.writing} having their documents written`, `${last.left} not applied (listed on Failed)`];
+    return `Last step ${at(last.at)}: ${parts.join(', ')}.${last.note ? ' ' + last.note : ''}`;
+  }
+  /** @description Draw the Apply for me card from what the route answered. @returns {void} */
+  function drawForMe(data) {
+    const setting = data.applyForMe || { on: false, perEmployer: 2, ready: {} };
+    $('forMeOn').checked = setting.on === true;
+    $('forMePer').value = String(setting.perEmployer || 2);
+    $('forMeWindow').value = String(setting.windowDays || 50);
+    const overrides = Object.entries(setting.overrides || {});
+    $('overrideList').innerHTML = overrides.length ? overrides.map(([key, most]) => `<li><div><p class="question">${esc(key)}</p><p class="answer">At most ${esc(most)} ${most === 1 ? 'application' : 'applications'} in ${esc(setting.windowDays || 50)} days</p></div><button type="button" class="ck-btn" data-override="${esc(key)}" aria-label="Remove the override for ${esc(key)}">Remove</button></li>`).join('')
+      : '<li><p class="note">None. Every employer takes your Most applications to one employer.</p></li>';
+    $('forMeWorkday').checked = setting.ready?.workday === true;
+    $('forMeBrassring').checked = setting.ready?.brassring === true;
+    $('forMeSubmit').textContent = SUBMIT[data.flags?.submit] || SUBMIT['stop-before-submit'];
+    $('forMeLast').innerHTML = setting.on && setting.last ? `${esc(lastLine(setting.last))} <a href="/api/career-hunter/board-native?view=didnt-go-through" data-career-tool="career-submissions">Failed</a>` : '';
+  }
+  /** their own jobs that keep Apply for me going with no page open (the platform's schedules). */
+  const SCHEDULES = ['career-apply-queue', 'career-regenerate'];
+  /** @description Turn on the person's career-apply-queue and career-regenerate jobs; a job already on is left as it is. @returns {Promise<string>} '' or why not. */
+  async function background() {
+    try {
+      const response = await fetch('/api/v1/agent/schedules', { cache: 'no-store' });
+      if (!response.ok) throw Error('HTTP ' + response.status);
+      const jobs = ((await response.json()).schedules || []).filter((item) => item.app === 'career-hunter' && SCHEDULES.includes(item.name));
+      if (!jobs.some((job) => job.name === SCHEDULES[0] && job.id)) throw Error('this installation has not registered it');
+      for (const job of jobs.filter((item) => item.id && item.status !== 'active')) {
+        const turned = await fetch('/api/v1/agent/schedules/' + encodeURIComponent(job.id) + '/activate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ class: 'person', configuration: { timeoutMs: 60000 } }) });
+        if (!turned.ok) throw Error((await turned.json().catch(() => ({}))).message || 'HTTP ' + turned.status);
+      }
+      return '';
+    } catch (error) { return error.message; }
+  }
+  /** @description Save one part of Apply for me at once; a refusal puts the card back and says why. @returns {Promise<boolean>} Whether it saved. */
+  async function forMe(values, control, words) {
+    control.disabled = true;
+    try {
+      draw(await call({ revision: current.revision, applyForMe: values }));
+      let said = words;
+      if (values.on === true) { const why = await background(); if (why) said += ` Career could not turn on its background job just now (${why}), so it applies to nothing until that job is on.`; }
+      saved('forMeSaved', 'forMeUndo', said);
+      return true;
+    } catch (error) { draw(current); $('forMeSaved').textContent = error.message; return false; } finally { control.disabled = false; }
+  }
+  $('forMeOn').addEventListener('change', () => forMe({ on: $('forMeOn').checked }, $('forMeOn'), $('forMeOn').checked ? 'Saved. Career picks your next jobs and applies to them under these rules.' : 'Saved. Career picks no more jobs; the jobs already in Fill in several go on.'));
+  $('forMePer').addEventListener('change', () => forMe({ perEmployer: Number($('forMePer').value) }, $('forMePer'), 'Saved.'));
+  $('forMeWindow').addEventListener('change', () => forMe({ windowDays: Number($('forMeWindow').value) }, $('forMeWindow'), 'Saved.'));
+  $('overrideAdd').addEventListener('click', () => {
+    const name = $('overrideEmployer').value.trim();
+    if (!name) { $('forMeSaved').textContent = 'Name the employer an override is for.'; return; }
+    forMe({ overrides: { [name]: Number($('overrideCount').value) } }, $('overrideAdd'), 'Saved.').then((ok) => { if (ok) $('overrideEmployer').value = ''; });
+  });
+  $('overrideList').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-override]'); if (!button) return;
+    forMe({ overrides: { [button.dataset.override]: null } }, button, 'Saved.');
+  });
+  $('forMeWorkday').addEventListener('change', () => forMe({ ready: { workday: $('forMeWorkday').checked } }, $('forMeWorkday'), 'Saved.'));
+  $('forMeBrassring').addEventListener('change', () => forMe({ ready: { brassring: $('forMeBrassring').checked } }, $('forMeBrassring'), 'Saved.'));
+  $('kept').addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-remove]'); if (!button) return;
+    button.disabled = true;
+    try { draw(await call({ revision: current.revision, remove: button.dataset.remove })); $('status').textContent = 'Removed.'; }
+    catch (error) { button.disabled = false; $('status').textContent = error.message; }
+  });
+  call().then(draw).catch((error) => { $('status').textContent = error.message; });
+})();
+</script>
+</body>
+</html>

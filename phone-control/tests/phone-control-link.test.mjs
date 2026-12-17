@@ -52,7 +52,7 @@ test('the install command installs exactly the package bridge, and the bridge re
   const installed = parseReply(shell(installCommand(manifest)));
   assert.equal(installed.ok, true, installed.message);
   assert.deepEqual(installed.installed.sort(), [
-    'oshal-phone-bridge', 'oshal_phone_apps.py', 'oshal_phone_ble.py', 'oshal_phone_bridge.py', 'oshal_phone_lan.py', 'oshal_phone_links.py', 'oshal_phone_mirror.py', 'oshal_phone_ops.py', 'oshal_phone_play.py'
+    'oshal-phone-bridge', 'oshal_phone_apps.py', 'oshal_phone_ble.py', 'oshal_phone_bridge.py', 'oshal_phone_front.py', 'oshal_phone_lan.py', 'oshal_phone_links.py', 'oshal_phone_mirror.py', 'oshal_phone_ops.py', 'oshal_phone_play.py'
   ]);
   assert.ok(installCommand(manifest).length < 100 * 1024, 'the install command stays one shell argument with room to spare');
   for (const file of manifest.files) {
@@ -150,7 +150,7 @@ test('computers and phones are described from what the kernel and the bridge sai
   assert.equal(workHref('a b'), '/cockpit/tools/computer.html?id=a%20b');
   const disconnected = computerStanding({ name: 'Desk', connected: false });
   assert.equal(disconnected.usable, false);
-  assert.match(disconnected.fix, /open oshal Node and sign in/);
+  assert.match(disconnected.fix, /open Orbit and sign in/);
   const controlOff = computerStanding({ name: 'Spark', connected: true, can_control: false });
   assert.equal(controlOff.usable, false);
   assert.match(controlOff.fix, /Let Jarvis control this computer/);
@@ -260,7 +260,7 @@ test('1.6.1: a device still not connected is named with its kind, its computer a
   assert.match(notConnectedWords({ platform: 'android', name: 'Pixel', address: '10.0.0.9:37123' }, ''), /^Pixel is not connected to this computer\. Unlock the phone, .* press Sync\.$/);
   assert.match(notConnectedWords({ platform: 'android', name: 'Pixel', address: 'R58N123ABC' }, 'Spark'), /Plug it in with its cable/);
   assert.equal(storedPictureNote(FIRE_TV, 'It is not connected.'),
-    "Not live: this is the last picture Amazon AFTMD001's own oshal app sent, not what is on the TV now. It is not connected.");
+    "Not live: this is the last picture Amazon AFTMD001's own Open Swarm app sent, not what is on the TV now. It is not connected.");
   assert.match(storedPictureNote({ name: 'Pixel' }), /^Not live: .* not what is on the phone now\.$/);
 });
 

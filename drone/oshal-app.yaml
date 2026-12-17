@@ -15,7 +15,7 @@ description: >-
   separation checks. A flight-planning concierge drafts single or fleet
   missions from natural language; a human approves every flight. Sim engine
   built in, MAVLink (ArduPilot/PX4) at the drone node.
-version: 1.4.0
+version: 1.4.4
 testing:
   version: 1
   catalog: tests/test-lab.yaml
@@ -56,6 +56,7 @@ uses:
 bots:
   - agentId: b00f0000-0000-0000-0000-000000000001
     name: drone-operator
+    posture: inline
     persona: personas/drone-operator.yaml
     role: robotics/drone-flight-planning
     capabilities:
@@ -74,6 +75,7 @@ tools:
     executor: { executorType: api, apiEndpoint: "GET /api/drone/state" }
     defaultAuthMode: auto
     requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
     usageInstructions: >-
       Read-only. Use the returned telemetry as the only source of drone position, battery, and status.
     routingTags: [drone, telemetry, status]
@@ -88,6 +90,7 @@ tools:
     executor: { executorType: api, apiEndpoint: "GET /api/drone/fleet" }
     defaultAuthMode: auto
     requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
     usageInstructions: >-
       Read-only. The fleet listing is the only source of which drones exist and which are reachable.
     routingTags: [drone, fleet, telemetry, status]
@@ -164,6 +167,8 @@ routes:
     auth: service-or-oidc   # what core server.ts mounted (ADR-085 D2)
     requiresAuth: true
     requiresContext: true
+
+chatBot: drone-operator
 
 ribbon:
   hideFrameworkItems:

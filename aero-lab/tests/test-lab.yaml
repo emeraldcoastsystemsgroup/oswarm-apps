@@ -382,7 +382,7 @@ cases:
       - With no design sent the prompt says so, no draft is offered and the reply says to ask from the design form.
       - A draft lowering battery_mass_kg while declaring up, or one with no declared direction, is withheld with the reason.
       - Text before the envelope, or an unparseable reply, never becomes the answer.
-      - The surface posts design with the message and renders only r.changes.
+      - The surface sends its sliders to POST /draft/design before each window turn and renders only the offered draft's changes; the window's draft passes the same check as /chat's.
       - A reply that claims a draft or change but carries none, or a draft that changes nothing, ends with "nothing changed on your sliders"; a draft outside the limits says why; plain advice gets no note.
       - Whenever no draft is offered (withheld, refused, none sent), the reply's clauses claiming a change or speaking of the draft are left out and the advice before them is kept (sweep 11).
     prerequisites:
@@ -512,6 +512,121 @@ cases:
       - Run 24 h Energy Loop is the one primary; the design vector is closed groups with Reset to preset and one Site & season.
       - Number fields show the field's decimals and the full value on focus; presets read one line without script or file names.
       - The engine block is a popover on its badge; the hand-off sits in the page flow; a phone gets Design · Results · Verdict · More.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: one-chat-window
+    name: Draft with AI is the kernel's one chat window
+    purpose: >-
+      In Chromium at 1440x900 and 412x915 the shipped Aero Lab page over the compiled router (no engine present), beside the
+      kernel's one chat window served from a kernel platform export with its stand-in kernel.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/aero-one-chat-window.test.cjs
+    expected:
+      - Draft with AI (on a phone in the Design sheet) holds the window (concierge=aero-lab, bot=aero-designer) with its model menu, Files, Tap to talk, Keep trying and conversations.
+      - A turn reaches aero-designer with context.app aero-lab, the picked model and the screen (CURRENT DESIGN field by field, exactly the sliders); the page sent its sliders to POST /draft/design first.
+      - A draft offered during the turn shows under the window with Apply to sliders once the answer is done; Apply puts it on the sliders, clears it and runs nothing.
+      - No POST /api/aero-lab/chat and no message box of the page's own; the window and its message box are on the screen; nothing scrolls sideways.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+      - harness:kernel-platform-export
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: window-draft
+    name: The window's draft is checked against the person's sliders
+    purpose: >-
+      Drive the compiled POST /draft/design, POST /draft (propose-aero-draft), GET /draft and DELETE /draft with a stand-in engine.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/aero-window-draft.test.cjs
+    expected:
+      - A draft over the sliders the page sent is offered with its changes alone, shown to that person only, and gone once applied.
+      - A draft moving against its advice, or out of bounds, is withheld with the reason and never shown.
+      - A site and season the person names hold the draft.
+      - With no sliders sent no draft is offered; the next turn's sliders clear an unapplied draft; an invalid design is refused.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: screen-record
+    name: The screen the Aero Designer is told of
+    purpose: >-
+      Run the surface's own aeroScreen, screenRecord, beforeTurn and afterTurn with a stub DOM.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/aero-screen-record.test.cjs
+    expected:
+      - The screen carries the sliders field by field and the loaded preset's recorded verdict and boundary.
+      - A verdict on screen travels with its run status; nothing recorded adds nothing.
+      - beforeTurn sends the sliders to POST /draft/design and hands the window the screen; afterTurn shows only an offered draft's changes.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: aero-engine-auto-install
+    name: Auto-install/refresh engine container on first call (Item E)
+    purpose: Verify single-flight auto-install/refresh of engine/container/ when Docker socket is reachable, failure cooldown with exact refusal preservation, and native engine.status probing.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/aero-engine-auto-install.test.cjs
+    expected:
+      - Missing or stale containers trigger single-flight engine/install-engine.sh and retry once to a real engine result.
+      - Installer failure or missing Docker socket preserves capability_unavailable with installHint and honors cooldown.
+      - nativeStatus probes engine.status on native kernel contexts only.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: aero-bot-tools-contract
+    name: Inline concierge posture, tool schemas, tool_call fence, and route principal execution
+    purpose: 'Verify aero-designer declares explicit inline posture, chatBot binding, object inputSchemas on all seven tools, plain-prose + ```tool_call {"tool": ...} rules, and route execution under caller principal.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/aero-bot-tools-contract.test.cjs
+    expected:
+      - aero-designer declares posture inline and chatBot aero-designer with explicit object inputSchemas on all seven tools.
+      - personas/aero-designer.yaml teaches plain prose and ```tool_call with "tool" naming all seven tools.
+      - GET /capabilities and POST /draft execute cleanly under caller principal.
     prerequisites:
       - runner:node-test
     sideEffects: none

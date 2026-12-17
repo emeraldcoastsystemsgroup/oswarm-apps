@@ -1,5 +1,7 @@
 # World Intelligence — OSHAL app package
 
+World 1.4.11 restricts Sources & schedules to signed-in operators. On-demand pulls and the retained Activity row show the result, including partial coverage, zero new records, and records still pending.
+
 ## Sources and schedules (1.4.0)
 
 Operators get a **Sources & schedules** page (link in the dashboard header, served at `/api/world/operations/app`). Everyone else never sees the link: the page and its routes are mounted `auth: operator`.
@@ -54,8 +56,8 @@ Carved out of OSHAL core 2026-07-20 (ADR-085 Wave 3, "skill with a surface").
   `src-routes/world-ops-html.ts`) — mounted at `/api/world/operations` (auth: operator):
   the Sources & schedules page and its source switches (1.4.0, above).
 - `oshal-app.yaml` — the world-analyst bot + foundation (package persona COPIES for
-  the registrar), the seven `world_*` cli tools (over the kernel-resident
-  `scripts/oshal-world.js`), the `world-refresh` (6-hourly depth) + `ticker-pulse`
+  the registrar), the 12 declared tools (seven legacy `world_*` CLI tools and five native
+  `world-*` route-backed API tools), the `world-refresh` (6-hourly depth) + `ticker-pulse`
   (5-min market-hours) framework schedules, the world-dashboard ribbon surface, and
   the `world` ticket workflow.
 

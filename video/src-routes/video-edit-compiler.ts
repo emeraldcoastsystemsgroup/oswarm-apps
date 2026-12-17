@@ -1,17 +1,25 @@
 
 import { compileMultitrack, type TimelineTrack } from './video-edit-multitrack-compiler';
+// The native renderer flattens its admitted helpers under /helpers. Both layouts load the same canonical module.
+export const { titleFontSize, renderTitleText } = require(__dirname === '/helpers' ? './timeline-validation.mjs' : '../tools/editor/timeline-validation.mjs') as {
+  titleFontSize: (text: string, size: TimelineTitle['size'], width: number, height: number) => number;
+  renderTitleText: (text: string) => string;
+};
 
 export interface ClipLook { id: string; strength: number }
 export interface ClipChromaKey { enabled: boolean; color: string; similarity: number; blend: number }
 export interface ClipRemoveBg { enabled: boolean; strength: number }
 export interface StickerKey { frame: number; x: number; y: number; scale: number }
 export interface TimelineSticker { id: string; stickerId: string; start: number; end: number; x: number; y: number; scale: number; keys?: StickerKey[] }
+export type AspectRatio = '16:9' | '9:16' | '1:1';
+export const ASPECT_RATIOS: readonly AspectRatio[] = Object.freeze(['16:9', '9:16', '1:1']);
+export const DEFAULT_ASPECT_RATIO: AspectRatio = '16:9';
 export type ExportResolution = '720p' | '1080p' | '4k';
 export type ExportFps = 30 | 60;
 export type ExportProfileId = 'hd720p30' | 'hd720p60' | 'hd1080p30' | 'hd1080p60' | 'uhd4k30' | 'uhd4k60';
 
 export interface ResolvedCompileSpec {
-  variant: 'export' | 'preview'; profileId: ExportProfileId; width: number; height: number;
+  variant: 'export' | 'preview'; profileId: ExportProfileId; aspectRatio: AspectRatio; width: number; height: number;
   fps: ExportFps; fpsScale: 1 | 2; preset: string; crf: number; audioBitrate: string;
 }
 
@@ -24,7 +32,7 @@ export interface TimelineSegment {
 export interface TimelineTitle { id: string; text: string; start: number; end: number; position: 'top' | 'center' | 'bottom'; size: 'small' | 'medium' | 'large' }
 export interface TimelineDocument {
   version: 1 | 2; tracks?: TimelineTrack[]; captions?: TimelineTitle[]; stickers?: TimelineSticker[];
-  name: string; profile: ExportProfileId; sources: Record<string, TimelineSource>;
+  name: string; profile: ExportProfileId; aspectRatio?: AspectRatio; sources: Record<string, TimelineSource>;
   segments: TimelineSegment[]; titles: TimelineTitle[]; audioBed: { source: string; volume: number } | null;
 }
 
@@ -36,7 +44,7 @@ export interface CompileInput {
 export interface CompiledTimeline {
   args: string[]; filterGraph: string; files: Array<{ name: string; text: string }>;
   output: string; frames: number; samples: number; width: number; height: number; fps: number;
-  profileId?: ExportProfileId;
+  profileId?: ExportProfileId; aspectRatio?: AspectRatio;
 }
 
 export class TimelineCompileError extends Error {
@@ -48,7 +56,6 @@ export const SAMPLE_RATE = 48000;
 export const SAMPLES_PER_FRAME = SAMPLE_RATE / TIMELINE_FPS;
 export const OUTPUT_NAME = 'output.mp4';
 const MAX_FRAMES_30 = 1800;
-const TITLE_DIVISORS = Object.freeze({ small: 24, medium: 16, large: 10 });
 const FONT_PATH = /^\/[A-Za-z0-9/_.-]{1,255}\.(?:ttf|otf)$/;
 
 const LOOKS: Readonly<Record<string, { sat: number; con: number; bri: number; rs: number; gs: number; bs: number }>> = Object.freeze({
@@ -91,9 +98,22 @@ const PROFILE_DEFAULTS: Readonly<Record<ExportProfileId, { resolution: ExportRes
   uhd4k30: { resolution: '4k', fps: 30 }, uhd4k60: { resolution: '4k', fps: 60 },
 });
 
-export function resolveCompileSpec(variant: unknown, resolution: unknown, fps: unknown, fail: () => never = failInvalid, profileId?: unknown): ResolvedCompileSpec {
+const ASPECT_DIMENSIONS: Readonly<Record<'preview' | ExportResolution, Readonly<Record<AspectRatio, { width: number; height: number }>>>> = Object.freeze({
+  preview: Object.freeze({ '16:9': { width: 640, height: 360 }, '9:16': { width: 360, height: 640 }, '1:1': { width: 360, height: 360 } }),
+  '720p': Object.freeze({ '16:9': { width: 1280, height: 720 }, '9:16': { width: 720, height: 1280 }, '1:1': { width: 720, height: 720 } }),
+  '1080p': Object.freeze({ '16:9': { width: 1920, height: 1080 }, '9:16': { width: 1080, height: 1920 }, '1:1': { width: 1080, height: 1080 } }),
+  '4k': Object.freeze({ '16:9': { width: 3840, height: 2160 }, '9:16': { width: 2160, height: 3840 }, '1:1': { width: 2160, height: 2160 } }),
+});
+
+export function resolveCompileSpec(variant: unknown, resolution: unknown, fps: unknown, fail: () => never = failInvalid, profileId?: unknown, aspectRatio?: unknown): ResolvedCompileSpec {
+  let ratio: AspectRatio = DEFAULT_ASPECT_RATIO;
+  if (aspectRatio !== undefined) {
+    if (typeof aspectRatio !== 'string' || !ASPECT_RATIOS.includes(aspectRatio as AspectRatio)) fail();
+    ratio = aspectRatio as AspectRatio;
+  }
   if (variant === 'preview') {
-    return { variant: 'preview', profileId: 'hd720p30', width: 640, height: 360, fps: 30, fpsScale: 1, preset: 'ultrafast', crf: 32, audioBitrate: '96k' };
+    const dims = ASPECT_DIMENSIONS.preview[ratio];
+    return { variant: 'preview', profileId: 'hd720p30', aspectRatio: ratio, width: dims.width, height: dims.height, fps: 30, fpsScale: 1, preset: 'ultrafast', crf: 32, audioBitrate: '96k' };
   }
   if (variant !== 'export') fail();
   const base = profileId && typeof profileId === 'string' && Object.prototype.hasOwnProperty.call(PROFILE_DEFAULTS, profileId)
@@ -102,8 +122,8 @@ export function resolveCompileSpec(variant: unknown, resolution: unknown, fps: u
   if (!Object.prototype.hasOwnProperty.call(RESOLUTIONS, resKey)) fail();
   const fpsVal = (fps ?? base.fps) as ExportFps;
   if (fpsVal !== 30 && fpsVal !== 60) fail();
-  const res = RESOLUTIONS[resKey];
-  return { variant: 'export', profileId: `${res.prefix}${fpsVal}` as ExportProfileId, width: res.width, height: res.height,
+  const res = RESOLUTIONS[resKey], dims = ASPECT_DIMENSIONS[resKey][ratio];
+  return { variant: 'export', profileId: `${res.prefix}${fpsVal}` as ExportProfileId, aspectRatio: ratio, width: dims.width, height: dims.height,
     fps: fpsVal, fpsScale: fpsVal === 60 ? 2 : 1, preset: 'veryfast', crf: 23, audioBitrate: '128k' };
 }
 
@@ -186,7 +206,7 @@ export function appendStickerGraph(parts: string[], stickers: TimelineSticker[] 
   for (const [idx, st] of stickers.entries()) {
     if (!st || typeof st !== 'object' || typeof st.stickerId !== 'string' || !Object.prototype.hasOwnProperty.call(STICKER_GEQ, st.stickerId)) failInvalid();
     const start30 = checkInt(st.start, 0, total30 - 1), end30 = checkInt(st.end, start30 + 1, total30);
-    const scale = checkInt(st.scale, 25, 300), side = Math.max(24, Math.round((spec.height * 0.18 * scale) / 100 / 2) * 2);
+    const scale = checkInt(st.scale, 25, 300), side = Math.max(24, Math.round((Math.min(spec.width, spec.height) * 0.18 * scale) / 100 / 2) * 2);
     const shape = STICKER_GEQ[st.stickerId], sStart = start30 * spec.fpsScale, sEnd = end30 * spec.fpsScale;
     const xExpr = stickerCoordExpr(st, 'x', spec.width, sStart, spec.fpsScale), yExpr = stickerCoordExpr(st, 'y', spec.height, sStart, spec.fpsScale);
     const next = `vst${idx}`;
@@ -200,9 +220,11 @@ export function appendStickerGraph(parts: string[], stickers: TimelineSticker[] 
   return current;
 }
 
-function mediaInput(media: Record<string, string>, key: string, demuxer: 'mov' | 'wav'): string[] {
+/** Select an allowlisted FFmpeg demuxer from the path resolved for an owned, verified input. */
+export function mediaInput(media: Record<string, string>, key: string, kind: 'video' | 'audio'): string[] {
   const file = Object.prototype.hasOwnProperty.call(media, key) ? media[key] : undefined;
   if (typeof file !== 'string' || !/^(?:\/|[A-Za-z]:[\\/])/.test(file) || /[\0\r\n]/.test(file)) throw new TimelineCompileError('timeline_media_unavailable');
+  const demuxer = kind === 'audio' ? 'wav' : file.endsWith('.webm') ? 'matroska' : 'mov';
   return ['-protocol_whitelist', 'file', '-f', demuxer, '-i', `file:${file}`];
 }
 
@@ -213,7 +235,7 @@ function sourceChain(graph: Graph, input: CompileInput, key: string, uses: numbe
   const source = input.document.sources[key];
   if (!source || source.kind !== 'video') failInvalid();
   const index = graph.count++;
-  graph.inputs.push(...mediaInput(input.media, key, 'mov'));
+  graph.inputs.push(...mediaInput(input.media, key, 'video'));
   const frames = checkInt(source.frames, 1, 900), { width, height } = size;
   const video = Array.from({ length: uses }, (_, use) => `v${index}_${use}`);
   graph.parts.push(`[${index}:v:0]fps=${TIMELINE_FPS},scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,`
@@ -280,11 +302,11 @@ function titleChain(graph: Graph, input: CompileInput, total30: number, spec: Re
   const filters = entries.map((title, index) => {
     const start30 = checkInt(title.start, 0, total30 - 1), end30 = checkInt(title.end, start30 + 1, total30);
     if (typeof title.text !== 'string' || title.text.length > 240 || /[\u0000-\u001f]/.test(title.text)) failInvalid();
-    const size = Math.round(spec.height / TITLE_DIVISORS[title.size]);
+    const size = titleFontSize(title.text, title.size, spec.width, spec.height);
     if (!size || !['top', 'center', 'bottom'].includes(title.position)) failInvalid();
     const y = title.position === 'top' ? `${margin}` : title.position === 'center' ? '(h-text_h)/2' : `h-text_h-${margin}`;
     const name = `title-${index}.txt`;
-    files.push({ name, text: title.text });
+    files.push({ name, text: renderTitleText(title.text) });
     return `drawtext=textfile=${name}:expansion=none:fontfile=${input.fontFile}:fontsize=${size}:fontcolor=white:borderw=3:bordercolor=black:`
       + `x=(w-text_w)/2:y=${y}:enable='between(n,${start30 * spec.fpsScale},${end30 * spec.fpsScale - 1})'`;
   });
@@ -298,7 +320,7 @@ function audioChain(graph: Graph, input: CompileInput, total30: number): void {
   const source = input.document.sources[bed.source];
   if (!source || source.kind !== 'audio') failInvalid();
   const index = graph.count++;
-  graph.inputs.push(...mediaInput(input.media, bed.source, 'wav'));
+  graph.inputs.push(...mediaInput(input.media, bed.source, 'audio'));
   const samples = total30 * SAMPLES_PER_FRAME, volume = checkInt(bed.volume, 0, 100);
   graph.parts.push(`[${index}:a:0]aresample=${SAMPLE_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,apad=whole_len=${samples},`
     + `atrim=end_sample=${samples},asetpts=PTS-STARTPTS,volume=${volume}/100[bed]`);
@@ -311,7 +333,7 @@ export function compileTimeline(input: CompileInput): CompiledTimeline {
   if (document.version === 2) return compileMultitrack(input);
   if (document.version !== 1 || !Array.isArray(document.segments)) failInvalid();
   if (!document.segments.length) throw new TimelineCompileError('timeline_empty');
-  const spec = resolveCompileSpec(input.variant, input.resolution, input.fps, failInvalid, document.profile);
+  const spec = resolveCompileSpec(input.variant, input.resolution, input.fps, failInvalid, document.profile, document.aspectRatio);
   const threads = checkInt(input.threads ?? 2, 1, 4);
   const graph: Graph = { parts: [], inputs: [], count: 0 };
   const total30 = segmentChains(graph, input, spec);
@@ -326,5 +348,5 @@ export function compileTimeline(input: CompileInput): CompiledTimeline {
     '-frames:v', String(outFrames), '-threads', String(threads), '-c:a', 'aac', '-b:a', spec.audioBitrate, '-ar', String(SAMPLE_RATE),
     '-ac', '2', '-movflags', '+faststart', '-f', 'mp4', `file:${OUTPUT_NAME}`];
   return { args, filterGraph, files, output: OUTPUT_NAME, frames: outFrames, samples: total30 * SAMPLES_PER_FRAME,
-    width: spec.width, height: spec.height, fps: spec.fps, profileId: spec.profileId };
+    width: spec.width, height: spec.height, fps: spec.fps, profileId: spec.profileId, aspectRatio: spec.aspectRatio };
 }

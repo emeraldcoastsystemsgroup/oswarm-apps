@@ -10,26 +10,43 @@
  * @module education-study-model
  */
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.audienceInstruction = audienceInstruction;
 exports.loadStudyClass = loadStudyClass;
 exports.runStudyModel = runStudyModel;
 exports.generateStudyCards = generateStudyCards;
 exports.generateStudyQuiz = generateStudyQuiz;
 const prompt_containment_1 = require("@/features/swarm-orchestration/services/prompt-containment");
 const education_study_errors_1 = require("./education-study-errors");
+/** The tone line for generated study text: professional for an adult class, nothing extra otherwise. */
+function audienceInstruction(context) {
+    return context.adult
+        ? ['Audience: an adult professional (for example, preparing for a job interview). Write in a precise, professional tone with industry vocabulary; no K-12 framing, no emoji.']
+        : [];
+}
 const CLASS_TUTOR_AGENT_ID = 'ed000000-0000-0000-0000-000000000002';
 const QUIZ_MASTER_AGENT_ID = 'ed000000-0000-0000-0000-000000000003';
 let studyBotClient;
 /** Load display/prompt fields only after the route has authorized the class. */
 async function loadStudyClass(pool, actor, classId) {
-    const result = await pool.query(`SELECT class_id, name, subject FROM lm_classes
+    const result = await pool.query(`SELECT class_id, name, subject, metadata FROM lm_classes
       WHERE class_id = $1 AND tenant_id = $2`, [classId, actor.tenantId]);
     const row = result.rows[0];
     if (!row)
         throw (0, education_study_errors_1.studyResourceNotFound)();
+    let metadata = row.metadata;
+    if (typeof metadata === 'string') {
+        try {
+            metadata = JSON.parse(metadata);
+        }
+        catch {
+            metadata = {};
+        }
+    }
     return {
         classId: row.class_id,
         className: String(row.name || 'this class'),
         subject: String(row.subject || ''),
+        adult: Boolean(metadata && metadata.audience === 'adult'),
     };
 }
 function parseJsonArray(raw) {
@@ -188,6 +205,7 @@ async function generateStudyCards(ctx, userSub, studentId, context, requestedCou
     const prompt = [
         focus,
         'Each card needs a short "front", a clear "back", a topic, and difficulty 1-3.',
+        ...audienceInstruction(context),
         'Respond with ONLY a JSON array: [{"front":"...","back":"...","topic":"...","difficulty":1}]',
         ...containedStudyData(context, material, topic),
     ].join('\n\n');
@@ -207,6 +225,7 @@ async function generateStudyQuiz(ctx, userSub, studentId, context, requestedCoun
     const prompt = [
         focus,
         'Each question needs exactly four options, one correct index, an explanation, and a topic.',
+        ...audienceInstruction(context),
         'Respond with ONLY a JSON array: [{"question":"...","options":["a","b","c","d"],"correctIndex":0,"explanation":"why","topic":"..."}]',
         ...containedStudyData(context, material, topic),
     ].join('\n\n');

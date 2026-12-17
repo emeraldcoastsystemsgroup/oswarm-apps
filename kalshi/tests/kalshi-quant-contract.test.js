@@ -53,7 +53,7 @@ test('the page has a Markets tab first, a Why walkthrough and Ask the quant', ()
   const tabs = [...page.matchAll(/data-tab="([a-z-]+)"/g)].map((m) => m[1]);
   assert.equal(tabs[0], 'markets', 'the person lands on the whole market list');
   assert.match(page, /data-panel="markets"/);
-  assert.match(page, /id="mk-rows"/);
+  assert.match(page, /id="mk-list"/);
   assert.match(page, /mkJson\('\/markets\?' \+ mkParams\(\)\)/, 'the list is read from GET /api/kalshi/markets');
   assert.match(page, /mkJson\('\/markets\/' \+ encodeURIComponent\(ticker\)\)/, 'the walkthrough is read from GET /api/kalshi/markets/:ticker');
   assert.match(page, /Ask the quant/);

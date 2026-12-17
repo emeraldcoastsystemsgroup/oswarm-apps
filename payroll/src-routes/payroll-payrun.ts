@@ -30,10 +30,13 @@ import {
   type DeductionCode, type EarningsCode,
 } from './payroll-codes';
 import {
-  ccpaCapCents, computeTaxes, type EmployerTaxSettings, type TaxBases, type TaxResult,
+  computeTaxes, type EmployerTaxSettings, type TaxBases, type TaxResult,
   type W4Profile, type YtdBefore,
 } from './payroll-engine';
-import { deferralLimitCents } from './payroll-tax-tables';
+import {
+  allocateGarnishments, type GarnishmentCode, type GarnishmentOrder, type LevyFilingStatus,
+} from './payroll-garnish';
+import { FEDERAL_MIN_WAGE_CENTS, deferralLimitCents } from './payroll-tax-tables';
 
 /** One line of pay. Hours-based codes use hours x rate; amount codes use amountCents. */
 export interface EarningRow {
@@ -49,10 +52,28 @@ export interface EarningRow {
   workweek: number;
   /** Optional free-text (job, cost center) carried through to the register. */
   memo?: string;
+  /**
+   * The workday the hours were worked, YYYY-MM-DD (29 CFR 516.2(a)(7): "Hours
+   * worked each workday"). When rows are dated, the workweek index is derived
+   * from the date and the employer's fixed workweek, never typed.
+   */
+  workDate?: string;
+}
+
+/** What earlier checks already paid in a workweek this check also falls in. */
+export interface CarriedWorkweek {
+  /** Hours worked in that workweek on earlier paid checks. */
+  hours: number;
+  /** Their straight-time earnings: the regular-rate numerator. */
+  straightCents: number;
+  /** Overtime premium already paid for that workweek. */
+  premiumCents: number;
 }
 
 /** One deduction election resolved for this period. */
 export interface DeductionRow {
+  /** The stored election this row came from, so its balance moves by election and not by code. */
+  electionId?: string;
   /** A DEDUCTION_CODES key. */
   code: string;
   /** Flat amount per period; ignored when percentOfGross is set. */
@@ -70,10 +91,30 @@ export interface DeductionRow {
    * whether the worker supports another family and whether arrears exceed 12 weeks.
    */
   supportCcpaPct?: number;
+  /** The date this election starts; a levy is sized against deductions in effect when it was served. */
+  effectiveFrom?: string;
+  /** Garnishment orders only: the percentage of disposable earnings (or pay) the order directs. */
+  orderPct?: number;
+  /** Garnishment orders only: the date served on the employer (a levy: the date of levy). */
+  servedOn?: string;
+  /** Support orders only: the date the order was entered. */
+  enteredOn?: string;
+  /** Non-support garnishment orders: the person-stated order of priority, 1 first. */
+  priorityRank?: number;
+  /** Federal tax levy only: the Statement of Exemptions and Filing Status, and what is still owed. */
+  levy?: {
+    filingStatus: LevyFilingStatus | '';
+    dependents: number;
+    additionalStandardDeductions: number;
+    statementOn?: string;
+    balanceCents: number;
+  };
 }
 
 /** What a deduction actually did this period. */
 export interface AppliedDeduction {
+  /** The election it came from, when it came from one. */
+  electionId?: string;
   code: string;
   label: string;
   requestedCents: number;
@@ -102,6 +143,8 @@ export interface PayCheck {
   postTaxCents: number;
   garnishmentCents: number;
   disposableEarningsCents: number;
+  /** Garnishment facts missing or law not held. A check with any cannot be approved. */
+  garnishmentRefusals: string[];
   netCents: number;
   /** Hours worked per workweek, after overtime derivation — the FLSA record. */
   workweekHours: Record<number, number>;
@@ -157,7 +200,9 @@ export function unknownDeductionCodes(rows: DeductionRow[]): string[] {
  * @param rows - Earnings rows for the period.
  * @returns Derived premium rows to append, the hours-worked map, and warnings.
  */
-export function deriveFlsaOvertime(rows: EarningRow[]): {
+export function deriveFlsaOvertime(
+  rows: EarningRow[], carried: Record<number, CarriedWorkweek> = {}, weekStarts: Record<number, string> = {},
+): {
   premiumRows: EarningRow[];
   workweekHours: Record<number, number>;
   warnings: string[];
@@ -174,60 +219,92 @@ export function deriveFlsaOvertime(rows: EarningRow[]): {
   const workweekHours: Record<number, number> = {};
 
   for (const [wk, wkRows] of [...weeks.entries()].sort((a, b) => a[0] - b[0])) {
-    let hoursWorked = 0;
-    let straightEarnings = 0;
-    let explicitOtHours = 0;
-    for (const r of wkRows) {
-      const def = earningsCode(r.code);
-      if (!def) continue;
-      const g = rowGross(r, def);
-      if (def.hoursWorked) hoursWorked += safe(r.hours);
-      if (def.regularRate === 'included' || def.regularRate === 'included-no-hours') straightEarnings += g;
-      if (def.regularRate === 'premium') {
-        explicitOtHours += safe(r.hours);
-        // An OT row pays straight time PLUS a premium. Only the straight-time
-        // portion belongs in the regular-rate numerator; counting the premium
-        // there would inflate the rate the premium is computed from.
-        if (def.multiplier > 1) straightEarnings += cents(g / def.multiplier);
+    const t = workweekTotals(wkRows);
+    workweekHours[wk] = t.hours;
+    const prior = carried[wk];
+    if (prior && prior.hours > 0) {
+      const row = straddlingPremium(wk, t, prior, weekStarts[wk]);
+      if (row) {
+        premiumRows.push(row);
+        warnings.push(`Week ${wk}: ${prior.hours + t.hours} hours worked in the workweek, ${prior.hours} of them paid on an earlier check — ${row.amountCents} of FLSA premium is owed on this check (29 CFR 778.104).`);
       }
+      continue;
     }
-    workweekHours[wk] = hoursWorked;
-    if (hoursWorked <= 0) continue;
+    if (t.hours <= 0) continue;
 
-    const regularRate = straightEarnings / hoursWorked;
-    const overHours = Math.max(0, hoursWorked - 40);
+    const regularRate = t.straightCents / t.hours;
+    const overHours = Math.max(0, t.hours - 40);
 
-    if (overHours > 0 && explicitOtHours === 0) {
+    if (overHours > 0 && t.explicitOtHours === 0) {
       // Straight time was recorded past 40 with no overtime row — owe the premium.
       premiumRows.push({
         code: 'OTP', hours: 0, rateCents: 0,
         amountCents: cents(regularRate * 0.5 * overHours),
-        workweek: wk, memo: `derived FLSA premium, week ${wk}`,
+        workweek: wk, memo: `derived FLSA premium, week ${wk}`, workDate: weekStarts[wk],
       });
-      warnings.push(`Week ${wk}: ${hoursWorked} hours worked with no overtime recorded — ${overHours} hours of FLSA premium were derived at the weighted regular rate.`);
-    } else if (explicitOtHours > 0) {
+      warnings.push(`Week ${wk}: ${t.hours} hours worked with no overtime recorded — ${overHours} hours of FLSA premium were derived at the weighted regular rate.`);
+    } else if (t.explicitOtHours > 0) {
       // Overtime was entered at a base rate; top up if nondiscretionary pay lifted
       // the regular rate above that base.
-      const premiumAlreadyPaid = wkRows.reduce((a, r) => {
-        const d = earningsCode(r.code);
-        if (!d || d.regularRate !== 'premium') return a;
-        const g = rowGross(r, d);
-        return a + (d.multiplier > 1 ? g - cents(g / d.multiplier) : g);
-      }, 0);
-      const premiumOwed = cents(regularRate * 0.5 * explicitOtHours);
-      const topUp = premiumOwed - premiumAlreadyPaid;
-      {
-        if (topUp > 0) {
-          premiumRows.push({
-            code: 'OTP', hours: 0, rateCents: 0, amountCents: topUp,
-            workweek: wk, memo: `regular-rate top-up on ${explicitOtHours} OT hours, week ${wk}`,
-          });
-          warnings.push(`Week ${wk}: nondiscretionary pay raised the regular rate, so ${topUp} of additional overtime premium was added (29 CFR 778.117).`);
-        }
+      const premiumOwed = cents(regularRate * 0.5 * t.explicitOtHours);
+      const topUp = premiumOwed - t.premiumCents;
+      if (topUp > 0) {
+        premiumRows.push({
+          code: 'OTP', hours: 0, rateCents: 0, amountCents: topUp,
+          workweek: wk, memo: `regular-rate top-up on ${t.explicitOtHours} OT hours, week ${wk}`, workDate: weekStarts[wk],
+        });
+        warnings.push(`Week ${wk}: nondiscretionary pay raised the regular rate, so ${topUp} of additional overtime premium was added (29 CFR 778.117).`);
       }
     }
   }
   return { premiumRows, workweekHours, warnings };
+}
+
+/**
+ * @description Hours worked, straight-time earnings, explicit overtime hours and
+ * premium already paid, for rows of one workweek.
+ *
+ * An OT row pays straight time PLUS a premium. Only the straight-time portion
+ * belongs in the regular-rate numerator; counting the premium there would
+ * inflate the rate the premium is computed from.
+ * @param rows - Earning rows of one workweek.
+ * @returns The four totals.
+ */
+export function workweekTotals(rows: EarningRow[]): { hours: number; straightCents: number; explicitOtHours: number; premiumCents: number } {
+  const out = { hours: 0, straightCents: 0, explicitOtHours: 0, premiumCents: 0 };
+  for (const r of rows) {
+    const def = earningsCode(r.code);
+    if (!def) continue;
+    const g = rowGross(r, def);
+    if (def.hoursWorked) out.hours += safe(r.hours);
+    if (def.regularRate === 'included' || def.regularRate === 'included-no-hours') out.straightCents += g;
+    if (def.regularRate === 'premium') {
+      out.explicitOtHours += safe(r.hours);
+      if (def.multiplier > 1) out.straightCents += cents(g / def.multiplier);
+      out.premiumCents += def.multiplier > 1 ? g - cents(g / def.multiplier) : g;
+    }
+  }
+  return out;
+}
+
+/**
+ * The premium still owed for a workweek split across two checks. 29 CFR 778.104
+ * makes the workweek the unit, so the regular rate and the hours over 40 are
+ * taken over the whole workweek, and what earlier checks already paid as
+ * premium is subtracted.
+ */
+function straddlingPremium(
+  wk: number, t: ReturnType<typeof workweekTotals>, prior: CarriedWorkweek, weekStart?: string,
+): EarningRow | null {
+  const hours = prior.hours + t.hours;
+  if (hours <= 40) return null;
+  const rate = (prior.straightCents + t.straightCents) / hours;
+  const owed = cents(rate * 0.5 * (hours - 40)) - prior.premiumCents - t.premiumCents;
+  if (owed <= 0) return null;
+  return {
+    code: 'OTP', hours: 0, rateCents: 0, amountCents: owed, workweek: wk, workDate: weekStart,
+    memo: `derived FLSA premium, week ${wk}, counting ${prior.hours} hours paid on an earlier check`,
+  };
 }
 
 /** Split gross across tax bases according to each code's taxability. */
@@ -291,21 +368,62 @@ function applyPreTax(
 
     total += want;
     applied.push({
-      code: def.code, label: def.label, requestedCents: requestedAmount(d, grossCents),
+      electionId: d.electionId, code: def.code, label: def.label, requestedCents: requestedAmount(d, grossCents),
       appliedCents: want, arrearsAddedCents: 0, reason,
     });
   }
   return { applied, total, warnings };
 }
 
-/** The CCPA ceiling for one garnishment code against disposable earnings. */
-function garnishmentCeiling(def: DeductionCode, d: DeductionRow, disposable: number, periods: number): number {
-  if (def.code === 'GARN_SUPPORT') {
-    const pctAllowed = Math.min(65, safe(d.supportCcpaPct, 50)) / 100;
-    return disposable * pctAllowed;
+/**
+ * Health insurance premiums: 31 CFR 285.11(c) takes them out of "disposable
+ * pay" for a federal agency order, though not out of CCPA disposable earnings.
+ * Medical, dental and vision coverage are read as health insurance; an FSA or
+ * HSA contribution is not a premium.
+ */
+const HEALTH_PREMIUM_CODES = new Set(['MED125', 'DEN125', 'VIS125']);
+
+/** A garnishment election as the allocator sees it. */
+function garnishmentOrder(d: DeductionRow, def: DeductionCode): GarnishmentOrder {
+  return {
+    electionId: d.electionId, code: def.code as GarnishmentCode, label: def.label, amountCents: cents(safe(d.amountCents)) + cents(safe(d.arrearsCents)),
+    orderPct: d.orderPct, supportCcpaPct: d.supportCcpaPct, servedOn: d.servedOn, enteredOn: d.enteredOn,
+    priorityRank: d.priorityRank, levy: d.levy,
+  };
+}
+
+/** Voluntary post-tax deductions in effect when the earliest levy was served. */
+function voluntaryBeforeLevy(rows: Array<{ d: DeductionRow; def: DeductionCode }>, grossCents: number): number {
+  const levyDates = rows.filter((x) => x.def.code === 'GARN_LEVY' && x.d.servedOn).map((x) => String(x.d.servedOn)).sort();
+  if (!levyDates.length) return 0;
+  return rows.filter((x) => x.def.garnishmentPriority === undefined && (!x.d.effectiveFrom || x.d.effectiveFrom < levyDates[0]))
+    .reduce((a, x) => a + requestedAmount(x.d, grossCents), 0);
+}
+
+/**
+ * Allocate the garnishment orders, then turn the result into applied rows.
+ * A levy carries no arrears: what it did not take stays on its balance.
+ */
+function applyGarnishments(
+  rows: Array<{ d: DeductionRow; def: DeductionCode }>, applied: AppliedDeduction[], check: {
+    grossCents: number; disposableEarningsCents: number; healthCents: number; cashCents: number; periods: number; payDate: string;
+  },
+): { total: number; warnings: string[]; refusals: string[] } {
+  const garn = rows.filter((x) => x.def.garnishmentPriority !== undefined);
+  if (!garn.length) return { total: 0, warnings: [], refusals: [] };
+  const result = allocateGarnishments(garn.map((x) => garnishmentOrder(x.d, x.def)), {
+    payDate: check.payDate, periodsPerYear: check.periods, federalMinWageCents: FEDERAL_MIN_WAGE_CENTS,
+    disposableCents: check.disposableEarningsCents, healthPremiumCents: check.healthCents, cashCents: check.cashCents,
+    voluntaryPostTaxCents: voluntaryBeforeLevy(rows, check.grossCents),
+  });
+  const warnings = [...result.warnings, ...result.refusals.map((r) => `Garnishment not computed: ${r}`)];
+  for (const a of result.applied) {
+    const arrears = a.code === 'GARN_LEVY' ? 0 : a.shortfallCents;
+    if (arrears > 0) warnings.push(`${a.label}: ${arrears} carried to arrears — ${a.reason}`);
+    applied.push({ electionId: a.electionId, code: a.code, label: a.label, requestedCents: a.requestedCents, appliedCents: a.appliedCents,
+      arrearsAddedCents: arrears, reason: a.reason || undefined });
   }
-  if (def.code === 'GARN_STUDENT') return disposable * 0.15;
-  return ccpaCapCents(disposable, periods);
+  return { total: result.totalCents, warnings, refusals: result.refusals };
 }
 
 /**
@@ -328,6 +446,12 @@ export function computeCheck(
     employerTax: EmployerTaxSettings;
     /** Suppress voluntary deductions — used by bonus-only and off-cycle runs. */
     suppressVoluntaryDeductions?: boolean;
+    /** The pay date: a levy's exempt amount is read from the Publication 1494 for its year. */
+    payDate?: string;
+    /** Hours and pay already on earlier checks for a workweek this check shares, by workweek index. */
+    carriedWorkweeks?: Record<number, CarriedWorkweek>;
+    /** The first day of each workweek index, so derived premium rows carry a date. */
+    weekStarts?: Record<number, string>;
   },
 ): PayCheck {
   const warnings: string[] = [];
@@ -339,7 +463,7 @@ export function computeCheck(
   if (badD.length) warnings.push(`Unknown deduction code(s) ignored: ${badD.join(', ')}.`);
 
   // ── Earnings, with FLSA overtime derived per workweek ─────────────────────
-  const derived = deriveFlsaOvertime(earnings);
+  const derived = deriveFlsaOvertime(earnings, opts.carriedWorkweeks || {}, opts.weekStarts || {});
   warnings.push(...derived.warnings);
   const allRows = [...earnings, ...derived.premiumRows];
 
@@ -388,29 +512,27 @@ export function computeCheck(
   // cash tips are taxable but not payable, so they cannot fund a deduction.
   let available = cashEarningsCents + nontaxablePaidCents - pre.total - totalTax;
   const postApplied: AppliedDeduction[] = [];
-  let postTotal = 0;
-  let garnTotal = 0;
-  let garnishmentRoom = ccpaCapCents(disposableEarningsCents, periods);
-
-  const ordered = [...active]
+  const post = [...active]
     .map((d) => ({ d, def: deductionCode(d.code) }))
     .filter((x): x is { d: DeductionRow; def: DeductionCode } => x.def !== null)
-    .filter((x) => !(x.def.reduces.fit || x.def.reduces.fica || x.def.reduces.futa || x.def.reduces.state || x.def.countsToward402g))
-    .sort((a, b) => (a.def.garnishmentPriority ?? 99) - (b.def.garnishmentPriority ?? 99));
+    .filter((x) => !(x.def.reduces.fit || x.def.reduces.fica || x.def.reduces.futa || x.def.reduces.state || x.def.countsToward402g));
 
-  for (const { d, def } of ordered) {
+  // Garnishment orders first, each under its own federal ceiling (payroll-garnish).
+  // Reimbursements are not earnings, so they never fund one.
+  const health = pre.applied.filter((a) => HEALTH_PREMIUM_CODES.has(a.code)).reduce((a, x) => a + x.appliedCents, 0);
+  const garn = applyGarnishments(post, postApplied, {
+    grossCents, disposableEarningsCents, healthCents: health, periods,
+    cashCents: Math.max(0, cashEarningsCents - pre.total - totalTax), payDate: String(opts.payDate || ''),
+  });
+  warnings.push(...garn.warnings);
+  available -= garn.total;
+  let postTotal = garn.total;
+  const garnTotal = garn.total;
+
+  for (const { d, def } of post.filter((x) => x.def.garnishmentPriority === undefined)) {
     const requested = requestedAmount(d, grossCents);
     let allowed = requested;
     let reason: string | undefined;
-
-    if (def.garnishmentPriority !== undefined) {
-      const ceiling = Math.min(garnishmentCeiling(def, d, disposableEarningsCents, periods), garnishmentRoom);
-      if (allowed > ceiling) {
-        allowed = Math.max(0, cents(ceiling));
-        reason = 'Reduced by the CCPA disposable-earnings ceiling, applied in statutory priority.';
-      }
-      garnishmentRoom = Math.max(0, garnishmentRoom - allowed);
-    }
     if (allowed > available) {
       allowed = Math.max(0, available);
       reason = 'Insufficient net pay this period.';
@@ -427,9 +549,8 @@ export function computeCheck(
 
     available -= allowed;
     postTotal += allowed;
-    if (def.garnishmentPriority !== undefined) garnTotal += allowed;
     postApplied.push({
-      code: def.code, label: def.label, requestedCents: requested,
+      electionId: d.electionId, code: def.code, label: def.label, requestedCents: requested,
       appliedCents: allowed, arrearsAddedCents: arrearsAdded, reason,
     });
   }
@@ -453,6 +574,7 @@ export function computeCheck(
     postTaxCents: postTotal,
     garnishmentCents: garnTotal,
     disposableEarningsCents,
+    garnishmentRefusals: garn.refusals,
     netCents,
     workweekHours: derived.workweekHours,
     qualifiedOvertimeCents,

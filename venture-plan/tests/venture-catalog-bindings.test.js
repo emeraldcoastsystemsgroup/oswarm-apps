@@ -22,7 +22,7 @@ test('every literal route in src-routes is served by a manifest mount and matche
   assert.deepEqual(mounts.map((entry) => entry.mountPath),
     ['/api/venture-plan/home-summary', '/api/venture-plan/_smoke', '/api/venture', '/api/venture-rebaseline']);
   const literal = bindings.routeSources().flatMap((file) => bindings.literalRoutesIn(file));
-  assert.equal(literal.length, 50, `the enumerator reads every route registration (read ${literal.length})`);
+  assert.equal(literal.length, 55, `the enumerator reads every route registration (read ${literal.length})`);
   const mounted = new Set(bindings.mountedRoutes().map((row) => `${row.file}|${row.method}|${row.pattern}`));
   const orphans = literal.filter((row) => !mounted.has(`${row.file}|${row.method}|${row.pattern}`));
   assert.deepEqual(orphans, [], 'a route registered in a source no manifest module reaches is never mounted and never checked');
@@ -37,7 +37,7 @@ test('every literal route in src-routes is served by a manifest mount and matche
 test('every http binding serves a registered route, so a renamed route cannot leave a stale binding behind', () => {
   const used = new Set(bindings.resolvedRoutes().flatMap((row) => row.matches.map((match) => match.id)));
   const http = bindings.catalogBindings('http');
-  assert.equal(http.length, 48, `read ${http.length} http bindings`);
+  assert.equal(http.length, 53, `read ${http.length} http bindings`);
   assert.equal(new Set(http.map((binding) => binding.id)).size, http.length, 'binding ids are unique');
   assert.deepEqual(http.filter((binding) => !used.has(binding.id)).map((binding) => binding.id), []);
 });

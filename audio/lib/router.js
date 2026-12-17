@@ -154,7 +154,8 @@ class MiniRouter {
 
   handle(req, res, finalNext) {
     attachResponseHelpers(res);
-    if (req.body === undefined && ['POST', 'PUT', 'PATCH'].includes(req.method)) {
+    const multipart = /^multipart\/form-data(?:;|$)/i.test(req.headers?.['content-type'] || '');
+    if (req.body === undefined && !multipart && ['POST', 'PUT', 'PATCH'].includes(req.method)) {
       const chunks = [];
       let total = 0;
       req.on('data', (chunk) => {

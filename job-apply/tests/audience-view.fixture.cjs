@@ -53,9 +53,10 @@ function runs(iso) {
 module.exports = ({ iso }) => {
   const m = metrics();
   return {
-    app: 'job-apply', file: 'job-apply/tools/review.html', url: '/api/job-apply/review', fullMarker: '#metrics .metric',
+    app: 'job-apply', file: 'job-apply/tools/review.html', url: '/api/job-apply/settings', fullMarker: '#deviceSettingCard',
     reads: {
       '/api/job-apply/home-summary': { metrics: m, tiles: m, items: runs(iso).concat([{ text: LEDGER, tone: 'neutral', fix: 'job-apply-review' }]), asOf: iso(0), partial: false },
+      '/api/apply-operator/workers': { workers: [], available: false },
     },
     audiences: {
       company: {

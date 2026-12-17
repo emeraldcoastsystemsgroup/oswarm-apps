@@ -70,6 +70,9 @@ roles:
 
 bindings:
   http:
+    - { id: fire-tv-guide, method: GET, path: /remote-apps/fire-tv/guide, allOf: [execution.view, execution.read] }
+    - { id: native-relay-bindings, method: GET, path: /relay-bindings, allOf: [execution.view, execution.read] }
+    - { id: native-relay-open-orbit, method: POST, path: '/relay-bindings/:binding/open-orbit', allOf: [execution.view, execution.operate] }
     - { id: smoke, method: GET, path: /_smoke, allOf: [execution.view] }
     - { id: home-summary, method: GET, path: /home-summary, allOf: [execution.view, execution.read] }
     - { id: cockpit-open, method: GET, path: /cockpit, allOf: [execution.view] }
@@ -117,6 +120,9 @@ bindings:
     - { id: f518c3e9-92a4-47d6-85c1-d827a93c1058, allOf: [execution.view, execution.read, execution.operate, configuration.view, configuration.read, configuration.pair, configuration.manage] }
 
   tools:
+    - { id: phone-control-fire-tv-guide, allOf: [execution.view, execution.read] }
+    - { id: phone-control-relay-bindings, allOf: [execution.view, execution.read] }
+    - { id: phone-control-relay-open-orbit, allOf: [execution.view, execution.operate] }
     - { id: phone-control-list-devices, allOf: [execution.view, execution.read] }
     - { id: phone-control-read-device, allOf: [execution.view, execution.read] }
     - { id: phone-control-hardware-status, allOf: [configuration.view, configuration.read] }

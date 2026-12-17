@@ -22,6 +22,7 @@
 #   |                                           | 0 error lines (1 of 3 runs): get_debug_output's isError
 #   |                                           | was discarded. op_godot_run refuses such a run as an
 #   |                                           | engine_error naming the reason; it is never a clean run.
+# 4 | maintainer@emeraldcoastsystemsgroup.com   | Stamp archive entries consistently so the same saved project exports identical ZIP bytes.
 """scene_ops -- what the Scene Studio engine does to one project (stdlib only).
 
 A project travels as a FILE MAP: [{"path": "main.tscn", "data": "<base64>"}, ...]. The api owns the
@@ -715,7 +716,8 @@ def _zip_project(project, out):
         for rel, data in sorted(collect(project).items()):
             if rel.startswith(".godot/"):
                 continue  # derived: Godot re-imports on open
-            zf.writestr(rel, data)
+            entry = zipfile.ZipInfo(rel, date_time=(1980, 1, 1, 0, 0, 0))
+            zf.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED)
 
 
 def op_import_model(cfg, req):

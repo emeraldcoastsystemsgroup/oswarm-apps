@@ -106,7 +106,7 @@ function tktLedgerOnly() {
 /* The sentence that says so, in words, wherever a ledger-derived figure is shown; '' on a venue figure. */
 function tktSourceNote() {
   if (!tktLedgerOnly()) return '';
-  return 'Worked out from this account’s own oshal order history — your broker reports no settled figure, so a sale made outside oshal is not counted here.';
+  return 'Worked out from this account’s own Open Swarm order history — your broker reports no settled figure, so a sale made outside Open Swarm is not counted here.';
 }
 /* % mode: the dollar amount the operator's percent of available funds works out to (client-computed). */
 function tktPctDollars() {
@@ -486,7 +486,7 @@ function tktRenderSummary() {
   const held = tktHeld();
   const fundsRow = TKT.side === 'sell'
     ? row('You hold', held ? shares(Math.floor(held.qty)) : '—')
-    : row(tktSettlement() ? (tktLedgerOnly() ? 'Settled cash (from oshal history)' : 'Settled cash') : 'Available to spend', tktAvailable() != null ? money(tktAvailable()) : '—');
+    : row(tktSettlement() ? (tktLedgerOnly() ? 'Settled cash (from Open Swarm history)' : 'Settled cash') : 'Available to spend', tktAvailable() != null ? money(tktAvailable()) : '—');
   const protW = TKT.side === 'buy' ? tktProtWords() : '';
   box.innerHTML = '<div class="summary-box">' +
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>Order summary</b>' +

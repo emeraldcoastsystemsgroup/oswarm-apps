@@ -2,7 +2,7 @@ name: home-experience
 displayName: Home
 description: Your schedule, shopping list, household updates and explicitly connected applications in the established
   Home layout.
-version: 1.0.7
+version: 1.0.8
 status: active
 suite: ai-home
 rating:
@@ -200,6 +200,34 @@ experience:
           role: '@app-admin'
         - app: email-summarizer
           role: '@app-admin'
+    - id: trial
+      version: 1
+      label: Trial member
+      members:
+        - app: home-experience
+          role: adult
+        - app: purchasing
+          role: app-editor
+        - app: home
+          role: app-editor
+        - app: finance
+          role: app-editor
+        - app: little-monsters
+          role: student
+        - app: movies
+          role: app-editor
+        - app: spotify
+          role: app-editor
+        - app: travel
+          role: app-editor
+        - app: presentations
+          role: editor
+        - app: calendar
+          role: app-editor
+        - app: circuit-lab
+          role: app-editor
+        - app: email-summarizer
+          role: app-editor
 routes:
   - module: routes/experience.js
     factory: createExperienceRoutes

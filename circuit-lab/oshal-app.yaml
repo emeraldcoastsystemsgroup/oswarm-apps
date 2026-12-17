@@ -16,7 +16,7 @@ description: >-
   transient: waveforms, per-part readings, warnings, and gears that turn on the canvas at their
   solved speed. Ask the concierge for a change in plain words and it edits the same circuit
   through the package's tools, so the person, the bot and any MCP client iterate on one design.
-version: 0.9.3
+version: 0.9.9
 status: active
 scope: person
 
@@ -48,7 +48,7 @@ dependencies:
     tools: []
     connectors: []
   optional:
-    apps: [animatronics, cad-studio, embodied]   # animatronics owns the SG90 catalog row and embodied the two brushless motor rows this lab READS; cad-studio receives the gear hand-off
+    apps: [animatronics, cad-studio, embodied]   # animatronics owns the five hobby/7.4 V servo rows and embodied the two brushless motor rows + 12 V bus-servo row this lab READS; cad-studio receives the gear hand-off
     tools: []
     connectors: []
 
@@ -105,6 +105,7 @@ tools:
     executor: { executorType: api, apiEndpoint: "GET /api/circuit-lab/capabilities" }
     defaultAuthMode: auto
     requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
     usageInstructions: >-
       Read this FIRST before adding or changing anything: pin names, property names and units
       come from here, never from memory. Opening native capabilities asks this application's engine to prepare.
@@ -126,6 +127,7 @@ tools:
     executor: { executorType: api, apiEndpoint: "GET /api/circuit-lab/designs" }
     defaultAuthMode: auto
     requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
     usageInstructions: Owner-scoped. Use it to find the designId the person is talking about; ask when two could match.
     routingTags: [circuit, designs, list]
     tags: [circuit-lab, route-backed]

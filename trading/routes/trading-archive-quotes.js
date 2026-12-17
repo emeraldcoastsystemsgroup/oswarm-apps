@@ -19,11 +19,11 @@ const CHART_READS = Object.freeze({
   '1Week': { input: { interval: 'day', days: 365 }, weekly: true },
 });
 /** What an archive chart is, in words the page prints next to it. */
-const CHART_NOTE = 'Stored prices from oshal\'s World archive (Yahoo chart, collected on its own schedule): a line of recorded prices, not live candles.';
+const CHART_NOTE = 'Stored prices from Open Swarm\'s World archive (Yahoo chart, collected on its own schedule): a line of recorded prices, not live candles.';
 /** The source label every archive quote carries. */
 const ARCHIVE_SOURCE = 'world-archive';
 /** What an archive quote is, in words the page prints next to it. */
-const ARCHIVE_NOTE = 'Last price stored by oshal\'s World archive (Yahoo chart, collected on its own schedule). It is not a live quote.';
+const ARCHIVE_NOTE = 'Last price stored by Open Swarm\'s World archive (Yahoo chart, collected on its own schedule). It is not a live quote.';
 
 /**
  * @description Whether this host can read the archive (the native kernel's ctx.intent).
@@ -64,7 +64,7 @@ async function archiveQuotes(ctx, symbols) {
 async function archiveQuote(ctx, symbol, TradingError) {
   const quote = (await archiveQuotes(ctx, [symbol])).get(symbol);
   if (quote) return quote;
-  throw new TradingError(404, 'not_in_price_archive', `No market-data source is connected, and oshal's World price archive has no stored price for ${symbol} (it tracks the default trading universe).`);
+  throw new TradingError(404, 'not_in_price_archive', `No market-data source is connected, and Open Swarm's World price archive has no stored price for ${symbol} (it tracks the default trading universe).`);
 }
 
 /**

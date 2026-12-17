@@ -26,19 +26,33 @@ const ROLES = {
     'buck-5v-5a': '5 V for the Pi 5 and the LiDAR',
     'die-spring-5n-mm': 'one each side of the piston collar: the cocked one drives the jump, the other re-centres the rod',
 };
-const bought = (id, name, qty, massEachG, role, approxUsdEach, source, option) => ({ id, name, qty, massEachG, role, approxUsdEach, source, ...(option ? { option } : {}) });
+const bought = (id, name, qty, massEachG, role, approxUsdEach, source, option, rateHz) => ({ id, name, qty, massEachG, role, approxUsdEach, source, ...(option ? { option } : {}), ...(rateHz !== undefined ? { rateHz } : {}) });
 /** @description The bought parts: the servo row eighteen times, the catalog rows the spec names, the wiring allowance, and the jump option's spring pair and wind servo. */
 function boughtParts(spec, s) {
     const list = [bought('servo', s.name, spec.servoCount, s.massG, 'every joint on one 12 V bus; the same row the printed arm uses', s.approxUsdEach, s.source)];
     for (const id of spec.boughtRowIds) {
         const row = (0, parts_catalog_1.boughtRow)(id);
-        list.push(bought(id, row.name, 1, row.massG, ROLES[id] ?? '', row.approxUsd, row.source));
+        list.push(bought(id, row.name, 1, row.massG, ROLES[id] ?? '', row.approxUsd, row.source, undefined, row.rateHz));
     }
     list.push(bought('wiring', 'Wiring, bus leads, straps, fasteners (allowance)', 1, WIRING_ALLOWANCE_G, 'the brief\'s allowance, not a measurement', 20, 'core docs/research/spider-18-design-brief.md section 1.2: a 40 g allowance'));
     const spring = (0, parts_catalog_1.boughtRow)('die-spring-5n-mm');
     list.push(bought('die-spring', spring.name, 2, spring.massG, ROLES['die-spring-5n-mm'], spring.approxUsd, spring.source, 'latched-spring'));
     list.push(bought('wind-servo', s.name, 1, s.massG, 'winds the drum and, past its detent, trips the latch (the spec\'s windServoRowId)', s.approxUsdEach, s.source, 'latched-spring'));
     return list;
+}
+/** @description The hexapod's sensors with rates derived from the owned catalog rows and controller tick rate (B3). */
+function hexapodSenses(spec, printed) {
+    const lidar = (0, parts_catalog_1.boughtRow)('ld19-lidar');
+    const imu = (0, parts_catalog_1.boughtRow)('bno055-imu');
+    const head = printed.find((p) => p.id === 'head')?.name;
+    const plate = printed.find((p) => p.id === 'plate')?.name;
+    const out = [];
+    if (lidar.rateHz !== undefined)
+        out.push({ name: 'lidar', rateHz: lidar.rateHz, rowId: lidar.id, ...(head ? { mount: head } : {}), reader: 'the node (LD19 UART)' });
+    if (imu.rateHz !== undefined)
+        out.push({ name: 'imu', rateHz: imu.rateHz, rowId: imu.id, ...(plate ? { mount: plate } : {}), reader: 'the node (BNO055 I2C)' });
+    out.push({ name: 'joints', rateHz: hexapod_spec_1.SPIDER_18_TICK_HZ, count: spec.servoCount, reader: 'the node (joint feedback on the servo bus)' });
+    return out;
 }
 /** @description The mass budget from the parts: base rows only in the total; each option's addition beside it. */
 function massBudget(spec, printed, boughtList) {
@@ -183,10 +197,11 @@ function buildHexapod(fitId) {
     const joints = worstStanceLoads(spec, printed, s, budget.totalG);
     const jump = jumpOptions(spec, s, budget.totalG, budget);
     const bom = bomRows(printed, boughtList);
+    const senses = hexapodSenses(spec, printed);
     const approxUsd = Math.round(boughtList.filter((b) => !b.option).reduce((a, b) => a + b.qty * b.approxUsdEach, 0));
     const approxUsdWithSpring = Math.round(boughtList.reduce((a, b) => a + b.qty * b.approxUsdEach, 0));
     const design = {
-        fit: fitId, spec, servo: s, body, masses, massBudget: budget, joints, printed, bought: boughtList, bom, jump, approxUsd, approxUsdWithSpring,
+        fit: fitId, spec, servo: s, body, masses, massBudget: budget, joints, printed, bought: boughtList, senses, bom, jump, approxUsd, approxUsdWithSpring,
         assumptions: [
             `foot friction ${exports.FOOT_FRICTION} (TPU on a dry floor) sizes the coxa; to be measured`,
             `printed masses are each program's net volume times its fill (plates ${hexapod_parts_1.PLATE_FILL} for 3 skins and 20 % gyroid; walls solid), through the arm's printedMassG; the scale replaces them`,

@@ -69,7 +69,7 @@ test('a refused or unreadable scan answer is said in words', () => {
   const old = lan.recordAnswer('person-c', { op: 'discover', computer: PC, reply: '{"ok":false,"error":"unknown_verb","message":"There is no \'lan-discover\' here."}' });
   assert.equal(old.status, 200);
   assert.deepEqual([old.body.ok, old.body.recorded, old.body.error], [false, true, 'unknown_verb']);
-  assert.match(old.body.hint, /older than 1\.8\.0.*Scan for TVs/);
+  assert.match(old.body.hint, /older than 1\.20\.0.*Scan for TVs/);
   assert.equal(lan.readLan('person-c').lastScan.ok, false);
   assert.equal(lan.recordAnswer('person-c', { op: 'discover', reply: 'not json' }).body.error, 'reply_unreadable');
   assert.equal(lan.recordAnswer('person-c', { op: 'discover', reply: { ok: true, verb: 'lan-control' } }).body.error, 'wrong_reply');
@@ -128,7 +128,7 @@ test('1.7.0: on an Android TV, what is playing and the media keys are planned, r
     assert.equal(plan.status, 200, action);
     assert.match(plan.body.command, COMMAND);
     assert.deepEqual(decode(plan.body.command), { kind: 'android-tv', address: '10.20.30.42', action });
-    assert.equal(plan.body.bridgeVersion, '1.8.0', 'the media presses need bridge 1.8.0');
+    assert.equal(plan.body.bridgeVersion, '1.20.0', 'every plan names the bridge that has every press');
   }
   for (const name of ['Den TV', 'Guest room stick']) {
     const refused = lan.planControl('person-m', { device: name, action: 'pause' });
@@ -217,7 +217,7 @@ test('the manifest declares the four TV tools inside /api/home, TV routing words
   assert.deepEqual(tools['home-lan-control'].inputSchema.properties.action.enum, [...lan.LAN_ACTIONS]);
   for (const name of ['home-lan-discover', 'home-lan-control']) assert.match(tools[name].usageInstructions, /planned, never that it/);
   for (const tool of m.tools) assert.doesNotMatch(tool.executor.apiEndpoint, /\/api\/computers|\/api\/nodes/, `${tool.name} stays inside the package`);
-  for (const word of ['tv', 'tvs', 'roku', 'scan my network', 'volume down', 'open oshal on']) assert.ok(m.bots[0].routingKeywords.includes(word), word);
+  for (const word of ['tv', 'tvs', 'roku', 'scan my network', 'volume down', 'open open swarm on']) assert.ok(m.bots[0].routingKeywords.includes(word), word);
   assert.match(m.description, /TVs and streaming sticks/);
   assert.deepEqual(m.egress.map((e) => e.host), ['nominatim.openstreetmap.org', 'api.weather.gov', 'api.smartthings.com']);
   const persona = yaml.load(fs.readFileSync(path.join(ROOT, 'personas', 'home-bot.yaml'), 'utf8'));
@@ -305,7 +305,9 @@ test('the scan and press tools declare their computer plans exactly, and every p
   for (const device of ['Den TV', 'Guest room stick', 'Shed TV']) {
     for (const action of lan.LAN_ACTIONS) {
       const url = action === 'launch_url' ? `https://home.test/${'a'.repeat(230)}` : undefined;
-      const plan = lan.planControl('person-g', { device, action, url }, 'home.test');
+      const app = device === 'Den TV' ? '3201907018807' : '12';
+      const title = action === 'launch_app' && device === 'Guest room stick' ? { contentId: 'x'.repeat(255), mediaType: 'shortFormVideo' } : {};
+      const plan = lan.planControl('person-g', { device, action, url, app, ...title }, 'home.test');
       if (plan.body.error === 'not_for_this_tv') continue;
       const command = plannedOk(plan);
       assert.equal(kernelFits(press, command), 'lan-control', `${device} ${action}`);
@@ -313,7 +315,7 @@ test('the scan and press tools declare their computer plans exactly, and every p
       presses += 1;
     }
   }
-  assert.equal(presses, 50, 'every press a saved TV takes: 15 on the Samsung, 13 on the Roku, 22 on the Android TV (16 and the six media presses of 1.7.0)');
+  assert.equal(presses, 56, 'every press a saved TV takes: 18 on the Samsung and 16 on the Roku (15 and 13, and the three application presses of 1.9.1), 22 on the Android TV (16 and the six media presses of 1.7.0)');
 
   const good = plannedOk(lan.planControl('person-g', { device: 'Den TV', action: 'mute' }));
   const head = good.slice(0, good.indexOf(' --b64 '));
@@ -362,6 +364,21 @@ test('the page section chooses the buttons, the computer and the words', async (
   assert.equal(page.nowPlayingLine({ app: 'YouTube', title: 'Big Buck Bunny', state: 'paused', inFront: false }), 'Now playing · YouTube: Big Buck Bunny · paused · behind another app');
   assert.equal(page.nowPlayingLine({ app: 'Netflix', title: null, state: 'playing', inFront: true }), 'Now playing · Netflix · playing');
   assert.equal(page.nowPlayingLine(null), '');
+  assert.equal(page.supportsApps({ kind: 'roku', controllable: true }), true);
+  assert.equal(page.supportsApps({ kind: 'samsung-tizen', controllable: true }), true);
+  assert.equal(page.supportsApps({ kind: 'android-tv', controllable: true }), false);
+  assert.equal(page.supportsApps({ kind: 'cast', controllable: false }), false);
+  assert.ok(roku.includes('active_app') && roku.includes('list_apps'));
+  assert.ok(actions({ kind: 'samsung-tizen', controllable: true }).includes('active_app'));
+  assert.ok(!android.includes('active_app') && !android.includes('list_apps'));
+  assert.equal(page.frontAppLine(null), 'In front: not checked yet');
+  assert.equal(page.frontAppLine({ id: '12', name: 'Netflix', inFront: true, running: true, player: 'pause', screensaver: 'Clock' }), 'In front: Netflix · paused · screensaver Clock');
+  assert.equal(page.frontAppLine({ id: null, name: 'Home screen', inFront: true, running: true, player: 'close', screensaver: null }), 'In front: Home screen');
+  assert.equal(page.frontAppLine({ id: '11101200001', name: 'Netflix', inFront: false, running: true }), 'Last checked: Netflix · running, not in front');
+  assert.equal(page.frontAppLine({ id: '11101200001', name: 'Netflix', inFront: false, running: false }), 'Last checked: Netflix · not running');
+  assert.equal(page.samsungCheckApp({ kind: 'samsung-tizen', apps: [{ id: '11101200001', name: 'Netflix' }, { id: '111299001912', name: 'YouTube' }] }, '111299001912'), '111299001912');
+  assert.equal(page.samsungCheckApp({ kind: 'samsung-tizen', apps: [{ id: '11101200001', name: 'Netflix' }] }, ''), '11101200001');
+  assert.equal(page.samsungCheckApp({ kind: 'samsung-tizen', apps: null, front: null }, ''), '');
   assert.ok(!actions({ kind: 'android-tv', controllable: true, adb: { state: 'off' } }).includes('install_app'), 'install only on a TV this computer may use');
   assert.deepEqual(actions({ kind: 'cast', controllable: false }), []);
   const standing = (c) => ({ usable: c.connected && c.can_control });

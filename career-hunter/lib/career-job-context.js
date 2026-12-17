@@ -30,7 +30,7 @@ function applyJobContext(dir,row){
   if(!value.snapshot||typeof value.snapshot!=='object'||Array.isArray(value.snapshot)
     ||!hasText(value.description)||chars>64000
     ||value.description!==Buffer.from(value.description,'utf8').toString('utf8')
-    ||value.descriptionSha256!==hash(value.description)||value.basis!=='employer-detail'
+    ||value.descriptionSha256!==hash(value.description)||!['employer-detail','person-pasted'].includes(value.basis)
     ||value.truncated!==false||!Number.isInteger(value.sourceChars)||value.sourceChars!==chars
     ||!Number.isInteger(value.sourceBytes)||value.sourceBytes!==Buffer.byteLength(value.description,'utf8'))throw Error('job_context_unavailable');
   const expected=snapshot(row),context=row.description_context;
@@ -43,4 +43,4 @@ function applyJobContext(dir,row){
   return {...row,description:value.description,description_context:{basis:value.basis,retrievedAt:stamp,descriptionSha256:value.descriptionSha256,
     sourceChars:value.sourceChars,sourceBytes:value.sourceBytes,truncated:false,listingSha256:value.snapshot.listingSha256}};
 }
-module.exports={applyJobContext};
+module.exports={applyJobContext,snapshot,hasText};

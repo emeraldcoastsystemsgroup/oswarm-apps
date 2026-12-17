@@ -143,6 +143,9 @@ function bookLabel(ref) {
   return b.ref + (b.accountMasked ? ' ' + b.accountMasked : '');
 }
 let NATIVE_PORTFOLIO = false;
+/* The newest roster read (boot() starts the first, the first screen starts one on each later render): it settles, never
+   rejects, with GET /accounts' answer, or with null when the read failed. Null before boot. */
+let BOOKS_READY = null;
 async function loadBooks() {
   const j = await api('/accounts');
   BOOKS = j.books || [];
@@ -271,6 +274,9 @@ async function render() {
   main.onclick = null; main.onchange = null; main.onsubmit = null;
   main.innerHTML = spinner('Loading…');
   try {
+    // The roster read runs beside the first screen at start-up. Every other view reads what it loads (which accounts
+    // exist, whether this installation reads connected accounts), so it waits for it here, as boot() used to.
+    if (VIEW !== 'accounts' && BOOKS_READY) { await BOOKS_READY; if (stale(token)) return; DISP = bookLabel(BOOK); renderNav(); }
     // /status is scoped to BOOK. Assign it only if THIS render is still current (a slow response for
     // the previous account must not overwrite the current account's view-only/guardrail truth). On a
     // non-account view a failed /status is not fatal — the view still renders with safe defaults.
@@ -345,8 +351,13 @@ async function boot() {
   const token = RENDER_TOKEN;
   wireFrame();
   wireShell();
-  try { await loadBooks(); } catch { /* accounts surface unavailable — views degrade to the paper book */ }
-  if (typeof startPaperScheduleKeeper === 'function') startPaperScheduleKeeper();
+  // The roster read reaches the broker. A failed read leaves the accounts surface unavailable and views degrade to the paper book.
+  BOOKS_READY = loadBooks().catch(() => null);
+  BOOKS_READY.then(() => { if (typeof startPaperScheduleKeeper === 'function') startPaperScheduleKeeper(); });
+  // The first screen answers from saved records, so it does not wait for the broker. Anything else (another view, a
+  // bookmark that names an account or a book the roster must confirm) waits, exactly as before.
+  const savedRecordsFirst = VIEW === 'accounts' && BOOK === 'paper' && typeof renderHomeView === 'function' && !new URLSearchParams(location.search).get('account');
+  if (!savedRecordsFirst) await BOOKS_READY;
   if (stale(token)) return;
   // A bookmark naming a book that no longer exists must not brick the surface: fall back to paper.
   if (BOOK !== 'paper' && BOOK !== 'live' && !bookOf(BOOK)) { BOOK = 'paper'; MODE = 'paper'; if (VIEW === 'account') VIEW = 'accounts'; syncUrl(); }

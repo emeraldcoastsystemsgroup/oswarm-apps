@@ -30,6 +30,7 @@ import { SimDroneProvider, validateMission, type MissionPlan, type GeoPoint } fr
 import { insertCliToken } from '@/app/routes/cli-token-routes';
 import { buildEmbodiedScene, sceneOptionsFromQuery, sceneSourcePage, EMBODIED_SCENE_TYPE } from './embodied-scene';
 import { createGatedDiskStorage, importTooLargeBody, ImportTooLargeError } from './import-upload-gate';
+import { createNativeCaptureRoutes, nativeCaptureRoot } from './native-capture-routes';
 
 const logger = createChildLogger({ module: 'spaces-routes' });
 
@@ -215,6 +216,8 @@ async function flySimScanMission(): Promise<SimScanFlight> {
 export function createSpacesRoutes(ctx: AppContext): Router {
   const router = Router();
   const service = new SpatialMappingService(ctx.pool);
+  const nativeRoot = nativeCaptureRoot(service);
+  if (nativeRoot) router.use(createNativeCaptureRoutes(nativeRoot));
   const rf = new RfOverlayService(ctx.pool);
   const appHtml = surfaceHtml(ctx.appPackageDir, 'spaces.html');
   const viewerHtml = surfaceHtml(ctx.appPackageDir, 'spaces-viewer.html');

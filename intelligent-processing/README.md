@@ -19,8 +19,12 @@ nothing and never writes an RCA report; the three phases still run `ops-rca-spec
   (`/api/alerts/alertmanager`) has no native route. File the alert text as a ticket by hand.
 - The platform screens Intelligent Processing (`/intelligent-processing`), System Health
   (`/system-health`) and Pipeline Admin (`/alert-pipeline-admin`) are platform TypeScript pages with
-  no native route, so they are not offered. Opening the application shows its concierge with the
-  queue one click away.
+  no native route, so they are not offered. Opening the application shows its alert queue.
+- File an alert from the queue. Leave **Start the investigation now** checked to ask for immediate
+  dispatch, or clear it to hold the ticket. The imported investigator and reviewer require the
+  existing Intelligent Operations Reader role or another Operations role with `app.open`.
+  The alert remains filed if dispatch is refused. **Open filed alert** opens that exact ticket
+  with its current status, including when the default Open alerts filter omits it.
 - Executing a container remediation stays an operator act; nothing is applied automatically.
 
 <!-- oshal-rating:start -->

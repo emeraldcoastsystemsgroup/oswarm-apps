@@ -384,6 +384,8 @@ function handleWriteQuery(state, sql, params) {
 function executeQuery(state, sql, params) {
   if (/^(BEGIN|COMMIT|ROLLBACK)$/i.test(sql)) return result([]);
   if (/SELECT pg_advisory_xact_lock\(hashtextextended\(\$1, 0\)\)/i.test(sql)) return result([]);
+  // These schools hold no study packages: class deletion's study-package lookup finds none.
+  if (/^SELECT package_id, schedule_event_ids FROM lm_study_packages WHERE class_id = \$1$/i.test(sql)) return result([]);
   const handlers = [handleIdentityQuery, handleTeacherStudentView, handleClassQuery,
     handleMaterialQuery, handleDashboardQuery, handleWriteQuery];
   for (const handler of handlers) {

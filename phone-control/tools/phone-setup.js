@@ -16,9 +16,9 @@ const STEP_BUTTONS = [
 /** @description OS-ordered download label offering the visitor's system first. @param {string} [hint] Platform hint. @returns {string} Button label. */
 export function downloadNodeLabel(hint = '') {
   const raw = String(hint || globalThis.navigator?.userAgentData?.platform || globalThis.navigator?.platform || globalThis.navigator?.userAgent || '');
-  if (/win/i.test(raw)) return 'Download oshal Node for Windows, macOS or Linux';
-  if (/mac|iphone|ipad|ipod/i.test(raw)) return 'Download oshal Node for macOS, Linux or Windows';
-  return 'Download oshal Node for Linux, macOS or Windows';
+  if (/win/i.test(raw)) return 'Download Orbit for Windows, macOS or Linux';
+  if (/mac|iphone|ipad|ipod/i.test(raw)) return 'Download Orbit for macOS, Linux or Windows';
+  return 'Download Orbit for Linux, macOS or Windows';
 }
 
 /** @description Mount the Connect sheet inside Phone & Device Control. @param {object} app The page. @returns {void} */
@@ -57,7 +57,7 @@ export function mountSetup(app) {
   app.onChange(() => {
     renderComputers(ctx);
     if (!ctx.view.node && app.state.loadedOnce && !ctx.view.autoProbedOnce) {
-      const candidate = app.state.computerList.find((c) => computerStanding(c).usable && bridgeSupport(c).ok);
+      const candidate = bridgeComputers(app).find((c) => computerStanding(c).usable);
       if (candidate && app.state.reports.has(String(candidate.id))) {
         ctx.view.autoProbedOnce = true;
         chooseComputer(ctx, candidate.id, false);
@@ -89,19 +89,19 @@ function stopWaitPoll(ctx) {
 
 function syncWaitPoll(ctx) {
   const { app, view, say } = ctx;
-  const shouldWait = app.state.connectOpen && app.state.loadedOnce && !app.state.computerList.length && !app.state.computersRefused;
+  const shouldWait = app.state.connectOpen && app.state.loadedOnce && !bridgeComputers(app).length && !app.state.computersRefused;
   if (!shouldWait) { stopWaitPoll(ctx); return; }
   if (view.waitTimer) return;
   view.waitUntil = Date.now() + WAIT_LIMIT_MS;
-  say('waitingForComputer', 'Waiting for your computer…');
+  say('waitingForComputer', 'Waiting for a Linux bridge computer…');
   view.waitTimer = setInterval(() => {
-    if (!app.state.connectOpen || app.state.computerList.length || app.state.computersRefused) {
+    if (!app.state.connectOpen || bridgeComputers(app).length || app.state.computersRefused) {
       stopWaitPoll(ctx);
       return;
     }
     if (Date.now() >= view.waitUntil) {
       stopWaitPoll(ctx);
-      say('waitingForComputer', 'Still waiting for your computer. Open Add a device again once oshal Node is signed in.');
+      say('waitingForComputer', 'Still waiting for a Linux bridge computer. Orbit devices can connect directly above; reopen this sheet after signing in on Linux if you need the bridge.');
       return;
     }
     if (document.visibilityState !== 'hidden') void app.load();
@@ -114,7 +114,7 @@ function syncTvDeepLink(ctx) {
   if (location.hash !== '#connect-tv' || ctx.view.tvFocusedOnce || !ctx.app.state.loadedOnce) return;
   ctx.view.tvFocusedOnce = true;
   if (!ctx.view.node) {
-    const candidate = ctx.app.state.computerList.find((c) => computerStanding(c).usable && bridgeSupport(c).ok);
+    const candidate = bridgeComputers(ctx.app).find((c) => computerStanding(c).usable);
     if (candidate) chooseComputer(ctx, candidate.id, false);
   }
   if (!ctx.$('tvCard').hidden) {
@@ -149,8 +149,38 @@ function buildComputerRow(ctx, computer) {
   return row;
 }
 
+/** The existing bridge requires an explicitly reported Linux host. */
+function bridgeComputers(app) {
+  return app.state.computerList.filter((computer) => String(computer.platform || '').toLowerCase() === 'linux');
+}
+
+function nativeDeviceRow(computer) {
+  const row = document.createElement('li'), copy = document.createElement('div');
+  const name = document.createElement('strong'), state = document.createElement('span');
+  name.textContent = computer.name || `Device ${String(computer.id).slice(0, 8)}`;
+  const control = computer.can_control === true ? 'on' : computer.can_control === false ? 'off' : 'not reported';
+  state.textContent = `${computer.platform || 'System not reported'} · ${computer.connected === true ? 'Connected' : computer.connected === false ? 'Not connected' : 'Connection not reported'} · Control ${control}`;
+  copy.append(name, state);
+  const link = document.createElement('a');
+  link.className = 'ks-btn'; link.textContent = 'View device'; link.target = '_top';
+  link.href = `/cockpit/tools/devices.html?device=${encodeURIComponent(`device:${computer.id}`)}`;
+  row.append(copy, link);
+  return row;
+}
+
+function renderNativeDevices(ctx) {
+  const { app, $ } = ctx, list = $('nativeDevicesList');
+  list.replaceChildren(); list.hidden = true;
+  if (!app.state.loadedOnce) return;
+  if (app.state.computersRefused) { ctx.say('nativeDevicesStatus', app.state.computersRefused); return; }
+  const nodes = app.state.computerList;
+  ctx.say('nativeDevicesStatus', nodes.length ? 'Choose a device to review its connection and control settings.' : 'No devices are available. Install Orbit and sign in on your device.');
+  list.replaceChildren(...nodes.map(nativeDeviceRow)); list.hidden = !nodes.length;
+}
+
 function renderComputers(ctx) {
   const { app, $, view } = ctx;
+  renderNativeDevices(ctx);
   const body = $('computersBody');
   const head = $('computersHead');
   const wrap = $('computersTableWrap');
@@ -170,14 +200,17 @@ function renderComputers(ctx) {
     return;
   }
   refused.hidden = true;
-  const hasComputers = app.state.computerList.length > 0;
-  $('downloadNode').classList.toggle('ks-btn-primary', !hasComputers);
+  const computers = bridgeComputers(app), hasComputers = computers.length > 0;
+  if (view.node && !computers.some((computer) => String(computer.id) === view.node)) {
+    view.node = null; showCards(ctx, false);
+    ctx.say('computersStatus', 'That device is no longer a Linux bridge candidate. Review its direct connection above.');
+  }
   head.hidden = !hasComputers;
   wrap.hidden = !hasComputers;
   empty.hidden = hasComputers;
   if (!hasComputers) { body.textContent = ''; syncWaitPoll(ctx); return; }
   stopWaitPoll(ctx);
-  body.replaceChildren(...app.state.computerList.map((item) => buildComputerRow(ctx, item)));
+  body.replaceChildren(...computers.map((item) => buildComputerRow(ctx, item)));
   app.refreshTables();
 }
 
@@ -200,7 +233,7 @@ function chooseComputer(ctx, id, scrollToSetup = true) {
   const computer = app.computer(id);
   const standing = computerStanding(computer);
   const support = bridgeSupport(computer);
-  const refusal = !computer ? 'That computer is no longer in your list. Reload this page.' : !standing.usable ? standing.fix : !support.ok ? support.text : '';
+  const refusal = !computer ? 'That computer is no longer in your list. Reload this page.' : !bridgeComputers(app).includes(computer) ? 'This device is not a Linux bridge computer. Use View device above for its direct connection.' : !standing.usable ? standing.fix : !support.ok ? support.text : '';
   if (refusal) {
     view.node = null;
     showCards(ctx, false);
@@ -223,7 +256,7 @@ function chooseComputer(ctx, id, scrollToSetup = true) {
 function refusalWords(ctx, error) {
   if (error?.status === 404) return 'That computer is not in your list any more. Reload this page.';
   if (error?.status === 504 || /timed? ?out|did not answer/i.test(error?.message || '')) {
-    return `${ctx.nodeName()} did not answer in time. Check that oshal Node is open and signed in on it, then press again.`;
+    return `${ctx.nodeName()} did not answer in time. Check that Orbit is open and signed in on it, then press again.`;
   }
   return error?.message || 'It did not work.';
 }
@@ -490,7 +523,7 @@ async function scanTvs(ctx) {
     btn.addEventListener('click', () => {
       ctx.$('tvAddress').value = item.host;
       refreshTvPushScript(ctx);
-      ctx.say('tvStatus', `Selected ${item.host}. Press Load oshal TV.`);
+      ctx.say('tvStatus', `Selected ${item.host}. Press Load Open Swarm TV.`);
     });
     return btn;
   }));
@@ -502,7 +535,7 @@ async function scanTvs(ctx) {
   ctx.concierge.clearProblem();
   ctx.$('tvAddress').value = candidates[0].host;
   refreshTvPushScript(ctx);
-  ctx.say('tvStatus', `Found ${candidates.length} TV${candidates.length === 1 ? '' : 's'} on Wi-Fi. Press Load oshal TV.`);
+  ctx.say('tvStatus', `Found ${candidates.length} TV${candidates.length === 1 ? '' : 's'} on Wi-Fi. Press Load Open Swarm TV.`);
 }
 
 async function waitForTvAuthorized(ctx, address, serial, initialReply) {
@@ -520,7 +553,7 @@ async function waitForTvAuthorized(ctx, address, serial, initialReply) {
     const retry = await ctx.bridge('adb-connect-tv', { address }, 25000);
     if (retry.ok && !(await checkNeedsAllow(retry))) return true;
   }
-  ctx.fail('tvStatus', 'tv_auth', 'Still waiting for Allow USB debugging on your TV. Tap Allow using your Fire TV phone remote, then press Load oshal TV again.', 'device_unauthorized');
+  ctx.fail('tvStatus', 'tv_auth', 'Still waiting for Allow USB debugging on your TV. Tap Allow using your Fire TV phone remote, then press Load Open Swarm TV again.', 'device_unauthorized');
   return false;
 }
 
@@ -529,7 +562,7 @@ async function finishSaveTv(ctx, serial, installedApk) {
   const info = await ctx.bridge('adb-info', { serial }, 30000);
   const name = info.ok && info.model ? `${info.manufacturer ? `${info.manufacturer} ` : ''}${info.model}` : `TV at ${serial}`;
   const device = await saveAndOpenPhone(ctx, 'android', serial, name, 'tv');
-  ctx.say('tvStatus', installedApk ? `Installed and opened oshal TV on ${device.name}.` : `${device.name} connected.`);
+  ctx.say('tvStatus', installedApk ? `Installed and opened Open Swarm TV on ${device.name}.` : `${device.name} connected.`);
   await ctx.readStatus();
 }
 
@@ -580,14 +613,14 @@ async function loadTvOneStep(ctx, requireApk = false) {
     serial, stageId: staged.stageId, sha256: staged.sha256,
     launchPackage: 'com.oshal.remote', serverUrl
   };
-  ctx.say('tvStatus', `Installing and launching oshal TV on ${serial}…`);
+  ctx.say('tvStatus', `Installing and launching Open Swarm TV on ${serial}…`);
   let installed = await ctx.bridge('adb-install-apk', installPayload, 180000);
   if (!installed.ok && installed.error === 'device_unauthorized') {
     if (!(await waitForTvAuthorized(ctx, address, serial, installed))) return;
     staged = await stageVerifiedApk(ctx, apk);
     installed = await ctx.bridge('adb-install-apk', { ...installPayload, stageId: staged.stageId, sha256: staged.sha256 }, 180000);
   }
-  await ctx.remember('install apk', `Push oshal TV app to ${serial}`, installed);
+  await ctx.remember('install apk', `Push Open Swarm TV app to ${serial}`, installed);
   if (!installed.ok) { ctx.fail('tvStatus', 'tv_apk', installed); return; }
   await finishSaveTv(ctx, serial, true);
 }
@@ -657,7 +690,7 @@ function renderBle(ctx, phones) {
   body.replaceChildren(...phones.map((phone) => {
     const row = document.createElement('tr');
     const before = phone.paired && phone.allowed === false;
-    const state = `${phone.paired ? 'paired' : 'not paired'}, ${phone.connected ? 'connected' : 'not connected'}${before ? ', paired before oshal asked' : ''}`;
+    const state = `${phone.paired ? 'paired' : 'not paired'}, ${phone.connected ? 'connected' : 'not connected'}${before ? ', paired before Open Swarm asked' : ''}`;
     for (const text of [`${phone.name} (${phone.address})`, state]) {
       const cell = document.createElement('td'); cell.textContent = text; row.append(cell);
     }
@@ -739,8 +772,8 @@ function runConciergeConnectAction(ctx, kind) {
     return;
   }
   if (kind === 'scan_tvs') void ctx.run(() => scanTvs(ctx), 'tvStatus', 'Scanning Wi-Fi for TVs');
-  else if (kind === 'connect_tv') void ctx.run(() => loadTvOneStep(ctx, false), 'tvStatus', 'Loading oshal TV');
-  else if (kind === 'push_tv_apk') void ctx.run(() => loadTvOneStep(ctx, true), 'tvStatus', 'Loading oshal TV');
+  else if (kind === 'connect_tv') void ctx.run(() => loadTvOneStep(ctx, false), 'tvStatus', 'Loading Open Swarm TV');
+  else if (kind === 'push_tv_apk') void ctx.run(() => loadTvOneStep(ctx, true), 'tvStatus', 'Loading Open Swarm TV');
   else if (kind === 'pair_tv_ble') void ctx.run(() => ctx.rdp.pairTvBle(), 'tvBleStatus', 'Opening TV Bluetooth pairing');
   else if (kind === 'probe_rdp') void ctx.run(() => ctx.rdp.probeRdp(), 'rdpStatus', 'Checking RDP port');
   else if (kind === 'open_ble_window') void ctx.run(() => pairIphone(ctx), 'iphoneStatus', 'Opening the pairing window');
@@ -751,7 +784,7 @@ function runConciergeConnectAction(ctx, kind) {
 
 function wireSetupHandlers(ctx) {
   const { $ } = ctx;
-  $('downloadNode').textContent = downloadNodeLabel();
+  $('downloadNode').textContent = 'Install or update Orbit';
   $('setUp').addEventListener('click', () => ctx.run(() => setUpComputer(ctx, false), 'setupStatus', 'Set up'));
   $('replaceEarlier').addEventListener('click', () => ctx.run(() => setUpComputer(ctx, true), 'setupStatus', 'Set up'));
   $('removeBridge').addEventListener('click', () => { $('removeBridgeConfirm').hidden = false; });
@@ -763,9 +796,9 @@ function wireSetupHandlers(ctx) {
   $('pairForm').addEventListener('submit', (event) => { event.preventDefault(); void ctx.run(() => pairAndroid(ctx), 'androidStatus', 'Pairing'); });
   $('connectForm').addEventListener('submit', (event) => { event.preventDefault(); void ctx.run(() => connectAndroid(ctx), 'androidStatus', 'Connecting'); });
   $('scanTvBtn').addEventListener('click', () => void ctx.run(() => scanTvs(ctx), 'tvStatus', 'Scanning Wi-Fi for TVs'));
-  $('tvForm').addEventListener('submit', (event) => { event.preventDefault(); void ctx.run(() => loadTvOneStep(ctx, false), 'tvStatus', 'Loading oshal TV'); });
+  $('tvForm').addEventListener('submit', (event) => { event.preventDefault(); void ctx.run(() => loadTvOneStep(ctx, false), 'tvStatus', 'Loading Open Swarm TV'); });
   $('tvConnectOnlyBtn').addEventListener('click', () => void ctx.run(() => connectTvOnly(ctx), 'tvStatus', 'Connecting the TV'));
-  $('pushTvApkBtn').addEventListener('click', () => void ctx.run(() => loadTvOneStep(ctx, true), 'tvStatus', 'Loading oshal TV'));
+  $('pushTvApkBtn').addEventListener('click', () => void ctx.run(() => loadTvOneStep(ctx, true), 'tvStatus', 'Loading Open Swarm TV'));
   $('tvAddress').addEventListener('input', () => refreshTvPushScript(ctx));
   $('copyTvScriptBtn').addEventListener('click', async () => {
     refreshTvPushScript(ctx);

@@ -30,6 +30,7 @@ cases:
       - Home owns one configuration and uses existing shared rendering and transport.
       - The owned attention asset loads before the renderer and only composes the exact Home document.
       - Member roles are explicit and host roles grant no household or school relationship.
+      - The Trial template keeps the complete Home bundle with explicit lower roles. The original household templates remain available.
     prerequisites:
       - runner:node-test
     sideEffects: none

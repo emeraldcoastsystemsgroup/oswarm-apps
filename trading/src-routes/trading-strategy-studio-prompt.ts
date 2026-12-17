@@ -30,7 +30,7 @@ export interface StudioCurrent {
 export function studioPrompt(message: string, findings: ResearchFinding[], current?: StudioCurrent): string {
   const refs = findings.map((f) => `- [${f.id}] ${f.name} — ${f.authors} (${f.year}), ${f.journal}: ${f.finding} Maps: ${f.maps.note}`).join('\n');
   return [
-    'You are a quantitative research analyst designing a TESTABLE OSHAL Strategy Lab strategy for a trader.',
+    'You are a quantitative research analyst designing a TESTABLE Open Swarm Strategy Lab strategy for a trader.',
     'Ground your design ONLY in the peer-reviewed findings below and CITE them by [id]. Never invent a citation or reference a paper not in this list.',
     '',
     'RESEARCH AVAILABLE:',

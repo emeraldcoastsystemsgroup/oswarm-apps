@@ -12,6 +12,7 @@
  */
 
 import fs from 'fs';
+import { requireClassNotRetiring } from './education-class-retirement';
 import path from 'path';
 import { randomUUID } from 'crypto';
 import type { Request, Response } from 'express';
@@ -59,6 +60,15 @@ export interface WritableLectureClass {
   classId: string;
   name: string;
   subject: string;
+  /** An adult class (metadata.audience adult): generated material uses a professional adult tone. */
+  adult?: boolean;
+}
+
+/** True when a class row's metadata marks it for adult learners. */
+export function adultMetadata(metadata: unknown): boolean {
+  let value = metadata;
+  if (typeof value === 'string') { try { value = JSON.parse(value); } catch { value = {}; } }
+  return Boolean(value && typeof value === 'object' && (value as { audience?: unknown }).audience === 'adult');
 }
 
 /** @description Inputs for an exclusive random artifact write. */
@@ -204,6 +214,17 @@ function realClassRoot(classId: string, educationRoot: string, create: boolean):
   return realClass;
 }
 
+/** Remove one authorized class workspace. Missing data is already removed on retry. */
+export function removeClassLectureWorkspace(classId: string): void {
+  requireClassId(classId);
+  const root = educationWorkspaceRoot();
+  const expected = path.resolve(root, classId);
+  const entry = fs.lstatSync(expected, { throwIfNoEntry: false });
+  if (!entry) return;
+  if (!entry.isDirectory() || entry.isSymbolicLink()) throw new Error('Invalid class workspace for deletion');
+  fs.rmSync(realClassRoot(classId, root, false), { recursive: true, force: true });
+}
+
 /** Resolve a sanctioned subdirectory under the already-verified class root. */
 function artifactDirectory(write: LectureArtifactWrite): string {
   const root = realClassRoot(
@@ -313,7 +334,7 @@ function authenticatedPrincipal(req: Request): { issuer: string; subject: string
  * @param pool - database pool
  * @returns existing tenant-bound student/teacher/admin identity
  */
-export async function resolveLectureActor(req: Request, pool: Pool): Promise<AuthedStudent> {
+export async function resolveLectureActor(req: Request, pool: Pool): Promise<AuthedStudent & { ownerSub: string }> {
   const principal = authenticatedPrincipal(req);
   const result = await pool.query(
     `SELECT student_id, email, name, role, tenant_id
@@ -337,6 +358,7 @@ export async function resolveLectureActor(req: Request, pool: Pool): Promise<Aut
   }
   const role = row.role === 'teacher' || row.role === 'admin' ? row.role : 'student';
   return {
+    ownerSub: principal.subject,
     studentId: row.student_id,
     email: row.email || null,
     name: row.name || 'Student',
@@ -362,7 +384,7 @@ export async function authorizeLectureClassWrite(
   // The class's owner (its teacher_student_id: a teacher's class, or a student's own private
   // class) or a tenant admin may write its lectures; ownership is decided in the query below.
   const result = await pool.query(
-    `SELECT class_id, name, subject
+    `SELECT class_id, name, subject, metadata
        FROM lm_classes
       WHERE class_id = $1
         AND tenant_id = $2
@@ -373,10 +395,12 @@ export async function authorizeLectureClassWrite(
     logger.warn({ actorId: actor.studentId, role: actor.role }, 'Lecture class write denied');
     throw new EducationAccessError('You do not teach this class', 403);
   }
+  requireClassNotRetiring(result.rows[0].metadata);
   return {
     classId: result.rows[0].class_id,
     name: result.rows[0].name,
     subject: result.rows[0].subject || '',
+    adult: adultMetadata(result.rows[0].metadata),
   };
 }
 

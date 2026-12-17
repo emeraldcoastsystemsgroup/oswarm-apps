@@ -1,5 +1,9 @@
 # Sports Edge
 
+0.12.4 closes BACKLOG Item C: per-league expected line-open windows (`src-routes/open-windows.ts`) for NFL (Sun 19:00–Mon 18:00 ET, 2–9d out), NCAAF (Sun 12:00–22:00 ET, 1–8d out), and NBA (prior evening 17:00–24:00 ET and game-day morning 08:00–13:00 ET); adaptive 15-minute tight line-capture polling inside active open windows with zero wasted ESPN reads on intermediate ticks outside windows (staying on the 180-minute slow cadence); per-row `in_open_window` and `prior_poll_absent` persistence alongside `sports_line_poll_state` (`migrations/006-sports-line-open-windows.sql`); and the third `openerConfidence` tier **`confirmed-open`**, assigned strictly when the earliest captured quote landed inside its league's expected open window AND the immediately preceding poll of the same game and book returned no price. Proven by `tests/open-window-capture.test.js` (Test Lab case `open-window-capture`) and `tests/sports-line-history.test.js`.
+
+0.12.2 makes the Concierge rail the kernel's one chat window as Sports Quant's concierge, the same window Jarvis and every other concierge use, with its model menu (change the model for one request), New conversation, Recent conversations, Files, Tap to talk, Keep trying and the kernel's own approval cards; the page draws no chat of its own. Every turn carries the board on screen as `screen_state`: the tab, the followed teams, the game in the Preview tab with its event id and the games the Games tab lists. A pick approved in the window reloads the Games or Record tab on screen, as before. It needs a kernel with `/shared/ui/js/jarvis-chat-frame.js` (`00c62f98` or later). Proven by `tests/sports-edge-one-chat-window.test.js` (Test Lab case `sports-edge-one-chat-window`) and `tests/sports-quant.test.js`.
+
 0.11.1 adds the company audience view with its family alias (ADR-164 D6): Studio, Orbit and Commons open this package's first surface, `GET /api/sports-edge/review`, with `?audience=company`, and Jarvis with `?audience=family`; the shared kit paints the followed teams and the upcoming games with a cached preview from the package's own home-summary, refusals said and never filled in; without the audience the page runs unchanged. Proven by `tests/audience-view.test.cjs` (Test Lab case `audience-view`) and the store's `scripts/audience-views.browser.cjs` over `tests/audience-view.fixture.cjs`.
 
 Follow a team. Really know its next game. Call it straight up or against the line.
@@ -70,6 +74,46 @@ MAE = 0.798σ, so the NCAAF error of 12.95 implies **σ ≈ 16.2** against the 1
 around 66-67% straight up in the NFL and 68-70% in the NBA, with sharper Brier scores than these.
 That gap is exactly why the staking gate exists and why it starts closed. Reproduce the numbers
 with the walk-forward harness described under [Verifying](#verifying).
+
+### Wire signal walk-forward (Item A — negative result, 0.12.3)
+
+`refreshWorld` previously ingested followed teams, their injury wires, head coaches, and upcoming
+matchups into World Intelligence (`world_items`) without `buildPreview` reading any of it back.
+Before letting archived news move a line, candidate pre-kickoff signals were tested walk-forward
+against the current ensemble as Control (`node sports-edge/tests/walk-forward-wire-signal.mjs`):
+
+- **Completed 2025 seasons (NFL 223, NBA 1,081, NCAAF 638 — 1,942 games):** **0 / 1,942 (0.0%)**
+  games have archived `world_items` (the World archive began `2026-08-18`).
+- **Live 2026 archive coverage & ingest cost (`2026-08-18` to `2026-11-20`):** only followed teams
+  were ingested — **1/32 NFL** (`SEA`), **0/30 NBA**, **1 NCAAF** (`ARK`) — with **0% opponent
+  coverage**, spending **2,598 feed pulls**, **91,673 fetched items**, **14,923 archived items**,
+  and **16,581 LLM classifications**.
+- **Strict pre-kickoff walk-forward on the 20 completed 2026 games with archived `world_items`**
+  (UTC days `[kickoff - 7d, kickoff - 1d]` vs `[kickoff - 37d, kickoff - 8d]`, zero same-day
+  leakage; NFL `SEA` n=10, NCAAF `ARK` n=10):
+
+| Variant (Combined 2026, n=20) | SU% | Brier | ΔBrier | MAE (pts) | ΔMAE | Paired t (Brier) |
+|---|---:|---:|---:|---:|---:|---:|
+| Control (current ensemble) | 70.0% | 0.2417 | — | 13.85 | — | — |
+| 7d-vs-30d team sentiment delta (w=5 pts) | 70.0% | 0.2418 | +0.0001 | 13.87 | +0.02 | +0.17 |
+| 7d-vs-30d team sentiment delta (w=10 pts) | 70.0% | 0.2419 | +0.0002 | 13.91 | +0.06 | +0.20 |
+| Injury-wire 7d volume burst penalty (w=1.5 pts) | 65.0% | 0.2537 | +0.0120 | 14.12 | +0.27 | +1.94 |
+| Combined (sentDelta*5 - injBurst*1.0) | 65.0% | 0.2519 | +0.0102 | 14.11 | +0.26 | +1.81 |
+| Raw 7d team sentiment (w=5 pts, uncentered) | 70.0% | 0.2405 | -0.0012 | 13.88 | +0.03 | -0.94 |
+
+Per-league split: NFL `SEA` (n=10) Control `0.2875` Brier / `11.81` MAE vs `sentDelta` `0.2885` /
+`11.82`, `injBurst` `0.3021` / `12.05`, raw 7d sentiment `0.2875` / `11.88`; NCAAF `ARK` (n=10)
+Control `0.1959` Brier / `15.89` MAE vs `sentDelta` `0.1951` / `15.91`, `injBurst` `0.2052` /
+`16.19`, raw 7d sentiment `0.1934` / `15.88`. Every de-biased and injury-burst signal worsened
+Control; raw one-sided sentiment added MAE noise (`+0.07` pts NFL, `+0.03` pts combined) and
+injected a pro-followed-team positive-mean bias with no opponent archive to difference against.
+
+**Decision (0.12.3):** negative result recorded; unused World wire ingest retired in `refreshWorld`
+(returns `{ subjects: 0, newItems: 0 }` with zero feed pulls, LLM classifications, or
+`sports_world_pulls` writes). Team following, ESPN coach/roster readers, game previews, line
+capture, grading, and Sports Quant are unchanged. Reproducible via
+`node sports-edge/tests/walk-forward-wire-signal.mjs` and guarded by
+`tests/sports-wire-walk-forward.test.js`.
 
 ---
 
@@ -305,6 +349,5 @@ Container memory, MiB low / high: **32 / 128 (declared)**.
 
 | Feature | Unit | Tier | Generation | Degrade | Tokens per unit | Models verified |
 |---|---|---|---|---|---|---|
-| team-news-classification | news item | T1 | none | template | not yet measured | none recorded |
 | sports-quant-concierge | question | T2 | hosted | template | not yet measured | none recorded |
 <!-- oshal-rating:end -->

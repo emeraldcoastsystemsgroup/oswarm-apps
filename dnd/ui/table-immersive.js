@@ -29,11 +29,14 @@ function renderGameplayRail() {
   const controller = token.kind === 'pc' ? controllerLabel(token) : `${role || 'NPC'} · Dungeon Master`;
   const personality = token.kind === 'monster' ? tokenPersonality(token) : '';
   const portrait = tokenArtUrl(token.kind === 'pc' ? token.slug : token.ref);
+  const shownAc = typeof ENG !== 'undefined' && ENG.effectiveAc ? ENG.effectiveAc(token) : token.ac;
+  const statusPills = typeof spellStatusPillsHtml === 'function' ? spellStatusPillsHtml(token, !!(board && board.mode === 'combat')) : '';
   root.innerHTML = `<button type="button" class="rail-character-head" id="railSheetBtn">
       <span class="rail-portrait"${artStyle(portrait)}></span>
-      <span><small>ACTIVE · ${esc(controller)}</small><b>${esc(tokenDisplayName(token))}</b><em>❤ ${token.hp}/${token.maxHp} · 🛡 ${token.ac} · 👟 ${movementLeft(token)}ft</em></span>
+      <span><small>ACTIVE · ${esc(controller)}</small><b>${esc(tokenDisplayName(token))}</b><em>❤ ${token.hp}/${token.maxHp} · 🛡 ${shownAc} · 👟 ${movementLeft(token)}ft</em></span>
       <i>${token.kind === 'pc' ? 'View full sheet' : esc(role)}</i>
     </button>
+    ${statusPills ? `<div class="status-pills rail-status-pills">${statusPills}</div>` : ''}
     ${personality ? `<div class="rail-character-note">${esc(personality)}</div>` : ''}
     <div class="rail-label">Available now</div><div class="rail-pills">${railReadyActions(token, sheet)}</div>
     <div class="rail-label">Carried items</div><div class="rail-pills">${railInventoryRows(inventory)}</div>`;
@@ -112,9 +115,51 @@ function wireMoreMenu() {
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !menu.classList.contains('hidden')) { setMoreMenu(false); $('moreBtn').focus(); } });
 }
 
+/** @description Remove only the covered branches of the tabletop from keyboard and assistive access. */
+function lockPresentationBackground(surface, locked) {
+  for (let branch = surface; branch.id !== 'app'; branch = branch.parentElement) {
+    for (const sibling of branch.parentElement.children) {
+      if (sibling === branch || sibling.inert) continue;
+      sibling.inert = true;
+      locked.add(sibling);
+    }
+  }
+}
+
+function restorePresentationFocus(previous) {
+  if (!document.hasFocus()) return;
+  if (previous?.getClientRects().length) previous.focus({ preventScroll: true });
+  if (document.activeElement !== document.body) return;
+  const overlay = $('overlay');
+  const fallback = overlay.classList.contains('hidden') ? $('moreBtn')
+    : overlay.querySelector('#playbackClose, button:not([disabled])');
+  fallback?.focus({ preventScroll: true });
+}
+
+/** @description Match focus to the top stage surface even when sync removes it directly. */
+function wirePresentationFocus() {
+  const stage = $('stage'), locked = new Set();
+  let surface = null, previous = null;
+  new MutationObserver(() => {
+    const next = stage.querySelector(':scope > .combat-dice-box') || stage.querySelector(':scope > .intro');
+    if (next === surface) {
+      if (next) lockPresentationBackground(next, locked);
+      return;
+    }
+    if (!surface) previous = document.activeElement;
+    locked.forEach(element => { element.inert = false; });
+    locked.clear();
+    surface = next;
+    if (!surface) { restorePresentationFocus(previous); previous = null; return; }
+    lockPresentationBackground(surface, locked);
+    if (document.hasFocus()) (surface.querySelector('.intro-skip') || surface).focus({ preventScroll: true });
+  }).observe(stage, { childList: true });
+}
+
 /** @description Install discoverable gameplay rail, chat, full-screen, and Escape controls. */
 function wireImmersiveTable() {
   wireMoreMenu();
+  wirePresentationFocus();
   $('fullscreenBtn').onclick = () => void toggleImmersiveTable();
   $('storyBtn').onclick = () => {
     const open = !$('story').classList.contains('open');

@@ -10,11 +10,9 @@ rating:
       degrade: disable
 displayName: LoRA Studio
 description: >-
-  Train a reusable character (a "sprite") from images and captions, validate it on a fixed held-out
-  matrix, and improve it by regenerating data aimed at its weak spots and retraining — with every
-  version scored objectively so "better" is a number. Generation/validation run free on your GPU box;
-  paid escalation never happens without an approval gate.
-version: 1.10.4
+  Owned character identity and dataset captions with in-place editing, worker-confirmed
+  synchronization and guarded training.
+version: 1.10.14
 status: active
 
 source:
@@ -111,12 +109,232 @@ tools:
     displayName: My Trained LoRA Models
     type: api
     category: creative
-    description: The person's trained LoRA model versions, newest first, with their character, score and state. Read-only.
-    executor: { executorType: api, apiEndpoint: "GET /api/lora/models" }
+    description: The person's trained LoRA model versions, newest first, with character, version, score, state, and active flag. Optionally filter by subject. Read-only.
+    executor: { executorType: api, apiEndpoint: "GET /api/lora/models?subject={input.subject}" }
     defaultAuthMode: auto
     requiresApproval: false
-    inputSchema: { type: object, properties: {} }
-    usageInstructions: Call with {} when the person asks what models they have trained. An empty list means none are trained yet.
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 64 }
+    usageInstructions: Call with {} when the person asks what models they have trained across all characters, or pass {"subject":"<slug>"} to filter to one character. An empty list means none are trained yet.
+    tags: [lora, route-backed]
+
+  - name: lora-scorecard
+    displayName: Read LoRA Validation Scorecard
+    type: api
+    category: creative
+    description: Read the saved validation scorecard (overall, identity, quality, per-cell scores, and weak poses) for one trained LoRA model version. Read-only.
+    executor: { executorType: api, apiEndpoint: "GET /api/lora/scorecard?subject={input.subject}&version={input.version}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [subject, version]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 64 }
+        version: { type: integer, minimum: 1, maximum: 100000 }
+    usageInstructions: Call with subject and version from lora-models to inspect saved per-cell scores and weak cells before answering about poses or regressions.
+    tags: [lora, route-backed]
+
+  - name: lora-dataset
+    displayName: List LoRA Dataset Images
+    type: api
+    category: creative
+    description: List the signed-in owner's saved dataset images, captions, and worker sync statuses for one LoRA character. Read-only.
+    executor: { executorType: api, apiEndpoint: "GET /api/lora/dataset?subject={input.subject}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [subject]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 64 }
+    usageInstructions: >-
+      Call with {"subject":"<slug>"} to inspect saved captions and original import status.
+      A queued or failed image has no confirmed worker caption or applied revision.
+      For ready originals, caption_status and the two revisions describe caption synchronization.
+    tags: [lora, route-backed]
+
+  - name: lora-create-character
+    displayName: Create LoRA Character
+    type: api
+    category: creative
+    description: Create a new owner-scoped LoRA character configuration without starting training or schedules.
+    cardText: Create a new character configuration in LoRA Studio.
+    executor: { executorType: api, apiEndpoint: "POST /api/lora/characters" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [subject, heroImage, identPrompt]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 64 }
+        displayName: { type: string, minLength: 1, maxLength: 2048 }
+        triggerWord: { type: string, minLength: 1, maxLength: 2048 }
+        heroImage: { type: string, minLength: 1, maxLength: 2048 }
+        identPrompt: { type: string, minLength: 1, maxLength: 2048 }
+        negativePrompt: { type: string, maxLength: 2048 }
+        identityStructure: { type: string, maxLength: 2048 }
+        identityViolation: { type: string, maxLength: 2048 }
+        baseModel: { type: string, maxLength: 2048 }
+    usageInstructions: Propose when the person asks to create a new character. Provide a unique subject slug, heroImage, and identPrompt (and both identityStructure and identityViolation or neither).
+    tags: [lora, route-backed]
+
+  - name: lora-train
+    displayName: Train LoRA Version
+    type: api
+    category: creative
+    description: Dispatch a new LoRA training run for a character on the owner's GPU worker.
+    cardText: Start training a new LoRA model version on your GPU worker.
+    executor: { executorType: api, apiEndpoint: "POST /api/lora/train" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [subject]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 64 }
+    usageInstructions: Propose when the person asks to train a new version of an owned character. Report box_required honestly if no GPU worker is online.
+    tags: [lora, route-backed]
+
+  - name: lora-validate
+    displayName: Validate LoRA Version
+    type: api
+    category: creative
+    description: Dispatch validation of a trained LoRA version (or the latest trained version) on the fixed held-out pose matrix.
+    cardText: Validate a trained LoRA model version on your GPU worker.
+    executor: { executorType: api, apiEndpoint: "POST /api/lora/validate" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [subject]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 64 }
+        version: { type: integer, minimum: 1, maximum: 100000 }
+    usageInstructions: Propose when the person asks to validate or score a trained version. Omit version to validate the latest trained version.
+    tags: [lora, route-backed]
+
+  - name: lora-improve
+    displayName: Improve LoRA Character
+    type: api
+    category: creative
+    description: Regenerate training data targeting the latest scorecard's weak cells and retrain a new LoRA version.
+    cardText: Run targeted weak-cell improvement and retrain in LoRA Studio.
+    executor: { executorType: api, apiEndpoint: "POST /api/lora/improve" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [subject]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 64 }
+    usageInstructions: Propose when the person asks to improve a character after at least one scored version exists.
+    tags: [lora, route-backed]
+
+  - name: lora-activate-model
+    displayName: Set Active LoRA Version
+    type: api
+    category: creative
+    description: Mark one trained LoRA model version as the active version for its character.
+    cardText: Set the chosen LoRA model version as active for this character.
+    executor: { executorType: api, apiEndpoint: "POST /api/lora/characters/{input.subject}/active" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [subject, version]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 64 }
+        version: { type: integer, minimum: 1, maximum: 100000 }
+    usageInstructions: Propose when the person chooses which trained version to keep as active.
+    tags: [lora, route-backed]
+
+  - name: lora-overnight-toggle
+    displayName: Toggle Overnight LoRA Improvement
+    type: api
+    category: creative
+    description: Enable or disable autonomous overnight improvement loops (and optional hour/plateau bounds) for a character.
+    cardText: Update autonomous overnight improvement for this LoRA character.
+    executor: { executorType: api, apiEndpoint: "POST /api/lora/characters/{input.subject}/autonomous" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [subject, enabled]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 64 }
+        enabled: { type: boolean }
+        maxHours: { type: number, minimum: 1, maximum: 24 }
+        plateauEpsilon: { type: number, minimum: 0.0001, maximum: 0.5 }
+    usageInstructions: Propose when the person asks to turn overnight autonomous improvement on or off for a character.
+    tags: [lora, route-backed]
+
+  - name: lora-delete-character
+    displayName: Delete LoRA Character
+    type: api
+    category: creative
+    description: Permanently delete an owned LoRA character along with all of its versions, scorecards, hosted thumbnails, and dataset receipts.
+    cardText: Delete this LoRA character and all of its versions and scorecards.
+    executor: { executorType: api, apiEndpoint: "DELETE /api/lora/characters/{input.subject}" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [subject]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 64 }
+    usageInstructions: Propose only when the person explicitly asks to delete a character and all of its versions.
+    tags: [lora, route-backed]
+
+  - name: lora-dataset-import
+    displayName: Import Artifact into LoRA Dataset
+    type: api
+    category: creative
+    description: Import an owner-bound artifact handle into a character's curated training dataset with a caption.
+    cardText: Import an image artifact into this character's LoRA dataset.
+    executor: { executorType: api, apiEndpoint: "POST /api/lora/dataset/import" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [subject, ref]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 64 }
+        ref: { type: string, minLength: 12, maxLength: 72 }
+        caption: { type: string, maxLength: 2048 }
+    usageInstructions: Propose when importing a real owner-bound art_* artifact handle into a character's dataset. Never invent a ref.
+    tags: [lora, route-backed]
+
+  - name: lora-delete-model
+    displayName: Delete LoRA Model Version
+    type: api
+    category: creative
+    description: Delete one trained LoRA model version along with its scorecard and hosted thumbnails while leaving other versions intact.
+    cardText: Delete this LoRA model version, its scorecard, and its thumbnails.
+    executor: { executorType: api, apiEndpoint: "DELETE /api/lora/models/{input.subject}/{input.version}" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [subject, version]
+      properties:
+        subject: { type: string, minLength: 1, maxLength: 64 }
+        version: { type: integer, minimum: 1, maximum: 100000 }
+    usageInstructions: Check lora-characters or lora-models first and warn explicitly if this version is currently active before proposing deletion.
     tags: [lora, route-backed]
 
 
@@ -151,7 +369,10 @@ tools:
     defaultAuthMode: auto
     requiresApproval: false
     inputSchema: {type: object, required: [subject, imageId], properties: {subject: {type: string, maxLength: 128}, imageId: {type: string, format: uuid}}}
-    usageInstructions: Use the actual imageId from the current document; never guess IDs. A desired caption is unapplied until applied_revision matches caption_revision.
+    usageInstructions: >-
+      Use the actual imageId from the current document; never guess IDs. Report the current
+      caption as confirmed only when original status is ready, caption_status is applied,
+      and applied_revision equals caption_revision. A null applied_revision means there is no worker confirmation.
     tags: [lora, route-backed]
   - name: lora-editor-character-edit
     displayName: Edit selected LoRA display name
@@ -173,7 +394,7 @@ tools:
     defaultAuthMode: auto
     requiresApproval: true
     inputSchema: {type: object, required: [subject, imageId, caption, baseRevision], properties: {subject: {type: string, maxLength: 128}, imageId: {type: string, format: uuid}, caption: {type: string, minLength: 1, maxLength: 2048}, baseRevision: {type: integer, minimum: 0, maximum: 1000000}}}
-    usageInstructions: Read the selected saved caption first. Use its actual imageId and caption_revision. Caption must fit 2048 UTF-8 bytes. Never claim GPU files changed until matching applied_revision is returned by a fresh read.
+    usageInstructions: Read the selected saved caption first. Use its actual imageId and caption_revision. Caption must fit 2048 UTF-8 bytes. Confirm GPU files changed only after a fresh read shows original status ready, caption_status applied, and matching applied_revision.
     tags: [lora, route-backed]
   - name: lora-editor-caption-retry
     displayName: Retry saved caption synchronization

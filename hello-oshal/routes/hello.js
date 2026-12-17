@@ -31,7 +31,8 @@ exports.createHelloRoutes = function createHelloRoutes(ctx) {
       res.end(JSON.stringify({
         ok: true,
         app: 'hello-oshal',
-        message: 'Hello from an installed OSHAL app package!',
+        message: 'Hello from an installed Open Swarm app package!',
+        greeting: 'Hello from Blue',
         contextAvailable: !!ctx,
         at: new Date().toISOString(),
       }));
@@ -46,7 +47,7 @@ const APP_HTML = `<!doctype html>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Hello oshal</title>
+  <title>Hello Open Swarm</title>
   <link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
   <script src="/shared/ui/js/surface-theme.js"></script>
   <!-- Audience view (ADR-164 D6). The Business shells open this page with ?audience=company. Hello OSHAL keeps no
@@ -60,7 +61,7 @@ const APP_HTML = `<!doctype html>
   (function () {
     var A = window.AppView; if (!A) return;
     var ROUTE = 'GET /api/hello-oshal/ping';
-    var KICKER = 'Engineering · Hello OSHAL';
+    var KICKER = 'Engineering · Hello Open Swarm';
     var LEDE = 'The minimal example package: one JSON route and this page. It keeps no saved records and runs no background work, so what its route answers is all there is to show.';
     // One read. A network failure resolves as status 0 and an answer that is not JSON keeps body null, so every
     // outcome reaches the view as a state to name rather than a thrown error.
@@ -109,7 +110,7 @@ const APP_HTML = `<!doctype html>
       });
     }
     // ADR-164 D6: the other shells' audience (family) paints this same account-scoped card in its own grammar; the reads and the model do not change.
-    A.boot({ app: 'hello-oshal', escapeLabel: 'Open Hello OSHAL in the cockpit', audiences: { company: company, family: company } });
+    A.boot({ app: 'hello-oshal', escapeLabel: 'Open Hello Open Swarm in the cockpit', audiences: { company: company, family: company } });
   })();
   </script>
   <style>
@@ -153,7 +154,7 @@ const APP_HTML = `<!doctype html>
 <body>
   <main class="hello">
     <div class="mark" aria-hidden="true">↗</div>
-    <h1>Hello from oshal</h1>
+    <h1>Hello from Open Swarm</h1>
     <p>This installed application route is mounted and responding through the swarm control plane.</p>
     <div class="status" id="status" role="status"><span class="dot"></span><span>Checking the package route…</span></div>
   </main>

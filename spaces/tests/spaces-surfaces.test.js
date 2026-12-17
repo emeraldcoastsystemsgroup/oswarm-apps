@@ -126,6 +126,6 @@ test('the empty viewer names the upload controls instead of a side of the screen
   assert.match(placeholder, /Reconstruct 3D scene/);
   assert.doesNotMatch(placeholder, /on the (left|right)\b/i);
   assert.match(html, /<label for="video">Walk-through video<\/label>/);
-  assert.match(html, /id="submit-btn">Reconstruct 3D scene</);
+  assert.match(html, /id="submit-btn" disabled>Reconstruct 3D scene</);
 });
 

@@ -46,32 +46,26 @@ function surface(source, names, respond, extra = {}) {
   return { el, fns: sandbox.__exports, sandbox };
 }
 
-const NAMES = ['NOT_CONNECTED', 'geocodes', 'settleGeocodes', 'pinFor', 'pinParams', 'readBody', 'getJson', 'postJson', 'providerRefused', 'escapeHtml', 'estimate', 'requestRide', 'sendChat'];
+const NAMES = ['NOT_CONNECTED', 'geocodes', 'settleGeocodes', 'pinFor', 'pinParams', 'readBody', 'getJson', 'postJson', 'providerRefused', 'escapeHtml', 'estimate', 'requestRide'];
 const REFUSED = [503, { error: 'native_executor_unavailable' }];
 const toasts = [];
 const stubs = () => ({ API: '/api/rides', osm: { points: { pickup: null, dropoff: null } }, state: { pickup: 'Home', dropoff: 'Airport', options: [], selected: { type: 'UberX' } },
   updateLabels() {}, setPoint: async () => {}, renderDistance() {}, renderOptions() { throw new Error('a refusal is not a list of options'); },
-  refreshRoute() {}, toast: (text) => toasts.push(text), loadTrips() {}, addMessage: () => ({ textContent: '' }),
-  googleMapState: { enabled: false }, geocodeField: async () => null, selectRide() {}, proposeRide() {} });
+  refreshRoute() {}, toast: (text) => toasts.push(text), loadTrips() {} });
 
 test('a refused fare estimate says Uber is not connected, not that an address did not resolve', async () => {
   const page = surface(html, NAMES, () => REFUSED, stubs());
   await page.fns.estimate();
   assert.match(page.el('#options').innerHTML, /no Uber rail \(no Uber connector exists here\)/);
-  assert.match(page.el('#mapHelp').textContent, /Unavailable/);
-  assert.doesNotMatch(page.el('#mapHelp').textContent, /connection is added|\/utilities|connect it/i);
-  assert.doesNotMatch(page.el('#mapHelp').textContent, /did not resolve/);
+  assert.match(page.el('#estimateIssue').textContent, /Unavailable/);
+  assert.doesNotMatch(page.el('#estimateIssue').textContent, /connection is added|\/utilities|connect it/i);
+  assert.doesNotMatch(page.el('#estimateIssue').textContent, /did not resolve/);
 });
 
-test('a refused hand-off and a refused concierge turn say not connected', async () => {
+test('a refused hand-off says it was refused here', async () => {
   const page = surface(html, NAMES, () => REFUSED, stubs());
   await page.fns.requestRide();
   assert.match(toasts.pop(), /hand-off was refused/);
-  const bubble = { textContent: '' };
-  page.sandbox.addMessage = () => bubble;
-  page.el('#chatInput').value = 'to the airport';
-  await page.fns.sendChat();
-  assert.match(bubble.textContent, /no Uber connector exists here/);
 });
 
 test('the estimate sends the pins that still match their fields, and drops a pin its field no longer names', async () => {

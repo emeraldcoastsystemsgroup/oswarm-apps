@@ -280,7 +280,7 @@ async function saveEventPricingDate(p) {
   const saved = (r && r.plan && r.plan.params && r.plan.params.pricingDate) || '';
   if (saved !== value) {
     alert(value
-      ? 'Pricing date NOT saved — the server returned "' + (saved || 'nothing') + '". Either this oshal build predates the pricing-date knob (update the platform), or the date is not a weekday. Reminders stay off until it is stored.'
+      ? 'Pricing date NOT saved — the server returned "' + (saved || 'nothing') + '". Either this Open Swarm build predates the pricing-date knob (update the platform), or the date is not a weekday. Reminders stay off until it is stored.'
       : 'Pricing date NOT cleared — the server still has "' + saved + '".');
   }
   if (r && r.plan) EVP.detail = { planId: p.planId, plan: r.plan, dryRun: r.dryRun || null, error: null };

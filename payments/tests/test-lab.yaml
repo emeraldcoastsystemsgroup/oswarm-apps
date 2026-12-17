@@ -148,3 +148,24 @@ cases:
     limits:
       timeoutMs: 15000
     installation: never
+
+  - id: native-connection-recheck-browser
+    name: Recheck an unconnected payment provider with the keyboard
+    purpose: Open the regular signed-in Payments frame and exercise connections and retry at phone and desktop widths.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/payments-native-disconnected-browser.mjs
+    expected:
+      - PAYMENTS-NATIVE-RECHECK-001 keeps keyboard focus on Check again when the disconnected state returns.
+      - Two provider read refusals show one inline explanation. A successful retry replaces it with the current connection state.
+      - The real Connections page opens in a separate tab and Payments stays open with checkout disabled. An ungranted person cannot read providers.
+    prerequisites: [runner:node, runner:playwright, browser:chromium, fixture:disposable-native-payments]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the browser and retire the synthetic users, credential journal and disposable Native database. No provider credential is used.
+    limits: { timeoutMs: 120000 }
+    installation: never

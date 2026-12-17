@@ -580,6 +580,39 @@ async function askConcierge(ctx: AppContext, sub: string, prompt: string): Promi
 /** A bounded page size. */
 const limitOf = (value: unknown, fallback: number): number => Math.max(1, Math.min(20, Math.floor(Number(value)) || fallback));
 
+/**
+ * @description Eats' reply check, mounted on its own as the POST route /api/eats/reply-check that the manifest's
+ * replyCheck names. After each turn of the Eats concierge (the one chat window, and Jarvis's hand-off to Eats) the kernel
+ * sends the person's words and the bot's reply here, as that person and read only, and shows the line answered under the
+ * reply, labelled "Allergy check". It is the after-check POST /chat gives its own replies: a dish the reply names that
+ * usually carries one of the diner's allergies or diet (saved notes, the profile, or said in these words), in a sentence
+ * that does not itself warn. Reads only; the note is '' when nothing is found.
+ * @param ctx The app context.
+ * @returns The router: POST / with { message, reply }.
+ */
+export function createEatsReplyCheckRoutes(ctx: AppContext): Router {
+  const router = Router();
+  const pool = ctx.pool;
+  const store = new ConciergeStore(pool, 'eats');
+  router.post('/', async (req, res) => {
+    let sub: string;
+    try { sub = resolveDinerSub(req); }
+    catch (e: any) { res.status(e.status || 401).json({ error: e.message }); return; }
+    try {
+      const reply = String(req.body?.reply || ''), message = String(req.body?.message || '');
+      if (!reply.trim() || reply.length > 20000 || message.length > 8000) {
+        res.status(400).json({ error: 'reply_required', message: 'Send the bot\'s reply (20000 characters at most) and the person\'s words.' });
+        return;
+      }
+      const [profile, notes] = await Promise.all([loadProfile(pool, sub), store.loadNotes(sub)]);
+      const restrictions = dinerRestrictions([message, ...(notes || []), ...((profile && profile.dietary) || [])]);
+      const mentions = unwarnedMentions(reply, restrictions);
+      res.json({ note: allergyCheckLine(mentions), restrictions: restrictions.map((r) => r.label), mentions });
+    } catch (err: any) { logger.error({ err, path: req.path }, 'eats reply check error'); res.status(500).json({ error: err.message || 'internal error' }); }
+  });
+  return router;
+}
+
 export function createEatsRoutes(ctx: AppContext): Router {
   const router = Router();
   const pool = ctx.pool;
@@ -607,6 +640,11 @@ export function createEatsRoutes(ctx: AppContext): Router {
     res.json({ rail: 'places', source: SOURCE, connector: CONNECTOR, handoff: 'uber-eats', uberConnected: false, railNote: EATS_RAIL_NOTE });
   }));
 
+  // The allergies one call holds by: the saved ones (remembered notes, the profile's diet) plus any the caller names for
+  // this call (the search words, the tool's avoid input). Every caller of the search and the hand-off gets the same check.
+  const callerGuard = async (sub: string, profile: any, said: unknown[], candidates: Restaurant[]): Promise<AllergyGuard> =>
+    allergyGuard(said.map((s) => String(s || '').slice(0, 400)).join('\n'), await store.loadNotes(sub), profile, candidates);
+
   // ── Restaurants (Google Places around the delivery address, cache first) ──
   // POST is what the page, the chat and the Jarvis tool use: it may save what Google answered. GET still answers,
   // reading the cache, because the native kernel admits no write on a GET.
@@ -615,10 +653,13 @@ export function createEatsRoutes(ctx: AppContext): Router {
     const q = String(input.q || input.query || '').trim().slice(0, 200);
     const ask: SearchAsk = { limit: limitOf(input.limit, 12), openNow: String(input.openNow || '') === 'true' || input.openNow === true, refresh: String(input.refresh || '') === 'true' || input.refresh === true, canWrite: req.method !== 'GET' };
     try {
-      const place = await resolvePlace(fetchImpl, pool, sub, { address: input.address, latitude: input.lat, longitude: input.lng }, await loadProfile(pool, sub), ask.canWrite);
+      const profile = await loadProfile(pool, sub);
+      const place = await resolvePlace(fetchImpl, pool, sub, { address: input.address, latitude: input.lat, longitude: input.lng }, profile, ask.canWrite);
       if (!place) { res.status(400).json({ error: 'address_required', message: ADDRESS_REQUIRED }); return; }
       const found = await searchCached(fetchImpl, pool, sub, q, place, ask);
-      res.json({ source: SOURCE, place, query: q, items: found.restaurants.map(card(place)), feedUrl: feedLink(place), uberSearchUrl: searchLink(q || 'food', place), ...servedFields(found) });
+      const allergy = await callerGuard(sub, profile, [q, input.avoid], found.restaurants);
+      res.json({ source: SOURCE, place, query: q, items: allergy.safe.map(card(place)), allergy: { restrictions: allergy.restrictions.map((r) => r.label), heldBack: allergy.held },
+        feedUrl: feedLink(place), uberSearchUrl: searchLink(q || 'food', place), ...servedFields(found) });
     } catch (err) { answerPlacesError(res, err, 'search'); }
   });
   router.get('/search', searchHandler);
@@ -644,10 +685,17 @@ export function createEatsRoutes(ctx: AppContext): Router {
     const placeId = String(b.placeId || b.storeId || '').trim();
     if (!PLACE_ID.test(placeId)) { res.status(400).json({ error: 'placeId is required' }); return; }
     try {
-      const place = await resolvePlace(fetchImpl, pool, sub, { address: b.address, latitude: b.lat, longitude: b.lng }, await loadProfile(pool, sub), true);
+      const profile = await loadProfile(pool, sub);
+      const place = await resolvePlace(fetchImpl, pool, sub, { address: b.address, latitude: b.lat, longitude: b.lng }, profile, true);
       if (!place) { res.status(400).json({ error: 'address_required', message: ADDRESS_REQUIRED }); return; }
       const known = RESTAURANT_CACHE.get(placeId) || await readPlace(pool, sub, placeId);
       const name = known ? known.name : (await placeDetails(fetchImpl, placeId)).name;
+      const { held } = await callerGuard(sub, profile, [b.avoid], [{ ...(known || {}), name, cuisine: known ? known.cuisine : '' } as Restaurant]);
+      if (held.length) {
+        res.status(409).json({ error: 'allergy_conflict', store: name, placeId, heldBack: held,
+          message: `${name} is held back because its name points to food that usually contains ${held[0].contains}, which you avoid. Choose another place.` });
+        return;
+      }
       const checkoutUrl = searchLink(name, place);
       await pool.query(
         `INSERT INTO eats_orders (user_sub, store_id, store_name, items, total, handoff_url) VALUES ($1,$2,$3,'[]'::jsonb,NULL,$4)`,
@@ -671,6 +719,19 @@ export function createEatsRoutes(ctx: AppContext): Router {
   // ── Profile ────────────────────────────────────────────────────────────────
   router.get('/profile', diner(async (_req, res, sub) => {
     res.json({ profile: await loadProfile(pool, sub), remembered: rememberedList(await store.loadNotes(sub, 100)) });
+  }));
+
+  // Keep a note the person stated (an allergy, a diet, a favourite). Body: { note, said }: said is the person's own words,
+  // and the note is kept only when they state it, the rule the chat applies to its concierge's remember list.
+  router.post('/notes', diner(async (req, res, sub) => {
+    const note = String(req.body?.note || '').trim(), said = String(req.body?.said || '').trim();
+    if (!note || note.length > 200 || !said || said.length > 2000) {
+      res.status(400).json({ error: 'note_and_said_required', message: 'Name the note (200 characters at most) and the words the person said.' });
+      return;
+    }
+    const remembered = newNotes(statedNotes([note], said), await store.loadNotes(sub));
+    for (const kept of remembered) await store.saveNote(sub, kept);
+    res.json({ remembered });
   }));
 
   // Forget one remembered note, every saved copy of it. Body: { note }.

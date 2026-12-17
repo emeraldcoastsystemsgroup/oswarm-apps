@@ -107,10 +107,17 @@ export function calibrationSettings(raw: unknown): {
   }
   return result;
 }
+function storedCalibrationSettings(raw: unknown): { resolution: number; smoothIterations: number } {
+  const s = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+  return calibrationSettings({
+    ...(s.resolution !== undefined ? { resolution: s.resolution } : {}),
+    ...(s.smoothIterations !== undefined ? { smoothIterations: s.smoothIterations } : {}),
+  });
+}
 export const calibrationSource = (job: JobRow) => ({
   title: job.title,
   knownDimensions: calibrationDimensions(job.known_dimensions),
-  settings: calibrationSettings(job.settings)
+  settings: storedCalibrationSettings(job.settings)
 });
 export const calibrationHash = (job: JobRow) => digest({...calibrationSource(job),sourceKind:job.source_kind});
 export async function readCalibration(ctx: AppContext, sub: string, jobId: string): Promise<any> {
@@ -172,7 +179,7 @@ export async function updateCalibration(ctx: AppContext, dataRoot: string, sub: 
     const job = (await c.query('SELECT * FROM scan_print_job WHERE owner_sub=$1 AND job_id=$2 FOR UPDATE', [sub, jobId])).rows[0] as JobRow;
     if (!job) throw new CalibrationError('Object not found.', 404);
     await assertCalibrationOwner(ctx, jobId, a, c);
-    if (job.source_kind === 'pointcloud' && (stable(calibrationDimensions(job.known_dimensions)) !== stable(dimensions) || calibrationSettings(job.settings).resolution !== settings.resolution)) throw new CalibrationError('Point-cloud scale comes from its original import units, not silhouette ruler dimensions or resolution. Reimport that source to change its scale.');
+    if (job.source_kind === 'pointcloud' && (stable(calibrationDimensions(job.known_dimensions)) !== stable(dimensions) || storedCalibrationSettings(job.settings).resolution !== settings.resolution)) throw new CalibrationError('Point-cloud scale comes from its original import units, not silhouette ruler dimensions or resolution. Reimport that source to change its scale.');
     if (calibrationHash(job) !== input.expectedSourceSha) throw new CalibrationError('The saved calibration changed. Re-read it before applying this edit.', 409);
     await calibrationAccess(ctx, 'scan.source.change', a);
     const changed = stable(calibrationSource(job)) !== stable({
@@ -184,7 +191,8 @@ export async function updateCalibration(ctx: AppContext, dataRoot: string, sub: 
       job,
       changed
     };
-    const updated = (await c.query("UPDATE scan_print_job SET known_dimensions=$3::jsonb,settings=$4::jsonb,state='capturing',report=NULL,failure_reason=NULL,updated_at=now() WHERE owner_sub=$1 AND job_id=$2 RETURNING *", [sub, jobId, JSON.stringify(dimensions), JSON.stringify(settings)])).rows[0];
+    const mergedSettings = { ...(job.settings && typeof job.settings === 'object' ? job.settings : {}), ...settings };
+    const updated = (await c.query("UPDATE scan_print_job SET known_dimensions=$3::jsonb,settings=$4::jsonb,state='capturing',report=NULL,failure_reason=NULL,updated_at=now() WHERE owner_sub=$1 AND job_id=$2 RETURNING *", [sub, jobId, JSON.stringify(dimensions), JSON.stringify(mergedSettings)])).rows[0];
     await calibrationAccess(ctx, 'scan.read', a);
     return {
       job: updated as JobRow,

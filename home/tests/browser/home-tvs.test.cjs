@@ -154,7 +154,7 @@ test('Scan installs the bridge when it is not phone-control\'s, saves the TVs, a
     assert.ok(await page.locator('[data-tv="tv-02005e102030"] .tv-result button', { hasText: 'Retry' }).isVisible());
     assert.equal(await page.locator('[data-tv="tv-02005e102030"] .pill.on').textContent(), 'On', 'a refused wake left the power as the scan read it');
     const roku = page.locator('[data-tv="tv-02005e405060"]');
-    assert.equal(await roku.getByRole('button', { name: /Open oshal/ }).count(), 0, 'a Roku cannot open a page');
+    assert.equal(await roku.getByRole('button', { name: /Show Open Swarm/ }).count(), 0, 'a Roku cannot open a page');
     assert.match(await page.locator('[data-tv="tv-ip-10-20-30-43"]').textContent(), /A Google Cast device: your computer cannot press its buttons\./);
     assert.equal(await page.locator('[data-tv="tv-ip-10-20-30-42"]').getByRole('button', { name: 'Install the TV app on Shed TV' }).count(), 1);
     const fit = await overflow(page);

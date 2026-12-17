@@ -12,7 +12,7 @@ const LOAD_TIME_PACKAGE_DIR = process.env.OSHAL_APP_PACKAGE_DIR || '';
 /** @description The screen's files inside `tools/`: the page, the scripts and the sheet. */
 export const SURFACE_FILES = Object.freeze({
   page: 'design-studio.html',
-  scripts: ['design-studio.js', 'design-studio-stages.js', 'design-studio-screens.js', 'design-studio-fabricate.js', 'design-studio-mechanism.js', 'design-studio-orders.js'] as const,
+  scripts: ['design-studio.js', 'design-studio-fit.js', 'design-studio-stages.js', 'design-studio-screens.js', 'design-studio-fabricate.js', 'design-studio-mechanism.js', 'design-studio-orders.js'] as const,
   style: 'design-studio.css',
 });
 

@@ -266,5 +266,15 @@ export function clientCatalog(): Record<string, unknown> {
     props: PROPS.map(stripItem),
     finishes: FINISHES.map(stripItem),
     framings: FRAMINGS.map(stripItem),
+    exportFormats: [
+      { id: 'original', size: 'original', width: null, height: null, label: 'Original PNG' },
+      { id: '300', size: '300', width: 300, height: 300, label: 'Passport 300×300' },
+      { id: '600', size: '600', width: 600, height: 600, label: 'Passport 600×600' },
+      { id: 'linkedin', size: '600', width: 600, height: 600, label: 'LinkedIn square (600×600)' },
+      { id: 'square', size: '600', width: 600, height: 600, label: 'Square 600×600' },
+      { id: 'portrait', size: 'portrait', width: 1200, height: 1800, label: 'Portrait 4×6 print (1200×1800)' },
+      { id: 'print', size: 'portrait', width: 1200, height: 1800, label: 'Portrait 4×6 print (1200×1800)' },
+      { id: 'landscape', size: 'landscape', width: 1800, height: 1200, label: 'Landscape 6×4 print (1800×1200)' },
+    ],
   };
 }

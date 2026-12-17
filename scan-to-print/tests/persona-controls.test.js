@@ -13,7 +13,8 @@ test('the persona names the download links, the viewer and the print step', () =
   assert.match(persona, /## Where things are on the screen/);
   assert.match(persona, /\*\*STL\*\* \(the printable mesh\), \*\*OBJ\*\*/);
   assert.match(persona, /Tap\s+STL to download the model/);
-  assert.match(persona, /\*\*Open in CAD Studio →\*\*/);
+  assert.match(persona, /\*\*Create CAD part\*\*/);
+  assert.match(persona, /\*\*Open saved CAD part\*\*/);
   assert.match(persona, /\*\*Send to printer…\*\*/);
 });
 
@@ -21,6 +22,7 @@ test('every control the persona names is one the served page renders', () => {
   const kinds = (js.match(/\[('stl', 'obj', 'svg', 'report', 'gcode')\]\.forEach\(\(k\) => \{ if \(artifacts\[k\]\) links\.appendChild\(el\('a', \{[^}]*text: k\.toUpperCase\(\)/) || [])[1];
   assert.ok(kinds, 'the report renders its download links as the upper-cased artifact kinds');
   for (const label of ['STL', 'OBJ', 'SVG', 'REPORT', 'GCODE']) assert.ok(kinds.includes(`'${label.toLowerCase()}'`), label);
-  assert.match(js, /text: 'Open in CAD Studio →'/);
+  assert.match(js, /'Create CAD part'/);
+  assert.match(js, /text: 'Open saved CAD part'/);
   for (const heading of ['3 · Model', '4 · Print', '>3D model<', '>Send to printer…<', '>Take a photo<', '>Export<', '>Printers…<']) assert.ok(html.includes(heading), heading);
 });

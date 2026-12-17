@@ -65,7 +65,19 @@ function surface() {
   const start = script.indexOf('  let enginePoll = null;'), end = script.indexOf('  /** A person', start);
   const nodes = {}, timers = [], gets = [];
   let now = 1000;
-  const context = { $: (id) => nodes[id] ||= { textContent: '', className: '', hidden: true }, ENGINE_DOWN: 'Engine not answering. Try again shortly.', state: {}, Date: { now: () => now }, clearTimeout() {}, setTimeout(fn, delay) { timers.push({ fn, delay }); return timers.length; }, api: async (route, opts) => { assert.equal(route, '/capabilities');assert.equal(opts, undefined, 'readiness polling cannot mutate a model/design');gets.push(route);return { engine: { connected: false, lifecycle: { state: 'ready' } } }; } };
+  const context = {
+    $: (id) => nodes[id] ||= { textContent: '', className: '', hidden: true },
+    ENGINE_DOWN: 'Engine not answering. Try again shortly.',
+    state: {}, AbortSignal, renderTypeOptions() {}, Date: { now: () => now }, clearTimeout() {},
+    setTimeout(fn, delay) { timers.push({ fn, delay }); return timers.length; },
+    async api(route, opts) {
+      assert.equal(route, '/capabilities');
+      assert.deepEqual(Object.keys(opts), ['signal'], 'readiness polling only supplies a bounded fetch signal');
+      assert.ok(opts.signal instanceof AbortSignal);
+      gets.push(route);
+      return { engine: { connected: false, lifecycle: { state: 'ready' } } };
+    },
+  };
   assert.ok(start > 0 && end > start);
   vm.createContext(context);vm.runInContext(script.slice(start, end) + ';this.render = renderEngine;this.stop = stopEnginePoll;', context);
   return { nodes, timers, gets, render: context.render, stop: context.stop, advance: () => { now += 600001; } };

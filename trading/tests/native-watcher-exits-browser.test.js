@@ -29,7 +29,7 @@ test('watcher exit review names client-managed triggers, extended-session limits
   assert.equal(await review.locator('details').evaluate(el=>el.open),false);await review.locator('summary').click();assert.match(await review.innerText(),/30-second quote age/);assert.match(await review.innerText(),/Existing observed peaks and floors are retained/);await review.locator('summary').click();
   const activation=frame.getByRole('button',{name:'Activate watcher exits',exact:true});assert.equal(await activation.isEnabled(),true);
   let message='';page.once('dialog',async d=>{message=d.message();await d.dismiss();});await activation.click();
-  assert.match(message,/OSHAL will submit sell-only seamless DAY limit exits/);assert.equal(h.policy().status,'draft');assert.equal(h.effects.length,0);assert.deepEqual(errors,[]);
+  assert.match(message,/Open Swarm will submit sell-only seamless DAY limit exits/);assert.equal(h.policy().status,'draft');assert.equal(h.effects.length,0);assert.deepEqual(errors,[]);
   await context.close();
  }
 });

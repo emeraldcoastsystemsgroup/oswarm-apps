@@ -16,3 +16,18 @@ export function propertiesObservation(project,inspection,{full=false,prop=null,o
  const result={project:projectReceipt(project),inspection:{...inspection,properties:observed}};
  if(Buffer.byteLength(stringifyNative(result))>(full?6*1024*1024:60*1024))throw new MotionError(413,'motion_agent_observation_limit');return result;
 }
+
+/** Pair the engine's exact values with the selected layer name from the same saved document. */
+export function scenePropertiesObservation(project, inspection, compId, layerId) {
+ const layerKey = String(layerId);
+ if (inspection?.layer !== layerKey || !Array.isArray(inspection.properties)) {
+  throw new MotionError(503, 'motion_invalid_properties_observation');
+ }
+ const comp = project.document.items[String(compId)];
+ const layer = comp?.kind?.type === 'Comp' ? comp.kind.layers.find(item => String(item.id) === layerKey) : null;
+ if (typeof layer?.name !== 'string') throw new MotionError(503, 'motion_invalid_properties_observation');
+ const opacity = inspection.properties.find(property => property.path === 'transform/opacity');
+ const keyCount = opacity?.keyCount;
+ return propertiesObservation(project, { ...inspection, layerName: layer.name,
+  ...(Number.isSafeInteger(keyCount) && keyCount >= 0 ? { opacityKeyframeCount: keyCount } : {}) });
+}

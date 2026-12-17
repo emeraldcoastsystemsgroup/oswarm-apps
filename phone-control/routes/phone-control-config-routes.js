@@ -2,13 +2,7 @@
 'use strict';
 
 const path = require('node:path');
-
-let createRouter;
-try {
-  createRouter = require('express').Router;
-} catch {
-  createRouter = require('../lib/router.js').createRouter;
-}
+const createRouter = require('../lib/router.js').resolveRouter();
 
 /**
  * @description Serve the Connect a device screen (the same page, opened on its configuration view).

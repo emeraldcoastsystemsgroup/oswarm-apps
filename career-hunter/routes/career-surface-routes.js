@@ -18,7 +18,8 @@ const TOOL_DIR = path_1.default.resolve(__dirname, '..', 'tools');
  */
 function createCareerToolFileHandler(fileName) {
     return (_req, res) => {
-        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+        if (typeof res.setHeader === 'function')
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
         res.sendFile(path_1.default.join(TOOL_DIR, fileName), (err) => {
             if (err) {
                 logger.error({ err, fileName }, 'career surface serve failed');
@@ -30,10 +31,12 @@ function createCareerToolFileHandler(fileName) {
 /** Serve one allowlisted static asset and log package/path drift. */
 function serveStatic(req, res) {
     const file = path_1.default.basename(String(req.params.file));
-    if (file !== 'career-local-sources.json' && !/\.(css|js|png|svg)$/.test(file)) {
+    if (file !== 'career-local-sources.json' && !/\.(css|js|mjs|png|svg)$/.test(file)) {
         res.status(404).end();
         return;
     }
+    if (typeof res.setHeader === 'function')
+        res.setHeader('Cache-Control', 'no-cache, must-revalidate, private');
     res.sendFile(path_1.default.join(TOOL_DIR, file), (err) => {
         if (err) {
             logger.error({ err, file }, 'career static asset serve failed');
@@ -47,6 +50,13 @@ function serveStatic(req, res) {
  */
 function redirectClassicBoard(_req, res) {
     res.status(200).type('html').send((0, hand_off_page_1.handOffPage)('/api/career-hunter/board-native', 'Open My jobs'));
+}
+/**
+ * The address the Mobile page had. Its swipe deck is the phone layout of the Job Board's New matches stage, so the
+ * address hands the browser on to that stage (a hand-off page: a package cannot redirect on the native kernel).
+ */
+function openNewMatches(_req, res) {
+    res.status(200).type('html').send((0, hand_off_page_1.handOffPage)('/api/career-hunter/board-native?view=matches', 'Open New matches'));
 }
 /**
  * @description Register package-owned HTML and static surfaces before feature data routes.
@@ -68,7 +78,8 @@ function registerCareerSurfaceRoutes(router) {
     router.get('/settings', createCareerToolFileHandler('career-settings.html'));
     router.get('/home', createCareerToolFileHandler('career-home.html'));
     router.get('/resume-studio', createCareerToolFileHandler('career-resume-studio.html'));
-    router.get('/mobile', createCareerToolFileHandler('career-mobile.html'));
+    router.get('/work-history', createCareerToolFileHandler('career-work-history.html'));
+    router.get('/mobile', openNewMatches);
     router.get('/submissions', createCareerToolFileHandler('career-submissions.html'));
     router.get('/static/:file', serveStatic);
 }

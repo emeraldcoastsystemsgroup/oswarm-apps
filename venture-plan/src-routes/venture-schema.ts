@@ -55,6 +55,7 @@ export const VENTURE_TABLES = Object.freeze([
   'venture_bom_lines',
   'venture_vendors',
   'venture_quotes',
+  'venture_quote_inbox',
   'venture_schedule_tasks',
   'venture_headcount',
   'venture_models',
@@ -647,10 +648,41 @@ CREATE UNIQUE INDEX IF NOT EXISTS venture_documents_ver_idx
   ON venture_documents(venture_id, doc_key, version);
 `;
 
+/** Saved-quote inbox awaiting operator review and promotion. Mirrors migration 006. */
+const SCHEMA_QUOTE_INBOX = `
+CREATE TABLE IF NOT EXISTS venture_quote_inbox (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_sub VARCHAR(255) NOT NULL,
+  venture_id UUID NOT NULL REFERENCES venture_ventures(id) ON DELETE CASCADE,
+  filename TEXT NOT NULL,
+  mime_type VARCHAR(120) NOT NULL DEFAULT 'text/plain',
+  byte_size INTEGER NOT NULL DEFAULT 0,
+  sha256 CHAR(64) NOT NULL,
+  raw_excerpt TEXT NOT NULL DEFAULT '',
+  extracted_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  status VARCHAR(16) NOT NULL DEFAULT 'pending',
+  promoted_quote_id UUID REFERENCES venture_quotes(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT venture_quote_inbox_status_ck
+    CHECK (status IN ('pending', 'promoted', 'dismissed')),
+  CONSTRAINT venture_quote_inbox_byte_size_ck
+    CHECK (byte_size >= 0 AND byte_size <= 2097152),
+  CONSTRAINT venture_quote_inbox_sha256_ck
+    CHECK (sha256 ~ '^[0-9a-f]{64}$'),
+  CONSTRAINT venture_quote_inbox_promoted_ck
+    CHECK (
+      (status = 'promoted' AND promoted_quote_id IS NOT NULL)
+      OR (status <> 'promoted' AND promoted_quote_id IS NULL)
+    ));
+CREATE INDEX IF NOT EXISTS venture_quote_inbox_venture_idx
+  ON venture_quote_inbox(venture_id, created_at DESC);
+`;
+
 /**
  * The whole schema, in application order.
  *
- * Split into five constants purely so the file reads, and so each block matches
+ * Split into six constants purely so the file reads, and so each block matches
  * one migration file byte-for-byte in intent. `runRuntimeSchemaBootstrap` applies
  * them in order, and every statement is idempotent.
  */
@@ -660,6 +692,7 @@ export const SCHEMA_SQL: readonly string[] = Object.freeze([
   SCHEMA_FX,
   SCHEMA_REBASELINE,
   SCHEMA_OUTPUTS,
+  SCHEMA_QUOTE_INBOX,
 ]);
 
 /**

@@ -3,7 +3,8 @@
   const BASE = '/api/scene-studio';
   const $ = (id) => document.getElementById(id);
   const state = { projects: [], project: null, detail: null, caps: null, viewer: null, filePath: '', epoch: 0, pollTimer: null, busy: false, acting: null, previewShown: '', fileBaseline: '', listed: false, pendingFirst: null };
-  /** The three things New makes; each opens untitled and ready, with its first preview. */
+  let projectRead = 0, appliedProjectRead = 0;
+  /** The three things New makes. */
   const TYPES = [
     { key: 'scene3d', label: '3D scene', note: 'Ground, sun and camera, ready to build on', icon: 'scene', kind: 'godot', template: '3d', title: 'Untitled scene' },
     { key: 'game', label: 'Godot game', note: 'A 2-D Godot game with its camera', icon: 'game', kind: 'godot', template: '2d', title: 'Untitled game' },
@@ -82,14 +83,18 @@
   }
 
   const refusedRun = () => (state.caps || {}).access?.execute === false;
+  const is2dStarter = (p = state.project) => p?.kind === 'godot' && p.template === '2d' && p.revision === 1;
+  const starterPreviewHint = 'This starter has no 3-D model. Use Run in Script & build, or add a 3-D model to render here.';
+
 
   /** The engine actions need an open project and execution access; re-run whenever either changes. */
   function gateActions() {
     const refused = refusedRun(), none = !state.project;
     for (const id of ['run-godot-tool', 'run-blender', 'import-model', 'run-project', 'render-preview']) {
       const button = $(id);
-      button.disabled = refused || none;
-      button.title = refused ? 'Your current role permits source editing but does not permit running project code.' : none ? 'Open or create a project first.' : '';
+      const starterPreview = id === 'render-preview' && is2dStarter();
+      button.disabled = refused || none || starterPreview;
+      button.title = refused ? 'Your current role permits source editing but does not permit running project code.' : none ? 'Open or create a project first.' : starterPreview ? starterPreviewHint : '';
     }
     editorFoundation?.refresh();
   }
@@ -143,9 +148,24 @@
       return el('button', props, [el('span', { text: p.title }), el('span', { className: 'badge ' + p.kind, text: kindLabel(p.kind) + ' · r' + p.revision })]);
     }));
     renderHome();
-    const blenders = state.projects.filter((p) => p.kind === 'blender');
+    renderImportSources();
+  }
+
+  /** A project list refresh must not change the Blender project the person chose to import. */
+  function renderImportSources() {
+    const blenders = state.projects.filter(project => project.kind === 'blender');
     const from = $('import-from');
-    from.replaceChildren(...blenders.map((p) => el('option', { value: p.projectId, text: p.title })));
+    const chosen = from.options.length ? from.value : blenders[0]?.projectId;
+    const titleCounts = new Map();
+    for (const project of blenders) titleCounts.set(project.title, (titleCounts.get(project.title) ?? 0) + 1);
+    const options = blenders.map(project => {
+      const text = titleCounts.get(project.title) > 1
+        ? `${project.title} · r${project.revision} · #${project.projectId.slice(0, 8)}`
+        : project.title;
+      return el('option', { value: project.projectId, text });
+    });
+    from.replaceChildren(el('option', { value: '', text: 'Choose a Blender model' }), ...options);
+    from.value = blenders.some(project => project.projectId === chosen) ? chosen : '';
   }
 
   /** The first screen: the three types with nothing saved, else the projects newest first with one New. */
@@ -210,11 +230,13 @@
   /** Re-read the open project; repaint only when something changed (the concierge may be editing it). */
   async function refreshProject(force) {
     if (!state.project) return;
-    const intent = selection();
+    const intent = selection(), request = ++projectRead;
     const detail = await api('GET', '/projects/' + encodeURIComponent(state.project.projectId));
-    if (!current(intent)) return;
+    if (!current(intent) || request < appliedProjectRead) return;
     const before = state.project;
     const after = detail.project;
+    if (after.revision < before.revision) return;
+    appliedProjectRead = request;
     const changed = force || after.revision !== before.revision || JSON.stringify(after.preview) !== JSON.stringify(before.preview) || JSON.stringify(after.lastRun) !== JSON.stringify(before.lastRun) || after.title !== before.title;
     state.project = after;
     if (changed) {
@@ -297,7 +319,8 @@
     if (!preview) {
       clearPreview();
       const first = state.project && state.pendingFirst === state.project.projectId;
-      $('preview-info').textContent = first ? 'Rendering the first preview…' : refusedRun() ? 'Previews need execution access.' : 'No preview yet — render one.';
+      const hint = is2dStarter() ? starterPreviewHint : 'No preview yet — render one.';
+      $('preview-info').textContent = first ? 'Rendering the first preview…' : refusedRun() ? 'Previews need execution access.' : hint;
       return;
     }
     const info = preview.info || {};
@@ -319,7 +342,7 @@
       const bytes = await res.arrayBuffer();
       if (!current(intent)) return;
       const viewerApi = window.OSHALStlViewer;
-      if (!viewerApi || viewerApi.apiVersion !== 1) throw new Error('this OSHAL core has no shared 3-D viewer');
+      if (!viewerApi || viewerApi.apiVersion !== 1) throw new Error('this Open Swarm core has no shared 3-D viewer');
       $('viewer').hidden = false;
       if (!state.viewer) state.viewer = viewerApi.mount($('viewer'));
       state.viewer.load(bytes);
@@ -332,6 +355,7 @@
   async function renderPreview() {
     const intent = selection();
     if (!intent.projectId) { status('Open or create a project first.', 'bad'); return; }
+    if (is2dStarter()) { status(starterPreviewHint); return; }
     await act('Rendering the preview', () => renderNow(intent));
   }
 
@@ -343,7 +367,7 @@
     status(doneText || 'Preview rendered.', 'ok');
   }
 
-  /** A new project renders its first preview at once, so its viewport never asks for one. */
+  /** Render the initial preview for templates that ship 3-D geometry. */
   async function firstPreview(created) {
     const intent = selection();
     const done = 'Created "' + created.title + '". Ask the Scene Studio director in the chat to build it, or edit it here.';
@@ -480,7 +504,11 @@
     const intent = selection();
     const fromProjectId = $('import-from').value;
     const name = $('import-name').value.trim().replace(/[^A-Za-z0-9_-]/g, '_');
-    if (!fromProjectId) { status('Create a Blender project first.', 'bad'); return; }
+    if (!fromProjectId) {
+      const nextStep = $('import-from').options.length > 1 ? 'Choose a Blender model to import.' : 'Create a Blender project first.';
+      status(nextStep, 'bad');
+      return;
+    }
     await act('Importing the model', async () => {
       const body = { fromProjectId, name };
       if ($('import-instance').checked) body.instance = { nodeName: name.replace(/[^A-Za-z0-9_-]/g, '_') || 'Model' };
@@ -498,6 +526,8 @@
       if (!current(intent)) return;
       const link = $('export-link');
       link.href = out.export.url;
+      const title = state.project.title.replace(/[^A-Za-z0-9._-]/g, '_');
+      link.download = `${title}-r${out.export.revision}-export.${out.export.format}`;
       link.textContent = 'Download ' + out.export.format.toUpperCase() + ' (' + formatBytes(out.export.bytes) + ', revision ' + out.export.revision + ')';
       link.hidden = false;
       status('Export ready.', 'ok');
@@ -548,19 +578,26 @@
     });
   }
 
-  /** New: one press makes an untitled project of the chosen type, opens it and renders its first preview. */
+  /** Start a project in the view its template supports. */
   async function createProject(type) {
     showNewSheet(false);
     let created = null;
     await act('Creating the project', async () => {
       const out = await api('POST', '/projects', { kind: type.kind, title: type.title, template: type.template });
-      state.pendingFirst = out.project.projectId;
+      state.pendingFirst = is2dStarter(out.project) ? null : out.project.projectId;
       await loadProjects();
       await openProject(out.project.projectId);
       created = out.project;
     });
-    if (created) await firstPreview(created);
-    else state.pendingFirst = null;
+    if (!created) { state.pendingFirst = null; return; }
+    if (is2dStarter(created)) {
+      if (selection().projectId === created.projectId) {
+        $('view-build').click();
+        status('Created "' + created.title + '". Use Run to check the 2-D game.', 'ok');
+      }
+      return;
+    }
+    await firstPreview(created);
   }
 
   async function renameProject() {
@@ -651,13 +688,19 @@
 
   function startPoll() {
     stopPoll();
-    state.pollTimer = setInterval(() => {
-      if (document.hidden || state.busy) return;
-      refreshProject(false).catch(() => undefined);
-    }, 4000);
+    const intent = selection();
+    const poll = async () => {
+      if (!current(intent) || state.pollTimer === null) return;
+      if (!document.hidden && !state.busy) await refreshProject(false).catch(() => undefined);
+      if (current(intent) && state.pollTimer !== null) state.pollTimer = setTimeout(poll, 4000);
+    };
+    state.pollTimer = setTimeout(poll, 4000);
   }
 
-  function stopPoll() { if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; } }
+  function stopPoll() {
+    clearTimeout(state.pollTimer);
+    state.pollTimer = null;
+  }
 
   function formatBytes(n) {
     if (n < 1024) return n + ' B';

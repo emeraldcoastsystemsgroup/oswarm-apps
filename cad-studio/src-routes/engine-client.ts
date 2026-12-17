@@ -76,6 +76,7 @@ export class EngineClient {
   private helloHash: string | null = null;
   private lastFailure: EngineFailure | null = null;
   private nativeActive = 0;
+  private readonly nativePending = new Map<string, (err: EngineFailure) => void>();
   private lifecycle: EngineLifecycle | null = null;
 
   constructor(private readonly opts: EngineClientOptions) {}
@@ -117,7 +118,7 @@ export class EngineClient {
    * @returns The worker's `result`.
    */
   request(cmd: string, args: unknown, timeoutMs?: number, tag?: string): Promise<unknown> {
-    if (this.opts.exchange) return this.requestNative(this.opts.exchange, cmd, args, timeoutMs);
+    if (this.opts.exchange) return this.requestNative(this.opts.exchange, cmd, args, timeoutMs, tag);
     const max = this.opts.maxQueue ?? 8;
     if (this.queue.length >= max) return Promise.reject(new EngineFailure('engine_busy', `engine queue is full (${max} waiting)`));
     return new Promise<unknown>((resolve, reject) => {
@@ -138,6 +139,13 @@ export class EngineClient {
    */
   cancel(tag: string, why = 'cancelled'): 'inflight' | 'queued' | null {
     const failure = new EngineFailure('cancelled', `rebuild cancelled (${why}); the engine worker was stopped`);
+    const nativeCancel = this.nativePending.get(tag);
+    if (nativeCancel) {
+      this.nativePending.delete(tag);
+      nativeCancel(failure);
+      logger.info({ tag }, 'in-flight native engine request cancelled');
+      return 'inflight';
+    }
     if (this.inflight && this.inflight.tag === tag) {
       const current = this.inflight;
       this.inflight = null;
@@ -223,21 +231,40 @@ export class EngineClient {
 
   /**
    * @description One request through the native kernel. The engine's hello and reply arrive together;
-   * both are judged by the same rules as on a socket. A native request cannot be recalled once sent,
-   * so {@link cancel} finds nothing to cancel and the kernel's deadline bounds it instead.
+   * both are judged by the same rules as on a socket. When `tag` is provided, {@link cancel} aborts
+   * the caller's wait immediately, releases the active slot, and discards any late kernel reply.
    */
-  private async requestNative(exchange: NonNullable<EngineClientOptions['exchange']>, cmd: string, args: unknown, timeoutMs?: number): Promise<unknown> {
+  private async requestNative(exchange: NonNullable<EngineClientOptions['exchange']>, cmd: string, args: unknown, timeoutMs?: number, tag?: string): Promise<unknown> {
     const max = this.opts.maxQueue ?? 8;
     if (this.nativeActive >= max) throw new EngineFailure('engine_busy', `engine queue is full (${max} waiting)`);
     this.nativeActive += 1;
+    let released = false;
+    let cancelled = false;
+    const release = (): void => {
+      if (released) return;
+      released = true;
+      this.nativeActive = Math.max(0, this.nativeActive - 1);
+      if (tag && this.nativePending.get(tag) === onCancel) this.nativePending.delete(tag);
+    };
+    let rejectCancel: ((err: EngineFailure) => void) | null = null;
+    const onCancel = (err: EngineFailure): void => {
+      cancelled = true;
+      release();
+      if (rejectCancel) rejectCancel(err);
+    };
+    const cancelRace = tag ? new Promise<never>((_res, rej) => { rejectCancel = rej; this.nativePending.set(tag, onCancel); }) : null;
     try {
       let answer: NativeExchange;
       try {
-        answer = await exchange({ cmd, args }, Math.min(timeoutMs ?? this.opts.requestTimeoutMs ?? NATIVE_MAX_MS, NATIVE_MAX_MS));
+        const call = exchange({ cmd, args }, Math.min(timeoutMs ?? this.opts.requestTimeoutMs ?? NATIVE_MAX_MS, NATIVE_MAX_MS));
+        call.catch(() => undefined);
+        answer = cancelRace ? await Promise.race([call, cancelRace]) : await call;
       } catch (error) {
+        if (error instanceof EngineFailure && error.code === 'cancelled') throw error;
         const message = error instanceof Error ? error.message : String(error);
         throw /deadline/.test(message) ? new EngineFailure('engine_timeout', `engine did not answer within ${Math.round(NATIVE_MAX_MS / 1000)} s`) : this.unavailable(`the kernel could not reach the engine container (${message})`);
       }
+      if (cancelled) throw new EngineFailure('cancelled', 'rebuild cancelled; late engine reply discarded');
       const stale = this.verifyHello(JSON.stringify(answer?.hello ?? null));
       if (stale) throw stale;
       const reply = (answer.reply ?? {}) as { ok?: unknown; result?: unknown; error?: { code?: unknown; message?: unknown } };
@@ -245,10 +272,10 @@ export class EngineClient {
       if (reply.ok === true) return reply.result;
       throw new EngineFailure(reply.error?.code === 'refused' ? 'refused' : 'engine_error', String(reply.error?.message || 'engine error'));
     } catch (error) {
-      if (error instanceof EngineFailure && error.code !== 'refused' && error.code !== 'engine_error') { this.ready = false; this.lastFailure = error; }
+      if (error instanceof EngineFailure && error.code !== 'refused' && error.code !== 'engine_error' && error.code !== 'cancelled') { this.ready = false; this.lastFailure = error; }
       throw error;
     } finally {
-      this.nativeActive -= 1;
+      release();
     }
   }
 

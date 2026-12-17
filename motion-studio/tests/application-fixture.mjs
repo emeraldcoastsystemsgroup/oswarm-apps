@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { connect } from 'node:net';
 import { startMotionBridge } from '../engine/bridge.mjs';
+import { mountWindow,windowKernel } from '../../scripts/one-chat-window/kernel-window.mjs';
 const repository=resolve(import.meta.dirname,'../..');
 const deps=createRequire(join(process.env.STORE_CI_TOOLCHAIN||resolve(repository,'scripts/toolchain'),'package.json'));
 const raster=createRequire(join(process.env.MOTION_RASTER_DEPS||'/tmp/oshal-create-proof-ZFGNIA','package.json'));
@@ -24,7 +25,7 @@ async function exchange(bridge,request,timeoutMs){return new Promise((done,rejec
  socket.on('error',reject);socket.on('data',data=>{tail+=data.toString('utf8');for(;;){const end=tail.indexOf('\n');if(end<0)break;const value=JSON.parse(tail.slice(0,end));tail=tail.slice(end+1);if(!hello){hello=value;if(value.error){settled=true;clearTimeout(timer);socket.destroy();done({hello,reply:null});}else socket.write(JSON.stringify({...request,id:1})+'\n');}else{settled=true;clearTimeout(timer);socket.destroy();done({hello,reply:value});}}});
  socket.on('close',()=>{clearTimeout(timer);if(!settled)reject(new Error('fixture relay closed'));});
 });}
-export async function startApplicationFixture({exchangeTimeoutMs=10000,extend}={}){
+export async function startApplicationFixture({exchangeTimeoutMs=10000,extend,answer}={}){
  if(!Number.isSafeInteger(exchangeTimeoutMs)||exchangeTimeoutMs<1||exchangeTimeoutMs>45000)throw new Error('Fixture exchange must remain inside the actual45second bridge profile');
  let dsn;const raw=process.env.OSHAL_TEST_POSTGRES||(process.env.MOTION_TEST_DSN_FILE?(await readFile(process.env.MOTION_TEST_DSN_FILE,'utf8')).trim():'');
  try{dsn=new URL(raw);}catch{throw new Error('Explicit shared disposable PG URL required');}
@@ -41,7 +42,9 @@ export async function startApplicationFixture({exchangeTimeoutMs=10000,extend}={
  const app=express();app.use((req,res,next)=>{state.requests.push({method:req.method,path:req.path});const sub=req.header('x-fixture-user')||'alice';scope.run({actor:{issuer:'motion-http-fixture',sub,isActive:true}},next);});
  app.use('/api/motion-studio',createMotionRoutes(ctx));
  app.use('/shared/ui',express.static(resolve(process.env.OSHAL_PLATFORM_ROOT||resolve(repository,'../oshal-kernel/platform'),'src/shared/ui')));app.use('/cockpit/css/themes',express.static(resolve(process.env.OSHAL_PLATFORM_ROOT||resolve(repository,'../oshal-kernel/platform'),'src/pages/cockpit/css/themes')));extend?.(app);
+ // The concierge is the kernel's one chat window: the Jarvis page and the routes it reads, after the suite's own.
+ const kernel=windowKernel({answer});mountWindow(app,{platform:resolve(process.env.OSHAL_PLATFORM_ROOT||resolve(repository,'../oshal-kernel/platform')),kernel});
  const server=app.listen(0,'127.0.0.1');await new Promise(done=>server.once('listening',done));
- return{origin:`http://127.0.0.1:${server.address().port}`,state,bridge,ctx,image:()=>sharp({create:{width:16,height:8,channels:4,background:{r:255,g:0,b:0,alpha:.5}}}).png().toBuffer(),
+ return{origin:`http://127.0.0.1:${server.address().port}`,state,bridge,ctx,kernel,image:()=>sharp({create:{width:16,height:8,channels:4,background:{r:255,g:0,b:0,alpha:.5}}}).png().toBuffer(),
   close:async()=>{server.closeAllConnections();await new Promise(done=>server.close(done));await bridge.close();await pool.end();try{await admin.query(`DROP SCHEMA ${schema} CASCADE`);await admin.query(`DROP ROLE ${role}`);}finally{await admin.end();}}};
 }

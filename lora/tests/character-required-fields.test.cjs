@@ -42,16 +42,16 @@ function run(fields) {
 const advanced = () => ({ open: false });
 const form = (hero, subject = 'hero', name = '', details = advanced()) => [field('displayName', 'Name', name, true), field('triggerWord', 'Trigger word', '', false),
   field('identPrompt', 'Identity sentence', 'a hero', true), field('subject', 'Subject slug', subject, false, details),
-  field('heroImage', 'Hero image', hero, true, details)];
+  field('heroImage', 'Hero image', hero, true)];
 
-test('an empty Hero image is named, its closed Advanced opens, it is focused and nothing is sent', async () => {
+test('an empty Hero image is named and focused and nothing is sent', async () => {
   const details = advanced();
   const fields = form('   ', 'hero', 'Hero', details);
   const { save, els, calls } = run(fields);
   await save({ preventDefault() {} });
   assert.equal(els.createResult.textContent, 'Fill in Hero image to save the character. Nothing was saved.');
   assert.match(els.createResult.className, /err/);
-  assert.equal(details.open, true);
+  assert.equal(details.open, false);
   assert.equal(fields[4].focused, true);
   assert.equal(calls.length, 0);
 });
@@ -67,11 +67,12 @@ test('a blank Subject slug is made from the Name, and a typed one is kept', asyn
   assert.equal(kept[3].value, 'my.slug');
 });
 
-test('step 1 shows Name, Trigger word and Identity sentence; the other six are under Advanced and no label says "on the worker"', () => {
+test('step 1 shows named identity fields and the hero image reference before Advanced', () => {
   const advancedHtml = pick(/<details class="lora-advanced" id="characterAdvanced">[\s\S]*?<\/details>/);
-  for (const name of ['subject', 'heroImage', 'negativePrompt', 'identityStructure', 'identityViolation', 'baseModel']) assert.match(advancedHtml, new RegExp('name="' + name + '"'));
-  for (const name of ['displayName', 'triggerWord', 'identPrompt']) assert.doesNotMatch(advancedHtml, new RegExp('name="' + name + '"'));
-  assert.doesNotMatch(HTML, /<label>[^<]*on the worker/);
+  for (const name of ['subject', 'negativePrompt', 'identityStructure', 'identityViolation', 'baseModel']) assert.match(advancedHtml, new RegExp('name="' + name + '"'));
+  for (const name of ['displayName', 'triggerWord', 'identPrompt', 'heroImage']) assert.doesNotMatch(advancedHtml, new RegExp('name="' + name + '"'));
+  assert.match(HTML, /name="heroImage"[^>]*aria-describedby="heroImageHint"/);
+  assert.match(HTML, /id="heroImageHint"[^>]*>[^<]*already on your training worker/);
   assert.doesNotMatch(HTML, /<details class="lora-advanced" open/);
 });
 

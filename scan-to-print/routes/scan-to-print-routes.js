@@ -16,6 +16,7 @@ const data_dir_1 = require("./data-dir");
 const job_routes_1 = require("./job-routes");
 const mesh_edit_routes_1 = require("./mesh-edit-routes");
 const share_routes_1 = require("./share-routes");
+const exchange_routes_1 = require("./exchange-routes");
 const upload_limits_1 = require("./upload-limits");
 const print_routes_1 = require("./print-routes");
 const service_routes_1 = require("./service-routes");
@@ -24,6 +25,8 @@ const print_tools_1 = require("./print-tools");
 const slicer_engine_1 = require("./printing/slicer-engine");
 const views_1 = require("./engine/grid/views");
 const pipeline_1 = require("./engine/pipeline");
+const print_checks_1 = require("./engine/grid/print-checks");
+const fiducial_1 = require("./engine/raster/fiducial");
 const depth_decode_1 = require("./engine/grid/depth-decode");
 const printer_adapters_1 = require("./engine/print/printer-adapters");
 const slicer_1 = require("./engine/print/slicer");
@@ -79,9 +82,11 @@ function nativeSlicer(ctx, options) {
 /** @description The dependencies the person's print routes and the print service share. */
 function printDeps(ctx, opts) {
     const env = opts.env ?? process.env;
+    const baseSlicer = nativeSlicer(ctx, slicerEngineOptions(ctx.appPackageDir ?? '', env, opts.slicerConnect));
+    const slicer = opts.slicerExchange ? { ...baseSlicer, exchange: opts.slicerExchange } : baseSlicer;
     return {
         context: ctx.authorization ? ctx : undefined, pool: ctx.pool, dataRoot: opts.dataRoot ?? (0, data_dir_1.resolveDataRoot)(env), env, callerSub, execFile: opts.execFile, fetchImpl: opts.fetchImpl,
-        slicer: nativeSlicer(ctx, slicerEngineOptions(ctx.appPackageDir ?? '', env, opts.slicerConnect)), bambuIo: opts.bambuIo,
+        slicer, bambuIo: opts.bambuIo,
     };
 }
 /**
@@ -100,19 +105,14 @@ function capabilitiesOf(env, deps) {
     catch (error) {
         ffmpeg = { configured: false, error: error instanceof Error ? error.message : String(error) };
     }
-    let slicerConfigured = false;
-    try {
-        slicerConfigured = (0, slicer_1.resolveSlicerConfig)(env) !== null;
-    }
-    catch {
-        slicerConfigured = false;
-    }
+    const engineConfigured = (0, slicer_engine_1.isEngineGcodeConfigured)(deps.slicer, env);
+    const slicer = (0, slicer_1.resolveSlicerBackend)(env, engineConfigured);
     return {
-        app: 'scan-to-print', views: views_1.VIEW_NAMES, lanes: ['silhouettes', 'pointcloud', 'depth'], limits: pipeline_1.RECONSTRUCTION_LIMITS, upload: (0, upload_limits_1.effectiveUploadLimits)(job_routes_1.UPLOAD_LIMITS, env),
+        app: 'scan-to-print', views: views_1.VIEW_NAMES, lanes: ['silhouettes', 'pointcloud', 'depth'], limits: pipeline_1.RECONSTRUCTION_LIMITS, printCheck: print_checks_1.PRINT_CHECK_LIMITS, symmetryAxes: ['x', 'y'], fiducial: { min: fiducial_1.FIDUCIAL_LIMITS.fiducialMmMin, max: fiducial_1.FIDUCIAL_LIMITS.fiducialMmMax }, upload: (0, upload_limits_1.effectiveUploadLimits)(job_routes_1.UPLOAD_LIMITS, env),
         exports: ['stl', 'obj', 'glb', 'usdz', 'svg', 'report', 'gcode'],
-        depth: depth_decode_1.DEPTH_UPLOAD_LIMITS, printers: { kinds: printer_adapters_1.PRINTER_KINDS, slicerConfigured }, video: ffmpeg,
+        depth: depth_decode_1.DEPTH_UPLOAD_LIMITS, printers: { kinds: printer_adapters_1.PRINTER_KINDS, slicerConfigured: slicer.configured, slicerBackend: slicer.backend }, video: ffmpeg,
         printService: { mountPath: '/api/scan-to-print/service', startsOnlyWhenPrinterAutoStart: true },
-        slicerEngine: { address: `${deps.slicer.host}:${deps.slicer.port}`, expectedBuildHash: deps.slicer.expectedBuildHash, installHint: deps.slicer.installHint },
+        slicerEngine: { address: `${deps.slicer.host}:${deps.slicer.port}`, expectedBuildHash: deps.slicer.expectedBuildHash, installHint: deps.slicer.installHint, configured: engineConfigured, gcodeProfiles: slicer_1.GCODE_PROFILES, gcodeLimits: slicer_1.GCODE_SLICE_LIMITS },
     };
 }
 /**
@@ -146,6 +146,7 @@ function createScanToPrintRoutes(ctx, opts = {}) {
     router.get('/capabilities', (_req, res) => { res.json(capabilitiesOf(env, deps)); });
     (0, scan_authorization_1.registerScanToPrintAuthorization)(ctx);
     (0, print_tools_1.registerPrintTools)(ctx, { ...deps, capabilities: () => capabilitiesOf(env, deps) });
+    router.use((0, exchange_routes_1.createExchangeRoutes)(deps));
     router.use((0, job_routes_1.createJobRoutes)(deps));
     router.use((0, mesh_edit_routes_1.createMeshEditRoutes)(deps));
     router.use((0, share_routes_1.createShareRoutes)(deps));

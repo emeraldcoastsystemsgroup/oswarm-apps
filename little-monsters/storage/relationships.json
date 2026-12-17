@@ -373,6 +373,142 @@
         "tenant_id",
         "created_at"
       ]
+    },
+    "lm_read_tapes": {
+      "read": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "insert": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "update": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "delete": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "immutable": [
+        "tape_id",
+        "student_id",
+        "tenant_id",
+        "user_sub",
+        "created_at"
+      ]
+    },
+    "lm_read_bookmarks": {
+      "read": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "insert": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id' AND EXISTS(SELECT 1 FROM lm_read_tapes t WHERE t.tape_id=r.tape_id AND t.student_id=$3->>'student_id' AND t.tenant_id=$3->>'tenant_id')",
+      "update": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "delete": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "immutable": [
+        "bookmark_id",
+        "tape_id",
+        "student_id",
+        "tenant_id",
+        "user_sub",
+        "created_at"
+      ]
+    },
+    "lm_read_watches": {
+      "read": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "insert": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "update": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "delete": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "immutable": [
+        "watch_key",
+        "watch_id",
+        "student_id",
+        "tenant_id",
+        "user_sub",
+        "created_at"
+      ],
+      "unique": [
+        [
+          "student_id",
+          "watch_id"
+        ]
+      ]
+    },
+    "lm_read_watch_hits": {
+      "read": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "insert": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "update": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "delete": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "immutable": [
+        "hit_key",
+        "student_id",
+        "tenant_id",
+        "user_sub",
+        "detected_at"
+      ]
+    },
+    "lm_study_packages": {
+      "read": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "insert": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id' AND EXISTS(SELECT 1 FROM lm_classes c WHERE c.class_id=r.class_id AND c.tenant_id=$3->>'tenant_id' AND c.teacher_student_id=$3->>'student_id')",
+      "update": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "delete": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "immutable": [
+        "package_id",
+        "student_id",
+        "tenant_id",
+        "class_id",
+        "created_at"
+      ]
+    },
+    "lm_study_topics": {
+      "read": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "insert": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id' AND EXISTS(SELECT 1 FROM lm_classes c WHERE c.class_id=r.class_id AND c.tenant_id=$3->>'tenant_id' AND c.teacher_student_id=$3->>'student_id')",
+      "update": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "delete": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "immutable": [
+        "topic_id",
+        "package_id",
+        "student_id",
+        "tenant_id",
+        "class_id",
+        "topic_ref",
+        "created_at"
+      ]
+    },
+    "lm_study_drills": {
+      "read": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "insert": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id' AND EXISTS(SELECT 1 FROM lm_classes c WHERE c.class_id=r.class_id AND c.tenant_id=$3->>'tenant_id' AND c.teacher_student_id=$3->>'student_id')",
+      "update": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "delete": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "immutable": [
+        "drill_id",
+        "topic_id",
+        "package_id",
+        "student_id",
+        "tenant_id",
+        "class_id",
+        "drill_ref",
+        "created_at"
+      ]
+    },
+    "lm_study_downloads": {
+      "read": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "insert": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id' AND EXISTS(SELECT 1 FROM lm_classes c WHERE c.class_id=r.class_id AND c.tenant_id=$3->>'tenant_id' AND c.teacher_student_id=$3->>'student_id')",
+      "update": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "delete": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "immutable": [
+        "download_id",
+        "package_id",
+        "student_id",
+        "tenant_id",
+        "class_id",
+        "relpath",
+        "created_at"
+      ]
+    },
+    "lm_study_events": {
+      "read": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "insert": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id' AND EXISTS(SELECT 1 FROM lm_classes c WHERE c.class_id=r.class_id AND c.tenant_id=$3->>'tenant_id' AND c.teacher_student_id=$3->>'student_id')",
+      "update": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "delete": "r.student_id=$3->>'student_id' AND r.tenant_id=$3->>'tenant_id'",
+      "immutable": [
+        "event_id",
+        "student_id",
+        "tenant_id",
+        "class_id",
+        "package_id",
+        "topic_id",
+        "drill_id",
+        "kind",
+        "created_at"
+      ]
     }
   }
 }

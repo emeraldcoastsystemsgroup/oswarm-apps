@@ -243,7 +243,7 @@ const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) 
  */
 async function runMain(activeView) {
   const calls = { dom: 0, reads: [], media: [], timers: [] }, node = anyNode();
-  const document = { getElementById: () => { calls.dom++; return node; }, createElement: () => node, body: node };
+  const document = { getElementById: () => { calls.dom++; return node; }, createElement: () => node, body: node, addEventListener() {} };
   const navigator = { mediaDevices: {
     getUserMedia: () => { calls.media.push('getUserMedia'); return Promise.reject(new Error('denied')); },
     enumerateDevices: () => { calls.media.push('enumerateDevices'); return Promise.resolve([]); },
@@ -284,7 +284,7 @@ test('under an audience view the main script wires, enumerates, fetches and poll
   assert.deepEqual(await runMain('family'), { dom: 0, reads: [], media: [], timers: [] });
   const full = await runMain(null);
   assert.ok(full.dom > 0, 'the full page wires its controls');
-  assert.deepEqual([full.reads, full.media, full.timers], [['GET /api/camera/fleet'], ['enumerateDevices', 'devicechange'], [1500, 250]]);
+  assert.deepEqual([full.reads, full.media, full.timers], [['GET /api/camera/fleet'], ['enumerateDevices', 'devicechange'], [250, 15000]]);
 });
 
 test('under an audience view the connected-actions script loads, mounts and binds nothing; the full page mounts the offer and withholds the brief when none is offered', async () => {

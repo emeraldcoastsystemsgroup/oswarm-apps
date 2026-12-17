@@ -64,15 +64,19 @@ function campaignSummary(campaign) {
  * @param brief - The operator brief.
  * @returns The assembled prompt.
  */
-function draftPrompt(campaign, channel, brief) {
-    return [
+function draftPrompt(campaign, channel, brief, templateId) {
+    const parts = [
         'You are drafting ONE marketing post. A human reviews and publishes it — you never publish.',
         campaignSummary(campaign),
         `Brief: ${brief}`,
         `Channel constraints: ${marketing_support_1.CHANNEL_CONSTRAINTS[channel]}`,
-        marketing_support_1.HONESTY_RULES,
-        'Return ONLY the post text (for email: subject line first, blank line, then the body). No preamble, no markdown fences.',
-    ].join('\n\n');
+    ];
+    if (channel === 'email') {
+        const tpl = templateId || 'announcement';
+        parts.push(`Target email template: ${tpl} (draft copy into this template only — never output raw HTML or strip the compliance footer).`);
+    }
+    parts.push(marketing_support_1.HONESTY_RULES, 'Return ONLY the post text (for email: "Subject: …" on line 1, blank line, then the body). No preamble, no markdown fences.');
+    return parts.join('\n\n');
 }
 /**
  * @description Prompt for ICP research (market-analyst).

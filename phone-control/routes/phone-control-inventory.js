@@ -1,6 +1,8 @@
 
 'use strict';
 
+const { deviceNotFound } = require('../lib/refusals.js');
+
 /** The apps the bridge's tv_apps looks for, in its order (oshal_phone_apps.KNOWN_APPS), and the service each reaches. */
 const LOOKED_FOR = Object.freeze(['netflix', 'prime', 'disney', 'max', 'hulu', 'youtube', 'oshal']);
 const SERVICES = Object.freeze({
@@ -148,7 +150,7 @@ function mountInventory(router, env) {
   const { store, db, ctx, resolveDevice, refuse } = env;
   router.post('/devices/:id/apps/record', async (req, res) => {
     const device = resolveDevice(store, db, req.owner, req.params.id);
-    if (!device) return res.status(404).json({ error: 'device_not_found' });
+    if (!device) return deviceNotFound(res, req.params.id);
     try {
       return res.json(await recordTvApps({ store, db, owner: req.owner, ctx }, device, req.body || {}));
     } catch (error) {

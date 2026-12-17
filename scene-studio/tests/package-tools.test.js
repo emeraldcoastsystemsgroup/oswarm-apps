@@ -217,6 +217,10 @@ test('run, preview and export mirror the routes and write the artifacts their UR
   assert.deepEqual(exported, { export: { format: 'zip', bytes: 'EXPORT-zip'.length, revision: 3, url: `/api/scene-studio/projects/${gameId}/artifacts/export.zip?revision=3` } });
   assert.equal(fs.readFileSync(path.join(artifacts, 'export.zip'), 'utf8'), 'EXPORT-zip');
   assert.equal((await call('scene-export', { projectId: modelId })).export.format, 'glb', 'a Blender project exports glb by default');
+  await call('scene-render-preview', { projectId: modelId, file: 'prop.blend' });
+  assert.equal(lastRequest('preview').file, 'prop.blend');
+  await call('scene-export', { projectId: modelId, file: 'prop.blend' });
+  assert.equal(lastRequest('export').file, 'prop.blend');
   assert.equal((await refusal('scene-export', { projectId: gameId, format: 'fbx' })).field, 'format');
   assert.equal((await refusal('godot-run-project', { projectId: modelId })).field, 'kind');
 });

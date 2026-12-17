@@ -241,8 +241,13 @@
   #generateBtn { margin-top: 16px; width: 100%; padding: 13px; border: 0; border-radius: 10px; font-size: 15px; font-weight: 700; cursor: pointer; background: var(--accent); color: #06121f; }
   body.mode-character #generateBtn { background: var(--accent2); }
   #generateBtn:disabled { opacity: .45; cursor: not-allowed; }
-  #genStatus { margin-top: 10px; font-size: 13px; color: var(--dim); min-height: 18px; }
-  #genStatus.err { color: var(--err); }
+  #genStatus, #galleryStatus { margin-top: 10px; font-size: 13px; color: var(--dim); min-height: 18px; }
+  #genStatus.err, #galleryStatus.err { color: var(--err); }
+  #stepPhoto .step-nav { flex-wrap: wrap; }
+  #photoStatus { flex: 1 0 100%; font-size: 13px; color: var(--err); }
+  #photoStatus:empty { position: absolute; }
+  #photoStatus:empty + #retryPhoto { display: none; }
+  #galleryStatus { margin: 0 0 10px; }
 
   /* Gallery */
   #gallery { margin-top: 22px; }
@@ -307,9 +312,20 @@
 /* Two views: Your portraits (full width, New portrait bottom right) and the studio editor. The editor's navigation
    column is only the way back, which the app row's "Your portraits" button already is, so it is not drawn. */
 .wrap[data-portrait-view=portraits]>.ef-shell{display:none}.wrap[data-portrait-view=studio]>#gallery{display:none}
+/* A phone's one concierge entry is the editor's bottom bar (Today's ball and bar Concierge step aside for an editor with
+   its own concierge), so Your portraits keeps that bar with Concierge alone while the studio's work stays hidden. */
+@media(max-width:800px){
+.wrap.ef-has-concierge[data-portrait-view=portraits]>.ef-shell{display:block;height:0;min-height:0;padding:0;border:0}
+.wrap.ef-has-concierge[data-portrait-view=portraits]>.ef-shell>:not(.ef-tools),.wrap.ef-has-concierge[data-portrait-view=portraits]>.ef-shell>.ef-tools>:not(.ef-panes),.wrap.ef-has-concierge[data-portrait-view=portraits] .ef-panes>:not([aria-controls$="-concierge"]){display:none!important}
+.wrap.ef-has-concierge[data-portrait-view=portraits]>#gallery{padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))}
+.wrap.ef-has-concierge[data-portrait-view=portraits] .new-portrait{bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+}
 .wrap.ef-editor>#gallery{padding:16px 16px 96px;margin:0}.wrap.ef-editor .g-item .meta{flex-wrap:wrap}.wrap.ef-editor .g-item .meta .lbl{flex-basis:100%}.wrap.ef-editor .g-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
 .wrap.ef-editor .ef-navigation,.wrap.ef-editor .ef-panes>button[aria-controls$="-navigation"]{display:none!important}
 @media(min-width:801px){.wrap.ef-editor .ef-body{grid-template-columns:minmax(0,1fr) 300px}}
+/* The open concierge is a third column beside the work and Properties (the shared four columns count a navigation
+   column this page does not draw); from 801px to 1100px the shared three columns already fit. */
+@media(min-width:1101px){.wrap.ef-editor.ef-has-concierge[data-editor-concierge=open] .ef-body{grid-template-columns:minmax(0,1fr) 300px clamp(300px,25vw,380px)}}
 .source-library h3{font-size:14px;margin:22px 0 8px}.source-row{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
 .source-row button{flex:none;min-height:44px;border:1px solid var(--border-color,var(--line));border-radius:10px;background:var(--bg-card,var(--panel));color:var(--text-primary,var(--text));padding:0 14px;font:inherit;cursor:pointer}
 .new-portrait{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:25;min-height:48px;padding:0 20px;border:0;border-radius:12px;background:var(--accent-primary,var(--accent));color:var(--text-on-accent,#fff);font:inherit;font-weight:700;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.2)}
@@ -381,7 +397,7 @@
         <div class="src-row">
           <button type="button" id="pickFileBtn">🗂️ This device</button>
           <button type="button" id="useCameraBtn" style="display:none">📷 Use camera</button>
-          <button type="button" id="browseFilesBtn">Choose from OSHAL</button>
+          <button type="button" id="browseFilesBtn">Choose from Open Swarm</button>
         </div>
         <!-- What happens after the photo, in one line, so the first screen names the whole flow. -->
         <p class="steps-lead" id="stepsLead">Next you pick a style, then press Generate to make the portrait.</p>
@@ -413,7 +429,11 @@
         <div class="photo-strip" id="photoStrip"></div>
         <div class="hint" id="cropHint">Drag the box over the face/head (include a little space above the head). Drag corners to resize.</div>
       </div>
-      <div class="step-nav" data-ef-floating><button type="button" class="step-next" data-step-go="2">Next: Style</button></div>
+      <div class="step-nav" data-ef-floating>
+        <div id="photoStatus" role="status" aria-live="polite"></div>
+        <button type="button" id="retryPhoto" class="step-back">Choose another photo</button>
+        <button type="button" class="step-next" data-step-go="2">Next: Style</button>
+      </div>
     </section>
 
     <section class="step-pane" id="stepStyle" data-step-pane="2" aria-label="Step 2, Style">
@@ -490,6 +510,7 @@
        photo sources as a second row, one New portrait at the bottom right. With none, the studio opens on Step 1 (R2). -->
   <div id="gallery" hidden>
     <h2>Your portraits</h2><p class="hint">Generated portraits are rendered images. Edit or send an image to add editable text, shapes and image layers in an editor.</p>
+    <div id="galleryStatus" role="status" aria-live="polite"></div>
     <div class="g-grid" id="galleryGrid"></div>
     <div class="empty" id="galleryEmpty" style="display:none">Nothing here yet — your generated portraits will appear in this gallery.</div>
     <button type="button" class="new-portrait" id="newPortraitBtn" hidden data-ef-floating>＋ New portrait</button>
@@ -687,8 +708,18 @@ if (!window.AppView || !AppView.active()) (function () {
   }
   // ── two views in one package: Your portraits, and the studio (N2, R2) ─────
   var portraitViewChosen = false;
+  function portraitNarrow() { return window.matchMedia('(max-width:800px)').matches; }
+  /** @description Whether Portrait Studio's concierge is on screen: its column on a desktop, its sheet on a phone. @returns {boolean} */
+  function portraitConciergeShown() { var root = document.querySelector('.wrap'); return portraitNarrow() ? root.dataset.editorPanel === 'ai' : root.dataset.editorConcierge === 'open'; }
+  // A turn's hand-over saves the photo source; the window learns of a newly saved source once the turn has ended (the
+  // turn's own refresh re-reads it), never half way through a turn, which would switch the window's conversation under it.
+  var portraitHandingOver = false;
+  function refreshPortraitConcierge() { if (!portraitHandingOver) portraitAssistant?.refresh(); }
+  function closePortraitConcierge() { portraitAssistant?.element.dispatchEvent(new CustomEvent('editor-concierge:hide', { bubbles: true })); }
   function showView(view) {
     var portraits = view === 'portraits' && can('read');
+    // The concierge lives in the studio: leaving it for Your portraits closes it, so only a press there opens it again.
+    if (portraits && portraitConciergeShown()) closePortraitConcierge();
     document.querySelector('.wrap').dataset.portraitView = portraits ? 'portraits' : 'studio';
     $('toPortraits').hidden = portraits || !can('read'); $('newPortraitBtn').hidden = !portraits || !canCreateSource();
     if (!portraits) { showStep(portraitStep); portraitEditor?.refresh(); }
@@ -728,7 +759,24 @@ if (!window.AppView || !AppView.active()) (function () {
   function sourceDirty() { return JSON.stringify(sourceDraft()) !== portraitSourceBaseline || Boolean(portraitEditor?.hasPending()); }
   async function sourceRequest(path, options) { var response = await fetch(API + path, Object.assign({ credentials: 'same-origin', cache: 'no-store' }, options)); var body = await response.json().catch(function () { return {}; }); if (!response.ok) throw Error(body.error || 'Source request refused (' + response.status + ').'); return body; }
   function sourceEditable() { return canCreateSource() || Boolean(portraitSourceId && can('change')); }
-  function sourceNotify() { $('studioComposer').hidden = !canCreateSource() && !portraitSourceId; document.querySelector('.mode-toggle').hidden = !canCreateSource() && !portraitSourceId; $('stepper').hidden = !canCreateSource() && !portraitSourceId; if (portraitPhotoPanel) portraitPhotoPanel.hidden = !canCreateSource() && !portraitSourceId; if (portraitSettingsPanel) portraitSettingsPanel.hidden = !canCreateSource() && !portraitSourceId; $('generateBtn').hidden = false; if (portraitSourceTitle) portraitSourceTitle.disabled = !sourceEditable(); if (portraitSourceName && portraitSourceTitle) portraitSourceName.textContent = portraitSourceTitle.value.trim() || 'Portrait source'; portraitEditor?.refresh(); portraitAssistant?.refresh(); if (portraitSourceSaveButton) portraitSourceSaveButton.disabled = portraitSourceBusy || !(portraitSourceId ? can('change') : canCreateSource()); }
+  function sourceNotify() {
+    var hideComposer = !canCreateSource() && !portraitSourceId;
+    $('studioComposer').hidden = hideComposer;
+    document.querySelector('.mode-toggle').hidden = hideComposer;
+    $('stepper').hidden = hideComposer;
+    if (portraitPhotoPanel) portraitPhotoPanel.hidden = hideComposer;
+    if (portraitSettingsPanel) portraitSettingsPanel.hidden = hideComposer;
+    $('generateBtn').hidden = false;
+    if (portraitSourceTitle) portraitSourceTitle.disabled = !sourceEditable();
+    if (portraitSourceName && portraitSourceTitle) portraitSourceName.textContent = portraitSourceTitle.value.trim() || 'Portrait source';
+    portraitEditor?.refresh();
+    refreshPortraitConcierge();
+    if (portraitSourceSaveButton) portraitSourceSaveButton.disabled = portraitSourceBusy || !(portraitSourceId ? can('change') : canCreateSource());
+    if (portraitSourceOpenButton) {
+      portraitSourceOpenButton.textContent = portraitSourceId ? 'Reload saved' : 'Open saved photo sources';
+      portraitSourceOpenButton.disabled = portraitSourceBusy || !can('read');
+    }
+  }
   async function listSources() { if (!portraitSourceLibrary) return; try { var data = await sourceRequest('/source-projects'); portraitSourceLibrary.replaceChildren(); data.projects.forEach(function (project) { var button = document.createElement('button'); button.type = 'button'; button.textContent = project.title + ' · revision ' + project.revision; button.onclick = function () { showView('studio'); openSource(project.id).catch(function (error) { setStatus(error.message, true); }); }; portraitSourceLibrary.append(button); }); if (!data.projects.length) portraitSourceLibrary.textContent = 'No saved photo sources yet.'; } catch (error) { portraitSourceLibrary.textContent = 'Saved photo sources unavailable: ' + error.message; } }
   async function saveSource(copy) {
     if (portraitSourceBusy || state.generating) throw Error('Wait for the current source operation.');
@@ -765,7 +813,7 @@ if (!window.AppView || !AppView.active()) (function () {
       var photos = await Promise.all(model.photos.map(function (photo) { return new Promise(function (resolve, reject) { var existing = state.photos.find(function (entry) { var cached = photoAssets.get(entry.img); return photoIdentities.get(entry.img) === photo.id && cached?.id === photo.assetId && cached.sha256 === photo.sha256; }); if (existing) { if (!assistant) cropHistories.delete(existing.img); resolve({ img: existing.img, crops: photo.crops.map(function (crop) { return { _editorId: crop.id, x: crop.x, y: crop.y, w: crop.w, h: crop.h }; }), active: 0 }); return; } var image = new Image(); image.onload = function () { if (image.naturalWidth !== photo.width || image.naturalHeight !== photo.height) { reject(Error('The original photo dimensions changed.')); return; } photoIdentities.set(image, photo.id); photoAssets.set(image, { id: photo.assetId, sha256: photo.sha256, metadata: { width: photo.width, height: photo.height } }); resolve({ img: image, crops: photo.crops.map(function (crop) { return { _editorId: crop.id, x: crop.x, y: crop.y, w: crop.w, h: crop.h }; }), active: 0 }); }; image.onerror = function () { reject(Error('The saved original photo could not open.')); }; image.src = API + '/source-assets/' + photo.assetId + '/content'; }); }));
       if (assistant && sourceDirty()) throw Error('The assistant saved a new source revision while you were editing. Your photo draft is still here. Reopen the saved source to choose which version to keep.');
       if (!assistant && (before !== JSON.stringify(sourceDraft()) || pendingBefore !== Boolean(portraitEditor?.hasPending())) && !sourceReplaceAllowed()) return;
-      portraitEditor?.discardPending(); ++photoLoadEpoch; faceFinder?.cancel(); closeCamera();
+      portraitEditor?.discardPending(); ++photoLoadEpoch; faceFinder?.cancel(); closeCamera(); $('photoStatus').textContent = '';
       portraitSourceId = project.id; portraitSourceRevision = project.revision; portraitSourceTitle.value = model.title;
       state.photos = []; state.img = null; state.crops = []; state.active = 0; state.photo = 0; state.mode = model.mode; state.style = model.style; state.aspect = model.aspect;
       setMode(model.mode); state.style = model.style; renderStyles(); syncTuneToPreset(); if (model.style === null) { state.style = null; document.querySelectorAll('#styles .card').forEach(function (card) { card.classList.remove('active'); }); } Object.keys(model.settings).forEach(function (key) { var field = document.querySelector('select[data-layer="' + key + '"]'); if (field) field.value = model.settings[key]; }); $('notes').value = model.notes;
@@ -774,22 +822,49 @@ if (!window.AppView || !AppView.active()) (function () {
       renderPhotoStrip(); updateFaceTools(); updateGenerateBtn(); portraitSourcePending = null; portraitSourceBaseline = JSON.stringify(sourceDraft()); setStatus('Opened photo source revision ' + portraitSourceRevision + '.');
     } finally { portraitSourceBusy = false; sourceNotify(); }
   }
-  function newSource() { if (portraitSourceBusy || state.generating || !sourceReplaceAllowed()) return; portraitEditor?.discardPending(); ++photoLoadEpoch; faceFinder?.cancel(); closeCamera(); portraitSourceId = null; portraitSourceRevision = 0; emptyPortraitDraft = 'portrait-draft:' + crypto.randomUUID(); portraitSourcePending = null; state.photos = []; state.img = null; state.crops = []; state.active = 0; state.photo = 0; portraitSourceTitle.value = 'Portrait source'; $('notes').value = ''; $('cropStage').style.display = 'none'; dz.style.display = ''; renderPhotoStrip(); updateGenerateBtn(); portraitSourceBaseline = JSON.stringify(sourceDraft()); sourceNotify(); }
-  var portraitSourceSaveButton, portraitSourceName;
+  function newSource() { if (portraitSourceBusy || state.generating || !sourceReplaceAllowed()) return; portraitEditor?.discardPending(); ++photoLoadEpoch; faceFinder?.cancel(); closeCamera(); $('photoStatus').textContent = ''; portraitSourceId = null; portraitSourceRevision = 0; emptyPortraitDraft = 'portrait-draft:' + crypto.randomUUID(); portraitSourcePending = null; state.photos = []; state.img = null; state.crops = []; state.active = 0; state.photo = 0; portraitSourceTitle.value = 'Portrait source'; $('notes').value = ''; $('cropStage').style.display = 'none'; dz.style.display = ''; renderPhotoStrip(); updateGenerateBtn(); portraitSourceBaseline = JSON.stringify(sourceDraft()); sourceNotify(); }
+  var portraitSourceSaveButton, portraitSourceName, portraitSourceOpenButton, portraitSourceLibraryHeading;
+  function openSavedPhotoSource() {
+    if (portraitSourceId) return openSource(portraitSourceId);
+    showView('portraits');
+    portraitSourceLibraryHeading.focus();
+  }
   async function mountPortraitSource() {
     // The source document's commands live in ONE document menu in the app row, named by the source (§5.1, DS-27),
     // not as a title field and four buttons above the work.
     var header = document.querySelector('.wrap header'), row = document.createElement('div'), menu = document.createElement('details'), summary = document.createElement('summary'); row.className = 'crop-history-actions source-actions doc-menu-panel';
     menu.className = 'doc-menu'; menu.id = 'sourceMenu'; portraitSourceName = document.createElement('span'); portraitSourceName.className = 'doc-name'; portraitSourceName.textContent = 'Portrait source'; summary.append(portraitSourceName, document.createTextNode(' ▾')); menu.append(summary, row);
     var label = document.createElement('label'); label.textContent = 'Source title'; portraitSourceTitle = document.createElement('input'); portraitSourceTitle.maxLength = 120; portraitSourceTitle.value = 'Portrait source'; portraitSourceTitle.addEventListener('input', sourceNotify); label.append(portraitSourceTitle); row.append(label);
-    [['New source', newSource], ['Save source', function () { return saveSource(false); }], ['Save copy', function () { return saveSource(true); }], ['Reload saved', function () { if (portraitSourceId) return openSource(portraitSourceId); }]].forEach(function (entry) { var button = document.createElement('button'); button.type = 'button'; button.textContent = entry[0]; if (entry[0] === 'Save source') portraitSourceSaveButton = button; button.onclick = function () { menu.open = false; Promise.resolve().then(entry[1]).catch(function (error) { setStatus(error.message, true); }); }; row.append(button); }); header.querySelector('h1').after(menu);
-    var library = document.createElement('section'), heading = document.createElement('h3'); heading.textContent = 'Saved photo sources'; portraitSourceLibrary = document.createElement('div'); library.className = 'source-library'; portraitSourceLibrary.className = 'source-row'; library.append(heading, portraitSourceLibrary); $('galleryEmpty').after(library); portraitSourceBaseline = JSON.stringify(sourceDraft()); sourceNotify(); await listSources();
-    var handoff = await import('/shared/ui/js/document-handoff.js'); portraitSourceSession = { app: 'portrait-studio', prepare: async function () { for (var attempt = 0; attempt < 3 && (!portraitSourceId || sourceDirty()); attempt++) await saveSource(); if (sourceDirty() || !portraitSourceId) throw Error('Finish your source edit before asking the assistant.'); return { app: 'portrait-studio', selection: portraitContext().selection, screen: 'source-editor', surface: 'portrait-source', title: sourceDraft().title, recordId: portraitSourceId, digest: 'Owned original photo/crop source. Use the typed source tools and current revision. Generated portraits remain separate outputs.', can: [], customOps: [], fields: { available: true, readOnly: !can('change'), revision: portraitSourceRevision, saved: true, draft: false, cropId: cur() ? portraitIdentity(cur(), cropIdentities) : null } }; }, refresh: async function (expected) { if (expected?.recordId && expected.recordId !== portraitSourceId) return; if (portraitSourceId) await openSource(portraitSourceId, true); } }; handoff.registerDocumentSession(portraitSourceSession); portraitAssistant?.refresh();
+    [['New source', newSource], ['Save source', function () { return saveSource(false); }],
+      ['Save copy', function () { return saveSource(true); }], ['Open saved photo sources', openSavedPhotoSource]].forEach(function (entry) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = entry[0];
+      if (entry[1] === openSavedPhotoSource) portraitSourceOpenButton = button;
+      if (entry[0] === 'Save source') portraitSourceSaveButton = button;
+      button.onclick = function () { menu.open = false; Promise.resolve().then(entry[1]).catch(function (error) { setStatus(error.message, true); }); };
+      row.append(button);
+    });
+    header.querySelector('h1').after(menu);
+    var library = document.createElement('section');
+    portraitSourceLibraryHeading = document.createElement('h3');
+    portraitSourceLibraryHeading.textContent = 'Saved photo sources';
+    portraitSourceLibraryHeading.tabIndex = -1;
+    portraitSourceLibrary = document.createElement('div');
+    library.className = 'source-library';
+    portraitSourceLibrary.className = 'source-row';
+    library.append(portraitSourceLibraryHeading, portraitSourceLibrary);
+    $('galleryEmpty').after(library);
+    portraitSourceBaseline = JSON.stringify(sourceDraft());
+    sourceNotify();
+    await listSources();
+    var handoff = await import('/shared/ui/js/document-handoff.js'); portraitSourceSession = { app: 'portrait-studio', prepare: async function () { portraitHandingOver = true; try { for (var attempt = 0; attempt < 3 && (!portraitSourceId || sourceDirty()); attempt++) await saveSource(); } finally { portraitHandingOver = false; } if (sourceDirty() || !portraitSourceId) throw Error('Finish your source edit before asking the assistant.'); return { app: 'portrait-studio', selection: portraitContext().selection, screen: 'source-editor', surface: 'portrait-source', title: sourceDraft().title, recordId: portraitSourceId, digest: 'Owned original photo/crop source. Use the typed source tools and current revision. Generated portraits remain separate outputs.', can: [], customOps: [], fields: { available: true, readOnly: !can('change'), revision: portraitSourceRevision, saved: true, draft: false, cropId: cur() ? portraitIdentity(cur(), cropIdentities) : null } }; }, refresh: async function (expected) { if (expected?.recordId && expected.recordId !== portraitSourceId) return; if (portraitSourceId) await openSource(portraitSourceId, true); } }; handoff.registerDocumentSession(portraitSourceSession); refreshPortraitConcierge();
     document.querySelector('.wrap').addEventListener('editor-foundation:draft', sourceNotify); window.addEventListener('beforeunload', function (event) { if (sourceDirty()) { event.preventDefault(); event.returnValue = ''; } });
   }
 
   async function mountPortraitWorkspace() {
     var foundation = await import('/shared/ui/js/editor-foundation.js');
+    var concierge = await import('/shared/ui/js/editor-assistant.js');
     var root = document.querySelector('.wrap'), panels = [...$('studioComposer').querySelectorAll(':scope > .panel')];
     portraitPhotoPanel = panels[0]; portraitSettingsPanel = panels[1];
     portraitPhotoPanel.hidden = !canCreateSource() && !portraitSourceId; portraitSettingsPanel.hidden = !canCreateSource() && !portraitSourceId;
@@ -799,13 +874,29 @@ if (!window.AppView || !AppView.active()) (function () {
     [['undoCrop','Undo crop',false,'↶'],['redoCrop','Redo crop',true,'↷']].forEach(function (entry) { var button = document.createElement('button'); button.id = entry[0]; button.type = 'button'; button.className = 'icon-button'; button.textContent = entry[3]; button.setAttribute('aria-label', entry[1]); button.title = entry[1]; button.disabled = true; button.onclick = function () { moveCropHistory(entry[2]); }; actions.append(button); });
     root.querySelector('header').append(actions);
     var note = document.createElement('p'); note.className = 'hint'; note.textContent = 'A finished portrait opens as a single image layer. Original photos, crops and generation settings stay in this source project.'; portraitSettingsPanel.prepend(note);
-    // No embedded "Ask about this document" column: the shell's one Concierge reads the document session registered in
-    // mountPortraitSource (document-handoff). Your portraits is its own view, so the editor's navigation is only the way back.
+    // Your portraits is its own view, so the editor's navigation is only the way back.
     var studioNav = document.createElement('nav'); studioNav.className = 'panel'; studioNav.id = 'studioNav'; studioNav.setAttribute('aria-label', 'Portrait Studio'); root.append(studioNav);
-    portraitEditor = foundation.createEditorFoundation({ root: root, navigation: studioNav, viewport: portraitPhotoPanel, inspector: portraitSettingsPanel, header: root.querySelector('header'),
-      getState: function () { var history = cropHistory(); return { documentId: portraitContext().documentId, revision: portraitSourceRevision, title: portraitSourceTitle?.value || 'Portrait Studio', readOnly: !sourceEditable(), busy: state.generating || portraitSourceBusy, dirty: portraitSourceTitle ? sourceDirty() : Boolean(state.img || $('notes').value), canUndo: Boolean(history && history.past.length > 1), canRedo: Boolean(history && history.future.length), status: portraitSourceId ? 'Photo source revision ' + portraitSourceRevision + (sourceDirty() ? ' · unsaved changes' : ' · saved') : 'Unsaved photo source' }; },
+    function portraitEditorState() { var history = cropHistory(); return { documentId: portraitContext().documentId, revision: portraitSourceRevision, title: portraitSourceTitle?.value || 'Portrait Studio', readOnly: !sourceEditable(), busy: state.generating || portraitSourceBusy, dirty: portraitSourceTitle ? sourceDirty() : Boolean(state.img || $('notes').value), canUndo: Boolean(history && history.past.length > 1), canRedo: Boolean(history && history.future.length), status: portraitSourceId ? 'Photo source revision ' + portraitSourceRevision + (sourceDirty() ? ' · unsaved changes' : ' · saved') : 'Unsaved photo source' }; }
+    // Portrait Studio carries its own concierge, as every Create studio does (Image editor, AI Office, Video editor, CAD):
+    // the kernel's one chat window as Portrait Studio's (portrait-artist). Left to "the shell's one Concierge", Create's
+    // Portrait screen opened Create's, because inside Create the shell's is Create's. With
+    // its own pane the shell hides its ball and its bar's Concierge opens this one. A turn hands over the photo source
+    // through the document session mountPortraitSource registers (saved first); the conversation is the saved source's
+    // own, so an unsaved draft names no document.
+    portraitAssistant = await concierge.createRegisteredEditorAssistant({ app: 'portrait-studio', bot: 'portrait-artist', title: 'Portrait Studio AI partner', root: root,
+      getState: function () { return Object.assign(portraitEditorState(), { documentId: portraitSourceId }); }, getSelection: function () { return portraitContext().selection; } });
+    var conciergeHelp = portraitAssistant.element.querySelector('.ef-assistant-help'); if (conciergeHelp) conciergeHelp.textContent = 'Ask about this photo source or request a change. Your source is saved before each message.';
+    portraitEditor = foundation.createEditorFoundation({ root: root, ai: portraitAssistant.element, navigation: studioNav, viewport: portraitPhotoPanel, inspector: portraitSettingsPanel, header: root.querySelector('header'),
+      getState: portraitEditorState,
       getSelection: function () { return portraitContext().selection; }, getProperties: portraitProperties, applyProperty: applyPortraitProperty,
       actions: { save: function () { return saveSource(false); }, undo: function () { moveCropHistory(false); }, redo: function () { moveCropHistory(true); } } });
+    // The concierge starts closed and opens only from its one entry (Today's bar Concierge or the tools row on a desktop,
+    // the bottom bar on a phone): the studio keeps its width, and a tablet turned past 800px on Your portraits finds it
+    // closed rather than open and pulling the studio forward.
+    closePortraitConcierge(); if (document.activeElement?.closest?.('.ef-panes')) document.activeElement.blur();
+    // Your portraits hides the studio, where the concierge pane lives: opening the concierge there (Today's bar Concierge on
+    // a desktop, the bottom bar's Concierge on a phone) brings the studio forward with the concierge open.
+    new MutationObserver(function () { if (root.dataset.portraitView === 'portraits' && portraitConciergeShown()) showView('studio'); }).observe(root, { attributes: true, attributeFilter: ['data-editor-panel', 'data-editor-concierge'] });
     await mountPortraitSource();
     root.addEventListener('input', function () { portraitEditor.refresh(); }); root.addEventListener('change', function () { portraitEditor.refresh(); });
     new ResizeObserver(function () { if (state.img && portraitStep === 1) { sizeCanvas(); drawCrop(); } }).observe($('stepPhoto'));
@@ -1035,14 +1126,16 @@ if (!window.AppView || !AppView.active()) (function () {
   fi.onchange = function () { if (fi.files[0]) loadFile(fi.files[0]); fi.value = ''; };
   ci.onchange = function () { if (ci.files[0]) loadFile(ci.files[0]); ci.value = ''; };
   $('pickFileBtn').onclick = function (e) { e.stopPropagation(); fi.click(); };
-  $('changePhoto').onclick = function () { fi.click(); };
+  $('changePhoto').onclick = $('retryPhoto').onclick = function () { fi.click(); };
   $('resetCrop').onclick = function () { if (state.img) { defaultCrop(); drawCrop(); } };
 
   function loadFile(file, name) {
-    var reason = CAP.photoRejectReason(file);
-    if (reason) { setStatus(reason, true); return; }
-    var label = name || file.name || '';
     var loadEpoch = ++photoLoadEpoch;
+    var status = $('photoStatus');
+    var reason = CAP.photoRejectReason(file);
+    status.textContent = reason || '';
+    if (reason) return;
+    var label = name || file.name || '';
     var url = URL.createObjectURL(file);
     var img = new Image();
     originalPhotoFiles.set(img, file);
@@ -1073,12 +1166,11 @@ if (!window.AppView || !AppView.active()) (function () {
     };
     img.onerror = function () {
       URL.revokeObjectURL(url);
-      // A HEIC off a phone is a real image that most desktop browsers simply cannot decode —
-      // say which format failed instead of a bare "could not read".
       if (loadEpoch !== photoLoadEpoch) return;
-      setStatus(CAP.isRiskyImage(label)
-        ? 'This browser cannot open ' + label.split('.').pop().toUpperCase() + ' photos — export it as JPEG and try again.'
-        : 'Could not read that image.', true);
+      var photo = label ? '"' + label + '"' : 'that photo';
+      status.textContent = /[.](heic|heif)$/i.test(label)
+        ? 'This browser could not open ' + photo + '. Export the photo as JPEG and try again.'
+        : 'Could not read ' + photo + '. Choose a readable JPEG, PNG or WebP photo and try again.';
     };
     img.src = url;
   }
@@ -1220,7 +1312,7 @@ if (!window.AppView || !AppView.active()) (function () {
       return;
     }
     try {
-      var selected = await window.oshalPickArtifact({ accept: ['image/*'], maxBytes: CAP.MAX_PHOTO_BYTES, title: 'Choose a photo from OSHAL' });
+      var selected = await window.oshalPickArtifact({ accept: ['image/*'], maxBytes: CAP.MAX_PHOTO_BYTES, title: 'Choose a photo from Open Swarm' });
       if (!selected) return;
       var response = await fetch('/api/artifacts/handles/' + encodeURIComponent(selected.ref) + '/content');
       if (!response.ok) throw new Error('This photo is no longer available. Choose it again.');
@@ -1518,7 +1610,7 @@ if (!window.AppView || !AppView.active()) (function () {
   $('notes').addEventListener('input', function () { state.lastGeneratedUrl = ''; renderStep3Preview(); });
 
   function updateGenerateBtn() {
-    portraitEditor?.refresh(); portraitAssistant?.refresh(); updateCropButtons();
+    portraitEditor?.refresh(); refreshPortraitConcierge(); updateCropButtons();
     var btn = $('generateBtn'), why = $('generateWhy');
     var blocker = state.generating ? '' : generateBlocker();
     btn.hidden = false;
@@ -1555,6 +1647,42 @@ if (!window.AppView || !AppView.active()) (function () {
     var el = $('genStatus');
     el.textContent = msg;
     el.className = isErr ? 'err' : '';
+  }
+
+  function setGalleryStatus(msg, isErr) {
+    var el = $('galleryStatus');
+    if (el) { el.textContent = msg || ''; el.className = isErr ? 'err' : ''; }
+    setStatus(msg || '', isErr);
+  }
+
+  function rerunPortrait(id, btn) {
+    if (!can('create') || !id) return;
+    if (btn) { btn.disabled = true; btn.textContent = 'Running…'; }
+    setGalleryStatus('Starting another run with the same photo and settings…', false);
+    fetch(API + '/portraits/' + encodeURIComponent(id) + '/rerun', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({})
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, j: j }; });
+    }).then(function (res) {
+      if (btn) { btn.disabled = false; btn.textContent = '↻ Run again'; }
+      if (!res.ok) {
+        setGalleryStatus(refusalText(res.j) || ('Could not run again (' + res.status + ').'), true);
+        if (res.j && res.j.portraitId) refreshGallery();
+        return;
+      }
+      if (res.j && res.j.status === 'done') {
+        setGalleryStatus('Done! Your new portrait is ready in Your portraits.', false);
+        refreshGallery();
+        return;
+      }
+      setGalleryStatus('Queued! Running again with the same photo and settings.', false);
+      refreshGallery(true);
+    }).catch(function (error) {
+      if (btn) { btn.disabled = false; btn.textContent = '↻ Run again'; }
+      setGalleryStatus('Run again failed: ' + error.message, true);
+    });
   }
 
   function cropBlob(maxW, cb) {
@@ -1656,13 +1784,35 @@ if (!window.AppView || !AppView.active()) (function () {
     setStatus('Waking the image model. Your portrait starts by itself in about a minute.');
     if (wakeId && can('delete')) fetch(API + '/portraits/' + encodeURIComponent(wakeId), { method: 'DELETE' }).catch(function () { });
     var deadline = Date.now() + 180000;
-    (function check() {
-      fetch(API + '/provider', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
-        if (j.configured && !engineAsleep(j)) { setStatus('The image model is awake. Making your portrait…'); sendPortrait(fd, true); return; }
-        if (Date.now() > deadline) { state.generating = false; updateGenerateBtn(); refreshGallery(); setStatus('The image model did not wake within 3 minutes. Press Generate to try again.', true); return; }
-        setTimeout(check, 5000);
-      }).catch(function () { setTimeout(check, 5000); });
-    })();
+    var controller = new AbortController();
+    var retryTimer;
+    function wakeTimedOut() {
+      if (controller.signal.aborted) return;
+      controller.abort();
+      clearTimeout(retryTimer);
+      state.generating = false;
+      updateGenerateBtn();
+      refreshGallery();
+      setStatus('The image model did not wake within 3 minutes. Press Generate to try again.', true);
+    }
+    var deadlineTimer = setTimeout(wakeTimedOut, deadline - Date.now());
+    async function check() {
+      var provider = null;
+      try {
+        var response = await fetch(API + '/provider', { cache: 'no-store', signal: controller.signal });
+        if (response.ok) provider = await response.json();
+      } catch (error) { /* Try the status read again within the original wake window. */ }
+      if (controller.signal.aborted) return;
+      if (Date.now() >= deadline) { wakeTimedOut(); return; }
+      if (provider && provider.configured && !engineAsleep(provider)) {
+        clearTimeout(deadlineTimer);
+        setStatus('The image model is awake. Making your portrait…');
+        sendPortrait(fd, true);
+        return;
+      }
+      retryTimer = setTimeout(check, 5000);
+    }
+    check();
   }
 
   // ── gallery ────────────────────────────────────────────────────────────────
@@ -1701,19 +1851,23 @@ if (!window.AppView || !AppView.active()) (function () {
           pending = true;
           box = '<div class="imgbox"><div class="spin"></div></div>';
         }
+        var rerunBtn = can('create')
+          ? '<button type="button" data-rerun="' + row.portrait_id + '" title="Run again with the same photo, style and settings">↻ Run again</button>'
+          : '';
         el.innerHTML = box +
           '<div class="meta"><span class="lbl">' + escapeText(row.title || styleLabel(row)) + '<span class="sub2">' + when + '</span></span>' +
           (row.status === 'done' ? '<a href="' + API + '/portraits/' + row.portrait_id + '/image?download=1" download title="Download the original">⬇</a>' : '') +
           '<button data-del="' + row.portrait_id + '" title="Delete">🗑</button></div>' +
           (row.status === 'done' ?
             '<div class="acts">' +
+            rerunBtn +
             '<a href="' + API + '/portraits/' + row.portrait_id + '/export?size=600" download title="Passport 600×600 PNG">🪪 600</a>' +
             '<a href="' + API + '/portraits/' + row.portrait_id + '/export?size=300" download title="Passport 300×300 PNG">🪪 300</a>' +
             '<a href="' + API + '/portraits/' + row.portrait_id + '/export?size=portrait" download title="Portrait 4×6 print PNG (1200×1800)">▯ 4×6</a>' +
             '<a href="' + API + '/portraits/' + row.portrait_id + '/export?size=landscape" download title="Landscape 6×4 print PNG (1800×1200)">▭ 6×4</a>' +
             '<button data-email="' + row.portrait_id + '" title="Email this portrait">✉️ Email</button>' +
             '<button data-sendto="' + row.portrait_id + '" title="Open this rendered image in an editor or another app">Edit or send image…</button>' +
-            '</div>' : '');
+            '</div>' : (row.status === 'failed' && rerunBtn ? '<div class="acts">' + rerunBtn + '</div>' : ''));
         if (!can('delete')) el.querySelector('[data-del]').remove();
         if (!can('export')) el.querySelectorAll('a[download], [data-sendto]').forEach(function (node) { node.remove(); });
         if (!can('email') || state.unavailable.email) el.querySelectorAll('[data-email]').forEach(function (node) { node.remove(); });
@@ -1723,9 +1877,12 @@ if (!window.AppView || !AppView.active()) (function () {
         }
         grid.appendChild(el);
       });
+      grid.querySelectorAll('button[data-rerun]').forEach(function (b) {
+        b.onclick = function () { rerunPortrait(b.dataset.rerun, b); };
+      });
       grid.querySelectorAll('button[data-del]').forEach(function (b) {
         b.onclick = function () {
-          fetch(API + '/portraits/' + b.dataset.del, { method: 'DELETE' }).then(function (response) { if (!response.ok) throw new Error('Delete refused (' + response.status + ')'); refreshGallery(); }).catch(function (error) { setStatus(error.message, true); loadAccess(); });
+          fetch(API + '/portraits/' + b.dataset.del, { method: 'DELETE' }).then(function (response) { if (!response.ok) throw new Error('Delete refused (' + response.status + ')'); setGalleryStatus('Portrait deleted.', false); refreshGallery(); }).catch(function (error) { setGalleryStatus(error.message, true); loadAccess(); });
         };
       });
       grid.querySelectorAll('button[data-email]').forEach(function (b) {
@@ -1734,7 +1891,7 @@ if (!window.AppView || !AppView.active()) (function () {
       grid.querySelectorAll('button[data-sendto]').forEach(function (b) {
         b.onclick = function () {
           ensureSendTo().then(function (ok) {
-            if (!ok) { setStatus('Send to… is not available on this deployment yet.', true); return; }
+            if (!ok) { setGalleryStatus('Send to… is not available on this deployment yet.', true); return; }
             window.oshalSendTo({
               type: 'image/png',
               name: 'portrait-' + String(b.dataset.sendto).slice(0, 8) + '.png',

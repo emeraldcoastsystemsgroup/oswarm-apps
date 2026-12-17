@@ -65,6 +65,17 @@ bindings:
   tools:
     - { id: lora-characters, allOf: [lora.read] }
     - { id: lora-models, allOf: [lora.read] }
+    - { id: lora-scorecard, allOf: [lora.read] }
+    - { id: lora-dataset, allOf: [lora.read] }
+    - { id: lora-create-character, allOf: [lora.source.change] }
+    - { id: lora-train, allOf: [lora.execute] }
+    - { id: lora-validate, allOf: [lora.execute] }
+    - { id: lora-improve, allOf: [lora.execute] }
+    - { id: lora-activate-model, allOf: [lora.configure] }
+    - { id: lora-overnight-toggle, allOf: [lora.execute] }
+    - { id: lora-delete-character, allOf: [lora.source.change] }
+    - { id: lora-dataset-import, allOf: [lora.configure] }
+    - { id: lora-delete-model, allOf: [lora.configure] }
     - { id: lora-editor-contract, allOf: [lora.read] }
     - { id: lora-editor-character, allOf: [lora.read] }
     - { id: lora-editor-caption, allOf: [lora.read] }

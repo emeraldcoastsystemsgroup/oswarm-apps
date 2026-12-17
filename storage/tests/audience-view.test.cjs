@@ -96,7 +96,7 @@ async function fromRoute(rows, signedIn = true) {
 
 const H = '/api/storage/home-summary', P = '/api/storage/prefs', L = '/api/storage/local/list';
 const SAVED_AT = '2026-09-28T09:00:00.000Z';
-const NOTE = 'Shows explicitly saved target preferences. Automatic means nothing is saved, so the default target is in use: OSHAL (local), unless GitHub is connected (code) or Dropbox or Google Drive is connected (files). Storage Settings and the Storage assistant show that default as the current target. A saved target is not evidence of a live connection, a successful export or provider free space. Browse and export through the existing Files surface.';
+const NOTE = 'Shows explicitly saved target preferences. Automatic means nothing is saved, so the default target is in use: Open Swarm (local), unless GitHub is connected (code) or Dropbox or Google Drive is connected (files). Storage Settings and the Storage assistant show that default as the current target. A saved target is not evidence of a live connection, a successful export or provider free space. Browse and export through the existing Files surface.';
 /** @returns {object[]} The route's two metrics (routes/home-summary.js), which it mirrors as tiles. */
 const metrics = (code, files) => [{ id: 'code-target', label: 'Saved code target', value: code }, { id: 'files-target', label: 'Saved file target', value: files }];
 /** @returns {object} A home summary as the route shapes it: tiles mirror metrics, the note item last. */
@@ -125,7 +125,7 @@ test('the route itself says what Automatic resolves to: nothing saved is the def
   const none = await fromRoute([]);
   assert.deepEqual(withoutAsOf(none), withoutAsOf(AUTOMATIC));
   assert.deepEqual(none.items.map((i) => i.text), [NOTHING_SAVED, NOTE]);
-  assert.match(none.items[1].text, /Automatic means nothing is saved, so the default target is in use: OSHAL \(local\), unless GitHub is connected \(code\) or Dropbox or Google Drive is connected \(files\)\./);
+  assert.match(none.items[1].text, /Automatic means nothing is saved, so the default target is in use: Open Swarm \(local\), unless GitHub is connected \(code\) or Dropbox or Google Drive is connected \(files\)\./);
   assert.ok(!none.items.some((i) => /No saved work yet|configured fallback/.test(i.text)), 'never the old "no saved work" or "configured fallback" copy');
   // The hand-shaped saved and failed summaries the view tests below use are what the route answers.
   assert.deepEqual(withoutAsOf(await fromRoute([SAVED_ROW])), withoutAsOf(SUMMARY));
@@ -148,7 +148,7 @@ test('the title names the effective targets; the stats, the files table and the 
   assert.deepEqual(model.actions.map((a) => [a.label, a.primary || false, a.href || null]), [['Open the assistant', true, null], ['Storage settings', false, '/api/storage']]);
   assert.deepEqual(model.stats.map(statRow), [
     ['code', 'Code target', 'GitHub', 'Saved · synthetic/oshal-demo', null], ['files', 'Files target', 'Dropbox', 'Saved', null],
-    ['connected', 'Connected stores', 2, 'GitHub, Dropbox', null], ['local', 'Files in oshal local', 3, '1.5 MB in all', null]]);
+    ['connected', 'Connected stores', 2, 'GitHub, Dropbox', null], ['local', 'Files in Open Swarm local', 3, '1.5 MB in all', null]]);
   const files = section(model, 'local-files');
   assert.deepEqual([files.kind, files.columns], ['table', ['File', { label: 'Size', align: 'right' }]]);
   // Sorted by name without regard to case, sizes in the unit that fits.
@@ -156,18 +156,18 @@ test('the title names the effective targets; the stats, the files table and the 
   assert.match(files.note, /bot subfolders are not listed here\. Browse, download and share through Files\.$/);
   const stores = section(model, 'stores');
   assert.deepEqual(stores.items.map((i) => [i.title, i.text, i.badge, i.tone || null]), [
-    ['GitHub', 'Target for code', 'Connected', 'ok'], ['Dropbox', 'Target for files', 'Connected', 'ok'], ['Google Drive', 'Not a target', 'Not connected', null], ['oshal local', 'Not a target', 'Built in', null]]);
+    ['GitHub', 'Target for code', 'Connected', 'ok'], ['Dropbox', 'Target for files', 'Connected', 'ok'], ['Google Drive', 'Not a target', 'Not connected', null], ['Open Swarm local', 'Not a target', 'Built in', null]]);
   assert.match(stores.note, /^Connected means an authorized connection is on file in Identity\./);
 });
 
 test('nothing saved, nothing connected and an empty store each read as what they are, and the table caps at twelve', async () => {
   const none = await loadCompany({ [H]: await fromRoute([]), [P]: DEFAULTS, [L]: { files: [] } }).company({});
-  assert.deepEqual([none.title, none.lede], ['Code → oshal local · Files → oshal local', 'No target saved yet: these are the automatic choices from what is connected. ' + NOTE]);
+  assert.deepEqual([none.title, none.lede], ['Code → Open Swarm local · Files → Open Swarm local', 'No target saved yet: these are the automatic choices from what is connected. ' + NOTE]);
   assert.deepEqual(none.stats.map(statRow), [
-    ['code', 'Code target', 'oshal local', 'Automatic', null], ['files', 'Files target', 'oshal local', 'Automatic', null],
-    ['connected', 'Connected stores', 0, 'Connect GitHub, Dropbox or Google Drive in Identity', 'warn'], ['local', 'Files in oshal local', 0, 'Nothing stored locally yet', null]]);
-  assert.deepEqual([section(none, 'local-files').rows.length, section(none, 'local-files').empty], [0, 'No files in the oshal local store yet.']);
-  assert.deepEqual(section(none, 'stores').items.map((i) => [i.title, i.text, i.badge]).slice(2), [['Google Drive', 'Not a target', 'Not connected'], ['oshal local', 'Target for code and files', 'Built in']]);
+    ['code', 'Code target', 'Open Swarm local', 'Automatic', null], ['files', 'Files target', 'Open Swarm local', 'Automatic', null],
+    ['connected', 'Connected stores', 0, 'Connect GitHub, Dropbox or Google Drive in Identity', 'warn'], ['local', 'Files in Open Swarm local', 0, 'Nothing stored locally yet', null]]);
+  assert.deepEqual([section(none, 'local-files').rows.length, section(none, 'local-files').empty], [0, 'No files in the Open Swarm local store yet.']);
+  assert.deepEqual(section(none, 'stores').items.map((i) => [i.title, i.text, i.badge]).slice(2), [['Google Drive', 'Not a target', 'Not connected'], ['Open Swarm local', 'Target for code and files', 'Built in']]);
   const many = { files: Array.from({ length: 15 }, (_, i) => ({ name: 'synthetic-' + String(i).padStart(2, '0') + '.txt', size: 10 })) };
   const capped = section(await loadCompany({ ...OK, [L]: many }).company({}), 'local-files');
   assert.deepEqual([capped.rows.length, / The first 12 of 15\.$/.test(capped.note), stat(await loadCompany({ ...OK, [L]: many }).company({}), 'local').value], [12, true, 15]);
@@ -194,28 +194,34 @@ test('a partial summary, a failed prefs read, a failed listing and a failed summ
     ['code', 'Code target', 'GitHub', 'Effective target could not be read (HTTP 500)', 'warn'], ['connected', 'Connected stores', 'Unavailable', 'Could not be read (HTTP 500)', 'warn']]);
   assert.deepEqual([section(noPrefs, 'stores').items.length, section(noPrefs, 'stores').empty, section(noPrefs, 'local-files').rows.length], [0, 'Connected stores could not be read (HTTP 500).', 3]);
   const noList = await loadCompany({ ...OK, [L]: { http: 500, body: {} } }).company({});
-  assert.deepEqual([statRow(stat(noList, 'local')), section(noList, 'local-files').empty, section(noList, 'local-files').rows.length], [['local', 'Files in oshal local', 'Unavailable', 'Could not be listed (HTTP 500)', 'warn'], 'The store could not be listed (HTTP 500).', 0]);
+  assert.deepEqual([statRow(stat(noList, 'local')), section(noList, 'local-files').empty, section(noList, 'local-files').rows.length], [['local', 'Files in Open Swarm local', 'Unavailable', 'Could not be listed (HTTP 500)', 'warn'], 'The store could not be listed (HTTP 500).', 0]);
   const noSummary = await loadCompany({ ...OK, [H]: { http: 500, body: undefined } }).company({});
   assert.deepEqual([noSummary.title, noSummary.lede, statRow(stat(noSummary, 'files'))], ['Code → GitHub · Files → Dropbox', 'Saved preferences could not be checked (HTTP 500).', ['files', 'Files target', 'Dropbox', 'Saved state unavailable', 'warn']]);
 });
 
 /**
- * @description Run the page's own script (the last inline block) against a stub document, so its one start step, the
- * greeting, is asserted under a view, without a view and without the kit. Any fetch is a failure: the page reads nothing on load.
+ * @description Run the page's own module (the last block) against a stub document and a stub mount, so its one start
+ * step, mounting the one chat window, is asserted under a view, without a view and without the kit. Any fetch is a
+ * failure: the page reads nothing on load.
  * @param {string|null|undefined} activeView What AppView.active() answers; undefined means no kit at all.
- * @returns {string[]} The HTML of every message appended to the log.
+ * @returns {object[]} Every mount the page asked for: the host's id and the options.
  */
-function runFull(activeView) {
-  const open = html.lastIndexOf('<script>'), src = html.slice(open + 8, html.indexOf('</script>', open));
-  const added = [];
-  const node = () => ({ className: '', innerHTML: '', value: '', scrollTop: 0, scrollHeight: 0, appendChild: (d) => added.push(d.innerHTML) });
-  const log = node(), kit = activeView === undefined ? undefined : { active: () => activeView };
-  new Function('window', 'AppView', 'document', 'fetch', src)({ AppView: kit }, kit, { getElementById: () => log, createElement: node }, () => { throw new Error('the page fetched on load'); });
-  return added;
+async function runFull(activeView) {
+  const marker = '<script type="module">', open = html.lastIndexOf(marker), loads = [];
+  const src = html.slice(open + marker.length, html.indexOf('</script>', open)).replace(/await import\(('[^']+')\)/, 'await load($1)');
+  const mounts = [], kit = activeView === undefined ? undefined : { active: () => activeView };
+  const AsyncFunction = (async () => {}).constructor;
+  await new AsyncFunction('window', 'AppView', 'document', 'fetch', 'load', src)({ AppView: kit }, kit, { getElementById: (id) => ({ id }) },
+    () => { throw new Error('the page fetched on load'); },
+    async (url) => { loads.push(url); return { mountJarvisChat: (host, options) => mounts.push({ host: host.id, ...options }) }; });
+  return Object.assign(mounts, { loads });
 }
 
-test('under an audience view the page adds no greeting and fetches nothing; without the audience, or without the kit, it greets as before', () => {
-  assert.deepEqual(runFull('company'), []);
-  assert.deepEqual(runFull(null).map((m) => m.slice(0, 27)), ['Hi — I\x27m your storage assis']);
-  assert.equal(runFull(undefined).length, 1);
+test('under an audience view the page mounts and loads nothing; without the audience, or without the kit, it is the one chat window as Storage\'s concierge', async () => {
+  const under = await runFull('company');
+  assert.deepEqual([under.length, under.loads], [0, []]);
+  const full = await runFull(null), [mounted] = full;
+  assert.deepEqual(full.loads, ['/shared/ui/js/jarvis-chat-frame.js']);
+  assert.deepEqual([mounted.host, mounted.app, mounted.bot, mounted.closable, mounted.prompts.length], ['concierge', 'storage', 'storage-assistant', false, 4]);
+  assert.equal((await runFull(undefined)).length, 1);
 });

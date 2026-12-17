@@ -32,13 +32,13 @@ test('Search is its own view with a literal placeholder for the title search it 
   assert.ok(body.indexOf('id="q"') > body.indexOf('id="view-search"') && body.indexOf('id="q"') < body.indexOf('id="view-watchlist"'));
 });
 
-test('the concierge is a sheet with two to four suggested prompts, opened from Ask, and the mood box left browse', () => {
+test('the concierge is the one chat window in a sheet opened from Ask, with two to four suggested prompts and no message box of the page\'s own', () => {
   const ask = body.slice(body.indexOf('id="askModal"'), body.indexOf('id="toast"'));
-  assert.match(ask, /id="chatq"/);
-  assert.match(ask, /id="sendBtn"/);
-  const prompts = (ask.match(/<button type="button" class="chip">/g) || []).length;
-  assert.ok(prompts >= 2 && prompts <= 4, `${prompts} suggested prompts`);
-  assert.ok(body.indexOf('id="chatq"') > body.indexOf('id="askModal"'), 'the mood box lives in the sheet only');
+  assert.match(ask, /<div class="asksheet" id="moviesConcierge" role="dialog" aria-modal="true" aria-label="Movie Concierge"><\/div>/);
+  assert.doesNotMatch(HTML, /id="chatq"|id="sendBtn"|\$\{API\}\/chat`/, 'no message box or chat request of the page\'s own');
+  assert.match(HTML, /mountJarvisChat\(host,\{app:'movies',bot:'movies-concierge',title:'Movie Concierge',closable:true,lazy:true,onClose:\(\)=>window\.closeAsk\(\)/);
+  const prompts = JSON.parse(/const PROMPTS=(\[[^\]]*\]);/.exec(HTML)[1].replace(/'/g, '"'));
+  assert.ok(prompts.length >= 2 && prompts.length <= 4, `${prompts.length} suggested prompts`);
   assert.match(body, /id="askBtn" aria-haspopup="dialog">Ask<\/button>/);
 });
 
@@ -55,7 +55,7 @@ function page(answers) {
       createElement: () => { const n = make('new'); Object.defineProperty(n, 'textContent', { set(v) { this._t = String(v); }, get() { return this._t; } }); Object.defineProperty(n, 'innerHTML', { set(v) { this._h = v; }, get() { return this._h !== undefined ? this._h : String(this._t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;'); } }); return n; },
       body: { style: {} } },
     localStorage: { getItem: () => '', setItem() {} }, setTimeout: (fn) => fn(), console: { log() {}, error() {} },
-    fetch: async (url) => ({ json: async () => (answers[String(url).split('?')[0]] || {}) }),
+    fetch: async (url) => ({ ok: true, json: async () => (answers[String(url).split('?')[0]] || {}) }),
     scrollTo() {}, addEventListener() {}, parent: null, MutationObserver: function () { this.observe = () => {}; },
   };
   sandbox.window = sandbox;

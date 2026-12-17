@@ -1,0 +1,300 @@
+{
+ "version": 1,
+ "docs": {
+  "c": {
+   "title": "C reference (cppreference)",
+   "url": "https://en.cppreference.com/w/c",
+   "read": true
+  },
+  "cpp": {
+   "title": "C++ reference (cppreference)",
+   "url": "https://en.cppreference.com/w/cpp",
+   "read": true
+  },
+  "ada": {
+   "title": "Ada Reference Manual (Ada-Europe)",
+   "url": "https://www.adaic.org/resources/add_content/standards/22rm/html/RM-TOC.html",
+   "read": false
+  },
+  "python": {
+   "title": "Python documentation",
+   "url": "https://docs.python.org/3/",
+   "read": true
+  },
+  "java": {
+   "title": "Java documentation (Oracle)",
+   "url": "https://docs.oracle.com/en/java/",
+   "read": true
+  },
+  "go": {
+   "title": "Go documentation",
+   "url": "https://go.dev/doc/",
+   "read": true
+  },
+  "typescript": {
+   "title": "TypeScript handbook",
+   "url": "https://www.typescriptlang.org/docs/",
+   "read": true
+  },
+  "javascript": {
+   "title": "JavaScript reference (MDN)",
+   "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript",
+   "read": true
+  },
+  "nodejs": {
+   "title": "Node.js documentation",
+   "url": "https://nodejs.org/docs/latest/api/",
+   "read": true
+  },
+  "rust": {
+   "title": "The Rust Programming Language",
+   "url": "https://doc.rust-lang.org/book/",
+   "read": true
+  },
+  "sql": {
+   "title": "PostgreSQL documentation",
+   "url": "https://www.postgresql.org/docs/current/",
+   "read": true
+  },
+  "linux": {
+   "title": "Linux kernel user and admin guide",
+   "url": "https://docs.kernel.org/admin-guide/",
+   "read": false
+  },
+  "rhel": {
+   "title": "Red Hat Enterprise Linux documentation",
+   "url": "https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/",
+   "read": false
+  },
+  "bash": {
+   "title": "GNU Bash manual",
+   "url": "https://www.gnu.org/software/bash/manual/",
+   "read": false
+  },
+  "yaml": {
+   "title": "YAML specification",
+   "url": "https://yaml.org/spec/1.2.2/",
+   "read": false
+  },
+  "git": {
+   "title": "Pro Git book",
+   "url": "https://git-scm.com/book/en/v2",
+   "read": true
+  },
+  "cmake": {
+   "title": "CMake documentation",
+   "url": "https://cmake.org/cmake/help/latest/",
+   "read": false
+  },
+  "vscode": {
+   "title": "Visual Studio Code documentation",
+   "url": "https://code.visualstudio.com/docs",
+   "read": false
+  },
+  "docker": {
+   "title": "Docker documentation",
+   "url": "https://docs.docker.com/",
+   "read": true
+  },
+  "podman": {
+   "title": "Podman documentation",
+   "url": "https://docs.podman.io/",
+   "read": false
+  },
+  "kubernetes": {
+   "title": "Kubernetes documentation",
+   "url": "https://kubernetes.io/docs/home/",
+   "read": true
+  },
+  "terraform": {
+   "title": "Terraform documentation",
+   "url": "https://developer.hashicorp.com/terraform/docs",
+   "read": true
+  },
+  "ansible": {
+   "title": "Ansible documentation",
+   "url": "https://docs.ansible.com/",
+   "read": false
+  },
+  "aws": {
+   "title": "AWS documentation",
+   "url": "https://docs.aws.amazon.com/",
+   "read": true
+  },
+  "azure": {
+   "title": "Microsoft Azure documentation",
+   "url": "https://learn.microsoft.com/en-us/azure/",
+   "read": true
+  },
+  "gcp": {
+   "title": "Google Cloud documentation",
+   "url": "https://cloud.google.com/docs",
+   "read": true
+  },
+  "azure-devops": {
+   "title": "Azure DevOps documentation",
+   "url": "https://learn.microsoft.com/en-us/azure/devops/",
+   "read": true
+  },
+  "jenkins": {
+   "title": "Jenkins user handbook",
+   "url": "https://www.jenkins.io/doc/book/",
+   "read": false
+  },
+  "gitlab": {
+   "title": "GitLab CI/CD documentation",
+   "url": "https://docs.gitlab.com/ee/ci/",
+   "read": false
+  },
+  "github-actions": {
+   "title": "GitHub Actions documentation",
+   "url": "https://docs.github.com/en/actions",
+   "read": true
+  },
+  "kafka": {
+   "title": "Apache Kafka documentation",
+   "url": "https://kafka.apache.org/documentation/",
+   "read": true
+  },
+  "temporal": {
+   "title": "Temporal documentation",
+   "url": "https://docs.temporal.io/",
+   "read": true
+  },
+  "prometheus": {
+   "title": "Prometheus documentation",
+   "url": "https://prometheus.io/docs/",
+   "read": true
+  },
+  "opentelemetry": {
+   "title": "OpenTelemetry documentation",
+   "url": "https://opentelemetry.io/docs/",
+   "read": true
+  },
+  "vmware": {
+   "title": "VMware vSphere documentation",
+   "url": "https://techdocs.broadcom.com/us/en/vmware-cis/vsphere.html",
+   "read": false
+  },
+  "hyper-v": {
+   "title": "Hyper-V documentation",
+   "url": "https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/",
+   "read": true
+  },
+  "windows-server": {
+   "title": "Windows Server documentation",
+   "url": "https://learn.microsoft.com/en-us/windows-server/",
+   "read": true
+  },
+  "abap": {
+   "title": "ABAP keyword documentation (SAP)",
+   "url": "https://help.sap.com/doc/abapdocu_latest_index_htm/latest/en-US/index.htm",
+   "read": false
+  },
+  "sapui5": {
+   "title": "SAPUI5 SDK",
+   "url": "https://sapui5.hana.ondemand.com/",
+   "read": false
+  },
+  "sap-gcts": {
+   "title": "SAP gCTS documentation",
+   "url": "https://help.sap.com/docs/ABAP_PLATFORM_NEW/4a368c163b08418890a406d413933ba7/f319b168e87e42149e25e13c08d002b9.html",
+   "read": false
+  },
+  "react": {
+   "title": "React documentation",
+   "url": "https://react.dev/",
+   "read": true
+  },
+  "spark": {
+   "title": "Apache Spark documentation",
+   "url": "https://spark.apache.org/docs/latest/",
+   "read": false
+  },
+  "openai": {
+   "title": "OpenAI API documentation",
+   "url": "https://platform.openai.com/docs",
+   "read": false
+  },
+  "temporal-cloud": {
+   "title": "Temporal Cloud documentation",
+   "url": "https://docs.temporal.io/cloud",
+   "read": true
+  },
+  "temporal-learn": {
+   "title": "Temporal courses (Temporal Learn)",
+   "url": "https://learn.temporal.io/",
+   "read": true
+  },
+  "html": {
+   "title": "HTML reference (MDN)",
+   "url": "https://developer.mozilla.org/en-US/docs/Web/HTML",
+   "read": true
+  },
+  "css": {
+   "title": "CSS reference (MDN)",
+   "url": "https://developer.mozilla.org/en-US/docs/Web/CSS",
+   "read": true
+  },
+  "csharp": {
+   "title": "C# documentation (Microsoft)",
+   "url": "https://learn.microsoft.com/en-us/dotnet/csharp/",
+   "read": true
+  },
+  "powershell": {
+   "title": "PowerShell documentation (Microsoft)",
+   "url": "https://learn.microsoft.com/en-us/powershell/",
+   "read": true
+  },
+  "sap-cap": {
+   "title": "SAP Cloud Application Programming Model (CAP)",
+   "url": "https://cap.cloud.sap/docs/",
+   "read": true
+  },
+  "angular": {
+   "title": "Angular documentation",
+   "url": "https://angular.dev/",
+   "read": true
+  },
+  "vue": {
+   "title": "Vue.js guide",
+   "url": "https://vuejs.org/guide/",
+   "read": true
+  },
+  "spring": {
+   "title": "Spring Boot documentation",
+   "url": "https://docs.spring.io/spring-boot/",
+   "read": true
+  },
+  "redis": {
+   "title": "Redis documentation",
+   "url": "https://redis.io/docs/latest/",
+   "read": true
+  },
+  "graphql": {
+   "title": "GraphQL documentation",
+   "url": "https://graphql.org/learn/",
+   "read": true
+  },
+  "helm": {
+   "title": "Helm documentation",
+   "url": "https://helm.sh/docs/",
+   "read": true
+  },
+  "mongodb": {
+   "title": "MongoDB documentation",
+   "url": "https://www.mongodb.com/docs/",
+   "read": false
+  },
+  "grafana": {
+   "title": "Grafana documentation",
+   "url": "https://grafana.com/docs/",
+   "read": false
+  },
+  "kotlin": {
+   "title": "Kotlin documentation",
+   "url": "https://kotlinlang.org/docs/home.html",
+   "read": false
+  }
+ }
+}

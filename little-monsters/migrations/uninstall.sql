@@ -17,9 +17,20 @@ DROP TABLE IF EXISTS lm_prep_profiles;
 -- -----------------------------------------------------------------------------
 -- 1   | maintainer@emeraldcoastsystemsgroup.com     | Include migration-037 audit data and trigger functions in the explicit teardown.
 -- 2   | maintainer@emeraldcoastsystemsgroup.com     | Include migration-042 guardian, tutor history, flashcard preference, and timeline tables in the explicit teardown.
+-- 3   | maintainer@emeraldcoastsystemsgroup.com     | Include migration-043 Read to Me tapes, bookmarks, and assignment watch tables in the explicit teardown.
+-- 4   | maintainer@emeraldcoastsystemsgroup.com     | Include migration-045 study package, topic, drill, download and study-event tables in the explicit teardown.
 -- ═══════════════════════════════════════════════════════════════════════════
 
--- The app's own tables (created by 019/021/024/026/027/028/029/042).
+-- The app's own tables (created by 019/021/024/026/027/028/029/042/043/045).
+DROP TABLE IF EXISTS lm_study_events CASCADE;
+DROP TABLE IF EXISTS lm_study_downloads CASCADE;
+DROP TABLE IF EXISTS lm_study_drills CASCADE;
+DROP TABLE IF EXISTS lm_study_topics CASCADE;
+DROP TABLE IF EXISTS lm_study_packages CASCADE;
+DROP TABLE IF EXISTS lm_read_watch_hits CASCADE;
+DROP TABLE IF EXISTS lm_read_bookmarks CASCADE;
+DROP TABLE IF EXISTS lm_read_watches CASCADE;
+DROP TABLE IF EXISTS lm_read_tapes CASCADE;
 DROP TABLE IF EXISTS lm_timelines CASCADE;
 DROP TABLE IF EXISTS lm_flashcard_study_prefs CASCADE;
 DROP TABLE IF EXISTS lm_tutor_messages CASCADE;

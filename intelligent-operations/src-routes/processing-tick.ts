@@ -12,9 +12,22 @@ import {runDetection} from './anomaly-engine';
 import {deskOf,activateDesks} from './desks';
 
 const TOLD='alerts-told',WORTH=['admitted','escalated','refired','source-resolved'],PAGE=64;
-/** Past this the tick starts nothing new. One engine call is held to ENGINE_MS below, so what is running still ends inside the kernel's 60 s. */
-const SOFT_MS=25000;
+/** Past this the tick starts no new step. The kernel's 60 s for a scheduled run count from when it fired, the wait for the package's one slot included, and its request carries neither (oshal-kernel schedule_targets.rs sends x-oshal-trigger and x-oshal-run-id only); a call ahead of the tick can hold the slot for 30 s, so the tick plans to be done 30 s after it starts running (1.9.13; it was 25 s to the last new step, with no bound on the step itself). */
+const SOFT_MS=20000;
 export const ENGINE_MS=25000;
+/** @description Per item, when the alert evaluation and the evidence capture may start one: each item must fit before its step's end by the longest of this person's last three of that kind (ITEM_MS until one is seen), and the first of each step may start up to firstBy even when its estimate overshoots, so a backlog always moves. At most max per tick (the worker's batch of 10 bounds it too); the rest stay durable for the next tick. Fast items still go ten a tick: the time decides. */
+export const LIMITS={evaluation:{end:20000,firstBy:12000,max:10},capture:{end:30000,firstBy:20000,max:10},itemMs:8000};
+/** The last three durations of each kind of item per person, kept while the package runs. */
+const costs=new Map();
+/** @description The pace of one step's items in one tick: may(i) says whether item i may start now, spent(ms) records what one took. @param owner The person. @param kind evaluation or capture. @param begun When the tick started. @param limits LIMITS or a test's. @returns {may, spent}. */
+export function pace(owner,kind,begun,limits=LIMITS){
+ const key=owner+'\u0000'+kind,{end,firstBy,max}=limits[kind],seen=()=>costs.get(key)||[];
+ const estimate=()=>seen().length?Math.max(...seen()):limits.itemMs;
+ return {
+  may:i=>{const now=Date.now();return i<max&&(now+estimate()<=begun+end||(i===0&&now<=begun+firstBy));},
+  spent:ms=>costs.set(key,[...seen(),ms].slice(-3)),
+ };
+}
 /** A step that keeps failing tells the phone once; only this long without that step failing makes its next failure news. */
 const FAILURE_QUIET_MS=900000;
 /** The kernel's shortest rail, a voice alert, refuses over 500 characters, and a refused message would otherwise hold every later one. */
@@ -109,10 +122,29 @@ async function tellFailure(ctx,owner,steps){
 }
 
 /** @description One processing tick: alarms first, then whatever fits in the time, each step apart so one failure stops only itself. Work that does not fit stays durable for the next tick. @param ctx The package context. @param engine The detection engine, held to ENGINE_MS per call. @param owner The activating person. @param read The store read that gives the saved sources. @param softMs When to stop starting new work. @returns The JSON the route answers and whether anything failed. */
-export async function processingTick(ctx,engine,owner,read,softMs=SOFT_MS){
- const soft=Date.now()+softMs,inTime=()=>Date.now()<soft,failed=[];
- const step=async(name,fallback,run)=>{try{return await run();}catch(error){failed.push(name);return {...fallback,error:unavailable(name,error)};}};
- const sources=await read('sources');
+/** @description One info line per tick naming each step's milliseconds in order, so the step that costs the minute can be named on a live kernel. A logger that throws is ignored: the tick's result never depends on it. @param ctx Route context (logger). @param spent [[step, ms]] in order. @param begun The tick's start. */
+export function reportSteps(ctx,spent,begun){
+ try{tickLogger(ctx)?.info?.({event:'operations_tick_steps',totalMs:Date.now()-begun,steps:spent.map(([name,ms])=>name+' '+ms).join(', ')},'Operations processing tick steps');}catch{}
+}
+let shared;
+/** @description The logger the line goes to: the caller's, else the native bridge's shared one (@/shared/logger), else none. @param ctx Route context. @returns A logger or null. */
+function tickLogger(ctx){
+ if(typeof ctx?.logger?.info==='function')return ctx.logger;
+ if(shared===undefined){try{shared=require('@/shared/logger').createChildLogger({module:'operations-tick'});}catch{shared=null;}}
+ return shared;
+}
+
+export async function processingTick(ctx,engine,owner,read,softMs=SOFT_MS,limits=LIMITS){
+ const begun=Date.now(),soft=begun+softMs,inTime=()=>Date.now()<soft,failed=[],spent=[];
+ const timed=async(name,run)=>{const at=Date.now();try{return await run();}finally{spent.push([name,Date.now()-at]);}};
+ const step=(name,fallback,run)=>timed(name,async()=>{try{return await run();}catch(error){failed.push(name);return {...fallback,error:unavailable(name,error)};}});
+ try{return await tickSteps(ctx,engine,owner,read,{soft,inTime,failed,timed,step,begun,limits});}
+ finally{reportSteps(ctx,spent,begun);}
+}
+
+/** @description What one tick does, in order; every step is timed through `timed`/`step`. */
+async function tickSteps(ctx,engine,owner,read,{soft,inTime,failed,timed,step,begun,limits}){
+ const sources=await timed('sources',()=>read('sources'));
  const watch=await step('the silence watch',{silenced:[],notices:[],graceUntil:null},()=>watchInstallations(ctx.pool,owner,sources));
  const notices=await step('the silence notices',{requested:watch.notices?.length||0,sent:0},()=>sendNotices(ctx,owner,watch.notices,sources));
  // What an earlier tick decided and did not get to tell, before anything slow can run.
@@ -122,15 +154,15 @@ export async function processingTick(ctx,engine,owner,read,softMs=SOFT_MS){
  if(desks.error&&!failed.includes('desk activation'))failed.push('desk activation');
  const discovery=inTime()?await step('discovery',{enabled:true},()=>runDiscovery(ctx,owner,sources,Date.now,false,soft)):{enabled:true,deferred:true};
  const anomaly=inTime()?await step('anomaly detection',{failed:0,candidates:0},()=>runDetection(ctx.pool,owner,sources,Date.now,soft)):{deferred:true,failed:0,candidates:0};
- const result=inTime()?await step('alert evaluation',{enabled:true,evaluated:0,failed:0,results:[]},()=>processPending(ctx.pool,engine,owner,Date.now,soft)):{enabled:true,evaluated:0,failed:0,results:[],deferred:true};
+ const result=inTime()?await step('alert evaluation',{enabled:true,evaluated:0,failed:0,results:[]},()=>processPending(ctx.pool,engine,owner,Date.now,soft,pace(owner,'evaluation',begun,limits))):{enabled:true,evaluated:0,failed:0,results:[],deferred:true};
  const evaluationBehind=Boolean(result.failed||result.deferred||failed.includes('alert evaluation'));
  // A resolve may be waiting behind a failed or deferred evaluation, and it would have ended the wait.
  const promoted=evaluationBehind?{results:[]}:await step('evidence for a re-fired alert',{results:[]},()=>promoteRefired(ctx.pool,owner));
  const fresh=[...(result.results||[]),...(promoted.results||[])],admitted=fresh.some(r=>['admitted','escalated'].includes(r.outcome));
  const refreshed=inTime()&&admitted&&discovery.enabled?await step('discovery',{enabled:true},()=>runDiscovery(ctx,owner,sources,Date.now,true,soft)):null;
- const evidence=inTime()?await step('evidence capture',{enabled:true,captured:0,notRequested:0,failed:0,results:[]},()=>capturePendingEvidence(ctx.pool,owner,Date.now,soft)):{enabled:true,captured:0,notRequested:0,failed:0,results:[],deferred:true};
+ const evidence=inTime()?await step('evidence capture',{enabled:true,captured:0,notRequested:0,failed:0,results:[]},()=>capturePendingEvidence(ctx.pool,owner,Date.now,soft,pace(owner,'capture',begun,limits))):{enabled:true,captured:0,notRequested:0,failed:0,results:[],deferred:true};
  // A failed read leaves this null, so nothing below writes a blank mark over the real one.
- const mark=await phoneMark(ctx.pool,owner).catch(()=>null);
+ const mark=await timed('phone mark',()=>phoneMark(ctx.pool,owner)).catch(()=>null);
  let correlation={enabled:true,correlated:false,deferred:true};
  if(inTime())correlation=await step('correlation',{enabled:true,correlated:false},()=>correlateAdmitted(ctx.pool,owner,admitted||!mark?.correlationOwed?fresh:[{outcome:'admitted'}]));
  const owed=Boolean(correlation.deferred&&(admitted||mark?.correlationOwed));

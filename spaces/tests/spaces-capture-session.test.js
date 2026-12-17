@@ -30,6 +30,8 @@ function element(id) {
     querySelectorAll() { return []; },
     querySelector() { return null; },
     getAttribute() { return null; },
+    setAttribute() {},
+    removeAttribute() {},
     reset() { this.value = ''; this.files = []; },
     focus() {},
   };
@@ -93,6 +95,7 @@ function openUploadPage(storage, answer) {
 
 /** Choose a file on a form's input and submit the form. */
 async function submit(page, formId, inputId, filename) {
+  await settle();
   page.document.getElementById(inputId).files = [{ name: filename }];
   await page.document.getElementById(formId).listeners.submit({ preventDefault() {} });
   await settle();

@@ -1,17 +1,23 @@
 """Native public-listing adapter; holds no applicant profile or model credentials."""
 from __future__ import annotations
+import ctypes
 import json
 import os
 import signal
 import subprocess
+import sys
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
 MAX_BYTES=10*1024*1024
 PROCESS_TIMEOUT=135
+_READER_DEADLINE_EXIT = 77
+_CLEANUP_FAILED_EXIT = 78
+_PR_SET_CHILD_SUBREAPER = 36
 CODES={'browser_runtime_unavailable','browser_input_invalid','browser_navigation_failed',
        'browser_read_failed','browser_response_too_large','browser_deadline_exceeded',
-       'browser_refused','challenge_detected','login_required'}
+       'browser_refused','challenge_detected','login_required','browser_process_deadline'}
 REASONS={'completion_unverified','page_limit_reached','response_limit_reached',
          'browser_deadline_exceeded','login_required','challenge_detected'}
 
@@ -29,21 +35,76 @@ def public_link(raw):
     except ValueError:
         return False
 
-def _run(command,request,env):
-    child=subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
-                           text=True,encoding='utf-8',env=env,start_new_session=True)
+def _reap_readers():
+    """Only the per-source supervisor's children are adopted here, including detached Chromium."""
+    children = Path(f'/proc/self/task/{os.getpid()}/children')
+    end = time.monotonic() + 3
+    while time.monotonic() < end:
+        try:
+            reaped, _ = os.waitpid(-1, os.WNOHANG)
+        except ChildProcessError:
+            return True
+        if reaped:
+            continue
+        for child in children.read_text().split():
+            try:
+                os.kill(int(child), signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        time.sleep(0.02)
+    return False
+
+
+def _supervise(command, deadline):
+    if ctypes.CDLL(None).prctl(_PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) != 0:
+        print('browser_runtime_unavailable', file=sys.stderr)
+        return 2
     try:
-        stdout,stderr=child.communicate(request,timeout=PROCESS_TIMEOUT)
-        return subprocess.CompletedProcess(command,child.returncode,stdout,stderr)
+        child = subprocess.Popen(command, start_new_session=True)
+    except OSError:
+        print('browser_runtime_unavailable', file=sys.stderr)
+        return 2
+    try:
+        result = child.wait(timeout=deadline)
+    except subprocess.TimeoutExpired:
+        result = _READER_DEADLINE_EXIT
+        try:
+            os.killpg(child.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        try:
+            child.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            return _CLEANUP_FAILED_EXIT
+    try:
+        return result if _reap_readers() else _CLEANUP_FAILED_EXIT
+    except OSError:
+        return _CLEANUP_FAILED_EXIT
+
+
+def _run(command, request, env):
+    supervisor = [sys.executable, str(Path(__file__).resolve()), str(PROCESS_TIMEOUT), *command]
+    child = subprocess.Popen(supervisor, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             text=True, encoding='utf-8', env=env, start_new_session=True)
+    try:
+        stdout, stderr = child.communicate(request, timeout=PROCESS_TIMEOUT + 8)
     except subprocess.TimeoutExpired as error:
-        # Kill the process group before draining pipes: killing Node alone can leave
-        # Chromium holding those pipes open forever. Exiting the ingest namespace
-        # also ends any descendant that has created its own process group.
-        try:os.killpg(child.pid,signal.SIGKILL)
-        except ProcessLookupError:pass
-        try:child.communicate(timeout=5)
-        except subprocess.TimeoutExpired:pass
+        # If containment cannot be confirmed, the ingest namespace must still end.
+        try:
+            os.killpg(child.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        try:
+            child.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
         raise SystemExit('browser_process_deadline') from error
+    if child.returncode == _CLEANUP_FAILED_EXIT:
+        raise SystemExit('browser_process_deadline')
+    if child.returncode == _READER_DEADLINE_EXIT:
+        return subprocess.CompletedProcess(command, 2, '', 'browser_process_deadline')
+    return subprocess.CompletedProcess(command, child.returncode, stdout, stderr)
+
 
 def scrape(url,max_pages):
     from . import webscrape,source_memory
@@ -107,3 +168,7 @@ def scrape(url,max_pages):
     if not jobs and value['reason'] in ('challenge_detected','login_required'):
         raise BrowserReadUnavailable(value['reason'])
     return source_memory.Feed(jobs.values(),complete=False,reason=value['reason'])
+
+
+if __name__ == '__main__':
+    sys.exit(_supervise(sys.argv[2:], float(sys.argv[1])))

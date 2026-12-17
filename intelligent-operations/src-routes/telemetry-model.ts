@@ -2,7 +2,7 @@
 import {hash} from './intake';
 const fail=(status,message)=>{throw Object.assign(Error(message),{status});};
 const clean=(v,n=512)=>typeof v==='string'&&v.length>0&&v.length<=n&&v.trim()===v&&!/[\x00-\x1f\x7f]/.test(v);
-const kinds=['host','aws-resource','azure-resource','gcp-resource','kubernetes-pod','container','workload'];
+const kinds=['host','aws-resource','azure-resource','gcp-resource','kubernetes-node','kubernetes-pod','container','workload'];
 export function streamConfiguration(input){
  if(!input||!kinds.includes(input.resourceKind)||!clean(input.idAttribute,128)||!clean(input.scopeAttribute,128))fail(400,'Choose a resource kind and explicit resource ID/scope attributes.');
  const bytes=input.maxBankBytes??2097152,rows=input.maxBankRecords??2000;

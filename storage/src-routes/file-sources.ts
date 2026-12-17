@@ -364,7 +364,7 @@ async function localPage(ctx: AppContext, sub: string, q: string): Promise<Sourc
   const files = await listLocal(ctx, sub, legacyLocalDir);
   const items = files.filter((f) => named(f.name, q)).slice(0, PAGE)
     .map((f) => item(f.name, f.size, fileSource('local', { name: f.name })));
-  return { items, folders: [], nextCursor: null, ...(!items.length ? { emptyMessage: q ? 'No matching saved file.' : 'Nothing is saved in your OSHAL-local store yet.' } : {}) };
+  return { items, folders: [], nextCursor: null, ...(!items.length ? { emptyMessage: q ? 'No matching saved file.' : 'Nothing is saved in your Open Swarm local store yet.' } : {}) };
 }
 
 /** One OSHAL-local file's bytes and type, read through the kernel's file store for this person. */
@@ -434,7 +434,7 @@ export function createFileSourceRoutes(ctx: AppContext): Router {
     const sub = callerSub(req);
     if (!sub) { res.status(401).json({ error: 'not_authenticated' }); return; }
     try { res.set('Cache-Control', 'private, no-store').json(await localPage(ctx, sub, searchWords(req))); }
-    catch (err) { refuse(res, err, 'OSHAL-local', true); }
+    catch (err) { refuse(res, err, 'Open Swarm local', true); }
   });
   router.get('/local/file', async (req: Request, res: Response) => {
     const sub = callerSub(req);
@@ -442,7 +442,7 @@ export function createFileSourceRoutes(ctx: AppContext): Router {
     try {
       const { bytes, type } = await localFile(ctx, sub, req);
       res.set('Cache-Control', 'private, no-store').set('Content-Type', type).send(bytes);
-    } catch (err) { refuse(res, err, 'OSHAL-local', false); }
+    } catch (err) { refuse(res, err, 'Open Swarm local', false); }
   });
   return router;
 }

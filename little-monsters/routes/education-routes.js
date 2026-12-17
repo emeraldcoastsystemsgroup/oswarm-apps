@@ -61,6 +61,8 @@ const education_study_routes_1 = require("./education-study-routes");
 const education_teacher_routes_1 = require("./education-teacher-routes");
 const education_tutor_routes_1 = require("./education-tutor-routes");
 const education_prep_routes_1 = require("./education-prep-routes");
+const education_read_to_me_routes_1 = require("./education-read-to-me-routes");
+const education_study_package_routes_1 = require("./education-study-package-routes");
 const education_prep_media_1 = require("./education-prep-media");
 const education_schema_1 = require("./education-schema");
 const education_authorization_1 = require("./education-authorization");
@@ -114,6 +116,7 @@ function registerEducationUiRoutes(router) {
     router.get('/email', serveFile('standard-view.html'));
     router.get('/storage', serveFile('standard-view.html'));
     router.get('/mascot.js', serveFile('lm-mascot.js'));
+    router.get('/code-drills.js', serveFile('code-drills.js'));
     router.get('/lm-voice.js', serveFile('lm-voice.js'));
     router.get('/logo.png', serveFile('little-monsters-logo.png'));
     router.get('/logo-256.png', serveFile('lm-logo-256.png'));
@@ -147,6 +150,8 @@ function mountEducationFeatureRoutes(router, ctx) {
     router.use((0, education_catalog_routes_1.createEducationCatalogRoutes)(ctx));
     router.use((0, education_assignment_routes_1.createEducationAssignmentRoutes)(ctx));
     router.use((0, education_progress_routes_1.createEducationProgressRoutes)(ctx));
+    router.use((0, education_read_to_me_routes_1.createEducationReadToMeRoutes)(ctx));
+    router.use((0, education_study_package_routes_1.createEducationStudyPackageRoutes)(ctx));
 }
 /** Create and compose all Little Monsters education API and UI routes. */
 function createEducationRoutes(ctx) {
@@ -162,4 +167,3 @@ function createEducationRoutes(ctx) {
     logger.info('Education routes registered (ribbon UIs owned by swarm-app manifest)');
     return router;
 }
-//# sourceMappingURL=education-routes.js.map

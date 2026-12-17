@@ -141,6 +141,10 @@ select{min-width:0}
 /* Your publications (N2): paper thumbnails newest first and one New at the bottom right. */
 .pub-list{padding:8px 0 96px}
 .pub-list-title{font:var(--ds-text-title);margin:0 0 16px}
+.pub-list-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 16px}
+.pub-list-head>.pub-list-title{min-width:0;margin:0}
+.pub-list-concierge{border-color:var(--ds-line-control)!important}
+.pub-list-concierge[hidden]{display:none!important}
 .pub-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .pub-card{display:grid;gap:4px;justify-items:start;align-content:start;min-height:44px;padding:0!important;border:0!important;background:transparent!important;text-align:left;font-weight:400}
 .pub-paper{display:block;width:100%;aspect-ratio:612/792;background:#fff;border:1px solid var(--ds-hairline);border-radius:6px}
@@ -175,6 +179,7 @@ select{min-width:0}
 .ds-danger-fill{background:var(--ds-bad)!important;border-color:var(--ds-bad)!important;color:var(--ds-page)!important}
 .pub-export-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;min-height:56px}
 .pub-export-name{font:600 16px/24px var(--ds-font,system-ui)}
+.pub-prepared-export:not([hidden]){display:flex;flex-basis:100%;align-items:center;min-height:44px;color:var(--ds-accent-ink)}
 .pub-help{margin:0}
 .pub-confirm-text{margin:0}
 /* Desktop (§3.3): Pages 240 | the page | Properties·Concierge 320, the tool row inside the app row, no fourth column. */
@@ -204,8 +209,12 @@ select{min-width:0}
  .publishing-foundation[data-pub-pages=closed] .pub-pane-head{padding:4px 2px 0;justify-content:center}
  .publishing-foundation[data-pub-pages=closed] .pub-pane-head h2{display:none}
  .publishing-foundation[data-pub-view=list] .ef-body{grid-template-columns:minmax(0,1fr)!important}
- .publishing-foundation[data-pub-view=list] :is(.ef-navigation,.ef-inspector,.ef-concierge,.pub-tabs){display:none!important}
+ .publishing-foundation[data-pub-view=list] :is(.ef-navigation,.ef-inspector,.pub-tabs){display:none!important}
+ .publishing-foundation[data-pub-view=list]:not([data-editor-concierge=open]) .ef-concierge{display:none!important}
  .publishing-foundation[data-pub-view=list] .ef-viewport{grid-column:1/-1;grid-row:1/3}
+ .publishing-foundation.ef-has-concierge[data-pub-view=list][data-editor-concierge=open] .ef-body{grid-template-columns:minmax(0,1fr) 320px!important}
+ .publishing-foundation.ef-has-concierge[data-pub-view=list][data-editor-concierge=open] .ef-viewport{grid-column:1}
+ .publishing-foundation.ef-has-concierge[data-pub-view=list][data-editor-concierge=open] .ef-concierge{grid-column:2;grid-row:1/3}
  .pub-cards{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
  .pub-new{position:absolute;right:24px;bottom:24px}
 }
@@ -263,3 +272,14 @@ select{min-width:0}
 .publishing-foundation[data-pub-view=list] .pub-timeline{display:none!important}
 @media(max-width:800px){.pub-comment-pin{width:44px;height:44px;min-height:44px}}
 @media(prefers-reduced-motion:reduce){button{transition:none}}
+.pub-page-thumb[data-dragging=true]{opacity:.5}
+.pub-page-thumb[data-drop-target=true]{outline:2px dashed var(--accent);outline-offset:2px;background:var(--ds-surface-3)!important}
+.pub-master-banner{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;margin:0 auto 8px;max-width:560px;border:1px solid var(--accent);border-radius:10px;background:var(--panel);font:600 14px/20px var(--ds-font,system-ui)}
+.pub-master-tools{display:grid;gap:8px;margin-top:12px}
+.pub-inline-create{display:grid;gap:8px;margin:0 0 16px;padding-bottom:12px;border-bottom:1px solid var(--ds-hairline)}
+.pub-inline-create label{margin:0}
+.pub-advanced{margin-top:12px;padding-top:8px;border-top:1px solid var(--ds-hairline)}
+.pub-advanced>summary{cursor:pointer;font:600 13px/20px var(--ds-font,system-ui);color:var(--muted);padding:6px 0}
+.pub-advanced[open]>summary{margin-bottom:8px;color:var(--ink)}
+.pub-inplace{display:grid;gap:10px;margin:12px 0;padding:12px 0;border-top:1px solid var(--ds-hairline);border-bottom:1px solid var(--ds-hairline)}
+.pub-inplace button{width:100%}

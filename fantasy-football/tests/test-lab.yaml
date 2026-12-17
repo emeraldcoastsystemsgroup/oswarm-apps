@@ -762,8 +762,9 @@ cases:
   - id: fantasy-quant
     name: Fantasy Quant read-only FLEX/waiver/matchup endpoints and approval-gated mutations
     purpose: >-
-      Drive compiled /quant/start-sit, /quant/waivers, /quant/matchup, /quant/set-lineup, and /quant/apply-waiver
-      over a hand-typed league with no ESPN connection, proving zero GET writes and owner-isolated POST updates.
+      Drive compiled /quant/start-sit, fantasy_quant_waivers (/quant/waivers), fantasy_quant_matchup (/quant/matchup),
+      /quant/set-lineup, and /quant/apply-waiver over a hand-typed league with no ESPN connection, proving zero GET
+      writes and owner-isolated POST updates.
     level: unit
     runner:
       kind: node-test
@@ -771,9 +772,10 @@ cases:
       files:
         - tests/fantasy-quant.test.js
     expected:
-      - GET /quant/start-sit, /quant/waivers, and /quant/matchup return numeric projections, floor/ceiling, posture, and FAAB bids with zero DB writes.
+      - GET /quant/start-sit, fantasy_quant_waivers (/quant/waivers), and fantasy_quant_matchup (/quant/matchup) return numeric projections, floor/ceiling, posture, and FAAB bids with zero DB writes.
       - POST /quant/set-lineup and /quant/apply-waiver enforce ownership and update starters, roster, and FAAB only when invoked.
       - Manifest and persona bind fantasy-quant and require approval before lineup or waiver mutations.
+      - The page keeps the Concierge rail and draws no chat of its own; concierge.js mounts the kernel's one chat window as fantasy-football's concierge for fantasy-quant with the starter prompts and the screen as screen_state, and sends no turn of its own.
     prerequisites:
       - runner:node-test
       - fixture:core-checkout
@@ -789,28 +791,84 @@ cases:
       timeoutMs: 30000
       maxMemoryMb: 256
     installation: never
-  - id: fantasy-quant-browser
-    name: Chromium proof for collapsible Fantasy Quant Concierge rail
+  - id: fantasy-one-chat-window
+    name: The Concierge rail is the one chat window as Fantasy Quant's concierge
     purpose: >-
-      Verify in headless Chromium at 1440x900 and 412x915 across light-blue and midnight themes that the Fantasy Quant
-      Concierge rail collapses cleanly, pins its composer flush to the bottom, answers numeric FLEX starts, and gates mutations.
+      Drive the shipped page in headless Chromium at 1440x900 and at 412x915 on a touch screen, with the kernel's one
+      chat window served from a kernel platform export (OSHAL_KERNEL_PLATFORM; refused, never skipped, without one), a
+      scripted model and page-shaped Fantasy Football reads. Intelligent Sports opens the same page. A recorder refusal
+      also exercises the saved league's read-only lineup recovery.
     level: browser
     runner:
       kind: node-test
       scope: package
       files:
-        - tests/fantasy-quant-browser.test.cjs
+        - tests/fantasy-one-chat-window.test.js
     expected:
-      - Right rail opens on desktop, collapses via close and toggle buttons, and starts closed on 412x915 with zero horizontal overflow.
-      - Composer stays bottom-pinned with zero outer rail scrollbar, >= 4.5:1 button contrast, numeric FLEX replies, and approval card gating.
+      - The rail holds the window (concierge=fantasy-football, bot=fantasy-quant), which fills it (the right column at full height on a desktop, the whole screen on a phone) and shows its model menu, Files, Tap to talk, Keep trying and New and Recent conversations.
+      - A model picked for the request rides on the turn, which reaches fantasy-quant's door as fantasy-football with the screen on context.screen_state - the view, the board, the league on screen with its manualId or leagueId and season, the leagues in the League menu and the board's own words - and without the old rail's activeView, activeBoard and selectedLeague keys.
+      - The page draws no transcript, composer or chat request of its own, nothing scrolls sideways, no page error; the window's Close hides the rail and the Concierge button brings the same conversation back.
+      - A set_lineup card runs only after Approve, once, and the board of the hand-typed league on screen is read again.
+      - APP-FANTASY-LINEUP-RECOVERY-001 makes one read for the selected league after a recorder 503, shows the lineup and says recording could not be confirmed. A second refusal names the unavailable lineup and offers the existing retry.
+      - FANTASY-SELECTED-HISTORY-002 switches leagues while the previous start/sit record is loading. Only the selected league’s history appears beneath its lineup.
     prerequisites:
       - runner:node-test
-      - fixture:core-checkout
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+      - harness:kernel-platform-export
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Stop the fixture server.
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: phone-wizard
+    name: The league walkthrough keeps Continue clear of the Jarvis button on a phone
+    purpose: "Guard 0.4.1: the real page in a stand-in for Today, a new person with no league (the walkthrough opens by itself), at 412x915, 390x844 and 360x780 with touch and at 1440x900. Intelligent Sports opens the same page."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-phone-wizard.test.js
+    expected:
+      - On a phone Continue is not under the floating Jarvis button on the first screen nor at the end of the page, and nothing else to tap is under it at the end.
+      - The walkthrough starts within the top 30% of the screen; nothing scrolls sideways; the desktop keeps Continue at the right end of its bar.
+      - Opening the walkthrough writes nothing and raises no page error.
+    prerequisites:
+      - runner:node-test
       - runtime:store-pinned-toolchain
       - runtime:chromium
     sideEffects: none
     isolation:
-      mode: disposable
+      mode: none
     limits:
-      timeoutMs: 60000
+      timeoutMs: 120000
+    installation: never
+  - id: fantasy-playoff-sim
+    name: Remaining-schedule P(playoffs) simulation and variance objective
+    purpose: >-
+      Verify Backlog A2 (spec 2.2.5): deterministic remaining-schedule simulation over standings and remaining
+      regular-season fixtures reports P(playoffs) before and after waiver claims and trades, and proves a team
+      two games out prefers the higher-variance option a bubble team does not.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-playoff-sim.test.js
+    expected:
+      - Schedule simulation is deterministic, breaks record ties by pointsFor, and parses ESPN mSettings+mTeam standings.
+      - A team two games out gains more P(playoffs) from a higher-variance boom/bust waiver claim or trade (ranking it first) than from a higher-SV steady option, while a bubble team prefers the steady option.
+      - Missing standings after week 1 or missing remaining fixtures degrade cleanly with available false and an explicit reason, falling back to SV ranking.
+      - Compiled /season, /waivers, /trades, and /quant/waivers routes report P(playoffs) baseline, with-move, and delta for both hand-typed and ESPN-shaped leagues, and the surface renders them and round-trips optional standings.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
     installation: never

@@ -9,7 +9,7 @@ description: >-
   iPhone/LiDAR/drone capture), walk the Gaussian splat in a WebGL viewer, get live
   "walk/pan" guidance while you film, and paint Wi-Fi coverage onto the map.
   Handheld, imported, or sim-drone capture — one 3D space.
-version: 0.10.1
+version: 0.10.4
 
 artifacts:
   accepts:
@@ -27,6 +27,7 @@ testing:
   version: 1
   catalog: tests/test-lab.yaml
 status: active
+lastingStorage: true
 
 source:
   type: git-subdir

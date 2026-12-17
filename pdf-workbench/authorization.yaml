@@ -388,6 +388,19 @@ bindings:
         - document.view
         - document.read
         - document.export
+    - id: pdf-document-export-link
+      method: POST
+      path: /documents/:document/export
+      allOf:
+        - document.view
+        - document.read
+        - document.export
+    - id: pdf-document-navigate
+      method: GET
+      path: /documents/:document/navigate
+      allOf:
+        - document.view
+        - document.read
     - id: pdf-document-export-format
       method: GET
       path: /documents/:document/export/:format
@@ -461,6 +474,20 @@ bindings:
         - document.view
         - document.read
         - document.delete
+    - id: pdf-delete-source
+      allOf:
+        - document.view
+        - document.read
+        - document.delete
+    - id: pdf-export
+      allOf:
+        - document.view
+        - document.read
+        - document.export
+    - id: pdf-go-to-page
+      allOf:
+        - document.view
+        - document.read
   bots:
     - id: b28df8cb-1a16-40a4-9b3e-3da4d8f1c129
       allOf:

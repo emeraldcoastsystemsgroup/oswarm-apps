@@ -59,6 +59,9 @@ def score_text(title: str, description: str, terms: set[str]) -> int:
 # in the native dialect.
 # ═════════════════════════════════════════════════════════════════════════════
 
+MAX_ACTIVE_AGE_DAYS = 60
+
+
 def _active_true() -> str:
     """The `active` predicate for whichever backend is live.
 
@@ -67,6 +70,17 @@ def _active_true() -> str:
     as a hard error rather than coercing it — the query would not run at all. Same
     shape as the on/off pair in db.deactivate_missing()."""
     return "active = TRUE" if config.POSTGRES else "active = 1"
+
+
+def _within_active_age(alias: str = "", max_age_days: int = MAX_ACTIVE_AGE_DAYS) -> str:
+    """Effective posted date within max_age_days (day 60 active, day 61+ archived) for both SQLite and Postgres."""
+    prefix = f"{alias}." if alias else ""
+    days = max(1, int(max_age_days))
+    if config.POSTGRES:
+        eff = f"COALESCE({prefix}posted_date, ({prefix}first_seen_at AT TIME ZONE 'UTC')::date)"
+        return f"({eff} IS NULL OR {eff} >= ((now() AT TIME ZONE 'UTC')::date - {days}))"
+    eff = f"COALESCE(NULLIF({prefix}posted_date, ''), date({prefix}first_seen_at))"
+    return f"({eff} IS NULL OR {eff} >= date('now', '-{days} days'))"
 
 
 def _recent_where(days: int) -> tuple[str, tuple]:
@@ -196,7 +210,7 @@ def rescore_all() -> int:
         # base `career_postings` in postgres — every column read here is objective, so the
         # compat view's two RLS-filtered joins would be dead weight over 1.4M rows.
         sql = (f"SELECT id, title, description FROM {db.read_postings_table()} "
-               f"WHERE {_active_true()}")
+               f"WHERE {_active_true()} AND {_within_active_age()}")
         for r in _iter_postings(conn, sql):
             s = score_text(r["title"], r["description"], terms)
             db.user_set(conn, r["id"], fit_score=s)   # keyword fit is per-user
@@ -219,10 +233,45 @@ def rescore_recent(days: int = 10) -> int:
     with db.connect() as conn:
         where, params = _recent_where(days)
         sql = (f"SELECT id, title, description FROM {db.read_postings_table()} "
-               f"WHERE {_active_true()} AND ({where} OR {_never_matched_where()})")
+               f"WHERE {_active_true()} AND {_within_active_age()} AND ({where} OR {_never_matched_where()})")
         for r in _iter_postings(conn, sql, params):
             s = score_text(r["title"], r["description"], terms)
             db.user_set(conn, r["id"], fit_score=s)   # keyword fit is per-user
+            n += 1
+        conn.commit()
+    return n
+
+
+def rescore_new() -> int:
+    """Persist keyword fit once per owner/job. Existing fit is the durable progress receipt.
+
+    A failed transaction leaves jobs eligible; no timestamp watermark can lose an old
+    unmatched job. Removed identities are tombstones even when they have no fit yet.
+    Explicit rescore_all/rescore_recent remain available for changed profile/evidence.
+    """
+    terms, n = _career_terms(), 0
+    with db.connect() as conn:
+        if config.POSTGRES:
+            pending = ("NOT EXISTS (SELECT 1 FROM career_user_job_scores s WHERE s.posting_id=p.id "
+                       "AND s.user_sub=? AND s.fit_score IS NOT NULL) AND NOT EXISTS "
+                       "(SELECT 1 FROM career_user_applications a WHERE a.posting_id=p.id "
+                       "AND a.user_sub=? AND a.status='dismissed')")
+            params = (db.require_sub(), db.require_sub())
+        else:
+            if config.MULTIUSER:
+                from .signal_migrations import migrate
+                migrate(conn)
+                pending = ("NOT EXISTS (SELECT 1 FROM user_signals s WHERE s.posting_id=p.id "
+                           "AND (s.fit_score IS NOT NULL OR s.status='dismissed'))")
+            else:
+                pending = "p.fit_score IS NULL AND COALESCE(p.status,'new') <> 'dismissed'"
+            params = ()
+        # Materialize identities before touching description-heavy corpus rows.
+        sql = (f"WITH pending AS MATERIALIZED (SELECT p.id FROM {db.corpus_table()} p "
+               f"WHERE p.{_active_true()} AND {_within_active_age('p')} AND {pending}) "
+               f"SELECT p.id,p.title,p.description FROM pending ids CROSS JOIN {db.corpus_table()} p ON p.id=ids.id")
+        for row in _iter_postings(conn, sql, params):
+            db.user_set(conn, row['id'], fit_score=score_text(row['title'], row['description'], terms))
             n += 1
         conn.commit()
     return n

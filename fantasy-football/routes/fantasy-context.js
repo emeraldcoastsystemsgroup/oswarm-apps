@@ -28,6 +28,7 @@ const connectors_routes_1 = require("@/app/routes/connectors-routes");
 const connector_tenancy_1 = require("@/app/routes/connector-tenancy");
 const fantasy_leagues_1 = require("@/features/fantasy-leagues");
 const fantasy_manual_1 = require("./fantasy-manual");
+const fantasy_playoff_sim_1 = require("./fantasy-playoff-sim");
 const fantasy_store_1 = require("./fantasy-store");
 const log = (0, logger_1.createChildLogger)({ module: 'fantasy-football-context' });
 /** HTTP options. A failed read logs at warn — the box runs at info, so debug would be invisible. */
@@ -158,7 +159,8 @@ async function espnContext(pool, sub, req) {
     return { ok: true, ctx: {
             source: 'espn', key: leagueId, season: req.season, week, settings, teams, own,
             matchups: schedule.matchups, scheduleFailure: schedule.failure, byes: {},
-            faab: shape?.faab ?? null, lastWeek: shape?.lastWeek ?? DEFAULT_LAST_WEEK, playoffStart: shape?.playoffStart ?? null, cred,
+            faab: shape?.faab ?? null, lastWeek: shape?.lastWeek ?? DEFAULT_LAST_WEEK, playoffStart: shape?.playoffStart ?? null,
+            standings: shape?.standings ?? [], playoffTeams: shape?.playoffTeams ?? null, cred,
         } };
 }
 /**
@@ -205,10 +207,12 @@ async function espnShape(season, leagueId, teamId, cred) {
     const budget = Number(acq.acquisitionBudget);
     const spent = Number(team?.transactionCounter?.acquisitionBudgetSpent) || 0;
     const regular = Number(body.settings?.scheduleSettings?.matchupPeriodCount);
+    const { standings, playoffTeams } = (0, fantasy_playoff_sim_1.extractEspnStandings)(body);
     return { shape: {
             faab: acq.isUsingAcquisitionBudget && Number.isFinite(budget) ? { budget, spent } : null,
             lastWeek: Number(body.status?.finalScoringPeriod) || DEFAULT_LAST_WEEK,
             playoffStart: Number.isFinite(regular) && regular > 0 ? regular + 1 : null,
+            standings, playoffTeams,
         }, failure: null };
 }
 /**
@@ -253,7 +257,9 @@ async function manualContext(pool, sub, req) {
             teams, own, matchups: manualMatchups(m), scheduleFailure: null,
             byes: Object.fromEntries(Object.entries(m.byes).map(([k, v]) => [Number(k), v])),
             faab: m.faab ? { budget: m.faab.budget, spent: m.faab.spent } : null,
-            lastWeek: m.lastWeek, playoffStart: m.playoffStart, cred: null,
+            lastWeek: m.lastWeek, playoffStart: m.playoffStart,
+            standings: m.standings ? [...m.standings] : [],
+            playoffTeams: m.playoffTeams ?? null, cred: null,
         } };
 }
 /**

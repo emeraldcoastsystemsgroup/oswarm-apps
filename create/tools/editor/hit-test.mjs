@@ -8,8 +8,9 @@ import { number, validateProject } from './model-validation.mjs';
  * @returns {{x:number,y:number}} Layer-local point in project pixels. */
 export function worldToLayer(layer, point) {
   const angle = -layer.rotation * Math.PI / 180, x = point.x - layer.x - layer.w / 2, y = point.y - layer.y - layer.h / 2;
-  return { x: x * Math.cos(angle) - y * Math.sin(angle) + layer.w / 2,
-    y: x * Math.sin(angle) + y * Math.cos(angle) + layer.h / 2 };
+  const fx = layer.flipX ? -1 : 1, fy = layer.flipY ? -1 : 1;
+  return { x: (x * Math.cos(angle) - y * Math.sin(angle)) * fx + layer.w / 2,
+    y: (x * Math.sin(angle) + y * Math.cos(angle)) * fy + layer.h / 2 };
 }
 
 function painted(color) { return color !== 'transparent' && !/^#[a-f0-9]{3}0$|^#[a-f0-9]{6}00$/i.test(color); }
@@ -65,7 +66,7 @@ function contains(layer, point, tolerance) {
   if (layer.type === 'path') return vectorHit(layer, point, tolerance);
   if (layer.type === 'group') return rectangle(point, layer.w, layer.h, tolerance);
   if (layer.type === 'image') return rectangle(point, layer.w, layer.h, tolerance);
-  if (layer.type === 'text') return painted(layer.fill) && rectangle(point, layer.w, layer.h, tolerance);
+  if (layer.type === 'text') return (painted(layer.fill) || (Boolean(layer.stroke) && layer.strokeWidth > 0)) && rectangle(point, layer.w, layer.h, tolerance);
   return primitiveHit(layer,point,tolerance);
 }
 

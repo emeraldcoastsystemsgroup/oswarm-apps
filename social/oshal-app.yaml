@@ -29,7 +29,7 @@ description: >-
   input — then publishes to multiple platforms at once (LinkedIn + Facebook + X).
   AI drafting runs on the comms bot; publishing uses your per-user connector
   tokens. Human-approved — nothing posts until you click Publish.
-version: 1.7.3
+version: 1.7.7
 status: active
 
 source:
@@ -179,6 +179,7 @@ routes:
 
 migrations:
   - migrations/001-social-content.sql
+  - migrations/002-draft-destination.sql
 
 ribbon:
   hideFrameworkItems:

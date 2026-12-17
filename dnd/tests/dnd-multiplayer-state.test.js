@@ -105,6 +105,8 @@ class MockPool {
     if (/SELECT slug, sheet FROM dnd_characters/.test(sql)) return this.sheetRows();
     if (/SELECT seq, kind, content, payload FROM dnd_archive/.test(sql)) return this.rows([]);
     if (/SELECT COALESCE\(MAX\(seq\),0\)\+1 AS n FROM dnd_archive/.test(sql)) return this.rows([{ n: this.archiveRows.length + 1 }]);
+    if (/SELECT COALESCE\(MAX\(seq\),0\) AS seq FROM dnd_archive/.test(sql)) return this.rows([{ seq: this.archiveRows.length }]);
+    if (/FROM dnd_snapshots|INTO dnd_snapshots/.test(sql)) return this.rows([]);
     if (/INSERT INTO dnd_archive/.test(sql)) {
       this.archiveRows.push({ seq: params[2], kind: params[3], content: params[4] });
       return this.rows([]);

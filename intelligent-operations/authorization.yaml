@@ -911,3 +911,18 @@ bindings:
       path: /replays
       allOf:
         - records.write
+    - id: specialist-analyses-post
+      method: POST
+      path: /specialist-analyses
+      allOf:
+        - records.write
+    - id: specialist-analyses-get
+      method: GET
+      path: /specialist-analyses/:ticketId
+      allOf:
+        - app.open
+    - id: specialist-analyses-head
+      method: HEAD
+      path: /specialist-analyses/:ticketId
+      allOf:
+        - app.open

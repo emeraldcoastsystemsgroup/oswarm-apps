@@ -1,5 +1,8 @@
 import{test}from'node:test';import assert from'node:assert/strict';import{createRequire}from'node:module';import{randomUUID}from'node:crypto';
+import{readFile}from'node:fs/promises';
 import{fixture}from'./fixture.mjs';import{inspectOffice}from'../../routes/office-editor/importers.mjs';
+import{renderOffice}from'../../routes/office-editor/formats.mjs';
+import{initial}from'../../tools/office/model.mjs';
 const{chromium}=createRequire(import.meta.url)('playwright');
 async function setup(t,kind='pptx',width=1440){const f=await fixture({http:true}),browser=await chromium.launch({headless:true});t.after(async()=>{await browser.close();await f.close();});const page=await browser.newPage({viewport:{width,height:1000}}),errors=[];page.on('pageerror',error=>errors.push(error.message));page.on('dialog',dialog=>dialog.accept());t.after(()=>assert.deepEqual(errors,[]));await page.goto(f.origin+'/api/presentations/editor/app?kind='+kind);try{await page.locator('html[data-office-ready=true]').waitFor();}catch(error){console.error('Office startup diagnostic:',await page.locator('body').innerText(),errors);throw error;}return{f,page};}
 const capture=(page,name)=>process.env.OSHAL_OFFICE_SCREENSHOTS?page.screenshot({path:process.env.OSHAL_OFFICE_SCREENSHOTS+'/'+name+'.png',fullPage:true}):Promise.resolve();
@@ -8,6 +11,25 @@ async function openProperties(page){if(await page.locator('.ef-inspector').isVis
 async function insertItem(page,label){if(await page.locator('.office-bottom-bar').isVisible())await page.locator('.office-bottom-bar').getByRole('button',{name:'Insert',exact:true}).click();else await page.getByRole('button',{name:'Insert ▾',exact:true}).click();await page.getByRole('menuitem',{name:label,exact:true}).click();await page.locator('dialog.ds-layer[open]').waitFor({state:'detached'});}
 const closeSheet=page=>page.locator('dialog.ds-layer[open]').getByRole('button',{name:'Done',exact:true}).click();
 async function property(page,key,value){await openProperties(page);const field=page.locator('[data-editor-property="'+key+'"]');await field.fill(value);await field.press('Tab');await page.waitForFunction(key=>!document.querySelector('[data-editor-property="'+key+'"]')?.disabled,key);}
+test('RTF is a reachable real saved Word download on phone and desktop without changing the saved revision',async t=>{
+ for(const width of[412,1440])await t.test(String(width),async t=>{
+  const{page}=await setup(t,'docx',width),editor=page.locator('.office-word-page [contenteditable=true]').first();
+  await editor.fill('Résumé 中文 🌍');await page.getByRole('button',{name:'Save',exact:true}).click();
+  await page.locator('#save-state').filter({hasText:'Saved · revision 1'}).waitFor();const saved=await model(page);
+  await page.locator('#office-export').click();const row=page.locator('.office-export-row').filter({hasText:'Rich text (.rtf)'});
+  await capture(page,'rtf-export-'+width);
+  const button=row.getByRole('button',{name:'Download Rich text (.rtf)',exact:true});assert.ok((await button.boundingBox()).height>=44);
+  const received=page.waitForEvent('download');await button.click();const download=await received;
+  assert.match(download.suggestedFilename(),/\.rtf$/);assert.equal(await download.failure(),null);
+  const bytes=await new Promise(async(resolve,reject)=>{try{const stream=await download.createReadStream(),chunks=[];for await(const chunk of stream)chunks.push(chunk);resolve(Buffer.concat(chunks));}catch(error){reject(error);}});
+  assert.match(bytes.toString('ascii'),/^\{\\rtf1/);assert.ok(bytes.toString('ascii').includes('\\u20013?'));
+  assert.equal((await model(page)).revision,saved.revision);assert.equal((await model(page)).dirty,false);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ });
+});
+test('RTF is absent from presentation and spreadsheet Export sheets',async t=>{
+ for(const kind of['pptx','xlsx'])await t.test(kind,async t=>{const{page}=await setup(t,kind);await page.locator('#document-name').click();await page.getByRole('menuitem',{name:'Export…',exact:true}).click();assert.equal(await page.locator('.office-export-row').filter({hasText:'Rich text (.rtf)'}).count(),0);});
+});
 test('PowerPoint has direct selectable objects, real properties, durable saves and an actual editable PPTX',async t=>{const{f,page}=await setup(t);await insertItem(page,'Rectangle');await property(page,'fill','#e11d48');await property(page,'strokeWidth','3');await property(page,'width','350');await page.getByRole('button',{name:'Save',exact:true}).click();await page.locator('#save-state').filter({hasText:'Saved · revision 1'}).waitFor();const saved=await model(page),rectangle=saved.model.pages[0].objects.find(object=>object.type==='rect');assert.equal(rectangle.fill,'#e11d48');assert.equal(rectangle.strokeWidth,3);assert.equal(rectangle.width,350);await page.reload();await page.locator('html[data-office-ready=true]').waitFor();assert.equal((await model(page)).id,saved.id);await capture(page,'desktop-pptx');await page.getByRole('button',{name:'More',exact:true}).click();await page.getByRole('menuitem',{name:'Objects…',exact:true}).click();await page.locator('[data-select-object="'+rectangle.id+'"]').click();await page.locator('dialog.ds-layer[open]').waitFor({state:'detached'});await property(page,'x','125');await page.getByRole('button',{name:'Undo',exact:true}).click();assert.equal((await model(page)).model.pages[0].objects.find(object=>object.id===rectangle.id).x,rectangle.x);await page.getByRole('button',{name:'Redo',exact:true}).click();await page.getByRole('button',{name:'Save',exact:true}).click();await page.locator('#save-state').filter({hasText:'Saved · revision 2'}).waitFor();const response=await page.request.get(f.origin+'/api/presentations/editor/documents/'+saved.id+'/revisions/2/content?format=pptx');assert.equal(response.status(),200,response.status()===200?undefined:await response.text());const actual=await f.context('alice').store.inspect(await response.body());assert.equal(actual.model.pages[0].objects.find(object=>object.id===rectangle.id).x,125);});
 test('Word edits text on the page, preserves formatting and saves the focused draft before shared assistant handoff',async t=>{const{f,page}=await setup(t,'docx');const editor=page.locator('.office-word-page [contenteditable=true]').first();await editor.fill('A directly editable report');await page.locator('[data-editor-property="fontSize"]').fill('20');await page.locator('[data-editor-property="fontSize"]').press('Tab');await page.locator('[data-editor-property="bold"]').check();const context=await page.evaluate(async()=>{const api=await import('/shared/ui/js/document-handoff.js');window.officeHandoff=await api.beginDocumentHandoff();return window.officeHandoff.context;});assert.equal(context.app,'presentations');assert.equal(context.fields.revision,1);const source=(await f.context('alice').store.read(context.recordId)).document,block=source.model.pages[0].blocks[0];assert.equal(block.runs[0].text,'A directly editable report');assert.equal(block.runs[0].style.fontSize,20);assert.equal(block.runs[0].style.bold,true);await f.context('alice').store.save(source.id,{baseRevision:1,requestKey:randomUUID(),operations:[{op:'update-block',page:source.model.pages[0].id,id:block.id,patch:{runs:[{text:'Same document, changed through its actual editing operation',style:block.runs[0].style}]}}]});await page.evaluate(()=>window.officeHandoff.refresh());assert.equal(await page.locator('.office-word-page [contenteditable=true]').first().textContent(),'Same document, changed through its actual editing operation');await page.getByRole('button',{name:'Undo',exact:true}).click();assert.equal(await page.locator('.office-word-page [contenteditable=true]').first().textContent(),'A directly editable report');});
 test('Excel calculates editable formulas and range styles, then persists and exports real workbook cells',async t=>{const{f,page}=await setup(t,'xlsx');for(const[key,value]of [['A1','2'],['A2','3'],['B1','=SUM(A1:A2)*2']]){await page.locator('[data-cell="'+key+'"]').click();assert.equal(await page.locator('.ef-inspector').isVisible(),true,'the Format pane is docked on a desktop');await page.locator('#cell-value').fill(value);await page.getByRole('button',{name:'Apply',exact:true}).click();}assert.equal(await page.locator('[data-cell=B1]').textContent(),'10');await page.locator('[data-cell=A1]').click();await page.locator('[data-cell=B2]').click({modifiers:['Shift']});await openProperties(page);await page.locator('[data-editor-property="bold"]').check();await property(page,'fill','#eff6ff');await page.getByRole('button',{name:'Save',exact:true}).click();await page.locator('#save-state').filter({hasText:'Saved · revision 1'}).waitFor();const saved=await model(page),sheet=saved.model.sheets[0];assert.equal(sheet.cells.A1.style.bold,true);assert.equal(sheet.cells.B1.value,'=SUM(A1:A2)*2');const response=await page.request.get(f.origin+'/api/presentations/editor/documents/'+saved.id+'/revisions/1/content?format=xlsx');assert.equal(response.status(),200,response.status()===200?undefined:await response.text());const actual=await inspectOffice(await response.body());assert.equal(actual.model.sheets[0].cells.B1.value,'=SUM(A1:A2)*2');assert.equal(actual.model.sheets[0].cells.B2.style.fill,'#eff6ff');});
@@ -25,3 +47,67 @@ test('Office keeps insert and arrange commands in reachable 44px menus with keyb
 });
 
 test('mobile shape and cell selection keep the document visible until Properties is requested',async t=>{for(const kind of ['pptx','xlsx'])await t.test(kind,async t=>{const{page}=await setup(t,kind,412);if(kind==='pptx')await insertItem(page,'Rectangle');else await page.locator('[data-cell=A1]').click();assert.equal(await page.locator('.ef-inspector').isVisible(),false);await openProperties(page);assert.equal(await page.locator('.ef-inspector').isVisible(),true);assert.equal(await page.locator('[data-editor-property=fill]').isVisible(),true);await closeSheet(page);assert.equal(await page.locator('.ef-inspector').isVisible(),false);});});
+
+test('MEDIA-OFFICE-PROTECTED-DOWNLOAD-001 uses the exact saved Word revision link',async t=>{
+ const {f,page}=await setup(t,'docx');
+ const editor=page.locator('.office-word-page [contenteditable=true]').first();
+ await editor.fill('Saved label count 14');
+ await page.getByRole('button',{name:'Save',exact:true}).click();
+ await page.locator('#save-state').filter({hasText:'Saved · revision 1'}).waitFor();
+ const saved=await model(page);
+ await page.locator('#office-export').click();
+ const word=page.locator('.office-export-row').filter({hasText:'Word file (.docx)'}).getByRole('button',{name:'Download',exact:true});
+ const [file]=await Promise.all([page.waitForEvent('download',{timeout:20000}),word.click()]);
+ const path='/api/presentations/editor/documents/'+saved.id+'/revisions/1/content?format=docx';
+ assert.equal(file.url(),f.origin+path);
+ assert.match(file.suggestedFilename(),/\.docx$/);
+ const stream=await file.createReadStream(),chunks=[];
+ for await(const chunk of stream)chunks.push(chunk);
+ const received=await inspectOffice(Buffer.concat(chunks));
+ assert.match(JSON.stringify(received.model),/Saved label count 14/);
+ assert.equal((await model(page)).revision,saved.revision);
+});
+
+test('MEDIA-OFFICE-ORIGINAL-DOWNLOAD-003 downloads the exact imported original after editing', async t => {
+ const {f,page}=await setup(t,'docx');
+ const name='Retained source.docx';
+ const mime='application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+ const original=await renderOffice(initial('docx','Retained source'));
+ await page.locator('#document-name').click();
+ const [chooser]=await Promise.all([
+  page.waitForEvent('filechooser'),
+  page.getByRole('menuitem',{name:'Open a file…',exact:true}).click(),
+ ]);
+ await chooser.setFiles({name,mimeType:mime,buffer:original});
+ const conversion=page.locator('#accept-conversion');
+ await page.locator('#import-review[open]').waitFor();
+ if(await conversion.isVisible())await conversion.check();
+ await page.locator('#confirm-import').click();
+ await page.locator('#import-review').waitFor({state:'hidden'});
+ await page.locator('.office-word-page [contenteditable=true]').first().fill('Changed editable copy');
+ await page.getByRole('button',{name:'Save',exact:true}).click();
+ await page.locator('#save-state').filter({hasText:'Saved · revision 2'}).waitFor();
+ const saved=await model(page);
+ await page.locator('#office-export').click();
+ const download=page.locator('.office-export-row').filter({hasText:'Original import'}).getByRole('button',{name:'Download',exact:true});
+ const [file]=await Promise.all([page.waitForEvent('download',{timeout:10000}),download.click()]);
+ const path=f.origin+'/api/presentations/editor/documents/'+saved.id+'/original';
+ assert.equal(file.url(),path+'?download=1');
+ assert.equal(file.suggestedFilename(),name);
+ assert.deepEqual(await readFile(await file.path()),original);
+ const [typed,attachment,other]=await Promise.all([
+  page.request.get(path),
+  page.request.get(path+'?download=1'),
+  page.request.get(path+'?download=1',{headers:{'x-office-test-owner':'bob'}}),
+ ]);
+ assert.equal(typed.headers()['content-type'],mime);
+ assert.equal(attachment.headers()['content-type'],'application/octet-stream');
+ assert.deepEqual(await typed.body(),original);
+ assert.equal(other.status(),404);
+ const alice=f.context('alice');
+ alice.state.denied.add('document.export');
+ assert.equal((await page.request.get(path+'?download=1')).status(),403);
+ const savedAfter=(await alice.store.read(saved.id)).document;
+ assert.equal(savedAfter.revision,2);
+ assert.match(JSON.stringify(savedAfter.model),/Changed editable copy/);
+});

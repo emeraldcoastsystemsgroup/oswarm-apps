@@ -16,12 +16,13 @@
 """
 from __future__ import annotations
 
-from . import pull_checkpoint, source_maintenance, source_memory, source_requests, source_review
+from . import closures, pull_checkpoint, pull_details, source_maintenance, source_memory, source_requests, source_review
 import argparse
 import csv
 import json
 import sys
 from collections import Counter
+from functools import partial
 
 from . import ats, config, db, discover, enrich, match, resolve, seeds, stories
 
@@ -224,16 +225,18 @@ def _scrape_source(r, pull):
     with db.connect() as conn:
         counts = source_memory.ingest(conn, r["id"], postings)
         added = {"new": counts["new"], "seen": counts["changed"] + counts["unchanged"], "closed": counts["closed"],
-                 "skipped": counts["skipped"], "confirmed": int(counts["complete"]), "unconfirmed": int(not counts["complete"])}
+                 "skipped": counts["skipped"], "confirmed": int(counts["complete"]), "unconfirmed": int(not counts["complete"]),
+                 "rekeyed": counts["rekeyed"], "possible_rekey": counts["possible_rekey"]}
         if pull:
             pull.settle(conn, r["id"], **added)
     skip_note = f", {counts['skipped']} skipped" if counts["skipped"] else ""
+    skip_note += f", {counts['rekeyed']} re-keyed" if counts["rekeyed"] else ""
     outcome = "complete" if counts["complete"] else "partial; existing jobs kept"
     print(f"   {r['name']:<28} {len(postings):>4} received (+{counts['new']} new, {counts['changed']} changed, {counts['unchanged']} unchanged, {counts['closed']} closed{skip_note}; {outcome})", flush=True)
     return added
 
 
-def cmd_scrape(a):
+def cmd_scrape(a, *, require_readable=False):
     db.init_db()
     dropped0 = db.dropped_fields()
     # Programmatic callers scrape one company and pass no `all`.
@@ -250,7 +253,14 @@ def cmd_scrape(a):
     for r in rows:
         if not pull or pull.claim(r):
             totals.update(_scrape_source(r, pull))
+    if require_readable and full and totals["unconfirmed"] and not (totals["confirmed"] or totals["new"] or totals["seen"]):
+        raise SystemExit(f"Career pull failed: 0 of {totals['unconfirmed']} job sources returned readable results.")
+    described = pull_details.stage(pull, rows) if full else {"detail_reads": 0}
     tail = f" {totals['skipped']} skipped (no title)." if totals["skipped"] else ""
+    if described["detail_reads"]:
+        tail += f" Descriptions kept: {described['described']} of {described['detail_reads']} job pages read."
+    if totals["rekeyed"] or totals["possible_rekey"]:
+        tail = f" {totals['rekeyed']} re-keyed (kept as the same job); {totals['possible_rekey']} of the closed may be re-keyed.{tail}"
     continued = f" Continued after {pull.resumes} interruption{'s' if pull.resumes > 1 else ''}." if pull and pull.resumes else ""
     print(f"\nScrape done: {totals['new']} new, {totals['seen']} refreshed, {totals['closed']} closed.{tail} Sources: {totals['confirmed']} confirmed, {totals['unconfirmed']} unconfirmed.{continued}")
     _report_dropped(dropped0)
@@ -258,6 +268,7 @@ def cmd_scrape(a):
         source_review.after_pull(pull_started)
         source_maintenance.after_pull(pull_started)
     if pull:
+        closures.write_receipt(pull.started_at, pull.resumes)
         pull.finish()
 
 
@@ -824,7 +835,7 @@ def build_parser():
     s = sub.add_parser("scrape"); s.add_argument("--company"); s.add_argument("--list"); s.add_argument("--all", action="store_true")
     s.add_argument("--limit", type=int)
     s.add_argument("--fresh", action="store_true", help="with --all: read every source, even if a stopped pull could continue")
-    s.set_defaults(func=cmd_scrape)
+    s.set_defaults(func=partial(cmd_scrape, require_readable=True))
 
     s = sub.add_parser("source-review", help="recheck sources the pull could not read and write the report")
     s.add_argument("--max-sources", type=int); s.set_defaults(func=cmd_source_review)

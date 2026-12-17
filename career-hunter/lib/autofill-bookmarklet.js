@@ -101,8 +101,8 @@ function profileSections(careerDb, applyProfile) {
   const career = record(careerDb);
   const overlay = record(applyProfile);
   return [overlay, record(overlay.profile), record(overlay.contact), record(overlay.address),
-    record(overlay.legal), record(overlay.eligibility), record(career.profile),
-    record(career.contact), career];
+    record(overlay.legal), record(overlay.eligibility), record(record(career.profile).application_contact),
+    record(career.profile), record(career.contact), record(career.application_contact), career];
 }
 
 /** Add one nonempty bounded value to the normalized bookmarklet payload. */
@@ -130,6 +130,7 @@ function addContactFields(target, sections) {
     addressLine1: ['address_line_1', 'addressLine1', 'address1', 'street_address', 'streetAddress'],
     addressLine2: ['address_line_2', 'addressLine2', 'address2', 'apartment', 'suite'],
     postalCode: ['postal_code', 'postalCode', 'zip_code', 'zipCode', 'zip'], country: ['country', 'country_name', 'countryName'],
+    stateAbbrev: ['state_abbrev', 'stateAbbrev', 'state_code', 'stateCode'],
     linkedin: ['linkedin', 'linkedin_url', 'linkedinUrl'], website: ['website', 'portfolio', 'portfolio_url', 'portfolioUrl'],
     github: ['github', 'github_url', 'githubUrl'], currentCompany: ['current_company', 'currentCompany', 'current_employer'],
     currentTitle: ['current_title', 'currentTitle', 'job_title', 'jobTitle'],
@@ -317,8 +318,8 @@ function runtimeAutofill(profile, definitions, selectors, family) {
     else if (outcome === 'existing') outcomes.existing.push(definition.label);
   }
   const site = family[0].toUpperCase() + family.slice(1);
-  alert(`OSHAL offline autofill (${site}): filled ${outcomes.filled.length} field(s). `
-    + 'Review every answer. OSHAL did not directly upload, click, navigate, call the network, or submit. '
+  alert(`Open Swarm offline autofill (${site}): filled ${outcomes.filled.length} field(s). `
+    + 'Review every answer. Open Swarm did not directly upload, click, navigate, call the network, or submit. '
     + 'The page can react to field-change events, so watch it and verify the final state.');
   return outcomes;
 }
@@ -348,7 +349,7 @@ function createAutofillBookmarklet(profile) {
   const selectors = JSON.stringify(DIRECT_SELECTORS);
   const coreFields = JSON.stringify(CORE_FIELDS);
   const payload = encodedPayload(fields);
-  return `javascript:(()=>{const CORE_FIELDS=${coreFields};${functions};const family=runtimeFamily(globalThis.location?.hostname);if(!family){alert('OSHAL offline autofill refused this unrecognized site. No profile data was decoded and no fields were changed.');return;}const bytes=Uint8Array.from(atob('${payload}'),c=>c.charCodeAt(0));const profile=JSON.parse(new TextDecoder().decode(bytes));void runtimeAutofill(profile,${definitions},${selectors},family);})()`;
+  return `javascript:(()=>{const CORE_FIELDS=${coreFields};${functions};const family=runtimeFamily(globalThis.location?.hostname);if(!family){alert('Open Swarm offline autofill refused this unrecognized site. No profile data was decoded and no fields were changed.');return;}const bytes=Uint8Array.from(atob('${payload}'),c=>c.charCodeAt(0));const profile=JSON.parse(new TextDecoder().decode(bytes));void runtimeAutofill(profile,${definitions},${selectors},family);})()`;
 }
 
 module.exports = { CORE_FIELDS, FIELD_DEFINITIONS, createAutofillBookmarklet, normalizeAutofillProfile };

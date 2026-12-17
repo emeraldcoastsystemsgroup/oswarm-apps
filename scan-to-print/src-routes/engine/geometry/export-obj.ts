@@ -17,7 +17,7 @@ export function toObj(mesh: TriMesh, name = 'oshal_part'): string {
   const object = sanitizeSolidName(name, 'oshal_part');
   const normals = recomputeNormals(mesh);
   const lines: string[] = [
-    '# oshal scan-to-print OBJ export',
+    '# Open Swarm Scan to Print OBJ export',
     `# vertices ${mesh.vertices.length} triangles ${mesh.triangles.length}`,
     `o ${object}`,
   ];

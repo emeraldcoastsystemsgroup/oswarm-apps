@@ -65,6 +65,7 @@ const kalshi_trends_1 = require("./kalshi-trends");
 const kalshi_pops_1 = require("./kalshi-pops");
 const kalshi_grade_1 = require("./kalshi-grade");
 const kalshi_scan_cron_1 = require("./kalshi-scan-cron");
+const kalshi_approvals_read_1 = require("./kalshi-approvals-read");
 /** One turn of the calibration rebuild over the caller's own tables (lib/kalshi-calibration-store.js). */
 const calibrationStore = require('../lib/kalshi-calibration-store');
 const log = (0, logger_1.createChildLogger)({ module: 'kalshi-routes' });
@@ -646,6 +647,7 @@ function createKalshiRoutes(ctx) {
             res.status(503).json({ error: err.message });
         }
     });
+    (0, kalshi_approvals_read_1.registerKalshiApprovalsReadRoutes)(router, pool, log);
     return router;
 }
 //# sourceMappingURL=kalshi-routes.js.map

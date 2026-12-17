@@ -21,7 +21,7 @@ A package with no model at all shows "none (T0, no model in the loop)".
 Tokens per unit and models verified read "not yet measured" / "none recorded" until the P0 and P1 generators exist;
 a number in those columns is never typed by hand.
 
-Coverage: 87 packages, 87 rated, 0 unrated.
+Coverage: 89 packages, 89 rated, 0 unrated.
 
 | Package | Memory MiB low / high (basis) | Feature | Unit | Tier | Generation | Degrade | Tokens per unit | Models verified |
 |---|---|---|---|---|---|---|---|---|
@@ -40,6 +40,7 @@ Coverage: 87 packages, 87 rated, 0 unrated.
 | camera | 32 / 128 (declared) | camera-nl-control | camera instruction | T1 | none | disable | not yet measured | none recorded |
 | capability-ideation | 32 / 64 (declared) | capability-ideation-run | capability ideation ticket | T3 | none | disable | not yet measured | none recorded |
 | capability-ideator | 32 / 128 (declared) | capability-discovery | capability discovery report | T3 | none | disable | not yet measured | none recorded |
+| career-coaching | 32 / 128 (declared) | none (T0, no model in the loop) | | | | | | |
 | career-hunter | 64 / 256 (declared) | career-assistant | career assistant task | T4 | none | disable | not yet measured | none recorded |
 | career-hunter | 64 / 256 (declared) | job-fit-scoring | job posting fit score | T2 | none | template | not yet measured | none recorded |
 | career-hunter | 64 / 256 (declared) | application-packet | tailored resume and cover letter | T3 | none | disable | not yet measured | none recorded |
@@ -49,6 +50,7 @@ Coverage: 87 packages, 87 rated, 0 unrated.
 | career-hunter | 64 / 256 (declared) | linkedin-profile-draft | profile draft turn | T2 | none | disable | not yet measured | none recorded |
 | career-hunter | 64 / 256 (declared) | profile-ingest | resume or artifact ingest | T2 | none | disable | not yet measured | none recorded |
 | career-hunter | 64 / 256 (declared) | story-review | story review answer | T2 | none | template | not yet measured | none recorded |
+| career-hunter | 64 / 256 (declared) | application-answers | written application answer draft | T2 | none | disable | not yet measured | none recorded |
 | circuit-lab | 288 / 1152 (declared) | circuit-engineer-chat | engineer chat turn | T4 | none | disable | not yet measured | none recorded |
 | classroom-experience | 16 / 64 (declared) | assistant-handoff | assistant request | T1 | none | disable | not yet measured | none recorded |
 | cloud | 64 / 256 (declared) | cloud-op | cloud operation ticket | T4 | none | disable | not yet measured | none recorded |
@@ -72,6 +74,7 @@ Coverage: 87 packages, 87 rated, 0 unrated.
 | email-summarizer | 64 / 256 (declared) | reply-draft | reply draft | T2 | none | disable | not yet measured | none recorded |
 | email-summarizer | 64 / 256 (declared) | comms-ticket | communications ticket | T3 | none | disable | not yet measured | none recorded |
 | embodied | 544 / 2176 (declared) | embodied-concierge-chat | concierge chat turn | T3 | none | disable | not yet measured | none recorded |
+| engineering-shelf | 16 / 64 (declared) | none (T0, no model in the loop) | | | | | | |
 | fantasy-football | 32 / 128 (declared) | fantasy-quant-concierge | question | T2 | hosted | template | not yet measured | none recorded |
 | feeds | 32 / 128 (declared) | feeds-curation-ticket | feeds ticket | T3 | none | disable | not yet measured | none recorded |
 | finance | 64 / 256 (declared) | money-brief | money brief | T3 | none | disable | not yet measured | none recorded |
@@ -92,6 +95,7 @@ Coverage: 87 packages, 87 rated, 0 unrated.
 | identity | 64 / 256 (declared) | identity-review-ticket | identity review ticket | T2 | none | disable | not yet measured | none recorded |
 | intelligent-career | 32 / 128 (declared) | none (T0, no model in the loop) | | | | | | |
 | intelligent-operations | 192 / 768 (declared) | incident-rca | incident ticket | T3 | none | disable | not yet measured | none recorded |
+| intelligent-operations | 192 / 768 (declared) | specialist-analysis | specialist analysis ticket | T2 | none | disable | not yet measured | none recorded |
 | intelligent-processing | 32 / 128 (declared) | alert-rca | promoted alert ticket | T3 | none | disable | not yet measured | none recorded |
 | intelligent-sports | 32 / 128 (declared) | none (T0, no model in the loop) | | | | | | |
 | jarvis-experience | 16 / 64 (declared) | assistant-handoff | assistant request | T1 | none | disable | not yet measured | none recorded |
@@ -122,6 +126,7 @@ Coverage: 87 packages, 87 rated, 0 unrated.
 | portrait-studio | 32 / 128 (declared) | portrait-generation | portrait | T0 | hosted | disable | not yet measured | none recorded |
 | presentations | 128 / 512 (declared) | ai-outline-draft | deck, document or sheet outline | T2 | none | template | not yet measured | none recorded |
 | presentations | 128 / 512 (declared) | deck-guide | guide chat turn | T2 | none | disable | not yet measured | none recorded |
+| presentations | 128 / 512 (declared) | meeting-recap-summary | meeting recap summary notes | T2 | none | template | not yet measured | none recorded |
 | print-ingest | 32 / 128 (declared) | print-queue-classify | printed document | T1 | none | template | not yet measured | none recorded |
 | publishing-studio | 384 / 1536 (declared) | publishing-editing-command | editing command | T1 | none | disable | not yet measured | none recorded |
 | pumpkin | 32 / 128 (declared) | guest-reply | in-character reply | T2 | none | template | not yet measured | none recorded |
@@ -137,7 +142,6 @@ Coverage: 87 packages, 87 rated, 0 unrated.
 | social | 128 / 512 (declared) | daily-social-digest | daily digest | T3 | none | disable | not yet measured | none recorded |
 | social | 128 / 512 (declared) | linkedin-content-post | LinkedIn post ticket | T2 | none | disable | not yet measured | none recorded |
 | spaces | 32 / 128 (declared) | none (T0, no model in the loop) | | | | | | |
-| sports-edge | 32 / 128 (declared) | team-news-classification | news item | T1 | none | template | not yet measured | none recorded |
 | sports-edge | 32 / 128 (declared) | sports-quant-concierge | question | T2 | hosted | template | not yet measured | none recorded |
 | spotify | 64 / 256 (declared) | music-concierge-chat | concierge chat turn | T2 | none | disable | not yet measured | none recorded |
 | spotify | 64 / 256 (declared) | spotify-ticket | music request ticket | T4 | none | disable | not yet measured | none recorded |

@@ -9,8 +9,9 @@ import { readRemoteOnly } from './career-match-prefs';
 import type { AppContext } from '@/app/composition/app-context';
 import { recordManualApplyRun } from '@/app/apply-run-ledger';
 import { countNewMatches, fetchBoardPage, LAND_PROB, HIGH_WIN } from './career-board-feed';
-import { fullyRemoteSql, readJobSearchScope } from './career-search-scope';
+import { fullyRemoteSql, readJobSearchScope, SEARCH_SCOPE_FILE } from './career-search-scope';
 import {
+  PREVIEW_SCREEN_CSS,
   buildPreviewHtml,
   resolveContainedRegularFile,
   resolvePreviewPath,
@@ -18,12 +19,15 @@ import {
 import { runCareerCliAsync, runCareerCliAwait } from './career-engine-dispatch';
 import { rejectEngineStart } from './career-engine-response';
 import { parseEngineJson } from './career-targets';
-import { callerSub, openUserDb, userPaths } from './career-user-store';
+import { callerSub, careerTenant, openUserDb, userPaths } from './career-user-store';
 import { InsightsNotReady, readAnalytics } from './career-insights';
 import { randomUUID } from 'crypto';
-import { nativeRunInProgress } from './career-engine-runner';
+import { nativeEngineRunStatus, nativeRunInProgress, releaseRun, tryAcquireRun } from './career-engine-runner';
 const boardState = require('../lib/career-board-state');
 const applicationDraft = require('../lib/career-application-draft');
+const workflowRoutes = require('../lib/career-workflow-routes');
+const regenerateRoutes = require('../lib/career-regenerate-routes');
+const applicationWorkflow = require('../lib/career-application-workflow');
 const manualSubmission = require('../lib/career-manual-submission');
 const feedback = require('../lib/career-job-feedback');
 const experienceBank = require('../lib/career-experience-bank');
@@ -32,6 +36,20 @@ import {registerCareerProgressRoutes} from './career-progress';
 const pay = require('../lib/career-pay');
 const fit = require('../lib/career-fit');
 const emailUpdates = require('../lib/career-email-updates');
+const pastedDetails = require('../lib/career-pasted-details');
+const companySent = require('../lib/career-company-sent');
+const place = require('../lib/career-job-place');
+const jobDetails = require('../lib/career-job-details');
+const docxExport = require('../lib/career-docx-export');
+const jobAge = require('../lib/career-job-age');
+const regen = require('../lib/career-regenerate');
+const coverLetter = require('../lib/career-cover-letter');
+const didntGoThrough = require('../lib/career-didnt-go-through');
+const submitArchive = require('../lib/career-submit-archive');
+const historyArchive = require('../lib/career-history-archive');
+const statusBatch = require('../lib/career-status-batch');
+import * as fs from 'fs';
+import * as path from 'path';
 
 const logger = createChildLogger({ module: 'career-board-routes' });
 const ALLOWED_STATUS = new Set([
@@ -49,16 +67,36 @@ async function getJobs(ctx: AppContext, req: Request, res: Response): Promise<vo
   const userSub = callerSub(req);
   if (!userSub) { res.status(401).json({ error: 'unauthorized' }); return; }
   const db = openUserDb(userSub);
-  if (!db) { res.json({ jobs: [], empty: true }); return; }
+  if (!db) { res.json({ jobs: [], empty: true, asOfDate: companySent.asOfDateString(), home: place.homeView(homeOrNone(userSub)) }); return; }
   const started = Date.now();
+  let scope: ReturnType<typeof readJobSearchScope> = null;
   try {
     const query=await matchedBoardQuery(ctx,userSub,req.query as Record<string,unknown>);
-    const state = boardState.readBoardState(userPaths(userSub).userDir);
-    const currentQueue=Object.entries(state.jobs).filter(([,value])=>(value as {favorite?:boolean,workflowEnteredAt?:string,applicationDraft?:unknown}).favorite||(value as {workflowEnteredAt?:string}).workflowEnteredAt||(value as {applicationDraft?:unknown}).applicationDraft).map(([id])=>Number(id));
-    const result = fetchBoardPage(db, query, readJobSearchScope(userPaths(userSub).userDir),
-      query.status === 'saved' ? boardState.favoriteIds(state) : query.status==='queue'&&query.current==='1'?currentQueue:undefined, feedback.read(userPaths(userSub).userDir), boardState.favoriteIds(state));
-    const emails = emailUpdates.read(userPaths(userSub).userDir);
-    result.jobs = result.jobs.map(job => emailUpdates.decorate(emails, boardState.decorateJob(state, job)));
+    const userDir = userPaths(userSub).userDir;
+    const state = boardState.readBoardState(userDir);
+    const archIds = boardState.archivedIds(state, userDir) as number[];
+    const callerExcluded = statusBatch.parseExcludeIds(req.query.exclude) as number[];
+    const archSet = new Set<number>([...callerExcluded, ...archIds]);
+    const failedMap: Map<number,{what?:string;next?:string;action?:string;endedAt?:string|null;captchaBlocked?:boolean}> = (query.status === 'saved' || query.status === 'queue')
+      ? (didntGoThrough.failedItemsByPosting ? didntGoThrough.failedItemsByPosting(userDir, db) : new Map([...didntGoThrough.failedPostingIds(userDir, db)].map((id: number) => [id, {}])))
+      : new Map();
+    const failedIds = new Set<number>(failedMap.keys());
+    const activeFailedIds = [...failedIds].filter((id) => !archSet.has(id));
+    const excludedSet = query.status === 'saved' ? new Set<number>([...callerExcluded, ...archIds, ...failedIds]) : archSet;
+    const stateQueueIds=Object.entries(state.jobs).filter(([id,value])=>!archSet.has(Number(id))&&((value as {favorite?:boolean,workflowEnteredAt?:string,applicationDraft?:unknown,archived?:boolean}).archived!==true&&((value as {favorite?:boolean}).favorite||(value as {workflowEnteredAt?:string}).workflowEnteredAt||(value as {applicationDraft?:unknown}).applicationDraft))).map(([id])=>Number(id));
+    const currentQueue = [...new Set<number>([...stateQueueIds, ...activeFailedIds])];
+    scope = readJobSearchScope(userDir);
+    const result = fetchBoardPage(db, query, scope,
+      query.status === 'saved' ? boardState.savedStageIds(state,db,excludedSet) : query.status==='queue'&&query.current==='1'?currentQueue:undefined, feedback.read(userDir), boardState.favoriteIds(state,db), boardState.pinnedIds(state).filter((id: number) => !excludedSet.has(id)), [...excludedSet], query.status === 'queue' ? activeFailedIds : []);
+    const emails = emailUpdates.read(userDir), nowMs = Date.now(), sentCounts = companySent.companySentCounts(db, nowMs), folders = regen.packetFolders(userDir), genMap = regen.generationStatusMap(userDir);
+    result.jobs = result.jobs.map(job => {
+      const id = Number(job.id), receipt = state.jobs[id] || null;
+      const decorated = companySent.decorateJobSentAndAge(workflowRoutes.decorate(db,userDir,emailUpdates.decorate(emails, boardState.decorateJob(state, job))), sentCounts, nowMs);
+      const withPrep = regen.decorateGenerationStatus(companySent.decoratePreparedDate(decorated, { userDir, folders, receipt, nowMs }), receipt, genMap);
+      if (query.status !== 'queue') return withPrep;
+      const failedInfo = failedMap.get(id);
+      return { ...withPrep, failedApply: Boolean(failedInfo), failedCaptcha: Boolean(failedInfo?.captchaBlocked), failedReason: failedInfo?.what || null, failedNext: failedInfo?.next || null, failedAt: failedInfo?.endedAt || null };
+    });
     logger.info({
       userSub,
       sort: req.query.sort || 'ai',
@@ -68,29 +106,72 @@ async function getJobs(ctx: AppContext, req: Request, res: Response): Promise<vo
       poolSize: result.poolSize,
       ms: Date.now() - started,
     }, 'career board feed served');
-    res.json({...result, exclusions:feedback.read(userPaths(userSub).userDir)});
+    res.json({...result, asOfDate:companySent.asOfDateString(nowMs), exclusions:feedback.read(userPaths(userSub).userDir), home:place.homeView(scope)});
   } catch (err) {
     if (err instanceof pay.PayRangeError) { const failure=err as {code:string,message:string}; res.status(400).json({error: failure.code, message: failure.message}); return; }
+    if (err instanceof place.PlaceFilterError) { const failure=err as {code:string,message:string}; res.status(400).json({error: failure.code, code: failure.code, message: failure.message, home: place.homeView(scope)}); return; }
     logger.error({ err, userSub, ms: Date.now() - started }, 'career jobs read failed');
     res.status(500).json({ error: 'read failed' });
   } finally { try { db.close(); } catch (err) { logger.warn({ err }, 'career jobs database close failed'); } }
 }
 
-/** @description Read the owner's existing status buckets without confusing pipeline records with new matches. @param db Owner database. @returns Bucket totals and labels. */
+function hasCorpus(db: NonNullable<ReturnType<typeof openUserDb>>): boolean {
+  try {
+    return !!db.prepare("SELECT 1 FROM corpus.sqlite_master WHERE type='table' AND name='postings_corpus'").get();
+  } catch { return false; }
+}
+
+/** @description Read the owner's existing status buckets without counting unapplied postings older than 60 days. @param db Owner database. @returns Bucket totals and labels. */
 function statusBuckets(db: NonNullable<ReturnType<typeof openUserDb>>) {
-  const raw=db.prepare('SELECT status, COUNT(*) AS n FROM user_signals GROUP BY status').all() as {status:string|null,n:number}[];
+  const withCorpus = hasCorpus(db);
+  const activeOrApplied = `(s.status IN ('applied','interview','offer','rejected') OR (s.applied_at IS NOT NULL AND s.applied_at<>'') OR ${jobAge.sqlWithinActiveAge('p')})`;
+  const raw = withCorpus
+    ? [
+        ...(db.prepare(
+          `SELECT s.status, COUNT(*) AS n
+             FROM user_signals s
+             JOIN corpus.postings_corpus p ON p.id=s.posting_id
+            WHERE s.status IN ('promoted','generated','deferred','applied','interview','offer','rejected','dismissed')
+              AND ${activeOrApplied}
+            GROUP BY s.status`,
+        ).all() as { status: string | null; n: number }[]),
+        ...(db.prepare(
+          "SELECT status, COUNT(*) AS n FROM user_signals WHERE status IS NULL OR status = 'new' GROUP BY status",
+        ).all() as { status: string | null; n: number }[]),
+      ]
+    : (db.prepare('SELECT status, COUNT(*) AS n FROM user_signals GROUP BY status').all() as { status: string | null; n: number }[]);
   const buckets=new Map<string,number>();let total=0;
   for(const row of raw){const key=row.status||'(scored)';buckets.set(key,(buckets.get(key)||0)+row.n);total+=row.n;}
   const byStatus=[...buckets].map(([status,n])=>({status,n})).sort((a,b)=>b.n-a.n);
-  return {buckets,total,byStatus};
+  return {buckets,total,byStatus,withCorpus};
 }
 
 /** @description Keep known pipeline counts when matching preferences or area cannot be read, without inventing a zero. @param ctx Package context. @param userSub Original owner. @param db Owner database. @param state Owner saved state. @returns Exact count or unknown. */
 async function matchCount(ctx: AppContext, userSub: string, db: NonNullable<ReturnType<typeof openUserDb>>, state: {jobs:Record<string,unknown>}): Promise<number|null> {
   try{
     const remote=await readRemoteOnly(ctx.pool,userSub,{strict:true})?'1':'';
-    return countNewMatches(db,{remote},readJobSearchScope(userPaths(userSub).userDir),boardState.favoriteIds(state),feedback.read(userPaths(userSub).userDir));
+    return countNewMatches(db,{remote},readJobSearchScope(userPaths(userSub).userDir),boardState.favoriteIds(state,db),feedback.read(userPaths(userSub).userDir));
   }catch(error){logger.warn({error,userSub},'career match count unavailable');return null;}
+}
+
+/** Each person's new-match count with what it was counted from. Counting reads every recent posting (seconds on a large corpus), and every stats read counted again, so reads held the package (1.85.0: GET /jobs/stats answered 503 "package response stalled" on Production). The count is kept until anything it is counted from changes: the corpus, the person's database, saved jobs, matching area, Not interested feedback, or the remote-only preference. */
+const matchCounts = new Map<string, {key: string; value: number|null}>();
+/** @description What one person's match count is counted from, as one string of each source's size and change time. @param userSub Original owner. @param remote The remote-only preference as read now. @returns The fingerprint. */
+function matchSources(userSub: string, remote: string): string {
+  const paths = userPaths(userSub), dir = paths.userDir;
+  const stamp = (file: string): string => { try { const st = fs.statSync(file); return st.size + ':' + st.mtimeMs; } catch { return '-'; } };
+  return [remote, stamp(paths.corpusDb), stamp(paths.userDb), ...['job-board-state.json', SEARCH_SCOPE_FILE, 'job-feedback.json'].map(name => stamp(path.join(dir, name)))].join('|');
+}
+/** @description The person's new-match count: the kept one while nothing it is counted from changed, else counted now and kept. @param ctx Package context. @param userSub Original owner. @param db Owner database. @param state Owner saved state. @returns Exact count or unknown. */
+async function keptMatchCount(ctx: AppContext, userSub: string, db: NonNullable<ReturnType<typeof openUserDb>>, state: {jobs:Record<string,unknown>}): Promise<number|null> {
+  let remote: string;
+  try { remote = await readRemoteOnly(ctx.pool, userSub, {strict: true}) ? '1' : ''; }
+  catch (error) { logger.warn({error, userSub}, 'career match count unavailable'); return null; }
+  const key = matchSources(userSub, remote), kept = matchCounts.get(userSub);
+  if (kept?.key === key) return kept.value;
+  const value = await matchCount(ctx, userSub, db, state);
+  if (value !== null) matchCounts.set(userSub, {key, value}); else matchCounts.delete(userSub);
+  return value;
 }
 
 /** @description Read actual saved/pipeline activity and the separate actionable-match set for this owner. @param ctx Package context. @param req Caller request. @param res Response. @returns Completion. */
@@ -98,14 +179,38 @@ async function getJobStats(ctx: AppContext, req: Request, res: Response): Promis
   const userSub=callerSub(req);
   if(!userSub){res.status(401).json({error:'unauthorized'});return;}
   const db=openUserDb(userSub);
-  if(!db){res.json({byStatus:[],total:0,applied:0,interviewing:0,saved:0,queued:0,tracked:0,matches:0,empty:true});return;}
+  const includeMatches = req.query?.includeMatches !== '0';
+  if(!db){res.json({byStatus:[],total:0,applied:0,interviewing:0,saved:0,queued:0,tracked:0,matches:includeMatches ? 0 : null,empty:true});return;}
   try{
-    const {buckets,total,byStatus}=statusBuckets(db),applied=buckets.get('applied')||0,interviewing=buckets.get('interview')||0;
-    const state=boardState.readBoardState(userPaths(userSub).userDir),ids=Object.entries(state.jobs).filter(([,value])=>(value as {favorite?:boolean,workflowEnteredAt?:string,applicationDraft?:unknown}).favorite||(value as {workflowEnteredAt?:string}).workflowEnteredAt||(value as {applicationDraft?:unknown}).applicationDraft).map(([id])=>Number(id));
-    const queued=ids.length?Number((db.prepare(`SELECT COUNT(*) AS n FROM user_signals WHERE status IN ('promoted','generated','deferred') AND posting_id IN (${ids.map(()=>'?').join(',')})`).get(...ids) as {n:number}).n):0;
-    const matches=await matchCount(ctx,userSub,db,state);
+    const {buckets,total,byStatus,withCorpus}=statusBuckets(db),applied=buckets.get('applied')||0,interviewing=buckets.get('interview')||0;
+    const userDir=userPaths(userSub).userDir,state=boardState.readBoardState(userDir),failedIds=didntGoThrough.failedPostingIds(userDir,db),archSet=new Set<number>(boardState.archivedIds(state, userDir));
+    const stateQueueIds=Object.entries(state.jobs).filter(([id,value])=>!archSet.has(Number(id))&&(value as {archived?:boolean}).archived!==true&&((value as {favorite?:boolean,workflowEnteredAt?:string,applicationDraft?:unknown}).favorite||(value as {workflowEnteredAt?:string}).workflowEnteredAt||(value as {applicationDraft?:unknown}).applicationDraft)).map(([id])=>Number(id));
+    const activeFailedIds=[...failedIds].filter((id)=>!archSet.has(id));
+    const ids=[...new Set<number>([...stateQueueIds, ...activeFailedIds])];
+    const withResPath = (() => { try { return (db.prepare('PRAGMA table_info(user_signals)').all() as {name?:string}[]).some((c) => c.name === 'resume_path'); } catch { return false; } })();
+    const prepPred = withResPath
+      ? "s.status IN ('promoted','generated','deferred') AND (s.status = 'generated' OR COALESCE(s.resume_path,'') <> '')"
+      : "s.status = 'generated'";
+    const failedClause = activeFailedIds.length
+      ? ` OR (s.posting_id IN (${activeFailedIds.map(()=>'?').join(',')}) AND COALESCE(s.status,'') NOT IN ('applied','interview','offer','rejected','dismissed'))`
+      : '';
+    const queuedSql = withCorpus
+      ? `SELECT COUNT(*) AS n FROM user_signals s JOIN corpus.postings_corpus p ON p.id=s.posting_id WHERE s.posting_id IN (${ids.map(()=>'?').join(',')}) AND ((${prepPred} AND ${jobAge.sqlWithinActiveAge('p')})${failedClause})`
+      : `SELECT COUNT(*) AS n FROM user_signals s WHERE s.posting_id IN (${ids.map(()=>'?').join(',')}) AND ((${prepPred})${failedClause})`;
+    const queued=ids.length?Number((db.prepare(queuedSql).get(...ids, ...activeFailedIds) as {n:number}).n):0;
+    const favIds=boardState.savedStageIds(state,db,new Set<number>([...archSet, ...failedIds]));
+    const savedSql = withCorpus
+      ? `SELECT COUNT(*) AS n FROM user_signals s JOIN corpus.postings_corpus p ON p.id=s.posting_id WHERE s.posting_id IN (${favIds.map(()=>'?').join(',')}) AND ${jobAge.sqlWithinActiveAge('p')}`
+      : `SELECT COUNT(*) AS n FROM user_signals WHERE posting_id IN (${favIds.map(()=>'?').join(',')})`;
+    const savedCount=favIds.length?Number((db.prepare(savedSql).get(...favIds) as {n:number}).n):0;
+    const matches = includeMatches ? await keptMatchCount(ctx,userSub,db,state) : null;
+    const totalPrepSql = withCorpus
+      ? `SELECT COUNT(*) AS n FROM user_signals s JOIN corpus.postings_corpus p ON p.id=s.posting_id WHERE ${prepPred} AND ${jobAge.sqlWithinActiveAge('p')}`
+      : `SELECT COUNT(*) AS n FROM user_signals s WHERE ${prepPred}`;
+    const totalPrep = Number((db.prepare(totalPrepSql).get() as {n:number})?.n || 0);
+    const histStats = historyArchive.readHistoryStats(userDir);
     res.json({byStatus,total,applied,interviewing,queued,matches,tracked:applied+interviewing+(buckets.get('offer')||0)+(buckets.get('rejected')||0),
-      earlierPreparation:Math.max(0,(buckets.get('promoted')||0)+(buckets.get('generated')||0)+(buckets.get('deferred')||0)-queued),saved:boardState.favoriteIds(state).length});
+      earlierPreparation:Math.max(0,totalPrep-queued),saved:savedCount,history:histStats});
   }catch(err){logger.error({err,userSub},'career jobs stats failed');res.status(500).json({error:'stats failed'});}
   finally{try{db.close();}catch(err){logger.warn({err},'career stats database close failed');}}
 }
@@ -133,13 +238,25 @@ function readSignalFile(
   userSub: string,
   postingId: number,
   kind: string,
-): string | null | undefined {
+): { filePath: string | null; company: string; ats_job_id: string; url: string; postingId: number } | undefined {
   const db = openUserDb(userSub);
   if (!db) return undefined;
   try {
+    if (hasCorpus(db)) {
+      try {
+        const row = db.prepare(
+          `SELECT s.${kind} AS p, c.name AS company, p.ats_job_id, p.url
+             FROM user_signals s
+             LEFT JOIN corpus.postings_corpus p ON p.id=s.posting_id
+             LEFT JOIN corpus.companies c ON c.id=p.company_id
+            WHERE s.posting_id=?`,
+        ).get(postingId) as { p?: string; company?: string; ats_job_id?: string; url?: string } | undefined;
+        return { filePath: row?.p || null, company: row?.company || '', ats_job_id: row?.ats_job_id || '', url: row?.url || '', postingId };
+      } catch { /* minimal corpus schema fallback below */ }
+    }
     const row = db.prepare(`SELECT ${kind} AS p FROM user_signals WHERE posting_id=?`)
       .get(postingId) as { p?: string } | undefined;
-    return row?.p || null;
+    return { filePath: row?.p || null, company: '', ats_job_id: '', url: '', postingId };
   } finally { try { db.close(); } catch (err) { logger.warn({ err }, 'resume database close failed'); } }
 }
 
@@ -164,26 +281,146 @@ function serveHtmlPreview(res: Response, filePath: string, userDir: string): voi
   }
 }
 
-function serveResumeFile(req: Request, res: Response, postingId: number): void {
+async function serveFormattedPacket(
+  req: Request,
+  res: Response,
+  resolved: string,
+  userDir: string,
+  kind: string,
+  fallbackMeta: { postingId: number; company: string; ats_job_id: string; url: string },
+): Promise<void> {
+  const format = docxExport.normalizeFormat(req.query.format, false);
+  const rawFamily = typeof req.query.family === 'string' && req.query.family.trim() ? req.query.family.trim() : '';
+  const family = rawFamily ? docxExport.normalizeFamily(rawFamily) : null;
+  if (!format) { res.status(400).json({ error: 'Choose pdf, docx, or rtf format.' }); return; }
+  if (rawFamily && !family) { res.status(400).json({ error: 'Choose Standard, Professional, Leadership, or Technical.' }); return; }
+  const packetDir = path.dirname(resolved), meta = docxExport.packetMeta(packetDir, fallbackMeta);
+  if (!family || family === meta.family) {
+    const sibling = format === 'pdf' ? resolved : docxExport.siblingArtifactPath(resolved, format);
+    const contained = sibling ? resolvePacketPath(sibling, userDir) : null;
+    if (contained) {
+      res.setHeader('Content-Type', docxExport.MIME_BY_FORMAT[format]);
+      if (format !== 'pdf' || typeof req.query.format === 'string') {
+        const suffix = kind === 'cover_path' ? 'Cover_Letter' : `Resume_${meta.family || 'Executive'}`;
+        const fname = docxExport.packetFilename(meta, suffix, format);
+        res.setHeader('Content-Disposition', `attachment; filename="${fname}"`);
+      }
+      res.sendFile(contained, (err: unknown) => { if (err) { logger.error({ err }, 'resume serve failed'); res.status(404).end(); } });
+      return;
+    }
+  }
+  const appJson = resolvePacketPath(path.join(packetDir, 'application.json'), userDir);
+  if (!appJson) { res.status(404).json({ error: 'packet source not found' }); return; }
+  try {
+    const out = await docxExport.renderPacketArtifact({
+      packetJsonPath: appJson, kind: kind === 'cover_path' ? 'cover' : 'resume', format, family: family || meta.family || '', fallbackMeta,
+    });
+    res.setHeader('Content-Type', out.mime);
+    res.setHeader('Content-Disposition', `attachment; filename="${out.filename}"`);
+    res.send(out.bytes);
+  } catch (err) {
+    logger.error({ err }, 'formatted resume export failed');
+    res.status(502).json({ error: 'Could not render the requested format.' });
+  }
+}
+
+/** The job's parse résumé: the packet's own Resume_Parse.{docx,rtf}, else rendered from its application.json. */
+async function serveParseResume(
+  req: Request,
+  res: Response,
+  resolved: string,
+  userDir: string,
+  fallbackMeta: { postingId: number; company: string; ats_job_id: string; url: string },
+): Promise<void> {
+  const format = docxExport.normalizeFormat(req.query.format || 'docx', false);
+  if (format !== 'docx' && format !== 'rtf') {
+    res.status(400).json({ error: 'The résumé for upload forms is available in Word (.docx) or RTF (.rtf).' }); return;
+  }
+  const packetDir = path.dirname(resolved), meta = docxExport.packetMeta(packetDir, fallbackMeta);
+  const fname = docxExport.packetFilename(meta, 'Resume_For_Upload', format);
+  const sendHeaders = () => {
+    res.setHeader('Content-Type', docxExport.MIME_BY_FORMAT[format]);
+    res.setHeader('Content-Disposition', `attachment; filename="${fname}"`);
+  };
+  const diskFile = format === 'rtf' ? 'Resume_Parse.rtf' : docxExport.PARSE_FILE;
+  const own = resolvePacketPath(path.join(packetDir, diskFile), userDir);
+  if (own) {
+    sendHeaders();
+    res.sendFile(own, (err: unknown) => { if (err) { logger.error({ err }, 'parse resume serve failed'); res.status(404).end(); } });
+    return;
+  }
+  const appJson = resolvePacketPath(path.join(packetDir, 'application.json'), userDir);
+  if (!appJson) { res.status(404).json({ error: 'packet source not found' }); return; }
+  try {
+    if (format === 'rtf') {
+      const parseRtf = require('../lib/career-resume-rtf');
+      const record = JSON.parse(fs.readFileSync(appJson, 'utf8'));
+      const dbFile = resolveContainedRegularFile(path.join(userDir, 'career_db.json'), userDir);
+      const careerDb = dbFile ? JSON.parse(fs.readFileSync(dbFile, 'utf8')) : {};
+      const bytes = parseRtf.fromPacket(record, careerDb);
+      sendHeaders();
+      res.send(bytes);
+      return;
+    }
+    const out = await docxExport.renderPacketArtifact({ packetJsonPath: appJson, kind: 'parse', format: 'docx', fallbackMeta });
+    sendHeaders();
+    res.send(out.bytes);
+  } catch (err) {
+    logger.error({ err }, 'parse resume export failed');
+    res.status(502).json({ error: 'Could not render the résumé for upload forms.' });
+  }
+}
+
+async function serveBlankTemplate(req: Request, res: Response): Promise<void> {
+  const userSub = callerSub(req);
+  if (!userSub) { res.status(401).json({ error: 'unauthorized' }); return; }
+  const rawFamily = typeof req.query.family === 'string' && req.query.family.trim() ? req.query.family.trim() : 'Professional';
+  const family = docxExport.normalizeFamily(rawFamily);
+  const format = docxExport.normalizeFormat(req.query.format || 'docx', true);
+  if (!family) { res.status(400).json({ error: 'Choose Standard, Professional, Leadership, or Technical.' }); return; }
+  if (!format || format === 'pdf') { res.status(400).json({ error: 'Choose docx, dotx, or rtf template format.' }); return; }
+  res.setHeader('Cache-Control', 'private, no-store');
+  try {
+    const out = await docxExport.renderBlankTemplate({ family, format });
+    res.setHeader('Content-Type', out.mime);
+    res.setHeader('Content-Disposition', `attachment; filename="${out.filename}"`);
+    res.send(out.bytes);
+  } catch (err) {
+    logger.error({ err, family, format }, 'blank template export failed');
+    res.status(502).json({ error: 'Could not render the requested template.' });
+  }
+}
+
+async function serveResumeFile(req: Request, res: Response, postingId: number): Promise<void> {
   const userSub = callerSub(req);
   if (!userSub) { res.status(401).json({ error: 'unauthorized' }); return; }
   if (!Number.isFinite(postingId)) { res.status(400).json({ error: 'id required' }); return; }
   const kind = req.query.kind === 'cover' ? 'cover_path' : 'resume_path';
-  const filePath = readSignalFile(userSub, postingId, kind);
-  if (filePath === undefined) { res.status(404).json({ error: 'no data' }); return; }
+  const sig = readSignalFile(userSub, postingId, kind);
+  if (sig === undefined) { res.status(404).json({ error: 'no data' }); return; }
+  const { filePath, ...fallbackMeta } = sig;
   const { userDir } = userPaths(userSub);
   res.setHeader('Cache-Control','private, no-store');
   const resolved = filePath ? resolvePacketPath(filePath, userDir) : null;
-  if(req.query.submitted==='1'){
+  const pdfDispositionName = () => {
+    const meta = resolved ? docxExport.packetMeta(path.dirname(resolved), fallbackMeta) : { company: fallbackMeta.company, reqTag: docxExport.extractReqTag(fallbackMeta.ats_job_id, fallbackMeta.url, postingId), name: '' };
+    return docxExport.packetFilename(meta, kind === 'cover_path' ? 'Cover_Letter' : 'Resume', 'pdf');
+  };
+  if(req.query.submitted==='1'&&req.query.kind!=='addendum'){
+    if (req.query.format && String(req.query.format).toLowerCase() !== 'pdf') {
+      res.status(400).json({ error: 'Only the retained submitted PDF is available.' }); return;
+    }
     try{const queued=require('../lib/career-submission-queue'),native=require('../lib/career-submission-native'),saved=Object.values(queued.read(userDir).items).filter((value:any)=>value.postingId===postingId&&value.status==='submitted').sort((a:any,b:any)=>b.createdAt.localeCompare(a.createdAt))[0] as any;
-      if(saved){const input=native.snapshot(userDir,saved.id),name=kind==='cover_path'?'CoverLetter.pdf':'Resume_ATS.pdf',bytes=Buffer.from(input.task.documents[name],'base64');const expected=kind==='cover_path'?saved.coverSha256:saved.resumeSha256;if(queued.digest(bytes)!==expected){res.status(409).json({error:'Submitted document evidence changed.'});return;}if(req.query.as!=='html'){res.type('pdf').send(bytes);return;}if(!resolved||queued.digest(require('fs').readFileSync(resolved))!==expected){res.status(404).json({error:'The exact submitted HTML is unavailable. Download the retained PDF.'});return;}}
+      if(saved){const input=native.snapshot(userDir,saved.id),name=kind==='cover_path'?'CoverLetter.pdf':'Resume_ATS.pdf',bytes=Buffer.from(input.task.documents[name],'base64');const expected=kind==='cover_path'?saved.coverSha256:saved.resumeSha256;if(queued.digest(bytes)!==expected){res.status(409).json({error:'Submitted document evidence changed.'});return;}if(req.query.as!=='html'){res.setHeader('Content-Disposition',`${req.query.format?'attachment':'inline'}; filename="${pdfDispositionName()}"`);res.type('pdf').send(bytes);return;}if(!resolved||queued.digest(require('fs').readFileSync(resolved))!==expected){res.status(404).json({error:'The exact submitted HTML is unavailable. Download the retained PDF.'});return;}}
     }catch(error){logger.error({err:error},'submitted document read failed');res.status(409).json({error:'Submitted document evidence unavailable.'});return;}
   }
-  if (!resolved) {
-    res.status(404).json({ error: 'not found' });
-    return;
-  }
+  if (!resolved) { res.status(404).json({ error: 'not found' }); return; }
+  if (req.query.kind === 'addendum') { await docxExport.serveAddendum({ req, res, resolved, userDir, fallbackMeta, previewCss: PREVIEW_SCREEN_CSS, resolveContained: resolveContainedRegularFile }); return; }
+  if (req.query.kind === 'parse') { await serveParseResume(req, res, resolved, userDir, fallbackMeta); return; }
+  if (kind === 'cover_path' && coverLetter.serveUpdatedCoverIfNeeded({ req, res, userSub, postingId, resolved, userDir, openUserDb, boardState, docxExport, previewCss: PREVIEW_SCREEN_CSS })) { return; }
   if (req.query.as === 'html') { serveHtmlPreview(res, resolved, userDir); return; }
+  if (req.query.format || req.query.family) { await serveFormattedPacket(req, res, resolved, userDir, kind, fallbackMeta); return; }
+  res.setHeader('Content-Disposition', `${req.query.submitted === '1' ? 'attachment' : 'inline'}; filename="${pdfDispositionName()}"`);
   res.sendFile(resolved, (err: unknown) => {
     if (err) { logger.error({ err }, 'resume serve failed'); res.status(404).end(); }
   });
@@ -202,13 +439,13 @@ function interviewInstant(value: unknown, status: string): string | null | undef
 
 /** Keep the existing durable manual submission admission ahead of the SQLite projection. */
 async function recordApplied(ctx: AppContext, db: NonNullable<ReturnType<typeof openUserDb>>, userSub: string, postingId: number): Promise<boolean> {
-  if (!db.prepare('SELECT 1 AS found FROM user_signals WHERE posting_id=?').get(postingId)) return false;
+  db.prepare('INSERT OR IGNORE INTO user_signals(posting_id) VALUES(?)').run(postingId);
   await recordManualApplyRun(ctx.pool, {ownerSub:userSub,postingId,ticketId:`career-board-manual:${postingId}`,sourceRoute:'career-board-status'});
   return true;
 }
 
 /** Publish the SQL status and original-owner board receipt together in the request's generation. */
-function persistStatus(db: NonNullable<ReturnType<typeof openUserDb>>, userDir: string, postingId: number, status: string, favorite: unknown, interviewAt: string | undefined) {
+function persistStatus(db: NonNullable<ReturnType<typeof openUserDb>>, userDir: string, postingId: number, status: string, favorite: unknown, interviewAt: string | undefined, pinned?: unknown) {
   db.prepare('BEGIN IMMEDIATE').run();
   db.prepare('INSERT OR IGNORE INTO user_signals(posting_id) VALUES(?)').run(postingId);
   const appliedAt = status === 'applied' ? "COALESCE(applied_at, datetime('now'))" : 'applied_at';
@@ -220,8 +457,13 @@ function persistStatus(db: NonNullable<ReturnType<typeof openUserDb>>, userDir: 
     .run({status,id:postingId,...(interviewAt !== undefined ? {interviewAt} : {})});
   const patch: Record<string,unknown> = {}, current = boardState.readBoardState(userDir).jobs[postingId] || {};
   if (typeof favorite === 'boolean') patch.favorite = favorite;
+  if (typeof pinned === 'boolean') {
+    patch.pinned = pinned;
+    patch.pinnedAt = pinned ? (typeof current.pinnedAt === 'string' && current.pinnedAt ? current.pinnedAt : new Date().toISOString()) : null;
+  }
   if (status === 'promoted') {
-    patch.favorite = true; patch.phase = 'queued'; patch.error = null; patch.completedAt = null;
+    patch.favorite = true;
+    if(!current.workflow){patch.phase = 'queued'; patch.error = null; patch.completedAt = null;}
     patch.workflowEnteredAt = current.workflowEnteredAt || new Date().toISOString();
   }
   if (patch.favorite === true) patch.savedAt = current.savedAt || new Date().toISOString();
@@ -230,27 +472,29 @@ function persistStatus(db: NonNullable<ReturnType<typeof openUserDb>>, userDir: 
     ...(status === 'interview' ? {interviewAt:interviewAt ?? current.manualTracking?.interviewAt ?? null} : {})};
   const saved = boardState.updateBoardState(userDir,postingId,patch);
   db.prepare('COMMIT').run();
-  return {ok:true,status,favorite:saved.favorite === true};
+  return {ok:true,status,favorite:saved.favorite === true,pinned:saved.pinned === true,pinnedAt:saved.pinned === true ? (saved.pinnedAt || null) : null};
 }
 
 /** Parse one existing status mutation before opening a writable owner store. */
 function statusInput(req: Request) {
   const postingId = Number(req.params.id), status = typeof req.body?.status === 'string' ? req.body.status : '';
-  const favorite = req.body?.favorite, draftInput = req.body?.draft, draftMutation = draftInput !== undefined;
+  const favorite = req.body?.favorite, pinned = req.body?.pinned, draftInput = req.body?.draft, draftMutation = draftInput !== undefined;
+  const reviewInput=req.body?.applicationReview, reviewMutation=reviewInput!==undefined;
   const correction = req.body?.correction, undoManual = correction === 'undo-manual-submission';
   const interviewAt = interviewInstant(req.body?.interview_at,status);
   if (interviewAt === null) throw Error('Choose a valid interview date and time with its time zone.');
   if (!Number.isSafeInteger(postingId) || postingId <= 0 || (status && !ALLOWED_STATUS.has(status))
-      || (favorite !== undefined && typeof favorite !== 'boolean') || (correction !== undefined && !undoManual)
-      || (undoManual && (status || favorite !== undefined || req.body?.feedback || draftMutation))
-      || (draftMutation && (status || favorite !== undefined || req.body?.feedback || correction !== undefined))
-      || (!status && typeof favorite !== 'boolean' && !req.body?.feedback && !undoManual && !draftMutation)) throw Error('bad request');
-  return {postingId,status,favorite,interviewAt,draftInput,draftMutation,undoManual};
+      || (favorite !== undefined && typeof favorite !== 'boolean') || (pinned !== undefined && typeof pinned !== 'boolean') || (correction !== undefined && !undoManual)
+      || (undoManual && (status || favorite !== undefined || pinned !== undefined || req.body?.feedback || draftMutation))
+      || (reviewMutation && (status || favorite!==undefined || pinned !== undefined || req.body?.feedback || correction!==undefined || draftMutation))
+      || (draftMutation && (status || favorite !== undefined || pinned !== undefined || req.body?.feedback || correction !== undefined))
+      || (!status && typeof favorite !== 'boolean' && typeof pinned !== 'boolean' && !req.body?.feedback && !undoManual && !draftMutation && !reviewMutation)) throw Error('bad request');
+  return {postingId,status,favorite,pinned,interviewAt,draftInput,draftMutation,undoManual,reviewInput,reviewMutation};
 }
 
 /** Apply the same draft, correction, feedback and application admission rules to the admitted owner. */
 async function applyStatus(ctx: AppContext, req: Request, res: Response, db: NonNullable<ReturnType<typeof openUserDb>>, userSub: string, input: ReturnType<typeof statusInput>): Promise<void> {
-  const {postingId,favorite,interviewAt,draftInput,draftMutation,undoManual} = input;
+  const {postingId,favorite,pinned,interviewAt,draftInput,draftMutation,undoManual} = input;
   let {status} = input;
   const posting = db.prepare('SELECT p.id,p.title,p.location,c.name AS company FROM corpus.postings_corpus p JOIN corpus.companies c ON c.id=p.company_id WHERE p.id=?').get(postingId);
   if(posting&&req.body?.feedback){
@@ -259,14 +503,54 @@ async function applyStatus(ctx: AppContext, req: Request, res: Response, db: Non
   }
   if (!posting) { res.status(404).json({error:'posting not found'}); return; }
   if(undoManual){res.json(manualSubmission.undoManualSubmission(db,userPaths(userSub).userDir,postingId,req.body.reason));return;}
-  const signal = db.prepare('SELECT status,resume_path,cover_path FROM user_signals WHERE posting_id=?').get(postingId) as {status?: string,resume_path?:string,cover_path?:string} | undefined;
-  if(draftMutation){const record={...signal,status:signal?.status,has_resume:!!signal?.resume_path,has_cover:!!signal?.cover_path};res.json({ok:true,application:applicationDraft[draftInput?.restore===true?'restore':'save'](userPaths(userSub).userDir,postingId,record,draftInput)});return;}
+  const signal = db.prepare('SELECT s.status,s.resume_path,s.cover_path,p.url,p.active FROM corpus.postings_corpus p LEFT JOIN user_signals s ON s.posting_id=p.id WHERE p.id=?').get(postingId) as {status?: string,resume_path?:string,cover_path?:string} | undefined;
+  if(input.reviewMutation){res.json(applicationWorkflow.review(userPaths(userSub).userDir,postingId,{...signal,has_resume:!!signal?.resume_path,has_cover:!!signal?.cover_path},input.reviewInput));return;}
+  if(draftMutation){const record={...signal,status:signal?.status,has_resume:!!signal?.resume_path,has_cover:!!signal?.cover_path};const op=draftInput?.restore===true?'restore':draftInput?.acceptCurrent===true?'acceptCurrent':'save';res.json({ok:true,application:applicationDraft[op](userPaths(userSub).userDir,postingId,record,draftInput)});return;}
   if (!status && favorite === true && signal?.status === 'dismissed') status = 'new';
   if (status && ['applied','interview','offer','rejected'].includes(signal?.status || '') && ['new','promoted','generated','deferred'].includes(status)) {
     res.status(409).json({error:'A submitted application cannot return to document preparation.'}); return;
   }
   if (status === 'applied' && !await recordApplied(ctx,db,userSub,postingId)) { res.status(404).json({error:'job signal not found'}); return; }
-  res.json(persistStatus(db,userPaths(userSub).userDir,postingId,status,favorite,interviewAt));
+  if (status === 'applied') coverLetter.refreshCoverBeforeApplied({ db, userDir: userPaths(userSub).userDir, postingId, boardState, resolveContainedRegularFile });
+  if(status==='dismissed'){
+    const changed=db.prepare("UPDATE user_signals SET status='dismissed' WHERE posting_id=?").run(postingId);
+    if(!changed.changes)db.prepare("INSERT INTO user_signals(posting_id,status)VALUES(?,'dismissed')").run(postingId);
+    if (typeof pinned === 'boolean') {
+      const uDir = userPaths(userSub).userDir, cur = boardState.readBoardState(uDir).jobs[postingId] || {};
+      const saved = boardState.updateBoardState(uDir, postingId, { pinned, pinnedAt: pinned ? (cur.pinnedAt || new Date().toISOString()) : null });
+      res.json({ok:true,status:'dismissed',favorite:false,pinned:saved.pinned===true,pinnedAt:saved.pinned===true?(saved.pinnedAt||null):null});return;
+    }
+    res.json({ok:true,status:'dismissed',favorite:false});return;
+  }
+  const userDir = userPaths(userSub).userDir;
+  const result=persistStatus(db,userDir,postingId,status,favorite,interviewAt,pinned);
+  const submission=status==='applied'?await submitArchive.recordManualSubmission({ctx,tenant:careerTenant(),userSub,userDir,postingId,posting,signal,boardState,resolveContainedRegularFile}):null;
+  const preparation=(favorite===true||status==='promoted')?await workflowRoutes.prepareSaved(ctx,userSub,[postingId],runCareerCliAsync):null;
+  res.json({...result,...(submission?submission:{}),...(preparation?{preparation}:{})});
+}
+
+async function updateJobStatusBatch(ctx: AppContext, req: Request, res: Response): Promise<void> {
+  const userSub = callerSub(req);
+  if (!userSub) { res.status(401).json({ error: 'unauthorized' }); return; }
+  let updates: Array<{ id: number; status?: string; favorite?: boolean; pinned?: boolean; interviewAt?: string }>;
+  try { updates = statusBatch.normalizeBatchInput(req.body); }
+  catch (err) { res.status(400).json({ error: (err as Error).message }); return; }
+  const db = openUserDb(userSub, false);
+  if (!db) { res.status(404).json({ error: 'no data' }); return; }
+  try {
+    const userDir = userPaths(userSub).userDir;
+    const out = await statusBatch.applyStatusBatch({
+      ctx, db, userSub, userDir, updates, tenant: careerTenant(), recordManualApplyRun,
+      boardState, coverLetter, submitArchive, workflowRoutes, runCareerCliAsync, resolveContainedRegularFile,
+    });
+    res.json(out);
+  } catch (err) {
+    if ([400, 409, 503].includes((err as { status?: number }).status || 0)) {
+      res.status((err as { status: number }).status).json({ error: (err as Error).message }); return;
+    }
+    logger.error({ err, userSub, count: updates.length }, 'career batch status update failed');
+    res.status(500).json({ error: 'update failed' });
+  } finally { try { db.close(); } catch (err) { logger.warn({ err }, 'batch status database close failed'); } }
 }
 
 async function updateJobStatus(ctx: AppContext, req: Request, res: Response): Promise<void> {
@@ -291,7 +575,12 @@ function parseJsonList(value: unknown): unknown[] {
   catch (err) { logger.warn({ err }, 'career job JSON field is malformed'); return []; }
 }
 
-async function getJob(req: Request, res: Response): Promise<void> {
+/** @description The person's home where a read must not fail for want of it (a job's detail, a person with no store yet): their saved Matching area, or none when it is absent or cannot be read. @param userSub Original owner. @returns The Matching area or null. */
+function homeOrNone(userSub: string): ReturnType<typeof readJobSearchScope> {
+  try { return readJobSearchScope(userPaths(userSub).userDir); }
+  catch (err) { logger.error({ err, userSub }, 'career saved home unreadable; job detail shown without distance'); return null; }
+}
+async function getJob(ctx: AppContext, req: Request, res: Response): Promise<void> {
   const userSub = callerSub(req);
   if (!userSub) { res.status(401).json({ error: 'unauthorized' }); return; }
   const postingId = Number(req.params.id);
@@ -299,12 +588,15 @@ async function getJob(req: Request, res: Response): Promise<void> {
   const db = openUserDb(userSub);
   if (!db) { res.status(404).json({ error: 'no data' }); return; }
   try {
+    // The preparation receipt, read once and BEFORE the row: the engine saves the documents and the row first and the
+    // completed receipt last, so an answer that says complete always carries the documents it is complete with.
+    const saved = boardState.readBoardState(userPaths(userSub).userDir);
     const row = db.prepare(
       `SELECT p.*, CASE WHEN ${fullyRemoteSql()} THEN 1 ELSE 0 END AS remote,
               c.name AS company, c.industry, c.homepage, c.careers_url,
               COALESCE(c.referral,0) AS referral, s.fit_score, s.ai_fit_score,
               s.ai_fit_rationale, s.ai_fit_matched, s.ai_fit_gaps, s.ai_scored_at, s.ai_model, s.ai_input_fingerprint, s.status,
-              s.applied_at, s.promoted_at, s.generated_at, s.interview_at, s.notes,
+              s.applied_at, s.promoted_at, s.generated_at, s.interview_at, s.notes, s.resume_path, s.cover_path,
               s.confirmation_path, s.application_source, s.application_task_id,
               ${LAND_PROB} AS land_prob, ${HIGH_WIN} AS high_win,
               CASE WHEN s.resume_path IS NOT NULL AND s.resume_path<>'' THEN 1 ELSE 0 END AS has_resume,
@@ -317,7 +609,23 @@ async function getJob(req: Request, res: Response): Promise<void> {
     row.matched = parseJsonList(row.ai_fit_matched);
     row.gaps = parseJsonList(row.ai_fit_gaps);
     res.setHeader('Cache-Control','private, no-store');
-    res.json({ job: {...emailUpdates.decorate(emailUpdates.read(userPaths(userSub).userDir), boardState.decorateJob(boardState.readBoardState(userPaths(userSub).userDir), fit.decorateFit(pay.decoratePay(row)))),application:applicationDraft.view(userPaths(userSub).userDir,postingId,row)},
+    const userDir = userPaths(userSub).userDir;
+    const application=applicationDraft.view(userDir,postingId,row,saved);
+    const nowMs=Date.now(),sentCounts=companySent.companySentCounts(db,nowMs);
+    const archivedByAge=jobAge.isArchivedByAge(row,nowMs);
+    const prepInfo=companySent.decoratePreparedDate(row,{userDir,folders:regen.packetFolders(userDir),receipt:saved.jobs[postingId]||null,nowMs});
+    const hasAddendum=docxExport.hasProjectAddendum(userDir,row.resume_path,resolveContainedRegularFile);
+    delete row.resume_path;delete row.cover_path;
+    const placed=place.decorate(fit.decorateFit(pay.decoratePay(row)),homeOrNone(userSub));
+    const job=regen.decorateGenerationStatus(companySent.decorateJobSentAndAge({...emailUpdates.decorate(emailUpdates.read(userDir), boardState.decorateJob(saved, placed)),application,has_addendum:hasAddendum,archived_by_age:archivedByAge,resume_generated_at:prepInfo.resume_generated_at,prepared_at:prepInfo.prepared_at,cover_date:prepInfo.cover_date,cover_stale_day:prepInfo.cover_stale_day},sentCounts,nowMs),saved.jobs[postingId]||null,regen.generationStatusMap(userDir));
+    // ?details=read (the posting sheet, while Career cannot keep a copy): a job with no description is read for this view only.
+    const viewRead=req.query.details==='read'&&!/\S/.test(String(job.description??''))?await jobDetails.readForView(ctx,db,postingId):null;
+    const shown=viewRead?.description?{...job,description:viewRead.description,description_context:viewRead.description_context}:job;
+    // The words to say when the job cannot be prepared until the person pastes its description.
+    const detailsNeeded=pastedDetails.notice(shown);
+    res.json({ job: detailsNeeded?{...shown,details_needed:detailsNeeded}:shown,
+      ...(viewRead&&!viewRead.description?{details_read:{reason:viewRead.reason,why:jobDetails.REASONS[viewRead.reason]}}:{}),
+      asOfDate: companySent.asOfDateString(nowMs),
       processing: !!(await nativeRunInProgress()) });
   } catch (err) {
     logger.error({ err, userSub, postingId }, 'career job detail failed');
@@ -330,19 +638,57 @@ async function generatePacket(ctx: AppContext, req: Request, res: Response): Pro
   if (!userSub) { res.status(401).json({ error: 'unauthorized' }); return; }
   const postingId = Number(req.params.id);
   if (!Number.isSafeInteger(postingId) || postingId <= 0) { res.status(400).json({ error: 'bad id' }); return; }
+  await generateFor(ctx, userSub, postingId, { body: req.body }, res);
+}
+
+/** POST /jobs/:id/generate for one job of an authenticated caller: the draft writer, then the engine's prepare-job. */
+async function generateFor(ctx: AppContext, userSub: string, postingId: number, req: { body?: Record<string, any> }, res: Response): Promise<void> {
+  const userDir = userPaths(userSub).userDir;
+  const useSaved = req.body?.useSavedTailoring === true;
   const includeOshal = req.body?.oshal === true || req.body?.oshal === 'true';
-  const experienceIds=req.body?.experienceIds ?? (includeOshal?[experienceBank.LEGACY]:[]);
-  let bank;
-  try{const current=experienceBank.read(userPaths(userSub).userDir);bank=experienceBank.selection(userPaths(userSub).userDir,experienceIds,req.body?.experienceRevision || (includeOshal?current.revision:undefined));}
-  catch(error){res.status((error as {status?:number}).status||503).json({error:(error as Error).message});return;}
-  const guidance = String(req.body?.guidance || '').trim();
+  let experienceIds: string[];
+  let bank: any;
+  let savedDraft: Record<string, any> | null = null;
+  try {
+    const current = experienceBank.read(userDir);
+    if (useSaved) {
+      savedDraft = applicationDraft.view(userDir, postingId, {})?.draft || {};
+      const activeIds = (current.entries || []).filter((e: { archived?: boolean }) => !e.archived).map((e: { id: string }) => e.id);
+      experienceIds = savedDraft?.experienceChosen === true && Array.isArray(savedDraft.experienceIds)
+        ? savedDraft.experienceIds.filter((id: string) => activeIds.includes(id))
+        : current.last && Array.isArray(current.last.experienceIds)
+          ? current.last.experienceIds.filter((id: string) => activeIds.includes(id))
+          : activeIds;
+      bank = experienceBank.selection(userDir, experienceIds, current.revision);
+    } else {
+      experienceIds = req.body?.experienceIds ?? (includeOshal ? [experienceBank.LEGACY] : []);
+      bank = experienceBank.selection(userDir, experienceIds, req.body?.experienceRevision || (includeOshal ? current.revision : undefined));
+    }
+  } catch(error){res.status((error as {status?:number}).status||503).json({error:(error as Error).message});return;}
+  const guidance = typeof req.body?.guidance === 'string'
+    ? req.body.guidance.trim()
+    : useSaved ? String(savedDraft?.guidance || '').trim() : '';
   if(guidance.length>2000){res.status(400).json({error:'Keep application guidance within 2,000 characters.'});return;}
   const requestId = typeof req.body?.requestId === 'string' && /^[a-zA-Z0-9-]{8,80}$/.test(req.body.requestId) ? req.body.requestId : randomUUID();
   const documents=req.body?.documents!==false;
+  // The person's own text from the posting: untrusted, private, never logged.
+  const pasted=pastedDetails.read(req.body?.jobDescription);
+  if(pasted.error){res.status(400).json({error:pasted.error,code:'pasted_details_invalid'});return;}
   try{
     const db=openUserDb(userSub);if(!db){res.status(404).json({error:'Upload a résumé first.'});return;}
-    let job;try{job=db.prepare('SELECT status,resume_path,cover_path,CASE WHEN resume_path IS NOT NULL AND resume_path<>\'\' THEN 1 ELSE 0 END AS has_resume,CASE WHEN cover_path IS NOT NULL AND cover_path<>\'\' THEN 1 ELSE 0 END AS has_cover FROM user_signals WHERE posting_id=?').get(postingId)||{};}finally{db.close();}
-    applicationDraft.begin(userPaths(userSub).userDir,postingId,job,{revision:req.body?.draftRevision,guidance,experienceIds,experienceRevision:bank.revision},requestId,documents);
+    let job: Record<string, any>,needed=false;
+    try{
+      job=(db.prepare(`SELECT s.status,s.applied_at,s.resume_path,s.cover_path,p.posted_date,p.posted_at,p.first_seen_at,
+        CASE WHEN s.resume_path IS NOT NULL AND s.resume_path<>'' THEN 1 ELSE 0 END AS has_resume,
+        CASE WHEN s.cover_path IS NOT NULL AND s.cover_path<>'' THEN 1 ELSE 0 END AS has_cover
+        FROM corpus.postings_corpus p LEFT JOIN user_signals s ON s.posting_id=p.id WHERE p.id=?`).get(postingId) as Record<string, any>)||{};
+      needed=!pasted.text&&pastedDetails.needed(db,userDir,postingId);
+    }finally{db.close();}
+    if(jobAge.isArchivedByAge(job)){res.status(410).json({error:jobAge.ARCHIVED_BY_AGE_MESSAGE,code:jobAge.ARCHIVED_BY_AGE_CODE});return;}
+    if(needed){res.status(409).json({error:pastedDetails.NEEDED,code:'job_details_needed'});return;}
+    const chosenFlag = useSaved ? (savedDraft?.experienceChosen === true) : (req.body?.experienceChosen === true);
+    const revArg = req.body?.draftRevision ?? (useSaved ? savedDraft?.revision : undefined);
+    applicationDraft.begin(userDir,postingId,job,{revision:revArg,guidance,experienceIds,experienceRevision:bank.revision,experienceChosen:chosenFlag},requestId,documents);
   }catch(error){res.status((error as {status?:number}).status||503).json({error:(error as Error).message});return;}
   const started = await runCareerCliAsync(ctx.pool, userSub, ['prepare-job'], {
     CH_JOB: String(postingId),
@@ -352,10 +698,51 @@ async function generatePacket(ctx: AppContext, req: Request, res: Response): Pro
     CH_GUIDANCE: guidance,
     CH_DOCUMENTS: req.body?.documents === false ? '0' : '1',
     CH_REQUEST_ID: requestId,
+    ...(pasted.text ? { CH_JOB_DESCRIPTION: pasted.text } : {}),
   });
+  if(!started.started&&documents&&req.body?.asyncQueue===true&&['in-progress','global-cap'].includes(String(started.limitReason||''))){
+    try{
+      if(pasted.text){try{jobDetails.keepPasted(userSub,userDir,postingId,pasted.text);}catch(err){logger.warn({err,postingId},'pasted job context pre-save skipped');}}
+      boardState.updateBoardState(userDir,postingId,{generationDraft:null,favorite:true,phase:'queued',error:null,completedAt:null});
+      const queued=await regenerateRoutes.queueJobs(userSub,userDir,{jobs:[postingId],confirmed:true});
+      if(queued?.added>0||queued?.refused?.some((r:{code?:string})=>r.code==='already_queued')){
+        res.status(202).json({ok:true,status:'queued',queued:true,requestId,queue:queued.queue});return;
+      }
+    }catch(err){logger.warn({err,postingId},'async regenerate fallback failed');}
+  }
   if(!started.started&&documents)applicationDraft.refused(userPaths(userSub).userDir,postingId,requestId);
   if (rejectEngineStart(res, started, 'tailor')) return;
   res.status(202).json({ ok: true, status: req.body?.documents === false ? 'scoring' : 'generating', requestId });
+}
+
+/**
+ * @description The job page's Generate for one job of the caller's, answered as a status and body instead of over HTTP:
+ * exactly POST /jobs/:id/generate's draft writer and engine start (generateFor). Generate again starts each queued job
+ * through it, so a regenerated packet gets the job's own tailoring and today's engine, with no generation path of its own.
+ * @param ctx Kernel context for the engine start. @param userSub The authenticated caller. @param postingId The job.
+ * @param body What the job page's Generate sends (documents, requestId, guidance, experience choice, draftRevision).
+ * @returns The status and body POST /jobs/:id/generate would answer (202 when the documents are being written).
+ */
+export async function startGeneration(ctx: AppContext, userSub: string, postingId: number, body: Record<string, unknown>): Promise<{ status: number; body: Record<string, unknown> }> {
+  const out = { status: 200, body: {} as Record<string, unknown> };
+  const res = { status(code: number) { out.status = code; return res; }, json(value: Record<string, unknown>) { out.body = value; return res; } };
+  await generateFor(ctx, userSub, postingId, { body }, res as unknown as Response);
+  return out;
+}
+
+/**
+ * @description Whether a Career run of the caller's holds their store now: on the native kernel its in-flight runs, else
+ * the runner's own user-store lease (taken and given straight back). An unreadable status counts as a run, so nothing starts.
+ * @param userSub The authenticated caller. @returns True while a run holds the store.
+ */
+export async function careerRunInFlight(userSub: string): Promise<boolean> {
+  let status;
+  try { status = await nativeEngineRunStatus(); } catch (err) { logger.error({ err }, 'career run status unavailable'); return true; }
+  if (status) return status.runs.length > 0;
+  const lease = tryAcquireRun(userSub, 'user-store');
+  if (lease.status !== 'ok') return true;
+  releaseRun(lease);
+  return false;
 }
 
 /** HTTP status for each refusal code the engine's packets.remove returns. */
@@ -483,21 +870,97 @@ function setReferral(req: Request, res: Response): void {
 function getJobUpdates(req:Request,res:Response):void{
   const sub=callerSub(req);
   if(!sub){res.status(401).json({error:'unauthorized'});return;}
-  try{res.json(emailUpdates.publicState(emailUpdates.read(userPaths(sub).userDir)));}
+  let db:ReturnType<typeof openUserDb>=null;
+  try{
+    const userDir=userPaths(sub).userDir,state=emailUpdates.read(userDir);
+    if(state.events.some((event:{needsReview?:boolean})=>event.needsReview)){
+      db=openUserDb(sub,false);
+      emailUpdates.reconcileConfirmations(userDir,db,state);
+    }
+    res.json(emailUpdates.publicState(state,db));
+  }
   catch(_){res.status(500).json({error:'Application email state unavailable'});}
+  finally{if(db)db.close();}
+}
+
+function resolveJobUpdate(req:Request,res:Response):void{
+  const sub=callerSub(req);
+  if(!sub){res.status(401).json({error:'unauthorized'});return;}
+  const db=openUserDb(sub,false);
+  if(!db){res.status(404).json({error:'Your application list is unavailable.'});return;}
+  try{
+    const result=emailUpdates.resolve(userPaths(sub).userDir,db,req.body?.messageId,req.body?.postingId);
+    res.status(result.status).json(result.mail||{error:result.error});
+  }catch(_){res.status(500).json({error:'Could not file the application reply.'});}
+  finally{db.close();}
 }
 
 /** Preserve the explicit email check and reconciliation under the existing admitted owner's store. */
 async function checkJobUpdates(ctx:AppContext,req:Request,res:Response):Promise<void>{
+  const deadline=performance.now()+45000;
   const sub=callerSub(req);
   if(!sub){res.status(401).json({error:'unauthorized'});return;}
   const db=openUserDb(sub,false);
   if(!db){res.status(404).json({error:'Upload a resume before monitoring application email.'});return;}
   try{
+    const userDir = userPaths(sub).userDir;
+    historyArchive.sweepNinetyDayArchive(userDir, db);
     const submissionReconciliation=await require('../lib/career-submission-routes').reconcileCareerSubmissions(ctx,sub);
-    res.json({...await emailUpdates.check(userPaths(sub).userDir,db),submissionReconciliation});
+    res.json({...await emailUpdates.check(userDir,db,undefined,undefined,{deadline}),submissionReconciliation});
   }catch(_){res.status(500).json({error:'Application email check failed'});}
   finally{db.close();}
+}
+
+function getHistory(req: Request, res: Response): void {
+  const userSub = callerSub(req);
+  if (!userSub) { res.status(401).json({ error: 'unauthorized' }); return; }
+  res.setHeader('Cache-Control', 'private, no-store');
+  const db = openUserDb(userSub);
+  try {
+    const userDir = userPaths(userSub).userDir;
+    res.json(historyArchive.listHistoryView(userDir, db));
+  } catch (err) {
+    logger.error({ err, userSub }, 'career history read failed');
+    res.status(500).json({ error: 'history unavailable' });
+  } finally {
+    if (db) { try { db.close(); } catch { /* ignore */ } }
+  }
+}
+
+function archiveJobsRoute(req: Request, res: Response): void {
+  const userSub = callerSub(req);
+  if (!userSub) { res.status(401).json({ error: 'unauthorized' }); return; }
+  const rawIds = Array.isArray(req.body?.postingIds) ? req.body.postingIds : req.body?.postingId != null ? [req.body.postingId] : [];
+  const ids = (rawIds as unknown[]).map(Number).filter((n) => Number.isSafeInteger(n) && n > 0).slice(0, 2000);
+  if (!ids.length) { res.status(400).json({ error: 'postingIds required' }); return; }
+  const forcedOutcome = req.body?.outcome === 'failed' ? 'failed' : '';
+  const db = openUserDb(userSub, false);
+  try {
+    const userDir = userPaths(userSub).userDir;
+    const out = historyArchive.archivePostings(userDir, db, ids, { reason: 'manual', forcedOutcome });
+    res.json({ ok: true, ...out });
+  } catch (err) {
+    logger.error({ err, userSub, ids }, 'career archive failed');
+    res.status(500).json({ error: 'archive failed' });
+  } finally {
+    if (db) { try { db.close(); } catch { /* ignore */ } }
+  }
+}
+
+function sweepHistoryRoute(req: Request, res: Response): void {
+  const userSub = callerSub(req);
+  if (!userSub) { res.status(401).json({ error: 'unauthorized' }); return; }
+  const db = openUserDb(userSub, false);
+  try {
+    const userDir = userPaths(userSub).userDir;
+    const out = historyArchive.sweepNinetyDayArchive(userDir, db, { force: true });
+    res.json({ ok: true, ...out });
+  } catch (err) {
+    logger.error({ err, userSub }, 'career 90-day archive sweep failed');
+    res.status(500).json({ error: 'archive sweep failed' });
+  } finally {
+    if (db) { try { db.close(); } catch { /* ignore */ } }
+  }
 }
 
 /**
@@ -508,19 +971,29 @@ async function checkJobUpdates(ctx:AppContext,req:Request,res:Response):Promise<
  */
 export function registerCareerBoardRoutes(router: Router, ctx: AppContext): void {
   registerCareerProgressRoutes(router);
+  workflowRoutes.register(router,ctx,runCareerCliAsync);
+  regenerateRoutes.register(router,{generate:(sub:string,id:number,body:Record<string,unknown>)=>startGeneration(ctx,sub,id,body),runInFlight:careerRunInFlight});
   router.get('/experience-library',createCareerToolFileHandler('career-experience-bank.html'));
   router.get('/experience-bank',(req,res)=>{const sub=callerSub(req);if(!sub){res.status(401).json({error:'unauthorized'});return;}try{const bank=experienceBank.read(userPaths(sub).userDir);res.json(req.query.summary==='1'?{...bank,entries:bank.entries.map(({facts,...entry}: Record<string,unknown>)=>entry)}:bank);}catch(error){res.status((error as {status?:number}).status||503).json({error:(error as Error).message});}});
   router.post('/experience-bank',(req,res)=>{const sub=callerSub(req);if(!sub){res.status(401).json({error:'unauthorized'});return;}try{res.json({ok:true,...experienceBank.update(userPaths(sub).userDir,req.body)});}catch(error){res.status((error as {status?:number}).status||503).json({error:(error as Error).message});}});
+  router.get('/history-ui', createCareerToolFileHandler('career-history.html'));
+  router.get('/history', getHistory);
+  router.post('/history/archive', archiveJobsRoute);
+  router.post('/history/sweep', sweepHistoryRoute);
   router.get('/jobs', (req, res) => { void getJobs(ctx, req, res); });
   router.get('/jobs/stats', (req,res)=>{void getJobStats(ctx,req,res);});
   router.get('/jobs/purge-generated', (req, res) => { void previewGeneratedPurge(ctx, req, res); });
   router.delete('/jobs/purge-generated', (req, res) => { void purgeGenerated(ctx, req, res); });
   router.get('/analytics', getAnalytics);
-  router.get('/resume', (req, res) => serveResumeFile(req, res, Number(req.query.id)));
+  router.get('/resume/template', (req, res) => { void serveBlankTemplate(req, res); });
+  router.get('/resume', (req, res) => { void serveResumeFile(req, res, Number(req.query.id)); });
+  router.post('/jobs/status-batch', (req, res) => { void updateJobStatusBatch(ctx, req, res); });
   router.post('/jobs/:id/status', (req, res) => updateJobStatus(ctx, req, res));
   router.get('/jobs/updates',getJobUpdates);
   router.post('/jobs/updates/check',(req,res)=>checkJobUpdates(ctx,req,res));
-  router.get('/jobs/:id', getJob);
+  router.post('/jobs/updates/resolve',resolveJobUpdate);
+  router.get('/jobs/:id', (req, res) => { void getJob(ctx, req, res); });
+  jobDetails.register(router, ctx);
   router.post('/jobs/:id/generate', (req, res) => generatePacket(ctx, req, res));
   router.delete('/jobs/:id/packet', (req, res) => { void removePacket(ctx, req, res); });
   router.post('/company/:id/referral', setReferral);
@@ -532,5 +1005,5 @@ export function registerCareerBoardRoutes(router: Router, ctx: AppContext): void
  * @returns Nothing.
  */
 export function registerCareerResumeAlias(router: Router): void {
-  router.get('/resume/:id', (req, res) => serveResumeFile(req, res, Number(req.params.id)));
+  router.get('/resume/:id', (req, res) => { void serveResumeFile(req, res, Number(req.params.id)); });
 }

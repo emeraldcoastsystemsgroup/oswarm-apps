@@ -17,10 +17,47 @@ import {
 import {
   createExperiment, decideBudgetProposal, getScorecard, getUtm, patchExperiment, rebuildScorecard,
 } from './marketing-measure';
+import { registerAudienceRoutes } from './marketing-audience';
+import { registerComplianceRoutes } from './marketing-compliance';
+import { registerOptInRoutes } from './marketing-optin';
+import { registerBroadcastRoutes } from './marketing-broadcast';
+import { registerSequenceRoutes } from './marketing-sequences';
+import { registerLaunchRoutes } from './marketing-launch';
+import { registerBudgetRoutes } from './marketing-budget';
+import { registerAttributionRoutes } from './marketing-attribution';
+import { registerSmsRoutes } from './marketing-sms';
 
 // ---------------------------------------------------------------------------
 // Schema + factory
 // ---------------------------------------------------------------------------
+
+/** @description Map proposed budget-ledger rows into cross-application approval items. */
+export function formatBudgetApprovals(proposals: Record<string, unknown>[]): Record<string, unknown>[] {
+  return proposals
+    .filter((row) => row && row.status === 'proposed' && row.entry_id)
+    .map((row) => {
+      const id = String(row.entry_id);
+      const field = String(row.field || 'budget');
+      const next = String(row.new_value ?? '');
+      const prev = row.old_value != null && String(row.old_value) !== '' ? ` (from ${String(row.old_value)})` : '';
+      const ch = row.channel ? ` · ${String(row.channel)}` : '';
+      const label = field === 'budget_monthly_usd'
+        ? 'Monthly budget'
+        : field === 'channel_allocation'
+          ? 'Channel allocation'
+          : field;
+      return {
+        id,
+        category: 'Budget proposal',
+        title: `${label}: ${next}${prev}`,
+        summary: `Proposed by ${String(row.proposed_by || 'analyst')}${ch}`,
+        createdAt: row.created_at || null,
+        openHref: '/cockpit/?app=marketing-engine',
+        approve: { method: 'POST', path: `/api/marketing/budget/proposals/${encodeURIComponent(id)}/decide`, body: { decision: 'approve', confirm: true }, label: 'Approve' },
+        decline: { method: 'POST', path: `/api/marketing/budget/proposals/${encodeURIComponent(id)}/decide`, body: { decision: 'reject' }, label: 'Decline' },
+      };
+    });
+}
 
 /**
  * @description Route factory for the marketing-engine package (mounted at /api/marketing, oidc,
@@ -66,9 +103,19 @@ export function createMarketingRoutes(ctx: AppContext): Router {
 
   router.get('/budget/proposals', authed(ctx, async (c, sub, _req, res) => {
     const proposals = await rows(c.pool, 'SELECT * FROM oshal_marketing_budget_ledger WHERE user_sub = $1 ORDER BY created_at DESC LIMIT 100', [sub]);
-    res.json({ proposals });
+    res.json({ proposals, approvals: formatBudgetApprovals(proposals) });
   }));
   router.post('/budget/proposals/:id/decide', authed(ctx, decideBudgetProposal));
+
+  registerAudienceRoutes(router, ctx);
+  registerComplianceRoutes(router, ctx);
+  registerOptInRoutes(router, ctx);
+  registerBroadcastRoutes(router, ctx);
+  registerSequenceRoutes(router, ctx);
+  registerLaunchRoutes(router, ctx);
+  registerBudgetRoutes(router, ctx);
+  registerAttributionRoutes(router, ctx);
+  registerSmsRoutes(router, ctx);
 
   return router;
 }

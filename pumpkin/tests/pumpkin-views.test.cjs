@@ -1,5 +1,6 @@
 /**
  *
+ *
  * Dependency-free `node --test` suite over the shipped page (the store-CI contract: plain node, no install).
  */
 'use strict';
@@ -69,4 +70,36 @@ test('Reset to preset restores the preset: edits are made on a copy of it', () =
 
 test('status lines use the page ink, not the amber that read 1.6:1 in light-blue', () => {
   assert.match(html, /\.status \{ color:var\(--text-primary, var\(--ink\)\); \}/);
+});
+
+
+test('the in-page look form keeps an invalid name editable and saves the corrected name', async () => {
+  assert.match(body, /<dialog id="look-name-dialog" aria-labelledby="look-name-title">/);
+  assert.match(body, /id="look-name"[^>]*aria-describedby="look-name-hint look-name-error"/);
+  assert.doesNotMatch(extract('openLookName'), /prompt\(/);
+  const input = { value: '', removeAttribute() {}, setAttribute() {}, focus() {} };
+  const nodes = { 'look-name': input, 'look-name-error': {}, 'look-name-submit': {}, 'look-name-cancel': {}, editStatus: {} };
+  let open = false;
+  nodes['look-name-dialog'] = { showModal: () => { open = true; }, close: () => { open = false; } };
+  const writes = [];
+  const context = vm.createContext({
+    $: selector => nodes[selector.slice(1)], afterSession: fn => fn(), S: { preset: {}, guest: false },
+    clone: structuredClone, message: e => e.message, loadPresetList() {},
+    api: async (path, init) => { writes.push([path, init]); return { preset: { name: 'media-qa' } }; },
+  });
+  vm.runInContext(extract('openLookName') + '\nasync ' + extract('saveLook'), context);
+  const event = { preventDefault() {} };
+  context.openLookName();
+  input.value = 'invalid!';
+  await context.saveLook(event);
+  assert.equal(open, true);
+  assert.equal(input.value, 'invalid!');
+  assert.match(nodes['look-name-error'].textContent, /Enter a name/);
+  assert.equal(writes.length, 0);
+  input.value = 'Media QA';
+  await context.saveLook(event);
+  assert.equal(open, false);
+  assert.equal(writes[0][0], '/api/pumpkin/presets/media-qa');
+  assert.equal(writes[0][1].method, 'PUT');
+  assert.equal(nodes.editStatus.textContent, 'Saved “media-qa”.');
 });

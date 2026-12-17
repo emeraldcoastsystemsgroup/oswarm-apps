@@ -26,7 +26,7 @@ const MOUNT = '/api/ocean-lab';
 
 /** The two pages, and the engine scripts each one's inline loader gives up on if it cannot reach. */
 const PAGES = ['harvest-console.html', 'blade-studio.html', 'explorer.html'] as const;
-const SCRIPTS = ['harvest-console.js', 'blade-studio.js', 'blade-studio-gl.js', 'explorer.js'] as const;
+const SCRIPTS = ['harvest-console.js', 'blade-studio.js', 'blade-studio-gl.js', 'blade-studio-download.js', 'explorer.js'] as const;
 
 /** requiresAuth stub mirroring express-openid-connect: 401 without a session, else pass through. */
 function requiresAuthStub(req: Request, res: Response, next: NextFunction): void {
@@ -221,6 +221,7 @@ describe('ocean-lab surfaces are reachable', () => {
       `${MOUNT}/harvest/assets/harvest-console.js`,
       `${MOUNT}/rotor/assets/blade-studio.js`,
       `${MOUNT}/rotor/assets/blade-studio-gl.js`,
+      `${MOUNT}/rotor/assets/blade-studio-download.js`,
     ];
     for (const route of routes) {
       const res = await get(authed, route);

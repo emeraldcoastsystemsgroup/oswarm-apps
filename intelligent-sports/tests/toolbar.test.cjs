@@ -46,3 +46,14 @@ test('the connector allow-list is exactly the members\' declared connector choic
   assert.deepEqual(new Set(group.dependencies.optional.connectors), offered);
   assert.deepEqual(group.dependencies.required.connectors, []);
 });
+
+test('the description says the group gathers its members and gives each act to the member that does it', () => {
+  const text = String(group.description).split(/\s+/).join(' ');
+  assert.match(text, /^One front door for sport\. Intelligent Sports is a group with no work of its own: one toolbar that opens its two member applications' screens\./, text);
+  // What a member does is said of that member by name, never of the group.
+  assert.match(text, /Fantasy Football manages your own fantasy football team/, text);
+  assert.match(text, /Sports Edge follows a team's next game with an odds maker that is graded on closing-line value/, text);
+  for (const [name, member] of members) assert.ok(text.includes(member.displayName), `${name} is named as ${member.displayName}`);
+  assert.doesNotMatch(text, /front door for sport: manage/, 'the group no longer lists its members\' work as its own');
+  assert.ok(text.split(/\s+/).length <= 80, 'a product description, not a word list');
+});

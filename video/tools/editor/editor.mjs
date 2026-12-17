@@ -4,7 +4,7 @@ import { motionSourceUrl } from './motion-source.mjs';
 import { createMultitrackEditor } from './multitrack-editor.mjs';
 import { applyMultitrack } from './multitrack-model.mjs';
 import * as model from './timeline-model.mjs';
-import { timelineFrames } from './timeline-validation.mjs';
+import { resolveAspectRatio, timelineFrames } from './timeline-validation.mjs';
 import { createTimelineHistory } from './timeline-history.mjs';
 import { call, describe, upload, configureMediaTransport } from './editor-api.mjs';
 import { remainingFrames, renderBed, renderInspector, renderSources, renderTitles, renderTrack } from './timeline-view.mjs';
@@ -19,7 +19,7 @@ let player, exporter, multitrack, foundation;
 let textSelection=null;
 function selection(){return textSelection&&doc()[textSelection.kind]?.some(item=>item.id===textSelection.id)?textSelection:doc().version===2?(multitrack?.selected()?{kind:'clip',id:multitrack.selected().clip.id}:null):(state.selected?{kind:'segment',id:state.selected}:null);}
 function selectText(kind,id){textSelection={kind,id};state.selected=null;player?.seek(doc()[kind].find(item=>item.id===id)?.start??0);}
-let motionJobs = [], motionPending = null;
+let motionJobs = [], motionPending = null, uploadedMediaItems = [];
 let pendingSave = null;
 function renderMotion(current,canEdit) {
   const replace = $('motionReplace'), selected = replace.value;
@@ -39,7 +39,11 @@ const draftKey = () => `video-editor-draft:${state.projectId ?? 'new'}`;
 
 function setStatus(text) { $('status').textContent = text; }
 function showError(text) { $('error').textContent = text; $('error').hidden = false; }
-function hideError() { $('error').hidden = true; $('conflictActions').hidden = true; }
+function hideError() {
+  $('error').hidden = true;
+  $('conflictActions').hidden = true;
+  $('mediaUploadError').hidden = true;
+}
 
 /** The draft is a per-browser convenience: storage may be unavailable, and the in-memory draft stays authoritative. */
 function persistDraft() {
@@ -61,9 +65,13 @@ function render() {
   renderTrack($('track'), current, state.selected);
   renderTitles($('titleTrack'), $('titles'), current, canEdit);
   renderInspector({ none: $('noSelection'), controls: $('segmentControls'), trimIn: $('trimIn'), trimOut: $('trimOut'), volume: $('segmentVolume'),
-    volumeValue: $('segmentVolumeValue'), buttons: [$('split'), $('moveLeft'), $('moveRight'), $('removeSegment')] }, current, state.selected, canEdit);
+    volumeValue: $('segmentVolumeValue'), buttons: [$('split'), $('duplicateSegment'), $('moveLeft'), $('moveRight'), $('removeSegment')] }, current, state.selected, canEdit);
   renderBed($('bedSource'), $('bedVolume'), $('bedVolumeValue'), current, canEdit);
-  $('projectName').value = current.name; $('projectName').disabled = !canEdit;
+  const projectName = $('projectName');
+  if (document.activeElement !== projectName || !canEdit) projectName.value = current.name;
+  projectName.disabled = !canEdit;
+  const aspectSelect = $('projectAspectRatio');
+  if (aspectSelect) { aspectSelect.value = resolveAspectRatio(current); aspectSelect.disabled = !canEdit; }
   const canUpload = !!(state.permissions.create || state.permissions.change) && canEdit;
   $('addClip').disabled = !canUpload; $('addBed').disabled = !canUpload;
   $('undo').disabled = !state.history.canUndo(); $('redo').disabled = !state.history.canRedo();
@@ -73,7 +81,53 @@ function render() {
   $('deleteProject').title = state.permissions.delete ? '' : 'Your access does not include deleting projects.';
   $('addTitle').disabled = !canEdit || !(current.version === 2 ? current.tracks.some(t => t.clips.length) : current.segments.length);
   $('dirtyFlag').hidden = !dirty();
-  renderMotion(current,canEdit); multitrack?.render(); player.refresh(); exporter.refresh(); foundation?.refresh();
+  renderMotion(current,canEdit); renderUploadedMedia(canEdit); multitrack?.render(); player.refresh(); exporter.refresh(); foundation?.refresh();
+}
+
+function renderUploadedMedia(canEdit) {
+  const list = $('uploadedMedia'), status = $('uploadedMediaStatus'), refreshBtn = $('refreshUploadedMedia');
+  if (!list) return;
+  if (refreshBtn) refreshBtn.disabled = state.busy || !state.permissions.read;
+  if (!uploadedMediaItems.length) {
+    list.replaceChildren();
+    if (status && !status.textContent) status.textContent = state.permissions.read ? 'No uploaded clips yet.' : '';
+    return;
+  }
+  if (status) status.textContent = `${uploadedMediaItems.length} owned ${uploadedMediaItems.length === 1 ? 'upload' : 'uploads'} ready to add.`;
+  list.replaceChildren(...uploadedMediaItems.map(item => {
+    const li = document.createElement('li');
+    const name = document.createElement('span'); name.className = 'source-name'; name.textContent = item.title;
+    const detail = document.createElement('span'); detail.className = 'muted small';
+    detail.textContent = `${item.kind === 'video' ? `${item.width}×${item.height}` : 'WAV'} · ${(item.durationMs / 1000).toFixed(1)}s`;
+    const addBtn = document.createElement('button'); addBtn.type = 'button'; addBtn.textContent = 'Add to timeline';
+    addBtn.disabled = !canEdit || state.busy; addBtn.dataset.useUploadedMedia = item.id;
+    li.append(name, detail, addBtn);
+    return li;
+  }));
+}
+
+async function loadUploadedMedia() {
+  if (!state.permissions.read) return;
+  try {
+    const { media } = await call('/media');
+    uploadedMediaItems = Array.isArray(media) ? media : [];
+    renderUploadedMedia(editable());
+  } catch {
+    if ($('uploadedMediaStatus')) $('uploadedMediaStatus').textContent = 'Uploaded library is unavailable right now.';
+  }
+}
+
+function placeUploadedMedia(id) {
+  const item = uploadedMediaItems.find(entry => entry.id === id);
+  if (!item) return;
+  const changed = apply(current => {
+    const existing = Object.entries(current.sources).find(([, src]) => src.asset === item.id);
+    const added = existing ? { document: current, key: existing[0] } : model.addSource(current, item.sourceMetadata);
+    if (added.document.version === 2) return multitrack.appendSource(added.document, added.key);
+    if (item.kind === 'audio' && !added.document.audioBed) return model.setAudioBed(added.document, added.key, 40);
+    return item.kind === 'video' && remainingFrames(added.document) > 0 ? model.appendSegment(added.document, added.key) : added.document;
+  });
+  if (changed) setStatus(`${item.title} added to timeline.`);
 }
 
 function commit(next) {
@@ -95,7 +149,18 @@ function sourceOf(media, name) {
 }
 
 async function uploadFile(kind, input) {
-  const file=input.files?.[0];input.value='';if(file)await uploadMediaFile(kind,file);
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  try {
+    await uploadMediaFile(kind, file);
+  } catch (error) {
+    if (input.closest('dialog[open]')) {
+      const feedback = $('mediaUploadError');
+      feedback.hidden = false;
+      feedback.textContent = describe(error);
+    }
+  }
 }
 async function uploadMediaFile(kind,file,expectedHash) {
   const epoch=state.draftEpoch;
@@ -112,6 +177,7 @@ async function uploadMediaFile(kind,file,expectedHash) {
     });
     if (!changed) throw new Error('The uploaded media could not be added to this timeline. Correct the timeline and try again.');
     setStatus(`${cleanName(file.name, kind)} added.`);
+    void loadUploadedMedia();
   } catch (error) { showError(describe(error)); setStatus('Upload failed. Your edits are still here.');throw error; }
 }
 
@@ -129,6 +195,7 @@ function adopt(project) {
   state.draftEpoch += 1;
   state.projectId = project.id; state.revision = project.revision; state.selected = null;
   state.history.reset(project.document); state.savedText = JSON.stringify(doc());
+  $('projectName').value = doc().name;
   try { history.replaceState(null, '', `?project=${project.id}`); } catch { /* embedded without history access */ }
 }
 
@@ -151,6 +218,7 @@ function save(asNew = false) {
 async function saveNow(asNew = false) {
   await foundation?.flushPending();
   if (state.busy || (asNew ? !state.permissions.create : !editable())) return;
+  if (editable() && !commitProjectName()) return;
   hideError(); state.busy = true; setStatus('Saving…'); render();
   const current = doc(), body = { title: current.name, document: current }, previousKey = draftKey();
   const sourceProject = state.projectId, sourceEpoch = state.draftEpoch;
@@ -187,14 +255,23 @@ async function deleteProject() {
   finally { state.busy = false; render(); await loadProjects(); }
 }
 
-function startNew() {
+function startNew(options) {
+  const explicit = Boolean(options && typeof options === 'object' && ('aspectRatio' in options || 'title' in options));
+  const title = explicit && typeof options.title === 'string' && options.title.trim() ? options.title.trim() : 'Untitled video';
+  const createOpts = explicit && options.aspectRatio ? { aspectRatio: options.aspectRatio } : {};
   state.draftEpoch += 1;
   hideError(); state.projectId = null; state.revision = null; state.selected = null;
-  state.history.reset(model.createTimeline('Untitled video')); state.savedText = JSON.stringify(doc());
+  state.history.reset(model.createTimeline(title, createOpts)); state.savedText = JSON.stringify(doc());
   try { history.replaceState(null, '', location.pathname); } catch { /* embedded without history access */ }
-  const draft = readDraft();
-  if (draft && draft.baseRevision === null && commit(draft.document)) setStatus('Restored your unsaved edits.');
-  else setStatus('New project.');
+  if (explicit) {
+    try { localStorage.removeItem(draftKey()); } catch { /* storage unavailable */ }
+    setStatus(`New ${resolveAspectRatio(doc())} project.`);
+  } else {
+    const draft = readDraft();
+    if (draft && draft.baseRevision === null && commit(draft.document)) setStatus('Restored your unsaved edits.');
+    else setStatus('New project.');
+  }
+  $('projectName').value = doc().name;
   render();
 }
 
@@ -211,7 +288,22 @@ function move(delta) {
   if (to < 0 || to >= doc().segments.length) return;
   apply(current => model.moveSegment(current, state.selected, to));
 }
+function adoptRestored(result) {
+  const project = result.project;
+  state.draftEpoch += 1;
+  state.projectId = project.id; state.revision = project.revision; state.selected = null;
+  state.history.commit(project.document); state.savedText = JSON.stringify(doc());
+  try { localStorage.removeItem(draftKey()); history.replaceState(null, '', `?project=${project.id}`); } catch { /* unavailable */ }
+  hideError(); render();
+  setStatus(`Restored revision ${result.restoredFromRevision} as revision ${project.revision}.`);
+  void loadProjects();
+}
+
 function removeSelected() { if (selectedIndex() >= 0) apply(current => model.removeSegment(current, state.selected)); }
+function duplicateSelected() {
+  if (selectedIndex() < 0) return;
+  apply(current => { const result = model.duplicateSegment(current, state.selected); state.selected = result.id; return result.document; });
+}
 function undo() { if (state.history.canUndo()) { state.history.undo(); persistDraft(); render(); } }
 function redo() { if (state.history.canRedo()) { state.history.redo(); persistDraft(); render(); } }
 
@@ -261,19 +353,43 @@ function wireTimeline() {
   $('stepForward').addEventListener('click', () => player.step(1));
 }
 
+function commitProjectName() {
+  const field = $('projectName');
+  if (field.value === doc().name || !editable()) return true;
+  const renamed = apply(current => model.renameTimeline(current, field.value));
+  field.value = doc().name;
+  return renamed;
+}
+
 function wireInspector() {
   const trim = () => apply(current => model.trimSegment(current, state.selected, { in: Number($('trimIn').value), out: Number($('trimOut').value) }));
   $('trimIn').addEventListener('change', trim); $('trimOut').addEventListener('change', trim);
   $('segmentVolume').addEventListener('input', () => { $('segmentVolumeValue').value = `${$('segmentVolume').value}%`; });
   $('segmentVolume').addEventListener('change', () => apply(current => model.setSegmentVolume(current, state.selected, Number($('segmentVolume').value))));
   $('split').addEventListener('click', split);
+  $('duplicateSegment')?.addEventListener('click', duplicateSelected);
   $('moveLeft').addEventListener('click', () => move(-1)); $('moveRight').addEventListener('click', () => move(1));
   $('removeSegment').addEventListener('click', removeSelected);
+  $('uploadedMedia')?.addEventListener('click', event => {
+    const id = event.target.closest('[data-use-uploaded-media]')?.dataset.useUploadedMedia;
+    if (id) placeUploadedMedia(id);
+  });
+  $('refreshUploadedMedia')?.addEventListener('click', () => { void loadUploadedMedia(); });
   $('titleForm').addEventListener('submit', addTitle);
   $('bedSource').addEventListener('change', () => apply(current => model.setAudioBed(current, $('bedSource').value || null, Number($('bedVolume').value))));
   $('bedVolume').addEventListener('input', () => { $('bedVolumeValue').value = `${$('bedVolume').value}%`; });
   $('bedVolume').addEventListener('change', () => apply(current => model.setAudioBed(current, current.audioBed.source, Number($('bedVolume').value))));
-  $('projectName').addEventListener('change', () => { if (!apply(current => model.renameTimeline(current, $('projectName').value))) $('projectName').value = doc().name; });
+  const projectName = $('projectName');
+  projectName.addEventListener('change', commitProjectName);
+  projectName.addEventListener('keydown', event => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    commitProjectName();
+  });
+  $('projectAspectRatio')?.addEventListener('change', () => {
+    const ratio = $('projectAspectRatio').value;
+    if (!apply(current => model.setAspectRatio(current, ratio))) $('projectAspectRatio').value = resolveAspectRatio(doc());
+  });
 }
 
 
@@ -314,14 +430,14 @@ function wireProject() {
   $('refreshMotionJobs').addEventListener('click',readyMotionJobs);
   $('motionRender').addEventListener('change',render);
   $('motionImportForm').addEventListener('submit',importMotion);
-  $('addClip').addEventListener('change', event => {void uploadFile('video', event.target).catch(()=>{});});
-  $('addBed').addEventListener('change', event => {void uploadFile('audio', event.target).catch(()=>{});});
+  $('addClip').addEventListener('change', event => { void uploadFile('video', event.target); });
+  $('addBed').addEventListener('change', event => { void uploadFile('audio', event.target); });
   $('undo').addEventListener('click', undo); $('redo').addEventListener('click', redo);
   $('saveProject').addEventListener('click', () => save());
   $('saveAsNew').addEventListener('click', () => save(true));
   $('deleteProject').addEventListener('click', deleteProject);
   $('reloadSaved').addEventListener('click', () => { try { localStorage.removeItem(draftKey()); } catch { /* unavailable */ } open(state.projectId); });
-  $('newProject').addEventListener('click', startNew);
+  $('newProject').addEventListener('click', () => startNew());
   $('projectList').addEventListener('change', () => { if ($('projectList').value) open($('projectList').value); });
   document.addEventListener('keydown', onKey);
 }
@@ -337,9 +453,19 @@ async function init() {
     status: $('exportStatus'), hint: $('exportHint'), download: $('downloadExport'), watch: $('watchExport') },
   () => ({ projectId: state.projectId, revision: state.revision, dirty: dirty(), canExport: !!state.permissions.export, profile: doc().profile }));
   wireTimeline(); wireInspector(); wireProject();
-  try { foundation=await bindVideoFoundation({state,doc,dirty,editable,selection,selectText,frame:()=>player.frame(),apply,save,undo,redo,exporter,setStatus,
+  try { foundation=await bindVideoFoundation({state,doc,dirty,editable,selection,selectText,frame:()=>player.frame(),apply,save,undo,redo,startNew,exporter,setStatus,
+    loadUploadedMedia,adoptRestored,
     permissions:()=>state.permissions,clearSelection:()=>{textSelection=null;state.selected=null;multitrack?.deselect();render();},confirmNext:()=>{state.deleteConfirmed=true;}});foundation.refresh(); } catch(failure){showError('The common editor could not start: '+failure.message);}
-  try { const current = await call('/permissions'); state.permissions = current.permissions; configureMediaTransport(current.nativeMedia); }
+  try {
+    const current = await call('/permissions');
+    state.permissions = current.permissions;
+    const originalWebm = current.originalWebm === true;
+    configureMediaTransport(current.nativeMedia, originalWebm);
+    if (originalWebm) {
+      $('addClip').accept = 'video/mp4,video/webm,.webm';
+      $('clipFileLabel').textContent = 'Add a clip (MP4 or WebM)';
+    }
+  }
   catch (error) {
     showError(describe(error)); setStatus('The video editor is not available to you.'); render();
     document.documentElement.dataset.editorReady = 'true'; return;
@@ -348,6 +474,7 @@ async function init() {
   const id = new URLSearchParams(location.search).get('project');
   if (id && state.permissions.read) await open(id);
   else { startNew(); await loadProjects(); setStatus(state.permissions.create ? 'Ready.' : 'Your access does not include creating projects.'); }
+  void loadUploadedMedia();
   try { await bindDocumentHandoff(); }
   catch (failure) { showError(`The concierge cannot synchronize this document: ${failure.message}`); }
   try{await acceptVideoArtifact();}catch(failure){showError('The clip could not be imported: '+failure.message);}

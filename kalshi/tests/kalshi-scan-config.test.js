@@ -402,14 +402,18 @@ test('a NO hand flips to YES', () => {
 
 test('the compiled scan registers the contrarian sibling right after its own predictions, immutably', () => {
   const engine = fs.readFileSync(path.join(PKG, 'routes', 'kalshi-scan-engine.js'), 'utf8');
-  assert.match(engine, /await recordScanPredictions\(pool, hands\);\s*\r?\n\s*await recordContrarianPredictions\(pool, hands\);/);
-  const start = engine.indexOf('async function recordContrarianPredictions(');
+  assert.match(engine, /await recordPredictions\(pool, \[\.\.\.scanPredictionRows\(hands\), \.\.\.contrarianPredictionRows\(hands\)\]\);/);
+  const start = engine.indexOf('function contrarianPredictionRows(');
   assert.ok(start >= 0);
-  const fn = engine.slice(start, start + 1400);
+  const fn = engine.slice(start, start + 900);
   assert.match(fn, /contrarianExtremeRow\)\(h\)/);
   assert.match(fn, /CONTRARIAN_EXTREME_STRATEGY/);
-  assert.match(fn, /ON CONFLICT \(strategy, ticker\) DO NOTHING/);
   assert.match(fn, /row\.stakeFraction/);
+  // Immutable without ON CONFLICT: a recorded (strategy, ticker) is read first and never written again.
+  assert.doesNotMatch(engine.replace(/\/\*[\s\S]*?\*\//g, ''), /ON CONFLICT \(strategy, ticker\)/);
+  const record = engine.slice(engine.indexOf('async function recordPredictions('), engine.indexOf('function contrarianPredictionRows('));
+  assert.match(record, /SELECT ticker FROM kalshi_predictions WHERE strategy = \$1 AND ticker IN/);
+  assert.match(record, /if \(held\.has\(key\)\)\s*\r?\n?\s*continue;/);
 });
 
 test('openHands drops markets that closed after the snapshot and counts them', () => {

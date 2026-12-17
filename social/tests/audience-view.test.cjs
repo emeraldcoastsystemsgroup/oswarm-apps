@@ -167,7 +167,8 @@ function runStart(activeView, search = '', framed = true) {
   const src = html.slice(at, html.indexOf('</script>', at)).replace(/import\(/g, '__import(');
   const calls = [], imports = [], text = { value: '' };
   const fn = (name) => (...args) => { calls.push(args.length && typeof args[0] !== 'function' ? name + ':' + args[0] : name); };
-  const names = ['goView', 'clearArticle', 'setCount', 'showRefine', 'loadAccounts', 'loadFocus', 'loadFeed', 'loadSettings', 'toCompose'];
+  const names = ['goView', 'renderNetsel', 'syncPub', 'setCount', 'clearArticle', 'showRefine',
+    'loadAccounts', 'loadFocus', 'loadFeed', 'loadSettings', 'toCompose'];
   const self = {}, win = { AppView: { active: () => activeView }, self, top: framed ? {} : self };
   const $ = (id) => (id === 'text' ? text : { appendChild() {} });
   const __import = (m) => { imports.push(m); return new Promise(() => {}); };
@@ -178,10 +179,12 @@ function runStart(activeView, search = '', framed = true) {
 test('under an audience view the Workspace starts nothing; the full page loads, mounts and prefills', () => {
   assert.deepEqual(runStart('company'), { calls: [], imports: [], text: '' });
   const full = runStart(null);
-  assert.deepEqual(full.calls, ['goView:feed', 'loadAccounts', 'loadFocus', 'loadFeed:false', 'loadSettings']);
+  assert.deepEqual(full.calls, ['goView:feed', 'renderNetsel', 'syncPub', 'setCount',
+    'loadAccounts', 'loadFocus', 'loadFeed:false', 'loadSettings']);
   assert.deepEqual(full.imports, ['/cockpit/js/app-handoff.js', '/cockpit/js/app-workflows.js'], 'the framed page adds the handoff listener and the connected-actions offers');
   const linked = runStart(null, '?title=Launch&notes=We+shipped&sourceUrl=https%3A%2F%2Fnews.example.test%2Fa', false);
-  assert.equal(linked.calls[0], 'goView:compose', 'a prepare-post link opens Compose');
+  assert.deepEqual(linked.calls, ['goView:compose', 'renderNetsel', 'syncPub', 'setCount', 'clearArticle',
+    'setCount', 'showRefine', 'loadAccounts', 'loadFocus', 'loadFeed:false', 'loadSettings']);
   assert.equal(linked.text, 'Launch\n\nWe shipped\n\nSource: https://news.example.test/a');
   assert.deepEqual(linked.imports, [], 'a standalone page without a handoff id imports no shell module');
   assert.doesNotMatch(html, /^loadAccounts\(\);$/m, 'no ungated start is left');

@@ -7,11 +7,15 @@ displayName: System
 description: >-
   One desk for account infrastructure: Identity Hub, Storage, and Cloud accounts —
   each already its own app, gathered here so you don't have to hunt the full catalog.
-version: 1.0.2
+version: 1.0.3
 status: active
 scope: public
 theme: gray
 chatBot: oshal-assistant
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
 
 source:
   type: git-subdir
@@ -53,6 +57,7 @@ dependencies:
 
 uses:
   - app-dependencies
+  - test-catalog
 
 ui:
   static:

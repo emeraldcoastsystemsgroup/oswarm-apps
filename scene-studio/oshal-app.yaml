@@ -10,7 +10,7 @@ rating:
       degrade: disable
 displayName: Scene Studio
 description: "Edit Blender objects, materials and keyframes, and Godot scene-node transforms, within saved native projects."
-version: 0.4.4
+version: 0.4.13
 status: active
 scope: person
 
@@ -511,6 +511,7 @@ tools:
       properties:
         projectId: { type: string }
         scene: { type: string, description: "Godot: a scene other than the main one" }
+        file: { type: string, description: "Blender: a .blend file other than the default" }
         width: { type: integer, minimum: 64, maximum: 1920 }
         height: { type: integer, minimum: 64, maximum: 1080 }
         samples: { type: integer, minimum: 1, maximum: 256 }
@@ -535,6 +536,7 @@ tools:
       properties:
         projectId: { type: string }
         format: { type: string, enum: [zip, glb, fbx, obj, stl] }
+        file: { type: string, description: "Blender: a .blend file other than the default" }
       required: [projectId]
     defaultAuthMode: auto
     requiresApproval: false

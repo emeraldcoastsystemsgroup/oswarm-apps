@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { createSqlDouble, createIntentDouble } = require('./support/paper-doubles');
 const { standIns, loadShipped, nativeLandingPool, worldArchive } = require('./support/native-landing-host');
-const { paperHandlers } = require('../routes/trading-paper-routes');
+const { paperHandlers, createTradingPaperRoutes } = require('../routes/trading-paper-routes');
 
 const PKG = path.resolve(__dirname, '..');
 const dependencyRoots = [__dirname, path.join(PKG, '..', 'scripts', 'toolchain'),
@@ -35,6 +35,7 @@ function shippedRouters(ctx) {
     load('trading-research-routes.js').registerTradingResearchRoutes(api, ctx);
     charts = load('trading-charts-routes.js').createTradingChartsRoutes({ ...ctx, appPackageDir: PKG });
   });
+  api.use('/paper', createTradingPaperRoutes(ctx, () => express.Router()));
   api.use((_req, res) => res.status(404).json({ error: 'not_found', message: 'Not part of this test host.' }));
   return { api, charts };
 }
@@ -73,7 +74,12 @@ test('with no Schwab the landing shows the paper book, and its chart draws the W
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
 
-  await page.goto(base + '/api/trading/');
+  await page.goto(base + '/api/trading/?view=accounts&sub=status');
+  const card = page.locator('#homeCards [data-story="paper|paper"]');
+  await card.waitFor();
+  assert.match(await card.innerText(), /Paper \(reference book\)[\s\S]*SIMULATED MONEY[\s\S]*This simulation counts prices only\./i);
+  assert.equal(await page.locator('#tiles').count(), 0, 'the tile, the hero and the rollup are drawn when their section is opened');
+  await page.locator('#homeBroker > summary').click();
   const tile = page.locator('#tiles .tile', { hasText: 'Paper (reference book)' });
   await tile.waitFor();
   await page.waitForFunction(() => document.getElementById('heroTotal').textContent !== '…');
@@ -91,7 +97,7 @@ test('with no Schwab the landing shows the paper book, and its chart draws the W
   await row.click();
   const note = page.locator('.chart-note');
   await note.waitFor();
-  assert.match(await note.textContent(), /Stored prices from oshal's World archive/);
+  assert.match(await note.textContent(), /Stored prices from Open Swarm's World archive/);
   assert.ok(await page.locator('#focChart canvas').count() > 0, 'the chart drew');
   assert.doesNotMatch(await page.locator('#focChart').innerText(), /chart unavailable/i);
   await page.waitForFunction(() => /needs no broker/.test(document.body.innerText));

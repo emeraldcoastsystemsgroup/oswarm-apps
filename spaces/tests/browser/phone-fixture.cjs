@@ -27,14 +27,18 @@ function playwright() {
 async function openPage(browser, viewport, spec) {
   const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   const writes = [];
-  await context.route('**/*', (route) => {
+  await context.route('**/*', async (route) => {
     const req = route.request(), url = new URL(req.url());
     if (url.origin !== ORIGIN) return route.abort();
     if (req.method() !== 'GET') { writes.push(`${req.method()} ${url.pathname}`); return route.fulfill({ status: 405, contentType: 'application/json', body: '{"error":"read-only fixture"}' }); }
     if (url.pathname === '/__phone_frame__') return route.fulfill({ status: 200, contentType: 'text/html', body: FRAME_HTML(spec.url) });
     const file = spec.files[url.pathname];
     if (file) return route.fulfill({ status: 200, path: file, contentType: contentType(file) });
-    if (Object.prototype.hasOwnProperty.call(spec.reads, url.pathname)) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(spec.reads[url.pathname]) });
+    if (Object.prototype.hasOwnProperty.call(spec.reads, url.pathname)) {
+      const defined = spec.reads[url.pathname];
+      const response = typeof defined === 'function' ? await defined() : { status: 200, json: defined };
+      return route.fulfill(response);
+    }
     if (/\.css$/.test(url.pathname)) return route.fulfill({ status: 200, contentType: 'text/css', body: '' });
     if (/\.m?js$/.test(url.pathname)) return route.fulfill({ status: 200, contentType: 'application/javascript', body: '' });
     return route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"synthetic endpoint unavailable"}' });

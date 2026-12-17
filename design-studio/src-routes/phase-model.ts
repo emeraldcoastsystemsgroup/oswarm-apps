@@ -33,11 +33,32 @@ export interface PhaseBrief {
   action: string;
 }
 
-/** @description A product's brief: the walkthrough's answers (D4). */
+/** @description Named thermal solve options in the brief (B15): no thermal engine exists on this shelf yet. */
+export const THERMAL_SOLVE_MODES = ['none', 'pi-bay'] as const;
+export type ThermalSolveMode = typeof THERMAL_SOLVE_MODES[number];
+export interface ThermalSolveOption {
+  mode: ThermalSolveMode;
+  status: 'not-requested' | 'reasoned-unmeasured';
+  note?: string;
+}
+
+/** @description Standard honesty notice attached to closures of reasoned phases with no measuring engine (B15). */
+export const UNMEASURED_CLOSURE_NOTICE = 'no engine measured this phase (reasoned only)';
+
+/** @description Honesty classification for a phase closure (B15). */
+export interface ClosureHonesty {
+  engine: Engine;
+  measuredByEngine: boolean;
+  reasonedOnly: boolean;
+  unmeasuredNotice: string | null;
+}
+
+/** @description A product's brief: the walkthrough's answers (D4) and optional named thermal solve choice (B15). */
 export interface Brief {
   what: string;
   requirements: string[];
   targets: { massG?: number; sizeMm?: string; costUsd?: number; runtimeMin?: number };
+  thermalSolve?: ThermalSolveOption;
 }
 
 const brief = (kind: PhaseKind, title: string, produces: string, engines: readonly Engine[], defaultEngine: Engine, closes: string, stages: readonly string[], action: string): PhaseBrief =>
@@ -113,6 +134,9 @@ export function proposePhases(b: Brief): Proposal {
   add('fabricate', 'every product is made');
   add('build', 'every product is assembled and tested on the bench');
   const unsolved = matched(lines, THERMAL).map((line) => `${line} - a thermal phase has no engine on this shelf (ADR-203); it stays a requirement the brief carries`);
+  if (b.thermalSolve?.mode === 'pi-bay') {
+    unsolved.push('Pi bay thermal solve - no thermal engine exists on this shelf (B15); tracked in the brief as reasoned/unmeasured until a thermal engine is bound');
+  }
   return { phases: orderPhases(phases), unsolved };
 }
 
@@ -171,8 +195,24 @@ export function validatePhases(value: unknown): PhaseEntry[] {
 /** The targets a brief may carry and how each is read. */
 const TARGETS: ReadonlyArray<[keyof Brief['targets'], 'number' | 'string']> = [['massG', 'number'], ['sizeMm', 'string'], ['costUsd', 'number'], ['runtimeMin', 'number']];
 
+/** Validate optional `brief.thermalSolve` (B15): accepts boolean, mode string, or `{mode, note?}`. */
+export function validateThermalSolve(raw: unknown): ThermalSolveOption | undefined {
+  if (raw === undefined || raw === null || raw === false || raw === '' || raw === 'none') return undefined;
+  if (raw === true || raw === 'pi-bay') return { mode: 'pi-bay', status: 'reasoned-unmeasured' };
+  if (isRecord(raw)) {
+    const mode = raw.mode;
+    if (typeof mode !== 'string' || !(THERMAL_SOLVE_MODES as readonly string[]).includes(mode)) {
+      throw new ModelError(`brief.thermalSolve.mode must be one of ${THERMAL_SOLVE_MODES.join(', ')}`, 'bad_brief', 'brief.thermalSolve');
+    }
+    if (mode === 'none') return undefined;
+    const note = typeof raw.note === 'string' ? raw.note.trim().replace(/\s+/g, ' ').slice(0, 200) : '';
+    return { mode: 'pi-bay', status: 'reasoned-unmeasured', ...(note ? { note } : {}) };
+  }
+  throw new ModelError(`brief.thermalSolve must be a boolean, one of ${THERMAL_SOLVE_MODES.join(', ')}, or {mode, note?}`, 'bad_brief', 'brief.thermalSolve');
+}
+
 /**
- * @description Validate a brief: `what` one line, `requirements` one per line (at most 60, each at most 300 characters), optional targets.
+ * @description Validate a brief: `what` one line, `requirements` one per line (at most 60, each at most 300 characters), optional targets and optional thermalSolve.
  * @param value - The body's `brief`.
  * @returns The validated brief.
  * @throws ModelError naming the field.
@@ -194,7 +234,8 @@ export function validateBrief(value: unknown): Brief {
       (targets as Record<string, unknown>)[key] = n;
     } else (targets as Record<string, unknown>)[key] = String(v).trim().slice(0, 120);
   }
-  return { what, requirements, targets };
+  const thermalSolve = validateThermalSolve(value.thermalSolve);
+  return { what, requirements, targets, ...(thermalSolve ? { thermalSolve } : {}) };
 }
 
 /** @description A bound artifact: the engine, what kind of artifact, its reference by name/id, and the engine's reply as read (never a copy of a number typed by hand). */
@@ -218,9 +259,27 @@ export function validateArtifact(kind: PhaseKind, value: unknown): Artifact {
   if (!engineOf(value.engine) || !PHASE_BRIEFS[kind].engines.includes(value.engine)) throw new ModelError(`artifact.engine must be one of ${PHASE_BRIEFS[kind].engines.join(', ')} for ${kind}`, 'unknown_engine', 'artifact.engine');
   if (typeof value.kind !== 'string' || !/^[a-z][a-z0-9-]{0,40}$/.test(value.kind)) throw new ModelError('artifact.kind is a short lowercase word naming the artifact kind (design-fit, certificate, circuit-design, cad-models, node, print-set, ...)', 'bad_artifact', 'artifact.kind');
   if (value.read !== undefined && !isRecord(value.read)) throw new ModelError('artifact.read is the engine reply excerpt as an object', 'bad_artifact', 'artifact.read');
+  // A cad-models artifact IS the list of the person's CAD Studio parts bound to Design: one without the list replaces the bound parts with none.
+  if (value.kind === 'cad-models' && !(Array.isArray(value.modelIds) && value.modelIds.every((id) => typeof id === 'string' && id.length > 0 && id.length <= 80))) {
+    throw new ModelError('a cad-models artifact lists the bound CAD Studio parts in artifact.modelIds (their model ids); a part a cad-create order built is bound already, so read the product instead of binding it again', 'bad_artifact', 'artifact.modelIds');
+  }
   const text = JSON.stringify(value);
   if (text.length > 64 * 1024) throw new ModelError('artifact is larger than 64 KB; bind a reference and the excerpt the contract needs, never a whole report', 'bad_artifact', 'artifact');
   return JSON.parse(text) as Artifact;
+}
+
+/**
+ * @description Refuse a bind on Design that would unbind CAD Studio parts by leaving their list out. The list changes only by a
+ * bind that carries one (an order that builds a part, Settings, an empty list to unbind on purpose); an artifact that names a
+ * part another way would replace the list with nothing.
+ * @param current - The newest Design artifact, or null. @param next - The validated artifact about to be bound.
+ * @returns Nothing.
+ * @throws ModelError `bad_artifact` on `artifact.modelIds` (409) when parts are bound and the new artifact carries no list.
+ */
+export function refuseDroppedParts(current: Artifact | null | undefined, next: Artifact): void {
+  const held = current && current.engine === 'cad-studio' && Array.isArray(current.modelIds) ? current.modelIds : [];
+  if (!held.length || next.engine !== 'cad-studio' || Array.isArray(next.modelIds)) return;
+  throw new ModelError(`this bind would unbind the ${held.length} CAD Studio part${held.length === 1 ? '' : 's'} bound to Design: an artifact for Design on CAD Studio carries its parts in artifact.modelIds. A part a cad-create order built is bound already, so read the product instead of binding it again`, 'bad_artifact', 'artifact.modelIds', 409);
 }
 
 /** @description A closure as validated: the evidence line, the revision it was read at, an optional checklist step and who closed. */
@@ -242,4 +301,28 @@ export function validateClosure(kind: PhaseKind, body: Record<string, unknown>):
   if (kind === 'build' && !step) throw new ModelError('the build phase closes one checklist step at a time: name the step', 'missing_step', 'step', 422);
   const by = typeof body.by === 'string' && body.by.trim() ? body.by.trim().slice(0, 80) : 'person';
   return { evidence, revision, step, by };
+}
+
+/** @description True when a phase is reasoned with no verifying engine (excludes brief words and bench build). */
+export function isReasonedPhase(entry: PhaseEntry): boolean {
+  return entry.engine === 'reasoned' && entry.kind !== 'brief' && entry.kind !== 'build';
+}
+
+/** @description Compute honest measurement metadata for a phase closure (B15). */
+export function closureHonesty(entry: PhaseEntry | undefined, hasEngineRead: boolean): ClosureHonesty {
+  const engine: Engine = entry?.engine ?? 'reasoned';
+  if (entry?.kind === 'brief' || entry?.kind === 'build') {
+    return { engine, measuredByEngine: false, reasonedOnly: false, unmeasuredNotice: null };
+  }
+  if (engine !== 'reasoned' && hasEngineRead) {
+    return { engine, measuredByEngine: true, reasonedOnly: false, unmeasuredNotice: null };
+  }
+  return { engine, measuredByEngine: false, reasonedOnly: true, unmeasuredNotice: UNMEASURED_CLOSURE_NOTICE };
+}
+
+/** @description Ensure a reasoned-only closure's persisted evidence line explicitly names that no engine measured it. */
+export function honestEvidence(evidence: string, honesty: ClosureHonesty): string {
+  if (!honesty.reasonedOnly || !honesty.unmeasuredNotice) return evidence;
+  if (/no engine measured/i.test(evidence)) return evidence;
+  return `${evidence} — ${honesty.unmeasuredNotice}`.slice(0, CAP);
 }

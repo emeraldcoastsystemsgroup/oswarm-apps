@@ -97,6 +97,33 @@ cases:
       cleanup: Remove only unique fixture databases, roles, engine children and temp directories; preserve shared services and user documents.
     limits: {timeoutMs: 120000, maxMemoryMb: 1536}
     installation: never
+  - id: concierge-entries
+    name: Every concierge entry opens Publishing's own concierge on screen
+    purpose: >-
+      The concierge entry points of the editors inside Today were broken. Real Chromium
+      over the shipped Today page (scripts/editor-foundation/today-shell.mjs), the real routes and disposable SQL, in
+      Publishing's own Today (/cockpit/?app=publishing-studio&screen=publishing-studio) and with the page alone, at 1440x900
+      and at 412x915 with touch, on Your publications and on the publication pressed open from it. Create's Publishing
+      Studio screen is covered by scripts/editor-foundation/today-concierge.test.mjs.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files: [tests/publishing-concierge-entries.test.mjs]
+    expected:
+      - Every concierge entry a person can see (Today's bar Concierge, Today's ball, the studio's own Concierge button or tab) is pressed as a person presses it and puts the one chat window on screen with its message box, bound to concierge=publishing-studio&bot=publishing-editor, never Today's own Jarvis.
+      - 'The window''s own Close closes it (on a phone, the Concierge sheet too), and the entry seen first opens it again.'
+      - 'Desktop: in Today the bar''s Concierge is the one entry and the concierge opens beside Your publications as a column; alone, the list''s heading row carries Concierge and an open publication its Concierge tab.'
+      - 'Phone: Your publications carries Concierge in its heading row and an open publication its tool row''s Concierge.'
+      - A turn asked from the list reaches publishing-editor with context.app publishing-studio and no publication; from the open publication it carries its recordId. No page error, nothing leaves the fixture origin.
+      - 'Red on 0.5.3: 0/4 (the bar''s Concierge opened a 0 px window on the list; alone and on a phone the list had no entry).'
+    prerequisites: [runner:node, runtime:publishing-pinned-python, runtime:publishing-pinned-typst, service:disposable-postgres-35689, browser:chromium, source:kernel-shared-ui]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Remove only unique fixture databases, roles, engine children and temp directories; preserve shared services and user documents.
+    limits: {timeoutMs: 180000, maxMemoryMb: 1536}
+    installation: never
   - id: model
     name: Closed human/agent model and actual Python parity
     purpose: >-
@@ -135,6 +162,7 @@ cases:
       files:
         - tests/engine-real.test.mjs
     expected:
+      - MEDIA-PUBLISHING-IMAGE-GEOMETRY-001 checks that a square frame uses one scale on both source image axes in the native PDF.
       - Required source assertions pass with genuine declared prerequisites; no skip or fallback.
     prerequisites:
       - runner:node
@@ -210,7 +238,9 @@ cases:
   - id: http-runtime
     name: Actual HTTP original SQL and kept native renderer source integration
     purpose: >-
-      Actual HTTP original SQL and kept native renderer source integration. Actual source fixtures name their grant/port/kept-run seams;
+      Actual HTTP original SQL and kept native renderer source integration covering publishing-list-documents,
+      publishing-list-assets, publishing-create-document, publishing-restore-revision, publishing-job-status,
+      and publishing-delete-document. Actual source fixtures name their grant/port/kept-run seams;
       this is not installed kernel or configured-provider acceptance.
     level: integration
     runner:
@@ -220,6 +250,7 @@ cases:
         - tests/http-runtime.test.mjs
     expected:
       - Required source assertions pass with genuine declared prerequisites; no skip or fallback.
+      - Tool routes publishing-list-documents, publishing-list-assets, publishing-create-document, publishing-restore-revision, publishing-job-status, and publishing-delete-document enforce owner isolation and revision integrity.
     prerequisites:
       - runner:node
       - runtime:express-multer
@@ -250,6 +281,7 @@ cases:
         - tests/project-store.test.mjs
     expected:
       - Required source assertions pass with genuine declared prerequisites; no skip or fallback.
+      - MEDIA-PUBLISHING-PDF-ROUNDTRIPS-001. Real Typst generates a readable one-page PDF while each engine exchange keeps its revision fence without duplicate SQL job reads.
     prerequisites:
       - runner:node
       - runtime:typst-pinned
@@ -279,6 +311,16 @@ cases:
         - tests/workbench-browser.test.mjs
     expected:
       - Required source assertions pass with genuine declared prerequisites; no skip or fallback.
+      - Unsupported punctuation and a transient save outage give recovery instructions, keep local text, and permit an actual saved retry.
+      - APP-PUBLISHING-IMAGE-REFUSAL-001. An unreadable upload names the file, preserves the saved page and image list, and accepts a readable replacement.
+      - MEDIA-PUBLISHING-PHONE-IMAGE-RETRY-002. A file-picker cancel keeps the phone Image sheet open. A corrected PNG from the same path can be placed, saved and reopened. Escape still closes the sheet.
+      - MEDIA-PUBLISHING-PDF-ADMISSION-001. A busy response after the real render receipt was committed explains the next action. Retry reuses the request key and downloads the PDF for the same saved revision with one committed job.
+      - MEDIA-PUBLISHING-PDF-LOCK-001. A committed job without a continuation keeps the same request key and revision and downloads one real PDF on retry.
+      - MEDIA-PUBLISHING-PDF-DOWNLOAD-001. Download PDF at phone width hands the browser the protected saved-revision URL. The downloaded bytes match that revision.
+      - MEDIA-PUBLISHING-ATTACHMENTS-003. The workbench downloads layout JSON, the selected page PNG and MP4 through protected saved-revision attachments. Each browser file matches its typed read.
+      - MEDIA-PUBLISHING-PREPARED-DOWNLOAD-004. After an automatic delivery drops, the prepared link saves the exact protected attachment. Reopening Share and export retains the link for the same revision, and switching publications clears it.
+      - MEDIA-PUBLISHING-PDF-TIMEOUT-001. An expired native-shaped receipt keeps the saved revision, explains the timeout and lets Download PDF render the same revision.
+      - The concierge is the one chat window; the person's words alone reach publishing-editor with the saved publication at revision 4 on the context, Approve on the window's card runs the held operations and the page shows revision 5 in single view, and on a phone the window's message box is inside the Concierge sheet with nothing wider than the screen.
     prerequisites:
       - runner:node
       - runtime:chromium
@@ -313,6 +355,7 @@ cases:
       - Unchanged saved revisions retain redo, and a delayed refresh cannot replace a newly opened publication.
       - Old handoffs preserve a later historical view, and old approval cards cannot execute from a different document.
       - The embedded chat saves before sending its real request; a full manual batch saves before pending fields continue.
+      - The concierge is the one chat window; each turn carries the person's words alone with the saved revision on the context, the second turn continues the publication's own conversation (doc:publishing-studio:<id>), and a card waiting for one publication leaves the window once another publication opens.
     prerequisites: [runner:node, browser:chromium, runtime:publishing-pinned-python, runtime:typst-pinned, fixture:postgres-35689, core:shared-theme-assets]
     sideEffects: fixture-write
     isolation:
@@ -337,10 +380,52 @@ cases:
       - Pinned comments support replies, resolve and forced-RLS cross-user isolation while refusing missing targets with 404 publishing_comment_target_missing.
       - Social scheduling and immediate posting enforce confirmation (428), ready render (409), connected channel (409) and forced-RLS dispatch.
       - Item animations, timeline scrubbing and H.264 MP4 video export coexist with print PDF while refusing unknown presets (400) and unrendered video exports (409).
+      - Tool routes publishing-remove-background, publishing-resize-document, publishing-apply-brand-kit, publishing-list-comments, publishing-add-comment, publishing-social-post, publishing-render-video, and publishing-video-job-status execute over real SQL and engine paths with explicit refusals.
     prerequisites: [runner:node, browser:chromium, runtime:publishing-pinned-python, runtime:publishing-pinned-typst, service:disposable-postgres-35689, source:kernel-shared-ui]
     sideEffects: fixture-write
     isolation:
       mode: disposable
       cleanup: Remove only unique own fixture databases, roles, children and temporary directories; preserve shared PostgreSQL.
     limits: { timeoutMs: 240000, maxMemoryMb: 1536 }
+    installation: never
+  - id: tool-parity
+    name: Page reorder, master canvas, named styles, in-place object editing, delete-asset tool and page PNG download
+    purpose: Real Chromium at 1440x900 and 412x915, disposable forced-RLS PostgreSQL, and native Typst engine prove CREATE-TOOL-PUBLISHING-STUDIO-06, -07, and -15 across screen controls and concierge tools.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files: [tests/tool-parity.test.mjs]
+    expected:
+      - 'CREATE-TOOL-PUBLISHING-STUDIO-15: publishing-delete-asset refuses in-use assets with 409, deletes unused assets cleanly, and Download page 2 PNG saves real PNG bytes.'
+      - 'CREATE-TOOL-PUBLISHING-STUDIO-06: pages reorder by drag-and-drop and Move buttons with automatic story relinking; masters can be created, named, and edited on the visual canvas while raw JSON stays collapsed by default.'
+      - 'CREATE-TOOL-PUBLISHING-STUDIO-07: new named character and paragraph styles appear in both style lists; rectangles recolour, text items retext, and pictures swap in place preserving exact object geometry.'
+    prerequisites: [runner:node, browser:chromium, runtime:publishing-pinned-python, runtime:publishing-pinned-typst, service:disposable-postgres-35689, source:kernel-shared-ui]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Remove only unique own fixture databases, roles, children and temporary directories; preserve shared PostgreSQL.
+    limits: { timeoutMs: 240000, maxMemoryMb: 1536 }
+    installation: never
+  - id: import-artifact-route
+    name: Publishing import-artifact tool and mounted asset import route
+    purpose: >-
+      Drive POST /api/publishing-studio/assets/import-artifact behind publishing-import-artifact over
+      disposable forced-RLS PostgreSQL and an explicit artifact.exchange chunk fixture: verify PNG import,
+      idempotent replay, cross-owner 404 isolation, permission refusals, and 400/409 integrity checks.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/import-artifact-route.test.mjs]
+    expected:
+      - Manifest declares publishing-import-artifact backed by POST /api/publishing-studio/assets/import-artifact.
+      - Chunked PNG import stores byte-identical owned asset content (201), replays idempotently by requestKey, and isolates cross-owner reads (404).
+      - Invalid ref, unsupported MIME, and unknown fields refuse 400; digest drift refuses 409; denied asset.import refuses 403 and inactive actors refuse 401.
+    prerequisites: [runner:node-test, runtime:publishing-pinned-python, runtime:publishing-pinned-typst, service:disposable-postgres-35689]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Remove only unique fixture database, role, engine child, and temp directory; preserve shared PostgreSQL.
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
     installation: never

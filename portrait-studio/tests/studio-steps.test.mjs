@@ -1,5 +1,6 @@
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
@@ -29,7 +30,7 @@ async function fixture(t,{width=412,height=915,phone=true,portraits=[],provider=
   app.get('/api/portrait-studio/catalog',(_q,res)=>res.json(clientCatalog()));
   app.get('/api/portrait-studio/portraits',(_q,res)=>res.json({portraits}));
   app.get('/api/portrait-studio/source-projects',(_q,res)=>res.json({projects:[]}));
-  app.post('/api/portrait-studio/portraits',multer({storage:multer.memoryStorage()}).single('photo'),(req,res)=>{posts.push({fields:req.body,bytes:req.file?.size||0});const [code,body]=answer?answer(posts.length):[202,{portraitId:'fake-'+posts.length,status:'queued'}];res.status(code).json(body);});
+  app.post('/api/portrait-studio/portraits',multer({storage:multer.memoryStorage()}).single('photo'),(req,res)=>{posts.push({fields:req.body,bytes:req.file?.size||0,sha256:req.file?createHash('sha256').update(req.file.buffer).digest('hex'):null});const [code,body]=answer?answer(posts.length):[202,{portraitId:'fake-'+posts.length,status:'queued'}];res.status(code).json(body);});
   app.get('/api/artifacts/picker.js',(_q,res)=>res.type('js').send('window.oshalArtifactPicker=undefined;'));
   app.use((_q,res)=>res.status(404).json({error:'outside_fixture'}));
   const server=app.listen(0,'127.0.0.1');await new Promise(done=>server.once('listening',done));
@@ -156,15 +157,16 @@ test('SPLIT: with portraits, Your portraits is the first screen with one New por
   }
 });
 
-test('SPLIT: with no portraits the studio opens on Step 1 with Add a photo in the top third, and no embedded concierge column',async t=>{
+test('SPLIT: with no portraits the studio opens on Step 1 with Add a photo in the top third, and its own concierge closed',async t=>{
   for(const [width,phone] of [[412,true],[1440,false]]){
     const height=width===412?915:900,{page,errors}=await fixture(t,{width,height,phone});
     await page.locator('#galleryEmpty').waitFor({state:'attached'});await page.waitForTimeout(150);
     assert.equal(await page.locator('.wrap').getAttribute('data-portrait-view'),'studio');assert.equal(await page.locator('#stepPhoto').isVisible(),true);
     assert.equal(await page.locator('#gallery').isVisible(),false);
     for(const id of ['#pickFileBtn','#browseFilesBtn']){const top=await startsAt(page,id);assert.ok(top<height/3,id+' starts at y='+Math.round(top)+', below the top third');}
-    assert.equal(await page.locator('.ef-ai, .ef-concierge').count(),0,'the shell Concierge is the one assistant entry');
-    assert.equal(await page.evaluate(()=>typeof window.__oshalDocumentSession?.prepare),'function','the shell Concierge still gets the document session');
+    assert.equal(await page.locator('.ef-concierge').count(),1,'Portrait Studio carries its own concierge (the one chat window)');
+    assert.equal(await page.locator('.ef-concierge').isVisible(),false,'it starts closed, so Step 1 keeps the work area');
+    assert.equal(await page.evaluate(()=>typeof window.__oshalDocumentSession?.prepare),'function','the concierge reads the registered document session');
     assert.deepEqual(errors,[]);
   }
 });
@@ -250,6 +252,53 @@ test('F15: one press makes the portrait when the first answer only woke the imag
   assert.equal(await page.locator('#generateBtn').isDisabled(),false);assert.deepEqual(errors,[]);
 });
 
+for(const failure of ['rejected','stalled']){
+  test('MEDIA-PORTRAIT-WAKE-TIMEOUT-005 preserves the draft after a '+failure+' wake status read',async t=>{
+    const {page,posts,errors}=await fixture(t,{width:390,height:844,
+      provider:{configured:true,provider:'fixture',detail:'the local image model is asleep; the first image wakes it'},
+      answer:n=>n===1?[503,{error:'portrait_generation_failed',detail:'the image model is starting'}]
+        :[201,{portraitId:'explicit-retry',status:'done'}]});
+    await toStepThree(page);
+    await page.locator('#notes').fill('Retain this portrait brief');
+    await page.clock.install();
+    const statusRead=Promise.withResolvers();
+    let wakeReads=0;
+    await page.route('**/api/portrait-studio/provider',async route=>{
+      if(!posts.length){ await route.continue(); return; }
+      wakeReads++;
+      if(failure==='rejected'){ await route.abort('failed'); statusRead.resolve(null); return; }
+      statusRead.resolve(route);
+    });
+    const generate=page.locator('#generateBtn');
+    const status=page.locator('#genStatus');
+    await generate.click();
+    await status.filter({hasText:'Waking the image model'}).waitFor();
+    const held=await statusRead.promise;
+    assert.equal(posts.length,1);
+    assert.equal(await generate.isDisabled(),true);
+    const aborted=held? page.waitForEvent('requestfailed',request=>request.url().endsWith('/provider')).catch(()=>null):null;
+    await page.clock.fastForward(180_100);
+    await status.filter({hasText:'The image model did not wake within 3 minutes.'}).waitFor({timeout:2000});
+    if(held){
+      assert.ok(await aborted,'the pending provider status read was cancelled');
+      await held.fulfill({json:{configured:true,ready:true}}).catch(()=>{});
+    }
+    const readsAtTimeout=wakeReads;
+    await page.clock.runFor(6000);
+    assert.equal(wakeReads,readsAtTimeout,'wake polling stops at the deadline');
+    assert.equal(posts.length,1,'an unavailable or late status must never resend after the deadline');
+    assert.equal(await page.locator('#notes').inputValue(),'Retain this portrait brief');
+    assert.equal(await generate.isEnabled(),true);
+    await page.unroute('**/api/portrait-studio/provider');
+    await generate.click();
+    await status.filter({hasText:'Done! Your portrait is in Your portraits.'}).waitFor();
+    assert.equal(posts.length,2);
+    assert.deepEqual({ ...posts[1].fields },{ ...posts[0].fields });
+    assert.equal(posts[1].sha256,posts[0].sha256);
+    assert.deepEqual(errors,[]);
+  });
+}
+
 test('1.17.4: Step 1 cropper stays bounded for landscape and tall portrait photos with Next: Style on screen',async t=>{
   for(const [width,phone] of [[412,true],[1440,false]]){
     const height=width===412?915:900,{page,errors}=await fixture(t,{width,height,phone});
@@ -286,4 +335,70 @@ test('1.17.4: Step 3 pairs a live image preview with a two-column minor-adjustme
     assert.match(layout.title,/Roman Soldier/);assert.match(layout.meta,/Roman Legion Armor/);
     assert.deepEqual(errors,[]);
   }
+});
+
+
+test('APP-PORTRAIT-PHOTO-DECODE-001 the real picker reports malformed PNG and HEIC while the current crop stays editable', async t => {
+  const {page,posts,errors}=await fixture(t);
+  const file=page.getByRole('button',{name:/This device/});
+  const malformed=Buffer.from('Synthetic text, not a photo');
+  const pngMessage='Could not read "malformed.png". Choose a readable JPEG, PNG or WebP photo and try again.';
+  const first=Promise.race([
+    page.waitForEvent('pageerror',{timeout:4000}).then(error=>error.message),
+    page.getByText(pngMessage,{exact:true}).waitFor({timeout:4000}).then(()=>pngMessage)
+  ]);
+  let chooser=page.waitForEvent('filechooser');
+  await file.click();
+  await (await chooser).setFiles({name:'malformed.png',mimeType:'image/png',buffer:malformed});
+  assert.equal(await first,pngMessage);
+  assert.equal(await file.isVisible(),true);
+  chooser=page.waitForEvent('filechooser');
+  await file.click();
+  await (await chooser).setFiles({name:'synthetic.png',mimeType:'image/png',buffer:photo});
+  await page.locator('#cropStage').waitFor();
+  const crop=page.locator('[data-editor-property="crop-w"]');
+  const width=await crop.inputValue();
+  chooser=page.waitForEvent('filechooser');
+  await page.getByRole('button',{name:'Different photo',exact:true}).click();
+  await (await chooser).setFiles({name:'malformed.HEIC',mimeType:'image/heic',buffer:malformed});
+  await page.getByText('This browser could not open "malformed.HEIC". Export the photo as JPEG and try again.',{exact:true}).waitFor();
+  assert.equal(await page.locator('#cropStage').isVisible(),true);
+  assert.equal(await crop.inputValue(),width);
+  assert.deepEqual(posts,[]);
+  assert.deepEqual(errors,[]);
+});
+
+
+test('APP-PORTRAIT-PHOTO-REFUSAL-VISIBLE-001 all lines stay visible above the phone toolbar', async t => {
+  const permissions = {view:true,read:true,create:false,'source.create':true,change:true,export:true};
+  const {page,posts,errors} = await fixture(t, {width:390,height:844,permissions});
+  const portrait = await sharp({create:{width:360,height:300,channels:3,background:'#4488aa'}}).png().toBuffer();
+  await page.locator('#fileInput').setInputFiles({name:'original.png',mimeType:'image/png',buffer:portrait});
+  const differentPhoto = page.getByRole('button',{name:'Different photo',exact:true});
+  const chooser = page.waitForEvent('filechooser');
+  await differentPhoto.click();
+  await (await chooser).setFiles({name:'damaged.png',mimeType:'image/png',buffer:Buffer.from('Synthetic non-PNG')});
+  const message = page.locator('#photoStatus').filter({hasText:/damaged\.png.*Choose a readable JPEG/});
+  await message.waitFor();
+  const visible = await message.evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return [...range.getClientRects()].map(line => {
+      const hit = document.elementFromPoint((line.left + line.right) / 2, (line.top + line.bottom) / 2);
+      return hit === el || el.contains(hit);
+    });
+  });
+  assert.ok(visible.length > 1, 'the message wraps at phone width');
+  assert.ok(visible.every(Boolean), `every warning line must be visible, received ${visible}`);
+  assert.equal(await page.locator('#cropStage').isVisible(), true);
+  const retryPhoto = page.getByRole('button',{name:'Choose another photo',exact:true});
+  const retry = page.waitForEvent('filechooser');
+  await retryPhoto.click();
+  await (await retry).setFiles({name:'replacement.png',mimeType:'image/png',buffer:tallPhoto});
+  await page.waitForFunction(() => document.querySelector('#photoStatus').textContent === '');
+  assert.equal(await retryPhoto.isVisible(), false);
+  await page.getByRole('button',{name:'Next: Style',exact:true}).click();
+  await page.locator('#stepStyle').waitFor();
+  assert.deepEqual(posts, []);
+  assert.deepEqual(errors, []);
 });

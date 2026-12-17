@@ -1,5 +1,9 @@
 # Motion Studio
 
+0.4.4 delivers four tool-parity capabilities (`CREATE-TOOL-MOTION-STUDIO-01`, `-04`, `-05`, `-09`): the read-only `motion-preview` concierge tool (`GET /api/motion-studio/projects/:id/revisions/:revision/preview-frame/:timeTicks/:compId/:maxSide`) returning a bounded revision-pinned PNG frame under 60 KiB with persona visual-verification guidance, interactive on-canvas drag/scale/rotate overlay handles (mouse and touch), draggable timeline layer bars (with trim grips) and keyframe diamonds (mouse and touch), and an on-screen Revision History sheet with non-destructive Restore synchronized with project-scoped Undo and Redo. Proven by `tests/tool-parity.test.mjs` (Test Lab case `tool-parity`) at `1440x900` and `412x915` with touch.
+
+0.4.3 closes Motion Studio's phone Concierge sheet when the one Jarvis chat window's own Close button is pressed (`editor-concierge:hide`), both standalone and as Create's Motion Studio screen (`create-motion-studio`), so the editor takes the next tap instead of leaving the modal sheet open over the workbench. Proven at 412x915 with touch and at 1440x900 by `tests/motion-one-chat-window.test.mjs` (Test Lab case `one-chat-window`).
+
 0.2.2 returns a fresh server-generated `requestKey` on every editing-contract read. Copy it unchanged for one new edit and retain the exact key and body for an uncertain retry. Edit tool schemas enforce the existing backend UUID rules before proposing an action. Contract responses remain private and uncached; saved models and authorization stay unchanged. Installed acceptance for this release is pending.
 
 
@@ -54,6 +58,10 @@ with the maintainers in the work log; this lane does not deploy in parallel.
 
 
 ## Owned persistence adapter
+
+The advanced command form preserves native JSON values for numbers, booleans, arrays and objects.
+Plain text remains text; quote a numeric composition name to distinguish it from a numeric id.
+Composition settings use the same native command boundary as the other manual edits.
 
 `routes/project-store.mjs` now provides real SQL-backed create/list/read/save,
 immutable revision history, export, project deletion, and raster upload/list/read/

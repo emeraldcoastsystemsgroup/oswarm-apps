@@ -6,6 +6,8 @@ exports.validateTargets = validateTargets;
 exports.isNoSpring = isNoSpring;
 exports.isBusy = isBusy;
 exports.isHexapodNode = isHexapodNode;
+const hexapod_spec_1 = require("../design/hexapod-spec");
+const parts_catalog_1 = require("../design/parts-catalog");
 const bridge_client_1 = require("../physics/bridge-client");
 /** The node kind the spider heartbeats as. */
 exports.HEXAPOD_KIND = 'hexapod';
@@ -120,6 +122,8 @@ exports.RailHexapodNode = RailHexapodNode;
  * contract's (hexapod-spec.ts) and the gait player's cap: 0.2 m/s is the stride cap over the stance time, the lane's
  * starting choice, not a measurement.
  */
+const LIDAR_RATE_HZ = (0, parts_catalog_1.boughtRow)('ld19-lidar').rateHz ?? 10;
+const IMU_RATE_HZ = (0, parts_catalog_1.boughtRow)('bno055-imu').rateHz ?? 100;
 exports.SPIDER_18_MANIFEST = Object.freeze({
     nodeId: 'embodied-hexapod',
     kind: 'hexapod',
@@ -127,6 +131,7 @@ exports.SPIDER_18_MANIFEST = Object.freeze({
     safetyClass: 2,
     senses: ['pose', 'imu', 'joint-state', 'foot-contact', 'lidar', 'spring'],
     acts: ['walk', 'stop', 'pose', 'flip', 'jump', 'sit', 'e-stop'],
-    envelope: { legs: 6, actuators: exports.HEXAPOD_ACTUATOR_COUNT, standHeightMm: 90, massTargetG: 1900, springStoredJ: 3.61, maxSpeedMps: 0.2, tickHz: 50 },
+    envelope: { legs: 6, actuators: exports.HEXAPOD_ACTUATOR_COUNT, standHeightMm: 90, massTargetG: 1900, springStoredJ: 3.61, maxSpeedMps: 0.2, tickHz: hexapod_spec_1.SPIDER_18_TICK_HZ },
+    senseRates: Object.freeze({ pose: hexapod_spec_1.SPIDER_18_TICK_HZ, imu: IMU_RATE_HZ, 'joint-state': hexapod_spec_1.SPIDER_18_TICK_HZ, 'foot-contact': hexapod_spec_1.SPIDER_18_TICK_HZ, lidar: LIDAR_RATE_HZ, spring: hexapod_spec_1.SPIDER_18_TICK_HZ }),
 });
 //# sourceMappingURL=hexapod-node.js.map

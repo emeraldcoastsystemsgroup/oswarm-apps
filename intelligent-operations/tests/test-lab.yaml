@@ -79,6 +79,66 @@ cases:
     isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
     limits: { timeoutMs: 120000, maxMemoryMb: 512 }
     installation: never
+  - id: heartbeat-cost
+    name: A heartbeat costs a few statements
+    purpose: "Verify that an unchanged heartbeat in the same 15-minute slot runs three statements on the config table (a desk's) and touches no day row and no scan with readings, which go in one INSERT without duplicate reads; that a report in a new slot closes the open bucket once and runs the old-row move with it; that a heartbeat after the upgrade writes well-formed day and installation rows and keeps every report of the slot spanning the release; that Systems still reads reporting, late, silent and recovered; and that Disconnect keeps the open bucket."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/heartbeat-cost.test.cjs] }
+    expected:
+      - A desk's unchanged report is three statements, all on the config table.
+      - A report with readings touches no day row and no scan and feeds eight readings in one INSERT.
+      - Open buckets close once an hour at the installation's own moment, in one write to the day table per day, merged with what a slot already held.
+      - Day rows are JSON objects keyed by source and day, with 15-minute buckets.
+      - InstallationSilent fires once and the next report ends it.
+      - A repeated fresh telemetry batch is refused by the key, never stored twice.
+      - A repeating installation scan is kept two hours, a change two days, and the newest always stays.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 60000, maxMemoryMb: 256 }
+    installation: never
+  - id: investigation-dedupe
+    name: One automatic investigation per incident
+    purpose: "Verify through real SQL that the first captured alert starts an investigation, that a repeat of the same alert type, environment and resource id inside the person's window is recorded as deduped and linked to that ticket with no second ticket, that a repeat after the window starts a new one, that another resource, alert type or service is never deduped, that the window is the worker setting (0 off, a form save keeps it), that an investigation started before 1.9.13 is matched through its delivery, and that the person can still start deduped evidence."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/investigation-dedupe.test.cjs] }
+    expected:
+      - A repeat inside the window is deduped with dedupeOf naming the running ticket; no ticket is created for it.
+      - A repeat after the window, another resource, another alert type and another service each start their own investigation.
+      - Two repeats in one tick start one investigation.
+      - A person's start of deduped evidence opens its own ticket and keeps dedupedOf.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 60000, maxMemoryMb: 256 }
+    installation: never
+  - id: tick-budget
+    name: The processing tick fits its minute
+    purpose: "Verify through real SQL that a tick handed a backlog it cannot finish starts only the evaluations and captures that can end inside its budget, ends inside it, and leaves the rest durable, that the backlog drains over ticks with each delivery decided and captured once, that the first item of a step still starts when its estimate overshoots, that a worker evaluation reads its decision once and a pass reads a source's binding and policy once, and that a capture's write transaction loads neither the deliveries nor the topology, which a pass reads once."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/tick-budget.test.cjs] }
+    expected:
+      - The first tick evaluates one to three of nine pending deliveries and ends within its budget and one item.
+      - Every delivery is decided and captured exactly once over the following ticks.
+      - No write transaction of a capture reads operations_deliveries or operations_topology_scans.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 60000, maxMemoryMb: 256 }
+    installation: never
+  - id: processing-tick-steps
+    name: The processing tick names each step's time
+    purpose: "Verify that every processing tick logs exactly one info line, operations_tick_steps, with each step's milliseconds in order from the sources read to the last phone message, also when every step fails and when the sources read throws, and that a logger that throws never changes the tick's result."
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/processing-tick-steps.test.cjs] }
+    expected:
+      - One line per tick, the sources read first, the silence watch, the phone messages and the phone mark among the steps.
+      - A failed sources read still logs what was timed; the tick's failure count is the same with or without a logger.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
   - id: monitored-installations
     name: Monitored installations and the silence alarm
     purpose: "Verify that a heartbeat is proof of life and never an event, that its readings reach the card, the 15-minute history, the telemetry banks and the topology, that an installation that goes quiet raises InstallationSilent exactly once through the real percolator and tick and clears on its next report, that a gap in the schedule itself blames nobody, that what is firing follows the alerts, that the attention message names the alert and the installation, and that the shipped Systems and Overview pages say all of it in words, keep the frame on a failed read, clear on refusal and fit a phone."
@@ -137,6 +197,7 @@ cases:
     expected:
       - A complete live scan never retires collector-only assets or routes.
       - Exactly three confirmed reads per refresh; none after a refusal.
+      - "Systems populates Kubernetes account, namespace, recorded cluster and source from saved discovery, leaves a gone source unselected with a choose-a-source status prompt, refuses saving enabled discovery with empty fields in the browser, allows turning discovery off cleanly, and fits 412x915 and 1366x900."
     prerequisites: [runner:node-test, service:postgres-disposable-35689, dependency:playwright, browser:chromium]
     sideEffects: none
     isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
@@ -163,6 +224,7 @@ cases:
     expected:
       - Exactly one confirmed delivery per plan and peer.
       - A received delegation starts one investigation and never an action.
+      - GET /api/intelligent-operations/delegations (ops-handoffs) lists only caller-scoped delegations and receipts.
     prerequisites: [runner:node-test, service:postgres-disposable-35689, dependency:playwright, browser:chromium]
     sideEffects: none
     isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
@@ -324,6 +386,23 @@ cases:
     isolation: { mode: disposable, cleanup: Close the browser and all loopback fixture server connections in finally. }
     limits: { timeoutMs: 60000, maxMemoryMb: 768 }
     installation: never
+  - id: incident-intake-native-browser
+    name: File and reopen an owned Operations incident
+    purpose: >-
+      Run the browser file with the pinned Playwright toolchain and a mode-0600 journal containing origin,
+      owner, other and denied credentials for three disposable people. The owner and other person have the
+      Operations operator role and editor standing. Disable the scheduler for the isolated incident filing.
+    level: browser
+    runner: { kind: external, scope: package, files: [tests/incident-intake-native-browser.mjs] }
+    expected:
+      - OPERATIONS-NATIVE-INCIDENT-INTAKE-001 files one synthetic ticket with the Operations queue from the signed-in Tickets view.
+      - RCA library shows it as queued after reload. Open original ticket selects the same exact ticket.
+      - A separate admitted editor sees no matching incident. The account without access gets 404 on the ticket.
+    prerequisites: [runner:node, runtime:chromium, runtime:disposable-native, credential:operations-fixture-people]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Retire the disposable Native workspace and database with the three fixture people. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
+    installation: never
   - id: local-lab-contract
     name: Local lab isolation and resource bounds
     purpose: Render Kubernetes objects and test ownership/limit refusals with subprocess doubles, without contacting any cluster.
@@ -410,7 +489,7 @@ cases:
       - Saved correlation binds exact deliveries, scans and policy without dispatching work.
       - Kubernetes UIDs, owner chains, runtime container IDs and endpoint conditions survive translation without pod secrets.
     prerequisites: [runner:node-test, runtime:python3, browser:chromium, dependency:playwright, service:disposable-postgres]
-    sideEffects: disposable database and loopback fixture server
+    sideEffects: none
     isolation: { mode: disposable, cleanup: Drop fixture databases and roles and close all browsers and server connections in finally. }
     limits: { timeoutMs: 60000, maxMemoryMb: 768 }
     installation: never
@@ -427,8 +506,8 @@ cases:
       - An activation retires the person's rule generations no source binding keeps, never a bound one, another person's or one under an hour old (T71).
       - A generation is sealed with the add-block API, never an index settings update, which OpenSearch 3.3.2 never frees; a sealed generation published again writes nothing (1.9.1).
     prerequisites: [runner:node-test, runtime:python3, browser:chromium, dependency:playwright, service:disposable-postgres, service:disposable-opensearch]
-    sideEffects: disposable databases, rule indexes, local engine process and loopback HTTP server
-    isolation: { mode: disposable, cleanup: Delete only test-owned rule indexes and databases; close browser, engine and server in finally. }
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Delete only test-owned rule indexes and databases; close browser, engine and server in finally." }
     limits: { timeoutMs: 120000, maxMemoryMb: 768 }
     installation: never
 
@@ -443,7 +522,7 @@ cases:
       - Correlation results survive reload and remain invisible to another SQL owner.
       - Replayed policy decisions cannot inflate the displayed delivery cohort.
     prerequisites: [runner:node-test, browser:chromium, service:postgresql, service:opensearch]
-    sideEffects: disposable
+    sideEffects: none
     isolation: { mode: disposable, cleanup: Drop test-owned SQL databases and OpenSearch rule indexes. }
     limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
     installation: never
@@ -458,7 +537,7 @@ cases:
       - Bounded failures require explicit retry after exhaustion and never become no-match.
       - Missing native scheduler status is shown as unavailable; revoked access clears private work.
     prerequisites: [runner:node-test, runtime:python3, browser:chromium, service:disposable-postgres, service:disposable-opensearch]
-    sideEffects: disposable databases, rule indexes, local engine and HTTP servers
+    sideEffects: none
     isolation: { mode: disposable, cleanup: Remove owned fixture databases and indexes and close every engine and browser. }
     limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
     installation: never
@@ -472,7 +551,7 @@ cases:
       - Different users and exact native resource identities never share context.
       - Pinned preprocessed evidence survives reuse of its raw bank and grants no infrastructure execution.
     prerequisites: [runner:node-test, service:postgresql]
-    sideEffects: temporary-data
+    sideEffects: none
     isolation: { mode: disposable, cleanup: Drop only the fixture database and role in finally. }
     limits: { timeoutMs: 60000, maxMemoryMb: 512 }
     installation: never
@@ -490,8 +569,8 @@ cases:
       - Only synthetic replay sources can be discarded; a real source is refused and kept.
       - Live context reads its detector when it opens, lists streams as checklist rows and says why Run detection now is off.
     prerequisites: [runner:node-test, service:postgresql, service:opensearch, browser:chromium, dependency:playwright]
-    sideEffects: temporary-data
-    isolation: { mode: disposable, cleanup: Close browser, fixture server and engine; drop fixture database/role and owned rule indexes in finally. }
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Close browser, fixture server and engine; drop fixture database/role and owned rule indexes in finally." }
     limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
     installation: never
 
@@ -506,8 +585,8 @@ cases:
       - Explicit activation checks the loaded source revision; stale publication cannot overwrite another change.
       - Browser editing, saved-generation drafts, phone layout and access-withdrawal clearing use shipped assets.
     prerequisites: [runner:node-test, runtime:python3, browser:chromium, dependency:playwright, service:disposable-postgres, service:disposable-opensearch]
-    sideEffects: disposable databases, saved candidate indexes, engine process and loopback server
-    isolation: { mode: disposable, cleanup: Drop only test-owned SQL databases and query indexes; close browser, server and engine. }
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Drop only test-owned SQL databases and query indexes; close browser, server and engine." }
     limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
     installation: never
 
@@ -521,14 +600,14 @@ cases:
       - CPU canvas has real XYZ perspective and works with keyboard and phone layouts.
       - Access withdrawal removes private pixels, controls and node results.
     prerequisites: [runner:node-test, browser:chromium]
-    sideEffects: disposable
+    sideEffects: none
     isolation: { mode: disposable, cleanup: Close owned loopback server and headless browser. }
     limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
     installation: never
 
   - id: investigation-handoff
     name: Preprocessed canonical investigation handoff
-    purpose: Prove reservation ownership, single canonical creation, immutable workspace input and truthful cohort-linked workflow counts.
+    purpose: Prove reservation ownership, single canonical creation, immutable workspace input and truthful cohort-linked workflow counts, including ops-investigations (GET /api/intelligent-operations/investigations).
     level: integration
     runner: { kind: node-test, scope: package, files: [tests/investigations.test.cjs] }
     expected:
@@ -536,10 +615,10 @@ cases:
       - Unknown creation results stay held and lost link acknowledgements reconcile without duplicate effects.
       - Only owned preprocessed files and exact digests enter workflow dispatch.
       - Only a failed or cancelled ticket can be investigated again; one new ticket per request wave, the same sealed bytes, earlier attempts kept, another person opens nothing.
-      - Listed investigations carry their alert label; the evidence card offers Investigate again only after a failed or cancelled ticket.
+      - Listed investigations (ops-investigations on GET /api/intelligent-operations/investigations) carry their alert label; the evidence card offers Investigate again only after a failed or cancelled ticket.
       - Completed AI outputs require canonical receipts; accepted reports do not establish infrastructure recovery.
     prerequisites: [runner:node-test, service:postgresql]
-    sideEffects: disposable
+    sideEffects: none
     isolation: { mode: disposable, cleanup: Drop owned SQL database and role; canonical ticket boundary uses an explicit fixture port. }
     limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
     installation: never
@@ -554,7 +633,7 @@ cases:
       - Registered notification transports do not imply successful delivery.
       - Denied and stale reads cannot restore private service rows.
     prerequisites: [runner:node-test, browser:chromium]
-    sideEffects: disposable
+    sideEffects: none
     isolation: { mode: disposable, cleanup: Close only owned loopback server and browser. }
     limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
     installation: never
@@ -570,7 +649,7 @@ cases:
       - Actual shipped UX confirms through native Actions and reads back state without automatic retries.
       - Operator reports never change canonical status or establish server-verified delivery or recovery.
     prerequisites: [runner:node-test, browser:chromium, service:postgresql]
-    sideEffects: disposable
+    sideEffects: none
     isolation: { mode: disposable, cleanup: Close fixture browser and server and drop only owned SQL databases and roles. }
     limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
     installation: never
@@ -587,7 +666,7 @@ cases:
       - Lower-verified promotion retains its test evidence without a contradictory waiver.
       - All four screens fit phone and desktop layouts and send no service requests.
     prerequisites: [runner:node-test, browser:chromium]
-    sideEffects: disposable
+    sideEffects: none
     isolation: { mode: disposable, cleanup: Close only owned loopback fixture server and browser. }
     limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
     installation: never
@@ -603,7 +682,7 @@ cases:
       - Keyboard navigation, captured failure reasons and phone layouts work in the shipped renderer.
       - Disposal clears resource identities and details.
     prerequisites: [runner:node-test, browser:chromium]
-    sideEffects: disposable
+    sideEffects: none
     isolation: { mode: disposable, cleanup: Close only owned loopback fixture server and browser. }
     limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
     installation: never
@@ -618,8 +697,9 @@ cases:
       - Missing lineage stays explicit and report text cannot execute HTML.
       - Denied or older reads cannot restore private report content.
       - Phone and desktop use the shared resource workbench layout.
+      - Historical ticket reads request /api/tickets?description=true so untitled tickets are named from their bounded 400-char description.
     prerequisites: [runner:node-test, browser:chromium]
-    sideEffects: disposable
+    sideEffects: none
     isolation: { mode: disposable, cleanup: Close only owned loopback fixture server and browser. }
     limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
     installation: never
@@ -635,7 +715,7 @@ cases:
       - AI receives selected status and output and never executes a suggested command.
       - Unconfigured service, revocation and late results cannot restore private console data.
     prerequisites: [runner:node-test, browser:chromium]
-    sideEffects: disposable
+    sideEffects: none
     isolation: { mode: disposable, cleanup: Close only owned loopback fixture server and browser. }
     limits: { timeoutMs: 120000, maxMemoryMb: 1024 }
     installation: never
@@ -650,7 +730,7 @@ cases:
       - Concurrent consumers commit one immutable packet and completion, with bounded retries and pause fencing.
       - Context is preprocessed and credential-redacted; missing context and unrequested capture stay explicit.
     prerequisites: [runner:node-test, service:disposable-postgresql]
-    sideEffects: disposable
+    sideEffects: none
     isolation: { mode: disposable, cleanup: Drop only owned temporary PostgreSQL databases and roles. }
     limits: { timeoutMs: 60000 }
     installation: never
@@ -665,7 +745,8 @@ cases:
       - Source and event selectors retain exact identities and unsafe source text cannot execute.
       - Desktop and phone views fit the viewport; stale ticket responses cannot restore withdrawn data.
       - With more than 1,000 tickets of other applications the incident card still lists the Operations tickets, and both incident lists name them by their alert.
-      - Browsing and navigation issue no mutation request.
+      - Browsing and navigation issue no mutation request; workspace reads cover ops-handoffs (GET /delegations) and ops-investigations (GET /investigations).
+      - Overview incident reads request /api/tickets?description=true so untitled tickets without an investigation label use their bounded 400-char description.
     prerequisites: [runner:node-test, browser:chromium, dependency:playwright]
     sideEffects: none
     isolation: { mode: disposable, cleanup: Close the local fixture server and browser. }
@@ -694,6 +775,7 @@ cases:
     expected:
       - The tick only reads; no exec or write operation is requested.
       - One read set per interval, even with concurrent ticks.
+      - "When the saved source revision is gone, discovery hints the replacement only when exactly one undiscarded source carries the same source URI without auto-switching, and keeps the generic message on zero or multiple matches."
     prerequisites: [runner:node-test, service:postgres-disposable-35689]
     sideEffects: none
     isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
@@ -711,6 +793,21 @@ cases:
     sideEffects: none
     isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
     limits: { timeoutMs: 180000, maxMemoryMb: 512 }
+    installation: never
+  - id: intake-repeat-before-begin
+    name: A repeated delivery is looked up by id and recorded without a transaction
+    purpose: "Verify in real SQL that a delivery that already exists (a repeat, a same-occurrence repeat or a conflicting reuse of its id) is looked up by id, id written first, before any transaction and records only its attempt in one autocommit statement, and that only a new delivery opens a transaction with its processing item and attempt; every attempt is retained and another owner's lookup never finds the delivery (1.9.18)."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/intake-repeat-before-begin.test.cjs] }
+    expected:
+      - A repeat answers 200, a same-occurrence repeat 200 and a conflicting reuse 409, each with two autocommit statements (the id-first lookup and the attempt insert) and no transaction.
+      - A new delivery answers 201 after the id-first lookup and one transaction (BEGIN, the locked re-check, delivery, processing item, attempt, COMMIT).
+      - Every attempt is retained; the original delivery is unchanged.
+      - A delivery's alerts admitted together keep their order; the attempts of those already admitted go in one statement, and only new ones open a transaction.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
     installation: never
   - id: alertmanager-producer
     name: Alertmanager deliveries through the producer door
@@ -792,7 +889,7 @@ cases:
     installation: never
   - id: monitor-enroll-prepare
     name: Enrolment prepare for a monitored installation (ADR-216)
-    purpose: "Verify (oshal-kernel ADR-216, lane S1) through the real router, real SQL with forced owner policies, the real percolator on the disposable search and a store per person that POST /installations/enroll, which the kernel runs as the person approving a server's code, creates the source urn:operations:source:<name> with the id Sources gives it, its Alertmanager mapping, the policy whose rule lists moved from wire_producer.py (critical captured, warning recorded) and a first processing configuration with the chain on, records what the server said of itself and answers the one /ingest/alertmanager/<id> route the kernel mints a token for; that the same name again reuses the source with its history, mapping and an edited policy; that a removed source is never reused and its route stays 410; that processing switched off stays off and only gains the source; that an OpenTelemetry Collector is answered with its /ingest/otlp/<id> route, the label <name> otel and the same mapping, policy and processing, and the same name again keeps its source; that a malformed name or client (including a client name past 80 characters), a full processing list and the engine down are refused with nothing written; that a long name fits the kernel's 80-character label, a spaced name is URI-encoded, a desk's own source starts from its desk's default; and that the manifest declares producers.enroll as the kernel validates it, on records.write."
+    purpose: "Verify (oshal-kernel ADR-216, lane S1) through the real router, forced-owner SQL and disposable OpenSearch percolator that POST /installations/enroll creates urn:operations:source:<name>, its Alertmanager or OTLP (/ingest/otlp/<id>, <name> otel) mapping, the 25-rule policy and initial processing configuration (or adds the source without flipping a disabled schedule on); reuses an active source by name without republishing; never reuses a removed source (410); refuses malformed names/clients, a full list (409) and a down engine (503) with nothing written; encodes spaced/long labels within 80 chars; and declares producers.enroll on records.write."
     level: integration
     runner: { kind: node-test, scope: package, files: [tests/enroll-prepare.test.cjs] }
     expected:
@@ -826,7 +923,7 @@ cases:
     installation: never
   - id: monitor-enroll-otlp
     name: An OpenTelemetry Collector reports to Operations (ADR-216)
-    purpose: "Verify (oshal-kernel ADR-216, lane S2) through real SQL with forced owner policies, the real router and, for the policy, the real percolator on the disposable search, that POST /ingest/otlp/:sourceId reads an OpenTelemetry Collector's OTLP/JSON hostmetrics and httpcheck metrics onto the heartbeat's keys as one heartbeat per delivery, so the card, its checks, the charts and the telemetry banks read them and checks a collector cannot read say Not reported by its collector; that SiteDown, SiteSlow, DiskFull, DiskHigh, MemoryLow and LoadHigh fire only after the Prometheus rules' windows (5, 10, 10, 30, 10 and 15 minutes) from when the breach began and resolve when the reading clears; that a breach unread for over two minutes starts again and nothing fires without its reading; that a failed admit is owed to the next delivery and a firing alert is repeated so the card keeps it; that a critical goes through the source's policy captured and a warning recorded; that logs and traces answer 200 {} and are ignored, a missing x-oshal-producer-path is metrics and an unknown one 400, malformed bodies 400 and over 256 KiB 413 with nothing recorded; that the router answers 200 {}, 410 {gone} for a removed source and 404 for an unknown one; and that Disconnect stops watching an installation that was reporting and keeps its chart history."
+    purpose: "Verify (oshal-kernel ADR-216, lane S2) through forced-owner SQL, the real router and disposable OpenSearch percolator that POST /ingest/otlp/:sourceId maps OpenTelemetry Collector hostmetrics and httpcheck metrics onto one heartbeat per delivery (marking uncollected checks Not reported by its collector); fires SiteDown, SiteSlow, DiskFull, DiskHigh, MemoryLow and LoadHigh only after their 5/10/10/30/10/15-minute windows and resolves on clear; retries a failed admit on the next delivery and keeps firing alerts alive; captures critical and records warning through the source policy; answers 200 {} on logs/traces, 400/413 on bad or oversized (>256 KiB) bodies, 410 on removed sources and 404 on unknown ones; and stops watching on Disconnect while keeping chart history."
     level: integration
     runner: { kind: node-test, scope: package, files: [tests/otlp-ingest.test.cjs] }
     expected:
@@ -847,7 +944,7 @@ cases:
     level: browser
     runner: { kind: node-test, scope: package, files: [tests/installations-screen.test.cjs] }
     expected:
-      - The line reads Last delivery <when>: accepted (HTTP 202). First accepted <when>. The token it replaced stops working <when>.
+      - "The line reads Last delivery <when>: accepted (HTTP 202). First accepted <when>. The token it replaced stops working <when>."
       - Rotate token posts /api/v1/producer-tokens/<current id>/rotate once and the line says Rotation requested; the server picks it up within 5 minutes.
       - Disconnect revokes every token naming the source and posts {stopWatching true, sourceId, disconnect true}; a refused revoke posts nothing.
       - At 412x915 nothing scrolls sideways and every control is at least 44px high.
@@ -868,7 +965,7 @@ cases:
       - Systems displays the headless/config-pack disclosure, approves a pending device with its Ed25519 key fingerprint and edited CIDRs, updates an installation token's allowed addresses, and fits 412x915 without horizontal scroll.
     prerequisites: [runner:node-test, service:postgres-disposable-35689, service:opensearch, dependency:express, dependency:playwright, browser:chromium]
     sideEffects: none
-    isolation: { mode: disposable, cleanup: Drop the fixture database and role, delete rule indexes and close the browser. }
+    isolation: { mode: disposable, cleanup: "Drop the fixture database and role, delete rule indexes and close the browser." }
     limits: { timeoutMs: 180000, maxMemoryMb: 768 }
     installation: never
   - id: create-concierge
@@ -890,4 +987,131 @@ cases:
     sideEffects: none
     isolation: { mode: none }
     limits: { timeoutMs: 15000 }
+    installation: never
+  - id: product-name
+    name: What a person reads or hears names the product Open Swarm
+    purpose: >-
+      Verify (1.9.2) that Intelligent Operations names the product Open Swarm across route caller refusals, manifest and
+      personas, experience screens and standalone workspace assets, while technical identifiers retain oshal and OSHAL Node
+      component references remain unchanged.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/product-name.test.cjs] }
+    expected:
+      - Intake and topology-store caller refusals answer 401 naming Open Swarm, while commands keeps OSHAL Node.
+      - The manifest and all three personas contain no bare product-name OSHAL/oshal outside OSHAL Node.
+      - Shipped experience, routes, TypeScript route sources and ui files contain no product-name OSHAL/oshal outside comments, technical identifiers and OSHAL Node.
+    prerequisites: [runner:node-test, dependency:js-yaml]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: phone-first-screen
+    name: Systems shows its installations line near the top on a phone and nothing under the Jarvis button at the end
+    purpose: "Guard 1.9.3: the real Operations experience in a stand-in for Today, opened on Systems for an account no installation has reported to, at 412x915, 390x844 and 360x780 with touch and at 1440x900."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/ops-phone-first-screen.test.cjs
+    expected:
+      - On a phone the empty line of Monitored installations starts within the top 30% of the screen (the list started 252 px, 28%, under the lead); the general lead steps aside while nothing has reported.
+      - Nothing scrolls sideways and nothing to tap is under the floating Jarvis button at the end of the page (Cloud clusters sat under it); the desktop keeps the lead.
+      - Opening Systems writes nothing and raises no page error.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: ops-one-chat-window
+    name: Specialist screens and Today open the kernel's one chat window as ops-concierge
+    purpose: "Guard 1.9.5: verify in Chromium at 1440x900 and 412x915 (touch) that Cloud & SSH commands, Console and Pod console mount /shared/ui/js/jarvis-chat-frame.js as intelligent-operations / ops-concierge with live screen_state and model selection, and Today opens ops-concierge."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/ops-one-chat-window.test.cjs] }
+    expected:
+      - Cloud & SSH commands, Console and Pod console frame /api/jarvis/ as ops-concierge with model selection, pass screen_state, and never auto-execute commands.
+      - Today (/cockpit/?app=intelligent-operations&screen=operations-estate) opens the one chat window bound to ops-concierge with zero page errors.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689, dependency:express, dependency:js-yaml, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
+    installation: never
+  - id: ops-specialist-workflow
+    name: Specialist packets run untrimmed in ops-specialist ticket workspaces
+    purpose: "Guard 1.9.5 Option 1 in Chromium and over real SQL: Cloud & SSH commands, Console and Pod console dispatch cli-helper-v1, console-plan-v1, console-assess-v1 and pod-analysis-v1 (>4,000 characters up to 64 KiB) untrimmed as evidence/packet.json on caller-owned ops-specialist tickets, verify accepted answer.md digests via ticketService.getAcceptedWork, honour Stop via confirmed ticket cancellation without local planning, drop late replies after access clear, and refuse foreign or tampered work."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/ops-specialist-workflow.test.cjs] }
+    expected:
+      - Multi-kilobyte packets over 4,000 characters arrive whole in evidence/packet.json with verified SHA-256 digests and zero chat-window omissions.
+      - Stop during Console planning cancels the ticket with a fresh confirmation and runs no local plan or Kubernetes read.
+      - Late ticket completions after an access clear stage nothing, and credential-shaped proposals are discarded.
+      - Foreign tickets, non-ops-specialist tickets, oversized packets and tampered answerSha256 digests are refused.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689, dependency:express, dependency:js-yaml, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
+    installation: never
+  - id: kubernetes-node-alerts
+    name: Kubernetes node-level alert identity, telemetry and temporal graph correlation (R14)
+    purpose: "Guard 1.9.6 (R14) over real SQL and shipped Explorer/Tree modules: verify kubernetes-node is accepted across the alert schema, source contract, adapter mapping, Alertmanager ingest mapping, OTLP telemetry streams, evidence packet inventory facts, temporal graph correlation, automatic tick correlation, isolated sandbox batch replay, and Systems Explorer while invalid kinds remain refused."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/node-alerts.test.cjs] }
+    expected:
+      - Schema, source contract and adapter mapping accept kubernetes-node and still reject bare node and bogus kinds.
+      - Alertmanager ingest mapping accepts kubernetes-node, deduplicates moving-text retries, quarantines missing node IDs and rejects invalid kinds.
+      - OTLP telemetry streams accept kubernetes-node and pinned evidence packets resolve recorded node inventory facts.
+      - Temporal graph correlation resolves firing kubernetes-node alerts to discovered node assets with complete status, groups affected node and pod/container alerts over RUNS_ON edges, keeps pods on healthy nodes separate, and preserves historical as-of correlation after node replacement.
+      - Automatic tick correlation, isolated sandbox batch replay and Systems Explorer/resource tree resolve kubernetes-node alerts without matching pods that share a native ID.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
+    installation: never
+  - id: response-manifest-diff
+    name: Response plan manifest and unified diff review (R21)
+    purpose: "Guard 1.9.7 (R21) across unit checks and real Chromium: verify deterministic response-plan manifest building (SHA-256 digests, bundle digest, byte counts, byte ranges, provenance and explicit non-authorization notice), bounded line-by-line unified diffing (CRLF/no-trailing-newline and maxLines truncation), plan-to-plan comparison, strict textContent XSS escaping, stale out-of-order response dropping, 403 refusal clearing, zero approve/execute side effects, and zero horizontal overflow at 1440x900 and 412x915."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/response-manifest.test.cjs] }
+    expected:
+      - Opening Manifest & diff shows every generated file's name, SHA-256 digest, byte count, byte range, server-verified provenance badge, authenticated download link and explicit non-authorization notice with zero approval or execution requests.
+      - Comparing two plans fetches authenticated file bytes, classifies unchanged, modified, added and removed files accurately, and renders unified diff hunks strictly through textContent so embedded script/HTML tags never execute.
+      - Stale out-of-order artifact responses never overwrite a newer comparison selection, and a 401/403 refusal clears manifest and diff DOM cleanly.
+      - Both 1440x900 and 412x915 viewports render the open manifest and diff with zero horizontal overflow and zero page errors.
+    prerequisites: [runner:node-test, service:postgres-disposable-35689, dependency:express, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Drop the fixture database and role and close the browser and loopback server. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
+    installation: never
+  - id: operations-nav-phone
+    name: Phone single-row navigation and tab strips (NAV-02)
+    purpose: "Guard 1.9.8 (NAV-02) in headless Chromium at 412x915, 360x800 and 1440x900: verify primary Operations nav, topbar, .operator-tabs, .seg-tabs, .git-tabs, .ticket-filters, .replay-choices, .console-chips and ui/index.html nav render on one horizontally scrollable row on phones with >=44px nowrap touch targets, <=60px primary nav height, active-item reveal, zero horizontal page overflow, clean embedded framing, and preserved desktop sidebar layout."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/operations-nav-phone.test.cjs] }
+    expected:
+      - "At 412x915 and 360x800, every visible primary and secondary navigation strip renders on strictly 1 row (distinctTopRows === 1) with flex-wrap nowrap."
+      - "Primary Operations nav height stays at or below 60px, every nav and tab item has >=44px touch target height and single-line text, and active items scroll horizontally into view."
+      - "Embedded iframe mode hides the standalone primary nav while keeping secondary tab strips single-row with zero document horizontal overflow."
+      - "Desktop 1440x900 preserves the vertical sidebar navigation with zero horizontal overflow and zero page errors."
+    prerequisites: [runner:node-test, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Close the headless Chromium browser and loopback fixture server." }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
+    installation: never
+  - id: summary-tools-routes
+    name: Mounted response-plan and anomaly summary tool routes
+    purpose: "Exercise GET /api/intelligent-operations/summary/responses (ops-response-plans) and GET /api/intelligent-operations/summary/anomalies (ops-anomalies) over the mounted Express router and disposable forced-RLS PostgreSQL with seeded owner records, firing-first ordering, cross-owner isolation, and 401 unauthenticated refusals."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/summary-tools-routes.test.cjs] }
+    expected:
+      - "GET /summary/responses returns the caller's saved plans, approvals, and execution recovery state with executionAuthorized false, returns empty for another owner, and refuses unauthenticated callers with 401."
+      - "GET /summary/anomalies returns the caller's baselines ordered firing-first by score magnitude, returns empty for another owner, and refuses unauthenticated callers with 401."
+    prerequisites: [runner:node-test, service:postgres-disposable-35689, dependency:express, dependency:js-yaml]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Drop the fixture database and role and close the loopback servers." }
+    limits: { timeoutMs: 120000, maxMemoryMb: 512 }
     installation: never

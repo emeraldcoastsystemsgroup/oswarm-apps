@@ -16,10 +16,12 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.LectureRouteError = void 0;
+exports.adultMetadata = adultMetadata;
 exports.isUuid = isUuid;
 exports.resolveLectureDate = resolveLectureDate;
 exports.sniffAudioFormat = sniffAudioFormat;
 exports.educationWorkspaceRoot = educationWorkspaceRoot;
+exports.removeClassLectureWorkspace = removeClassLectureWorkspace;
 exports.writeRandomLectureArtifact = writeRandomLectureArtifact;
 exports.resolvePersistedLectureFile = resolvePersistedLectureFile;
 exports.resolveLectureActor = resolveLectureActor;
@@ -28,6 +30,7 @@ exports.loadAuthorizedLecture = loadAuthorizedLecture;
 exports.publicLecture = publicLecture;
 exports.sendLectureRouteError = sendLectureRouteError;
 const fs_1 = __importDefault(require("fs"));
+const education_class_retirement_1 = require("./education-class-retirement");
 const path_1 = __importDefault(require("path"));
 const crypto_1 = require("crypto");
 const logger_1 = require("@/shared/logger");
@@ -37,6 +40,19 @@ const UUID_PATTERN = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SAFE_FILE_TOKEN = /^[a-z0-9-]+$/;
 const ARTIFACT_EXTENSIONS = new Set(['flac', 'json', 'm4a', 'md', 'mp3', 'ogg', 'txt', 'wav', 'webm']);
+/** True when a class row's metadata marks it for adult learners. */
+function adultMetadata(metadata) {
+    let value = metadata;
+    if (typeof value === 'string') {
+        try {
+            value = JSON.parse(value);
+        }
+        catch {
+            value = {};
+        }
+    }
+    return Boolean(value && typeof value === 'object' && value.audience === 'adult');
+}
 /** @description A request or persisted-state failure with a safe HTTP response. */
 class LectureRouteError extends Error {
     status;
@@ -161,6 +177,18 @@ function realClassRoot(classId, educationRoot, create) {
     }
     return realClass;
 }
+/** Remove one authorized class workspace. Missing data is already removed on retry. */
+function removeClassLectureWorkspace(classId) {
+    requireClassId(classId);
+    const root = educationWorkspaceRoot();
+    const expected = path_1.default.resolve(root, classId);
+    const entry = fs_1.default.lstatSync(expected, { throwIfNoEntry: false });
+    if (!entry)
+        return;
+    if (!entry.isDirectory() || entry.isSymbolicLink())
+        throw new Error('Invalid class workspace for deletion');
+    fs_1.default.rmSync(realClassRoot(classId, root, false), { recursive: true, force: true });
+}
 /** Resolve a sanctioned subdirectory under the already-verified class root. */
 function artifactDirectory(write) {
     const root = realClassRoot(write.classId, write.educationRoot || educationWorkspaceRoot(), true);
@@ -277,6 +305,7 @@ async function resolveLectureActor(req, pool) {
     }
     const role = row.role === 'teacher' || row.role === 'admin' ? row.role : 'student';
     return {
+        ownerSub: principal.subject,
         studentId: row.student_id,
         email: row.email || null,
         name: row.name || 'Student',
@@ -296,7 +325,7 @@ async function authorizeLectureClassWrite(pool, actor, classId) {
     requireClassId(classId);
     // The class's owner (its teacher_student_id: a teacher's class, or a student's own private
     // class) or a tenant admin may write its lectures; ownership is decided in the query below.
-    const result = await pool.query(`SELECT class_id, name, subject
+    const result = await pool.query(`SELECT class_id, name, subject, metadata
        FROM lm_classes
       WHERE class_id = $1
         AND tenant_id = $2
@@ -305,10 +334,12 @@ async function authorizeLectureClassWrite(pool, actor, classId) {
         logger.warn({ actorId: actor.studentId, role: actor.role }, 'Lecture class write denied');
         throw new education_access_1.EducationAccessError('You do not teach this class', 403);
     }
+    (0, education_class_retirement_1.requireClassNotRetiring)(result.rows[0].metadata);
     return {
         classId: result.rows[0].class_id,
         name: result.rows[0].name,
         subject: result.rows[0].subject || '',
+        adult: adultMetadata(result.rows[0].metadata),
     };
 }
 /** Query one lecture using a fixed projection; paths never flow directly to JSON. */

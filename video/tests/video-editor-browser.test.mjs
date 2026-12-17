@@ -1,7 +1,7 @@
 import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startPostgres, resetPostgres } from './video-editor-postgres.fixture.mjs';
-import { mediaBytes, clipProbe, bedProbe } from './video-editor.fixture.mjs';
+import { mediaBytes, clipProbe, bedProbe, loadCompiled } from './video-editor.fixture.mjs';
 import { chromium, openEditor as openSourceEditor, PALETTES } from './video-editor-browser.fixture.mjs';
 
 // Existing detailed workflows deliberately expand the grouped tools they exercise.
@@ -31,6 +31,33 @@ async function addMedia(page) {
   await page.locator('#addBed').setInputFiles(file('Tune.wav', 'audio', bedProbe({ seconds: 10 })));
   await status(page, 'Tune.wav added.');
 }
+
+test('long title preview scales with the export canvas on desktop and phone', async t => {
+  const {page, api, errors} = await openSourceEditor(t, browser, database);
+  await status(page, 'Ready.');
+  await page.getByRole('button', {name:'Add a clip', exact:true}).click();
+  await page.locator('#addClip').setInputFiles(file('Title clip.mp4','video',clipProbe({seconds:3})));
+  await status(page,'Title clip.mp4 added.');
+  await page.getByRole('button',{name:'Text',exact:true}).click();
+  await page.locator('#titleText').fill('Open Swarm — Create. Save. Share.');
+  await page.locator('#titleSize').selectOption('large');
+  await page.locator('#addTitle').click();
+  await page.getByRole('button',{name:'Done',exact:true}).click();
+  await page.locator('#saveProject').click();await status(page,'Saved · revision 1');
+  const id=new URL(page.url()).searchParams.get('project');
+  const document=(await api.call(`/editor/projects/${id}`)).body.project.document;
+  const {compileTimeline}=loadCompiled('video-edit-compiler.js');
+  const output=compileTimeline({document,media:{v1:'/tmp/title-fixture.mp4'},variant:'export',fontFile:'/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf'});
+  const outputFont=Number(/fontsize=(\d+)/.exec(output.filterGraph)[1]);
+  for(const width of [1440,412]) {
+    await page.setViewportSize({width,height:900});
+    await page.waitForFunction(ratio => Math.abs(parseFloat(getComputedStyle(document.getElementById('titleOverlay')).fontSize)
+      / document.getElementById('previewScreen').clientWidth - ratio) < 0.004,outputFont/output.width);
+    const bounds=await page.locator('#titleOverlay').evaluate(node=>{const range=document.createRange();range.selectNodeContents(node);const text=range.getBoundingClientRect(),screen=document.getElementById('previewScreen').getBoundingClientRect();return {left:text.left-screen.left,right:screen.right-text.right,width:screen.width};});
+    assert.ok(bounds.left>=bounds.width*0.03 && bounds.right>=bounds.width*0.03,'all title glyphs remain within the preview');
+  }
+  assert.deepEqual(errors,[]);
+});
 
 test('import, trim, split, reorder, title, volume, undo, save, reopen and export on the real screen', async t => {
   const { page, api, errors, external, requests } = await openEditor(t, browser, database);
@@ -126,6 +153,71 @@ test('a storage refusal on upload says why and keeps the edits', async t => {
     'The video editor cannot store files right now, so nothing was added or changed. Try again in a minute.');
   assert.deepEqual(await segments(page), [], 'nothing was added to the timeline');
   assert.deepEqual(errors, []);
+});
+
+test('the phone Add media sheet explains a refused format and allows a retry', async t => {
+  const { page, errors } = await openSourceEditor(t, browser, database, {
+    viewport: { width: 390, height: 844 },
+    device: { isMobile: true, hasTouch: true },
+  });
+  await page.locator('#projectName').fill('Camera recording');
+  await page.locator('#projectName').press('Enter');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Add media' });
+  const picker = sheet.locator('#addClip');
+  const feedback = sheet.getByRole('alert');
+  assert.match(await picker.getAttribute('accept'), /video\/webm/);
+  await picker.setInputFiles({ name: 'Camera.webm', mimeType: 'video/webm', buffer: Buffer.from([0x1a, 0x45, 0xdf, 0xa3]) });
+  await status(page, 'Upload failed. Your edits are still here.');
+  await feedback.filter({ hasText: 'Choose an H.264 MP4 or a VP8 or VP9 WebM clip' }).waitFor({ timeout: 3500 });
+  assert.deepEqual(await segments(page), []);
+
+  await picker.setInputFiles(file('Camera.mp4', 'video', clipProbe({ seconds: 3 })));
+  await status(page, 'Camera.mp4 added.');
+  await feedback.waitFor({ state: 'hidden' });
+  await sheet.getByRole('button', { name: 'Done', exact: true }).click();
+  assert.equal(await page.locator('#projectName').inputValue(), 'Camera recording');
+  assert.equal((await segments(page)).length, 1);
+  assert.deepEqual(errors, []);
+});
+
+test('the open phone Project menu follows the delayed saved project list', async t => {
+  const { page, api, errors, external } = await openSourceEditor(t, browser, database, {
+    viewport: { width: 390, height: 844 },
+    device: { isMobile: true, hasTouch: true },
+  });
+  const name = 'Saved while Project loads';
+  await page.locator('#projectName').fill(name);
+  await page.locator('#projectName').press('Enter');
+  await page.locator('#addClip').setInputFiles(file('Harbor.mp4', 'video', clipProbe({ seconds: 1 })));
+  await status(page, 'Harbor.mp4 added.');
+  await page.locator('#saveProject').click();
+  await status(page, 'Saved · revision 1');
+
+  const savedProjects = Promise.withResolvers();
+  await page.route('**/api/video/editor/projects', async route => {
+    await savedProjects.promise;
+    await route.continue();
+  });
+  try {
+    await page.goto(api.origin + '/api/video/editor', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Project', exact: true }).click();
+    const projectMenu = page.getByRole('dialog', { name: 'Project', exact: true });
+    const open = projectMenu.getByRole('menuitem', { name: 'Open…', exact: true });
+    assert.equal(await open.isDisabled(), true);
+    savedProjects.resolve();
+    const label = name + ' · revision 1';
+    await page.locator('#projectList option').filter({ hasText: label }).waitFor({ state: 'attached' });
+    assert.equal(await open.isEnabled(), true, 'MEDIA-VIDEO-PROJECT-MENU-LOAD-002: The already-open menu enables Open when saved projects arrive');
+    await open.click();
+    await page.getByRole('dialog', { name: 'Your projects' }).getByRole('button', { name: label, exact: true }).click();
+    await status(page, 'Saved · revision 1');
+    assert.equal(await page.locator('#projectName').inputValue(), name);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+  } finally {
+    savedProjects.resolve();
+  }
 });
 
 test('every portal palette and a phone-width layout keep the editor readable and usable', async t => {
@@ -227,4 +319,33 @@ test('multitrack controls upgrade, edit effects and linked audio, save/reopen an
   await page.reload(); await page.locator('html[data-editor-ready="true"]').waitFor();await status(page, 'Saved · revision 1');await page.locator('#multiTracks').waitFor();
   await openExport(page); await page.locator('#exportMp4').click(); await page.locator('#exportStatus').filter({ hasText: 'Export ready' }).waitFor();
   assert.deepEqual(value.errors, []); assert.deepEqual(value.external, []);
+});
+
+test('Enter commits a phone project name and the same name reopens from the saved revision', async t => {
+  const { page, context, api } = await openEditor(t, browser, database, { viewport: { width: 390, height: 844 }, device: { isMobile: true, hasTouch: true } });
+  await status(page, 'Ready.');
+  let finishUpload;
+  const uploadReady = new Promise(resolve => { finishUpload = resolve; });
+  await context.route('**/api/video/editor/media?kind=video', async route => {
+    await uploadReady;
+    await route.continue();
+  });
+  await page.locator('#addClip').setInputFiles(file('Harbor.mp4', 'video', clipProbe({ seconds: 3 })));
+  const title = page.locator('#projectName');
+  await title.fill('Harbor cut');
+  finishUpload();
+  await status(page, 'Harbor.mp4 added.');
+  assert.equal(await title.inputValue(), 'Harbor cut');
+  await title.press('Enter');
+  assert.equal(await title.evaluate(el => el === document.activeElement), true);
+  assert.equal(await page.locator('#dirtyFlag').isVisible(), true);
+  await page.locator('#projectAspectRatio').selectOption('9:16');
+  const save = page.locator('#saveProject');
+  await save.click();
+  await status(page, 'Saved · revision 1');
+  const id = new URL(page.url()).searchParams.get('project');
+  assert.equal((await api.call('/editor/projects/' + id)).body.project.document.name, 'Harbor cut');
+  await page.reload();
+  await status(page, 'Saved · revision 1');
+  assert.equal(await title.inputValue(), 'Harbor cut');
 });

@@ -83,8 +83,20 @@ function toolInput(input) {
   return { query, limit: input.limit ?? 5 };
 }
 
+const DEV_MODE_ACTION = 'developer-workspace.dev-mode';
+
 function sameOrigin(req) {
-  return req.get('origin') === `${req.protocol}://${req.get('host')}` && req.get('x-oshal-dev-workspace') === '1' && req.get('sec-fetch-site') !== 'cross-site';
+  const origin = req.get('origin');
+  const host = req.get('host');
+  const site = req.get('sec-fetch-site');
+  if (!origin || !host || site === 'cross-site' || site === 'same-site') return false;
+  const mediaType = req.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
+  const marked = req.get('x-oshal-dev-workspace') === '1' ||
+    (mediaType === 'application/json' && req.body?.action === DEV_MODE_ACTION);
+  if (!marked) return false;
+  // TLS can end at a reverse proxy. In that case only browser same-origin metadata
+  // and an exact HTTPS authority match can confirm the external browser origin.
+  return origin === `${req.protocol}://${host}` || (site === 'same-origin' && origin === `https://${host}`);
 }
 
 function truthy(value) {
@@ -207,7 +219,7 @@ const APP_HTML = `<!doctype html><html lang="en" data-theme="midnight"><head><me
 <style>:root{--dw-bg:var(--bg-primary,#0f1117);--dw-panel:var(--bg-card,#171a22);--dw-text:var(--text-primary,#e6e8ee);--dw-muted:var(--text-secondary,#b4bccb);--dw-line:var(--border-color,#2e3442);--dw-accent:var(--accent-primary,#7c9cff)}
 html,body{background:var(--dw-bg);color:var(--dw-text)}body{font:15px/1.5 system-ui,sans-serif;margin:0;padding:16px;max-width:880px}h1{font-size:1.25rem}p{color:var(--dw-text)}code{color:var(--dw-accent);overflow-wrap:anywhere}legend,label{color:var(--dw-muted)}fieldset{border:1px solid var(--dw-line);border-radius:8px;margin:12px 0;padding:12px;background:var(--dw-panel)}button,input{font:inherit;color:var(--dw-text);background:var(--dw-bg);border:1px solid var(--dw-line);border-radius:6px;padding:6px 10px}button{margin:4px 8px 4px 0;cursor:pointer}button:hover{border-color:var(--dw-accent)}pre{white-space:pre-wrap;color:var(--dw-text);background:var(--dw-panel);border:1px solid var(--dw-line);padding:12px;border-radius:8px;max-height:60vh;overflow:auto}#state{font-weight:600;overflow-wrap:anywhere}fieldset{min-width:0}input{max-width:100%;box-sizing:border-box}pre:empty{display:none}</style></head><body>
 <main><h1>Developer Workspace Index</h1>
-<p>A dev-console-only, cited index of this checkout's documentation for oshal developers. Build it with <code>node tools/workspace-index.js --root &lt;checkout&gt;</code> from the package. Normal conversations cannot reach it: a super-admin turns dev mode on here, and it expires or ends with the process.</p>
+<p>A dev-console-only, cited index of this checkout's documentation for Open Swarm developers. Build it with <code>node tools/workspace-index.js --root &lt;checkout&gt;</code> from the package. Normal conversations cannot reach it: a super-admin turns dev mode on here, and it expires or ends with the process.</p>
 <fieldset><legend>Dev mode</legend><p id="state">Checking…</p><button id="on" type="button">Turn dev mode on</button><button id="off" type="button">Turn dev mode off</button></fieldset>
 <fieldset><legend>Ask for a document</legend><label>Query <input id="q" placeholder="ADR-077, a backlog title, a runbook, tonight's handover" size="48"></label> <button id="go" type="button">Search</button></fieldset>
 <pre id="out" aria-live="polite"></pre></main>
@@ -224,7 +236,9 @@ function reasonText(code){var s={dev_console_disabled:'The developer console is 
 function refusal(status,body){var code=(body&&(body.reason||body.error))||('HTTP '+status);return reasonText(code);}
 function say(text){out.textContent=text;}
 function onOff(v){return v?'on':'off';}
-function call(method,path){return fetch(base+path,{method:method,credentials:'same-origin',headers:{'x-oshal-dev-workspace':'1','content-type':'application/json'}}).then(function(r){return r.json().catch(function(){return {};}).then(function(b){return {s:r.status,b:b};});});}
+function call(method,path){var options={method:method,credentials:'same-origin'};
+ if(method==='POST'||method==='DELETE'){options.headers={'content-type':'application/json','x-oshal-dev-workspace':'1'};options.body=JSON.stringify({action:'${DEV_MODE_ACTION}'});}
+ return fetch(base+path,options).then(function(r){return r.json().catch(function(){return {};}).then(function(b){return {s:r.status,b:b};});});}
 function refresh(){call('GET','/dev-mode').then(function(x){
  if(x.s!==200){state.textContent=refusal(x.s,x.b);return;}
  var b=x.b;settings=b.settings||{};

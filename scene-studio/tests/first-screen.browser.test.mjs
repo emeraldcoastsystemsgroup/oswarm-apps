@@ -86,7 +86,9 @@ async function open(origin, { width = 1440, height = 900, phone = false, query =
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(() => {
     try { localStorage.setItem('cockpit-theme', 'light-blue'); } catch { /* storage is optional */ }
-    const original = window.setInterval; window.setInterval = (fn, delay, ...rest) => original(fn, delay >= 4000 ? 3600000 : delay, ...rest);
+    const interval = window.setInterval, timeout = window.setTimeout;
+    window.setInterval = (fn, delay, ...rest) => interval(fn, delay >= 4000 ? 3600000 : delay, ...rest);
+    window.setTimeout = (fn, delay, ...rest) => timeout(fn, delay === 4000 ? 3600000 : delay, ...rest);
   });
   if (SHOTS) {
     const art = reviewArt();
@@ -115,6 +117,93 @@ function reviewArt() {
 const shot = async (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, name) }); } };
 const disabled = (page, selector) => page.locator(selector).evaluate((el) => el.disabled);
 const nullPosts = (requests) => requests.filter((r) => /\/projects\/(null|undefined)(\/|$)/.test(r.path));
+
+test('the saved Godot export link names the project and the exported revision', { timeout: 15000 }, async () => {
+  const { origin, call } = await studio();
+  const { project } = await call('POST', '/projects', { kind: 'godot', title: 'Layout: day/night', template: '3d' });
+  const { page, context } = await open(origin, { query: '?project=' + project.projectId });
+  try {
+    await page.getByRole('tab', { name: 'Script & build' }).click();
+    await page.locator('#export-format').selectOption('zip');
+    await page.locator('#export-project').click();
+    const link = page.getByRole('link', { name: /Download ZIP.*revision 1/ });
+    await link.waitFor();
+    assert.equal(await link.getAttribute('download'), 'Layout__day_night-r1-export.zip');
+    assert.equal(await link.getAttribute('href'), `/api/scene-studio/projects/${project.projectId}/artifacts/export.zip?revision=1`);
+  } finally {
+    await context.close();
+  }
+});
+
+test('a slow project read does not overlap and cannot replace a newer explicit refresh', { timeout: 15000 }, async () => {
+  const { origin, call } = await studio();
+  const { project } = await call('POST', '/projects', { kind: 'godot', title: 'Polling QA', template: '3d' });
+  const target = '/projects/' + project.projectId;
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.clock.install();
+  let reads = 0, release, heldReady;
+  const held = new Promise((resolve) => { release = resolve; });
+  const started = new Promise((resolve) => { heldReady = resolve; });
+  await page.route(origin + '/api/scene-studio' + target, async (route) => {
+    if (++reads !== 2) { await route.continue(); return; }
+    const original = await route.fetch();
+    heldReady(); await held;
+    await route.fulfill({ response: original });
+  });
+  try {
+    await page.goto(`${origin}/api/scene-studio/app?project=${project.projectId}`);
+    const shown = page.locator('#project-rev');
+    await shown.filter({ hasText: 'revision 1' }).waitFor();
+    await page.clock.runFor(4100);
+    await started;
+    await page.clock.runFor(8200);
+    assert.equal(reads, 2, 'the initial read and one pending background read are the only requests');
+    await call('PUT', target + '/files', { path: 'main.tscn', text: '[gd_scene format=3]\n[node name="Newer" type="Node3D"]\n' });
+    await page.evaluate(async () => {
+      const handoff = await import('/shared/ui/js/document-handoff.js');
+      await handoff.refreshOpenDocument({ app: 'scene-studio' });
+    });
+    assert.equal(await shown.innerText(), 'revision 2');
+    const reply = page.waitForResponse((res) => res.url().endsWith(target));
+    release(); await (await reply).finished();
+    await page.clock.runFor(300);
+    assert.equal(await shown.innerText(), 'revision 2', 'the late revision 1 reply cannot repaint the editor');
+    const nextRead = page.waitForRequest((request) => request.url().endsWith(target), { timeout: 6000 });
+    await page.clock.runFor(4500);
+    await (await nextRead).response();
+    assert.equal(reads, 4, 'serial polling resumes once the old request settles');
+  } finally { release(); await context.close(); }
+});
+
+test('duplicate Blender import titles are distinct and a refreshed list keeps the chosen source', { timeout: 15000 }, async () => {
+  const { origin, call } = await studio();
+  const first = (await call('POST', '/projects', { kind: 'blender', title: 'Untitled model', template: 'default' })).project;
+  const second = (await call('POST', '/projects', { kind: 'blender', title: 'Untitled model', template: 'default' })).project;
+  const godot = (await call('POST', '/projects', { kind: 'godot', title: 'Import test', template: '3d' })).project;
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    await page.clock.install();
+    await page.goto(`${origin}/api/scene-studio/app?project=${godot.projectId}`);
+    await page.getByRole('tab', { name: 'Script & build' }).click();
+    const select = page.locator('#import-from');
+    await select.selectOption(first.projectId);
+    const labels = await select.locator('option').evaluateAll(options =>
+      Object.fromEntries(options.map(option => [option.value, option.textContent])));
+    await call('POST', '/projects', { kind: 'blender', title: 'Later model', template: 'default' });
+    await page.clock.runFor(21_000);
+    await select.locator('option', { hasText: 'Later model' }).waitFor({ state: 'attached' });
+    assert.deepEqual({ distinct: labels[first.projectId] !== labels[second.projectId], retained: await select.inputValue() },
+      { distinct: true, retained: first.projectId });
+    assert.ok(labels[first.projectId].includes(first.projectId.slice(0, 8)));
+    assert.ok(labels[second.projectId].includes(second.projectId.slice(0, 8)));
+    await page.locator('#import-name').fill('qa_cube');
+    const sent = page.waitForRequest(request => request.url().endsWith('/import-model') && request.method() === 'POST');
+    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    assert.equal((await sent).postDataJSON().fromProjectId, first.projectId);
+  } finally { await context.close(); }
+});
 
 test('before a project is open every project action is disabled and Render preview never posts to /projects/null', { timeout: 120000 }, async () => {
   const { origin, requests } = await studio();
@@ -155,6 +244,41 @@ test('New offers the three types, creates an untitled project at once and render
     await page.locator('#home-list .scene-card-title', { hasText: 'Untitled scene' }).waitFor();
     for (const id of ['render-preview', 'run-project', 'scene-save', 'scene-undo']) assert.equal(await disabled(page, '#' + id), true, `#${id} is disabled again once the project is closed`);
     assert.deepEqual(nullPosts(requests), []);
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('the blank 2-D Godot starter opens Run without trying a 3-D preview', { timeout: 30000 }, async () => {
+  const { origin, requests, call } = await studio();
+  const { page, context, errors } = await open(origin);
+  try {
+    await page.locator('#home [data-scene-type="game"]').click();
+    await page.locator('#project-rev', { hasText: 'revision 1' }).waitFor();
+    await page.getByRole('button', { name: 'Run', exact: true }).waitFor({ timeout: 5000 });
+    const created = requests.find((r) => r.method === 'POST' && r.path === '/projects');
+    assert.equal(created.body.template, '2d');
+    assert.equal(requests.filter((r) => r.method === 'POST' && r.path.endsWith('/preview')).length, 0);
+    await page.getByRole('tab', { name: 'Scene', exact: true }).click();
+    assert.match(await page.locator('#preview-info').textContent(), /3-D model.*Script & build/i);
+    assert.equal(await disabled(page, '#render-preview'), true);
+    const projectId = new URL(page.url()).searchParams.get('project');
+    await page.reload();
+    await page.locator('#project-rev', { hasText: 'revision 1' }).waitFor();
+    assert.equal(await disabled(page, '#render-preview'), true);
+    const preview = await fetch(`${origin}/api/scene-studio/projects/${projectId}/preview`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+    });
+    assert.equal(preview.status, 400);
+    assert.match((await preview.json()).message, /2-D starter.*3-D objects/i);
+    const wrote = await call('PUT', `/projects/${projectId}/files`, {
+      path: 'main.tscn', text: '[gd_scene format=3]\n[node name="Model" type="MeshInstance3D"]\n',
+    });
+    assert.equal(wrote.project.revision, 2);
+    await page.reload();
+    await page.locator('#project-rev', { hasText: 'revision 2' }).waitFor();
+    assert.equal(await disabled(page, '#render-preview'), false);
+    await page.getByRole('button', { name: 'Render preview', exact: true }).click();
+    await page.locator('#preview-info', { hasText: /revision 2 ·/ }).waitFor();
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });

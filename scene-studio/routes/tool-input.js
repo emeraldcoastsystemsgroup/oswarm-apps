@@ -42,8 +42,8 @@ exports.SCENE_TOOL_SPECS = Object.freeze([
     spec('blender-run-python', { projectId: UUID, code: TEXT, save: FLAG, file: TEXT }, ['projectId', 'code'], blender('execute_blender_code_for_cli')),
     spec('blender-file-summary', { projectId: UUID, file: TEXT }, ['projectId'], blender('get_blendfile_summary_datablocks_for_cli')),
     spec('blender-docs', { tool: TEXT, query: TEXT, identifier: TEXT, max_results: int(1, 100) }, ['tool']),
-    spec('scene-render-preview', { projectId: UUID, scene: TEXT, width: int(64, 1920), height: int(64, 1080), samples: int(1, 256) }, ['projectId']),
-    spec('scene-export', { projectId: UUID, format: TEXT }, ['projectId']),
+    spec('scene-render-preview', { projectId: UUID, scene: TEXT, file: TEXT, width: int(64, 1920), height: int(64, 1080), samples: int(1, 256) }, ['projectId']),
+    spec('scene-export', { projectId: UUID, format: TEXT, file: TEXT }, ['projectId']),
     spec('scene-import-model', { projectId: UUID, fromProjectId: UUID, name: TEXT, instance: INSTANCE }, ['projectId', 'fromProjectId', 'name']),
     spec('scene-restore-revision', { projectId: UUID, revision: REVISION }, ['projectId', 'revision']),
 ]);

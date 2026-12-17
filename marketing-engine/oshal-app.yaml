@@ -1,11 +1,11 @@
 name: marketing-engine
 displayName: Marketing Engine
 description: >-
-  Takes a built oshal product to traffic, users, and revenue: campaign board with stage-gated
+  Takes a built Open Swarm product to traffic, users, and revenue: campaign board with stage-gated
   intake, per-channel consent (explicit opt-in, default OFF), UTM-tagged links, a deterministic
   metrics scorecard, experiment registry, budget proposals a human approves, and weekly review
   tickets worked by inline concierge bots only after human approval.
-version: 0.5.8
+version: 0.6.11
 status: active
 suite: ai-productivity
 rating:
@@ -51,7 +51,7 @@ dependencies:
     tools: []
     connectors: []
   optional:
-    apps: []
+    apps: [finance]
     tools: []
     connectors:
       - linkedin
@@ -261,7 +261,7 @@ ui:
     - toolName: marketing-content-studio
       label: Content Studio
       icon: codicon codicon-edit
-      iframeUrl: /api/content/studio
+      iframeUrl: /api/marketing?view=content
       section: top
     - toolName: marketing-linkedin-assistant
       label: LinkedIn Assistant
@@ -275,6 +275,15 @@ ribbon:
 migrations:
   - migrations/001-marketing-core.sql
   - migrations/002-marketing-metrics.sql
+  - migrations/003-marketing-audience.sql
+  - migrations/004-marketing-compliance.sql
+  - migrations/005-marketing-double-optin.sql
+  - migrations/006-marketing-broadcasts.sql
+  - migrations/007-marketing-sequences.sql
+  - migrations/008-marketing-launch-plans.sql
+  - migrations/009-marketing-finance-link.sql
+  - migrations/010-marketing-attribution.sql
+  - migrations/011-marketing-sms-consent.sql
 
 integrations:
   accepts:
@@ -323,12 +332,28 @@ integrations:
       targetAction: prepare-brief
       contextType: research-brief
       version: 1
+    - id: create-budget-project
+      label: Create budget in Finance
+      targetApp: finance
+      targetAction: create-budget-project
+      contextType: budget-project
+      version: 1
 
 summary:
   path: /api/marketing-engine/home-summary
   tilesPointer: /tiles
   metricsPointer: /metrics
   itemsPointer: /items
+
+approvals:
+  path: /api/marketing/budget/proposals
+  itemsPointer: /approvals
+  approve:
+    method: POST
+    path: /api/marketing/budget/proposals/{id}/decide
+  decline:
+    method: POST
+    path: /api/marketing/budget/proposals/{id}/decide
 
 testing:
   version: 1

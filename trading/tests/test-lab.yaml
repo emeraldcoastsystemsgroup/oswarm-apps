@@ -397,7 +397,8 @@ cases:
     level: browser
     runner: { kind: node-test, scope: package, files: [tests/paper-landing-browser.test.js] }
     expected:
-      - The landing shows the Paper (reference book) tile with $100,000 and a PAPER pill, the hero total is $100,000, and the positions rollup lists UPCO in the paper book.
+      - The first screen shows the paper book as a card that says it is simulated money and that its value counts prices only.
+      - Opening "Balances and holdings, read from your broker now" shows the Paper (reference book) tile with $100,000 and a PAPER pill, real capital apart from paper money, and the positions rollup listing UPCO in the paper book.
       - Opening the account and the UPCO row draws a chart from the World archive with its stored-prices note, and Allocation says the paper book needs no broker.
     prerequisites:
       - runner:node-test
@@ -459,7 +460,8 @@ cases:
     level: browser
     runner: { kind: node-test, scope: package, files: [tests/native-schwab-browser.test.js] }
     expected:
-      - Account balances, holdings and navigation work at desktop and phone widths.
+      - A connected account with no saved record first shows as a card that says nothing is set to run on it, with the value the page read.
+      - Opening "Balances and holdings, read from your broker now", account balances, holdings and navigation work at desktop and phone widths.
       - No unsupported book creation or live-order controls appear in native read-only accounts.
       - Full-year execution CSV exports work on desktop and phone and deduplicate boundary fills.
       - A failed history chunk withholds the export and replaces the loading status with an error.
@@ -490,6 +492,8 @@ cases:
     expected:
       - Only the selected account, connection and date window reach the kernel intent; caller identity is never supplied by route input.
       - Unauthenticated, invalid and failed reads never return an empty successful history.
+      - The execution file's receipt and link read one exact window of at most a year in the page's 55-day chunks for the signed-in caller only, answer the page's 15 columns byte for byte with no-store, and make no file from a failed, foreign, rebound or conflicting read.
+      - Both later reads require the SHA256 of the exact CSV reviewed on the page; a changed fill with equal row count and byte length refuses before any receipt or attachment, and a newly reviewed digest accepts only its own bytes.
     prerequisites: [runner:node-test]
     sideEffects: none
     isolation: { mode: none }
@@ -1452,6 +1456,7 @@ cases:
     level: integration
     runner: { kind: node-test, scope: package, files: [tests/native-account-management-browser.test.js] }
     expected:
+      - After opening settings, saved approval terms, confirmation, cancellation and Stop assertions remain intact.
       - A foreign connection cannot resolve another account page.
       - Tracking and backtests never claim broker orders or spend expected funding.
       - Account pages remain usable on desktop and phone with no brokerage writes.
@@ -1505,6 +1510,7 @@ cases:
       - Stale archive prices use only explicit read-only native market intents and incomplete candles never create history.
       - Private reports distinguish every connected account’s real/manual/partial executions, daily local-paper fills, effective authority and historical backtests; incomplete history is explicit.
       - Desktop and phone iframe controls create a paper account, require an explicit simulated reset confirmation and present a report.
+      - Inside the cockpit frame (the shell's sandbox), Download report saves the saved report byte for byte from the app's own GET link by click and by Enter; a report that is gone saves nothing and the page says so; the link answers the owner's report only, with no-store.
     prerequisites: [runner:node-test, dependency:pg, browser:chromium]
     sideEffects: fixture-write
     isolation: { mode: disposable, cleanup: Close fixture servers and browsers and drop only UUID-named test databases on the explicit loopback PostgreSQL fixture. }
@@ -1532,6 +1538,7 @@ cases:
     level: integration
     runner: { kind: node-test, scope: package, files: [tests/native-account-selection-browser.test.js] }
     expected:
+      - Opening Strategy settings and approval preserves the original account selection, strategy save and activation assertions.
       - Each account displays its own strategy, effective live authority and independent watcher state.
       - Saving requires a completed study for the exact account and connection and leaves live execution inactive.
       - Unsaved changes disable activation of older reviews and cancel restores the assigned selection.
@@ -1566,6 +1573,7 @@ cases:
       - Owner and connection bindings isolate historical balances and reject unresolved accounts.
       - History never reconstructs old equity from present holdings or presents account value change as a cash-flow-adjusted return.
       - Dashboard links, symbol comparison, reload and cash-only accounts work on desktop and phone.
+      - A holding's price against the comparison symbol is drawn from daily prices read at GET /api/trading-charts/bars (holding and SPY, 1Day, the account's connection); nothing reads /api/trading/bars, which no route serves, and the fixture host serves only addresses the package serves (1.58.1).
       - Ambiguous broker position day amounts cannot become account daily returns.
     prerequisites: [runner:node-test, browser:chromium]
     sideEffects: fixture-write
@@ -1580,6 +1588,8 @@ cases:
     runner: { kind: node-test, scope: package, files: [tests/native-strategy-concierge.test.js] }
     expected:
       - The strategy tools read, save and backtest through the research routes only; no tool assigns a strategy, activates authority or touches orders.
+      - trading_strategies says accountClass is the saved class of a daily strategy and an older strategy's accountRule is stated, never that it suits a cash retirement account; both personas say the same.
+      - trading_strategies reads GET /api/trading/portfolio/research?view=brief with no input and names trading_strategy_detail, which reads ?view=strategy&id={input.id} with id required; both are reads, authorized for the concierge and the analyst, and the application declares at most the kernel's 64 route tools.
       - The analyst is authorized for them, saves only after the owner agrees, compares with the assigned strategy and SPY, and names the owner's Strategies steps.
       - The research read names each owner account's assigned strategy and no other owner's accounts.
       - Every module that submits or manages broker orders is inside the literal-require closure of the declared order sources; pages, research routes and the persona are not.
@@ -1623,6 +1633,7 @@ cases:
       - The list reads by page, group, search, signal and column; filings refresh it without moving a rank.
       - The deep-dip signal sits in the history test like any other; the quality dip takes only a 25%+ fall with a profitable, growing filing, deepest first, the screen ranks by the exact rule the scoreboard grades, and the brief carries tonight's candidates with the forward verdict named.
       - The screen runs the desk, pages, filters, searches and sorts across the whole list, explains a rank, shows holdings and the scoreboard at desktop and phone widths, and writes only to the desk and its own job.
+      - The Quant router also serves the quant lab under /lab (seven routes), each refusing a caller with no admitted identity; the lab adds only the read-only intents prices.series and trading.quotes, and no Quant file has an order path.
     prerequisites: [runner:node-test]
     sideEffects: fixture-write
     isolation: { mode: disposable, cleanup: Drop the disposable PostgreSQL database and close the synthetic servers. }
@@ -1737,13 +1748,13 @@ cases:
 
   - id: account-values-upsert
     name: Five-minute account value observations upsert without referencing EXCLUDED in WHERE
-    purpose: Prove recordAccountValue and watch/tick five-minute sampling keep EXCLUDED strictly inside DO UPDATE SET, succeed against native package SQL rules and disposable PostgreSQL, and leave orderAuthority declarations untouched.
+    purpose: Prove recordAccountValue and watch/tick five-minute sampling keep EXCLUDED strictly inside DO UPDATE SET, succeed against native package SQL rules and disposable PostgreSQL, and preserve the exact original version-one order authority.
     level: integration
     runner: { kind: node-test, scope: package, files: [tests/native-account-values-upsert.test.js] }
     expected:
       - No route SQL statement in trading references EXCLUDED outside an ON CONFLICT DO UPDATE SET assignment list.
       - Repeated same-day five-minute observations insert once, update when observed_at advances, and ignore older or equal timestamps across ISO timezone formats.
-      - Order authority declarations in oshal-app.yaml remain anchored to routes/trading-native-management.js and routes/live/management.js.
+      - Version one remains anchored to routes/trading-native-management.js and routes/live/management.js with its original twenty-nine-file digest; account observations add no declared root or changed approved bytes in any supported version.
     prerequisites: [runner:node-test]
     sideEffects: fixture-write
     isolation: { mode: disposable, cleanup: Roll back disposable PostgreSQL transaction or discard isolated records. }
@@ -1772,6 +1783,8 @@ cases:
     runner: { kind: node-test, scope: package, files: [tests/native-account-status.test.js] }
     expected:
       - Approval is strict; stale, mismatched, malformed or missing evidence stays unknown. A completed cycle alone is not alignment.
+      - One next step follows the existing classification; recorded submitted zero and unknown retain their own observation date.
+      - Review blockers lists exactly the holdings the watcher's record names, with a plain reason and the person's step, marks only those rows, and says what an unnamed record leaves out.
     prerequisites: [runner:node-test]
     sideEffects: none
     isolation: { mode: disposable, cleanup: Close local fixture listener and browser. }
@@ -1785,10 +1798,133 @@ cases:
     runner: { kind: node-test, scope: package, files: [tests/native-account-status-browser.test.js] }
     expected:
       - Shipped renderers show dates and targets versus holdings at1440 and412px, separate approval, and send no mutations or page errors.
+      - Contextual actions only open local evidence or settings and move keyboard focus into the content they name, never onto the section heading; directly visible Deactivate and contextual actions are at least 44 px.
+      - Missing or mismatched account, connection or strategy withholds foreign execution evidence; a newer failed attempt never supplies the older submitted count date.
     prerequisites: [runner:node-test, runtime:store-pinned-toolchain]
     sideEffects: none
     isolation: { mode: disposable, cleanup: Close local fixture listener and browser. }
     limits: { timeoutMs: 120000 }
+    installation: never
+
+  - id: review-blockers-browser
+    name: Review blockers and every next step go visibly to their content
+    purpose: Drive the shipped account page in Chromium over the shipped routes and synthetic records, after the watcher's own tick; no broker, kernel or real account.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/native-review-blockers-browser.test.js] }
+    expected:
+      - The watcher's tick leaves a whole-account allocation waiting on one holding with a stale price, and the page shows Review blocked with Review blockers.
+      - With the evidence section already open, and again closed, Review blockers scrolls a list naming exactly the holdings the record names, each with its reason and step, into view and gives it a visible focus.
+      - Only the named holdings' rows are marked in the targets table, in words and colour; at 1440 and 412 px nothing scrolls sideways.
+      - Review recorded orders, See targets and holdings, Review last check and Review setup each move a visible focus to their own content the same way.
+      - Every page request that is not GET or HEAD is aborted and counted, none occurs, and no order is submitted.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close local fixture listener and browser. }
+    limits: { timeoutMs: 180000 }
+    installation: never
+  - id: today-read
+    name: The first screen's read answers from saved records only
+    purpose: Run the shipped GET /paper/today handler and its modules on a statement-exact in-memory database with invented accounts; no broker, kernel or real record.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-today-read.test.js] }
+    expected:
+      - The route is registered, refuses a caller who is not admitted, sends SELECT statements only, opens no transaction and calls no kernel intent.
+      - A connected account reports its plan with the share held in the strategy's fallback fund, today's orders and fills in New York time by who sent them, and a value change in two parts that add up to the cent.
+      - An unreadable order list is unknown, never empty or zero; a receipt for another account or strategy is dropped; nothing outside the listed fields is sent.
+      - One person never receives another person's accounts; paper accounts answer from their own ledgers on a prices-only basis and archived ones are left out.
+      - None of the read's files joins any supported order-authority version, and version one's roots and exact digest stay unchanged.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Discard the per-case in-memory records and ledgers. }
+    limits: { timeoutMs: 30000 }
+    installation: never
+
+  - id: account-story
+    name: Each account card says in words what its saved records mean
+    purpose: Run the shipped card wording module on the facts the shipped read returns for invented accounts.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-account-story.test.js] }
+    expected:
+      - Each state has its own chip, sentence and one next step, taken from the status the Manage strategy page computes.
+      - Parked, mostly parked and partly parked follow the plan's fallback share and name the strategy's own rule; no plan means no chip.
+      - Today says what was sent and by whom, what filled and what is still open; the value is a change and two parts that add up, and Unknown stays Unknown.
+      - A paper card says it is simulated and that its value counts prices only, without interest or dividends.
+      - Every part names a source and a time, a hostile label is escaped, a card has one button and no control that can change money, and no sentence gives advice.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Discard the per-case in-memory records and ledgers. }
+    limits: { timeoutMs: 30000 }
+    installation: never
+
+  - id: today-home-browser
+    name: The Trading status tab on desktop and phone
+    purpose: Drive the shipped page, scripts and route handlers in Chromium on a fixture host with invented accounts, on the Accounts screen's Trading status tab; no broker, kernel or real account.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/native-today-home-browser.test.js] }
+    expected:
+      - Opening the screen asks for saved records and the job list, starts no /portfolio or /summary read, and sends no POST, PATCH or DELETE and no statement but SELECT.
+      - Each card shows the plan, today and value with a source and a time, one button of at least 44 px, and no control that can change an order, a strategy, an approval or a job; at 412 px nothing scrolls sideways.
+      - Each button opens Manage strategy at the place it names, and the links open Account details or the paper account; none sends a mutation.
+      - The former landing opens from one closed section and is whole; the broker is read for it only then. A failed saved-record read is said in one line above the former landing.
+      - The screen paints while the roster read is still waiting; other screens wait for it; a later render reads the roster again and a roster that cannot be read is said.
+      - With an armed paper account and its job off, the only mutation is the page's existing keeper activating the person's own paper job.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close local fixture listener and browser. }
+    limits: { timeoutMs: 180000 }
+    installation: never
+
+  - id: portfolio-overview
+    name: The portfolio overview's read and arithmetic
+    purpose: Run the shipped GET /paper/values handler on a statement-exact in-memory database with invented accounts, and the overview's series and chart modules on invented values; no broker, kernel or real record.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-portfolio-overview.test.js] }
+    expected:
+      - The route is registered, refuses a caller who is not admitted, sends its one SELECT, calls no kernel intent, and none of its files joins the order-authority set.
+      - Each account's days come back oldest first, one per day, the later record winning; an unreadable row is skipped and another person's rows never appear.
+      - A day with no record is a gap with no bar on it or after it; a single day has no change; ranges are cut back from the newest day, month ends included, and say when the history starts.
+      - The total adds the accounts only on days every one is recorded; percent counts from the first value in the range; benchmark closes are read without guessing between two.
+      - An approval ending within 14 days warns with the days left, one ending before the account's next trade names that trade, a later one is a plain date, and none says nothing.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Discard the per-case in-memory records. }
+    limits: { timeoutMs: 30000 }
+    installation: never
+
+  - id: account-details-history-browser
+    name: Account details draws the recorded history without a save
+    purpose: Drive the shipped account details page in Chromium at 1440 and 412 px on the overview's fixture host, which refuses a save during a page read as the native kernel does; invented accounts and closes only.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/native-account-details-history-browser.test.js] }
+    expected:
+      - The page draws the account's recorded value line and daily change bars from GET /paper/values, one point per recorded market day in the period, and its table lists the same days.
+      - It compares the change in value with SPY on matching dates, and switching the period redraws both.
+      - It never calls the account-details read that saves before it reads, sends no statement but reads, and no request that is not GET or HEAD.
+      - A card on the overview opens the same page with the history drawn.
+      - Inside the cockpit frame (the shell's sandbox), Manage strategy, Holdings & execution history, View execution history and Download execution CSV save both synthetic fills, all 15 columns, the quoted order identifier, the binding, the window and the unsupported count from the app's own GET link by click and by Enter; a failed read saves nothing and the page says so.
+      - The sandboxed page sends its exact displayed CSV digest; equal-length changes before the receipt or after that receipt refuse without saving changed bytes. Only authenticated GET reads occur and the CSV path attempts no SQL mutation.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close local fixture listener and browser. }
+    limits: { timeoutMs: 180000 }
+    installation: never
+
+  - id: portfolio-overview-browser
+    name: The portfolio overview on desktop and phone
+    purpose: Drive the shipped page, scripts and route handlers in Chromium at 1440 and 412 px on a fixture host with three invented accounts and made-up SPY and BIL closes; no broker, kernel or real account.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/native-portfolio-overview-browser.test.js] }
+    expected:
+      - Intelligent Trades opens on the overview; the total, today's change, the value line and the daily bars match the saved values, bars are green up and red down, a day with no record is a gap, and nothing sends a POST, PUT, PATCH or DELETE or a statement but SELECT.
+      - The range buttons switch the total, the cards and the comparison together and say when the history starts; nothing scrolls sideways at 1440, 1024, 768 or 412 px.
+      - Each account card shows its value, day change, trendline and status chip, and a tap opens the existing account details page.
+      - The comparison draws each account with SPY and BIL from the same day and says when a price read fails; the holdings table sorts by each column and leaves unknown figures as a dash.
+      - The Trading status tab is one tap away and shows the same cards and headline; a person with no connected account sees how to connect one; a failed saved-record read draws the former landing with one line.
+      - Under "Is it trading?" and on each card the approval's end date shows; one ending before the next trade says so and its link opens Strategy settings and approval without sending anything.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close local fixture listener and browser. }
+    limits: { timeoutMs: 240000 }
     installation: never
   - id: paper-strategy-valuation
     name: Fresh paper marks preserve strategy decisions and risk anchors
@@ -1836,4 +1972,306 @@ cases:
       cleanup: Discard per-case in-memory account, assignment, quote and SQL fixtures.
     limits:
       timeoutMs: 30000
+    installation: never
+  - id: quant-math-foundations
+    name: The quant's statistics, returns, money arithmetic and regressions match textbook and reference values
+    purpose: Check the math core's foundations against scipy and numpy values and closed forms, on made-up numbers only.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-quant-math-core.test.js] }
+    expected:
+      - The normal and Student t distributions match scipy to machine precision; the 95% one-sided z is 1.6449.
+      - Simple, log and compound returns, CAGR, annualizing and the square-root-of-time rule are exact.
+      - Present value, net present value, annuities and expected value match their formulas; probabilities that do not add up to 1 are refused.
+      - Volatility drag is about half the variance; +50% then -50% loses a quarter.
+      - The Sharpe ratio is annualized by the square root of 252 with Lo's standard error.
+      - Skew, kurtosis, Jarque-Bera, Spearman, quantiles and t-tests match scipy; least squares with Newey-West errors matches numpy.
+      - A number the math cannot use is refused with a reason (status 400), never repaired.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: quant-math-derivatives-volatility
+    name: Option pricing and volatility models match textbook values and recover simulated parameters
+    purpose: Check Black-Scholes, the Greeks, parity, the binomial tree, implied volatility, Monte Carlo, delta hedging, the smile fit, GARCH, GJR-GARCH and volatility estimators on made-up inputs.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-quant-math-options.test.js, tests/native-quant-math-volatility.test.js] }
+    expected:
+      - Black-Scholes (100, 100, 1 year, 5%, 20%) gives a 10.4506 call and a 5.5735 put, and put-call parity holds, with and without a dividend yield.
+      - Every Greek matches a finite difference of the price.
+      - The CRR tree converges to Black-Scholes; the American put (6.0902 at 5000 steps) carries an early-exercise premium and the American call none.
+      - Implied volatility round-trips across strikes and a price outside the no-arbitrage range has none.
+      - Monte Carlo agrees within three standard errors; delta hedging's error halves when rebalancing quadruples, and hedging at too low a volatility loses.
+      - GARCH(1,1) and GJR-GARCH recover simulated parameters within tolerance, the fit is the likelihood's maximum, the forecast decays to the long run, and the asymmetry test finds GJR data only.
+      - EWMA, Parkinson and Garman-Klass estimate a known volatility; volatility targeting caps exposure.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: quant-math-portfolio-risk-research
+    name: Portfolio, risk, time-series, overfitting, simulation, microstructure and factor math match closed forms and published examples
+    purpose: Check the efficient frontier, risk parity, Black-Litterman, Kelly, VaR and expected shortfall, unit-root and cointegration tests, the Kalman filter, the deflated Sharpe ratio and PBO, Monte Carlo and the bootstrap, market-maker and impact models, spread estimators and factor models on made-up data.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-quant-math-portfolio-risk.test.js, tests/native-quant-math-timeseries.test.js, tests/native-quant-math-research.test.js] }
+    expected:
+      - The two-asset minimum-variance weight matches its closed form, no frontier point beats the tangency Sharpe ratio, and long-only weights stay long-only.
+      - Risk parity equalizes risk contributions; Black-Litterman with no views returns the market equilibrium; Kelly is (bp - q) / b.
+      - The 95% bell-curve VaR is 1.645 sigma; Cornish-Fisher and Student t raise it for fat tails; a bell-curve VaR on fat-tailed returns fails Kupiec's test and historical VaR passes.
+      - The ADF statistic matches numpy and MacKinnon's critical values; a random walk is not rejected and a mean-reverting series is; Engle-Granger finds a cointegrated pair only; the half-life, Hurst exponent and variance ratio read each series correctly.
+      - A Kalman filter tracks a drifting hedge ratio far better than one fixed ratio.
+      - The deflated Sharpe ratio reproduces the published 0.9004; 45 tries need about 5 years; PBO is near 0 for a real edge and high for noise.
+      - Monte Carlo GBM matches its exact moments; the bootstrap matches the textbook standard error.
+      - Glosten-Milgrom, Kyle, Avellaneda-Stoikov, the square-root law and Almgren-Chriss match their formulas; Roll and Corwin-Schultz recover a simulated spread.
+      - Beta is cov / var and the regression slope; Fama-French SMB and HML recover planted premia; a quantile sort and Fama-MacBeth find a priced factor.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: quant-math-boundary
+    name: The quant's math stays pure and outside the order authority
+    purpose: Follow every version of the order-authority closure by the kernel's literal-require rules and read the math files themselves.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-quant-math-boundary.test.js] }
+    expected:
+      - No module under routes/quant/math joins any version's order-authority closure; a closure file that loaded one turns this red.
+      - Each math module loads only its siblings, with no file, network, database, model or order path; a math module that loaded node:fs turns this red.
+      - Each math file has its change log, stays under 1000 code lines, keeps every function under 50 lines and documents it.
+    prerequisites: [runner:node-test, dependency:js-yaml]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: quant-lab
+    name: The quant's tools answer from real-shaped prices, label archived prices, stay bounded and never reach an order
+    purpose: Drive the quant lab's handlers over made-up markets (seeded Schwab-shaped candles, World archive day rows, a Level 1 quote) and a memory store.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-quant-lab.test.js] }
+    expected:
+      - All fifty ideas resolve by id, name or alias with plain words, use, tool and pitfalls; an unknown idea gets suggestions and the full list.
+      - The calculator applies the math to supplied numbers (Black-Scholes 10.4506, Kelly 0.2, VaR 1.645 sigma), accepts "5%" and numbers under inputs, reads no prices, and names its kinds for an unknown one.
+      - With a Schwab login a stock's risk, behavior, volatility (GARCH and GJR on five years), liquidity (Level 1 spread, impact) and factors (beta, CAPM, ETF-proxy three-factor, APT) views answer from Schwab candles.
+      - Without one, the views read the World archive, label it as not official exchange closes, and say what 25 days cannot support (GARCH, fat tails, a bootstrap); a name with no prices says why and gets no number.
+      - Names, days, paths, horizon, view and method are bounded; a slow Schwab read is answered without inside the read budget; the largest questions answer within two seconds.
+      - Risk parity equalizes contributions, Black-Litterman views move the posterior, a tied pair is cointegrated with a Kalman hedge ratio near 1, and the desk's overfitting report needs its history and finds a real edge (low PBO).
+      - The lab names only trading.config, trading.bars, trading.quotes and prices.series and has no order path.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: quant-lab-playbook
+    name: The quant's read-in names the tools that exist and keeps a quant answer honest
+    purpose: Read the manifest's tools, the concierge persona and the lab's own tables together.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-quant-lab-playbook.test.js] }
+    expected:
+      - Every lab tool is a research-only route tool over a route the lab serves, takes no owner, account or order field, and is the concierge's to call.
+      - The calculator's offered kinds equal the kinds it serves, and the playbook names every tool, view and kind.
+      - The playbook says numbers come only from tools, archived prices are not official closes, the order book behind the best bid and ask and live option chains are not read, the Fama-French factors are ETF proxies, every backtest's pitfalls (look-ahead, survivorship, overfitting, fat tails), and never an instruction.
+      - Each of the fifty ideas points only at tools that exist.
+      - A "what is" or "explain" question always starts with trading_quant_explain, said in the persona and in the tool's own description.
+      - trading_quant_run is described as the desk's own pass in Trading's single process that answers no question, and the playbook never uses it to get prices, a rate or an answer.
+      - Explain computes nothing and is followed by the tool it names when the question names a stock, a portfolio or numbers; the stock, portfolio, pair, simulate and calculate tools work without Schwab.
+      - No lab answer (the overfitting check's not-ready answers, an unavailable rate) names trading_quant_run.
+      - Every options question starts with trading_quant_options, in the persona and in the tool's own instructions, even when no Schwab login seems connected.
+    prerequisites: [runner:node-test, dependency:js-yaml]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: quant-reference-options
+    name: The quant's reference data is real, cached and attributed, and option chains come only from the person's Schwab connection
+    purpose: Drive the reference loaders and the lab's options and factors routes with made-up files (a ZIP in the French library's layout, a FRED CSV) and a made-up chain priced by Black-Scholes on a known smile; a fetch double refuses every other host.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-quant-reference.test.js] }
+    expected:
+      - The French library's ZIP and daily CSV read exactly in fractions; FRED's missing days are skipped, never filled.
+      - The French library's ZIP and the Treasury's bill-rate file (13-week coupon equivalent) read exactly; blank days are skipped, never filled.
+      - Interactive reads never reach the network: with no copy yet they answer at once that the rate or the factors are unavailable right now, with the reason; a rate the person gives wins.
+      - Only a desk pass reads the network: one due source per pass within 1.5 seconds; the copy then serves at once, dated and attributed; a failed read is recorded with its reason and rests 30 minutes.
+      - Every reference read asks the kernel to end it within the pass's budget (timeoutMs, 100 to 1500 ms) and sends the plain agent (no address in parentheses, which the Treasury's server never answers) with Accept */* (the French library answers 406 to application/zip and 404 to no Accept header).
+      - With a reference host that accepts a connection and never answers, every lab route and the desk run answer in under 2 seconds; served the kernel's way (the package's abort signal ends nothing, only timeoutMs does), the desk run's read is over inside 2 seconds too.
+      - On a kernel whose fetch does not say it honors timeoutMs, the desk reads nothing and the run and the risk answer say why.
+      - The official three-factor regression recovers planted loadings with the library's attribution, and says when the factors end before the prices.
+      - On a real-shaped chain the smile fit recovers the planted level and skew, put-call parity holds, the expected move is spot x IV x sqrt(T), and the at-the-money Greeks come from the chain; the chain read asks only for the symbol and a bounded strike count.
+      - No chain is shown without a Schwab connection, on a kernel without the chain read, or for a symbol with no listed options.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: quant-library
+    name: The quant reads a real finance library through the engine's knowledge rail and cites it
+    purpose: Read the Trades and Print manifests, the curated shelf Print files (print-ingest/shelves/quant-library) and the concierge persona together; grade the fixed questions with the kernel's own lexical ranking.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-quant-library.test.js] }
+    expected:
+      - Trades (no authorization catalog) declares uses rag, Print as an optional dependency, and exactly two read-only imports for trading-concierge, Print's tenant quant-library and the person's own my-knowledge, each matching Print's export; no library tool, the original version-one roots/digest remain exact, and no newer quant research joins any supported authority version.
+      - Print exports exactly one shelf for trading-concierge (its destination id is bot:<agentId>) and declares Trades and the concierge as optional.
+      - The shelf holds real texts and records (at least 60 full-text works, 80 summaries, 400 passages), every full text under CC BY, CC BY-SA or CC0 read at build time, OpenStax Principles of Finance (CC BY-NC-SA) as a summary only, and a passage for every one of the fifty ideas.
+      - The shelf check refuses a full text whose licence does not allow it (NonCommercial or unknown), a passage without its citation line and a passage longer than one kernel chunk.
+      - Every fixed question (34, over 30 ideas) brings a passage of a work that explains its idea into the top three under the kernel's lexical ranking.
+      - The persona ends a library answer with one source line per passage it used, copied from the passage's own QUANT LIBRARY line (title, authors and year; SUMMARY or FULL TEXT; the link), adds "This source is a summary in our own words, not the work's text." after a summary and the licence after a full text, puts any offer before the source lines, writes a source line only for a passage this turn recalled, and ignores passages that do not bear on the question.
+      - One citation grade (tests/live/quant-library-questions.mjs) serves the live proof and the bot-fast replay, and a reply cites a work when it names its title and one of its authors, and a summary only when it says so; a link alone, an author and a year alone, or a work for another idea do not count. The persona's source line, filled from every shelf work's own line, passes that grade.
+    prerequisites: [runner:node-test, dependency:js-yaml]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: approvals-readonly-guard
+    name: Intelligent Trades approvals probe is strictly read-only and leaves orderAuthority untouched
+    purpose: Verify trading declares approvals on /api/trading/approvals-queue, emits only Open in Intelligent Trades with zero approve/decline descriptors, and keeps the 29-file orderAuthority closure digest identical.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-approvals-readonly.test.js] }
+    expected:
+      - oshal-app.yaml declares approvals.path = /api/trading/approvals-queue and itemsPointer = /approvals.
+      - Every emitted item carries openHref = /cockpit/?app=intelligent-trades, openLabel = Open in Intelligent Trades, readOnly = true, and neither approve nor decline.
+      - Rejected database queries log at ERROR and respond 503 instead of returning an empty approvals list.
+      - The approved version-one closure stays at 29 files and digest 517d7a75e59b5e56e2bb77b2e990a2ff67801e17b2ddcb847d58a3c22a8ddf79; the read-only approvals probe and mount entry join no supported authority version.
+    prerequisites: [runner:node-test, dependency:js-yaml]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+
+  - id: continuity-decision-core
+    name: Candidate allocation goals conserve approved work and verified funding
+    purpose: Exercise pure candidate goals, event-dated protective exclusions and owner-scoped cycle persistence using synthetic evidence; this suite does not establish native order admission.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-continuity-goals.test.js, tests/native-continuity-protection.test.js, tests/native-continuity-cycles.test.js] }
+    expected:
+      - Losses and changed prices reduce only unsubmitted goals; filled costs count once and temporary cash does not erase a goal.
+      - Prepared order quantities stay exact and malformed numeric or retained evidence cannot create an executable quantity.
+      - Protective fills remain excluded until a completed signal incorporates their event time, regardless of observation or approval refresh.
+      - Exact owner-bound cycle snapshots reject stale replacements and repeated revisions without scanning historical cycles.
+    prerequisites: [runner:node-test]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Discard isolated synthetic SQL records. }
+    limits: { timeoutMs: 30000 }
+    installation: never
+
+  - id: continuity-candidate-routes
+    name: Explicitly adopted synthetic accounts exercise candidate continuity
+    purpose: Run shipped handlers with synthetic native terms and locally adopted fixture watches; no production generation, migration or trading authority is asserted.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-continuity-automation.test.js, tests/native-continuity-residuals.test.js, tests/native-continuity-protected-routes.test.js, tests/native-continuity-version.test.js] }
+    expected:
+      - A five-thousand-dollar mid-cycle loss executes the fresh affordable residual without changing the approved cap.
+      - Temporary cash shortfalls resume with bounded chunks; completed signals stay completed and working, partial or unknown commitments are not duplicated.
+      - Completed protected buys stay complete; unfinished protected remainders wait for a new signal, including across approval fingerprints.
+      - Existing watches retain legacy execution and unsupported or mismatched candidate admission fails before order preparation.
+    prerequisites: [runner:node-test]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close fixture listeners and discard synthetic account records. }
+    limits: { timeoutMs: 30000 }
+    installation: never
+
+  - id: versioned-order-authority
+    name: Versioned order code preserves the exact legacy approval closure
+    purpose: Verify independent version declarations, the retained production v1 source digest, and mutations of each candidate or legacy module without changing any account or approval.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-authority-versions.test.js] }
+    expected:
+      - Version one retains its original two roots, twenty-nine-file closure and exact native digest.
+      - Version two names its monitor and decision modules; every candidate-only mutation changes only its own authority.
+      - Changing any original closure file changes the v1 digest; flat and versioned v1 declarations hash identically.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Discard in-memory source mutations. }
+    limits: { timeoutMs: 30000 }
+    installation: never
+
+  - id: strategy-lookup-brief
+    name: The bot's strategy lookup fits what a bot can read
+    purpose: Verify the research read's brief and one-strategy views stay within 48,000 bytes as the kernel wraps a tool answer, keep what the concierge must copy exactly, stay owner-scoped, and leave the full read the screens use unchanged (1.62.7; production answered 259,518 bytes and the kernel shows a bot at most 64 KiB).
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-portfolio-research-brief.test.js] }
+    expected:
+      - With 12 saved strategies and 20 runs shaped like real ones (full answer over 200,000 bytes), view=brief wrapped as {"status":200,"body":...} is at most 48,000 bytes; strategyPresets deep-equals PRESETS, accounts and reviews equal the full answer's, every strategy id and name is listed, and no run carries its strategy, account or profile copy.
+      - 300 strategies with 100 runs, and 500 strategies with 120-character names, stay within 48,000 bytes; trimmed states the runs and strategy details kept and left out, every id is listed or counted, and the note names trading_strategy_detail.
+      - Without a view the research read is byte for byte today's answer for the same records, reviews and approvals included.
+      - view=strategy answers one saved strategy as saved with its own runs; an unknown id and another owner's id answer 404 record_not_found; no id or an id given twice answers 400 record_required; an unknown view answers 400 view_invalid; a strategy whose filing evidence alone is over the budget is summarized with a note.
+      - accountClass is a daily strategy's saved class and null otherwise; a version 1 or 2 strategy carries borrowing (over 100% gross) and accountRule; a Congress basket's summary keeps its source, read time, symbols and caveat; 300 names of 120 CJK characters stay within the budget.
+      - The last fallbacks are measured: past every cut the brief lists ids and names with a note, then refuses with 413 answer_too_large; one strategy too large in every form is refused the same way.
+    prerequisites: [runner:node-test, dependency:express]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close synthetic fixture servers and discard the in-memory store double. }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: concierge-lookup-sizes
+    name: The concierge lookup measure reports sizes and never a body or token
+    purpose: Verify ops/measure/concierge_lookup_sizes.py calls only the manifest's no-input GET tools, measures each as the kernel's observation does, exits 1 over 60,000 bytes or when a tool cannot be reached, and prints neither the token nor any answer body (1.62.7).
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-concierge-lookup-sizes.test.js] }
+    expected:
+      - Only no-input GET tools are called, with the given bearer token; an absent optional query input is left out as the kernel renders it; tools with a path or required input and writes are not called.
+      - Each line's byte count equals compact JSON {"status":..,"body":..} in UTF-8; an answer over 65,536 bytes is named over the bound and the run exits 1.
+      - All answers within 60,000 bytes exit 0; an unreachable tool exits 1; the output never holds the token or a body and no file is written.
+    prerequisites: [runner:node-test, runtime:python3]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close the local server and remove the scratch folder. }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: assignment-borrowing-rule
+    name: A borrowing strategy is assigned only to a confirmed taxable margin account
+    purpose: Verify POST /portfolio/profiles applies the backtest's borrowing rule to version 1 and 2 strategies, keeps every other assignment and the daily models' own rule, and never changes an existing refused pairing silently (1.62.8).
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-portfolio-assignment-rule.test.js] }
+    expected:
+      - A version 1 strategy at 150% assigned to an IRA, a 401k cash account, a taxable cash account or an unconfirmed account answers 422 retirement_or_cash_leverage_refused with the backtest's words "Borrowing scenarios require a confirmed taxable margin account." and saves nothing; on a confirmed taxable margin account it is assigned.
+      - Strategies at or under 100% are assigned to cash and retirement accounts, removing an assignment works, and daily models keep their own account rule.
+      - A save that keeps an existing borrowing assignment on an account that cannot borrow answers 409 assigned_strategy_borrowing_refused with why and what to do, and the saved profile is unchanged; removing that assignment is allowed.
+      - A version 2 strategy saved above 100% is refused the same way, as a new assignment (422) and as a kept one (409), and assigned on a confirmed taxable margin account.
+      - Every case passes against both the shipped routes/trading-portfolio-routes.js and the routes compiled from src-routes/trading-portfolio-routes.ts with the store toolchain's TypeScript.
+    prerequisites: [runner:node-test, dependency:express, runtime:store-pinned-toolchain]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close synthetic fixture servers and discard the in-memory store double. }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: quant-enrich-index
+    name: The enrich pass reads one summary per kind and chooses the same stale names
+    purpose: Verify the Quant desk's enrich pass reads one by-id summary per kind instead of listing every company and fund record, and chooses exactly the stale names the list chose (1.62.9).
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-quant-enrich-index.test.js] }
+    expected:
+      - Over 5,585 records (fresh, old, failed, failed with an empty error, malformed dates and missing names) the summary gives the list's names, on the pass that builds it and after.
+      - After passes that write records, no kind is listed and every read is one record by id, and the names equal the list's.
+      - A missing summary is rebuilt from the list.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Discard the in-memory store double. }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: paper-tick-retention
+    name: A paper tick keeps the newest 100 tick rows of its owner and book
+    purpose: Verify writeTick keeps its owner's (and a named book's) newest 100 tick rows and removes older ones in its own transaction, so every reader still sees the same newest 20 with their daily anchor (1.62.9).
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/paper-tick-retention.test.js] }
+    expected:
+      - After 130 ticks the owner keeps exactly the newest 100; the newest 20 read after every tick are the same rows with the same daily anchor; another owner's rows are untouched; a window already ticked is still refused.
+      - The bound book statements keep and remove within one book_ref only.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Discard the in-memory SQL double. }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: paper-tick-replay
+    name: The same strategy ticks decide the same with and without tick pruning, and an old window is refused
+    purpose: Verify that three sessions of daily-strategy ticks give the same result on every tick, three daily decisions included, and leave the same account, holdings, orders, decisions, equity and newest ticks whether the 1.62.9 pruning runs or not, and that writeTick refuses a window older than every kept tick row (1.62.10).
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/paper-tick-replay.test.js] }
+    expected:
+      - 231 ticks over three sessions give equal results tick by tick with the pruning on and off; the third session's decision comes after the pruning has started; the books left behind are equal.
+      - After 120 ticks a pruned window answers window_too_old and writes nothing; the oldest kept window still answers already_ticked.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Discard the in-memory SQL doubles. }
+    limits: { timeoutMs: 60000 }
     installation: never

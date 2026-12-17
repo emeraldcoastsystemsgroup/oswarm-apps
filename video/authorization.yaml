@@ -105,6 +105,7 @@ bindings:
     - { id: editor-capabilities, method: GET, path: /editor/capabilities, allOf: [editor.view] }
     - { id: editor-permissions, method: GET, path: /editor/permissions, allOf: [editor.view] }
     - { id: editor-upload, method: POST, path: /editor/media, allOf: [editor.view] }
+    - { id: editor-media-list, method: GET, path: /editor/media, allOf: [editor.view, editor.read] }
     - { id: editor-media, method: GET, path: '/editor/media/:id', allOf: [editor.view, editor.read] }
     - { id: editor-media-cleanup, method: POST, path: /editor/media/cleanup, allOf: [editor.view, editor.delete] }
     - { id: editor-media-delete, method: DELETE, path: '/editor/media/:id', allOf: [editor.view, editor.delete] }
@@ -114,6 +115,7 @@ bindings:
     - { id: editor-project-delete, method: DELETE, path: '/editor/projects/:id', allOf: [editor.view, editor.delete] }
     - { id: editor-revisions, method: GET, path: '/editor/projects/:id/revisions', allOf: [editor.view, editor.read] }
     - { id: editor-revision-save, method: POST, path: '/editor/projects/:id/revisions', allOf: [editor.view, editor.change] }
+    - { id: editor-revision-restore, method: POST, path: '/editor/projects/:id/revisions/restore', allOf: [editor.view, editor.read, editor.change] }
     - { id: editor-revision, method: GET, path: '/editor/projects/:id/revisions/:revision', allOf: [editor.view, editor.read] }
     - { id: editor-export-create, method: POST, path: '/editor/projects/:id/exports', allOf: [editor.view, editor.read, editor.export] }
     - { id: editor-exports, method: GET, path: '/editor/projects/:id/exports', allOf: [editor.view, editor.read] }
@@ -143,3 +145,6 @@ bindings:
     - { id: video-list-renders, allOf: [editor.view, editor.read] }
     - { id: video-render-status, allOf: [editor.view, editor.read] }
     - { id: video-cancel-render, allOf: [editor.view, editor.export] }
+    - { id: video-list-media, allOf: [editor.view, editor.read] }
+    - { id: video-list-revisions, allOf: [editor.view, editor.read] }
+    - { id: video-restore-revision, allOf: [editor.view, editor.read, editor.change] }

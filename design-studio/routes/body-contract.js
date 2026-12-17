@@ -81,6 +81,22 @@ function actuatorsOf(reads, missing) {
         return { joint: j.name, rangeRad: j.rangeRad, continuousNm: num(row?.usableNm), stallNm: num(servo?.stallNm) ?? num(row?.stallNm), noLoadRpm: radS === null ? null : Math.round(radS * RAD_PER_S_TO_RPM * 100) / 100 };
     });
 }
+/** Look up a positive rateHz from the controller node read's senses[] or tickHz when the sensors read lacked one. */
+function nodeSenseRateHz(name, reads) {
+    const node = rec(reads.controller?.node);
+    const nodeSenses = Array.isArray(node?.senses) ? node.senses.map(rec).filter((r) => !!r) : [];
+    const aliases = name === 'joints' ? ['joints', 'joint-state'] : [name];
+    const hit = nodeSenses.find((s) => typeof s.name === 'string' && aliases.includes(s.name));
+    const rate = num(hit?.rateHz);
+    if (rate !== null && rate > 0)
+        return rate;
+    if (name === 'joints') {
+        const tick = num(node?.tickHz);
+        if (tick !== null && tick > 0)
+            return tick;
+    }
+    return null;
+}
 /** The senses: what the sensors read states, every vocabulary name present or absent. */
 function sensesOf(reads, actuators, missing) {
     const read = reads.sensors;
@@ -96,8 +112,14 @@ function sensesOf(reads, actuators, missing) {
             const out = { ...s, name, present: s.present !== false };
             if (name === 'joints' && out.count === undefined && actuators.length)
                 out.count = actuators.length;
-            if (out.present && out.rateHz === undefined)
-                missing.push(`senses.${name}.rateHz: no engine reply stated the rate`);
+            if (out.present) {
+                const direct = num(out.rateHz);
+                const resolved = direct !== null && direct > 0 ? direct : nodeSenseRateHz(name, reads);
+                if (resolved !== null)
+                    out.rateHz = resolved;
+                else
+                    missing.push(`senses.${name}.rateHz: no engine reply stated the rate`);
+            }
             return out;
         }), ...extra];
 }

@@ -89,7 +89,7 @@ function registerPortfolioPlanRoutes(route, ctx, deps) {
         if (plan.requiresPlanningExceptionAcknowledgement && b.acknowledgePlanningExceptions !== true)
             throw new trading_portfolio_model_1.PortfolioError(428, 'planning_exceptions_required', 'Explicitly acknowledge the exact dollar/share/exposure planning-cap exceptions. No live limit changes.');
         if (plan.requiresUnmanagedSalesAcknowledgement && b.acknowledgeUnmanagedSales !== true)
-            throw new trading_portfolio_model_1.PortfolioError(428, 'unmanaged_sales_confirmation_required', 'Explicitly review sales of holdings OSHAL does not manage, including names outside the strategy.');
+            throw new trading_portfolio_model_1.PortfolioError(428, 'unmanaged_sales_confirmation_required', 'Explicitly review sales of holdings Open Swarm does not manage, including names outside the strategy.');
         await retainedEvidence(ctx, owner, plan);
         const current = await deps.selected(owner, plan, at);
         if (deps.witness(current.account, current.profile) !== plan.evidence.accountWitness)

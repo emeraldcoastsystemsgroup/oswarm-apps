@@ -193,6 +193,7 @@ class CreateClient {
       this.tx.archive.push({ user_sub: params[0], campaign_id: params[1], seq: params[2], kind: params[3], content: params[4] });
       return rows([]);
     }
+    if (/FROM dnd_snapshots|INTO dnd_snapshots/.test(sql)) return rows([]);
     throw new Error('Unexpected create client SQL: ' + sql);
   }
   release() { this.pool.released = true; }
@@ -262,7 +263,7 @@ class JoinClient {
   async query(sql, params) {
     this.pool.queries.push({ sql, params });
     if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) return rows([]);
-    if (/set_config\('oshal\.dnd_join_code'/.test(sql)) return rows([{ set_config: params[0] }]);
+    if (/set_config\('dnd\.join_code'/.test(sql)) return rows([{ set_config: params[0] }]);
     if (/JOIN dnd_encounters/.test(sql)) {
       const tokens = ['bram', 'della', 'pip', 'fenwick'].map((id) => ({ id, kind: 'pc' }));
       return params[0] === 'ABC123'
@@ -298,7 +299,7 @@ test('joining is locked to an open four-person setup lobby', async (t) => {
     assert.equal(result.body.code, 'QUEST_IN_PROGRESS');
     assert.equal(pool.players.length, 0);
     assert.deepEqual(pool.queries[1], {
-      sql: "SELECT set_config('oshal.dnd_join_code', $1, true)", params: ['ABC123'],
+      sql: "SELECT set_config('dnd.join_code', $1, true)", params: ['ABC123'],
     });
     assert.match(pool.queries.find((query) => /JOIN dnd_encounters/.test(query.sql)).sql, /FOR UPDATE OF c, e/);
   });

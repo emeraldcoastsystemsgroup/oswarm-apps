@@ -15,6 +15,7 @@ export const READ_TARGETS: Readonly<Record<string, string | null>> = Object.free
 export const PRESSABLE = Object.freeze(['Create the parts in CAD Studio', 'Build the plant', 'Run the baselines', 'Train the policy', 'Certify', 'Make the print set']);
 
 const CAD_EDITS = ['add', 'update', 'remove'];
+const CAD_EDIT_BATCH_CAP = 25;
 const CIRCUIT_EDITS = ['add_part', 'update_part', 'remove_part', 'connect', 'disconnect', 'run'];
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
 const NAME_CAP = 200;
@@ -35,10 +36,33 @@ function cadCreate(i: Record<string, unknown>): Record<string, unknown> {
   if (i.features !== undefined && !Array.isArray(i.features)) refuse('features is a list', 'input.features');
   return { name: nameOf(i.name, 'input.name'), base: i.base, features: i.features ?? [] };
 }
+function cadEditStep(raw: unknown, prefix: string): Record<string, unknown> {
+  if (!isObject(raw)) refuse('each entry in features must be an object', prefix);
+  const item = raw as Record<string, unknown>;
+  if (item.op === undefined) return { op: 'add', feature: item };
+  const op = String(item.op);
+  if (!CAD_EDITS.includes(op)) refuse(`op is one of ${CAD_EDITS.join(', ')}`, `${prefix}.op`);
+  const step: Record<string, unknown> = { op };
+  if (op !== 'add') step.featureId = idOf(item.featureId, `${prefix}.featureId`);
+  if (op !== 'remove') {
+    if (!isObject(item.feature)) refuse('feature is the feature, as cad-contract states it', `${prefix}.feature`);
+    step.feature = item.feature;
+  }
+  return step;
+}
 function cadEdit(i: Record<string, unknown>): Record<string, unknown> {
+  const modelId = idOf(i.modelId, 'input.modelId');
+  if (i.features !== undefined) {
+    if (!Array.isArray(i.features) || i.features.length === 0 || i.features.length > CAD_EDIT_BATCH_CAP) {
+      refuse(`features is a non-empty list of at most ${CAD_EDIT_BATCH_CAP} edits`, 'input.features');
+    }
+    if (i.op !== undefined && String(i.op) !== 'add') refuse('batched cad-edit omits op or sets op to add', 'input.op');
+    const features = (i.features as unknown[]).map((entry, idx) => cadEditStep(entry, `input.features[${idx}]`));
+    return { modelId, features };
+  }
   const op = String(i.op ?? '');
   if (!CAD_EDITS.includes(op)) refuse(`op is one of ${CAD_EDITS.join(', ')}`, 'input.op');
-  const out: Record<string, unknown> = { modelId: idOf(i.modelId, 'input.modelId'), op };
+  const out: Record<string, unknown> = { modelId, op };
   if (op !== 'add') out.featureId = idOf(i.featureId, 'input.featureId');
   if (op !== 'remove') { if (!isObject(i.feature)) refuse('feature is the feature, as cad-contract states it', 'input.feature'); out.feature = i.feature; }
   return out;

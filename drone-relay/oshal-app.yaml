@@ -27,7 +27,7 @@ description: >-
   mission that Drone Ops re-validates and a human approves there.
   A designer concierge sizes and explains through the same tools. Simulated;
   nothing here flies.
-version: 0.5.1
+version: 0.5.3
 status: active
 scope: person
 
@@ -105,6 +105,7 @@ tools:
     executor: { executorType: api, apiEndpoint: "GET /api/drone-relay/capabilities" }
     defaultAuthMode: auto
     requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
     usageInstructions: Read-only. Read it before the first design in a conversation; quote its limits rather than guessing them.
     routingTags: [relay, capabilities]
     tags: [drone-relay, route-backed]
@@ -156,6 +157,7 @@ tools:
     executor: { executorType: api, apiEndpoint: "GET /api/drone-relay/plans" }
     defaultAuthMode: auto
     requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
     usageInstructions: Owner-scoped. Use the planId from here for every other plan tool.
     routingTags: [relay, plans, list]
     tags: [drone-relay, route-backed]

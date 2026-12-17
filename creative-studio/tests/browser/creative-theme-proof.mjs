@@ -9,8 +9,8 @@ before(async () => { fixture = await startFixture(); browser = await chromium.la
 after(async () => { await browser?.close(); await fixture?.close(); });
 
 /** Seed synthetic preferences and block every external destination. */
-async function pageFor(t, saved = 'workspace', width = 1440) {
-  const context = await browser.newContext({ viewport: { width, height: 960 }, reducedMotion: 'reduce' });
+async function pageFor(t, saved = 'workspace', width = 1440, colorScheme = 'light') {
+  const context = await browser.newContext({ viewport: { width, height: 960 }, colorScheme, reducedMotion: 'reduce' });
   t.after(() => context.close());
   await context.addInitScript(value => {
     if (window === window.top && value !== null && localStorage.getItem('cockpit-theme') === null) localStorage.setItem('cockpit-theme', value);
@@ -27,7 +27,8 @@ async function pageFor(t, saved = 'workspace', width = 1440) {
 async function openEmbedded(page) {
   await page.goto(`${fixture.origin}/fixture`);
   const frame = page.frameLocator('iframe');
-  await frame.locator('#records .record').waitFor();
+  await frame.locator('#records .records tbody tr').waitFor({ state: 'attached' });
+  await frame.locator('#title').waitFor();
   return frame;
 }
 
@@ -35,8 +36,17 @@ async function openEmbedded(page) {
 async function enterDraft(frame) {
   await frame.locator('#title').fill('Unsent synthetic title');
   await frame.locator('#notes').fill('Unsent synthetic brief');
-  await frame.locator('#sourceUrl').fill('https://example.test/draft');
+  await enterSourceLink(frame, 'https://example.test/draft');
   await frame.locator('html').evaluate(() => { window.retainedDocument = document; window.retainedFields = ['title', 'notes', 'sourceUrl'].map(id => document.getElementById(id)); });
+}
+
+/** Edit the actual source-link property and return to the document without changing hidden compatibility fields. */
+async function enterSourceLink(surface, value) {
+  const input = surface.locator('[data-editor-property="sourceUrl"]');
+  if (!await input.isVisible()) await surface.getByRole('button', { name: 'Properties', exact: true }).click();
+  await input.fill(value); await input.press('Tab');
+  const close = surface.getByRole('button', { name: 'Close inspector', exact: true });
+  if (await close.isVisible()) await close.click();
 }
 
 /** Resolve inherited token colors through the browser without replacing production markup. */
@@ -51,6 +61,15 @@ async function colors(surface) {
 }
 
 /** Check painted control contrast, including translucent ancestor backgrounds. */
+async function settlePaint(surface) {
+  await surface.locator('body').evaluate(async () => {
+    await new Promise(requestAnimationFrame);
+    const finite = document.getAnimations().filter(animation => Number.isFinite(animation.effect?.getTiming().iterations));
+    await Promise.all(finite.map(animation => animation.finished.catch(() => {})));
+  });
+}
+
+/** Measure final painted colors after actual finite CSS transitions. */
 async function contrast(surface, selector) {
   return surface.locator(selector).first().evaluate(element => {
     const rgba = color => {
@@ -79,7 +98,9 @@ async function screenshot(page, name) {
 }
 
 test('Stories follows twelve live parent palettes without replacing its unsent draft', async t => {
-  const page = await pageFor(t), frame = await openEmbedded(page); await enterDraft(frame);
+  const page = await pageFor(t), frame = await openEmbedded(page);
+  const autosave = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/creative-studio/source-projects');
+  await enterDraft(frame); assert.equal((await autosave).status(), 405);
   assert.equal((await colors(frame)).theme, 'workspace');
   for (const theme of themes) {
     await page.evaluate(value => window.storiesTheme.apply(value), theme);
@@ -92,14 +113,17 @@ test('Stories follows twelve live parent palettes without replacing its unsent d
     assert.equal(await frame.locator('html').evaluate(() => window.retainedDocument === document && window.retainedFields.every(node => node === document.getElementById(node.id))), true);
     if (['workspace', 'midnight', 'daylight'].includes(theme)) await screenshot(page, `stories-${theme}`);
   }
-  assert.deepEqual(fixture.requests.filter(row => !['GET', 'HEAD'].includes(row.method)), []);
+  assert.ok(fixture.requests.filter(row => !['GET', 'HEAD'].includes(row.method)).every(row => row.method === 'POST' && row.path === '/api/creative-studio/source-projects' && row.refused === true));
 });
 
 test('Stories controls and supporting text remain readable in all twelve palettes', async t => {
   const page = await pageFor(t), frame = await openEmbedded(page);
+  if (!await frame.locator('[data-editor-property="sourceUrl"]').isVisible()) await frame.getByRole('button', { name: 'Properties', exact: true }).click();
   for (const theme of themes) {
     await page.evaluate(value => window.storiesTheme.apply(value), theme); await frame.locator(`html[data-theme="${theme}"]`).waitFor();
-    for (const selector of ['#title', '#notes', '#sourceUrl', '#refresh', '.hint', '.record p', '.connected-app-actions button', 'a', '.eyebrow']) {
+    await settlePaint(frame);
+    for (const selector of ['#title', '#notes', '[data-editor-property="sourceUrl"]', '#refresh', '#renderHint', '.records tbody td:nth-child(2)', '.source-more', 'a:visible', '#metrics']) {
+      assert.equal(await frame.locator(selector).first().isVisible(), true, `${theme}/${selector} is painted`);
       const ratio = await contrast(frame, selector); assert.ok(ratio >= 4.5, `${theme}/${selector}: ${ratio.toFixed(2)}`);
     }
   }
@@ -117,7 +141,7 @@ test('Stories follows optional Create colors and returns to the saved portal pal
 
 test('Standalone Stories follows a real cross-tab change without writing preferences', async t => {
   const page = await pageFor(t); await page.goto(`${fixture.origin}/api/creative-studio/review`);
-  await page.locator('#records .record').waitFor(); await enterDraft(page);
+  await page.locator('#records .records tbody tr').waitFor(); await enterDraft(page);
   const chooser = await page.context().newPage(); await chooser.goto(`${fixture.origin}/fixture`);
   await chooser.locator('html[data-ready="true"]').waitFor(); await chooser.locator('#midnight').click();
   await page.locator('html[data-theme="midnight"]').waitFor();
@@ -125,10 +149,12 @@ test('Standalone Stories follows a real cross-tab change without writing prefere
   assert.equal(await page.locator('#notes').inputValue(), 'Unsent synthetic brief');
 });
 
-test('Fresh standalone Stories starts in Workspace without inventing a preference', async t => {
-  const page = await pageFor(t, null); await page.goto(`${fixture.origin}/api/creative-studio/review`);
-  await page.locator('#records .record').waitFor(); const actual = await colors(page);
-  assert.equal(actual.theme, 'workspace'); assert.equal(actual.saved, null); assert.deepEqual(actual.writes, []);
+test('Fresh standalone Stories follows the device without inventing a preference', async t => {
+  for (const [scheme, theme] of [['light', 'light-blue'], ['dark', 'midnight']]) {
+    const page = await pageFor(t, null, 1440, scheme); await page.goto(`${fixture.origin}/api/creative-studio/review`);
+    await page.locator('#records .records tbody tr').waitFor(); const actual = await colors(page);
+    assert.equal(actual.theme, theme); assert.equal(actual.saved, null); assert.deepEqual(actual.writes, []);
+  }
 });
 
 test('Recorded evidence and edited connected drafts retain their actual handoff behavior after theme changes', async t => {
@@ -138,21 +164,26 @@ test('Recorded evidence and edited connected drafts retain their actual handoff 
   await frame.locator('#notes').fill('Reviewed manual changes');
   await page.locator('#midnight').click(); await frame.locator('html[data-theme="midnight"]').waitFor();
   await frame.getByRole('button', { name: 'Refresh evidence' }).click();
-  await frame.getByRole('button', { name: 'Prepare a document' }).click();
+  await frame.getByRole('button', { name: 'More', exact: true }).click();
+  await frame.getByRole('menuitem', { name: 'Edit brief as document', exact: true }).click();
   await page.waitForFunction(() => window.navigations.length === 1);
   const result = await page.evaluate(() => ({ context: handoffRequests[0].context, navigation: navigations[0] }));
   assert.deepEqual(result.context, { title: 'Synthetic story', notes: 'Reviewed manual changes', sourceUrl: 'https://example.test/story' });
   assert.equal(result.navigation.id, 'tool-office'); assert.equal(result.navigation.options.url, '/api/office/app');
-  assert.deepEqual(fixture.requests.filter(row => !['GET', 'HEAD'].includes(row.method)), []);
+  assert.ok(fixture.requests.filter(row => !['GET', 'HEAD'].includes(row.method)).every(row => row.method === 'POST' && row.path === '/api/creative-studio/source-projects' && row.refused === true));
 });
 
 test('Stories remains usable at mobile and laptop widths with long unsent text', async t => {
   for (const width of [390, 960]) {
     const page = await pageFor(t, 'workspace', width), frame = await openEmbedded(page);
-    await frame.locator('#notes').fill('Synthetic draft '.repeat(110)); await frame.locator('#sourceUrl').fill(`https://example.test/${'path'.repeat(90)}`);
+    await frame.locator('#notes').fill('Synthetic draft '.repeat(110)); await enterSourceLink(frame, `https://example.test/${'path'.repeat(90)}`);
     assert.equal(await frame.locator('html').evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    await frame.locator('#notes').focus(); await page.keyboard.press('Tab');
-    assert.equal(await frame.locator('#sourceUrl').evaluate(element => element === document.activeElement), true);
+    const link = frame.locator('[data-editor-property="sourceUrl"]');
+    if (!await link.isVisible()) await frame.getByRole('button', { name: 'Properties', exact: true }).click();
+    await frame.locator('#notes').focus();
+    for (let tab = 0; tab < 40 && !await link.evaluate(element => element === document.activeElement); tab++) await page.keyboard.press('Tab');
+    assert.equal(await link.evaluate(element => element === document.activeElement), true, 'the actual source-link property remains keyboard reachable');
+    assert.match(await link.inputValue(), /^https:\/\/example\.test\/path/);
     await screenshot(page, `stories-${width}`);
   }
 });

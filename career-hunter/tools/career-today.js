@@ -57,8 +57,19 @@
     return null;
   }
 
+  /** @description Staffing agencies with a role in the person's area first seen this week, not kept yet. */
+  function newRecruiters(agencies) {
+    var list = agencies && Array.isArray(agencies.agencies) ? agencies.agencies : [];
+    return list.filter(function (a) { return a && a.isNew && !a.trackedId; });
+  }
+
   function followSteps(input, now) {
-    var steps = [], due = dueRecruiters(input.recruiters, now), silent = silentApplications(input.applied, now);
+    var steps = [], due = dueRecruiters(input.recruiters, now), silent = silentApplications(input.applied, now), fresh = newRecruiters(input.agencies);
+    var messages = input.leads && Array.isArray(input.leads.leads) ? input.leads.leads.filter(function (lead) { return lead && lead.state === 'new'; }) : [];
+    if (messages.length) steps.push({ id: 'recruiter-messages', kind: 'mail', title: plural(messages.length, 'new message', 'new messages') + ' from recruiters',
+      detail: messages.slice(0, 3).map(function (lead) { return lead.name; }).join(', '), action: { label: 'Read them', view: 'recruiters', query: 'view=new' } });
+    if (fresh.length) steps.push({ id: 'new-recruiters', kind: 'people', title: plural(fresh.length, 'new recruiter', 'new recruiters') + ' in your area',
+      detail: fresh.slice(0, 3).map(function (a) { return a.firm; }).join(', '), action: { label: 'See them', view: 'recruiters', query: 'view=new' } });
     if (due.length) steps.push({ id: 'recruiters', kind: 'people', title: plural(due.length, 'recruiter follow-up is', 'recruiter follow-ups are') + ' due',
       detail: due.slice(0, 3).map(function (r) { return r.firm; }).filter(Boolean).join(', '), action: { label: 'Open Recruiters', view: 'recruiters' } });
     if (silent.length) steps.push({ id: 'silent', kind: 'clock', title: plural(silent.length, 'application has', 'applications have') + ' had no reply for a week',
@@ -136,7 +147,7 @@
     };
   }
 
-  var exported = { plan: plan, week: week, recentReplies: recentReplies, silentApplications: silentApplications, dueRecruiters: dueRecruiters, firstRun: firstRun };
+  var exported = { plan: plan, week: week, recentReplies: recentReplies, silentApplications: silentApplications, dueRecruiters: dueRecruiters, newRecruiters: newRecruiters, firstRun: firstRun };
   if (root) root.CareerToday = exported;
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
 })(typeof window !== 'undefined' ? window : null);

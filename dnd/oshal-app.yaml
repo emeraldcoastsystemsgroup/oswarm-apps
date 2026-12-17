@@ -20,14 +20,11 @@ rating:
       degrade: disable
 displayName: Dungeon Master
 description: >-
-  Play Dungeons & Dragons at the table with an AI Dungeon Master. Lay the tablet
-  flat, share a join code, and let each signed-in player claim a hero. The DM
-  narrates the story and runs the battle map while a persistent turn row names
-  who acts next, blue tiles show legal movement, and character sheets expose
-  inventory, abilities, and spells. You control only your claimed hero; clearly
-  labeled AI companions run empty seats. Choose a bundled SRD hero or import
-  your own PDF/JSON character sheet. Rules run on the open CC-BY D&D SRD 5.1.
-version: 0.22.4
+  Play D&D with an AI Dungeon Master on a cinematic shared board: claimed heroes and visible AI
+  companions follow an explicit move, action, target, dice, result, and advance loop with
+  natural narration, saved characters, multiplayer join codes, playback, and rewind. Open SRD
+  5.1 (CC-BY).
+version: 0.22.14
 
 artifacts:
   accepts:
@@ -124,6 +121,7 @@ migrations:
   - migrations/004-character-library.sql
   - migrations/005-roll-events.sql
   - migrations/006-owner-rls.sql
+  - migrations/007-package-join-setting.sql
 
 nativeMigrations:
   - id: migrations/005-roll-events.sql
@@ -132,6 +130,10 @@ nativeMigrations:
   - id: migrations/006-owner-rls.sql
     native: skip
     reason: "Its triggers only stamp owner_sub/member_subs and its policies scope rows by caller GUCs; routes write owner_sub explicitly and the native per-person scope enforces ownership."
+
+  - id: migrations/007-package-join-setting.sql
+    native: skip
+    reason: "This only updates the legacy PostgreSQL policies from migrations/006-owner-rls.sql, which the native kernel does not install."
 
 voice:
   tts: { provider: google-cloud-tts }

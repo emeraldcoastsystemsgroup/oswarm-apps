@@ -8,7 +8,7 @@ import { EditorError, EDITOR_LIMITS, type EditorContext } from './video-editor-t
 import { VideoEditorStore } from './video-editor-store';
 import { editorPermissions, registerVideoAuthorization, requireEditorAccess } from './video-authorization';
 import { baseRevision, editorId, exactFields, loadTimelineValidator, loadTimelineAgent, mediaKind, projectInput, revisionParam } from './video-editor-validation';
-import { discardUpload, exportPath, incomingDirectory, mediaRoot, openMedia, probeWithFfprobe, publishMedia, removeMediaFile, type MediaProber } from './video-editor-media';
+import { discardUpload, exportPath, incomingDirectory, mediaContentType, mediaRoot, openMedia, probeWithFfprobe, publishMedia, removeMediaFile, type MediaProber } from './video-editor-media';
 import { unlink } from 'node:fs/promises';
 import { createChildLogger } from '@/shared/logger';
 import { admit, bodyParser, confirm, handler, requestLog, sendError, sendFile, type RouteEnvironment } from './video-editor-http';
@@ -26,8 +26,9 @@ export interface VideoEditorOptions { dataRoot?: string; prober?: MediaProber; e
 
 /** The editor screen's only files: a fixed name-to-type allowlist, never a path taken from the request. */
 const EDITOR_ASSETS: Readonly<Record<string, string>> = Object.freeze({
-  'artifact-import.mjs': 'text/javascript; charset=utf-8', 'editor-foundation-adapter.mjs': 'text/javascript; charset=utf-8', 'editor.css': 'text/css; charset=utf-8', 'editor.mjs': 'text/javascript; charset=utf-8', 'editor-api.mjs': 'text/javascript; charset=utf-8',
+  'artifact-import.mjs': 'text/javascript; charset=utf-8', 'editor-concierge-early.js': 'text/javascript; charset=utf-8', 'editor-foundation-adapter.mjs': 'text/javascript; charset=utf-8', 'editor.css': 'text/css; charset=utf-8', 'editor.mjs': 'text/javascript; charset=utf-8', 'editor-api.mjs': 'text/javascript; charset=utf-8',
   'editor-player.mjs': 'text/javascript; charset=utf-8', 'editor-export.mjs': 'text/javascript; charset=utf-8',
+  'title-layout.mjs': 'text/javascript; charset=utf-8',
   'editor-effects.mjs': 'text/javascript; charset=utf-8', 'editor-stickers.mjs': 'text/javascript; charset=utf-8',
   'editor-rp-sheets.mjs': 'text/javascript; charset=utf-8',
   'timeline-view.mjs': 'text/javascript; charset=utf-8', 'timeline-model.mjs': 'text/javascript; charset=utf-8',
@@ -53,6 +54,11 @@ function pageRoutes(router: Router, env: RouteEnvironment): void {
 }
 
 function mediaRoutes(router: Router, env: RouteEnvironment): void {
+  router.get('/editor/media', admit(env, 'read'), handler(env, 'read', async (_req, res, owner) => {
+    const media = await env.store.listMedia(owner);
+    await confirm(env, 'read', owner)();
+    res.json({ media });
+  }));
   if (nativeMediaRoutes(router, env)) return;
   const storage = multer.diskStorage({
     destination: (_req, _file, done) => { const directory = incomingDirectory(env.dataRoot); mkdirSync(directory, { recursive: true, mode: 0o700 }); done(null, directory); },
@@ -74,7 +80,7 @@ function mediaRoutes(router: Router, env: RouteEnvironment): void {
   router.get('/editor/media/:id', admit(env, 'read'), handler(env, 'read', async (req, res, owner) => {
     const { file, media } = await openMedia(env.dataRoot, env.store, owner, editorId(req.params.id));
     await confirm(env, 'read', owner)();
-    sendFile(req, res, file, { bytes: media.bytes, type: media.kind === 'video' ? 'video/mp4' : 'audio/wav' });
+    sendFile(req, res, file, { bytes: media.bytes, type: mediaContentType(media.container) });
   }));
   router.delete('/editor/media/:id', admit(env, 'delete'), bodyParser, handler(env, 'delete', async (req, res, owner) => {
     exactFields(req.body ?? {}, []);
@@ -104,13 +110,30 @@ function projectReads(router: Router, env: RouteEnvironment): void {
   }));
 }
 
+function revisionRestoreRoute(router: Router, env: RouteEnvironment): void {
+  router.post('/editor/projects/:id/revisions/restore', admit(env, 'change'), admit(env, 'read'), bodyParser, handler(env, 'change', async (req, res, owner) => {
+    const body = req.body ?? {};
+    exactFields(body, ['id', 'revision', 'baseRevision']);
+    const id = editorId(req.params.id);
+    if (body.id !== undefined && editorId(body.id) !== id) throw new EditorError(400, 'invalid_video_edit_id');
+    const targetRevision = body.revision === undefined ? undefined : baseRevision(body.revision);
+    const expectedBase = body.baseRevision === undefined ? undefined : baseRevision(body.baseRevision);
+    await requireEditorAccess(env.ctx, 'read', owner);
+    const result = await env.store.restore(owner, id, targetRevision, expectedBase, async () => {
+      await requireEditorAccess(env.ctx, 'read', owner); await requireEditorAccess(env.ctx, 'change', owner);
+    });
+    res.status(201).json(result);
+  }));
+}
+
 function projectWrites(router: Router, env: RouteEnvironment): void {
+  revisionRestoreRoute(router, env);
   const agent = loadTimelineAgent(env.ctx.appPackageDir ?? resolve(__dirname, '..'));
   router.get('/editor/editing-contract', admit(env, 'view'), handler(env, 'view', async (_req, res) => {
     res.json((await agent).editingContract());
   }));
   router.post('/editor/agent-projects', admit(env, 'create'), bodyParser, handler(env, 'create', async (req, res, owner) => {
-    exactFields(req.body, ['title']);
+    exactFields(req.body, ['title', 'aspectRatio']);
     let document; try { document = (await agent).blankProject(req.body); } catch { throw new EditorError(400, 'invalid_video_edit_document'); }
     const project = await env.store.create(owner, projectInput({ title: req.body.title, document }, await env.validator), confirm(env, 'create', owner));
     res.status(201).json({ project });
@@ -155,11 +178,13 @@ function projectWrites(router: Router, env: RouteEnvironment): void {
 }
 
 /** What this installation actually accepts; the browser reads it instead of assuming. */
-function capabilities() {
+function capabilities(originalWebm: boolean) {
   return { profile: { id: 'hd720p30', width: 1280, height: 720, fps: 30, video: 'h264', audio: 'aac', sampleRate: 48000 },
+    aspectRatios: ['16:9', '9:16', '1:1'],
     exportProfiles: ['hd720p30', 'hd720p60', 'hd1080p30', 'hd1080p60', 'uhd4k30', 'uhd4k60'],
     uploads: { video: { container: 'mp4', videoCodecs: ['h264'], audioCodecs: ['aac'], maxBytes: EDITOR_LIMITS.clipBytes, maxSeconds: EDITOR_LIMITS.clipSeconds,
-      maxDimension: EDITOR_LIMITS.maxDimension, maxPixels: EDITOR_LIMITS.maxPixels, maxFps: EDITOR_LIMITS.maxFps },
+      maxDimension: EDITOR_LIMITS.maxDimension, maxPixels: EDITOR_LIMITS.maxPixels, maxFps: EDITOR_LIMITS.maxFps,
+      ...(originalWebm ? { webm: { videoCodecs: ['vp8', 'vp9'], audioCodecs: ['opus'] } } : {}) },
     audio: { container: 'wav', audioCodecs: ['pcm_s16le', 'pcm_s24le', 'pcm_s32le', 'pcm_f32le'], maxBytes: EDITOR_LIMITS.bedBytes, maxSeconds: EDITOR_LIMITS.bedSeconds } },
     limits: { videoSources: 2, audioSources: 1, segments: 20, totalSeconds: 60, titles: 10, retainedRevisions: EDITOR_LIMITS.retainedRevisions,
       ownerMedia: EDITOR_LIMITS.ownerMedia, ownerMediaBytes: EDITOR_LIMITS.ownerMediaBytes, projectMediaBytes: EDITOR_LIMITS.projectMediaBytes } };
@@ -191,8 +216,14 @@ export function createVideoEditorRoutes(ctx: EditorContext, options: VideoEditor
   const env: RouteEnvironment = { ctx, store, exportStore, dataRoot, exports,
     validator: loadTimelineValidator(ctx.appPackageDir ?? resolve(__dirname, '..')), prober: options.prober ?? probeWithFfprobe };
   router.use('/editor', requestLog);
-  router.get('/editor/capabilities', admit(env, 'view'), handler(env, 'view', async (_req, res) => { res.json(capabilities()); }));
-  router.get('/editor/permissions', admit(env, 'view'), handler(env, 'view', async (_req, res) => { res.json({ permissions: await editorPermissions(ctx), nativeMedia: await nativeMedia(env) }); }));
+  router.get('/editor/capabilities', admit(env, 'view'), handler(env, 'view', async (_req, res) => {
+    const transport = await nativeMedia(env);
+    res.json(capabilities(!transport || transport.originalWebm === true));
+  }));
+  router.get('/editor/permissions', admit(env, 'view'), handler(env, 'view', async (_req, res) => {
+    const permissions = await editorPermissions(ctx), transport = await nativeMedia(env);
+    res.json({ permissions, nativeMedia: transport, originalWebm: !transport || transport.originalWebm === true });
+  }));
   motionRoutes(router, env); registerSpeechRoutes(router, env); pageRoutes(router, env); mediaRoutes(router, env); projectReads(router, env); projectWrites(router, env); registerExportRoutes(router, env);
   router.use('/editor', (error: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (error instanceof multer.MulterError) return sendError(res, new EditorError(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400, error.code === 'LIMIT_FILE_SIZE' ? 'video_edit_media_too_large' : 'invalid_video_edit_upload'));

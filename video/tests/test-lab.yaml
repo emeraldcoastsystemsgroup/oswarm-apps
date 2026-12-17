@@ -79,6 +79,7 @@ cases:
       - Two video clips of at most 30 seconds, one audio bed, 20 segments and 60 seconds in total are enforced; titles sit on one ordered non-overlapping track and refit when the timeline shortens.
       - Fractions, text numbers, unknown fields, unsafe keys, paths, URLs, accessors, class instances and control or bidirectional-override text are refused.
       - Undo history keeps bounded independent snapshots, records a no-op commit as nothing and drops the redo branch on a new edit.
+      - MEDIA-VIDEO-PREVIEW-CLOCK-001 keeps preview at frame zero when the first animation timestamp precedes Play, then advances normally.
     prerequisites:
       - runner:node-test
     sideEffects: none
@@ -87,6 +88,21 @@ cases:
     limits:
       timeoutMs: 30000
       maxMemoryMb: 256
+    installation: never
+  - id: title-fitting
+    name: Long titles fit browser previews and decoded exports
+    purpose: Render and decode real long-title MP4s in both timeline formats at 720p, 1080p and 4K, including landscape, portrait and square canvases.
+    level: integration
+    runner: {kind: node-test, scope: package, files: [tests/title-layout.test.mjs]}
+    expected:
+      - The first and last title glyphs remain inside the canvas safe area in real decoded frames; fitting leaves the source text unchanged.
+      - Title sizing scales with the canvas and rejects invalid layout inputs.
+    prerequisites: [runner:node, engine:ffmpeg, font:dejavu-sans-bold, runtime:bubblewrap, harness:oshal-kernel-root]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Remove the unique temporary video clips, title files, exports and decoded frames after the suite.
+    limits: {timeoutMs: 120000, maxMemoryMb: 512}
     installation: never
   - id: timeline-compiler
     name: Timeline to FFmpeg compiler
@@ -147,7 +163,7 @@ cases:
     name: Manual editor projects, media and ownership in PostgreSQL
     purpose: >-
       Apply Video's declared migrations twice as the owning application role to a uniquely named disposable PostgreSQL and drive the
-      compiled editor routes over HTTP, with the named fixture prober in place of ffprobe.
+      compiled editor routes (including video-editing-contract and video-list-projects) over HTTP, with the named fixture prober in place of ffprobe.
     level: integration
     runner:
       kind: external
@@ -163,6 +179,7 @@ cases:
       - A permission revoked before commit rolls the write back; per-owner byte quotas refuse before publishing; cleanup keeps referenced media.
       - A max-two pool completes concurrent writes whose authorization reads share it, with exactly one winner per project.
       - An unused upload can be deleted by its owner (file and row); one a retained revision uses is refused, and another owner reaches nothing.
+      - Tool routes video-editing-contract (GET /editor/editing-contract) and video-list-projects (GET /editor/projects) enforce owner isolation and read-only contract semantics.
     prerequisites:
       - runner:node
       - core:dependencies
@@ -196,6 +213,7 @@ cases:
       - A real H.264/AAC clip is accepted with its measured size, length in frames and sound; a silent portrait clip and a PCM bed are accepted as what they are.
       - Another codec, a second audio track, an over-long or over-large clip, a mu-law bed, a truncated file and a playlist dressed as an MP4 are refused.
       - The committed acceptance clip is accepted as 30 frames of 160x90 H.264 with an AAC track and one second long, exactly what the installed-box acceptance expects.
+      - MEDIA-VIDEO-CAMERA-ORIGINAL-001 verifies the exact bytes and codecs of VP9 and VP8 WebM clips, including an Opus track, and refuses unsupported containers and the older transport.
       - The container runs without network as an unprivileged user on a read-only root and removes itself; the inner TAP summary must show every test passed.
     prerequisites:
       - runner:node
@@ -273,7 +291,7 @@ cases:
   - id: editor-export-postgres
     name: Export jobs over HTTP and PostgreSQL
     purpose: >-
-      Drive the compiled export routes and runner over a disposable forced-RLS PostgreSQL with the NAMED video-editor-fixture-encoder
+      Drive the compiled export routes (covering video-list-renders, video-render-status, and video-cancel-render) and runner over a disposable forced-RLS PostgreSQL with the NAMED video-editor-fixture-encoder
       and output prober in place of FFmpeg.
     level: integration
     runner:
@@ -283,8 +301,8 @@ cases:
         - tests/video-editor-export-postgres.test.mjs
     expected:
       - A job renders exactly its saved revision, previews at 640x360, and downloads only once verified, as an attachment or inline.
-      - One job per owner and one encode per process; cancelling a running and a queued job leaves no output and a queued job never starts.
-      - Another owner and a colliding issuer see, cancel and download nothing.
+      - One job per owner and one encode per process; cancelling a running and a queued job (video-cancel-render) leaves no output and a queued job never starts.
+      - Another owner and a colliding issuer see, cancel and download nothing across video-list-renders, video-render-status, and video-cancel-render.
       - A prior-epoch job reads as and is recorded as interrupted and never blocks a new export; revocation before start and changed media on disk fail the job before any encode.
       - A project keeps at most three exports, and revision retention never retires a revision an export is rendering.
     prerequisites:
@@ -316,7 +334,11 @@ cases:
       files:
         - tests/video-editor-browser.test.mjs
     expected:
+      - Enter commits the project name at phone width and the name persists with an aspect-ratio change after reloading.
+      - "MEDIA-VIDEO-PROJECT-MENU-LOAD-002: The already-open phone Project menu enables Open when the delayed saved-project list arrives and reopens the saved revision."
+      - Long title glyphs fit the preview on desktop and phone, and the preview uses the same canvas-relative font size as export.
       - Two clips and a music file come in through the native file picker; trim, split at the playhead (S) and reorder ([ and ]) on the keyboard give exactly the saved segments, with a title, clip volume and music volume.
+      - "MEDIA-VIDEO-ADD-MEDIA-ERROR-001: On a touch phone, Add media offers the serving transport's formats and announces an invalid WebM beside its picker. Retrying with H.264 MP4 clears the warning and adds exactly one clip to the same draft."
       - Undo and redo step one edit at a time; save, reload and reopen show the same edit; export and preview finish and offer their files.
       - The unsaved draft survives a live theme change, a failed save, a reload and a conflict, and can be saved as a new project without touching the other save.
       - Every portal palette keeps readable heading, status and button contrast, and a 390 px phone layout has no horizontal scrolling with every control in reach.
@@ -342,11 +364,32 @@ cases:
       timeoutMs: 300000
       maxMemoryMb: 1536
     installation: never
+  - id: editor-original-webm-browser
+    name: Original Camera WebM through the Video editor
+    purpose: Import an original Camera-format recording, save it, reopen it and export a playable MP4.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files: [tests/video-editor-original-webm.test.mjs]
+    expected:
+      - MEDIA-VIDEO-CAMERA-ORIGINAL-BROWSER-002 reopens the clip and advances its real video at phone width.
+      - The protected source returns the original WebM bytes and content type and refuses a distinct owner.
+      - The downloaded H.264 MP4 decodes to the exact timeline frame count.
+    prerequisites: [runner:playwright, browser:chromium, harness:oshal-core-root, service:docker, image:postgres-16-alpine-local, tool:ffmpeg, tool:ffprobe]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures: [tests/video-editor-browser.fixture.mjs, tests/video-editor-postgres.fixture.mjs]
+      cleanup: Close the test browser and loopback server and remove its own media and PostgreSQL fixture.
+    limits: {timeoutMs: 150000, maxMemoryMb: 1536}
+    installation: never
   - id: editor-acceptance-loopback
     name: The installed-box acceptance, proven on loopback
     purpose: >-
-      Drive the same acceptance function the box runs against the real compiled routes over a disposable PostgreSQL, with the NAMED
-      acceptance-clip prober (answers only for the committed clip's bytes) and the named fixture encoder.
+      Drive the same acceptance function the slot runs against the real compiled routes over a disposable PostgreSQL in both
+      native mode (storageModel kernel-scoped-documents with the video.editor intent double for chunked uploads, export receipts
+      and nativeArtifact streaming) and legacy multipart mode (with the NAMED acceptance-clip prober and fixture encoder).
     level: integration
     runner:
       kind: external
@@ -355,7 +398,8 @@ cases:
         - tests/editor-live-acceptance.test.mjs
         - tests/editor-live-acceptance.mjs
     expected:
-      - The full walk passes and leaves no editor row and no media or export file.
+      - The full walk passes over both compiled native routes (native-chunked begin/chunk/finish upload, native export download and prune) and legacy multipart routes, leaving no editor row, blob or file.
+      - A legacy multipart upload sent to the compiled native media route is refused with 400 invalid_video_edit_upload.
       - A missing permission fails the walk before anything is created.
       - An incomplete cleanup is reported as a failure, never a pass.
     prerequisites:
@@ -377,12 +421,15 @@ cases:
       maxMemoryMb: 1024
     installation: never
   - id: editor-live-acceptance
-    name: The manual editor on the installed box
+    name: The manual editor on the installed native slot
     purpose: >-
-      After Video 1.9.0 is installed and its catalog migrated, drive the real editor routes as the operator automation identity
-      (OSHAL_VERIFY_OPERATOR_PAT, read by name, never printed). Upload the committed clip, create one uniquely tagged project, save and
-      have a stale save refused, export with the box's own FFmpeg, then delete exactly what was created. Run with
-      OSHAL_VERIFY_BASE_URL=http://localhost:35457 OSHAL_VERIFY_ENV_FILE=<box .env> node video/tests/editor-live-acceptance.mjs.
+      After Video 1.14.9 is installed on a native oshal slot, drive the real editor routes as the operator automation identity
+      (OSHAL_VERIFY_OPERATOR_PAT, read by name, never printed). Read GET /api/video/editor/permissions for permissions and
+      nativeMedia.chunkBytes, upload the committed clip through POST /api/video/editor/media?kind=video using the native
+      three-step JSON chunked protocol (begin, SHA-256 verified base64 chunks, finish; probed by the native executor's ffprobe),
+      create one uniquely tagged project, save revision 2 and have a stale save refused (409), start and poll a native FFmpeg
+      export and download the verified 20-frame MP4 stream, then delete the project and upload and read each back as 404. Run
+      with OSHAL_VERIFY_BASE_URL=http://127.0.0.1:38798 OSHAL_VERIFY_ENV_FILE=<slot oshald.env> node video/tests/editor-live-acceptance.mjs.
     level: live
     runner:
       kind: external
@@ -390,19 +437,49 @@ cases:
       files:
         - tests/editor-live-acceptance.mjs
     expected:
-      - One RESULT line with state pass; evidence names the tag, the clip measured by the box's ffprobe and the export's 20 frames, duration and size.
-      - An incomplete cleanup is reported as a failure, never a pass.
+      - One RESULT line with state pass; evidence names the tag, uploadTransport native-chunked, the 30-frame 160x90 H.264/AAC clip measured by the native executor's ffprobe, and the verified 20-frame export's duration and byte size.
+      - An incomplete cleanup (project, pruned export download or media upload not reading 404) is reported as a failure, never a pass.
     prerequisites:
       - runner:node
       - credential:operator-pat
-      - install:video-1.9.0
+      - install:video-1.14.9
     sideEffects: external-write
     isolation:
       mode: live
-      cleanup: The walk deletes the one project it created (its revisions, export row and export file go with it) and its upload in a finally step, and reads each back as 404; anything less fails the case.
+      cleanup: The walk deletes the one project it created (cascading revisions/export rows and pruning native export bytes) and its upload in a finally step, and reads each back as 404; anything less fails the case.
     limits:
       timeoutMs: 240000
       maxMemoryMb: 256
+    installation: never
+
+  - id: audio-studio-wav-handoff
+    name: Audio Studio WAV in a reopened native Video timeline
+    purpose: >-
+      Export a one-second 48 kHz stereo mix panned right using the Audio Studio installed workflow
+      and give its WAV to video/tests/audio-wav-handoff-acceptance.mjs --execute. Set
+      OSHAL_VIDEO_WAV_HANDOFF_INPUT, OSHAL_VIDEO_WAV_HANDOFF_OUTPUT, OSHAL_VIDEO_WAV_HANDOFF_BASE,
+      OSHAL_VIDEO_WAV_HANDOFF_SUBJECT, OSHAL_VIDEO_WAV_HANDOFF_PASSWORD, STORE_CI_TOOLCHAIN, and
+      OSHAL_VIDEO_WAV_HANDOFF_DISPOSABLE=1. Use a fresh native installation on a private
+      numeric loopback port with its scheduler off and a disposable administrator whose
+      subject starts with qa-media-video-wav-. The case assigns the three own-scope
+      Video roles inside that fixture and signs in through the native password page.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/audio-wav-handoff-acceptance.mjs
+    expected:
+      - MEDIA-AUDIO-VIDEO-WAV-001 imports the exact WAV through Add media, keeps its SHA-256 after save and reopen, and plays it in the browser timeline.
+      - The exported MP4 has 60 frames at 1280 by 720 pixels, with 48 kHz stereo audio matching both channels of the source at the saved 40 percent volume and a silent tail after the source ends.
+    prerequisites: [runner:node, browser:chromium, runtime:ffmpeg-ffprobe, runtime:disposable-native-kernel, fixture:audio-studio-stereo-wav]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the dedicated Chromium context, stop the private native process, and remove its unique database and package data. Only explicit proof outputs are retained.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1024
     installation: never
 
   - id: agent-editing-contract
@@ -455,6 +532,7 @@ cases:
     expected:
       - Unconfigured, Generate is disabled and its hint and title carry "Video rendering is not configured on this installation" with the reason.
       - Unconfigured, the subtitle under the title says the same from the first paint and names what Storyboard it offers; it no longer promises a rendered short.
+      - A Creative Studio brief and its scene text remain visible and directly editable in the Idea step before or after renderer readiness reports unavailable.
       - A busy render node leaves Generate on and the subtitle as written.
       - A 503 native_executor_unavailable refusal is worded with the kernel's detail.
     prerequisites: [runner:node-test]
@@ -517,7 +595,7 @@ cases:
       - Foreign, stripped, forged, revoked, corrupt and incompatible locked source changes refuse.
       - Bounded source chunks become genuine uploaded cache bytes and retries recover one immutable owned import.
       - Human selection, save, reopen, undo and refresh work at phone width without losing drafts.
-      - Agent discovery lists complete protected owned ready jobs; closed approved job import mints typed handles internally and refuses malformed selection or withdrawn grants.
+      - Agent discovery lists complete protected owned ready jobs; closed approved job import (video-import-motion-render on POST /api/video/editor/motion-media) mints typed handles internally and refuses malformed selection or withdrawn grants.
       - Named native acknowledgement loss reuses the sealed upload and odd source frames keep verified even encoded dimensions.
     prerequisites: [runner:node, runner:playwright, browser:chromium, harness:oshal-core-root, engine:ffprobe, engine:ffmpeg, harness:shared-disposable-postgres]
     sideEffects: fixture-write
@@ -634,3 +712,265 @@ cases:
     limits:
       timeoutMs: 240000
       maxMemoryMb: 1024
+  - id: one-chat-window
+    name: Video's Concierge opens the one chat window, and its Close gives the editor back
+    purpose: >-
+      The video editor's concierge did not work: on a phone the window's own Close
+      left the Concierge sheet over the editor, so the next tap landed on the window. Open Video's editor inside the
+      shipped Today page (the kernel platform export, Video's profile built from this manifest) over the real compiled
+      editor routes and the one chat window, and press every concierge entry a person sees, as a person does.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/video-one-chat-window.test.mjs]
+    expected:
+      - At 412x915 with touch and at 1440x900 with a mouse, each concierge entry a person can see is pressed with Playwright's own actionability, never forced and never a script click, and opens exactly one window, the one Jarvis chat window at /api/jarvis/?concierge=video&bot=video-editor.
+      - On a phone the window sits in the editor's Concierge sheet, and the window's own Close closes that sheet; on a desktop it closes the editor's concierge column. No sheet and no chat window is left on screen.
+      - The editor then takes the next press - Text opens its sheet - and no page error is raised.
+      - Switching to Create's Video screen steps Create's floating ball aside as soon as Video's editor HTML paints, and pressing Concierge while editor modules are still loading opens Video's own concierge instead of leaving zero chat windows on screen.
+      - Red on Video 1.14.2 at 412x915 (the sheet stayed open after the window's Close) and red on 1.14.3 for cold-load early press on Create's Video screen, green on 1.14.4.
+    prerequisites: [runner:node-test, browser:chromium, runtime:kernel-shared-ui, harness:oshal-core-root]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures: [tests/video-editor.fixture.mjs, tests/video-editor-browser.fixture.mjs]
+      cleanup: Close the loopback server, its temporary media folder and the browser context; the project store is the fixture's strict empty pool, so no database is created or written.
+    limits: { timeoutMs: 180000, maxMemoryMb: 1024 }
+    installation: never
+  - id: product-name
+    name: Person-facing Video Studio text names the product Open Swarm
+    purpose: Check SOUND_LIBRARY and STICKER_CATALOG attributions, the surface title, the manifest and personas, and all shipped routes, TypeScript route sources and tools files outside comments.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/product-name.test.js
+    expected:
+      - SOUND_LIBRARY items name Open Swarm Procedural and STICKER_CATALOG items name Open Swarm Original Sticker.
+      - The Video Studio HTML title and both personas name Open Swarm.
+      - Shipped routes, TypeScript route sources and tools files contain no product-name OSHAL or oshal outside comments.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: editor-aspect-ratio
+    name: Vertical (9:16), square (1:1) and landscape (16:9) projects on screen, concierge and FFmpeg export
+    purpose: >-
+      Prove CREATE-TOOL-VIDEO-02 end to end: optional aspectRatio on v1/v2 timelines, FFmpeg compiler dimension table across preview/720p/1080p/4K, concierge new-project and project patch routes, real /usr/bin/ffmpeg + /usr/bin/ffprobe MP4 exports measuring exact 720x1280, 720x720 and 1280x720 frames, and Chromium UI at 1440x900 and 412x915.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/editor-aspect-ratio.test.mjs
+    expected:
+      - Sequential and multitrack timelines accept 16:9, 9:16 and 1:1, default omitted aspectRatio to 16:9, reject invalid values naming aspectRatio, and preserve aspectRatio across migration, undo/redo and saves.
+      - Concierge POST /editor/agent-projects accepts optional aspectRatio, GET /editor/capabilities advertises aspectRatios, and project patch updates aspectRatio while refusing invalid ratios with 400.
+      - Real FFmpeg MP4 exports measure 720x1280 (9:16), 720x720 (1:1), 1280x720 (16:9) and v2 multitrack 720x1280 in ffprobe.
+      - On-screen New project sheet and #projectAspectRatio picker update the live preview canvas aspect ratio with zero horizontal overflow at 412x915 and persist across save, reload and concierge edits.
+    prerequisites:
+      - runner:node-test
+      - runner:playwright
+      - browser:chromium
+      - engine:ffmpeg
+      - engine:ffprobe
+      - harness:oshal-core-root
+      - service:docker
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/video-editor.fixture.mjs
+        - tests/video-editor-browser.fixture.mjs
+        - tests/video-editor-postgres.fixture.mjs
+      cleanup: Close browsers, loopback servers and temporary media directories; remove only the run's uniquely owned fixture PostgreSQL database and role.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1024
+    installation: never
+  - id: video-tool-parity
+    name: Owned uploaded media, version history restore, duplicate clip, rename track and delete track parity
+    purpose: >-
+      Prove CREATE-TOOL-VIDEO-04, CREATE-TOOL-VIDEO-09 and CREATE-TOOL-VIDEO-12 across pure models, forced-RLS PostgreSQL HTTP routes, concierge tools and Chromium UI at 1440x900 and 412x915.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/video-tool-parity.test.mjs
+    expected:
+      - "GET /editor/media and video-list-media return owned uploads with ready sourceMetadata for video-apply-edits addSource and addClip while denying other owners."
+      - "POST /editor/projects/:id/revisions/restore and video-restore-revision restore either a chosen prior revision or the immediately previous revision as a new immutable revision without overwriting history."
+      - "duplicateClip clones all clip settings to a fresh clip; renameTrack renames an unlocked track; deleteTrack removes an unlocked track and refuses to delete the last remaining track."
+      - "Chromium UI at 1440x900 and 412x915 proves Uploaded library placement, Duplicate clip, inline Rename track, Delete track and Project Version history Restore with zero page errors and zero overflow."
+    prerequisites:
+      - runner:node-test
+      - runner:playwright
+      - browser:chromium
+      - harness:oshal-core-root
+      - service:docker
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/video-editor.fixture.mjs
+        - tests/video-editor-browser.fixture.mjs
+        - tests/video-editor-postgres.fixture.mjs
+      cleanup: "Close browsers, loopback servers and temporary media directories; remove only the run's uniquely owned fixture PostgreSQL database and role."
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1024
+    installation: never
+  - id: season-surface-unit
+    name: Season states and permission failures
+    purpose: Exercise existing source season-view guards and response handling with named route, DOM and SQL seams;
+      no actual render worker or native account.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/video-season-surface.test.js
+    expected:
+    - Ordered multi-episode artifacts and distinct stitching, Drive, node-only and absent-season states are exposed.
+    - Permission and connection errors remain failures; anonymous callers do not read; legacy columns degrade narrowly.
+    prerequisites:
+    - runner:node
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 15000
+      maxMemoryMb: 512
+    installation: never
+  - id: brand-kit-surface
+    name: Create kit actions in Video
+    purpose: Exercise existing source brand-kit controls with a named Create/readiness fixture.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/video-brand.test.js
+    expected:
+    - Both existing fields offer the authorized Create kit action.
+    - Unavailable access hides the control; applying colors once stays bounded.
+    prerequisites:
+    - runner:node
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 15000
+      maxMemoryMb: 512
+    installation: never
+  - id: storyboard-failure-guidance
+    name: Storyboard failures keep their reason and next action
+    purpose: Exercise existing storyboard failure messages with named route and response seams.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/storyboard-error.test.js
+    expected:
+    - Timeout and unreadable or failed responses retain the reason, status and a usable next action.
+    prerequisites:
+    - runner:node
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 15000
+      maxMemoryMb: 512
+    installation: never
+  - id: show-library
+    name: Show catalog and cast contracts
+    purpose: Exercise the existing package show library and pump metadata; no production series or generation.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/show-library.test.js
+    expected:
+    - Show discovery and complete pump metadata retain unambiguous cast and prop identities.
+    prerequisites:
+    - runner:node
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 15000
+      maxMemoryMb: 512
+    installation: never
+  - id: editor-rp-enhancements
+    name: Real speech activity, audio processing and editor effects
+    purpose: Run the existing RP suite through real FFmpeg/flite, source HTTP and enforcing disposable owner-RLS PostgreSQL,
+      and Chromium. Named identity/logger seams remain. 1080p60 bytes are rendered; 4K is compiled and asserted only.
+      Activity cues do not prove transcription.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/video-rp-enhancements.test.mjs
+    expected:
+    - Actual speech and silence drive bounded activity cues; actual audio filters change decoded PCM.
+    - The editor controls appear in Chromium and an actual 1080p60 export opens with ffprobe.
+    - 4K compilation is checked without claiming a decoded 4K render or correct spoken caption words.
+    prerequisites:
+    - runner:node
+    - runtime:canonical-store-toolchain
+    - runtime:ffmpeg-flite
+    - runtime:ffprobe
+    - browser:chromium
+    - service:postgres-disposable-35689-or-owned-postgres-container
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close only owned HTTP/browser resources and remove unique media directories; drop the unique database
+        and role or stop the owned test container. Never use deployment PostgreSQL.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1536
+    installation: never
+  - id: caption-transcription-acceptance
+    name: Unknown uploaded speech becomes the spoken caption words
+    purpose: Run node video/tests/caption-transcription-acceptance.mjs --execute with pinned toolchain dependencies
+      and disposable PostgreSQL. Real generated speech is uploaded without transcript sidecars or the in-app TTS cache
+      under unrelated names, using a configured loopback speech recognizer. OSHAL_VIDEO_CAPTION_STT_URL and
+      OSHAL_VIDEO_CAPTION_STT_KEY select that service. OSHAL_VIDEO_CAPTION_ACCEPTANCE_OUTPUT retains proof.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+      - tests/caption-transcription-acceptance.mjs
+    expected:
+    - Both different uploaded spoken sentences yield their expected words in bounded integer-frame cues.
+    - Silent input yields no cues; the actual returned captions save and reopen unchanged; another owner cannot caption
+      the media.
+    - Failure stays nonzero with actual cue text and independent decoded speech/silence controls.
+    prerequisites:
+    - runner:node
+    - runtime:canonical-store-toolchain
+    - runtime:ffmpeg-flite
+    - runtime:ffprobe
+    - service:postgres-disposable-35689-or-owned-postgres-container
+    - service:local-speech-recognizer
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close owned HTTP resources, drop only the unique database/role or stop the owned test container, remove
+        unique media files unless explicitly retained. Never use deployment PostgreSQL.
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1536
+    installation: never

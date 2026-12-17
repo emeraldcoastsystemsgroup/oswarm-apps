@@ -83,7 +83,7 @@
     var total = docs.length >= CAP ? 'at least ' + CAP : String(docs.length);
     return { kind: 'table', id: 'documents', title: 'Newest printed documents', wide: true,
       note: docs.length > ROWS ? 'The newest ' + ROWS + ' of ' + total + ' printed documents.' : null,
-      empty: 'No printed document has reached this inbox yet. Anything printed to the oshal printer arrives here unfiled, for a person to approve.',
+      empty: 'No printed document has reached this inbox yet. Anything printed to the Open Swarm printer arrives here unfiled, for a person to approve.',
       columns: ['Document', 'State', 'From', { label: 'Characters', align: 'right' }, 'Proposed or filed to', 'Received'], rows: docs.slice(0, ROWS).map(docRow) };
   }
   // failed and partially_ingested stay distinct: no copy was written, or some copies exist and some do not.
@@ -162,6 +162,14 @@
   .excerpt { font-size: 14px; color: var(--ink-2); margin: 0 0 12px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
   .excerpt.full { display: block; -webkit-line-clamp: unset; }
   .readers { color: var(--ink-3); font-size: 12px; margin: 2px 0 6px; }
+  /* 0.4.1, the phone first screen: the shell names the inbox, so on a phone the one-line explanation steps aside (the
+     tabs say Awaiting approval) and a note about printed documents is one compact line, so the list starts near the top. */
+  @media (max-width: 640px) {
+    .wrap { padding-top: 12px; padding-left: 16px; padding-right: 16px; }
+    .wrap > .sub:not(#printedNote) { display: none; }
+    #printedNote { margin: 0 0 10px; font-size: 13px; }
+    .tabs { margin-bottom: 12px; }
+  }
   @media (max-width: 640px) {
     .doc .actions { position: sticky; bottom: 0; background: var(--card); padding: 10px 0; margin: 14px -20px -18px; padding-left: 20px; padding-right: 20px; border-top: 1px solid var(--rule); }
     .doc .actions button { min-height: 44px; flex: 1 1 0; }

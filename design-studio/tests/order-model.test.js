@@ -29,3 +29,39 @@ test('closing a phase, the bench and a printer stay the person\'s', () => {
     assert.deepEqual(refused({ action: 'press', input: { phase: 'fabricate', button } }), { code: 'bad_order', field: 'input.button' }, button);
   }
 });
+
+test('B10: cad-edit supports a batched features list while keeping single-feature input compatible', () => {
+  const single = M.validateOrder({ action: 'cad-edit', input: { modelId: 'm1', op: 'add', feature: { type: 'hole', diameter: 4 } } });
+  assert.deepEqual(single.input, { modelId: 'm1', op: 'add', feature: { type: 'hole', diameter: 4 } });
+
+  const bareBatch = M.validateOrder({
+    action: 'cad-edit',
+    input: { modelId: 'm1', features: [{ type: 'hole', diameter: 4 }, { type: 'fillet', radius: 1 }] },
+  });
+  assert.deepEqual(bareBatch.input, {
+    modelId: 'm1',
+    features: [
+      { op: 'add', feature: { type: 'hole', diameter: 4 } },
+      { op: 'add', feature: { type: 'fillet', radius: 1 } },
+    ],
+  });
+
+  const mixedBatch = M.validateOrder({
+    action: 'cad-edit',
+    input: {
+      modelId: 'm1',
+      features: [
+        { op: 'add', feature: { type: 'pocket', depth: 5 } },
+        { op: 'update', featureId: 'f2', feature: { type: 'hole', diameter: 6 } },
+        { op: 'remove', featureId: 'f3' },
+      ],
+    },
+  });
+  assert.equal(mixedBatch.input.features.length, 3);
+  assert.equal(mixedBatch.input.features[1].featureId, 'f2');
+  assert.equal(mixedBatch.input.features[2].op, 'remove');
+
+  assert.deepEqual(refused({ action: 'cad-edit', input: { modelId: 'm1', features: [] } }), { code: 'bad_order', field: 'input.features' });
+  assert.deepEqual(refused({ action: 'cad-edit', input: { modelId: 'm1', features: Array.from({ length: 26 }, () => ({ type: 'hole' })) } }), { code: 'bad_order', field: 'input.features' });
+  assert.deepEqual(refused({ action: 'cad-edit', input: { modelId: 'm1', features: [{ op: 'remove' }] } }), { code: 'bad_order', field: 'input.features[0].featureId' });
+});

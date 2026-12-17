@@ -105,10 +105,13 @@ export async function startFixture() {
   app.get('/favicon.ico', (_req, res) => res.status(204).end());
   app.use((req, _res, next) => { req.oidc = { user: { sub: 'alice' }, isAuthenticated: () => true }; next(); });
   app.use(express.json({ limit: '10mb' }));
-  // The one shared asset the page imports as an ES module is the REAL core client (a 204 would log a
-  // console MIME error, which the spec counts); every other shared asset stays a 204.
+  // Serve actual modules so the browser can load the same imports as the packaged page.
   app.get('/shared/ui/js/surface-bridge-client.js', (_req, res) => res.type('text/javascript').sendFile(path.join(CORE, 'src', 'shared', 'ui', 'js', 'surface-bridge-client.js')));
   app.get('/shared/ui/js/document-handoff.js', (_req, res) => res.type('text/javascript').sendFile(path.join(sharedUi, 'js', 'document-handoff.js')));
+  const cockpitJs = path.resolve(sharedUi, '..', '..', 'pages', 'cockpit', 'js');
+  for (const module of ['app-workflows.js', 'app-handoff.js']) {
+    app.get('/cockpit/js/' + module, (_req, res) => res.type('text/javascript').sendFile(path.join(cockpitJs, module)));
+  }
   app.use('/shared/ui', (_req, res) => res.status(204).end());
   app.use('/api/circuit-lab', createCircuitLabRoutes({ pool, appPackageDir: PKG }, { dataRoot, env: { CIRCUIT_LAB_ENGINE_ADDR: `127.0.0.1:${engine.port}`, OSHAL_API_CONTAINER: 'oshal-local-api' }, engineBuild: HASH, runTimeoutMs: 5000 }));
   const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });

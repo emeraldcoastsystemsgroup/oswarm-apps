@@ -17,7 +17,9 @@ export const CURRENT_SCHEMA = 'https://github.com/emeraldcoastsystemsgroup/oshal
  * Packages temporarily exempt from manifest-to-catalog description parity, each with the reason.
  * Self-expiring: once an exempt package's descriptions agree, the gate fails until it is removed.
  */
-export const DESCRIPTION_PARITY_EXEMPT = Object.freeze({});
+export const DESCRIPTION_PARITY_EXEMPT = Object.freeze({
+  'intelligent-career': 'The catalog names the two Career packages apart, so this one keeps its own text.',
+});
 
 /** Normalize whitespace so folded YAML lines and single-line JSON descriptions compare on text. */
 export function normalizeDescription(value) {

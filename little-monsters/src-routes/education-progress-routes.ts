@@ -18,6 +18,7 @@ import {
   type AuthedStudent,
 } from './education-access';
 import { awardXP, levelFromXP } from './education-progress';
+import { recordStudyQuizScore } from './education-study-package-progress';
 
 const logger = createChildLogger({ module: 'education-progress-routes' });
 const UUID_PATTERN = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -217,6 +218,8 @@ async function recordQuizResult(ctx: AppContext, req: Request, res: Response): P
     } finally {
       client.release();
     }
+    await recordStudyQuizScore(ctx.pool, caller, attemptId, grade.scorePercent)
+      .catch(err => logger.error({ err, attemptId }, 'Study package quiz score was not recorded'));
     await awardXP(ctx, caller.studentId, 'quiz_completed', { attemptId }, `quiz:${attemptId}:completed`);
     if (grade.scorePercent >= 90) {
       await awardXP(ctx, caller.studentId, 'quiz_high_score', { attemptId }, `quiz:${attemptId}:high-score`);

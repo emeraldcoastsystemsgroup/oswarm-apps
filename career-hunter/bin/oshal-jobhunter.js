@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 /**
- * CHANGE LOG ADDITION
  *
  * Verbs (each forwards extra args to the engine):
  *   pull      -> scrape --all  then  match.rescore_recent  (nightly corpus refresh + keyword index)
@@ -9,7 +8,8 @@
  *   discover  -> discover --all-missing | --company NAME
  *   enrich    -> enrich --missing
  *   board     -> dashboard --no-browser --host 127.0.0.1 --port <port>
- *   resume    -> base (master editor document) | base-save (whitelist profile write-back)
+ *   resume    -> base (master editor document) | base-save (whitelist profile write-back) | base-undo (put back the earlier profile)
+ *                | base-earlier (the document as it read at an earlier revision, for the My résumé Word document)
  *   packet-remove -> jobhunter.packets.remove(CH_JOB)       (discard the caller's own packet)
  *
  * Per-user data lives under {STORE}/{tenant}/{user_segment}/; portable lowercase subjects retain
@@ -314,16 +314,28 @@ function corpusRuns(verb, rest) {
       + ' fresh_days=int(os.environ.get("CH_FRESH_DAYS","7") or 7)\n'
       + ' remote_only=os.environ.get("CH_REMOTE_ONLY","0")=="1"\n'
       + ' keyword_matched=0\n'
+      + ' needs=0\n'
+      // Settled nightly scoring (settle.py) only when the nightly route asks for it; its bounds start the clock.
+      + ' settled=os.environ.get("CH_NIGHTLY_MATCH")=="1" and os.environ.get("CH_SETTLE")=="1"\n'
+      + ' if settled:\n'
+      + '  from jobhunter import settle\n'
+      + '  night=settle.night_from_env(os.environ)\n'
       + ' if os.environ.get("CH_NIGHTLY_MATCH")=="1":\n'
-      + '  if not terms or limit!=50: raise ValueError("Invalid nightly matching bounds")\n'
+      + '  if not terms or (limit!=50 and not settled): raise ValueError("Invalid nightly matching bounds")\n'
       + '  from jobhunter import match\n'
-      + '  keyword_matched=match.rescore_recent(14)\n'
+      + '  keyword_matched=match.rescore_new()\n'
+      // Jobs no reader can describe are listed for the person with a warning, never scored (score.mark_unreadable).
+      + '  needs=score.mark_unreadable(terms,remote_only)\n'
       + ' elif os.environ.get("CH_BOARD_MATCH")=="1":\n'
       + '  if not terms or limit is None or limit>50: raise ValueError("Invalid board matching bounds")\n'
       + '  from jobhunter import match\n'
       + '  keyword_matched=match.rescore_recent(int(os.environ.get("CH_MATCH_DAYS","45")))\n'
-      + ' done,skipped=(score.score_batch(limit=limit,min_keyword=0,title_any=terms,fresh_days=fresh_days,remote_only=remote_only,recent_first=True) if terms else (0,0))\n'
-      + ' print(json.dumps({"result":"complete","scored":done,"skipped":skipped,"terms":len(terms),"keywordMatched":keyword_matched}),flush=True)\n'
+      + ' if settled:\n'
+      + '  counts=settle.score_night(terms,remote_only,night)\n'
+      + '  print(json.dumps({"result":"complete",**counts,"needsDetails":needs+counts.get("needsDetails",0),"terms":len(terms),"keywordMatched":keyword_matched}),flush=True)\n'
+      + ' else:\n'
+      + '  done,skipped=(score.score_batch(limit=limit,min_keyword=0,title_any=terms,fresh_days=fresh_days,remote_only=remote_only,recent_first=True,new_only=os.environ.get("CH_NIGHTLY_MATCH")=="1") if terms else (0,0))\n'
+      + '  print(json.dumps({"result":"complete","scored":done,"skipped":skipped,"needsDetails":needs,"terms":len(terms),"keywordMatched":keyword_matched}),flush=True)\n'
       + 'except Exception as error:\n'
       + ' print(json.dumps({"result":"failed","errorType":type(error).__name__}),flush=True)\n'
       + ' raise']];
@@ -453,12 +465,18 @@ function applicationRuns(verb, rest) {
   switch (verb) {
     case 'interview-prepare':
     case 'interview-practice': return [['-c', 'import os,json\nfrom jobhunter.interview_prep import run\n'
-      + 'print(json.dumps(run(int(os.environ.get("CH_JOB","0")),operation="'+(verb==='interview-practice'?'practice':'prepare')+'",request_id=os.environ.get("CH_REQUEST_ID",""),question_id=os.environ.get("CH_QUESTION_ID",""),answer=os.environ.get("CH_ANSWER",""),plan_id=os.environ.get("CH_PLAN_ID",""))))']];
+      + 'print(json.dumps(run(int(os.environ.get("CH_JOB","0")),operation="'+(verb==='interview-practice'?'practice':'prepare')+'",request_id=os.environ.get("CH_REQUEST_ID",""),question_id=os.environ.get("CH_QUESTION_ID",""),answer=os.environ.get("CH_ANSWER",""),plan_id=os.environ.get("CH_PLAN_ID",""),mail=os.environ.get("CH_INTERVIEW_MAIL",""),seconds=os.environ.get("CH_SECONDS",""),gate=os.environ.get("CH_START_GATE",""),sent=os.environ.get("CH_SENT_MAIL",""))))']];
+    case 'interview-study': return [['-c', 'import os,json\nfrom jobhunter.interview_study import run\n'
+      + 'print(json.dumps(run(int(os.environ.get("CH_JOB","0")),request_id=os.environ.get("CH_REQUEST_ID",""),payload=os.environ.get("CH_STUDY",""),gate=os.environ.get("CH_START_GATE",""),sent=os.environ.get("CH_SENT_MAIL",""))))']];
+    case 'prepare-saved': return [['-c', 'import os,json\nfrom jobhunter.workflow import prepare_saved\nprint(json.dumps(prepare_saved(os.environ.get("CH_WORKFLOW_BATCH",""))))']];
+    case 'answers-draft': return [['-c', 'import os,json\nfrom jobhunter.written_answers import run\nprint(json.dumps(run(os.environ.get("CH_ANSWER_DRAFTS",""))))']];
+    case 'answers-match': return [['-c', 'import os,json\nfrom jobhunter.answer_matches import run\nprint(json.dumps(run(os.environ.get("CH_ANSWER_MATCHES",""))))']];
+    case 'answers-analyse': return [['-c', 'import os,json\nfrom jobhunter.answer_analysis import run\nprint(json.dumps(run(os.environ.get("CH_ANSWER_ANALYSIS",""))))']];
     case 'draft': return [['-m', 'jobhunter', 'apply', ...rest]];
     case 'prepare-job': return [['-c', 'import os,json\nfrom jobhunter.prepare import prepare_job\n'
-      + 'print(json.dumps(prepare_job(int(os.environ.get("CH_JOB","0")),documents=os.environ.get("CH_DOCUMENTS")!="0",include_oshal=os.environ.get("CH_OSHAL")=="1",request_id=os.environ.get("CH_REQUEST_ID",""),guidance=os.environ.get("CH_GUIDANCE",""),experience_ids=json.loads(os.environ.get("CH_EXPERIENCE_IDS","[]")),experience_revision=os.environ.get("CH_EXPERIENCE_REVISION",""))))']];
+      + 'print(json.dumps(prepare_job(int(os.environ.get("CH_JOB","0")),documents=os.environ.get("CH_DOCUMENTS")!="0",include_oshal=os.environ.get("CH_OSHAL")=="1",request_id=os.environ.get("CH_REQUEST_ID",""),guidance=os.environ.get("CH_GUIDANCE",""),experience_ids=json.loads(os.environ.get("CH_EXPERIENCE_IDS","[]")),experience_revision=os.environ.get("CH_EXPERIENCE_REVISION",""),pasted_description=os.environ.get("CH_JOB_DESCRIPTION",""))))']];
     case 'rerender': return [['-c', 'import os, json\nfrom jobhunter import generate\n'
-      + 'print(json.dumps({"dir": generate.rerender_packet(int(os.environ.get("CH_JOB","0")))}))']];
+      + 'print(json.dumps({"dir": generate.rerender_packet(int(os.environ.get("CH_JOB","0")), family=os.environ.get("CH_TEMPLATE_FAMILY") or None)}))']];
     case 'tailor': return [['-c', 'import os, json\nfrom jobhunter import profile, generate\n'
       + 'pid=int(os.environ.get("CH_JOB","0"))\noshal=os.environ.get("CH_OSHAL")=="1"\ng=os.environ.get("CH_GUIDANCE","").strip()\n'
       + 'cl=(profile.augment(g) or {}).get("changelog",[]) if g else []\n'
@@ -510,20 +528,21 @@ function resumeBaseSaveRun() {
 function resumeRuns(rest) {
   const sub = rest[0] || '';
   if (sub === 'base') {
-    return [['-c', 'import json\nfrom jobhunter import profile\n'
-      + 'print(json.dumps(profile.base_document(), ensure_ascii=False))']];
+    return [['-c', 'import json\nfrom jobhunter import master_edit\n'
+      + 'print(json.dumps(master_edit.base_with_revision(), ensure_ascii=False))']];
   }
   if (sub === 'base-save') return [resumeBaseSaveRun()];
-  if (sub === 'base-section' || sub === 'base-patch') {
-    const method = sub === 'base-section' ? 'read_section' : 'apply_edits';
-    return [['-c', 'import os,json\nfrom jobhunter import master_edit\n'
+  if (sub === 'base-section' || sub === 'base-patch' || sub === 'base-undo' || sub === 'base-earlier') {
+    const method = { 'base-section': 'read_section', 'base-patch': 'apply_edits', 'base-undo': 'restore', 'base-earlier': 'earlier_documents' }[sub];
+    const module = sub === 'base-undo' ? 'work_history' : 'master_edit';
+    return [['-c', 'import os,json\nfrom jobhunter import ' + module + ' as master_edit\n'
       + 'raw=os.environ.get("CH_RESUME_DOC", "")\n'
       + 'if len(raw.encode("utf-8"))>12288:\n print(json.dumps({"ok":False,"error":"master_patch_too_large"}));raise SystemExit(1)\n'
       + 'try:\n doc=json.loads(raw)\n result=master_edit.' + method + '(**doc) if isinstance(doc,dict) else {"ok":False,"error":"invalid master request"}\n'
       + 'except (ValueError,TypeError):\n result={"ok":False,"error":"invalid master request"}\n'
       + 'print(json.dumps(result,ensure_ascii=False))\nraise SystemExit(0 if result.get("ok") is True else 1)']];
   }
-  throw cliError('resume: base|base-save|base-section|base-patch', 2);
+  throw cliError('resume: base|base-save|base-section|base-patch|base-undo|base-earlier', 2);
 }
 
 /** Read the bounded tail of this user's enrichment audit log as JSON, without touching the DB. */
@@ -550,8 +569,7 @@ function strengthenRuns(rest) {
   const sub = rest[0] || 'list';
   if (sub === 'scan') return [['-c', 'from jobhunter import gaps; print("scanned", gaps.scan())']];
   if (sub === 'list') return [['-c', 'import json\nfrom jobhunter import gaps\n'
-    + 'gaps.scan() if not gaps.is_scanned() else None\n'
-    + 't,total=gaps.themes_with_stats()\n'
+    + 't,total=gaps.list_themes()\n'
     + 'out=[dict(key=x["key"], title=gaps.title_of(x["key"]), n_jobs=x.get("n_jobs",0), avg_fit=x.get("avg_fit"), status=x.get("status"), response=x.get("response"), addressable=x.get("addressable"), prompt=x.get("prompt",""), desc=x.get("desc","")) for x in t]\n'
     + 'print(json.dumps({"themes":out,"total":total}, default=str))']];
   if (sub === 'answer') return [['-c', 'import os, json\nfrom jobhunter import gaps, profile\n'

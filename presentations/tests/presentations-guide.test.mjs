@@ -185,3 +185,55 @@ test('Guide cell proposals are bounded and cannot insert ambiguous outline delim
     assert.deepEqual(res.body.actions.filter(a=>a.op==='update_cell'),[{op:'update_cell',index:1,cell:'B2',value:'250'}]);
   }finally{cellProposals=[];}
 });
+
+test('Guide update_slide and add_slide accept bounded string notes, allow clearing with empty string, and reject non-string notes', async () => {
+  calls.length = 0;
+  cellProposals = [
+    { op: 'update_slide', index: 1, notes: 'Highlight customer retention.' },
+    { op: 'update_slide', index: 2, notes: '' },
+    { op: 'update_slide', index: 3, notes: 42 },
+    { op: 'add_slide', title: 'Wrap up', bullets: ['Action item'], notes: 'Close with Q&A.' },
+    { op: 'add_slide', title: 'Bad notes slide', bullets: ['Nope'], notes: { bad: true } },
+  ];
+  try {
+    const res = response();
+    await guideHandler()({
+      oidc: { user: { sub: 'owner' } },
+      body: { message: 'Update presenter notes', kind: 'pptx', slides: [{ title: 'Intro', bullets: ['A'], notes: 'Existing presenter note' }] },
+    }, res);
+    assert.match(calls[0][3].text, /Notes: Existing presenter note/);
+    const noteUpdates = res.body.actions.filter((a) => a.op === 'update_slide' && a.notes !== undefined);
+    assert.deepEqual(noteUpdates, [
+      { op: 'update_slide', index: 1, notes: 'Highlight customer retention.' },
+      { op: 'update_slide', index: 2, notes: '' },
+    ]);
+    const added = res.body.actions.filter((a) => a.op === 'add_slide' && a.title !== 'Next steps');
+    assert.deepEqual(added, [{ op: 'add_slide', title: 'Wrap up', bullets: ['Action item'], notes: 'Close with Q&A.' }]);
+  } finally { cellProposals = []; }
+});
+
+test('Guide set_subtitle and set_title.subtitle accept bounded strings, allow clearing, and reject non-strings', async () => {
+  calls.length = 0;
+  cellProposals = [
+    { op: 'set_subtitle', subtitle: 'Q4 Board Briefing' },
+    { op: 'set_subtitle', subtitle: '' },
+    { op: 'set_subtitle', subtitle: 12345 },
+    { op: 'set_title', title: 'Annual Plan', subtitle: 'FY 2027 Outlook' },
+    { op: 'set_title', title: 'Bad Subtitle', subtitle: { bad: true } },
+  ];
+  try {
+    const res = response();
+    await guideHandler()({
+      oidc: { user: { sub: 'owner' } },
+      body: { message: 'Update cover subtitle', kind: 'pptx', title: 'Annual Plan', subtitle: 'Draft Subtitle', slides: [] },
+    }, res);
+    assert.match(calls[0][3].text, /Current cover subtitle: Draft Subtitle/);
+    assert.deepEqual(res.body.actions.filter((a) => a.op === 'set_subtitle'), [
+      { op: 'set_subtitle', subtitle: 'Q4 Board Briefing' },
+      { op: 'set_subtitle', subtitle: '' },
+    ]);
+    assert.deepEqual(res.body.actions.filter((a) => a.op === 'set_title' && a.title !== 'Quarterly review'), [
+      { op: 'set_title', title: 'Annual Plan', subtitle: 'FY 2027 Outlook' },
+    ]);
+  } finally { cellProposals = []; }
+});

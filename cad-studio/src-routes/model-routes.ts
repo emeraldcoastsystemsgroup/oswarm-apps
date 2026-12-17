@@ -29,6 +29,50 @@ const DERIVED_MESH_TYPES: Readonly<Record<string, string>> = Object.freeze({
   usdz: 'model/vnd.usdz+zip',
 });
 
+const ARTIFACTS_PAGE_SIZE = 100;
+const MAX_CURSOR_LEN = 4096;
+
+interface ArtifactListItem {
+  name: string;
+  type: string;
+  size?: number;
+  source: string;
+}
+
+function parseArtifactCursor(raw: unknown): number {
+  if (raw === undefined || raw === null || raw === '') return 0;
+  const text = String(raw);
+  if (text.length > MAX_CURSOR_LEN) throw new RangeError('cursor exceeds maximum length');
+  try {
+    const parsed = JSON.parse(Buffer.from(text, 'base64url').toString('utf8')) as { offset?: unknown };
+    if (!Number.isInteger(parsed?.offset) || (parsed.offset as number) < 0) throw new RangeError('invalid cursor offset');
+    return parsed.offset as number;
+  } catch {
+    throw new RangeError('invalid cursor');
+  }
+}
+
+function modelArtifactItems(dataRoot: string, sub: string, model: ModelRow): ArtifactListItem[] {
+  if (model.revision < 1) return [];
+  const revDir = revisionDir(dataRoot, sub, model.model_id, model.revision);
+  const stlFile = artifactPath(revDir, 'stl');
+  if (!fs.existsSync(stlFile)) return [];
+  const safeBase = model.title.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'model';
+  const stem = `${safeBase}-r${model.revision}`;
+  const id = encodeURIComponent(model.model_id);
+  const q = `?revision=${model.revision}`;
+  const items: ArtifactListItem[] = [
+    { name: `${stem}.stl`, type: 'model/stl', size: fs.statSync(stlFile).size, source: `${BASE}/models/${id}/artifacts/stl${q}` },
+    { name: `${stem}.3mf`, type: 'model/3mf', source: `${BASE}/models/${id}/artifacts/3mf${q}` },
+    { name: `${stem}.obj`, type: 'model/obj', source: `${BASE}/models/${id}/artifacts/obj${q}` },
+  ];
+  const stepFile = artifactPath(revDir, 'step');
+  if (fs.existsSync(stepFile)) {
+    items.push({ name: `${stem}.step`, type: 'model/step', size: fs.statSync(stepFile).size, source: `${BASE}/models/${id}/artifacts/step${q}` });
+  }
+  return items;
+}
+
 /** @description The model as the API returns it (a mesh base never carries its bytes). */
 export function publicModel(model: ModelRow): Record<string, unknown> {
   const base = model.base.kind === 'mesh' ? { kind: 'mesh', bytes: model.base.bytes, sha256: model.base.sha256 } : model.base;
@@ -37,14 +81,14 @@ export function publicModel(model: ModelRow): Record<string, unknown> {
   return { ...model, base, artifacts };
 }
 
-function sendDerivedMeshArtifact(res: Response, stlFile: string, model: ModelRow, revision: number, key: string, download: boolean): void {
+function sendDerivedMeshArtifact(res: Response, stlFile: string, model: ModelRow, revision: number, key: string, download: unknown): void {
   if (!fs.existsSync(stlFile)) { res.status(404).json({ error: 'artifact_not_found' }); return; }
   const safeBase = model.title.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 60) || 'model';
   const fileStem = `${safeBase}-r${revision}`;
   res.setHeader('Cache-Control', 'private, no-store');
-  res.type(DERIVED_MESH_TYPES[key]);
-  if (download || key === 'usdz') {
-    res.setHeader('Content-Disposition', `${download ? 'attachment' : 'inline'}; filename="${fileStem}.${key}"`);
+  res.type(download === '1' ? 'application/octet-stream' : DERIVED_MESH_TYPES[key]);
+  if (download !== undefined || key === 'usdz') {
+    res.setHeader('Content-Disposition', `${download !== undefined ? 'attachment' : 'inline'}; filename="${fileStem}.${key}"`);
   }
   if (key === 'mtl') { res.send(toMtl('cad_part_mat')); return; }
   const mesh = fromStl(new Uint8Array(fs.readFileSync(stlFile)));
@@ -301,6 +345,24 @@ export function createModelRoutes(deps: ModelRouteDeps): Router {
     }
   });
 
+  router.get('/artifacts', async (req: ModelRequest, res: Response) => {
+    try {
+      const offset = parseArtifactCursor(req.query?.cursor);
+      const models = await listModels(deps.pool, req.cadSub as string);
+      const all: ArtifactListItem[] = [];
+      for (const model of models) all.push(...modelArtifactItems(deps.dataRoot, req.cadSub as string, model));
+      const items = all.slice(offset, offset + ARTIFACTS_PAGE_SIZE);
+      const nextOffset = offset + items.length;
+      const nextCursor = nextOffset < all.length ? Buffer.from(JSON.stringify({ offset: nextOffset }), 'utf8').toString('base64url') : null;
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({ items, folders: [], nextCursor });
+    } catch (error) {
+      if (error instanceof RangeError) { res.status(400).json({ error: 'invalid_cursor', message: error.message }); return; }
+      logger.error({ err: error }, 'Artifact listing failed');
+      res.status(500).json({ error: 'artifacts_list_failed' });
+    }
+  });
+
   router.get('/models/:modelId/artifacts/:key', (req: ModelRequest, res) => {
     const model = req.cadModel as ModelRow;
     const key = req.params.key;
@@ -309,14 +371,22 @@ export function createModelRoutes(deps: ModelRouteDeps): Router {
     const revision = req.query.revision === undefined ? model.revision : Number(req.query.revision);
     if (!Number.isInteger(revision) || revision < 1 || revision > model.revision) { res.status(404).json({ error: 'revision_not_found' }); return; }
     const revDir = revisionDir(deps.dataRoot, req.cadSub as string, model.model_id, revision);
-    if (derived) {
-      sendDerivedMeshArtifact(res, artifactPath(revDir, 'stl'), model, revision, key, req.query.download !== undefined);
+    const file = artifactPath(revDir, derived ? 'stl' : key as ArtifactKey);
+    const binary = req.query.download === '1';
+    if (binary && req.method === 'HEAD') {
+      const saved = fs.statSync(file, { throwIfNoEntry: false });
+      if (!saved?.isFile() || !saved.size) { res.status(404).json({ error: 'artifact_not_found' }); return; }
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.type('application/octet-stream').end();
       return;
     }
-    const file = artifactPath(revDir, key as ArtifactKey);
+    if (derived) {
+      sendDerivedMeshArtifact(res, file, model, revision, key, req.query.download);
+      return;
+    }
     if (!fs.existsSync(file)) { res.status(404).json({ error: 'artifact_not_found' }); return; }
     res.setHeader('Cache-Control', 'private, no-store');
-    res.type(ARTIFACT_TYPES[key as ArtifactKey]);
+    res.type(binary ? 'application/octet-stream' : ARTIFACT_TYPES[key as ArtifactKey]);
     if (req.query.download !== undefined) res.setHeader('Content-Disposition', `attachment; filename="${model.title.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 60) || 'model'}-r${revision}.${key.startsWith('svg') ? 'svg' : key === 'report' ? 'json' : key}"`);
     res.sendFile(file);
   });

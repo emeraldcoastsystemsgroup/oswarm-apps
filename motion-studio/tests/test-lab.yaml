@@ -28,6 +28,20 @@ cases:
     isolation: { mode: disposable }
     limits: { timeoutMs: 20000 }
     installation: never
+  - id: saved-layer-read-discovery
+    name: Read saved layer names and opacity keyframes in Motion
+    purpose: Map ordinary layer and animation questions to the existing original-owned native reads.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/edit-title-guidance.test.mjs] }
+    expected:
+      - The structural read describes saved layer names and points to the immutable inspection route.
+      - One selected-layer native properties read returns the exact saved name and native opacity keyframe count. A missing property remains absent.
+      - Reading uses existing automatic original-owner access and exact edits still require approval.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 20000 }
+    installation: never
   - id: engine-core
     name: Actual pinned motion graph and compositor
     purpose: Render actual opacity and masked-footage pixels; reject graph/source/command violations.
@@ -148,10 +162,11 @@ cases:
       scope: package
       files:
         - tests/workbench.test.mjs
+        - tests/command-params.test.mjs
     expected:
       - >-
         Human layers/keys/scrub/undo/photo/reopen workflows use real rendered pixels and fence stale
-        frames.
+        frames. Catalog-generated command fields preserve native numeric ids and duration, booleans and exact wide values; malformed structured input is refused before editing.
     prerequisites:
       - runner:playwright
       - browser:chromium
@@ -1087,6 +1102,7 @@ cases:
       - Human export/import preserves native caption/masked-photo pixels, independent ownership, saved edits and reopen after sender deletion.
       - Human Upload for agent supplies an actual own id; agent import is atomic and cancellation preserves the saved composition.
       - Agent-prepared links download verified chunks for the original owner and refuse another owner.
+      - MEDIA-MOTION-COCKPIT-ATTACHMENTS-001. The cockpit downloads exact editable JSON directly and opens a protected prepared bundle whose real file matches its digest.
       - Lost settled upload replies retry exact bytes; Reader controls and revoked downloads publish no file.
       - All64real near4MiB PNGs move through actual native export and human upload/import; no smaller envelope substitutes for full capacity.
       - Source seeding and role/admission seams remain explicit and do not establish installation or complete Adobe/upstream fidelity.
@@ -1280,6 +1296,10 @@ cases:
       files: [tests/render-jobs.test.mjs]
     expected:
       - Real native MP4 and transparent PNG output preserve source revision and exact ticks.
+      - MEDIA-MOTION-FULL-PROFILE-001 renders a historical two-second revision to all 60 H.264 frames at 320 × 180 and 30 fps after a shorter revision is saved.
+      - At phone width a selected smaller output size reaches the actual detached job and its verified file.
+      - MEDIA-MOTION-RENDER-REOPEN-001 recovers the same saved render from Export after reload and downloads its verified bytes without starting a second job.
+      - A named elapsed-receipt response seam shows the frame count and recovery action, with download disabled.
       - Cancel, revoked grants, foreign owners, expiry, retries and unsafe files refuse publication.
     prerequisites: [runner:node, service:postgres-disposable-35689, engine:motion-worker, harness:oshal-kernel-root]
     sideEffects: fixture-write
@@ -1292,6 +1312,21 @@ cases:
       maxMemoryMb: 1536
     installation: never
 
+  - id: motion-render-polling
+    name: Render progress waits for the current status read
+    purpose: Preserve responsiveness and current render state while the background status request is held.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/render-client-polling.test.mjs] }
+    expected:
+      - MEDIA-MOTION-RENDER-POLL-001 starts no additional automatic status request while a read is pending.
+      - A delayed status response cannot repaint a cancelled render.
+      - Recovery reads the newest exact project, revision and composition receipt, and a superseded lookup cannot change it.
+      - A timeout on the smallest size offers a shorter work area.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 20000 }
+    installation: never
   - id: render-continuation-source-failures
     name: Guarded early render continuation failures
     purpose: Verify real private job metadata settlement before output with explicitly named source and authority seams.
@@ -1302,6 +1337,8 @@ cases:
       files: [tests/render-continuation.test.mjs]
     expected:
       - Early source refusal marks only the original owned queued job failed with no produced output.
+      - MEDIA-MOTION-LOST-RENDER-001. An older queued receipt missing from the exact original-owner worker registry offers retry on the same saved revision. A present or unreadable worker is left alone.
+      - Both legacy five-minute and current ten-minute receipts report a timed-out render without a download URL.
       - Changed callers and withdrawn authority cannot settle the original metadata.
       - Diagnostics retain bounded stages and codes without error messages or input content.
       - Named source and authority seams do not prove native engine or installed acceptance.
@@ -1372,6 +1409,7 @@ cases:
       - Selected position and text changes persist as exact native properties and rendered output.
       - Inline caption editing uses the existing native draft handoff and preserves the same document.
       - Common navigation and property drawers remain usable on a phone.
+      - The concierge is the one chat window; with no model available a turn reaches motion-editor once with the person's words alone and the saved composition, its revision and the selected layer on the context, the window says so in words and keeps the words in its box, and the prepared caption stays saved.
     prerequisites: [runner:node, runtime:motion-engine-reviewed, runtime:sharp-playwright, service:postgres-disposable-35689, runtime:kernel-shared-ui]
     sideEffects: fixture-write
     isolation: {mode: disposable, cleanup: Close the fixture compositor and browser; drop only its unique SQL schema and role.}
@@ -1385,8 +1423,9 @@ cases:
     expected:
       - No band above the app bar and no repeated name; Add layer is the only drawn control before a composition exists; the bottom bar is Layers, Add, Properties, Concierge, More.
       - Add layer then Text saves revision 2 with Play enabled; the Properties sheet overlaps neither the app bar nor the bottom bar.
-      - '0.2.4, the Concierge sheet at 390x844 and the Concierge column at 1440x900: Attach, Read latest reply aloud and Send lie inside the panel and a tap at each centre lands on it.'
-      - '0.2.4: the + and the speaker are icon buttons (56 px or less, transparent), not Motion''s full-width filled field; Send is live once a message is typed.'
+      - MEDIA-MOTION-FILE-PICKER-001 opens the native photo, video and audio choosers on the original tap. Cancel leaves no document or asset, and a selected PNG becomes a saved layer.
+      - 'The Concierge sheet at 390x844 and the Concierge column at 1440x900 are the one chat window: its model menu, Files, Tap to talk, Keep trying and Send lie inside the panel and a tap at each centre lands on it (the page on the window''s frame, the window on the control).'
+      - Send is live once a message is typed in the window's box.
     prerequisites: [runner:node, runtime:motion-engine-reviewed, runtime:sharp-playwright, service:postgres-disposable-35689, runtime:kernel-shared-ui]
     sideEffects: fixture-write
     isolation: {mode: disposable, cleanup: Close the fixture compositor and browser; drop only its unique SQL schema and role.}
@@ -1402,8 +1441,16 @@ cases:
       - With nothing saved the page declares editor / tap with the stage as its work, draws no "create or open" box, and its one primary is Add layer; the bottom bar is Layers, Add, Properties, Concierge, More in one row at the bottom, and no pane band sits above the work.
       - Add layer opens + Add with Text, Shape, Solid, Photo…, Video…, Audio… and Camera or light… all live without RP-MOT-01 placeholders; the sheet stays clear of the bottom bar; Text saves an untitled 1920×1080 composition whose layer is a timeline row, with Render the one primary and Play live.
       - The phone's Back closes an open sheet and the app stays; with the Composition row chosen the panel shows 1920 × 1080, 30 fps, 10 s, the work area and live Motion blur without RP-MOT-02 placeholders, never "No object selected".
+      - MEDIA-MOTION-RENDER-RANGE-001 verifies that a saved 0.5–0.6 second work area supplies the exact start and end ticks to the render request. Full composition still requests the entire same saved revision.
+      - MEDIA-MOTION-RENDER-SCOPE-001. Switching to a second composition clears the first render receipt and disables its refresh and download. Returning to the original composition restores its exact receipt and link.
+      - MEDIA-MOTION-QUICK-TEXT-001. A quick Text layer on a quick Solid has visible light pixels. The solid remains visible and the regular Add form retains its selected color.
+      - MEDIA-MOTION-RENDER-RESUME-001. After a busy metadata read a direct render link opens its saved composition and the visible Export sheet, with Download render enabled.
+      - MEDIA-MOTION-COCKPIT-RENDER-002. A ready render links to its exact protected standalone receipt and reopens the saved composition’s Export sheet.
+      - MEDIA-MOTION-RENDER-EXPIRED-001. Expired and removed render receipts explain how to start a new render. The original composition remains available from its list.
       - A diamond on the Position row adds a key at the current time and opens its editor; Undo removes it, Redo brings it back and is then disabled; Delete composition asks in a page sheet and Cancel keeps it; no browser alert, confirm or prompt opens.
+      - MEDIA-MOTION-HISTORY-RETRY-001. After the reply to a committed Undo is lost, the editor explains how to retry. The same request key recovers the already saved revision and enables Redo.
       - After a reload the first screen lists the saved composition with one + New, which opens a blank composition; Open… in the document menu reopens the saved one.
+      - Once the composition is saved, the Concierge from the bottom bar is the one chat window with exactly one live Summarize starter, and the page draws no greyed RP-ALL-01 placeholder.
     prerequisites: [runner:node, runtime:motion-engine-reviewed, runtime:sharp-playwright, service:postgres-disposable-35689, runtime:kernel-shared-ui]
     sideEffects: fixture-write
     isolation: {mode: disposable, cleanup: Close the fixture compositor and browser; drop only its unique SQL schema and role.}
@@ -1451,4 +1498,39 @@ cases:
       fixtures: [tests/application-fixture.mjs]
       cleanup: Close only owned compositor children/listeners, temporary media directory and unique fixture schema and role.
     limits: {timeoutMs: 300000, maxMemoryMb: 1536}
+    installation: never
+
+  - id: one-chat-window
+    name: Motion Studio's Concierge opens the one chat window, and its Close gives the editor back
+    purpose: Open Motion Studio inside the shipped Today page (the kernel platform export), standalone and as Create's Motion Studio screen, and press every concierge entry a person sees with Playwright's own actionability.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/motion-one-chat-window.test.mjs]}
+    expected:
+      - At 412x915 with touch and at 1440x900 with a mouse, every visible concierge entry opens Motion Studio's own one Jarvis chat window (/api/jarvis/?concierge=motion-studio&bot=motion-editor) and delivers turns to motion-editor with context.app motion-studio.
+      - On a phone the window's own Close closes the Concierge sheet (editor-concierge:hide), leaving no modal sheet or chat window on screen, and Layers then opens on the next tap.
+    prerequisites: [runner:node, browser:chromium, runtime:canonical-store-toolchain, source:kernel-shared-ui]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the exact owned browser contexts and loopback fixture. Only synthetic data is used; no model is called.
+    limits: {timeoutMs: 240000, maxMemoryMb: 1536}
+    installation: never
+
+  - id: tool-parity
+    name: Motion Studio tool parity for preview frame, canvas handles, timeline drag and history
+    purpose: "Verify CREATE-TOOL-MOTION-STUDIO-01, -04, -05 and -09 across HTTP routes, manifest/persona contracts, and live Chromium at 1440x900 and 412x915."
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/tool-parity.test.mjs]}
+    expected:
+      - "motion-preview returns a bounded revision-pinned PNG frame under 60 KiB with verified magic bytes and sha256, enforces own read grants, and is referenced in motion-editor.yaml."
+      - "Dragging layer position, corner scale and rotation handles on the canvas with mouse (1440x900) and touch (412x915) saves exact matching transform values."
+      - "Dragging layer timing bars, trim handles and keyframe diamonds in #timeline with mouse and touch saves exact matching timing and key ticks while tap/click still opens #keyEditor."
+      - "The Revision history sheet lists revisions matching motion-revision-history, Restore appends a non-destructive restored revision, and Redo steps back forward cleanly."
+    prerequisites: [runner:node, browser:chromium, runtime:motion-engine-reviewed, runtime:sharp-playwright, service:postgres-disposable-35689, runtime:kernel-shared-ui]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures: [tests/application-fixture.mjs]
+      cleanup: Close owned browser contexts, compositor children and unique fixture SQL schema/role; preserve shared PG35689.
+    limits: {timeoutMs: 240000, maxMemoryMb: 1536}
     installation: never

@@ -217,5 +217,6 @@ test('RP-OFF-07: two-person forced-RLS sharing enforces view, comment and edit r
  const sharesAndAudit=await asActor('alice').listShares(docId);
  assert.equal(sharesAndAudit.shares.length,0);
  const actions=new Set(sharesAndAudit.audit.map(a=>a.action));
- for(const expected of ['share_grant','view','export','denied','comment','edit','share_revoke'])assert.ok(actions.has(expected),`audit contains ${expected}`);
+ for(const expected of ['share_grant','denied','comment','edit','share_revoke'])assert.ok(actions.has(expected),`audit contains ${expected}`);
+ for(const readStamp of ['view','export'])assert.equal(actions.has(readStamp),false,`reads do not write ${readStamp} audit rows`);
 });

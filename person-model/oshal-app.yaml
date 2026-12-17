@@ -16,7 +16,7 @@ description: >-
   build Eavesdrop Business Cards for people in your conversations — exact counts, verbatim quoted
   receipts with assistant-voice playback, open asks and commitments beside their source quotes,
   per-person consent controls, and weekly topic trends. Opt-in, owner-private, no audio stored.
-version: 1.2.4
+version: 1.2.8
 runtime: process
 status: active
 scope: person

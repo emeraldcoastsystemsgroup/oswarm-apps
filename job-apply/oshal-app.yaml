@@ -11,9 +11,11 @@ rating:
       degrade: disable
 displayName: Job Apply
 description: >-
-  Submit an approved, packet-ready job application by driving the operator's real browser on a
-  desktop worker node. Push a ticket, it queues, the worker submits it, the ticket passes or fails.
-version: 1.1.10
+  Choose which connected device Career and Jarvis use when applying to jobs. Lists your connected
+  Open Swarm Orbit computers and browser workers, explains how to connect one when none are connected,
+  and runs the job-apply submission workflow.
+version: 1.2.0
+theme: light-blue
 testing:
   version: 1
   catalog: tests/test-lab.yaml
@@ -24,6 +26,18 @@ source:
   url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
   path: job-apply
   ref: main
+
+tools:
+  - name: job_apply_device_config
+    displayName: Job Apply Device Configuration
+    type: api
+    category: productivity
+    description: Read the Job Apply connected-device setting contract and the endpoints Career and Jarvis use to inspect or choose the connected device that applies to jobs.
+    executor: { executorType: api, apiEndpoint: "GET /api/job-apply/config" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    routingTags: [job-apply, career, connected-device, apply]
+    tags: [job-apply, route-backed]
 
 routes:
   - module: routes/review.js
@@ -92,7 +106,15 @@ summary:
   itemsPointer: /items
 
 ui:
-  static: []
+  static:
+    - toolName: job-apply-settings
+      label: Job Apply
+      icon: codicon codicon-send
+      iframeUrl: /api/job-apply/settings
+      section: top
+
+ribbon:
+  defaultView: job-apply-settings
 
 integrations:
   offers:

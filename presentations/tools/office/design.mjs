@@ -2,8 +2,16 @@
  * sheets, your documents, the selection bar and collaboration surfaces.
  */
 import{clone,uid,plain}from'./model.mjs';
+/** @description Whether the page that frames this editor owns the screen's one assistant (?assistant=host). @returns {boolean} */
+export const hostedAssistant=()=>new URLSearchParams(location.search).get('assistant')==='host';
+/**
+ * @description Who draws the document's app row when a page frames this editor: 'host' (the framing page draws it now),
+ * 'editor' (this editor does, and the page may take it), or '' (no such page: this editor always does).
+ * @returns {''|'host'|'editor'} The owner named by ?header=.
+ */
+export const hostedHeader=()=>{const value=new URLSearchParams(location.search).get('header');return value==='host'||value==='editor'?value:'';};
 import{state,notify,status,dirty,pristine,editable,currentPage,currentItem,edit,api}from'./state.mjs';
-import{guard,openDocument,newDocument,refreshDocuments,mayReplace}from'./files.mjs';
+import{guard,openDocument,newDocument,refreshDocuments,mayReplace,exportDocument}from'./files.mjs';
 import{fit,invalidate}from'./render.mjs';
 import{formatName,openGenerationAssistant}from'./entry-actions.mjs';
 import{openCommentsSheet,openSuggestChangesSheet,openShareSheet}from'./collab-ui.mjs';
@@ -62,9 +70,9 @@ function buildMenuList(items,planned,runRow){
 function bindHomeAndHeader({root,layers,act,menu,sheet}){
  const click=id=>()=>{const node=$(id);if(node.disabled)throw new Error('That action is not available right now.');node.click();};
  const inertNode=id=>$(id)?.disabled;
- const setView=view=>{root.dataset.officeView=view;document.documentElement.dataset.officeView=view;$('office-home').hidden=view!=='home';$('document-canvas').hidden=view==='home';};
+ const setView=view=>{root.dataset.officeView=view;document.documentElement.dataset.officeView=view;$('office-home').hidden=view!=='home';$('document-canvas').hidden=view==='home';if($('slide-notes-panel'))$('slide-notes-panel').hidden=view==='home'||state.model.kind!=='pptx';};
  const focusFirstLine=()=>requestAnimationFrame(()=>{if(root.dataset.officeView!=='document'||!editable())return;$('document-canvas').querySelector('.office-word-page [contenteditable=true]')?.focus({preventScroll:true});});
- const newMenu=anchor=>menu('New',[{label:'Blank document',id:'new-docx',run:()=>startNew('docx')},{label:'Presentation',id:'new-pptx',run:()=>startNew('pptx')},{label:'Spreadsheet',id:'new-xlsx',run:()=>startNew('xlsx')}],anchor);
+ const newMenu=anchor=>menu('New',[{label:'Blank document',id:'new-docx',run:()=>startNew('docx')},{label:'Presentation',id:'new-pptx',run:()=>startNew('pptx')},{label:'Spreadsheet',id:'new-xlsx',run:()=>startNew('xlsx')},'-',{label:'Recap a meeting…',id:'new-recap',run:()=>{window.location.assign('/api/presentations/recap/app');}}],anchor);
  async function startNew(kind){if(!await newDocument(kind))return;state.reading=false;setView('document');invalidate();notify();if(kind==='docx')focusFirstLine();}
  function paintHome(){
   const list=$('office-home-list'),rows=state.documents??[];
@@ -87,8 +95,9 @@ function bindHomeAndHeader({root,layers,act,menu,sheet}){
   requestAnimationFrame(()=>{input.focus();input.select();});return layer;
  }
  function exportSheet(){
-  const rows=make('div','office-export-rows'),row=(name,id)=>{const line=make('div','office-export-row'),btn=make('button','','Download');btn.type='button';btn.disabled=inertNode(id);btn.onclick=act(async()=>{await layers.closeAll();$(id).click();});line.append(make('span','office-export-name',name),btn);return line;};
+  const rows=make('div','office-export-rows'),row=(name,id,run)=>{const line=make('div','office-export-row'),btn=make('button','','Download');btn.type='button';btn.disabled=id?inertNode(id):state.busy||!state.permissions.export;if(run)btn.setAttribute('aria-label','Download '+name);btn.onclick=act(async()=>{await layers.closeAll();if(run)await run();else $(id).click();});line.append(make('span','office-export-name',name),btn);return line;};
   rows.append(row(formatName(state.model.kind)+' file (.'+state.model.kind+')','export-document'),row('PDF (.pdf)','export-pdf'),row('Plain text (.txt)','export-txt'),row('Editable project (.json)','export-json'));
+  if(state.model.kind==='docx')rows.append(row('Rich text (.rtf)',null,()=>exportDocument('rtf')));
   if(state.original)rows.append(row('Original import','download-original'));
   return sheet('Export',[],[rows]);
  }
@@ -111,23 +120,26 @@ function bindPanesAndFormat({root,foundation,layers,act,planned,sheet}){
   const open=root.dataset.editorConcierge==='open';pane=open?'concierge':'format';root.dataset.officePane=pane;
   const shellBtn=root.querySelector('.ef-panes [aria-controls$="-concierge"]');if(!open)lastShellOwns=Boolean(shellBtn?.hidden);
   for(const tab of tabs.querySelectorAll('[role=tab]')){const on=tab.dataset.pane===pane;tab.setAttribute('aria-selected',String(on));tab.tabIndex=on?0:-1;}
-  tabs.querySelector('[data-pane=concierge]').hidden=lastShellOwns&&!open;
+  const own=tabs.querySelector('[data-pane=concierge]');if(own)own.hidden=lastShellOwns&&!open;
  }
  function showPane(next){
   if(next==='concierge')foundation.showPanel('ai');
   else if(root.dataset.editorConcierge==='open')root.querySelector('.ef-shell').dispatchEvent(new CustomEvent('editor-concierge:hide'));
   pane=next;syncPane();requestAnimationFrame(fit);
  }
- for(const[key,label]of [['format','Format'],['concierge','Concierge']]){const tab=make('button','office-pane-tab',label);tab.type='button';tab.dataset.pane=key;tab.setAttribute('role','tab');tab.onclick=()=>showPane(key);tabs.append(tab);}
+ for(const[key,label]of hostedAssistant()?[['format','Format']]:[['format','Format'],['concierge','Concierge']]){const tab=make('button','office-pane-tab',label);tab.type='button';tab.dataset.pane=key;tab.setAttribute('role','tab');tab.onclick=()=>showPane(key);tabs.append(tab);}
  root.querySelector('.ef-body').append(tabs);
- const conciergeSheet=()=>sheet('Concierge',[$('office-ai')],[],{});
+ // The phone's Concierge sheet holds the one chat window: a chat sheet as tall as a sheet may be (office.css ds-chat),
+ // closed by the window's own Close too, which the editor shell hears on a desktop but which never reaches it from here.
+ const conciergeSheet=()=>{const layer=sheet('Concierge',[$('office-ai')],[],{chat:true});layer.dialog.addEventListener('editor-concierge:hide',()=>void layers.close(layer.dialog));return layer;};
  async function generate(){
   if(wide())showPane('concierge');else if(!layers.top()?.querySelector('#office-ai'))await conciergeSheet();
   openGenerationAssistant({foundation:{showPanel(){}},element:$('office-ai'),model:state.model});
  }
  const prompts=make('div','office-prompts'),draft=make('button','office-chip','Generate a draft');draft.type='button';draft.onclick=act(()=>generate());
  prompts.append(draft);
- $('office-ai').querySelector('.ef-assistant-composer')?.before(prompts);
+ // Above the window, never under it, so the window keeps the pane's height down to the rail's or the sheet's bottom.
+ $('office-ai')?.querySelector('.ef-assistant-log')?.before(prompts);
  new MutationObserver(()=>{syncPane();requestAnimationFrame(fit);}).observe(root,{attributes:true,attributeFilter:['data-editor-concierge']});
  const formatTabs=make('div','office-format-tabs');formatTabs.setAttribute('role','tablist');formatTabs.setAttribute('aria-label','Format');
  const properties=root.querySelector('.ef-properties');properties.prepend(formatTabs);
@@ -188,7 +200,7 @@ function bindToolbarsAndMenus({layers,act,planned,menu,sheet,click,inertNode,ins
  const insertItems=()=>{
   const kind=state.model.kind,item=(label,id)=>({label,id,run:click(id),disabled:inertNode(id)}),add=(label,type)=>({label,id:'insert-'+type,run:()=>insert(type),disabled:document.querySelector('[data-insert="'+type+'"]')?.disabled});
   const list=kind==='pptx'?[add('Text box','text'),add('Image','image'),add('Table','table'),add('Rectangle','rect'),add('Ellipse','ellipse'),'-',item('New slide','add-page')]:kind==='docx'?[item('Paragraph','add-paragraph'),add('Table','table'),add('Image','image'),'-',item('New page','add-page')]:[item('Row','add-row'),item('Column','add-column'),item('Sheet','add-page')];
-  return[...list,'-',{label:'Generate a draft…',id:'generate',run:()=>generate(),disabled:inertNode('generate-document')}];
+  return hostedAssistant()?list:[...list,'-',{label:'Generate a draft…',id:'generate',run:()=>generate(),disabled:inertNode('generate-document')}];
  };
  function moreItems(){
   const items=[{label:'Page setup…',id:'page-setup',run:()=>pageSetupSheet()},{label:'Print…',id:'print',run:()=>window.print()}];
@@ -206,7 +218,7 @@ function bindToolbarsAndMenus({layers,act,planned,menu,sheet,click,inertNode,ins
   const kind=state.model.kind;if(kind===barKind)return;barKind=kind;
   const first=kind==='pptx'?barItem('Slides','slides',()=>pagesSheet()):kind==='xlsx'?barItem('Sheets','sheets',()=>pagesSheet()):null;
   const comment=kind==='docx'?barItem('Comment','comment',()=>openCommentsSheet(layers,act)):null;
-  bar.replaceChildren(...[first,barItem('Format','format',()=>formatSheet()),barItem('Insert','insert',()=>sheet('Insert',[],[sheetMenu(insertItems())])),comment,barItem('Concierge','concierge',()=>conciergeSheet()),barItem('More','more',()=>sheet('More',[],[sheetMenu(moreItems())]))].filter(Boolean));
+  bar.replaceChildren(...[first,barItem('Format','format',()=>formatSheet()),barItem('Insert','insert',()=>sheet('Insert',[],[sheetMenu(insertItems())])),comment,hostedAssistant()?null:barItem('Concierge','concierge',()=>conciergeSheet()),barItem('More','more',()=>sheet('More',[],[sheetMenu(moreItems())]))].filter(Boolean));
  }
  const desk=$('office-desktop-tools'),deskInsert=make('button','office-tool','Insert ▾'),deskComment=make('button','office-tool','Comment'),deskMore=make('button','office-icon-action','⋯'),zoomLabel=make('label','office-zoom');
  deskInsert.type=deskComment.type=deskMore.type='button';deskInsert.setAttribute('aria-haspopup','dialog');deskComment.setAttribute('aria-haspopup','dialog');deskMore.setAttribute('aria-haspopup','dialog');deskMore.setAttribute('aria-label','More');deskMore.title='More';zoomLabel.append(make('span','office-sr-only','Zoom'),$('zoom'));
@@ -218,7 +230,7 @@ function bindToolbarsAndMenus({layers,act,planned,menu,sheet,click,inertNode,ins
 function hasContent(){
  const model=state.model;
  if(model.kind==='xlsx')return model.sheets.some(s=>Object.values(s.cells).some(c=>String(c?.value??'')!==''));
- if(model.kind==='pptx')return model.pages.some(p=>p.objects.length>0);
+ if(model.kind==='pptx')return model.pages.some(p=>p.objects.length>0||Boolean(p.notes));
  return model.pages.some(p=>p.blocks.some(b=>b.type!=='paragraph'||plain(b.runs).trim()!==''));
 }
 
@@ -232,16 +244,55 @@ function paintFacts(){
  $('office-doc-summary-title').textContent=model.kind==='pptx'?'Presentation':'Document';
 }
 
+/** The app row's own buttons a host may press by name; each keeps its own handler, guard and disabled state. */
+const HOST_COMMANDS=Object.freeze({edit:'office-edit',undo:'undo',redo:'redo',export:'office-export',document:'document-name',documents:'office-back'});
+
+/**
+ * @description Share the app row with a page that frames this editor and draws the document's one bar itself
+ * (?header=host|editor, see hostedHeader). That page moves the row with {type:'office-header',owner:'host'|'editor'}
+ * and presses its buttons with {type:'office-command',command}; this editor tells it the row's state
+ * ({type:'office-header-state',state}) whenever it changes and the canvas's scroll ({type:'office-scroll',top}).
+ * Messages are taken only from the direct parent on this origin and sent only to it.
+ * @param {{root:HTMLElement}} options The editor's root.
+ * @returns {{publish:Function}} publish() sends the row's state when it has changed (a no-op without a host).
+ */
+function bindHostRow({root}){
+ const mode=hostedHeader(),host=window.parent;
+ if(!mode||host===window)return{publish(){}};
+ const html=document.documentElement,post=message=>{try{host.postMessage(message,location.origin);}catch{/* the framing page has gone */}};
+ const own=owner=>{html.dataset.officeHeader=owner==='host'?'host':'editor';requestAnimationFrame(fit);};
+ let last='';
+ function publish(){
+  const usable=id=>!$(id).hidden&&!$(id).disabled;
+  const now={owner:html.dataset.officeHeader,ready:html.dataset.officeReady==='true',reading:root.hasAttribute('data-office-reading'),edit:usable('office-edit'),undo:usable('undo'),redo:usable('redo'),
+   export:Boolean(state.permissions.export)&&hasContent()&&!$('office-export').disabled,dirty:dirty(),busy:Boolean(state.busy),conflict:Boolean(state.conflict),
+   saveState:$('save-state').textContent,title:state.model.title||''};
+  const key=JSON.stringify(now);if(key===last)return;last=key;post({type:'office-header-state',state:now});
+ }
+ own(mode);
+ window.addEventListener('message',event=>{
+  const data=event.data;
+  if(event.source!==host||event.origin!==location.origin||!data||typeof data!=='object')return;
+  if(data.type==='office-header'){own(data.owner);publish();return;}
+  if(data.type==='office-command'&&Object.hasOwn(HOST_COMMANDS,data.command)){const button=$(HOST_COMMANDS[data.command]);if(button&&!button.disabled)button.click();}
+ });
+ let queued=0;
+ $('document-canvas').addEventListener('scroll',()=>{if(queued)return;queued=requestAnimationFrame(()=>{queued=0;post({type:'office-scroll',top:Math.round($('document-canvas').scrollTop)});});},{passive:true});
+ post({type:'office-header-ready'});
+ return{publish};
+}
+
 export function bindDesign({foundation,plannedControl,insert,removeItem,arrange,duplicate}){
  const root=$('office-root'),layers=createLayers(document),act=work=>guard(async event=>{await work(event);});
  const planned=(backlog,label,options={})=>plannedControl(document,{backlog,label,...options});
- const sheet=(title,nodes=[],extra=[],options={})=>{const layer=layers.create(title,'ds-sheet'+(options.half?' ds-half':''));layer.body.append(...extra);return layers.open(layer,{nodes,onClose:options.onClose});};
+ const sheet=(title,nodes=[],extra=[],options={})=>{const layer=layers.create(title,'ds-sheet'+(options.half?' ds-half':'')+(options.chat?' ds-chat':''));layer.body.append(...extra);return layers.open(layer,{nodes,onClose:options.onClose});};
  const menu=(title,items,anchor)=>{const layer=layers.create(title,'ds-menu');layer.body.append(buildMenuList(items,planned,item=>act(async()=>{await layers.close(layer.dialog);await item.run();})));return layers.open(layer,{anchor});};
  state.confirm=({title,message,action,danger=false})=>new Promise(resolve=>{let answer=false;const layer=layers.create(title,'ds-sheet ds-confirm'),row=make('div','office-dialog-actions'),cancel=make('button','','Cancel'),go=make('button',danger?'ds-danger-fill':'primary',action);cancel.type=go.type='button';if(danger)go.dataset.dsDestructive='';cancel.onclick=()=>void layers.close(layer.dialog);go.onclick=()=>{answer=true;void layers.close(layer.dialog);};row.append(cancel,go);layer.body.append(make('p','office-confirm-text',message),row);layers.open(layer,{onClose:()=>setTimeout(()=>resolve(answer))});});
  const home=bindHomeAndHeader({root,layers,act,menu,sheet});
  const panes=bindPanesAndFormat({root,foundation,layers,act,planned,sheet});
  const tools=bindToolbarsAndMenus({layers,act,planned,menu,sheet,click:home.click,inertNode:home.inertNode,insert,generate:panes.generate,formatSheet:panes.formatSheet,conciergeSheet:panes.conciergeSheet});
  const sel=bindSelectionAndCanvas({root,layers,act,menu,duplicate,arrange,removeItem});
+ const hostRow=bindHostRow({root});
  function refresh(){
   const view=root.dataset.officeView||'document',reading=state.reading&&view==='document',content=hasContent(),canExport=Boolean(state.permissions.export);
   const canStartEdit=Boolean(state.id?(state.accessRole==='owner'?state.permissions.change:state.canEdit):state.permissions.create);
@@ -252,7 +303,7 @@ export function bindDesign({foundation,plannedControl,insert,removeItem,arrange,
   root.toggleAttribute('data-office-reading',reading);document.documentElement.toggleAttribute('data-office-reading',reading);
   root.dataset.officeRail=state.model.kind==='docx'&&state.model.pages.length<2?'off':'on';
   for(const line of $('document-canvas').querySelectorAll('.office-word-page .office-rich-text'))line.toggleAttribute('data-office-empty',line.textContent==='');
-  tools.paintBar();tools.syncDesk();paintFacts();panes.syncPane();panes.applyFormatTab();sel.placeSelectionBar();
+  tools.paintBar();tools.syncDesk();paintFacts();panes.syncPane();panes.applyFormatTab();sel.placeSelectionBar();hostRow.publish();
  }
  home.setView('document');panes.syncPane();tools.paintBar();
  document.addEventListener('keydown',e=>{if(e.key==='Tab')document.documentElement.setAttribute('data-office-keyboard','');},true);

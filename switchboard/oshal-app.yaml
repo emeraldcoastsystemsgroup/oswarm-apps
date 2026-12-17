@@ -15,12 +15,13 @@ rating:
       degrade: disable
 displayName: Switchboard
 description: >-
-  Every line, one board. Switchboard pulls your mail, DMs, texts, calls, and social
-  mentions into a single prioritized stream — the Today board — so you triage your
-  whole day in one place instead of app-hopping. Reads run on your own connector
-  tokens; ranking and drafting run on the communications bot with cost captured
-  per user. Nothing is sent or posted without your say-so.
-version: 0.7.0
+  Every line, one board. Switchboard pulls your mail, DMs, texts, calls, and social mentions
+  into a single prioritized stream — the Today board — so you triage your whole day in one place
+  instead of app-hopping. The Streams desk manages your outbound posts CMS-style: drafts move
+  through review, approval, scheduling, and publish with per-channel variants and revision
+  history. Reads run on your own connector tokens; ranking and drafting run on the
+  communications bot with cost captured per user. Nothing is sent or posted without your say-so.
+version: 0.7.6
 testing:
   version: 1
   catalog: tests/test-lab.yaml
@@ -130,6 +131,16 @@ summary:
   tilesPointer: /tiles
   metricsPointer: /metrics
   itemsPointer: /items
+
+approvals:
+  path: /api/switchboard/streams/posts
+  itemsPointer: /approvals
+  approve:
+    method: POST
+    path: /api/switchboard/streams/posts/{id}/transition
+  decline:
+    method: POST
+    path: /api/switchboard/streams/posts/{id}/transition
 
 routes:
   - module: routes/home-summary.js

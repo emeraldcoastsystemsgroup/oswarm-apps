@@ -92,6 +92,23 @@ test('unchanged inputs and rejected invalid patches retain the exact current out
   assert.equal((await f.call(`/jobs/${id}`)).body.job.state, 'reconstructed');
 });
 
+
+test('APP-SCAN-PHOTO-REFUSAL-001 invalid photo batches preserve the saved scan and byte-identical STL', async () => {
+  const { id, images } = await readyJob(f);
+  const original = await stlExtent(id);
+  const invalid = ['malformed.png', Buffer.from('Synthetic text, not a PNG')];
+  const valid = ['new.png', await photo(40, 20)];
+  for (const batch of [[invalid], [valid, invalid]]) {
+    const refused = await f.uploadPhotos(id, batch);
+    assert.equal(refused.status, 422, JSON.stringify(refused.body));
+    const detail = await f.call(`/jobs/${id}`);
+    assert.equal(detail.body.job.state, 'reconstructed');
+    assert.deepEqual(detail.body.images.map(image => image.image_id).sort(), images.map(image => image.image_id).sort());
+    assert.deepEqual((await stlExtent(id)).bytes, original.bytes);
+    assert.match(refused.body.message, /could not read.*malformed[.]png.*PNG or JPEG/i);
+  }
+});
+
 function boxPly() {
   const pts = [];
   for (let a = 0; a <= 20; a += 1) for (let b = 0; b <= 16; b += 1) pts.push([a, b, 0], [a, b, 12]);

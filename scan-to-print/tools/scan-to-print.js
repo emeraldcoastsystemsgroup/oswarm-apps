@@ -5,6 +5,7 @@
   const state = { jobs: [], job: null, detail: null, capabilities: null, printers: [], profiles: null, viewer: null, showMask: false,
     outputEpoch: 0, outputsFresh: false, scaleDirty: false, suggestions: [], calibration: null, sourceError: null, viewGeneration: 0, loadGeneration: 0, savingCalibration: false };
 
+  const cadHandoffs = new Map();
   let scanEditor, scanAssistant;
   const calibrationKeys=['dim-x','dim-y','dim-z','res','smooth'];
   const calibrationSignature=()=>JSON.stringify(calibrationKeys.map(key=>$(key).value));
@@ -176,37 +177,62 @@
     (children || []).forEach((c) => node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c));
     return node;
   }
-  function toast(message, kind) {
+  function toast(message, kind, persist = false) {
     const t = $('toast');
     t.textContent = message;
     t.className = 'toast ' + (kind || 'info');
     t.hidden = false;
     clearTimeout(toast.timer);
-    toast.timer = setTimeout(() => { t.hidden = true; }, 5000);
+    if (!persist) toast.timer = setTimeout(() => { t.hidden = true; }, 5000);
   }
   const fmt = (v, d) => (Number.isFinite(Number(v)) ? Number(v).toFixed(d === undefined ? 1 : d) : '—');
 
   // ── Jobs ────────────────────────────────────────────────────────────────────
+  function objectNotes(jobs) {
+    const key = job => job.title.trim().replace(/\s+/g, ' ').toLowerCase();
+    const counts = new Map();
+    for (const job of jobs) counts.set(key(job), (counts.get(key(job)) || 0) + 1);
+    return jobs.map(job => {
+      if (counts.get(key(job)) < 2) return '';
+      const created = Date.parse(job.created_at);
+      const shortId = '#' + job.job_id.slice(0, 8);
+      if (!Number.isFinite(created)) return shortId;
+      const date = new Date(created).toLocaleString(undefined, {
+        month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+      });
+      return 'Created ' + date + ' · ' + shortId;
+    });
+  }
   async function loadJobs() {
     state.jobs = (await api('/jobs')).jobs;
     const list = $('job-list');
     list.replaceChildren();
     if (!state.jobs.length) list.appendChild(el('p', { class: 'muted', text: 'No objects yet.' }));
-    state.jobs.forEach((job) => {
+    const notes = objectNotes(state.jobs);
+    state.jobs.forEach((job, index) => {
+      const title = el('span', { class: 'job-title', text: job.title });
+      const name = el('span', { class: 'job-name' }, [title]);
+      if (notes[index]) name.appendChild(el('span', { class: 'job-note', text: notes[index] }));
       // A choice puts the object in view: on a phone the Objects sheet closes, even when it is the object already open.
       const item = el('button', { class: 'job-item' + (state.job && state.job.job_id === job.job_id ? ' active' : ''), onclick: () => { scanEditor?.showPanel(null); void openJob(job.job_id).catch(e=>toast(e.message,'error')); } }, [
-        el('span', { class: 'job-title', text: job.title }),
+        name,
         el('span', { class: 'badge ' + job.state, text: job.state }),
       ]);
       list.appendChild(item);
     });
   }
   /** A new object is named for today and opened at 1 Capture; its name is edited in place (no prompt, DS-30). */
-  async function createJob() {
+  async function allocateJob() {
     const title = 'Object · ' + new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
     const { job } = await api('/jobs', { method: 'POST', json: { title } });
-    await loadJobs();
-    await openJob(job.job_id);
+    if (typeof job?.job_id !== 'string' || !job.job_id) throw Error('The scan service did not confirm the new object.');
+    return job.job_id;
+  }
+  async function createJob() {
+    if (photoObjectStarting) throw Error('Wait for the selected photos to be attached to the new scan.');
+    const jobId = await allocateJob();
+    await openJob(jobId);
+    return jobId;
   }
   async function openJob(jobId) {
     if(state.savingCalibration){toast('Wait for the calibration save.','error');return;}
@@ -284,8 +310,9 @@
     for (const part of document.querySelectorAll('.stp-mode[data-stp-mode]')) part.hidden = part.dataset.stpMode !== mode;
     const take = $('take-photos'); if (take) take.hidden = mode !== 'photos';
   }
-  /** The start card's other ways in: an object named for today, then that source's file picker. */
+  /** Open the photo chooser during its click so even slow creation cannot consume the browser gesture. */
   async function startWith(mode) {
+    if (mode === 'photos') { setMode(mode); $('photos').click(); return; }
     if (!state.job) await createJob();
     if (!state.job) return;
     setMode(mode);
@@ -335,13 +362,19 @@
     syncMeasure();
     $('download-stl').hidden = !stl; if (stl) { $('download-stl').href = BASE + '/jobs/' + state.job.job_id + '/artifacts/stl?download'; $('download-stl').setAttribute('download', fileName(state.job.title, 'stl')); }
     $('take-photos').className = complete ? 'ghost' : 'primary'; $('take-photos').textContent = complete ? 'Take more photos' : 'Take a photo';
-    for (const id of ['video-pick', 'pointcloud-row', 'reconstruct', 'mode-video', 'mode-lidar']) if ($(id)) $(id).hidden = !may;
+    for (const id of ['video-pick', 'pointcloud-row', 'reconstruct', 'mode-video', 'mode-lidar', 'depth-panel']) if ($(id)) $(id).hidden = !may;
   }
   const OPEN_KEY = 'scan-to-print:open-object';
   /** True when the scale has one positive measurement, typed now or saved with the object. */
+  function hasFiducialScale() {
+    const raw = $('fiducial-mm') ? $('fiducial-mm').value : '';
+    const mm = raw !== '' ? Number(raw) : Number(state.job?.settings?.fiducialMm);
+    if (!Number.isFinite(mm) || mm < 5 || mm > 500) return false;
+    return Boolean((state.detail?.images || []).some((img) => img.silhouette && img.silhouette.fiducial && img.silhouette.fiducial.detected));
+  }
   function measured() {
     const typed = Number($('dim-x').value || $('dim-y').value || $('dim-z').value);
-    return (Number.isFinite(typed) && typed > 0) || Boolean(state.job && (state.job.known_dimensions || []).length);
+    return (Number.isFinite(typed) && typed > 0) || Boolean(state.job && (state.job.known_dimensions || []).length) || hasFiducialScale();
   }
   /** The visible width field mirrors Width X; Make 3D model waits for a measurement. */
   function syncMeasure() {
@@ -356,9 +389,9 @@
   }
   /** The phone's one first step: an object (named for today when none is open), then the guided camera, or the phone camera app. */
   async function takePhotos() {
+    if (!camAvailable()) { startWith('photos'); return; }
     if (!state.job) await createJob();
     if (!state.job) return;
-    if (!camAvailable()) { $('photos').click(); return; }
     await openCamera();
     if ($('camera-panel').hidden) $('photos').click();
   }
@@ -407,6 +440,7 @@
     clearOutputs('Photos changed. Reconstruct to refresh the model and downloads.');
     try { await api('/jobs/' + state.job.job_id + '/images/' + imageId, { method: 'DELETE' }); await openJob(state.job.job_id); } catch (e) { toast(e.message, 'error'); }
   }
+  let photoObjectStarting = false;
   async function uploadPhotos(files) {
     if (!files.length) return;
     const limits = uploadLimits();
@@ -414,19 +448,38 @@
     const plan = limits ? planUpload(chosen, limits.imageBytes, limits.requestBytes, limits.imagesPerRequest) : { batches: [chosen.slice(0, 12)], refused: [] };
     const skipped = plan.refused.length ? ' Not sent (over ' + sizeText(limits.imageBytes) + '): ' + plan.refused.map((f) => f.name).join(', ') + '.' : '';
     if (!plan.batches.length) { toast(plan.refused.length === 1 ? tooLargeText(plan.refused[0], limits.imageBytes, 'Use the camera here, or a smaller photo.') : 'No photo was sent.' + skipped, 'error'); return; }
-    clearOutputs('Photos changed. Assign the views, then reconstruct.');
-    let markers = 0;
+    const generation = state.loadGeneration;
+    let jobId = state.job?.job_id, markers = 0, startedObject = false, uploaded = false;
+    const sameSelection = () => startedObject
+      ? state.loadGeneration === generation && !state.job
+      : state.job?.job_id === jobId;
     try {
-      toast('Extracting silhouettes…');
+      if (!jobId) {
+        if (photoObjectStarting) { toast('Wait for the new scan to open before adding more photos.', undefined, true); return; }
+        photoObjectStarting = startedObject = true;
+        toast('Creating the scan object…', undefined, true);
+        jobId = await allocateJob();
+        if (!sameSelection()) throw Error('A different scan opened while creating the new object. Choose the photos again.');
+      }
+      toast('Checking photos and extracting silhouettes…', undefined, true);
       for (const batch of plan.batches) {
         const form = new FormData();
         batch.forEach((f) => form.append('images', f, f.name));
-        const out = await api('/jobs/' + state.job.job_id + '/images', { method: 'POST', body: form });
+        const out = await api('/jobs/' + jobId + '/images', { method: 'POST', body: form });
+        if (!uploaded && sameSelection()) clearOutputs('Photos changed. Assign the views, then reconstruct.');
+        uploaded = true;
         markers += out.viewsFromMarkers || 0;
       }
-      await openJob(state.job.job_id);
+      if (!sameSelection()) { toast('Photos were added to the original scan.'); return; }
+      toast('Opening the scan with the selected photos…', undefined, true);
+      await openJob(jobId);
       toast((markers ? 'Photos added; ' + markers + ' view' + (markers === 1 ? '' : 's') + ' read from the orientation cube.' : 'Photos added.') + skipped, skipped ? 'error' : undefined);
-    } catch (e) { await openJob(state.job.job_id).catch(() => undefined); toast(e.message, 'error'); }
+    } catch (e) {
+      if (jobId && sameSelection()) void openJob(jobId).catch(() => undefined);
+      toast(e.message, 'error');
+    } finally {
+      if (startedObject) photoObjectStarting = false;
+    }
   }
   async function uploadVideo(file) {
     if (!file) return;
@@ -435,7 +488,13 @@
     clearOutputs('Capture changed. Assign the new views, then reconstruct.');
     const form = new FormData();
     form.append('video', file, file.name);
-    try { toast('Extracting frames…'); const out = await api('/jobs/' + state.job.job_id + '/video', { method: 'POST', body: form }); await openJob(state.job.job_id); toast(out.frames + ' frames added. Use "Suggest views from the video", or assign the square-on ones by hand.'); } catch (e) { toast(e.message, 'error'); }
+    try {
+      toast('Extracting frames…');
+      const out = await api('/jobs/' + state.job.job_id + '/video', { method: 'POST', body: form });
+      await openJob(state.job.job_id);
+      if (out.frames > 0) await suggestViews().catch(() => undefined);
+      toast(out.frames + ' frames added. Confirm the suggested views or assign frames by hand.');
+    } catch (e) { toast(e.message, 'error'); }
   }
   async function uploadPointCloud(file) {
     if (!file) return;
@@ -479,10 +538,40 @@
     $('res').min = limits.resolution.min; $('res').max = limits.resolution.max; $('res').value = s.resolution || limits.resolution.default;
     $('smooth').min = limits.smoothIterations.min; $('smooth').max = limits.smoothIterations.max; $('smooth').value = s.smoothIterations === undefined ? limits.smoothIterations.default : s.smoothIterations;
     $('res-label').textContent = $('res').value; $('smooth-label').textContent = $('smooth').value;
+    if ($('symmetry')) $('symmetry').value = s.symmetry === 'x' || s.symmetry === 'y' ? s.symmetry : '';
+    if ($('fiducial-mm')) $('fiducial-mm').value = s.fiducialMm !== undefined && s.fiducialMm !== null ? s.fiducialMm : '';
+    if ($('pc-nozzle')) $('pc-nozzle').value = s.nozzleMm !== undefined ? s.nozzleMm : 0.4;
+    if ($('pc-layer')) $('pc-layer').value = s.layerHeightMm !== undefined ? s.layerHeightMm : 0.2;
+    if ($('pc-perimeters')) $('pc-perimeters').value = s.perimeters !== undefined ? s.perimeters : 2;
+    syncMeasure();
+  }
+  function readBuildOptions() {
+    const settings = { resolution: Number($('res').value), smoothIterations: Number($('smooth').value) };
+    const sym = $('symmetry') ? $('symmetry').value : '';
+    if (sym === 'x' || sym === 'y') settings.symmetry = sym;
+    if ($('fiducial-mm')) {
+      const fidRaw = $('fiducial-mm').value.trim();
+      if (fidRaw !== '') {
+        const fid = Number(fidRaw);
+        if (!Number.isFinite(fid) || fid < 5 || fid > 500) throw new Error('Fiducial square size must be between 5 and 500 mm.');
+        settings.fiducialMm = fid;
+      } else { settings.fiducialMm = null; }
+    }
+    const nozzle = $('pc-nozzle') && $('pc-nozzle').value !== '' ? Number($('pc-nozzle').value) : null;
+    const layer = $('pc-layer') && $('pc-layer').value !== '' ? Number($('pc-layer').value) : null;
+    const perims = $('pc-perimeters') && $('pc-perimeters').value !== '' ? Number($('pc-perimeters').value) : null;
+    if (nozzle !== null && Number.isFinite(nozzle)) settings.nozzleMm = nozzle;
+    if (layer !== null && Number.isFinite(layer)) settings.layerHeightMm = layer;
+    if (perims !== null && Number.isFinite(perims)) settings.perimeters = perims;
+    if (settings.nozzleMm !== undefined && settings.layerHeightMm !== undefined && settings.layerHeightMm > settings.nozzleMm) {
+      throw new Error('Layer height cannot exceed nozzle diameter.');
+    }
+    return settings;
   }
   async function reconstruct() {
     try { await saveDimensions(); } catch (e) { toast(e.message, 'error'); return; }
-    const settings = { resolution: Number($('res').value), smoothIterations: Number($('smooth').value) };
+    let settings;
+    try { settings = readBuildOptions(); } catch (e) { toast(e.message, 'error'); return; }
     const jobId = state.job.job_id;
     clearOutputs('Reconstructing. Previous outputs are unavailable.');
     const epoch = state.outputEpoch;
@@ -525,6 +614,12 @@
       ['Mesh', report.triangleCount + ' facets, ' + report.vertexCount + ' vertices · χ = ' + report.validation.eulerCharacteristic],
       ['Printable', report.printable ? 'yes — watertight, consistently wound, outward-facing' : 'NO — ' + report.validation.openEdges + ' open edges, ' + report.validation.degenerate + ' degenerate facets'],
     ];
+    if (report.printChecks) {
+      const pc = report.printChecks;
+      const summary = pc.failures && pc.failures.length ? pc.failures.join('; ')
+        : 'passed (min wall ' + fmt(pc.minWallMm, 2) + ' mm, max overhang ' + fmt(pc.maxOverhangDeg, 0) + '°)';
+      rows.push(['Print checks', summary]);
+    }
     const dl = el('dl', {}, rows.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })]));
     card.appendChild(dl);
     if (report.warnings.length) card.appendChild(el('ul', { class: 'warnings' }, report.warnings.map((w) => el('li', { text: w }))));
@@ -532,7 +627,7 @@
     const links = el('p', { class: 'downloads' });
     ['stl', 'obj', 'svg', 'report', 'gcode'].forEach((k) => { if (artifacts[k]) links.appendChild(el('a', { href: BASE + '/jobs/' + state.job.job_id + '/artifacts/' + k + '?download', text: k.toUpperCase() })); });
     if (artifacts.stl) ['glb', 'usdz'].forEach((k) => links.appendChild(el('a', { href: BASE + '/jobs/' + state.job.job_id + '/artifacts/' + k + '?download', text: k.toUpperCase() })));
-    if (artifacts.contours) links.appendChild(el('button', { class: 'link', text: 'Open in CAD Studio →', title: 'The front / top / right outlines become a real CAD part (holes, fillets, STEP)', onclick: openInCadStudio }));
+    if (artifacts.contours) links.appendChild(el('span', { id: 'cad-handoff' }, [cadHandoffControl(state.job)]));
     card.appendChild(links);
     if (artifacts.svg) $('drawing').src = BASE + '/jobs/' + state.job.job_id + '/artifacts/svg?t=' + Date.parse(state.job.updated_at);
     renderExport(artifacts); $('open-export').disabled = !state.outputsFresh; renderSteps();
@@ -677,12 +772,28 @@
     anchor.replaceWith(input, save); input.focus();
   }
   async function removePrinter(id) { try { await api('/printers/' + id, { method: 'DELETE' }); await loadPrinters(); } catch (e) { toast(e.message, 'error'); } }
+  function formatLiveProgress(status) {
+    if (!status || !status.ok) return null;
+    const st = String(status.state || '').toLowerCase();
+    const raw = typeof status.progress === 'number' && Number.isFinite(status.progress) ? status.progress
+      : (status.detail && typeof status.detail.percent === 'number' && Number.isFinite(status.detail.percent) ? status.detail.percent : null);
+    const pct = raw !== null ? Math.max(0, Math.min(100, Math.round(raw))) : null;
+    if (pct !== null && (st === 'printing' || st === 'paused' || st === 'preparing')) return st + ' ' + pct + ' %';
+    return st || null;
+  }
+  function submissionStatusText(s) {
+    const live = s && s.liveStatus;
+    if (live && live.ok) return formatLiveProgress(live) || s.state;
+    if (live && !live.ok) return s.state + ' (offline)';
+    return s.state;
+  }
   async function printerStatus(id) {
     try {
-      const out = await api('/printers/' + id + '/status', { method: 'POST' });
+      const out = await api('/printers/' + id + '/status', { method: 'GET' });
       const d = out.status.detail || {};
-      const extra = isBambu(out.printer) ? (d.percent != null && out.status.state === 'printing' ? ' · ' + d.percent + '%, ' + d.remainingMinutes + ' min left' : '') + (d.signatureRequired ? ' · starts only from the printer (Developer Mode off)' : ' · oshal can start prints') : '';
-      toast(out.printer.label + ': ' + out.status.state + extra, 'ok');
+      const headline = formatLiveProgress(out.status) || out.status.state;
+      const extra = isBambu(out.printer) ? (d.remainingMinutes != null && out.status.state === 'printing' ? ' · ' + d.remainingMinutes + ' min left' : '') + (d.signatureRequired ? ' · starts only from the printer (Developer Mode off)' : ' · Open Swarm can start prints') : '';
+      toast(out.printer.label + ': ' + headline + extra, 'ok');
     } catch (e) { toast('Printer did not answer: ' + ((e.body && e.body.status && e.body.status.detail && e.body.status.detail.message) || (e.body && e.body.status && e.body.status.state) || e.message), 'error'); }
   }
   function renderPrint(artifacts) {
@@ -714,7 +825,11 @@
       const { submissions } = await api('/jobs/' + state.job.job_id + '/submissions');
       const list = $('submissions');
       list.replaceChildren();
-      submissions.forEach((s) => list.appendChild(el('li', { class: s.state }, [el('span', { text: new Date(s.created_at).toLocaleString() + ' · ' + s.file_name + ' · ' + s.state + (s.failure_reason ? ' — ' + s.failure_reason : '') })])));
+      submissions.forEach((s) => {
+        const cls = s.liveStatus && s.liveStatus.ok && s.liveStatus.state ? String(s.liveStatus.state).toLowerCase() : s.state;
+        const statusText = submissionStatusText(s);
+        list.appendChild(el('li', { class: cls }, [el('span', { text: new Date(s.created_at).toLocaleString() + ' · ' + s.file_name + ' · ' + statusText + (s.failure_reason ? ' — ' + s.failure_reason : '') })]));
+      });
     } catch (_) { /* the list is informational */ }
   }
 
@@ -727,22 +842,85 @@
     if (build.code === 'capability_unavailable') return "CAD Studio's engine is not answering on this installation, so the part cannot be made there right now.";
     return build.error || build.reason || out.message || out.error || '';
   }
+  const cadHandoffKey = job => job.job_id + '|' + job.updated_at;
+  function cadHandoffControl(job) {
+    const receipt = cadHandoffs.get(cadHandoffKey(job));
+    if (receipt?.modelId) return el('a', { href: '/api/cad-studio/app?model=' + encodeURIComponent(receipt.modelId),
+      target: '_blank', rel: 'noopener', text: 'Open saved CAD part' });
+    if (receipt?.status === 'waiting' || receipt?.status === 'uncertain') {
+      const text = receipt.status === 'waiting'
+        ? 'Still waiting for CAD Studio. '
+        : 'Scan to Print could not confirm the save. Check the CAD part list before trying again. ';
+      return el('span', {}, [
+        el('span', { role: 'status', text }),
+        el('a', { href: '/api/cad-studio/app', target: '_blank', rel: 'noopener', text: 'Check CAD Studio' }),
+      ]);
+    }
+    const text = receipt?.status === 'reading' ? 'Reading scan outlines…' : receipt ? 'Creating CAD part…' : 'Create CAD part';
+    const button = el('button', { class: 'link', type: 'button', text,
+      title: 'Use the front, top and right outlines to create a CAD part', onclick: openInCadStudio });
+    button.disabled = Boolean(receipt);
+    return button;
+  }
+  function refreshCadHandoff() {
+    $('cad-handoff')?.replaceChildren(cadHandoffControl(state.job));
+  }
+  function refreshCadReceipt(key) {
+    if (state.job && state.outputsFresh && cadHandoffKey(state.job) === key) refreshCadHandoff();
+  }
+  async function createCadPart(receipt, jobId, title, contours, current, key) {
+    receipt.status = 'creating';
+    refreshCadReceipt(key);
+    const waiting = setTimeout(() => {
+      receipt.status = 'waiting';
+      refreshCadReceipt(key);
+    }, 12000);
+    try {
+      const body = { title, base: { kind: 'contours', views: contours.views, size: contours.sizeMm }, source: { kind: 'scan', jobId, title } };
+      const res = await fetch('/api/cad-studio/models', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      if ([404, 401, 403].includes(res.status)) {
+        receipt.status = 'refused';
+        throw new Error('CAD Studio is not installed on this swarm, or you are not granted access to it.');
+      }
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status < 500) receipt.status = 'refused';
+        throw new Error(cadRefusal(out) || ('HTTP ' + res.status));
+      }
+      if (typeof out.model?.model_id !== 'string' || !/^[a-f0-9-]{36}$/i.test(out.model.model_id)) {
+        throw new Error('CAD Studio did not return a part link. Check Your parts in CAD Studio.');
+      }
+      receipt.modelId = out.model.model_id;
+      if (current()) toast('CAD part created. Open the saved part to continue.', 'ok');
+    } catch (e) {
+      if (receipt.status !== 'refused') receipt.status = 'uncertain';
+      if (current()) toast(receipt.status === 'uncertain' && e.name === 'TypeError'
+        ? 'CAD Studio did not confirm the save. Check its part list before trying again.' : e.message, 'error');
+    } finally {
+      clearTimeout(waiting);
+    }
+  }
   async function openInCadStudio() {
     if (!state.job || !state.outputsFresh) return;
     const { job_id: jobId, title, updated_at: revision } = state.job, epoch = state.outputEpoch;
+    const key = cadHandoffKey(state.job);
+    if (cadHandoffs.has(key)) return;
     const current = () => state.job && state.job.job_id === jobId && state.job.updated_at === revision
       && state.outputsFresh && state.outputEpoch === epoch;
+    const receipt = { status: 'reading' };
+    cadHandoffs.set(key, receipt);
+    refreshCadHandoff();
     try {
-      const contours = await api('/jobs/' + jobId + '/artifacts/contours');
-      if (!current()) return;
-      const res = await fetch('/api/cad-studio/models', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, base: { kind: 'contours', views: contours.views, size: contours.sizeMm }, source: { kind: 'scan', jobId, title } }) });
-      if (res.status === 404 || res.status === 401 || res.status === 403) throw new Error('CAD Studio is not installed on this swarm, or you are not granted access to it.');
-      const out = await res.json().catch(() => ({}));
-      if (!current()) return;
-      if (!res.ok) throw new Error(cadRefusal(out) || ('HTTP ' + res.status));
-      toast('Opened in CAD Studio as "' + out.model.title + '" (revision ' + out.model.revision + ').', 'ok');
-      (window.top || window).location.assign('/cockpit/?app=cad-studio');
-    } catch (e) { if (current()) toast(e.message, 'error'); }
+      const contours = await api('/jobs/' + jobId + '/artifacts/contours', { signal: AbortSignal.timeout(65000) });
+      if (current()) await createCadPart(receipt, jobId, title, contours, current, key);
+    } catch (e) {
+      if (current()) toast(e.name === 'TimeoutError' ? 'The scan outlines took too long to load. No CAD part was submitted. Try again shortly.' : e.message, 'error');
+    } finally {
+      if (!receipt.modelId && receipt.status !== 'uncertain') cadHandoffs.delete(key);
+      refreshCadReceipt(key);
+    }
   }
 
   // ── ADR-139: an image sent from elsewhere becomes the first photo of a new job ──
@@ -947,6 +1125,10 @@
       if (document.activeElement !== $('measure-width')) $('measure-width').value = $('dim-x').value;
       $('make-model').disabled = !measured();
     }));
+    if ($('fiducial-mm')) $('fiducial-mm').addEventListener('input', () => {
+      clearOutputs('Fiducial size changed. Reconstruct to refresh the model and downloads.');
+      $('make-model').disabled = !measured();
+    });
     $('res').addEventListener('input', () => { $('res-label').textContent = $('res').value; clearOutputs('Settings changed. Reconstruct to refresh the model and downloads.'); });
     $('smooth').addEventListener('input', () => { $('smooth-label').textContent = $('smooth').value; clearOutputs('Settings changed. Reconstruct to refresh the model and downloads.'); });
     ['pc-voxel', 'pc-units', 'pc-up', 'pc-seal'].forEach((id) => $(id).addEventListener('change', () => {
@@ -971,8 +1153,10 @@
   }
   if (typeof window !== 'undefined') {
     window.ScanToPrintApp = {
-      BASE, api, toast, ask, fmt, fileName,
+      BASE, api, toast, ask, fmt, fileName, clearOutputs,
       getJob: () => state.job,
+      getDetail: () => state.detail,
+      getCapabilities: () => state.capabilities,
       isFresh: () => state.outputsFresh,
       getViewer: () => state.viewer,
       reloadJob: () => (state.job ? openJob(state.job.job_id) : Promise.resolve()),

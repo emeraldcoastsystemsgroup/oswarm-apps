@@ -19,7 +19,7 @@ description: >-
   Google Places, your tastes and allergies remembered, and a one-tap hand-off into
   Uber Eats at your address with the restaurant you chose. Other swarm bots can ask
   it to find food.
-version: 1.5.5
+version: 1.5.10
 status: active
 
 source:
@@ -79,14 +79,18 @@ tools:
       properties:
         query: { type: string, description: "The craving, cuisine or restaurant name; empty lists restaurants" }
         address: { type: string, description: "The delivery address; omit to use the diner's saved address" }
+        avoid: { type: string, description: "Allergies or diet the diner named in this conversation, such as \"I am allergic to peanuts\"; the saved ones always apply" }
       required: [query]
     usageInstructions: >-
-      Call with {query} and, when the diner names one, {address}. Use the returned items as the only source of
-      restaurants: each has placeId, name, cuisine, rating, priceLabel, openNow, delivery, distanceKm and uberUrl.
-      There are no menus or prices here: the diner chooses dishes in Uber Eats. To order, call open-uber-eats with
-      the placeId. A 400 address_required means the diner must give a delivery address first; a 503 with a message
-      means the restaurant source is unavailable, say that message, never that nothing matched. The answer's
-      served field is "live" or "saved" (results kept from an earlier search, savedAt says when; savedNote says why).
+      Call with {query} and, when the diner names one, {address}; put every allergy or diet the diner named in this
+      conversation in {avoid}. Use the returned items as the only source of restaurants: each has placeId, name,
+      cuisine, rating, priceLabel, openNow, delivery, distanceKm and uberUrl. The server has already held back every
+      restaurant named for an allergen the diner avoids (their saved allergies and diet plus avoid): allergy.restrictions
+      names what they avoid and allergy.heldBack each restaurant held back and why; never offer a held one, and say it
+      was held back. There are no menus or prices here: the diner chooses dishes in Uber Eats. To order, call
+      open-uber-eats with the placeId. A 400 address_required means the diner must give a delivery address first; a 503
+      with a message means the restaurant source is unavailable, say that message, never that nothing matched. The
+      answer's served field is "live" or "saved" (results kept from an earlier search, savedAt says when; savedNote says why).
     routingTags: [food, restaurants, delivery]
     skills: [restaurant-search, dietary-awareness]
     tags: [eats, route-backed]
@@ -95,23 +99,48 @@ tools:
     displayName: Open in Uber Eats
     type: api
     category: commerce
-    description: Hand the diner off into Uber Eats at their delivery address with the chosen restaurant searched. Nothing is ordered or paid in oshal.
+    description: Hand the diner off into Uber Eats at their delivery address with the chosen restaurant searched. Nothing is ordered or paid in Open Swarm.
     executor: { executorType: api, apiEndpoint: "POST /api/eats/order" }
     defaultAuthMode: ask
     requiresApproval: true
     inputSchema:
       type: object
       properties:
-        placeId: { type: string, description: "The restaurant's placeId from search-restaurants" }
+        placeId: { type: string, description: "The restaurant's placeId from search-restaurants or the screen" }
         address: { type: string, description: "The delivery address; omit to use the diner's saved address" }
+        avoid: { type: string, description: "Allergies or diet the diner named in this conversation; the saved ones always apply" }
       required: [placeId]
     usageInstructions: >-
       Call only after the diner chose a restaurant and asked to order from it. It records the hand-off and returns
       checkoutUrl, the Uber Eats page at the diner's address with that restaurant searched; give the diner that link.
-      The diner picks the dishes, confirms the address and pays in Uber Eats. Never say an order was placed.
+      The diner picks the dishes, confirms the address and pays in Uber Eats. Never say an order was placed. A 409
+      allergy_conflict means the restaurant is held back for the diner's allergies or diet: say its message and offer
+      another place.
     routingTags: [food, checkout, handoff]
     skills: [checkout-handoff]
     tags: [eats, route-backed, approval-required]
+
+  - name: remember-eats-note
+    displayName: Remember a Diner Note
+    type: api
+    category: commerce
+    description: Keep an allergy, diet, favourite or budget the diner states, so every later restaurant search and hand-off holds by it.
+    executor: { executorType: api, apiEndpoint: "POST /api/eats/notes" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        note: { type: string, description: "The short note to keep, such as \"peanut allergy\" or \"loves spicy food\"" }
+        said: { type: string, description: "The diner's own words this turn that state it, copied exactly" }
+      required: [note, said]
+    usageInstructions: >-
+      Call when the diner states an allergy, intolerance, diet, favourite or budget worth keeping, with said copied
+      from their own words this turn. A note their words do not state is not kept (remembered comes back empty). The
+      diner sees every kept note, and can forget it, in Settings under What the concierge remembers.
+    routingTags: [food, preferences, allergies]
+    skills: [preference-learning, dietary-awareness]
+    tags: [eats, route-backed]
 
   - name: ask-eats-concierge
     displayName: Ask Eats Concierge
@@ -165,11 +194,24 @@ routes:
     auth: service-or-oidc   # what server.ts ACTUALLY mounts (ADR-085 D2)
     requiresContext: true
 
+  - module: routes/eats-routes.js
+    factory: createEatsReplyCheckRoutes
+    mountPath: /api/eats/reply-check
+    method: POST
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
 migrations:
   - migrations/040-eats-platform.sql
   - migrations/041-eats-place-cache.sql
 
 chatBot: eats-concierge
+replyCheck:
+  path: /api/eats/reply-check
+  label: Allergy check
+  unavailable: Allergy check could not run for this reply. Check each dish against your allergies before ordering.
 
 ticketType: eats
 workflow:

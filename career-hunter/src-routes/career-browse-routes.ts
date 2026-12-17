@@ -184,7 +184,7 @@ function getBrowse(req: Request, res: Response): void {
     const exclusions=require('../lib/career-job-feedback').read(userPaths(userSub).userDir);
     const result = {...fetchBrowsePage(db, query, exclusions),exclusions};
     const saved = boardState.readBoardState(userPaths(userSub).userDir);
-    result.jobs = result.jobs.map(job => boardState.decorateJob(saved,job));
+    result.jobs = boardState.sortPinnedFirst(result.jobs.map(job => boardState.decorateJob(saved,job)));
     logger.info({
       userSub,
       searched: !!result.pooled,

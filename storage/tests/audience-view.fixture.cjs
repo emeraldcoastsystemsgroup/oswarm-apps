@@ -14,7 +14,7 @@ function homeSummary(iso) {
   const metrics = [{ id: 'code-target', label: 'Saved code target', value: 'github' }, { id: 'files-target', label: 'Saved file target', value: 'dropbox' }];
   const items = [
     { text: 'Storage preferences', detail: 'Saved ' + iso(-3), tone: 'neutral', fix: 'storage-settings', actions: [] },
-    { text: 'Shows explicitly saved target preferences. Automatic means nothing is saved, so the default target is in use: OSHAL (local), unless GitHub is connected (code) or Dropbox or Google Drive is connected (files). Storage Settings and the Storage assistant show that default as the current target. A saved target is not evidence of a live connection, a successful export or provider free space. Browse and export through the existing Files surface.', tone: 'neutral', fix: 'storage-settings' },
+    { text: 'Shows explicitly saved target preferences. Automatic means nothing is saved, so the default target is in use: Open Swarm (local), unless GitHub is connected (code) or Dropbox or Google Drive is connected (files). Storage Settings and the Storage assistant show that default as the current target. A saved target is not evidence of a live connection, a successful export or provider free space. Browse and export through the existing Files surface.', tone: 'neutral', fix: 'storage-settings' },
   ];
   return { metrics, tiles: metrics, items, asOf: iso(0), partial: false };
 }
@@ -31,8 +31,8 @@ module.exports = ({ iso }) => ({
     company: {
       stats: 4, sections: ['local-files', 'stores'],
       text: ['Productivity · Storage', 'Code → GitHub · Files → Dropbox', 'Targets saved 3 h ago.', 'Shows explicitly saved target preferences.', 'Open the assistant', 'Storage settings',
-        'oshal local store', 'Synthetic-deck.pptx', '1.2 MB', 'synthetic-notes.md', '2 KB', 'synthetic-report.pdf', '338 KB', 'Stores', 'GitHub', 'Target for code', 'Connected', 'Dropbox', 'Target for files',
-        'Google Drive', 'Not connected', 'oshal local', 'Built in', 'Connected means an authorized connection is on file in Identity.', 'Open Storage in the cockpit'],
+        'Open Swarm local store', 'Synthetic-deck.pptx', '1.2 MB', 'synthetic-notes.md', '2 KB', 'synthetic-report.pdf', '338 KB', 'Stores', 'GitHub', 'Target for code', 'Connected', 'Dropbox', 'Target for files',
+        'Google Drive', 'Not connected', 'Open Swarm local', 'Built in', 'Connected means an authorized connection is on file in Identity.', 'Open Storage in the cockpit'],
       statValues: { code: 'GitHub', files: 'Dropbox', connected: '2', local: '3' },
     },
   },

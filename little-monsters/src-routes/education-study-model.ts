@@ -20,6 +20,15 @@ export interface StudyClassContext {
   classId: string;
   className: string;
   subject: string;
+  /** True for an adult class (metadata.audience adult): generated text uses a professional adult tone. */
+  adult?: boolean;
+}
+
+/** The tone line for generated study text: professional for an adult class, nothing extra otherwise. */
+export function audienceInstruction(context: StudyClassContext): string[] {
+  return context.adult
+    ? ['Audience: an adult professional (for example, preparing for a job interview). Write in a precise, professional tone with industry vocabulary; no K-12 framing, no emoji.']
+    : [];
 }
 
 export interface GeneratedQuizQuestion {
@@ -41,16 +50,19 @@ export async function loadStudyClass(
   classId: string,
 ): Promise<StudyClassContext> {
   const result = await pool.query(
-    `SELECT class_id, name, subject FROM lm_classes
+    `SELECT class_id, name, subject, metadata FROM lm_classes
       WHERE class_id = $1 AND tenant_id = $2`,
     [classId, actor.tenantId],
   );
   const row = result.rows[0];
   if (!row) throw studyResourceNotFound();
+  let metadata = row.metadata;
+  if (typeof metadata === 'string') { try { metadata = JSON.parse(metadata); } catch { metadata = {}; } }
   return {
     classId: row.class_id,
     className: String(row.name || 'this class'),
     subject: String(row.subject || ''),
+    adult: Boolean(metadata && metadata.audience === 'adult'),
   };
 }
 
@@ -230,6 +242,7 @@ export async function generateStudyCards(
   const prompt = [
     focus,
     'Each card needs a short "front", a clear "back", a topic, and difficulty 1-3.',
+    ...audienceInstruction(context),
     'Respond with ONLY a JSON array: [{"front":"...","back":"...","topic":"...","difficulty":1}]',
     ...containedStudyData(context, material, topic),
   ].join('\n\n');
@@ -256,6 +269,7 @@ export async function generateStudyQuiz(
   const prompt = [
     focus,
     'Each question needs exactly four options, one correct index, an explanation, and a topic.',
+    ...audienceInstruction(context),
     'Respond with ONLY a JSON array: [{"question":"...","options":["a","b","c","d"],"correctIndex":0,"explanation":"why","topic":"..."}]',
     ...containedStudyData(context, material, topic),
   ].join('\n\n');

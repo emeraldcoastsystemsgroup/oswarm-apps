@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { express, requireCore, packageRoot, startApi, fixtureEncoder } from './video-editor.fixture.mjs';
+import { express, requireCore, packageRoot, startApi, fixtureEncoder, loadCompiled } from './video-editor.fixture.mjs';
 
 export const { chromium } = requireCore('playwright');
 export const PALETTES = ['midnight', 'daylight', 'ocean', 'sakura', 'forest', 'gray', 'black', 'light-blue', 'aurora', 'graphite', 'amber', 'workspace'];
@@ -14,12 +14,18 @@ function sharedAssets(app) {
 
 /**
  * @description Start the editor on loopback and open it in a fresh browser context.
- * @param {object} t Test context. @param {object} browser Chromium. @param {object} database Postgres fixture. @param {object} options denied, viewport, theme.
+ * @param {object} t Test context. @param {object} browser Chromium. @param {object} database Postgres fixture. @param {object} options denied, viewport, theme, extend (more routes after the shared assets).
  * @returns {Promise<object>} page, api, encoder, errors, external and requests.
  */
 export async function openEditor(t, browser, database, options = {}) {
   const encoder = fixtureEncoder();
-  const api = await startApi(t, database.pool, { denied: options.denied, exports: encoder, extend: sharedAssets });
+  const probe = options.realMedia ? loadCompiled('video-editor-media.js').probeWithFfprobe : undefined;
+  const adapter = options.realMedia ? loadCompiled('video-edit-ffmpeg-adapter.js') : undefined;
+  const api = await startApi(t, database.pool, {
+    denied: options.denied, prober: probe,
+    exports: adapter ? { encoder: adapter.spawnEncoder, prober: adapter.probeOutput } : encoder,
+    extend: app => { sharedAssets(app); options.extend?.(app); },
+  });
   const context = await browser.newContext({ viewport: options.viewport ?? { width: 1440, height: 1000 }, ...(options.device ?? {}) });
   const errors = [], external = [], requests = [];
   t.after(async () => { await context.close(); });

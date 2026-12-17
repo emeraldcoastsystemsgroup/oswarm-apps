@@ -60,6 +60,7 @@ const logger_1 = require("@/shared/logger");
 const graph_1 = require("@/features/graph");
 const career_user_store_1 = require("./career-user-store");
 const logger = (0, logger_1.createChildLogger)({ module: 'career-graph-routes' });
+const jobAge = require('../lib/career-job-age');
 /** A url/id-safe slug. */
 function slug(s) {
     return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'none';
@@ -98,7 +99,7 @@ async function ingestJobsGraphForUser(userSub, openDb = defaultOpenUserDb) {
             rows = db.prepare(`SELECT p.id, p.title, c.name AS company, p.location, p.url
            FROM corpus.postings_corpus p
            JOIN corpus.companies c ON c.id = p.company_id
-          WHERE p.active = 1 AND p.first_seen_at >= datetime('now', ?)
+          WHERE p.active = 1 AND p.first_seen_at >= datetime('now', ?) AND ${jobAge.sqlWithinActiveAge('p')}
           ORDER BY p.first_seen_at DESC
           LIMIT ?`).all(`-${GRAPH_INGEST_FIRST_SEEN_DAYS} days`, GRAPH_INGEST_LIMIT);
         }
@@ -146,13 +147,14 @@ function buildModel(userPath, corpusPath) {
             }
         }
         // Companies the user has a real fit signal on (top by AI fit), with industry + warm-referral.
+        const activeOrApplied = `(us.status IN ('applied','interview','offer','rejected') OR (us.applied_at IS NOT NULL AND us.applied_at <> '') OR (p.active = 1 AND ${jobAge.sqlWithinActiveAge('p')}))`;
         const rows = db.prepare(`SELECT c.id AS cid, c.name, c.industry, c.referral,
               MAX(us.ai_fit_score) AS best_fit,
               SUM(CASE WHEN us.status='applied' THEN 1 ELSE 0 END) AS applied
        FROM user_signals us
        JOIN corpus.postings_corpus p ON p.id = us.posting_id
        JOIN corpus.companies c ON c.id = p.company_id
-       WHERE us.ai_fit_score IS NOT NULL
+       WHERE us.ai_fit_score IS NOT NULL AND ${activeOrApplied}
        GROUP BY c.id ORDER BY best_fit DESC LIMIT 150`).all();
         for (const c of rows) {
             nodes.push({ id: `company:${c.cid}`, labels: ['company'], props: { name: c.name, referral: c.referral || 0 } });
@@ -242,4 +244,3 @@ function createCareerGraphRoutes() {
     });
     return router;
 }
-//# sourceMappingURL=career-graph-routes.js.map

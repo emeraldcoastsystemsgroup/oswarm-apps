@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.nativeEditor = nativeEditor;
+exports.nativeVideoCall = nativeVideoCall;
 exports.nativeMedia = nativeMedia;
 exports.nativeMediaRoutes = nativeMediaRoutes;
 exports.nativeDeletedExports = nativeDeletedExports;
@@ -13,7 +14,7 @@ function nativeEditor(env) {
     return env.ctx.pool.storageModel === 'kernel-scoped-documents';
 }
 /** @description Forward no identity, path, command or permission claims to the protected native executor. */
-async function call(env, input) {
+async function nativeVideoCall(env, input) {
     if (!nativeEditor(env) || typeof env.ctx.intent !== 'function')
         throw new video_editor_types_1.EditorError(503, 'video_edit_service_unavailable');
     let value;
@@ -36,12 +37,12 @@ async function call(env, input) {
 async function nativeMedia(env) {
     if (!nativeEditor(env))
         return undefined;
-    const result = await call(env, { op: 'epoch' });
-    return { chunkBytes: result.chunkBytes };
+    const result = await nativeVideoCall(env, { op: 'epoch' });
+    return { chunkBytes: result.chunkBytes, ...(result.originalWebm === true ? { originalWebm: true } : {}) };
 }
 /** @description Read a current owned protected artifact handle; the HTTP boundary alone streams bytes. */
 async function artifact(env, res, id, exported, inline = false) {
-    const result = await call(env, exported ? { op: 'open_export', id, inline } : { op: 'open_media', id });
+    const result = await nativeVideoCall(env, exported ? { op: 'open_export', id, inline } : { op: 'open_media', id });
     const target = res;
     if (typeof target.nativeArtifact !== 'function')
         throw new video_editor_types_1.EditorError(503, 'video_edit_stream_unavailable');
@@ -54,15 +55,15 @@ async function upload(env, req, res, owner) {
     const body = req.body ?? {};
     if (body.op === 'begin') {
         (0, video_editor_validation_1.exactFields)(body, ['op', 'bytes']);
-        res.status(201).json(await call(env, { op: 'upload_begin', kind: (0, video_editor_validation_1.mediaKind)(req.query.kind), bytes: body.bytes }));
+        res.status(201).json(await nativeVideoCall(env, { op: 'upload_begin', kind: (0, video_editor_validation_1.mediaKind)(req.query.kind), bytes: body.bytes }));
     }
     else if (body.op === 'chunk') {
         (0, video_editor_validation_1.exactFields)(body, ['op', 'id', 'offset', 'data', 'sha256']);
-        res.json(await call(env, { op: 'upload_chunk', id: (0, video_editor_validation_1.editorId)(body.id), offset: body.offset, data: body.data, sha256: body.sha256 }));
+        res.json(await nativeVideoCall(env, { op: 'upload_chunk', id: (0, video_editor_validation_1.editorId)(body.id), offset: body.offset, data: body.data, sha256: body.sha256 }));
     }
     else if (body.op === 'finish') {
         (0, video_editor_validation_1.exactFields)(body, ['op', 'id']);
-        const result = await call(env, { op: 'upload_finish', id: (0, video_editor_validation_1.editorId)(body.id) });
+        const result = await nativeVideoCall(env, { op: 'upload_finish', id: (0, video_editor_validation_1.editorId)(body.id) });
         await env.store.addMedia(owner, result.media, (0, video_editor_http_1.confirm)(env, 'upload', owner));
         res.status(201).json({ media: result.media });
     }
@@ -72,7 +73,7 @@ async function upload(env, req, res, owner) {
 /** @description Delete metadata through canonical scoped SQL before pruning unreachable protected bytes. */
 async function prune(env, ids) {
     if (ids.length)
-        await call(env, { op: 'prune', ids });
+        await nativeVideoCall(env, { op: 'prune', ids });
 }
 /** @description Mount only native media paths; the legacy multipart and file routes remain unchanged. */
 function nativeMediaRoutes(router, env) {
@@ -123,7 +124,7 @@ function successOutput(value, fps = 30) {
 }
 /** @description Overlay one complete protected receipt; polling never dispatches or retries an encode. */
 async function status(env, row) {
-    const current = await call(env, { op: 'export_status', id: row.id });
+    const current = await nativeVideoCall(env, { op: 'export_status', id: row.id });
     const state = current.state === 'verified' ? 'running' : typeof current.state === 'string' ? current.state : row.status;
     const fps = row.profile?.endsWith('60') ? 60 : 30;
     const output = state === 'succeeded' ? successOutput(current.output, fps) : undefined;
@@ -144,11 +145,11 @@ async function start(env, req, res, owner) {
         throw new video_editor_types_1.EditorError(400, 'invalid_video_edit_export_profile');
     if (fps !== undefined && fps !== 30 && fps !== 60)
         throw new video_editor_types_1.EditorError(400, 'invalid_video_edit_export_profile');
-    const { epoch } = await call(env, { op: 'epoch' });
+    const { epoch } = await nativeVideoCall(env, { op: 'epoch' });
     const created = await env.exportStore.create(owner, (0, video_editor_validation_1.editorId)(req.params.id), (0, video_editor_validation_1.baseRevision)(req.body.revision), kind, String(epoch), (0, video_editor_http_1.confirm)(env, 'export', owner), { resolution, fps });
     if (created.pruned.length)
         await prune(env, created.pruned.map(row => row.id));
-    await call(env, { op: 'export_start', id: created.record.id });
+    await nativeVideoCall(env, { op: 'export_start', id: created.record.id });
     res.status(202).json({ export: { ...created.record, progressFrames: null } });
 }
 /** @description Mount native export lifecycle without retaining request callbacks after202. */
@@ -157,12 +158,12 @@ function nativeExportRoutes(router, env) {
         return false;
     router.post('/editor/projects/:id/exports', (0, video_editor_http_1.admit)(env, 'export'), video_editor_http_1.bodyParser, (0, video_editor_http_1.handler)(env, 'export', (req, res, owner) => start(env, req, res, owner)));
     router.get('/editor/projects/:id/exports', (0, video_editor_http_1.admit)(env, 'read'), (0, video_editor_http_1.handler)(env, 'read', async (req, res, owner) => {
-        const { epoch } = await call(env, { op: 'epoch' });
+        const { epoch } = await nativeVideoCall(env, { op: 'epoch' });
         const rows = await env.exportStore.list(owner, (0, video_editor_validation_1.editorId)(req.params.id), String(epoch));
         res.json({ exports: await Promise.all(rows.map(row => status(env, row))) });
     }));
     router.get('/editor/exports/:id', (0, video_editor_http_1.admit)(env, 'read'), (0, video_editor_http_1.handler)(env, 'read', async (req, res, owner) => {
-        const { epoch } = await call(env, { op: 'epoch' });
+        const { epoch } = await nativeVideoCall(env, { op: 'epoch' });
         res.json({ export: await status(env, await env.exportStore.get(owner, (0, video_editor_validation_1.editorId)(req.params.id), String(epoch))) });
     }));
     router.post('/editor/exports/:id/cancel', (0, video_editor_http_1.admit)(env, 'export'), video_editor_http_1.bodyParser, (0, video_editor_http_1.handler)(env, 'export', async (req, res, owner) => {
@@ -170,13 +171,13 @@ function nativeExportRoutes(router, env) {
         const id = (0, video_editor_validation_1.editorId)(req.params.id);
         if (req.body.id !== undefined && (0, video_editor_validation_1.editorId)(req.body.id) !== id)
             throw new video_editor_types_1.EditorError(400, 'invalid_video_edit_id');
-        const { epoch } = await call(env, { op: 'epoch' });
+        const { epoch } = await nativeVideoCall(env, { op: 'epoch' });
         const row = await env.exportStore.requestCancel(owner, id, String(epoch), (0, video_editor_http_1.confirm)(env, 'export', owner));
-        await call(env, { op: 'export_cancel', id });
+        await nativeVideoCall(env, { op: 'export_cancel', id });
         res.status(202).json({ export: await status(env, row) });
     }));
     router.get('/editor/exports/:id/download', (0, video_editor_http_1.admit)(env, 'export'), (0, video_editor_http_1.handler)(env, 'export', async (req, res, owner) => {
-        const { epoch } = await call(env, { op: 'epoch' });
+        const { epoch } = await nativeVideoCall(env, { op: 'epoch' });
         const id = (0, video_editor_validation_1.editorId)(req.params.id);
         const row = await env.exportStore.get(owner, id, String(epoch));
         if (row.status !== 'succeeded')

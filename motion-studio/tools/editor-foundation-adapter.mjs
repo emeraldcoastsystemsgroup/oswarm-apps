@@ -1,3 +1,5 @@
+import { setupCanvasOverlay } from './canvas-overlay.mjs';
+import { populateHistorySheet } from './history-sheet.mjs';
 const number = (key, label, value, group = 'Transform', unit = '') => ({ key, label, value, type: 'number', step: 'any', group, unit });
 const readable = value => typeof value === 'number' && Number.isFinite(value);
 const KEYABLE = new Set(['transform/opacity', 'transform/position', 'transform/scale', 'transform/rotation', 'audio/levels']);
@@ -146,37 +148,8 @@ function setupStageOverlays({ $, adapter, stage, wide, getFoundation }) {
     try { await adapter.prepare(); inline.hidden = true; } catch (error) { adapter.problem(error); }
   };
   close.onclick = () => { inline.hidden = true; };
-  const handle = make('button', 'motion-position-handle'); handle.type = 'button'; handle.hidden = true; handle.setAttribute('aria-label', 'Move selected layer in composition'); stage.append(handle);
-  handle.addEventListener('dblclick', () => $('preview').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
-  const movable = () => {
-    const info = adapter.state.propertiesInfo, selected = adapter.layer(), prop = info?.properties.find(item => item.path === 'transform/position');
-    return adapter.propertiesCurrent() && !info?.locked && !info?.threeD && !prop?.hasExpression && !selected?.parent && Array.isArray(prop?.value) && prop.value.slice(0, 2).every(readable) && !adapter.state.playing ? prop : null;
-  };
-  function placeHandle() {
-    const position = movable(), image = $('preview'), comp = adapter.comp();
-    handle.hidden = !position || image.hidden || !comp || adapter.state.busy;
-    if (handle.hidden) return;
-    const area = stage.getBoundingClientRect(), box = image.getBoundingClientRect();
-    handle.style.left = (box.left - area.left + Number(position.value[0]) / Number(comp.width) * box.width) + 'px';
-    handle.style.top = (box.top - area.top + Number(position.value[1]) / Number(comp.height) * box.height) + 'px';
-    handle.textContent = '↔'; handle.title = 'Drag ' + adapter.layer().name;
-  }
-  handle.onpointerdown = event => {
-    if (event.button !== 0) return; const prop = movable(); if (!prop) return; event.preventDefault();
-    const origin = target(), start = [event.clientX, event.clientY], box = $('preview').getBoundingClientRect(), comp = adapter.comp(), original = prop.value;
-    let updated = original; handle.setPointerCapture(event.pointerId);
-    handle.onpointermove = move => {
-      if (origin !== target()) return;
-      updated = original.map((val, i) => i === 0 ? val + (move.clientX - start[0]) * Number(comp.width) / box.width : i === 1 ? val + (move.clientY - start[1]) * Number(comp.height) / box.height : val);
-      const area = stage.getBoundingClientRect();
-      handle.style.left = (box.left - area.left + updated[0] / Number(comp.width) * box.width) + 'px';
-      handle.style.top = (box.top - area.top + updated[1] / Number(comp.height) * box.height) + 'px';
-    };
-    handle.onpointercancel = () => { handle.onpointermove = null; placeHandle(); };
-    handle.onpointerup = async () => { handle.onpointermove = null; if (origin !== target() || updated === original) return; try { await adapter.patchProperties([{ prop: prop.prop, value: updated }]); } catch (error) { adapter.problem(error); } placeHandle(); };
-  };
-  new ResizeObserver(placeHandle).observe(stage); $('preview').addEventListener('load', placeHandle);
-  return { syncOverlays() { if (inlineTarget && inlineTarget !== target()) inline.hidden = true; placeHandle(); } };
+  const overlay = setupCanvasOverlay({ $, adapter, stage, target });
+  return { syncOverlays() { if (inlineTarget && inlineTarget !== target()) inline.hidden = true; overlay.place(); } };
 }
 
 function setupKeyframeDiamonds({ $, root, adapter, act }) {
@@ -252,16 +225,33 @@ function layoutInspectorAndStage({ $, main, navigation, inspector, center }) {
 function createMenuOpener({ layers, act }) {
   return (title, items, anchor) => {
     const layer = layers.create(title, 'ds-menu'), list = make('div', 'ds-menu-list'); list.setAttribute('role', 'menu');
+    const pickers = [];
     for (const item of items) {
       if (!item) continue;
       if (item === '-') { list.append(make('hr', 'ds-menu-sep')); continue; }
       const entry = make('button', 'ds-menu-row' + (item.danger ? ' ds-danger' : ''), item.label);
       entry.type = 'button'; entry.disabled = Boolean(item.disabled); entry.setAttribute('role', 'menuitem');
       if (item.danger) entry.dataset.dsDestructive = '';
-      entry.onclick = act(async () => { await layers.close(layer.dialog); await item.run(); });
+      const picker = item.picker;
+      if (picker) {
+        picker.hidden = true;
+        pickers.push(picker);
+        entry.onclick = act(() => {
+          const listening = new AbortController();
+          const settle = () => {
+            listening.abort();
+            void layers.close(layer.dialog);
+          };
+          picker.addEventListener('change', settle, { signal: listening.signal });
+          picker.addEventListener('cancel', settle, { signal: listening.signal });
+          layer.dialog.addEventListener('close', () => listening.abort(), { once: true });
+          // Keep the input inside the active modal and use the original gesture before moving browser history.
+          picker.click();
+        });
+      } else entry.onclick = act(async () => { await layers.close(layer.dialog); await item.run(); });
       list.append(entry);
     }
-    layer.body.append(list); return layers.open(layer, { anchor });
+    layer.body.append(list); return layers.open(layer, { anchor, nodes: pickers });
   };
 }
 
@@ -275,7 +265,13 @@ function wireAddMenu({ $, adapter, sheet, act, dom, stateFlags, menu }) {
   async function addLayer(kind) {
     if (!await ensureProject()) return;
     const form = $('add').elements; form.kind.value = kind; form.text.value = kind === 'text' ? 'Your caption' : kind === 'shape' ? 'Shape' : 'Solid';
-    await $('add').onsubmit();
+    const color = form.color.value;
+    if (kind === 'text') form.color.value = '#ffffff';
+    try {
+      await $('add').onsubmit();
+    } finally {
+      form.color.value = color;
+    }
   }
   for (const mediaInput of [$('image'), $('videoFile'), $('audioFile')]) {
     const uploadHandler = mediaInput.onchange;
@@ -288,9 +284,9 @@ function wireAddMenu({ $, adapter, sheet, act, dom, stateFlags, menu }) {
       { label: 'Text', run: () => addLayer('text'), disabled: off },
       { label: 'Shape', run: () => addLayer('shape'), disabled: off },
       { label: 'Solid', run: () => addLayer('background'), disabled: off },
-      { label: 'Photo…', run: () => $('image').click(), disabled: off },
-      { label: 'Video…', run: () => $('videoFile').click(), disabled: off },
-      { label: 'Audio…', run: () => $('audioFile').click(), disabled: off },
+      { label: 'Photo…', picker: $('image'), disabled: off },
+      { label: 'Video…', picker: $('videoFile'), disabled: off },
+      { label: 'Audio…', picker: $('audioFile'), disabled: off },
       { label: 'Camera or light…', run: async () => { if (await ensureProject()) await sheet('Camera or light', [$('newSceneLayer')]); }, disabled: off },
       $('assets').options.length > 1 ? { label: 'From your media…', run: () => sheet('Your media', [mediaLib]), disabled: !adapter.state.project } : null
     ], anchor);
@@ -313,13 +309,27 @@ function wireMenusAndActions(ctx) {
   };
   async function openConcierge() {
     if (wide()) { if (root.dataset.editorConcierge === 'open') root.querySelector('.ef-shell').dispatchEvent(new CustomEvent('editor-concierge:hide')); else getFoundation()?.showPanel('ai'); return; }
-    await sheet('Concierge', [assistant.element]); assistant.element.querySelector('textarea')?.focus({ preventScroll: true });
+    const layer = layers.create('Concierge', 'ds-sheet');
+    layer.dialog.addEventListener('editor-concierge:hide', () => void layers.close(layer.dialog));
+    await layers.open(layer, { nodes: [assistant.element] });
+    assistant.element.querySelector('textarea')?.focus({ preventScroll: true });
+  }
+  async function openHistorySheet() {
+    const container = make('div', 'motion-history-sheet');
+    const layer = layers.create('Revision history', 'ds-sheet');
+    layer.body.append(container);
+    await layers.open(layer);
+    await populateHistorySheet({ container, adapter, onDone: () => layers.close(layer.dialog) });
   }
   const tools = {
     layers: tool('Layers', '☰', () => sheet('Layers', [navigation])), add: tool('Add', '+', button => addMenu(button)),
     properties: tool('Properties', '≡', () => sheet(adapter.layer() ? adapter.layer().name : 'Composition', [side]), 'motion-phone-only'),
     concierge: tool('Concierge', '✦', () => openConcierge(), 'motion-concierge'),
-    more: tool('More', '⋯', button => menu('More', [{ label: 'More editing commands…', run: () => sheet('More editing commands', [advanced]), disabled: !adapter.state.project }, { label: 'Help', run: () => sheet('Help', [], [help]) }], button))
+    more: tool('More', '⋯', button => menu('More', [
+      { label: 'Revision history…', run: () => openHistorySheet(), disabled: !adapter.state.project || !adapter.state.permissions?.read },
+      { label: 'More editing commands…', run: () => sheet('More editing commands', [advanced]), disabled: !adapter.state.project },
+      { label: 'Help', run: () => sheet('Help', [], [help]) }
+    ], button))
   };
   for (const [name, button] of Object.entries(tools)) button.dataset.tool = name;
   row.append(tools.layers, tools.add, tools.properties, tools.concierge, tools.more);
@@ -328,20 +338,23 @@ function wireMenusAndActions(ctx) {
     return menu('Composition', [
       { label: 'New', run: () => { stateFlags.setDraft(true); adapter.closeProject(); stateFlags.refresh(); }, disabled: !p.create },
       { label: 'Open…', run: () => sheet('Your compositions', [], [...stateFlags.compositionRows()]), disabled: !stateFlags.saved().length },
-      { label: 'Import document…', run: () => sheet('Import document', [$('importDocument'), $('bundlePanel')]), disabled: !p.create },
+      { label: 'Revision history…', run: () => openHistorySheet(), disabled: !adapter.state.project || !p.read },
+      { label: 'Project files…', run: openBundle, disabled: !p.create&&!p.export },
       { label: 'Duplicate', run: () => $('duplicate').click(), disabled: $('duplicate').disabled },
       { label: 'Export editable JSON', run: () => $('export').click(), disabled: $('export').disabled }, '-',
       { label: 'Delete composition', danger: true, run: () => $('delete').click(), disabled: $('delete').disabled }
     ], docMenu);
   });
-  renderButton.onclick = act(() => sheet('Export', [$('renderPanel')]));
+  const openRender = () => sheet('Export', [$('renderPanel')]);
+  const openBundle = () => sheet('Project files', [$('importDocument'), $('bundlePanel')]);
+  renderButton.onclick = act(() => Promise.all([openRender(), adapter.restoreRender?.()]));
   layerMenu.onclick = act(() => menu('Layer', [
     { label: 'Move up', run: () => $('layerUp').click(), disabled: $('layerUp').disabled },
     { label: 'Move down', run: () => $('layerDown').click(), disabled: $('layerDown').disabled },
     { label: 'Duplicate', run: () => $('duplicateLayer').click(), disabled: $('duplicateLayer').disabled }, '-',
     { label: 'Delete layer', danger: true, run: () => $('deleteLayer').click(), disabled: $('deleteLayer').disabled }
   ], layerMenu));
-  return { tools, canAdd };
+  return { tools, canAdd, openRender, openBundle };
 }
 
 function wireConfirmAsk(adapter, layers) {
@@ -407,10 +420,10 @@ export async function bindMotionFoundation(adapter) {
   const openSaved = async id => { draft = false; $('projects').value = id; $('projects').dispatchEvent(new Event('change')); };
   const compositionRows = () => saved().map(option => { const entry = make('button', 'motion-home-row'); entry.type = 'button'; entry.append(make('span', 'motion-home-title', option.textContent)); entry.onclick = act(() => openSaved(option.value)); return entry; });
   newButton.onclick = () => { draft = true; adapter.closeProject(); refresh(); };
-  const { tools, canAdd } = wireMenusAndActions({ $, adapter, layers, sheet, act, wide, root, navigation, side, assistant, getFoundation: () => foundation, dom: { ...dom, docMenu, renderButton, row }, stateFlags: { saved, compositionRows, setDraft: v => { draft = v; }, refresh: () => refresh() } });
+  const { tools, canAdd, openRender, openBundle } = wireMenusAndActions({ $, adapter, layers, sheet, act, wide, root, navigation, side, assistant, getFoundation: () => foundation, dom: { ...dom, docMenu, renderButton, row }, stateFlags: { saved, compositionRows, setDraft: v => { draft = v; }, refresh: () => refresh() } });
   const decorateDiamonds = setupKeyframeDiamonds({ $, root, adapter, act });
   const { syncOverlays } = setupStageOverlays({ $, adapter, stage: dom.stage, wide, getFoundation: () => foundation });
   refresh = createRefresh({ $, root, adapter, dom, home, homeList, newButton, docMenu, docName, renderButton, tools, canAdd, compositionRows, saved, getStateFlags: () => ({ listed, draft, shownProject }), setShown: id => { shownProject = id; draft = false; }, foundation, assistant, decorateDiamonds, syncOverlays });
   new MutationObserver(() => { listed = true; refresh(); }).observe($('projects'), { childList: true });
-  return { ...foundation, destroy: () => { assistant.destroy(); foundation.destroy(); }, refresh, layers };
+  return { ...foundation, destroy: () => { assistant.destroy(); foundation.destroy(); }, refresh, layers, openRender, openBundle };
 }

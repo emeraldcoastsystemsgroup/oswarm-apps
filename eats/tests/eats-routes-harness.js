@@ -111,12 +111,12 @@ function fakePool(seed = {}) {
 
 /** The shared conversation store the route uses, as an in-memory double. */
 class FakeConciergeStore {
-  constructor() { this.messages = []; this.notes = []; FakeConciergeStore.last = this; }
+  constructor() { this.messages = []; this.notes = []; this.saved = FakeConciergeStore.saved || (FakeConciergeStore.saved = new Map()); FakeConciergeStore.last = this; }
   async ensureConversation() { return 'conv-1'; }
   async addMessage(conversationId, sub, role, content) { this.messages.push({ conversationId, sub, role, content }); }
   async loadHistory() { return []; }
-  async loadNotes() { return [...(FakeConciergeStore.seedNotes || [])]; }
-  async saveNote(_sub, note) { this.notes.push(note); }
+  async loadNotes(sub) { return [...(FakeConciergeStore.seedNotes || []), ...(this.saved.get(sub) || [])]; }
+  async saveNote(sub, note) { this.notes.push(note); this.saved.set(sub, [...(this.saved.get(sub) || []), note]); }
   async touch() {}
   async resume() { return { conversationId: null, messages: [] }; }
 }
@@ -134,6 +134,7 @@ function loadRoutes(opts = {}) {
   const places = opts.places || fakePlaces();
   const prompts = [];
   FakeConciergeStore.seedNotes = opts.notes || [];
+  FakeConciergeStore.saved = new Map();
   const router = {
     get(p, h) { handlers.get.set(p, h); return this; },
     post(p, h) { handlers.post.set(p, h); return this; },
@@ -171,6 +172,8 @@ function loadRoutes(opts = {}) {
   new Function('require', 'module', 'exports', '__filename', '__dirname', fs.readFileSync(ROUTE_FILE, 'utf8'))(
     shimRequire, mod, mod.exports, ROUTE_FILE, path.dirname(ROUTE_FILE));
   mod.exports.resetCaches();
+  // The reply check's own mount answers POST / (registered first, so store() stays the main router's store).
+  if (mod.exports.createEatsReplyCheckRoutes) mod.exports.createEatsReplyCheckRoutes({ pool, appPackageDir: PKG, fetch: places.fetch });
   const mounted = mod.exports.createEatsRoutes({ pool, appPackageDir: PKG, fetch: places.fetch });
   return { handlers, pool, places, prompts, exports: mod.exports, router: mounted, store: () => FakeConciergeStore.last };
 }

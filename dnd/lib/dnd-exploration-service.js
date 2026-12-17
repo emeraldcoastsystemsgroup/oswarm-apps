@@ -2,6 +2,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const { captureBoardRevision } = require('./dnd-checkpoint-store');
 const { parsedJson, withTransaction } = require('./dnd-route-helpers');
 const LEADS = require('../ui/leads.js');
 const { reconcileDiscoveredCast, walkHeroBesideLead } = require('./dnd-lead-cast');
@@ -166,6 +167,7 @@ async function saveDiscovery(deps, db, campaign, encounter, state, scene, lead, 
     db, campaign.user_sub, campaign.campaign_id, 'discovery',
     `${credit}: ${lead.reveal}`, true,
   );
+  await captureBoardRevision(db, campaign.user_sub, campaign.campaign_id, next, 'discovery', entry && entry.seq);
   return discoveryResponse(campaign, scene, lead, {
     state: next, rev: Number(saved.rows[0].rev), arrived, met, finder,
     attempt: context && context.attempt || null, entry, credit,
@@ -218,6 +220,7 @@ async function saveAttempt(deps, db, campaign, encounter, state, scene, lead, he
   const entry = await deps.campaign.appendArchive(
     db, campaign.user_sub, campaign.campaign_id, 'discovery', narration, true,
   );
+  await captureBoardRevision(db, campaign.user_sub, campaign.campaign_id, next, 'attempt', entry && entry.seq);
   return {
     ok: true, missed: true, state: next, rev: Number(saved.rows[0].rev),
     narration, attempt, lead: { id: lead.id, name: lead.name },
@@ -242,10 +245,11 @@ async function completeExploration(deps, db, campaign, encounter, state, scene, 
   );
   if (!saved.rowCount) return { ok: false, code: 'REV_CONFLICT', error: 'The table changed. Try following the evidence again.' };
   await db.query('UPDATE dnd_campaigns SET updated_at=now() WHERE campaign_id=$1', [campaign.campaign_id]);
-  await deps.campaign.appendArchive(
+  const entry = await deps.campaign.appendArchive(
     db, campaign.user_sub, campaign.campaign_id, 'milestone',
     scene.afterword || `The party has uncovered the truth in ${scene.title}.`, true,
   );
+  await captureBoardRevision(db, campaign.user_sub, campaign.campaign_id, next, 'chapter', entry && entry.seq);
   return {
     ok: true, complete: true, state: next, rev: Number(saved.rows[0].rev),
     _cutaway: {

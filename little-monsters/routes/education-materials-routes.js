@@ -40,6 +40,9 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.insertUploadedMaterial = insertUploadedMaterial;
+exports.groundUploadedMaterial = groundUploadedMaterial;
+exports.deleteMaterialAsCaller = deleteMaterialAsCaller;
 exports.createEducationMaterialsRoutes = createEducationMaterialsRoutes;
 const fs = __importStar(require("fs"));
 const express_1 = require("express");
@@ -673,6 +676,15 @@ async function deleteLockedMaterial(transaction, caller) {
     await (0, education_material_storage_1.deleteStoredMaterial)(transaction.row, transaction.client);
     await deleteAuthorizedMaterialRow(transaction, caller);
     return transaction.row;
+}
+/**
+ * @description Delete one material as the caller, under the same locks and owner/teacher rule as DELETE /materials/:materialId.
+ * @param ctx Package context.
+ * @param caller The signed-in actor.
+ * @param materialId The material to remove.
+ */
+async function deleteMaterialAsCaller(ctx, caller, materialId) {
+    await runLockedMaterialTransaction(ctx, caller, materialId, transaction => deleteLockedMaterial(transaction, caller));
 }
 /** Delete material artifacts only after locking and revalidating live authority. */
 async function deleteMaterial(ctx, req, res) {

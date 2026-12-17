@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import * as propertyRoutes from '../routes/properties.mjs';
 
 const root = new URL('../', import.meta.url);
 const manifest = readFileSync(new URL('oshal-app.yaml', root), 'utf8');
@@ -36,4 +37,45 @@ test('the motion editor foundation adapter does not inject a duplicate greyed RP
   const adapter = readFileSync(new URL('tools/editor-foundation-adapter.mjs', root), 'utf8');
   assert.doesNotMatch(adapter, /backlog:\s*['"]RP-ALL-01['"]/);
   assert.doesNotMatch(adapter, /motion-prompts/);
+});
+
+
+test('one selected-layer property read answers ordinary layer and animation questions', () => {
+  const names = tool('motion-inspect-project');
+  const properties = tool('motion-read-properties');
+  assert.match(names, /description:[\s\S]*?saved composition.*layer names/);
+  assert.match(names, /GET\s+\/api\/motion-studio\/projects\/\{input.id\}\/inspection\//);
+  assert.match(properties, /description:[\s\S]*?selected layer.*saved name and opacity keyframe count together/);
+  assert.match(properties, /GET\s+\/api\/motion-studio\/projects\/\{input.id\}\/revisions\/\{input.revision\}\/properties\//);
+  for (const read of [names, properties]) {
+    assert.match(read, /defaultAuthMode: auto/);
+    assert.match(read, /requiresApproval: false/);
+  }
+  const guidance = persona.replace(/\s+/g, ' ');
+  assert.match(guidance, /For a selected layer with known composition and layer ids, call motion-read-properties first/);
+  assert.match(guidance, /its returned layerName and opacityKeyframeCount/);
+  assert.match(tool('motion-apply-exact-edits'), /requiresApproval: true/);
+});
+
+
+test('the selected saved layer and native opacity count share one revision-pinned read', () => {
+  assert.equal(typeof propertyRoutes.scenePropertiesObservation, 'function');
+  const layer = (id, name) => ({ id, name });
+  const comp = (id, layers) => ({ id, kind: { type: 'Comp', layers } });
+  const project = { id: '041403a4-f0af-4e3c-b9da-bde4ac7dfe59', title: 'Synthetic composition', revision: 11,
+    assets: [], document: { items: { '1': comp(1, [layer(2, 'Unselected layer')]),
+      '5': comp(5, [layer(2, 'Your caption')]) } } };
+  const inspection = { layer: '2', compTimeTicks: '0', properties: [
+    { prop: '29', path: 'transform/opacity', value: 20, keyCount: 2 },
+    { prop: '30', path: 'transform/scale', value: [100, 100], keyCount: 6 }
+  ] };
+  const actual = propertyRoutes.scenePropertiesObservation(project, inspection, 5, 2);
+  assert.equal(actual.project.revision, 11);
+  assert.equal(actual.inspection.layerName, 'Your caption');
+  assert.equal(actual.inspection.opacityKeyframeCount, 2);
+  assert.deepEqual(actual.inspection.properties[0], { ...inspection.properties[0], valueComplete: true });
+  const withoutOpacity = propertyRoutes.scenePropertiesObservation(project, { ...inspection, properties: [] }, 5, 2);
+  assert.equal(withoutOpacity.inspection.opacityKeyframeCount, undefined);
+  assert.throws(() => propertyRoutes.scenePropertiesObservation(project, inspection, 5, 3),
+    { code: 'motion_invalid_properties_observation' });
 });

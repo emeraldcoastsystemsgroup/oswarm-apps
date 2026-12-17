@@ -329,15 +329,45 @@ function runMain(activeView) {
 
 test('every top-level start step of the main script is gated: under the view it binds, reads and starts nothing; without it the page starts', () => {
   const steps = MAIN.split('\n').filter((line) => /^[^\s}/)\]]/.test(line) && !/^(function |async function |let |const |var |'use strict')/.test(line));
-  assert.equal(steps.length, 20, 'the camera, catalog, screening, pass, concierge, command and help wiring plus the boot');
+  assert.equal(steps.length, 18, 'the camera, catalog, screening, pass, command and help wiring plus the boot (the Sat operator is the one chat window)');
   assert.deepEqual(steps.filter((line) => !line.startsWith(GATE)), [], 'each top-level start step carries the gate');
   assert.deepEqual(runMain('company'), { listeners: [], clicks: [], reads: [], timers: 0 });
   assert.deepEqual(runMain(null), {
-    listeners: ['mousedown', 'mousemove', 'mouseup', 'wheel', 'keydown', 'click'],
-    clicks: ['btnAutoRot', 'btnFrame', 'catAdd', 'catSeed', 'cjRun', 'passRun', 'chatSend', 'cmdSafe', 'cmdDetumble', 'cmdDesat', 'cmdPoint', 'btnHelp', 'helpClose'],
+    listeners: ['mousedown', 'mousemove', 'mouseup', 'wheel', 'click'],
+    clicks: ['btnAutoRot', 'btnFrame', 'catAdd', 'catSeed', 'cjRun', 'passRun', 'cmdSafe', 'cmdDetumble', 'cmdDesat', 'cmdPoint', 'btnHelp', 'helpClose'],
     reads: ['GET /api/sat/fleet', 'GET /api/sat/catalog'],
     timers: 2,
   });
+});
+
+/**
+ * @description Run the page's own module (the last block) against a stub document and a stub mount, so its start step,
+ * mounting the one chat window, is asserted under a view, without a view and without the kit. Any fetch is a failure.
+ * @param {string|null|undefined} activeView What AppView.active() answers; undefined means no kit at all.
+ * @returns {Promise<object[]>} Every mount the page asked for (the host's id and the options), with the modules it loaded
+ *   and the window events it listened for.
+ */
+async function runModule(activeView) {
+  const marker = '<script type="module">', open = html.lastIndexOf(marker), loads = [], listens = [];
+  assert.ok(open > html.lastIndexOf('<script>'), 'the module is the page\x27s last block');
+  const src = html.slice(open + marker.length, html.indexOf('</script>', open)).replace(/await import\(('[^']+')\)/, 'await load($1)');
+  const mounts = [], kit = activeView === undefined ? undefined : { active: () => activeView };
+  const AsyncFunction = (async () => {}).constructor;
+  await new AsyncFunction('window', 'AppView', 'document', 'fetch', 'load', src)({ AppView: kit, addEventListener: (type) => listens.push(type) }, kit,
+    { getElementById: (id) => ({ id }) }, () => { throw new Error('the page fetched on load'); },
+    async (url) => { loads.push(url); return { mountJarvisChat: (host, options) => mounts.push({ host: host.id, ...options }) }; });
+  return Object.assign(mounts, { loads, listens });
+}
+
+test('under an audience view the module mounts and loads nothing; without the audience, or without the kit, the Sat operator is the one chat window', async () => {
+  const under = await runModule('company');
+  assert.deepEqual([under.length, under.loads, under.listens], [0, [], []]);
+  const full = await runModule(null), [mounted] = full;
+  assert.deepEqual(full.loads, ['/shared/ui/js/jarvis-chat-frame.js']);
+  assert.deepEqual([mounted.host, mounted.app, mounted.bot, mounted.closable, mounted.prompts.length], ['satOperator', 'sat-ops', 'sat-operator', false, 4]);
+  assert.equal(typeof mounted.chatHost.prepare, 'function', 'each turn asks the page for its screen');
+  assert.deepEqual(full.listens, ['oshal-package-tool-done'], 'a Sat Ops card that ran makes the page read the fleet again');
+  assert.equal((await runModule(undefined)).length, 1);
 });
 
 /**

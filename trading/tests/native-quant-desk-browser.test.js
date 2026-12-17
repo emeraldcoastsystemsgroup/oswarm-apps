@@ -22,7 +22,7 @@ test('the Quant desk runs, explains a rank and shows its record on desktop and p
     if (name === 'feeds.events') return [];
     throw new Error('Unexpected intent ' + name);
   };
-  const seam = createTradingQuantRoutes({ pool: memoryPool(), intent }, () => express.Router(), { listedCompanies: async () => ({ fields: ['cik', 'name', 'ticker', 'exchange'], data: Array.from({ length: 60 }, (_, i) => [1000 + i, i === 0 ? 'Newmont Corp' : 'Company ' + i, 'C' + String.fromCharCode(65 + (i % 26)) + String.fromCharCode(65 + (i >> 2)), 'NYSE']) }), readSec: async () => ({ revenueYoYPct: 5, netMarginPct: 5 }), readCompany: async () => ({ sic: '1040' }), pause: async () => {} });
+  const seam = createTradingQuantRoutes({ pool: memoryPool(), intent }, () => express.Router(), { fetch: async () => { throw new Error('offline in tests'); }, listedCompanies: async () => ({ fields: ['cik', 'name', 'ticker', 'exchange'], data: Array.from({ length: 60 }, (_, i) => [1000 + i, i === 0 ? 'Newmont Corp' : 'Company ' + i, 'C' + String.fromCharCode(65 + (i % 26)) + String.fromCharCode(65 + (i >> 2)), 'NYSE']) }), readSec: async () => ({ revenueYoYPct: 5, netMarginPct: 5 }), readCompany: async () => ({ sic: '1040' }), pause: async () => {} });
   const activated = [], schedule = { id: 'quant-job', app: 'intelligent-trades', name: 'quant-desk', status: 'not-activated', nextRunAt: '2026-11-02T22:00:00.000Z' };
   const outer = express();
   outer.use(express.json());

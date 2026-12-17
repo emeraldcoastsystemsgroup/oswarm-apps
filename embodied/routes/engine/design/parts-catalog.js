@@ -41,6 +41,8 @@ function rowById(list, id) {
     text(row, 'source', where);
     positive(row, 'massG', where);
     positive(row, 'approxUsd', where);
+    if (row.rateHz !== undefined)
+        positive(row, 'rateHz', where);
     return row;
 }
 /**

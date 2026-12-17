@@ -15,6 +15,7 @@ import {recordCommand,commandRecords} from './commands';
 import {reservePromotion,reportPromotion,promotionRecords} from './promotion';
 import {preparePlan,approvePlan,reserveExecution,reportExecution,reserveVerification,reportVerification,recordTicketUpdate,responseRecords,artifactContent,executionReceipt} from './execution';
 import {prepareInvestigation,investigationRecords,investigateAgain} from './investigations';
+import {createSpecialistAnalysis,readSpecialistAnalysis} from './specialist-analyses';
 import {externalConfig,saveExternalConfig,externalRecords} from './external-evidence';
 import {incidentTrace} from './incident-trace';
 import {DESKS,deskSummary,saveDeskPolicy,deskOf} from './desks';
@@ -141,7 +142,7 @@ export function createOperationsExperienceRoutes(ctx) {
   // OTLP/HTTP answers an accepted export with an empty ExportMetricsServiceResponse; what was read stays in the logs, never in the collector's.
   router.post('/ingest/otlp/:sourceId',handle(async(req,res)=>{await ingestOtlp(ctx.pool,req.oidc?.user?.sub,await read('sources',true),req.params.sourceId,req.body,{path:req.headers['x-oshal-producer-path']});res.status(200).json({});}));
   router.get('/topology/discovery',handle(async(req,res)=>res.json(await discoveryConfig(ctx.pool,req.oidc?.user?.sub))));
-  router.post('/topology/discovery',handle(async(req,res)=>res.json(await saveDiscoveryConfig(ctx.pool,req.oidc?.user?.sub,req.body,(await read('sources')).map(s=>s.id)))));
+  router.post('/topology/discovery',handle(async(req,res)=>res.json(await saveDiscoveryConfig(ctx.pool,req.oidc?.user?.sub,req.body,await read('sources')))));
   router.post('/topology/correlate',handle(async(req,res)=>res.json(await correlateDeliveries(ctx.pool,req.oidc?.user?.sub,req.body))));
   const engine=detectionEngine(ctx);
   const tickEngine=detectionEngine(ctx,ENGINE_MS);
@@ -187,6 +188,8 @@ export function createOperationsExperienceRoutes(ctx) {
   router.post('/ticket-sync/reconcile',handle(async(req,res)=>res.json(await reconcileSync(ctx,req.oidc?.user?.sub,req.body))));
   router.get('/investigations',handle(async(req,res)=>res.json(await investigationRecords(ctx,req.oidc?.user?.sub))));
   router.post('/investigations',handle(async(req,res)=>res.json(await (req.body?.again===true?investigateAgain:prepareInvestigation)(ctx,req.oidc?.user?.sub,req.body?.workId))));
+  router.post('/specialist-analyses',handle(async(req,res)=>res.status(201).json(await createSpecialistAnalysis(ctx,req.oidc?.user?.sub,req.body))));
+  router.get('/specialist-analyses/:ticketId',handle(async(req,res)=>res.json(await readSpecialistAnalysis(ctx,req.oidc?.user?.sub,req.params.ticketId))));
  router.get('/executions',handle(async(req,res)=>res.json(await responseRecords(ctx,req.oidc?.user?.sub))));
  router.post('/executions/plans',handle(async(req,res)=>res.json(await preparePlan(ctx,req.oidc?.user?.sub,req.body))));
  router.post('/executions/approve',handle(async(req,res)=>res.json(await approvePlan(ctx,req.oidc?.user?.sub,req.body))));

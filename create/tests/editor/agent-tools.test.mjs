@@ -82,3 +82,39 @@ test('a slip in an approved new layer is forgiven, and what is saved is still th
  const saved=applyAgentOperations(base,[{type:'add',layer:{id:'r',type:'rect',x:0,y:0,w:1,h:1}}]);
  assert.throws(()=>applyAgentOperations(saved,[{type:'update',id:'r',patch:{fill:'rocket red'}}]),/Use a hex color or transparent/,'an edit to an existing layer stays exact');
 });
+
+test('agent update patches flip layers horizontally/vertically, flip back cleanly and refuse locked or invalid flip values', () => {
+ const src='/api/create/project-assets/12345678-1234-1234-1234-123456789abc';
+ const original=applyAgentOperations(blankProject({title:'Photo flip'}),[{type:'add',images:{photo:{src,width:40,height:40}},layer:{id:'photo',type:'image',assetId:'photo',x:10,y:10,w:40,h:40}}]);
+ const before=JSON.stringify(original);
+ const flipped=applyAgentOperations(original,[{type:'update',id:'photo',patch:{flipX:true,flipY:true}}]);
+ assert.equal(flipped.layers[0].flipX,true);assert.equal(flipped.layers[0].flipY,true);
+ const restored=applyAgentOperations(flipped,[{type:'update',id:'photo',patch:{flipX:false,flipY:false}}]);
+ assert.equal(JSON.stringify(restored),before);
+ assert.throws(()=>applyAgentOperations(original,[{type:'update',id:'photo',patch:{flipX:'yes'}}]),/Flip horizontal/);
+ assert.throws(()=>applyAgentOperations(original,[{type:'update',id:'photo',patch:{flipY:1}}]),/Flip vertical/);
+ const locked=applyAgentOperations(original,[{type:'update',id:'photo',patch:{locked:true}}]);
+ assert.throws(()=>applyAgentOperations(locked,[{type:'update',id:'photo',patch:{flipX:true}}]),/Unlock/);
+ const withAdj=applyAgentOperations(original,[{type:'add',layer:{id:'adj',type:'adjustment',scope:'stack',exposure:.5}}]);
+ assert.throws(()=>applyAgentOperations(withAdj,[{type:'update',id:'adj',patch:{flipX:true}}]),/Adjustment layers cannot be flipped/);
+ assert.match(editingContract().conventions.flip,/flipX.*flipY/);
+});
+
+test('agent add/update patches set and clear text styling fields and reject invalid or locked styling edits', () => {
+ const original=applyAgentOperations(blankProject({title:'Text styling'}),[{type:'add',layer:{id:'headline',type:'text',text:'Line one\nLine two',x:20,y:20,w:320,h:140,fontSize:32,fill:'#111827'}}]);
+ const before=JSON.stringify(original);
+ const styled=applyAgentOperations(original,[{type:'update',id:'headline',patch:{italic:true,underline:true,lineHeight:1.8,letterSpacing:5,stroke:'navy',strokeWidth:3,shadow:{color:'black',opacity:.5,blur:6,offsetX:3,offsetY:4}}}]);
+ assert.equal(styled.version,4);
+ const layer=styled.layers[0];
+ assert.equal(layer.italic,true);assert.equal(layer.underline,true);assert.equal(layer.lineHeight,1.8);assert.equal(layer.letterSpacing,5);
+ assert.equal(layer.stroke,'#000080');assert.equal(layer.strokeWidth,3);assert.deepEqual(layer.shadow,{color:'#000000',opacity:.5,blur:6,offsetX:3,offsetY:4});
+ const cleared=applyAgentOperations(styled,[{type:'update',id:'headline',patch:{italic:false,underline:false,lineHeight:1.2,letterSpacing:0,stroke:null,shadow:null}}]);
+ assert.equal(JSON.stringify(cleared.layers),JSON.stringify(original.layers));
+ for(const patch of [{italic:'yes'},{underline:1},{lineHeight:.5},{lineHeight:3.5},{letterSpacing:-11},{letterSpacing:101},{stroke:'not-a-color'},{strokeWidth:-1},{strokeWidth:33}]){
+  assert.throws(()=>applyAgentOperations(original,[{type:'update',id:'headline',patch}]));
+ }
+ const locked=applyAgentOperations(original,[{type:'update',id:'headline',patch:{locked:true}}]);
+ assert.throws(()=>applyAgentOperations(locked,[{type:'update',id:'headline',patch:{italic:true}}]),/Unlock/);
+ assert.equal(JSON.stringify(original),before);
+ assert.match(editingContract().conventions.textStyling,/italic.*underline.*lineHeight.*letterSpacing/);
+});

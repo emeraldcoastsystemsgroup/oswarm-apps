@@ -146,7 +146,7 @@ test('mirror-start, mirror-frame and mirror-stop enforce valid JPEGs, -fps 8 -bt
   const started = bridgeWithEnv(mirrorEnv, 'mirror-start');
   try {
     assert.equal(started.ok, true, started.message);
-    assert.match(started.receiverName, /^OSHAL Mirror \(/);
+    assert.match(started.receiverName, /^Open Swarm Mirror \(/);
     const launchedArgs = JSON.parse(readFileSync(argvLog, 'utf8'));
     assert.ok(launchedArgs.includes('-fps') && launchedArgs[launchedArgs.indexOf('-fps') + 1] === '8');
     assert.ok(launchedArgs.includes('-bt709'));

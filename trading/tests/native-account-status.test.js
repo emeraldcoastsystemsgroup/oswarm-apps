@@ -120,3 +120,81 @@ test('the shipped account dashboard keeps the actual failure and last-check date
  await context.run(1);assert.match(painted[0].executionLabel,/Review blocked.*Synthetic account source unavailable.*Last check/);
  assert.deepEqual(reads,['/portfolio','/portfolio/management','/portfolio/backstops']);
 });
+
+function next(f){return Status.live(f).nextStep;}
+test('local next steps retain the classifier precedence and never imply a trading operation',()=>{
+ const cases=[
+  [f=>{},'See targets and holdings','evidence','targets','Aligned'],
+  [f=>{f.watch.lastReceipt.automation={status:'cycle-completed'};},'See targets and holdings','evidence','targets','Cycle complete'],
+  [f=>{f.watch.lastReceipt.automation={status:'cycle-completed-with-exceptions'};},'See targets and holdings','evidence','targets','Cycle complete with exceptions'],
+  [f=>{f.watch.lastReceipt.automation={status:'waiting-for-position-review'};},'Review blockers','evidence','blockers','Review blocked'],
+  [f=>{f.watch.lastReceipt.workingOrders=[{orderId:'pending'}];},'Review recorded orders','evidence','orders','Order pending'],
+  [f=>{f.watch.lastReceipt.automation={status:'protective-exit-awaiting-next-cycle'};},'Review last check','evidence','check','Paused'],
+  [f=>{f.watch.enabled=false;},'Review setup','settings','settings','Paused'],
+  [f=>{f.schedule.status='suspended';},'Review setup','settings','settings','Paused'],
+  [f=>{f.watch.authority.active=false;},'Review setup','settings','settings','Review blocked'],
+  [f=>{f.account.strategyId='replacement';},'Review setup','settings','settings','Review blocked'],
+  [f=>{delete f.watch.lastReceipt;},'Review setup','settings','settings','Armed'],
+  [f=>{f.watch.automatedTrading=false;},'Review last check','evidence','check','Monitoring'],
+  [f=>{f.watch.lastError='Current failed read';},'Review last check','evidence','check','Review blocked'],
+ ];
+ for(const [change,label,destination,focus,outcome] of cases){const f=fixture();change(f);assert.deepEqual(next(f),{label,destination,focus});assert.equal(Status.live(f).label,outcome);}
+});
+test('unverified evidence remains a local last-check review rather than setup, refresh or an execution promise',()=>{
+ for(const change of [f=>{delete f.latestSession;},f=>{f.watch.lastReceipt.observedAt='2026-11-12T17:00:00Z';},f=>{f.watch.lastReceipt.observedAt='2026-11-12T20:00:00Z';},f=>{f.watch.lastReceipt.accountId='foreign';},f=>{f.watch.lastReceipt.connectionKey='foreign';},f=>{f.watch.lastReceipt.strategyId='foreign';},f=>{f.watch.lastReceipt.positions=[null];},f=>{f.schedule=null;},f=>{f.watch.accountId='foreign';}]){
+  const f=fixture();change(f);assert.deepEqual(next(f),{label:'Review last check',destination:'evidence',focus:'check'});assert.equal(Status.live(f).label,'Status unknown');
+ }
+});
+
+// 1.57.1: "the review blockers button does nothing". The list names only what the watcher's record names.
+function blocked(automation,positions=[{symbol:'AAA',qty:3,marketValue:300},{symbol:'BIL',qty:97,marketValue:9700}]){
+ const f=fixture();f.watch.lastReceipt.automation=automation;f.watch.lastReceipt.positions=positions;return Status.live(f);
+}
+test('Review blockers lists each deferred holding with its plain reason and the step the person can take',()=>{
+ const model=blocked({status:'waiting-for-position-review',deferred:[
+  {symbol:'AAA',action:'sell',blockers:[{code:'protected_sale_requires_coordination',symbol:'AAA',message:'The planned sale overlaps broker-held protection.'}]},
+  {symbol:'bil',action:'buy',blockers:[{code:'protective_exit_requires_new_signal',symbol:'BIL',message:'This instrument was sold by protection.'}]},
+  {symbol:'CCC',action:'sell',blockers:[{code:'quote_stale',symbol:'CCC',message:'CCC: the trade is neither recent nor a reference from the last completed session.'}]}]});
+ assert.equal(model.nextStep.label,'Review blockers');assert.deepEqual(model.blockers.rows.map(row=>[row.symbol,row.side]),[['AAA','sell'],['BIL','buy'],['CCC','sell']]);
+ assert.equal(model.blockers.missing,null);
+ const [sale,buy,stale]=model.blockers.rows.map(row=>row.reasons[0]);
+ assert.match(sale.reason,/protective sell order at the broker/);assert.match(sale.step,/Watcher evidence & submitted orders/);assert.match(sale.step,/your own confirmed choice/);
+ assert.match(buy.reason,/Protection sold this holding/);assert.match(buy.step,/^Nothing to do\. The strategy’s next signal decides whether to buy it again/);
+ assert.match(stale.reason,/not recent enough/);assert.match(stale.step,/next watcher check reads the price again/);
+ const html=Status.html(model);
+ assert.match(html,/data-native-status-focus="blockers"/);assert.match(html,/Every other change in this allocation has filled/);assert.match(html,/AAA · Sell/);assert.match(html,/BIL · Buy/);
+ assert.match(html,/data-native-status-show="blockers"/);
+ assert.deepEqual([...html.matchAll(/<tr class="native-blocker-row"><td>([A-Z]+) /g)].map(m=>m[1]),['AAA','BIL'],'only rows the record names are marked; CCC is not in the table');
+});
+test('other blocked records name their holdings, an order or nothing, and say what the record leaves out',()=>{
+ const changed=blocked({status:'holdings-changed-review-required',symbols:['AAA']});
+ assert.deepEqual(changed.blockers.rows.map(row=>row.symbol),['AAA']);assert.match(changed.blockers.rows[0].reasons[0].reason,/different number of shares/);assert.equal(changed.blockers.rows[0].reasons[0].step,'The record names no step for this.');
+ const rejected=blocked({status:'order-rejected',ticket:{terms:{symbol:'AAA',side:'buy'},orderId:'synthetic-order'}});
+ assert.deepEqual(rejected.blockers.rows.map(row=>[row.symbol,row.side]),[['AAA','buy']]);assert.match(rejected.blockers.rows[0].reasons[0].reason,/rejected this allocation order\. Broker order synthetic-order\./);
+ const global=blocked({status:'blocked',blockers:[{code:'settled_cash_unknown',message:'Broker-reported settled cash is unavailable.'},{code:'quote_source_unverified',symbol:'AAA',message:'AAA: unverified.'}]});
+ assert.deepEqual(global.blockers.rows.map(row=>[row.symbol,row.whole]),[[null,true],['AAA',false]]);assert.equal(global.blockers.missing,null);
+ assert.equal(global.blockers.rows[0].reasons[0].reason,'Broker-reported settled cash is unavailable.','an unlisted code keeps the record’s own words');
+ assert.match(Status.html(global),/Whole account/);assert.doesNotMatch(Status.html(global),/Every other change/);
+ const uncertain=blocked({status:'uncertain-order-review-required'});
+ assert.deepEqual(uncertain.blockers.rows,[]);assert.match(uncertain.blockers.missing,/does not say which order/);assert.match(Status.html(uncertain),/does not say which order/);assert.doesNotMatch(Status.html(uncertain),/native-blocker-row/);
+ const unnamed=blocked({status:'waiting-for-position-review',deferred:[{blockers:[{message:'Synthetic holding needs review.'}]}]});
+ assert.equal(unnamed.blockers.rows[0].symbol,null);assert.match(unnamed.blockers.missing,/does not name the holding/);assert.match(Status.html(unnamed),/Holding not named in the record/);
+ assert.equal(blocked({status:'cycle-completed'}).blockers,null,'no blocker list for an outcome that is not blocked');
+ const failed=fixture();failed.watch.lastError='Current failed read';assert.equal(Status.live(failed).blockers,null,'a failed check is Review last check, not a blocker list');
+});
+test('blocker records are escaped, capped and never invent a holding from a malformed entry',()=>{
+ const many=Array.from({length:25},(_,i)=>({symbol:'S'+i,action:'sell',blockers:[{code:'quote_stale',symbol:'S'+i}]}));
+ const capped=blocked({status:'waiting-for-position-review',deferred:many});assert.equal(capped.blockers.rows.length,20);assert.equal(capped.blockers.more,5);assert.match(Status.html(capped),/5 more are in the record/);
+ const hostile=blocked({status:'blocked',blockers:[{code:'x',symbol:'<img src=x onerror=bad>',message:'<script>bad()</script>'}]});
+ const html=Status.html(hostile);assert.doesNotMatch(html,/<img|<script/);assert.match(html,/&lt;IMG SRC=X ONERROR=BAD&gt;/);
+ const odd=blocked({status:'holdings-changed-review-required',symbols:[null,7,'AAA']});assert.deepEqual(odd.blockers.rows.map(row=>row.symbol),['AAA']);
+ assert.doesNotThrow(()=>Status.html(blocked({status:'order-rejected',ticket:'not an object'})));
+});
+test('a retained zero is a dated submitted count and missing, negative or malformed counts stay unknown',()=>{
+ for(const value of [0,2,null,undefined,-1,1.5,'0',NaN,Infinity]){
+  const f=fixture();f.watch.lastReceipt.ordersSubmitted=value;const model=Status.live(f),valid=Number.isSafeInteger(value)&&value>=0;
+  assert.equal(model.ordersSubmitted,valid?value:null);assert.match(Status.html(model),valid?new RegExp('recorded check: <strong>'+value):/recorded check: <strong>Unknown/);
+  assert.doesNotMatch(Status.html(model),/Parked|no historical trading|trading is active/i);
+ }
+ const f=fixture();f.watch.lastReceipt.accountId='foreign';f.watch.lastReceipt.ordersSubmitted=9;assert.equal(Status.live(f).ordersSubmitted,null);
+});

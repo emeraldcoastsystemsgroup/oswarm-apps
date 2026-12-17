@@ -58,7 +58,7 @@ async function createGithubRepo(ctx, sub, name, isPrivate = true) {
         r = await fetch('https://api.github.com/user/repos', {
             method: 'POST',
             headers: authHeaders(tok, { ...GITHUB_HEADERS, 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ name: safe, private: isPrivate, description: 'Created by OSHAL', auto_init: true }),
+            body: JSON.stringify({ name: safe, private: isPrivate, description: 'Created by Open Swarm', auto_init: true }),
         });
     }
     catch (err) {
@@ -147,7 +147,7 @@ function descTarget(t) {
         return `GitHub (${t.repo || 'pick a repo'}${t.folder ? '/' + t.folder : ''})`;
     if (t.provider === 'dropbox')
         return `Dropbox (${t.folder || '/'})`;
-    return 'OSHAL local';
+    return 'Open Swarm local';
 }
 /** Execute one parsed storage action (the controller acts with the user's token — ADR-036). */
 async function executeStorageAction(ctx, sub, intent) {
@@ -162,7 +162,7 @@ async function executeStorageAction(ctx, sub, intent) {
         const bucket = args.bucket === 'code' ? 'code' : 'files';
         const provider = String(args.provider || '');
         if (!['github', 'dropbox', 'oshal-local'].includes(provider))
-            return { reply: 'Which backend — GitHub, Dropbox, or OSHAL local?' };
+            return { reply: 'Which backend — GitHub, Dropbox, or Open Swarm local?' };
         const p = await (0, storage_target_1.getStoragePrefs)(ctx, sub);
         p[bucket] = { provider: provider, repo: args.repo ? String(args.repo) : undefined, folder: args.folder ? String(args.folder) : undefined };
         await (0, storage_target_1.setStoragePrefs)(ctx, sub, p);
@@ -190,14 +190,14 @@ async function executeStorageAction(ctx, sub, intent) {
         return listBucketFiles(ctx, sub);
     if (action === 'usage') {
         const usage = localUsage(await listLocalFiles(ctx, sub));
-        return { reply: `Your OSHAL-local store holds ${usage.files} file(s) using ${usage.used}. ${usage.scope}`, data: usage };
+        return { reply: `Your Open Swarm local store holds ${usage.files} file(s) using ${usage.used}. ${usage.scope}`, data: usage };
     }
     return { reply: baseReply || 'I can create a GitHub repo, set where your code/files save, or list your files. What would you like?' };
 }
-/** The OSHAL-local limit Storage Settings names ("OSHAL (local, limited 250 MB)"), in bytes. */
+/** The local-store limit Storage Settings names (250 MB), in bytes. */
 exports.LOCAL_LIMIT_BYTES = 250 * 1024 * 1024;
 /** What the usage figure covers, said with it so a top-level total is never read as the whole store. */
-const USAGE_SCOPE = 'Counts the files at the top of your OSHAL-local store; files moved into folders are not counted here.';
+const USAGE_SCOPE = 'Counts the files at the top of your Open Swarm local store; files moved into folders are not counted here.';
 /**
  * @description Bytes as the short words a person reads (512 B, 1.5 KB, 3.2 MB).
  * @param bytes - A byte count.
@@ -248,8 +248,8 @@ async function listBucketFiles(ctx, sub) {
     }
     const names = (await listLocalFiles(ctx, sub)).map((f) => f.name);
     const reply = names.length
-        ? `Your files save to OSHAL local. You have ${names.length} file(s) there: ${names.slice(0, 15).join(', ')}${names.length > 15 ? '…' : ''}.`
-        : 'Your files save to OSHAL local, and there are no files there yet.';
+        ? `Your files save to Open Swarm local. You have ${names.length} file(s) there: ${names.slice(0, 15).join(', ')}${names.length > 15 ? '…' : ''}.`
+        : 'Your files save to Open Swarm local, and there are no files there yet.';
     return { reply, data: { provider: 'oshal-local', files: names } };
 }
 /** The assistant's list_files action for a Files bucket on Dropbox: the names at the top of the caller's Dropbox. */
@@ -329,16 +329,16 @@ function createStorageRoutes(ctx) {
         }
         try {
             const prompt = [
-                "You are OSHAL's Storage Assistant. Turn the user's request into ONE action.",
+                "You are Open Swarm's Storage Assistant. Turn the user's request into ONE action.",
                 'Respond with ONLY a JSON object (no prose, no code fences): {"action":"...","args":{...},"reply":"a short friendly confirmation"}.',
                 'Actions:',
                 '- get_prefs (args {}) — show where code/files currently save',
                 '- set_target (args {bucket:"code"|"files", provider:"github"|"dropbox"|"oshal-local", repo?, folder?}) — change where a bucket saves',
                 '- create_repo (args {name, private?:true}) — create a new GitHub repo',
-                '- move (args {name, toName?, fromDir?, toDir?}) — move/rename a file in the user\'s OSHAL-local store',
-                '- share (args {name, dir?}) — get an authed download link to a file in the user\'s OSHAL-local store',
+                '- move (args {name, toName?, fromDir?, toDir?}) — move/rename a file in the user\'s Open Swarm local store',
+                '- share (args {name, dir?}) — get an authed download link to a file in the user\'s Open Swarm local store',
                 '- list_files (args {}) — list the user\'s files',
-                '- usage (args {}) — how much space their OSHAL-local files use, against its 250 MB limit',
+                '- usage (args {}) — how much space their Open Swarm local files use, against its 250 MB limit',
                 '- none (args {}) — no tool needed; just answer in "reply"',
                 `User: ${message}`,
             ].join('\n');
@@ -452,7 +452,7 @@ function createStorageRoutes(ctx) {
             const r = await fetch('https://api.github.com/user/repos', {
                 method: 'POST',
                 headers: authHeaders(tok, { ...GITHUB_HEADERS, 'Content-Type': 'application/json' }),
-                body: JSON.stringify({ name, private: body.private !== false, description: (body.description || 'Created by OSHAL').slice(0, 300), auto_init: true }),
+                body: JSON.stringify({ name, private: body.private !== false, description: (body.description || 'Created by Open Swarm').slice(0, 300), auto_init: true }),
             });
             const j = (await r.json());
             if (!r.ok) {
@@ -512,7 +512,7 @@ function createStorageRoutes(ctx) {
         }
         catch (err) {
             logger.error({ err }, 'list local store failed');
-            res.status(503).json({ error: 'Your OSHAL-local files cannot be listed right now.' });
+            res.status(503).json({ error: 'Your Open Swarm local files cannot be listed right now.' });
         }
     });
     /** POST /local/save — save a text note in the caller's OSHAL-local store. Body: { name, text, replace?, confirm: true }. */

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>OSHAL Movies &amp; TV</title>
+<title>Movies &amp; TV</title>
 <link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
 <script src="/shared/ui/js/surface-theme.js"></script>
 <!-- Audience view (ADR-164 D6). The Home shell opens this page with ?audience=family: what is saved to watch
@@ -260,8 +260,8 @@
   .askmodal{align-items:stretch;justify-content:flex-end;padding:0}
   .asksheet{background:var(--ds-surface,var(--bg-primary,#0a0a12));color:var(--ds-ink,var(--text-primary,var(--text)));border-left:1px solid var(--border2);
     width:min(420px,100%);height:100%;display:flex;flex-direction:column;box-shadow:-20px 0 60px rgba(0,0,0,.35)}
-  .asksheet .chathead{justify-content:space-between}
-  .asksheet .msgs{flex:1;max-height:none}
+  .asksheet .jarvis-chat-frame{flex:1;width:100%;height:100%;min-height:0;border:0;display:block}
+  .asksheet.assistant-unavailable{padding:16px;color:var(--muted);font-size:14px;line-height:1.45;height:auto}
   .x2{appearance:none;border:0;background:transparent;color:var(--text);font-size:24px;width:44px;height:44px;border-radius:50%;cursor:pointer}
   .sugg{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 12px}
   .sugg[hidden]{display:none}
@@ -278,7 +278,7 @@
     .hero .copy{padding:18px}
     .hero h1{font-size:24px}
     .askmodal{align-items:flex-end;justify-content:center}
-    .asksheet{width:100%;height:auto;max-height:78vh;min-height:52vh;border-left:0;border-top:1px solid var(--border2);border-radius:18px 18px 0 0;box-shadow:0 -20px 60px rgba(0,0,0,.35)}
+    .asksheet{width:100%;height:min(82vh,760px);border-left:0;border-top:1px solid var(--border2);border-radius:18px 18px 0 0;box-shadow:0 -20px 60px rgba(0,0,0,.35);overflow:hidden}
   }
   .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--accent2);color:#fff;font-weight:700;
     padding:11px 18px;border-radius:12px;box-shadow:0 10px 30px var(--accent-glow);opacity:0;transition:.25s;pointer-events:none;z-index:80}
@@ -317,7 +317,7 @@
     <div class="gate">
       <div class="logo" style="margin:0 auto;width:48px;height:48px;font-size:24px">🎬</div>
       <h2>Connect a TMDB key</h2>
-      <p>Movies &amp; TV uses The Movie Database (free) to find what to watch, where it's streaming, and trailers. Paste a TMDB API key on the <code>Cloud / Connections</code> page (or set <code>TMDB_API_KEY</code>). Streaming + tickets open in their own apps — OSHAL never streams or sells.</p>
+      <p>Movies &amp; TV uses The Movie Database (free) to find what to watch, where it's streaming, and trailers. Paste a TMDB API key on the <code>Cloud / Connections</code> page (or set <code>TMDB_API_KEY</code>). Streaming + tickets open in their own apps — Open Swarm never streams or sells.</p>
       <a class="btn" href="/utilities" target="_top">Open Connections</a>
       <p style="margin-top:14px;font-size:12px"><button type="button" class="linkbtn" id="recheck">Refresh</button></p>
     </div>
@@ -364,35 +364,19 @@
 
   <div class="modal" id="modal"><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Title"></div></div>
   <div class="modal askmodal" id="askModal">
-    <div class="asksheet" role="dialog" aria-modal="true" aria-labelledby="askTitle">
-      <div class="chathead"><span id="askTitle">Movie Concierge</span><button type="button" class="x2" id="askClose" aria-label="Close">×</button></div>
-      <div class="msgs" id="msgs"><div class="hint">Tell me the mood, a show you liked, or the services you have.</div></div>
-      <div class="sugg" id="sugg">
-        <button type="button" class="chip">A feel-good movie for tonight</button>
-        <button type="button" class="chip">Shows like Severance</button>
-        <button type="button" class="chip">Something under two hours</button>
-      </div>
-      <div class="chatin">
-        <input id="chatq" placeholder="What are you in the mood to watch?" aria-label="Ask the Movie Concierge" />
-        <button class="btn" id="sendBtn">Send</button>
-      </div>
-    </div>
+    <!-- The Movie Concierge (1.1.8): the kernel's one chat window, mounted by the module script at the end of the page. -->
+    <div class="asksheet" id="moviesConcierge" role="dialog" aria-modal="true" aria-label="Movie Concierge"></div>
   </div>
-  <div class="toast" id="toast"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 const API='/api/movies';
 const $=s=>document.querySelector(s);
-// Jarvis-style durable session: a stable conversation id kept client-side so the SAME thread
-// deterministically resumes after you navigate away and the iframe reloads.
-let convId=localStorage.getItem('oshalMoviesConv')||'';
 // What each view last read, so the type chips filter without another request.
 const shown={type:'all',trending:[],results:null,query:'',watchlist:[],picks:[]};
 
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),2100);}
 async function jget(u){const r=await fetch(u);return r.json();}
-async function jpost(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});return r.json();}
-async function jdel(u){const r=await fetch(u,{method:'DELETE'});return r.json();}
 function esc(s){const d=document.createElement('div');d.textContent=String(s==null?'':s);return d.innerHTML;}
 function skeletons(n,cls){return Array.from({length:n},()=>`<div class="skel ${cls}"></div>`).join('');}
 function emptyState(glyph,msg){return `<div class="empty"><div class="ico">${glyph}</div><div>${esc(msg)}</div></div>`;}
@@ -429,7 +413,7 @@ async function renderHero(){
     <div class="copy"><div class="kick">Trending this week</div><h1>${esc(o.title)}</h1><div class="hy">${esc([o.year,o.mediaType==='tv'?'TV series':'Movie'].filter(Boolean).join(' · '))}</div>
     <p>${esc(o.overview||'')}</p><div class="acts" id="heroActs"><button type="button" class="btn" id="heroWatch">Where to watch</button><button type="button" class="btn ghost" id="heroAdd">+ Watchlist</button></div></div>`;
   $('#heroWatch').onclick=()=>openDetail(o.mediaType,o.id);
-  $('#heroAdd').onclick=()=>addToWatchlist(o);
+  $('#heroAdd').onclick=(event)=>addToWatchlist(o,event.currentTarget);
   // The where-to-watch page link comes with the title's detail; once read, the primary goes straight there.
   try{const d=await jget(`${API}/title?type=${o.mediaType}&id=${o.id}`);const w=(d&&d.where)||{};
     const btn=$('#heroWatch');if(btn&&w.link&&$('#hero').contains(btn)){const a=document.createElement('a');a.className='btn';a.id='heroWatch';a.href=w.link;a.target='_blank';a.rel='noopener';
@@ -438,13 +422,19 @@ async function renderHero(){
 
 // ── Detail sheet ─────────────────────────────────────────────────────────────
 function provChips(list){return (list||[]).map(p=>`<span class="prov">${p.logoUrl?`<img src="${p.logoUrl}" onerror="this.remove()">`:''}${esc(p.name)}</span>`).join('');}
-async function addToWatchlist(t){await jpost(`${API}/watchlist`,{key:t.key,mediaType:t.mediaType,id:t.id,title:t.title,year:t.year,posterUrl:t.posterUrl,tmdbUrl:t.tmdbUrl});toast('Added to watchlist');loadWatchlist();}
+function addToWatchlist(title, button) {
+  const {key,mediaType,id,year,posterUrl,tmdbUrl} = title;
+  return changeWatchlist(button, `${API}/watchlist`, {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({key,mediaType,id,title:title.title,year,posterUrl,tmdbUrl}),
+  }, 'Added to watchlist', 'Could not add this title to your watchlist. Try again.');
+}
 async function openDetail(type,id){
   closeAsk();
   const sheet=$('#sheet');sheet.innerHTML='<div class="body">'+skeletons(1,'poster')+'<div class="hint" style="margin-top:12px">Loading…</div></div>';
   $('#modal').classList.add('show');document.body.style.overflow='hidden';
   let d;try{d=await jget(`${API}/title?type=${type}&id=${id}`);}catch(e){d={error:'network'};}
-  if(d.error){sheet.innerHTML='<div class="body">'+emptyState('⚠️','Could not load this title — try again.')+'<div style="text-align:center"><button class="btn ghost" onclick="closeDetail()">Close</button></div></div>';return;}
+  if(!d?.title){sheet.innerHTML='<div class="body">'+emptyState('⚠️', catalogReady() ? 'Could not load this title — try again.' : 'Connect TMDB to see title details.')+'<div style="text-align:center"><button class="btn ghost" onclick="closeDetail()">Close</button></div></div>';return;}
   const t=d.title;const w=d.where||{};
   const hero=t.backdropUrl?`<img src="${t.backdropUrl}" onerror="this.remove()" alt="">`:'';
   let where='';
@@ -466,7 +456,7 @@ async function openDetail(type,id){
       <div class="acts">${acts.join('')}</div>
       ${(d.recommendations&&d.recommendations.length)?`<div class="secrow" style="margin-top:18px"><h2>More like this</h2></div><div class="row" id="recGrid"></div>`:''}
     </div>`;
-  const add=$('#wlAdd');if(add)add.onclick=()=>addToWatchlist(t);
+  const add=$('#wlAdd');if(add)add.onclick=()=>addToWatchlist(t,add);
   const rg=$('#recGrid');if(rg)(d.recommendations||[]).forEach(o=>rg.appendChild(card(o)));
 }
 function closeDetail(){$('#modal').classList.remove('show');document.body.style.overflow='';}
@@ -475,6 +465,7 @@ $('#modal').onclick=(e)=>{if(e.target.id==='modal')closeDetail();};
 // ── Views: Home · Search · Watchlist ─────────────────────────────────────────
 function showView(name){
   ['home','search','watchlist'].forEach(v=>{$('#view-'+v).hidden=v!==name;});
+  showConnectionNotice();
   document.querySelectorAll('#tabs [data-view]').forEach(b=>{const on=b.dataset.view===name;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
   if(name==='search')setTimeout(()=>$('#q').focus(),0);
   window.scrollTo(0,0);
@@ -525,62 +516,108 @@ function drawWatchlist(){
     const el=card(wlTitle(i));
     const rm=document.createElement('button');rm.className='rm';rm.type='button';rm.textContent='×';
     rm.title='Remove from watchlist';rm.setAttribute('aria-label',`Remove ${i.title} from watchlist`);
-    rm.onclick=async(e)=>{e.stopPropagation();await jdel(`${API}/watchlist/${i.row_id}`);loadWatchlist();};
+    rm.onclick=(event)=>{
+      event.stopPropagation();
+      void changeWatchlist(rm, `${API}/watchlist/${encodeURIComponent(i.row_id)}`, {method:'DELETE'},
+        'Removed from watchlist', 'Could not remove this title from your watchlist. Try again.');
+    };
     el.querySelector('.poster').appendChild(rm);grid.appendChild(el);
   });
   if(!items.length)grid.innerHTML=emptyState('🔖','Nothing saved yet. Tap + Watchlist on a title to keep it here.');
   $('#wlSec').hidden=!items.length;fill($('#wlRow'),items.map(wlTitle));
 }
-async function loadWatchlist(){
-  try{const d=await jget(`${API}/watchlist`);shown.watchlist=(d.items||[]).filter(x=>!x.status||x.status==='want');}catch(e){shown.watchlist=[];}
+let watchlistRead = 0;
+let watchlistWrites = Promise.resolve();
+
+async function requestWatchlist(url, options) {
+  const response = await fetch(url, options);
+  const result = await response.json();
+  if (!response.ok || !Array.isArray(result?.items)) throw new Error('Watchlist unavailable');
+  return result.items;
+}
+function showWatchlist(items) {
+  shown.watchlist = items.filter(item=>!item.status||item.status==='want');
   drawWatchlist();
 }
+function changeWatchlist(button, url, options, success, failure) {
+  button.disabled = true;
+  watchlistWrites = watchlistWrites.then(async()=>{
+    try {
+      const items = await requestWatchlist(url, options);
+      watchlistRead += 1;
+      showWatchlist(items);
+      toast(success);
+    } catch {
+      toast(failure);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  return watchlistWrites;
+}
+async function loadWatchlist() {
+  const read = ++watchlistRead;
+  try {
+    const items = await requestWatchlist(`${API}/watchlist`, {cache:'no-store'});
+    if (read===watchlistRead) showWatchlist(items);
+  } catch {
+    if (read===watchlistRead) toast('Could not refresh your watchlist. Try again.');
+  }
+}
 
-// ── Concierge sheet (the mood box moved here from under the posters) ─────────
-function openAsk(){closeDetail();$('#askModal').classList.add('show');document.body.style.overflow='hidden';setTimeout(()=>$('#chatq').focus(),0);}
+// ── Concierge sheet: the kernel's one chat window (1.1.8) ──────────────────────
+function openAsk(){closeDetail();$('#askModal').classList.add('show');document.body.style.overflow='hidden';setTimeout(()=>{void window.__moviesChat?.then(chat=>chat?.focus());},0);}
 function closeAsk(){$('#askModal').classList.remove('show');if(!$('#modal').classList.contains('show'))document.body.style.overflow='';}
-window.openAsk=openAsk;
-$('#askBtn').onclick=openAsk;$('#askClose').onclick=closeAsk;
+window.openAsk=openAsk;window.closeAsk=closeAsk;
+$('#askBtn').onclick=openAsk;
 $('#askModal').onclick=(e)=>{if(e.target.id==='askModal')closeAsk();};
 document.addEventListener('keydown',(e)=>{if(e.key!=='Escape')return;if($('#modal').classList.contains('show'))closeDetail();else if($('#askModal').classList.contains('show'))closeAsk();});
-document.querySelectorAll('#sugg .chip').forEach(b=>{b.onclick=()=>{$('#chatq').value=b.textContent;send();};});
-function pushMsg(role,text){
-  const m=$('#msgs');const hint=m.querySelector('.hint');if(hint)hint.remove();
-  const d=document.createElement('div');d.className='msg '+(role==='me'?'me':'bot');d.textContent=text;
-  m.appendChild(d);m.scrollTop=m.scrollHeight;return d;
+
+// What the concierge window is told this screen shows, read fresh before each turn (context.screen_state, in the kernel's
+// screen-snapshot shape): the view, the type shown and the titles on it with their keys, which its tools take.
+function titleLine(o){return [o.title,[o.year,o.mediaType==='tv'?'TV series':'Movie'].filter(Boolean).join(' · '),o.key?`key ${o.key}`:''].filter(Boolean).join(' / ');}
+function wlLine(i){return titleLine({title:i.title,year:i.year,mediaType:i.media_type,key:i.item_key||(i.media_type&&i.tmdb_id?`${i.media_type}:${i.tmdb_id}`:'')});}
+function moviesScreen(){
+  const view=['home','search','watchlist'].find(v=>!$('#view-'+v).hidden)||'home';
+  const lines=[`[button] Showing: ${shown.type==='all'?'Movies & Shows':shown.type==='tv'?'Shows':'Movies'} (on)`];
+  if(view==='home'){
+    const picks=ofType(shown.picks),trending=ofType(shown.trending);
+    if(picks.length){lines.push('# Picks for you');picks.forEach(o=>lines.push(titleLine(o)));}
+    lines.push('# Trending this week');trending.forEach(o=>lines.push(titleLine(o)));
+  }else if(view==='search'){
+    lines.push(`[field] Search movies and shows: ${$('#q').value.trim()||'(empty)'}`);
+    if(shown.results){lines.push(`# Results for "${shown.query}"`);ofType(shown.results).forEach(o=>lines.push(titleLine(o)));}
+  }
+  const saved=shown.watchlist.filter(i=>shown.type==='all'||i.media_type===shown.type);
+  lines.push(`# Watchlist (${saved.length} saved)`);saved.forEach(i=>lines.push(wlLine(i)));
+  const tab={home:'Home',search:'Search',watchlist:'Watchlist'}[view];
+  return {title:`Movies & TV: ${tab}`,tab,text:lines.join('\n').slice(0,9000)};
 }
-function pushPicks(cards){
-  const m=$('#msgs');const row=document.createElement('div');row.className='pickrow';
-  cards.forEach(o=>{const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=caption(o);b.onclick=()=>openDetail(o.mediaType,o.id);row.appendChild(b);});
-  m.appendChild(row);m.scrollTop=m.scrollHeight;
-}
-async function send(){
-  const inp=$('#chatq');const t=inp.value.trim();if(!t)return;inp.value='';
-  $('#sugg').hidden=true;
-  pushMsg('me',t);const thinking=pushMsg('bot','…');
-  try{
-    const d=await jpost(`${API}/chat`,{message:t,conversationId:convId});
-    convId=d.conversationId||convId;if(convId)localStorage.setItem('oshalMoviesConv',convId);
-    thinking.textContent=d.reply||'…';
-    if((d.cards||[]).length){shown.picks=d.cards;$('#picksSec').hidden=!ofType(shown.picks).length;fill($('#picks'),shown.picks);pushPicks(d.cards);}
-    if((d.added||[]).length) loadWatchlist();
-  }catch(e){thinking.textContent='Sorry — something went wrong. Try again.';}
-}
-$('#sendBtn').onclick=send;
-$('#chatq').addEventListener('keydown',e=>{if(e.key==='Enter')send();});
 
 // ── Boot ─────────────────────────────────────────────────────────────────────
+function catalogReady() {
+  return $('#appWrap').dataset.catalogReady==='true';
+}
+function showConnectionNotice() {
+  const disconnected = $('#appWrap').dataset.catalogReady==='false';
+  $('#gateWrap').style.display = disconnected && $('#view-watchlist').hidden ? 'block' : 'none';
+}
 $('#recheck').onclick=()=>boot();
 async function boot(){
-  let c={};try{c=await jget(`${API}/config`);}catch(e){}
-  const connected=!!c.connected;
-  $('#gateWrap').style.display=connected?'none':'block';
-  $('#appWrap').style.display=connected?'block':'none';
-  if(!connected)return;
-  loadTrending();loadWatchlist();
-  try{const cv=await jget(`${API}/conversation?id=${encodeURIComponent(convId||'')}`);if(cv.messages&&cv.messages.length){
-    convId=cv.conversationId;if(convId)localStorage.setItem('oshalMoviesConv',convId);$('#msgs').innerHTML='';$('#sugg').hidden=true;
-    cv.messages.forEach(m=>pushMsg(m.role==='user'?'me':'bot',m.content));}}catch(e){}
+  $('#appWrap').style.display='block';
+  void loadWatchlist();
+  let config = {};
+  try { config = await jget(`${API}/config`); } catch {}
+  const connected = config?.connected===true;
+  $('#appWrap').dataset.catalogReady = String(connected);
+  for (const id of ['askBtn','q','goBtn']) $('#'+id).disabled = !connected;
+  for (const id of ['secTitle','grid']) $('#'+id).style.display = connected ? '' : 'none';
+  showConnectionNotice();
+  if (connected) loadTrending();
+  else {
+    shown.trending = [];
+    renderHero();
+  }
 }
 // The full page only: under an audience view the shared kit paints instead (see the head script).
 if (!window.AppView || !AppView.active()) boot();
@@ -592,16 +629,43 @@ import {mountConnectedActions} from '/cockpit/js/app-workflows.js';
 // The full page only: under an audience view no handoff listener is added and no connected-actions offer is fetched.
 if (!window.AppView || !AppView.active()) {
 const panel=document.getElementById('planningPanel'),draft=document.getElementById('planningDraft');
+const appWrap=document.getElementById('appWrap');
+const discoveryReady=()=>appWrap.dataset?.catalogReady==='true';
 receiveHandoff({"app":"movies","action":"plan-movie","contextType":"planning-brief","version":1,"fields":["title","notes","sourceUrl"]},context=>{draft.value=[context.title,context.notes,context.sourceUrl?'Source: '+context.sourceUrl:''].filter(Boolean).join('\n\n');panel.hidden=false;draft.focus();});
-document.getElementById('usePlanningDraft').onclick=()=>{if(document.getElementById('appWrap').style.display==='none'){document.getElementById('planningStatus').textContent='Your draft is ready. Complete the connection below, refresh its status, then use this draft.';return;}if(window.openAsk)window.openAsk();const input=document.getElementById('chatq');input.value=draft.value.replace(/\s+/g,' ').trim();input.focus();document.getElementById('planningStatus').textContent='Draft copied to the concierge. Review it and choose Send when ready.';};
+document.getElementById('usePlanningDraft').onclick=()=>{if(!discoveryReady()){document.getElementById('planningStatus').textContent='Your draft is ready. Complete the connection below, refresh its status, then use this draft.';return;}if(window.openAsk)window.openAsk();void window.__moviesChat?.then(chat=>chat?.focus(draft.value.trim()));document.getElementById('planningStatus').textContent='Draft copied to the concierge. Review it and choose Send when ready.';};
 const element=document.querySelector('.connected-app-actions');
-// The offers continue from a request: the concierge and search (inside #appWrap, shown only when connected) or a
+// The offers continue from a request: connected discovery or a
 // received planning draft. With neither on screen there is nothing to hand on, so the offers stay hidden instead of
 // answering every tap with "select or enter the work".
-const appWrap=document.getElementById('appWrap');
-const syncOffers=()=>{element.style.display=(appWrap.style.display==='none'&&panel.hidden)?'none':'flex';};
-syncOffers();if(typeof MutationObserver==='function'){new MutationObserver(syncOffers).observe(appWrap,{attributes:true,attributeFilter:['style']});new MutationObserver(syncOffers).observe(panel,{attributes:true,attributeFilter:['hidden']});}
-void mountConnectedActions({app:"movies",element,contextForOffer:()=>{const notes=(panel.hidden?'':draft.value.trim())||document.getElementById('chatq').value.trim()||document.getElementById('q').value.trim();return notes?{title:"Plan around my movie request",notes:notes.slice(0,2000)}:null;}}).then(()=>element.querySelectorAll('button').forEach(b=>b.classList.add('btn')));
+const syncOffers=()=>{element.style.display=(!discoveryReady()&&panel.hidden)?'none':'flex';};
+syncOffers();if(typeof MutationObserver==='function'){new MutationObserver(syncOffers).observe(appWrap,{attributes:true,attributeFilter:['data-catalog-ready']});new MutationObserver(syncOffers).observe(panel,{attributes:true,attributeFilter:['hidden']});}
+void mountConnectedActions({app:"movies",element,contextForOffer:()=>{const notes=(panel.hidden?'':draft.value.trim())||document.getElementById('q').value.trim();return notes?{title:"Plan around my movie request",notes:notes.slice(0,2000)}:null;}}).then(()=>element.querySelectorAll('button').forEach(b=>b.classList.add('btn')));
+}
+</script>
+
+<!-- The Movie Concierge (1.1.8): the kernel's one chat window as this application's concierge, the same window every
+     concierge is, with its model menu, conversations, Files, Tap to talk and Keep trying. It sits in the Ask sheet and is
+     told this screen before each turn (moviesScreen above); after each answer the watchlist reads again (a title the
+     concierge saved with add-to-watchlist shows at once); its own Close closes the sheet. -->
+<script type="module">
+// The full page only: under an audience view no concierge is offered, so no chat window loads behind it.
+if (!window.AppView || !AppView.active()) {
+  const host=document.getElementById('moviesConcierge');
+  const PROMPTS=['A feel-good movie for tonight','Shows like Severance','Something under two hours'];
+  const HELP='Tell me the mood, a show you liked, or the services you have. I find real titles, say where they stream and keep your watchlist.';
+  // A promise of the mounted window: Ask and a plan-movie draft put the person in its message box.
+  window.__moviesChat=(async()=>{
+    try{
+      const {mountJarvisChat}=await import('/shared/ui/js/jarvis-chat-frame.js');
+      return mountJarvisChat(host,{app:'movies',bot:'movies-concierge',title:'Movie Concierge',closable:true,lazy:true,onClose:()=>window.closeAsk(),
+        prompts:PROMPTS.map(prompt=>({label:prompt,prompt})),help:HELP,chatHost:{prepare:async()=>({screen_state:window.moviesScreen()}),refresh:async()=>{await window.loadWatchlist();}}});
+    }catch(err){
+      host.classList.add('assistant-unavailable');
+      host.textContent='The Movie Concierge needs Open Swarm\'s chat window, which this installation does not serve. Search, details and the watchlist work without it.';
+      console.warn('[movies] concierge window unavailable',err&&err.message);
+      return null;
+    }
+  })();
 }
 </script>
 </body>

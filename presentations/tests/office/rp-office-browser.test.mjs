@@ -20,6 +20,12 @@ async function launchActorPage(browser,f,size,{actor='alice',query='?kind=docx',
  return{context,page,errors};
 }
 
+/** Send the page-leave event the browser sends on navigation and answer the first error it raised, or null.
+ * @param {import('playwright').Page} page The editor page. @returns {Promise<string|null>} The error's message. */
+async function pageLeaveError(page){
+ return page.evaluate(()=>{let thrown=null;const seen=event=>{thrown??=String(event.message||event.error);};addEventListener('error',seen);dispatchEvent(new PageTransitionEvent('pagehide',{persisted:false}));removeEventListener('error',seen);return thrown;});
+}
+
 async function openMoreItem(page,isPhone,menuId){
  if(isPhone)await page.locator('.office-bottom-bar').getByRole('button',{name:'More',exact:true}).tap();
  else await page.locator('#office-desktop-tools button[aria-label="More"]').click();
@@ -181,7 +187,9 @@ test('browser (two-person RP-OFF-07): owner shares with collaborator in UI, coll
  assert.match(await alice.locator('dialog.ds-layer[open] .office-audit-list').innerText(),/bob · edit \(edit\)/);
  await alice.locator('dialog.ds-layer[open] [data-office-action="revoke-share"]').click();
  await alice.waitForFunction(()=>!document.querySelector('dialog.ds-layer[open] [data-share-grantee="bob"]'));
+ assert.equal(await pageLeaveError(bob),null,'the collaborator leaving the page (phone) runs the editor cleanup without an error');
  await bob.goto(f.origin+'/api/presentations/editor/app');
  await bob.locator('html[data-office-ready=true]').waitFor();
  assert.equal(await bob.locator('.office-doc-card').count(),0,'revoking removes shared document from recipient');
+ assert.equal(await pageLeaveError(alice),null,'the owner leaving the page (desktop) runs the editor cleanup without an error');
 });

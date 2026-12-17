@@ -33,6 +33,9 @@ function parentHtml() {
 
 /** Only synthetic completed work and declared draft actions exist in this fixture. */
 function responseFor(path) {
+  if (path === '/api/vids/jobs') return { workers: [], jobs: [] };
+  if (path === '/api/creative-studio/stories/jobs') return { jobs: [], workerOnline: false, workerCount: 0 };
+  if (path === '/api/creative-studio/stories/library') return { stories: [], nextStory: null, workerOnline: false, workerCount: 0 };
   if (path === '/api/swarm/apps/home-plan') return { apps: [{ integrationSources: [{ app: 'creative-studio',
     surfaces: [{ url: '/api/creative-studio/review' }], offers: [{ id: 'prepare-document', label: 'Prepare a document',
       sourceApp: 'creative-studio', targetApp: 'presentations', targetAction: 'prepare-brief', contextType: 'research-brief',
@@ -50,12 +53,16 @@ function responseFor(path) {
 export async function startFixture() {
   const app = express(), requests = [];
   app.use((req, res, next) => {
-    requests.push({ method: req.method, path: req.path });
+    requests.push({ method: req.method, path: req.path, ...(!['GET', 'HEAD'].includes(req.method) ? { refused: true } : {}) });
     if (!['GET', 'HEAD'].includes(req.method)) return res.status(405).json({ error: 'read_only_fixture' });
     next();
   });
   app.get('/fixture', (_req, res) => res.type('html').send(parentHtml()));
   app.get('/api/creative-studio/review', (_req, res) => res.set('Cache-Control', 'no-store').sendFile(resolve(packageRoot, 'tools/review.html')));
+  for (const file of ['source-project-editor.mjs', 'creative-studio-rp.mjs', 'creative-studio-stories.mjs']) {
+    app.get('/api/creative-studio/' + file, (_req, res) => res.type('text/javascript').sendFile(resolve(packageRoot, 'tools', file)));
+  }
+  app.get('/api/creative-studio/source-projects', (_req, res) => res.json({ projects: [] }));
   app.get('/api/create/theme.css', (_req, res) => res.sendFile(resolve(packageRoot, '../create/ui/create.css')));
   app.use('/shared/ui/css', express.static(resolve(coreRoot, 'src/shared/ui/css')));
   app.use('/shared/ui/js', express.static(resolve(coreRoot, 'src/shared/ui/js')));

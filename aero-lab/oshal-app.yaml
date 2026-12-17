@@ -17,7 +17,7 @@ description: >-
   trace, polar, drag buildup, margins), and download the build package
   (STL / DXF / BOM). A design concierge turns plain language into a design
   vector; the deterministic engine is the only source of numbers.
-version: 1.4.5
+version: 1.4.8
 status: active
 
 source:
@@ -58,6 +58,7 @@ testing:
 bots:
   - agentId: b0ae0000-0000-0000-0000-000000000001
     name: aero-designer
+    posture: inline
     persona: personas/aero-designer.yaml
     role: engineering/aero-design-drafting
     capabilities:
@@ -84,6 +85,7 @@ tools:
     executor: { executorType: api, apiEndpoint: "GET /api/aero-lab/capabilities" }
     defaultAuthMode: auto
     requiresApproval: false
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
     usageInstructions: >-
       Read-only. Call FIRST. A capability reported false means that command will return 503 —
       say so; never estimate numbers the engine cannot produce.
@@ -259,6 +261,28 @@ tools:
     routingTags: [aero, export, stl, bom]
     tags: [aero-lab, route-backed]
 
+  - name: propose-aero-draft
+    displayName: Offer a Design Draft
+    type: api
+    category: engineering
+    description: Offer the person a draft of the design on their Aero Lab sliders. It shows under the chat window with Apply to sliders; nothing runs until they press Run.
+    executor: { executorType: api, apiEndpoint: "POST /api/aero-lab/draft" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        draft: { type: object, additionalProperties: { type: number }, description: "Only the fields you change, each a number inside the slider bounds, such as {\"battery_mass_kg\": 0.5}" }
+        moves: { type: object, additionalProperties: { type: string, enum: [up, down] }, description: "Each drafted field \"up\" or \"down\" against the current design, agreeing with your advice" }
+        say: { type: string, description: "One line: the change and why" }
+        said: { type: string, description: "The person's words this turn, copied exactly (a site or season they name holds the draft)" }
+      required: [draft, moves]
+    usageInstructions: >-
+      Call in the Aero Lab's chat window, where the screen lists the CURRENT DESIGN. "offered": true means the draft is on
+      the person's screen with Apply to sliders; draft_withheld or no_design carries the reason to say instead.
+    routingTags: [aero, design, drafting]
+    tags: [aero-lab, route-backed]
+
   - name: draft-aero-design
     displayName: Draft Aero Design
     type: api
@@ -285,6 +309,8 @@ ui:
       icon: codicon codicon-symbol-structure
       iframeUrl: /api/aero-lab/app
       section: top
+
+chatBot: aero-designer
 
 routes:
   - module: routes/package-smoke.js

@@ -62,6 +62,7 @@ function makeElement(id, tag = 'div', dataset = {}) {
     close() { this.open = false; this.removeAttribute('open'); },
     scrollIntoView() {},
     insertAdjacentHTML() {},
+    replaceChildren(...children) { this.children = children; },
   };
 }
 
@@ -100,7 +101,7 @@ function seedPayrollDom(getEl, nodes) {
   return { tabIds, tabEls, phoneTabEls, moreTabEls, stepBtnEls };
 }
 
-function createPayrollFetch(employees, calls) {
+function createPayrollFetch(employees, calls, { initialRuns, waitForRuns }) {
   return async (url, opts = {}) => {
     const method = (opts.method || 'GET').toUpperCase();
     const body = opts.body ? JSON.parse(opts.body) : null;
@@ -123,12 +124,15 @@ function createPayrollFetch(employees, calls) {
       employees.push(created);
       return { ok: true, status: 200, json: async () => ({ employee: created }) };
     }
-    if (url === '/api/payroll/runs') return { ok: true, status: 200, json: async () => ({ runs: [] }) };
+    if (url === '/api/payroll/runs') {
+      if (waitForRuns) await waitForRuns;
+      return { ok: true, status: 200, json: async () => ({ runs: initialRuns }) };
+    }
     return { ok: true, status: 200, json: async () => ({}) };
   };
 }
 
-function bootPayroll({ initialEmployees = [] } = {}) {
+function bootPayroll({ initialEmployees = [], initialRuns = [], waitForRuns, embedded = false } = {}) {
   const nodes = {};
   const getEl = (id) => { if (!nodes[id]) nodes[id] = makeElement(id); return nodes[id]; };
   const { tabIds, tabEls, phoneTabEls, moreTabEls, stepBtnEls } = seedPayrollDom(getEl, nodes);
@@ -137,7 +141,10 @@ function bootPayroll({ initialEmployees = [] } = {}) {
   const docListeners = {};
   const sandbox = {
     AppView: { active: () => false },
-    window: { AppView: { active: () => false }, confirm: () => true, prompt: () => 'test' },
+    window: { AppView: { active: () => false }, confirm: () => true, prompt: () => 'test',
+      addEventListener() {}, self: null, top: embedded ? {} : null },
+    location: { search: '' },
+    URLSearchParams,
     document: {
       getElementById: getEl,
       querySelectorAll(sel) {
@@ -151,7 +158,7 @@ function bootPayroll({ initialEmployees = [] } = {}) {
       addEventListener(type, fn) { (docListeners[type] = docListeners[type] || []).push(fn); },
       createElement: (tag) => makeElement(tag, tag),
     },
-    fetch: createPayrollFetch(employees, calls),
+    fetch: createPayrollFetch(employees, calls, { initialRuns, waitForRuns }),
     setTimeout: () => 0, clearTimeout() {},
     Set, Array, Object, Number, String, Math, Date, RangeError, Error, Promise, encodeURIComponent,
     console: { log() {}, error() {} },
@@ -163,8 +170,32 @@ function bootPayroll({ initialEmployees = [] } = {}) {
 
 const settle = () => new Promise((r) => setImmediate(r));
 
+test('CATALOG-PAYROLL-COLD-PAY-STUBS-005: direct Pay stubs populates after the cold run list resolves', async () => {
+  let returnRuns;
+  const waitForRuns = new Promise((resolve) => { returnRuns = resolve; });
+  const { nodes, tabEls, calls } = bootPayroll({
+    initialEmployees: [{ employee_id: 'employee-one', first_name: 'Synthetic', last_name: 'Payroll' }],
+    initialRuns: [{ run_id: 'draft-one', period_start: '2026-11-15', period_end: '2026-11-28', status: 'draft' }],
+    waitForRuns,
+  });
+  await settle();
+  assert.equal(calls.filter((call) => call.url === '/api/payroll/runs').length, 1);
+  tabEls[2].dispatch('click');
+  assert.equal(tabEls[2].getAttribute('aria-selected'), 'true');
+  assert.match(nodes.stubRun.innerHTML, /Loading pay runs/);
+  assert.equal(nodes.stubView.disabled, true);
+
+  returnRuns();
+  await settle();
+  assert.match(nodes.stubRun.innerHTML, /value="draft-one".*\(draft\)/);
+  assert.match(nodes.stubEmp.innerHTML, /value="employee-one">Synthetic Payroll/);
+  assert.equal(nodes.stubView.disabled, false);
+  assert.equal(tabEls[2].getAttribute('aria-selected'), 'true');
+  assert.equal(calls.filter((call) => call.url === '/api/payroll/runs').length, 1);
+});
+
 test('payroll: static structure has semantic tablist, phone 4+More bar, 44px W-4 switches, engine states, and 1-sentence lede', () => {
-  assert.match(HTML, /<p class="sub" id="payrollLede">oshal records payroll from the <span id="taxYear">2026<\/span> tax engine; it never moves money or files returns\.<\/p>/);
+  assert.match(HTML, /<p class="sub" id="payrollLede">Open Swarm records payroll from the <span id="taxYear">2026<\/span> tax engine; it never moves money or files returns\.<\/p>/);
   assert.match(HTML, /<div class="tabs" id="moduleTabs" role="tablist" aria-label="Payroll modules">/);
   const tabButtons = [...HTML.matchAll(/<button type="button" class="tab[^"]*" role="tab"[^>]*data-tab="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(tabButtons, ['employees', 'runs', 'stubs', 'reports', 'filing', 'settle', 'settings']);
@@ -279,4 +310,57 @@ test('payroll: 4-step Add employee sheet/dialog validates on blur, hides Termina
   // Editing an existing employee reveals Termination date
   sandbox.openEmpForm('existing-1');
   assert.equal(nodes.f_term.hidden, false, 'Termination date shown when editing an existing employee');
+});
+
+
+test('cockpit filing actions prepare exact standalone links and perform no generation before confirmation', async () => {
+  const { sandbox, nodes, calls } = bootPayroll({ embedded: true });
+  await settle();
+  sandbox.selectModule('filing', false);
+  nodes.achRun.value = 'synthetic-run';
+  sandbox.document.getElementById('efwYear').value = '2025';
+  await sandbox.buildAch(false, {});
+  await sandbox.buildEfw2({});
+  for (const [output, href] of [
+    [nodes.achOut, '/api/payroll/?export=ach&run=synthetic-run'],
+    [nodes.efwOut, '/api/payroll/?export=efw2&year=2025'],
+  ]) {
+    assert.deepEqual(output.children.map(({ tagName, target, rel }) => [tagName, target, rel]), [
+      ['A', '_blank', 'noopener'],
+    ]);
+    assert.equal(output.children[0].href, href);
+  }
+  assert.ok(calls.every(({ method }) => method === 'GET'));
+});
+
+
+test('draft edits refresh history and each payroll field carries its employee and purpose', async () => {
+  const { sandbox, nodes } = bootPayroll();
+  await settle();
+  const run = { run_id: 'draft-run', period_start: '2026-11-15', period_end: '2026-11-28',
+    pay_date: '2026-12-04', status: 'draft', kind: 'regular', line_count: 1 };
+  const line = { employee_id: 'synthetic', first_name: 'Synthetic', last_name: 'Payroll',
+    comp_type: 'hourly', hours: 80, gross_cents: 160000 };
+  sandbox.fetch = async (url, opts = {}) => {
+    if (opts.method === 'PUT') {
+      assert.equal(url, '/api/payroll/runs/draft-run/lines/synthetic');
+      assert.equal(JSON.parse(opts.body).hours, 75);
+      line.hours = 75;
+      line.gross_cents = 150000;
+    }
+    const body = url === '/api/payroll/runs'
+      ? { runs: [{ ...run, total_gross_cents: line.gross_cents, total_net_cents: 128910 }] }
+      : { run, lines: [line] };
+    return { ok: true, status: 200, json: async () => body };
+  };
+  await sandbox.openRun('draft-run');
+  for (const label of ['Hours', 'Overtime hours', 'Bonus in dollars', 'Tips in dollars', 'Reimbursement in dollars']) {
+    assert.ok(nodes.runDetail.innerHTML.includes('aria-label="' + label + ' for Synthetic Payroll"'));
+  }
+  const originalQuery = sandbox.document.querySelectorAll;
+  sandbox.document.querySelectorAll = (selector) => selector === 'input.cell[data-emp="synthetic"]'
+    ? [{ dataset: { f: 'hours', emp: 'synthetic' }, value: '75' }] : originalQuery(selector);
+  await sandbox.lineChanged({ dataset: { emp: 'synthetic' } });
+  assert.ok(nodes.runList.innerHTML.includes('$1,500.00'));
+  assert.ok(nodes.runDetail.innerHTML.includes('$1,500.00'));
 });

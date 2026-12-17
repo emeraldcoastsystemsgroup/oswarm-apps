@@ -59,5 +59,27 @@
     return body;
   }
 
-  root.IntelligentProcessingQueue = { QUEUE: QUEUE, isOpen: isOpen, fingerprint: fingerprint, rows: rows, filing: filing };
+  /**
+   * @description Explain the outcome of a successful ticket save and its separate start attempt.
+   * @param {boolean} requested Whether the editor asked to start investigation.
+   * @param {object} reply Native ticket save envelope.
+   * @returns {{error: boolean, message: string}} The filing feedback.
+   */
+  function filingNotice(requested, reply) {
+    if (!requested) return { error: false, message: 'Filed. It waits in the queue for a person.' };
+    var attempt = reply.start || {};
+    if (attempt.status === 'queued') return { error: false, message: 'Filed. Investigation queued.' };
+    if (attempt.status === 'awaiting_approval') return { error: false, message: 'Filed. Investigation is waiting for approval.' };
+    if (attempt.status === 'refused' && attempt.refused === 'deny_tier') {
+      return { error: true, message: 'Filed. The investigation did not start. Ask for Intelligent Operations Reader access.' };
+    }
+    if (attempt.status === 'refused' || attempt.status === 'needs_input') {
+      return { error: true, message: 'Filed. The investigation did not start.' + (attempt.detail ? ' ' + attempt.detail + '.' : '') };
+    }
+    return { error: true, message: 'Filed. Open the ticket to check whether the investigation started.' };
+  }
+
+  root.IntelligentProcessingQueue = {
+    QUEUE: QUEUE, isOpen: isOpen, fingerprint: fingerprint, rows: rows, filing: filing, filingNotice: filingNotice
+  };
 })(typeof window !== 'undefined' ? window : globalThis);

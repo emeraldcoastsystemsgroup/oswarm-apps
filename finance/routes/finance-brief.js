@@ -18,6 +18,7 @@ exports.buildCommentaryPrompt = buildCommentaryPrompt;
 exports.buildRewritePrompt = buildRewritePrompt;
 exports.composeBrief = composeBrief;
 const finance_values_1 = require("./finance-values");
+const finance_facts_1 = require("./finance-facts");
 /** Sentences that narrate the model's own working rather than the person's money. */
 const WORKING = /\b(?:verified totals?|discrepanc\w*|hidden or aggregated|unlisted|aggregated liabilit\w*|correction(?: on\b|:)|recalculat\w*|re-?computed?|my (?:calculation|math|working))/i;
 /** A commentary heading that carried the request's guidance after its name ("## The story - one or two sentences ..."). */
@@ -43,7 +44,7 @@ function money(value, currency) {
 /** The account's balance as the person owes or holds it, in cents. */
 function accountCents(balance) {
     const amount = (0, finance_values_1.finiteAmount)(balance);
-    return amount === null ? null : Math.round(Math.abs(amount) * 100);
+    return amount === null ? null : Math.round(amount * 100);
 }
 /** True for an account the person owes on (credit and loans). */
 function owed(type) {
@@ -73,9 +74,13 @@ function briefFigures(agg, totals) {
     for (const account of accounts) {
         const where = account.institution ? ` (${account.institution})` : '';
         const cents = accountCents(account.balance);
-        const value = money(cents === null ? null : cents / 100, account.currency || currency);
+        const unit = Object.prototype.hasOwnProperty.call(account, 'currency') ? account.currency : currency;
+        const value = money(!/^[A-Z]{3}$/.test(unit) || cents === null ? null : (owed(account.type) ? Math.abs(cents) : cents) / 100, unit);
         lines.push(`- ${account.name || 'Account'}${where}: ${value}${owed(account.type) ? ' owed' : ''}`);
     }
+    const coverage = (0, finance_facts_1.transactionCoverageNotice)(agg);
+    if (coverage)
+        lines.push('', '## Transaction coverage', coverage);
     return lines.join('\n');
 }
 /** Push one labelled amount when it is a finite number. */
@@ -93,26 +98,35 @@ function addAmount(list, label, value) {
  */
 function quotableAmounts(agg, totals) {
     const list = [];
+    if (!/^[A-Z]{3}$/.test(agg.currency) || totals.mixedCurrencies || (agg.accounts || []).some((a) => (Object.prototype.hasOwnProperty.call(a, 'currency') ? a.currency : agg.currency) !== agg.currency))
+        return list;
     for (const key of ['netWorth', 'totalAssets', 'totalLiabilities', 'cashAndDeposits', 'investmentAccounts', 'otherAssets', 'creditOwed', 'loansOwed', 'holdingsValue']) {
         addAmount(list, key, totals[key]);
     }
     for (const a of agg.accounts || [])
         addAmount(list, `${a.name} balance`, a.balance);
     for (const h of agg.holdings || []) {
+        if (Object.prototype.hasOwnProperty.call(h, 'currency') && h.currency !== agg.currency)
+            continue;
         addAmount(list, `${h.name} value`, h.value);
         addAmount(list, `${h.name} cost basis`, h.costBasis);
     }
-    for (const s of agg.topSpending || [])
+    const complete = (0, finance_facts_1.transactionCoverageComplete)(agg);
+    for (const s of complete ? agg.topSpending || [] : [])
         addAmount(list, `${s.category} spending`, s.total);
-    const months = agg.spendByMonth || [];
+    const months = complete ? agg.spendByMonth || [] : [];
     months.forEach((m, i) => {
         addAmount(list, `${m.month} spend`, m.spend);
         addAmount(list, `${m.month} income`, m.income);
-        if (i > 0)
-            addAmount(list, `${m.month} spend change`, Number(m.spend) - Number(months[i - 1].spend));
+        if (i > 0) {
+            const current = (0, finance_values_1.finiteAmount)(m.spend), previous = (0, finance_values_1.finiteAmount)(months[i - 1].spend);
+            if (current !== null && previous !== null)
+                addAmount(list, `${m.month} spend change`, current - previous);
+        }
     });
     for (const t of agg.recentTransactions || [])
-        addAmount(list, `${t.name} on ${t.date}`, t.amount);
+        if (!Object.prototype.hasOwnProperty.call(t, 'currency') || t.currency === agg.currency)
+            addAmount(list, `${t.name} on ${t.date}`, t.amount);
     return list;
 }
 /**
@@ -223,7 +237,9 @@ function bufferRules(allowed, currency) {
  * @returns The prompt.
  */
 function buildCommentaryPrompt(agg, figures, allowed) {
-    const { netWorth: _ignored, ...facts } = agg;
+    const { netWorth: _ignored, ...savedFacts } = agg;
+    const complete = (0, finance_facts_1.transactionCoverageComplete)(agg);
+    const facts = complete ? savedFacts : { ...savedFacts, topSpending: [], spendByMonth: [], transactionsComplete: false };
     const currency = agg.currency || 'USD';
     return [
         'You are a personal finance analyst writing the commentary of one person\'s money brief. The app has ALREADY',
@@ -237,8 +253,10 @@ function buildCommentaryPrompt(agg, figures, allowed) {
         'preamble, no sign-off. The story: one or two sentences on where they stand. Portfolio: holdings by value,',
         'concentration or drift; leave it out when there are no holdings. Spending: top categories and the',
         'month-over-month trend. Watch-outs: bills, debts, low buffers, anything worth a glance; non-alarmist, specific.',
+        ...(complete ? [] : ['Full-window spending, income and trends are unavailable. Explain the coverage limitation; do not infer complete totals or trends from available transactions.']),
         ...bufferRules(allowed, currency),
         '',
+        'When AMOUNTS YOU MAY QUOTE is empty, do not write any money amounts or combine currencies. Describe the data limitations in words.',
         'Every money amount you write must be copied exactly from AMOUNTS YOU MAY QUOTE. Never add, subtract, round or',
         'estimate an amount, and never write a total, sum, difference or "about" figure that is not listed: say it in words',
         'instead. Acknowledge an Unknown amount plainly without estimating it. Never claim hidden or inconsistent figures, and never write a note or correction to',

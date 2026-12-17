@@ -39,7 +39,7 @@ cases:
   - id: forge-one-click-inject
     name: Bot Forge 1-click Inject Permission Preview and caller-scoped publication
     purpose: Verify draft compilation, mandatory Permission Preview dialog, live publish_authored confirmation, and structured refusal handling in unit and Chromium acceptance tests.
-    level: e2e
+    level: browser
     runner:
       kind: node-test
       scope: package

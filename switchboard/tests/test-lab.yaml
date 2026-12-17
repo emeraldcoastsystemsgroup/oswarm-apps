@@ -242,3 +242,99 @@ cases:
     limits:
       timeoutMs: 15000
     installation: never
+  - id: approvals-probe
+    name: Stream posts in review project onto the cross-application approvals probe
+    purpose: Verify Switchboard declares approvals on /api/switchboard/streams/posts and projects only in_review posts with transition descriptors.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/switchboard-approvals-probe.test.js
+    expected:
+      - oshal-app.yaml declares approvals.path = /api/switchboard/streams/posts and itemsPointer = /approvals.
+      - formatStreamApprovals includes only in_review posts and emits approve and reject transition actions.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: switchboard-nav-phone
+    name: Phone (412x915) single-row scrollable navigation strips
+    purpose: 'Verify every visible Switchboard navigation and filter strip renders in a single horizontal scrollable row at 412x915 with 44px touch targets, single-line labels, active-item reveal, and zero page-level overflow, while desktop 1440x900 renders cleanly.'
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/switchboard-nav-phone.test.mjs
+    expected:
+      - 'Standalone Today at 412x915 keeps #sbTopnav and #wsbar on 1 row each with >=44px nowrap items, horizontal overflow scrolling, active item visible, and document scrollWidth <= 412.'
+      - 'Framed Today at 412x915 hides #sbTopnav while keeping #wsbar on 1 row.'
+      - 'Inbox (#channels, #workspaces, #groupBar), Calendar (.controls, .nav), Compose (#plats), Streams (#snav), and Workspaces render with 1 row per strip, >=44px targets, scrollWidth <= 412, and 0 page errors.'
+      - 'Desktop 1440x900 renders every primary Switchboard surface with 0 page errors and scrollWidth <= 1440.'
+    prerequisites:
+      - 'runner:node'
+      - 'browser:chromium'
+      - 'fixture:store-toolchain'
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: native-streams-editorial-browser
+    name: Preserve the reviewed and approved Streams copy
+    purpose: Follow a private synthetic Streams post through actual editorial states on disposable Native.
+    level: browser
+    runner:
+      kind: external
+      command: node tests/switchboard-native-editorial-browser.mjs <fixture-journal> <toolchain-package-json>
+    expected:
+      - SWITCHBOARD-STREAMS-REVIEW-001 saves newer text and variants before review and approval. A refused save leaves the draft and its editor intact.
+      - A revision can carry a request-changes note. Scheduling survives reload and Unschedule returns the same post to Approved.
+      - SWITCHBOARD-STREAMS-APPROVAL-LINK-002 follows the Cockpit Approvals link to the exact reviewed copy and confirms a separate person receives 404 at that address.
+      - No external publishing is attempted.
+    prerequisites:
+      - runner:node
+      - runtime:chromium
+      - fixture:disposable-native-streams-actors-and-scheduler-disabled
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close browser contexts, stop the disposable kernel, and erase the two fixture actors with their database.
+    limits:
+      timeoutMs: 120000
+    installation: local-gate
+  - id: today-phone-nav-browser
+    name: Today's navigation is one row on a phone
+    purpose: >-
+      Render the shipped Today page (tools/switchboard-today.html) in Chromium with touch at 412x915, 360x800 and 720x900, and
+      without touch at 1440x900, over synthetic reads and empty stand-ins for the kernel's shared theme files, and measure its own
+      page navigation (.sb-topnav). Before NAV-02 it wrapped onto three rows, 146px tall, at 412 and 360px.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/switchboard-today-phone-nav-browser.test.js
+    expected:
+      - At 412x915, 360x800 and 720x900 the eight links, All apps first, sit on one row of 60px or less, each link at least 44px tall, and the page does not scroll sideways.
+      - The current page is shown in the strip on load, also when it is the last link, and bringing it into view does not scroll the page.
+      - Tab and Shift+Tab reach every link in order and each focused link is shown inside the strip.
+      - A touch swipe scrolls the strip to its end without scrolling the page; every link can be brought into the strip and touched, and a tap on Workspaces opens its page.
+      - At 1440x900 the navigation keeps its wrapping row, its styles and its 44px height unchanged.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close every browser context and the browser; each request is answered inside the browser, with no listener or network.
+    limits:
+      timeoutMs: 120000
+    installation: never

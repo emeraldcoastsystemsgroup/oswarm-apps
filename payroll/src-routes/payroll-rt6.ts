@@ -344,7 +344,7 @@ export async function formRt6(
         + 'means the rate changed mid-quarter, or a run was approved under a different wage base. '
         + 'Reconcile before filing.',
     caveat:
-      'This is a worksheet, not a filed return. oshal does not transmit to the Florida Department '
+      'This is a worksheet, not a filed return. Open Swarm does not transmit to the Florida Department '
       + 'of Revenue, and it deliberately does NOT generate the payment coupon\'s OCR scanline — no '
       + 'published document describes that string\'s structure, and a wrong one misroutes a payment.',
   };
