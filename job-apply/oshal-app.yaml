@@ -1,0 +1,110 @@
+name: job-apply
+suite: ai-knowledge   # ADR-097: primary catalog shelf (tools keep their own category:)
+chatBot: career-concierge # Concierge the shell offers beside this screen: Career's own, imported from career-hunter below.
+rating:
+  memoryMb: { low: 64, high: 256, basis: declared }
+  features:
+    - id: job-application-ticket
+      unit: job application submission
+      tier: T4
+      generation: none
+      degrade: disable
+displayName: Job Apply
+description: >-
+  Submit an approved, packet-ready job application by driving the operator's real browser on a
+  desktop worker node. Push a ticket, it queues, the worker submits it, the ticket passes or fails.
+version: 1.1.10
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: active
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: job-apply
+  ref: main
+
+routes:
+  - module: routes/review.js
+    factory: createReviewRoutes
+    mountPath: /api/job-apply
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/job-apply/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/job-apply/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/job-apply/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: [career-hunter]
+    bots:
+      - app: career-hunter
+        name: career-hunter
+      - app: career-hunter
+        name: career-concierge
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+uses:
+  - app-dependencies
+  - test-catalog
+
+ticketType: job-apply
+workflow:
+  name: Job Application Submission
+  pipeline: job-apply
+  workerBot: career-hunter
+
+summary:
+  path: /api/job-apply/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+ui:
+  static: []
+
+integrations:
+  offers:
+    - id: review-career
+      label: Review in Career
+      targetApp: career-hunter
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1

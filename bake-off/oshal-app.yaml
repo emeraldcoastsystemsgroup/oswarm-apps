@@ -1,0 +1,167 @@
+name: bake-off
+suite: ai-engineering   # ADR-097: one primary catalog shelf. It serves whoever owns the LLM bill.
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: model-race
+      unit: bake-off run
+      tier: T3
+      generation: none
+      degrade: disable
+    - id: lane-grading
+      unit: lane grade
+      tier: T2
+      generation: none
+      degrade: template
+    - id: bake-off-verdict
+      unit: verdict narration
+      tier: T2
+      generation: none
+      degrade: template
+displayName: AI Bake-Off
+description: >-
+  Race one job across every AI lane you already have — each bot x harness x provider pairing —
+  grade every output on the shared quality judge against your own rubric, and get one
+  recommendation: the cheapest lane that still clears your quality bar, and what switching saves
+  per month. Refuses to recommend anything it cannot honestly measure.
+version: 1.1.9
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: active
+scope: person
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: bake-off
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/bake-off/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+uses:
+  - test-catalog
+  - tool-registry
+  - notifications
+  - app-dependencies   # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+bots:
+  - agentId: b0be0000-0000-0000-0000-000000000001
+    name: bake-off-analyst
+    persona: personas/bake-off-analyst.yaml
+    role: engineering/bake-off-analyst
+    capabilities:
+      - cost-quality-analysis
+      - model-selection-advice
+      - evidence-summarization
+    routingKeywords:
+      - which model should i use
+      - cheaper model
+      - cut llm cost
+      - cost per run
+      - model comparison
+      - bake off
+
+routes:
+  - module: routes/review.js
+    factory: createReviewRoutes
+    mountPath: /api/bake-off/review
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/bake-off/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/bake-off/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/bake-off-routes.js
+    factory: createBakeOffRoutes
+    mountPath: /api/bake-off
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+
+migrations:
+  - migrations/001-bake-off.sql
+  - migrations/native/001-bake-off.sql
+nativeMigrations:
+  - id: migrations/001-bake-off.sql
+    native: skip
+    reason: "Its tables and indexes are in migrations/native/001-bake-off.sql; its owner-or-operator RLS DO loop is PostgreSQL-only, and the native per-person scope with its owner-field check keeps each person's rows their own."
+
+ui:
+  static:
+    - toolName: bake-off-home
+      label: AI Bake-Off
+      icon: codicon codicon-dashboard
+      iframeUrl: /api/bake-off/
+      section: top
+    - toolName: bake-off-review
+      label: AI Bake-Off Review
+      icon: codicon codicon-notebook
+      iframeUrl: /api/bake-off/review
+      section: top
+
+ticketType: bake-off
+workflow:
+  name: AI Bake-Off Pipeline
+  pipeline: bake-off
+  workerBot: bake-off-analyst
+  phases:
+    - intake     # identify the job and the lanes in scope
+    - measure    # read the persisted run: per-lane cost, tokens, judge score and mode
+    - decide     # state the winner, the baseline, and the saving — or the block, unsoftened
+    - deliver    # the verdict, with the one caveat that would most change it
+
+chatBot: bake-off-analyst
+
+ribbon:
+  hideFrameworkItems:
+    - addressbook
+    - calendar
+  defaultView: bake-off-home
+
+summary:
+  path: /api/bake-off/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1

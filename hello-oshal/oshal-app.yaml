@@ -1,0 +1,70 @@
+name: hello-oshal
+suite: ai-engineering   # ADR-097: primary catalog shelf (tools keep their own category:)
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features: []   # no model in the loop (T0)
+displayName: Hello OSHAL
+description: The minimal working OSHAL app package — one JSON route, one themed ribbon surface.
+version: 1.2.5
+status: active
+scope: person
+chatBot: oshal-assistant
+
+uses: [test-catalog, app-dependencies]
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: hello-oshal
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/hello-oshal/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+ragCollections:
+  - "hello-oshal-*"
+
+ui:
+  static:
+    - toolName: hello-oshal
+      label: Hello OSHAL
+      icon: codicon codicon-rocket
+      iframeUrl: /api/hello-oshal/app
+      section: top
+
+routes:
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/hello-oshal/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/hello.js
+    factory: createHelloRoutes
+    mountPath: /api/hello-oshal
+    requiresAuth: false
+    requiresContext: false
+
+theme: light-blue

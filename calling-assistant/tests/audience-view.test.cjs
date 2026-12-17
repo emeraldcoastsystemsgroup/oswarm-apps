@@ -1,0 +1,52 @@
+/**
+ * -----------------------------------------------------------------------------
+ * @module audience-view.test
+ */
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+
+const APP = 'calling-assistant';
+const PAGE = 'ui/index.html';
+const AUDIENCES = ["company", "family"];
+const ALLOWED_PREFIXES = ["/api/calling-assistant"];
+const GATE_FILE = 'ui/client.js';
+
+const ROOT = path.resolve(__dirname, '..');
+const html = fs.readFileSync(path.join(ROOT, PAGE), 'utf8');
+const start = html.indexOf('<script src="/shared/ui/js/app-view.js"></script>');
+const block = (() => { const s = html.indexOf('<script>', start); const e = html.indexOf('</script>', s); return html.slice(s + 8, e); })();
+
+test('the shared kit is loaded right after the theme bootstrap, stylesheet first', () => {
+  const bootstrap = html.indexOf('<script src="/shared/ui/js/surface-theme.js"></script>');
+  assert.ok(bootstrap >= 0, 'theme bootstrap present');
+  const css = html.indexOf('<link rel="stylesheet" href="/shared/ui/css/app-view.css" />');
+  assert.ok(css > bootstrap && start > css, 'app-view.css then app-view.js follow the bootstrap');
+  assert.equal(html.split('/shared/ui/js/app-view.js').length - 1, 1, 'the kit is included once');
+});
+
+test('the page boots the kit with its own application name and exactly the audiences it provides', () => {
+  const boot = block.match(/A\.boot\(\{([\s\S]*?)\}\);/);
+  assert.ok(boot, 'A.boot({...}) present');
+  assert.match(boot[1], new RegExp("app: '" + APP + "'"));
+  const declared = boot[1].match(/audiences: \{([^}]*)\}/);
+  assert.ok(declared, 'audiences map present');
+  const names = declared[1].split(',').map(s => s.split(':')[0].trim()).filter(Boolean).sort();
+  assert.deepEqual(names, [...AUDIENCES].sort());
+  assert.match(boot[1], /escapeLabel: '[^']+'/, 'the escape names the full application');
+});
+
+test('the full page start is gated on the kit decision and survives a missing kit', () => {
+  const gated = GATE_FILE === PAGE ? html : fs.readFileSync(path.join(ROOT, GATE_FILE), 'utf8');
+  assert.match(gated, /if \(!window\.AppView \|\| !AppView\.active\(\)\)/);
+});
+
+test('the head block parses and reads only this package\x27s own routes', () => {
+  assert.doesNotThrow(() => new Function(block));
+  const reads = [...block.matchAll(/fetch\(\s*'([^']+)'/g)].map(m => m[1]).concat([...block.matchAll(/fetch\(\s*(BASE|API)\s*\+/g)].map(() => ALLOWED_PREFIXES[0]));
+  assert.ok(reads.length >= 1, 'the block reads through fetch');
+  for (const r of reads) assert.ok(ALLOWED_PREFIXES.some(p => r === p || r.startsWith(p + '/')), 'read stays on an allowed prefix: ' + r);
+  assert.doesNotMatch(block, /innerHTML\s*=/, 'the block builds no HTML from data');
+});

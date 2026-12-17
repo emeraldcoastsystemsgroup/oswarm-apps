@@ -1,0 +1,377 @@
+version: 1
+cases:
+  - id: package-readiness
+    name: Installed package readiness
+    purpose: Verify existing service-authenticated metadata readiness without provider or user-data access.
+    level: integration
+    runner:
+      kind: smoke
+      smoke: package-readiness
+    expected:
+      - The installed Sports Edge identity satisfies its existing smoke assertions.
+    prerequisites: []
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: safe-smoke
+  - id: sports-coach
+    name: Coach discovery and ingestion
+    purpose: >-
+      Run the actual compiled refresh and public ESPN client with synthetic transport, World service and
+      persistence boundaries.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/sports-coach.test.js
+    expected:
+      - Missing or ambiguous staff produces no person subject.
+      - Current coach changes follow the team cooldown and preserve prior history.
+      - Follow ownership, fixed provider URLs, credential isolation and the pass budget remain intact.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/sports-coach-fixture.js
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: sports-espn
+    name: ESPN payload normalization
+    purpose: Exercise fixed public read parsers and retry behavior with synthetic HTTP responses.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/sports-espn.test.js
+    expected:
+      - Odds are attributed to the correct team.
+      - Transient reads retry while final failures remain visible.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: sports-world
+    name: World subject contracts
+    purpose: Verify stable subject IDs and shared-feed ingestion using in-memory outcomes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/sports-world.test.js
+    expected:
+      - Entities remain stable and disambiguated.
+      - Persistent timestamps determine cooldown; failed ingestion is reported.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: sports-odds
+    name: Odds arithmetic
+    purpose: Verify probability, price, edge and zero-stake arithmetic.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/sports-odds.test.js
+    expected:
+      - Odds conversions and model probabilities preserve their numerical contracts.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: sports-ratings
+    name: Team ratings
+    purpose: Measure Elo, power ratings and season carry-over against synthetic games.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/sports-ratings.test.js
+    expected:
+      - Ratings are finite, correctly attributed and preserve season carry-over.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: sports-ensemble
+    name: Game ensemble
+    purpose: Test deterministic model contributions and injury/unit adjustments.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/sports-ensemble.test.js
+    expected:
+      - Unavailable model data does not become a vote.
+      - Production-weighted injuries and unit matchups are bounded.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: sports-ledger
+    name: Forward-test ledger
+    purpose: Grade synthetic pregame predictions without placing orders.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/sports-ledger.test.js
+    expected:
+      - Settled outcomes retain calibration and closing-line evidence.
+      - Unproven strategies cannot claim a staking gate pass.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: sports-line-history
+    name: Observed line movement
+    purpose: Exercise movement calculations and actual capture-store calls with an in-memory query fixture.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/sports-line-history.test.js
+    expected:
+      - Only changed prices are captured.
+      - The first observed price is never presented as a proven opening line.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: sports-fantasy-moved
+    name: Fantasy moved to its own app
+    purpose: >-
+      Drive the compiled retirement route and read the package's own sources and manifest to prove the
+      fantasy half left for the fantasy-football package and its old routes say so.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/sports-fantasy-moved.test.js
+    expected:
+      - Every method under /fantasy answers 410 with the fantasy-football address.
+      - No fantasy engine module remains here, as source or as compiled route.
+      - The router mounts the retirement route and not the engine.
+      - The manifest no longer declares the fantasy-leagues skill or the espn-fantasy connector.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: sports-surface
+    name: Surface syntax and routes
+    purpose: Parse packaged HTML and compiled route text without launching a browser.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/sports-surface.test.js
+    expected:
+      - Classic scripts parse and page endpoints exist.
+      - The Fantasy tab names the new app, links to it and calls no retired fantasy route.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: audience-view
+    name: Audience view contract
+    purpose: >-
+      Verify the page provides its company (Business shell) and family (Home shell) audience view through the shared kit: kit loaded after the
+      theme bootstrap, boot with this application's own name and exactly its audiences, full-page start gated
+      on the kit's decision, head block parses and reads only this package's own routes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audience-view.test.cjs
+    expected:
+      - The shared kit stylesheet and script follow the theme bootstrap exactly once.
+      - The boot names this application and exactly the audiences the page provides, with an escape label.
+      - The full page start runs only when the kit renders no audience, and when the kit is absent.
+      - The head block parses, reads only this package's routes and builds no HTML from data.
+      - With teams followed and no preview built, the notes name the followed teams and say no preview is built yet, never "No saved work yet".
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: sports-preview-readonly
+    name: Preview reads on GET, builds on POST
+    purpose: Drive the compiled preview routes with a reader-admission pool that refuses every write, as the native kernel does for a GET.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/sports-preview-readonly.test.js
+    expected:
+      - GET /preview with nothing stored answers built false and never reads ESPN or writes.
+      - GET /preview with a stored preview answers it and its calls.
+      - POST /preview/:eventId/build is mounted, refuses anonymous callers and unknown leagues.
+      - The page reads with GET and builds or rebuilds with POST.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: games-next
+    name: An empty Games list names its window and the next game
+    purpose: Run the compiled GET /games with framework stand-ins, a pool where the caller follows one team and a stubbed ESPN scoreboard, plus the page's emptyGamesText - no network, database or browser.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/sports-games-next.test.js
+    expected:
+      - A bye week answers horizonDays 8, nextGameLookaheadDays 35 and the next game for the followed team.
+      - A failed schedule read answers no next game; a game inside the window is listed with no look-ahead read.
+      - 'The page says "No games for your teams in the next 8 days. Next: <away> @ <home>, <when>." and no longer says "inside the horizon".'
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: ux-home-and-review
+    name: Sports Edge opens on its own screens (UX audit 2026-11-06)
+    purpose: >-
+      Check the shipped home page and review page against DOM doubles: where a person lands, the team picker,
+      the app's own refresh toggle and the review's hidden dead brief.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/home-page.test.js
+        - tests/review-page.test.js
+    expected:
+      - A person with a followed team opens on Games; a first-run person opens on My Teams.
+      - No banner sends people to the Jobs screen; Games has a background-refresh toggle and one Refresh now.
+      - The review is off the menu and its brief shows only with a connected action.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 128
+    installation: never
+  - id: sports-quant
+    name: Sports Quant outlier-trimmed robustness and read-only quant routes
+    purpose: >-
+      Verify outlier-trimmed ROI and CLV robustness (WINNERS_REMOVED = 0.2), numeric read-only GET /quant/tonight,
+      /quant/roi, and /quant/game endpoints under reader admission, and approval gating on sports_edge_record_pick.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/sports-quant.test.js
+    expected:
+      - Removing the top 20% winners separates a lucky longshot from durable positive-CLV, lower-Brier edge.
+      - GET /quant/tonight, /quant/roi, and /quant/game return numeric vig, edge, quarter-Kelly, and movement with zero SQL writes.
+      - Manifest and persona bind sports-quant and require approval before recording forward-test picks.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: sports-quant-browser
+    name: Chromium proof for collapsible Sports Quant Concierge rail
+    purpose: >-
+      Verify in headless Chromium at 1440x900 and 412x915 across light-blue and midnight themes that the Sports Quant
+      Concierge rail collapses cleanly, pins its composer flush to the bottom, answers numeric edges, and gates pick writes.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/sports-quant-browser.test.cjs
+    expected:
+      - Right rail opens on desktop, collapses via close and toggle buttons, and starts closed on 412x915 with zero horizontal overflow.
+      - Composer stays bottom-pinned with zero outer rail scrollbar, >= 4.5:1 button contrast, numeric edge replies, and approval card gating.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+    installation: never

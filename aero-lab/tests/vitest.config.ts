@@ -1,0 +1,31 @@
+
+import * as path from 'path';
+import { createRequire } from 'module';
+
+const CORE = process.env.OSHAL_CORE_DIR || 'C:/Projects/oshal';
+const coreRequire = createRequire(path.join(CORE, 'src', '__resolver__.js'));
+
+export default {
+  resolve: { alias: { '@': path.resolve(CORE, 'src') } },
+  plugins: [
+    {
+      name: 'core-node-modules-fallback',
+      /**
+       * @description Resolve bare package ids from the core checkout's node_modules —
+       * runs after vite's own resolver fails (normal-plugin ordering), so it is a pure
+       * fallback for the store repo's intentionally-empty node_modules.
+       * @param id - The import specifier.
+       * @returns An absolute path into core's node_modules, or null to pass.
+       */
+      resolveId(id: string): string | null {
+        if (id.startsWith('.') || id.startsWith('/') || path.isAbsolute(id) || id.startsWith('@/') || id.startsWith('\0')) return null;
+        try { return coreRequire.resolve(id); } catch { return null; }
+      },
+    },
+  ],
+  test: {
+    include: ['tests/**/*.spec.ts'],
+    environment: 'node',
+    globals: true,
+  },
+};

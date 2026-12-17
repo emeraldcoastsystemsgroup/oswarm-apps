@@ -1,0 +1,222 @@
+name: social
+suite: ai-productivity   # ADR-097: primary catalog shelf (tools keep their own category:)
+rating:
+  memoryMb: { low: 128, high: 512, basis: declared }
+  features:
+    - id: post-draft
+      unit: post draft
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: signals-briefing
+      unit: weekly signals briefing
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: daily-social-digest
+      unit: daily digest
+      tier: T3
+      generation: none
+      degrade: disable
+    - id: linkedin-content-post
+      unit: LinkedIn post ticket
+      tier: T2
+      generation: none
+      degrade: disable
+displayName: Social
+description: >-
+  Listens to your feeds, surfaces trends, and drafts posts and replies from your
+  input — then publishes to multiple platforms at once (LinkedIn + Facebook + X).
+  AI drafting runs on the comms bot; publishing uses your per-user connector
+  tokens. Human-approved — nothing posts until you click Publish.
+version: 1.7.3
+status: active
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: social
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/social/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+readiness:
+  - name: facebook
+    path: /api/social/readiness
+    readyPointer: /facebook/ready
+    detailPointer: /facebook/detail
+  - name: signals
+    path: /api/social/readiness
+    readyPointer: /signals/ready
+    detailPointer: /signals/detail
+
+dependencies:
+  required:
+    apps: [email-summarizer]
+    bots:
+      - app: email-summarizer
+        name: communications-bot
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: [linkedin, twitter, meta-business, facebook, google]
+
+egress:
+  - host: api.twitter.com
+    credential: { connector: twitter, header: authorization, prefix: "Bearer " }
+  - host: api.linkedin.com
+    credential: { connector: linkedin, header: authorization, prefix: "Bearer " }
+  - host: graph.facebook.com
+    credential: { connector: meta-business, header: authorization, prefix: "Bearer " }
+  - host: hn.algolia.com
+  - host: techcrunch.com
+  - host: feeds.arstechnica.com
+  - host: www.theverge.com
+  - host: simonwillison.net
+
+uses:
+  - app-dependencies
+  - test-catalog
+
+theme: light-blue
+
+chatBot: social-writer
+
+ticketType: linkedin-content-post
+workflow:
+  name: LinkedIn Content Assistant
+  pipeline: manifest-worker
+  workerBot: social-writer
+
+schedules:
+  - id: social-daily-digest
+    cron: "0 13 * * *"
+    scope: per-user
+    requiresConnection: facebook
+    targetAgent: a0000000-0000-0000-0000-000000000040   # social-writer, the bot of social's own linkedin-content-post workflow
+    description: Daily digest of your connected social signals.
+    prompt: >-
+      Summarize what happened across my connected social accounts in the last day:
+      notable mentions, replies needing attention, and anything worth a post.
+
+bots:
+  - agentId: a0000000-0000-0000-0000-000000000040
+    name: social-writer
+    persona: personas/social-writer.yaml
+    posture: inline   # native kernel: the Composer/Workspace AI Draft and Refine routes run it as an application bot turn
+    role: social/content-partner
+    capabilities: ['post-drafting', 'voice-matching', 'content-refinement', 'personal-branding', 'linkedin-post-drafting', 'x-post-drafting', 'facebook-page-post-drafting', 'caption-writing', 'hook-and-cta-crafting']
+
+ui:
+  static:
+    - toolName: social-workspace
+      label: Workspace
+      icon: codicon codicon-layout
+      iframeUrl: /api/social/workspace
+      section: top
+    - toolName: linkedin-assistant
+      label: LinkedIn Assistant
+      icon: codicon codicon-rocket
+      iframeUrl: /api/linkedin-assistant/panel   # kernel-resident surface — stays framework-served
+      section: top
+    - toolName: social-accounts
+      label: Accounts
+      icon: codicon codicon-account
+      iframeUrl: /utilities   # core framework surface — stays kernel-mounted
+      section: bottom
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/social/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/social/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/social-routes.js
+    factory: createSocialRoutes
+    mountPath: /api/social
+    auth: oidc   # what core server.ts mounted (requiresAuth — ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+
+  - module: routes/social-content-routes.js
+    factory: createSocialContentRoutes
+    mountPath: /api/social/content
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+
+  - module: routes/linkedin-content-queue.js
+    factory: createLinkedInContentQueueRoutes
+    mountPath: /api/social/linkedin-content-queue
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+
+migrations:
+  - migrations/001-social-content.sql
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  defaultView: social-workspace
+
+integrations:
+  offers:
+    - id: prepare-post
+      label: Prepare a post
+      targetApp: switchboard
+      targetAction: prepare-post
+      contextType: communication-brief
+      version: 1
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+  accepts:
+    - id: prepare-post
+      contextType: communication-brief
+      version: 1
+      surface: social-workspace
+      fields:
+        - title
+        - notes
+        - sourceUrl
+
+summary:
+  path: /api/social/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items

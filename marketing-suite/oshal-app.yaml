@@ -1,0 +1,64 @@
+name: marketing-suite
+kind: group
+suite: ai-productivity   # ADR-097: primary catalog shelf
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features: []   # no model in the loop (T0)
+displayName: Marketing
+description: >-
+  One front door for taking a product to market: the campaign board with its
+  consent gates and weekly scorecard, the compose desk and scheduled calendar,
+  your social presence and the signals you follow, and the graphics, decks and
+  clips a launch needs — with a setup page that shows what is armed and what
+  still needs you.
+version: 1.1.3
+status: active
+scope: public
+theme: light-blue
+chatBot: campaign-director
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: marketing-suite
+  ref: main
+
+dependencies:
+  required:
+    apps:
+      - marketing-engine
+      - switchboard
+      - social
+      - brand-graphics
+      - presentations
+      - video
+    connectors: []
+  optional:
+    apps: []
+    connectors: [linkedin, mastodon, bluesky, resend, google, google-search-console, posthog, twitter, meta-business, outlook, twilio, facebook, slack, dropbox, github, google-drive, microsoft]
+
+toolbar:
+  - { app: marketing-engine, surface: marketing-engine }
+  - { app: marketing-engine, surface: marketing-content-studio, group: Create }
+  - { app: brand-graphics,   surface: brand-graphics,           group: Create }
+  - { app: presentations,    surface: presentations-studio,     group: Create }
+  - { app: video,            surface: video-studio,             group: Create }
+  - { app: switchboard,      surface: switchboard-compose,      group: Publish }
+  - { app: switchboard,      surface: switchboard-calendar,     group: Publish }
+  - { app: social,           surface: social-workspace,         group: Publish }
+  - { app: social,           surface: linkedin-assistant,       group: Publish }
+  - { app: switchboard,      surface: switchboard-feeds,        group: Listen }
+  - { app: social,           surface: social-accounts,          section: bottom }
+
+setup:
+  - { label: Create your first campaign,              app: marketing-engine, readiness: campaign, fix: marketing-engine }
+  - { label: Turn on a channel and set its daily cap, app: marketing-engine, readiness: channels, fix: marketing-engine }
+  - { label: Set up email sending,                    app: marketing-engine, readiness: sender,   fix: marketing-engine }
+  - { label: Connect Facebook,                        app: social,           readiness: facebook, fix: social-accounts }
+  - { label: Pick the signals you follow,             app: social,           readiness: signals,  fix: social-workspace }
+
+ribbon:
+  hideFrameworkItems:
+    - addressbook
+    - logs
+    - operations

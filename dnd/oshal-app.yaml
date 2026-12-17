@@ -1,0 +1,166 @@
+name: dnd
+suite: ai-creative   # ADR-097: primary catalog shelf (games/entertainment live under creative)
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: dm-narration
+      unit: narration turn
+      tier: T3
+      generation: none
+      degrade: disable
+    - id: story-art-cutaway
+      unit: scene illustration
+      tier: T0
+      generation: hosted
+      degrade: disable
+    - id: narration-voice
+      unit: narration read-aloud
+      tier: T0
+      generation: hosted
+      degrade: disable
+displayName: Dungeon Master
+description: >-
+  Play Dungeons & Dragons at the table with an AI Dungeon Master. Lay the tablet
+  flat, share a join code, and let each signed-in player claim a hero. The DM
+  narrates the story and runs the battle map while a persistent turn row names
+  who acts next, blue tiles show legal movement, and character sheets expose
+  inventory, abilities, and spells. You control only your claimed hero; clearly
+  labeled AI companions run empty seats. Choose a bundled SRD hero or import
+  your own PDF/JSON character sheet. Rules run on the open CC-BY D&D SRD 5.1.
+version: 0.22.4
+
+artifacts:
+  accepts:
+    - id: character
+      label: Import as a D&D character
+      icon: 🐉
+      types: [application/pdf, application/json]
+      mode: open
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: active
+theme: black
+
+scope: public
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: dnd
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/dnd/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+uses:
+  - tool-registry
+  - voice
+  - media-generation   # AI cutaway illustrations at story milestones (fail-soft when unconfigured)
+  - app-dependencies   # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+  - test-catalog
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+bots:
+  - agentId: dd000000-0000-0000-0000-000000000001
+    name: dungeon-master
+    harnessType: codex-cli
+    apiType: openai-codex
+    persona: personas/dungeon-master.yaml
+    role: games/dungeon-master
+    capabilities: [narration, encounter-adjudication, npc-roleplay, rules-lookup, story-archival, text-to-speech]
+
+ui:
+  static:
+    - { toolName: dnd-table,  label: The Table, icon: codicon codicon-game,      iframeUrl: /api/dnd/table,          section: top }
+    - { toolName: dnd-tv,     label: TV Mode,   icon: codicon codicon-device-desktop, iframeUrl: "/api/dnd/table?mode=tv", section: top }
+
+routes:
+  - module: routes/review.js
+    factory: createReviewRoutes
+    mountPath: /api/dnd/review
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/dnd/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/dnd/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - { module: routes/dnd-routes.js, factory: createDndRoutes, mountPath: /api/dnd, requiresAuth: true, requiresContext: true }
+
+migrations:
+  - migrations/001-dnd.sql
+  - migrations/002-multiplayer.sql
+  - migrations/003-snapshots.sql
+  - migrations/004-character-library.sql
+  - migrations/005-roll-events.sql
+  - migrations/006-owner-rls.sql
+
+nativeMigrations:
+  - id: migrations/005-roll-events.sql
+    native: skip
+    reason: "Its only native-relevant effects (the payload column, CHECK ck_dnd_archive_roll_payload and index uq_dnd_archive_roll_event) are in 001's dnd_archive; the DO block that adds the constraint idempotently is PostgreSQL-only."
+  - id: migrations/006-owner-rls.sql
+    native: skip
+    reason: "Its triggers only stamp owner_sub/member_subs and its policies scope rows by caller GUCs; routes write owner_sub explicitly and the native per-person scope enforces ownership."
+
+voice:
+  tts: { provider: google-cloud-tts }
+
+sharedCss: ui/dnd.css
+
+ribbon:
+  hideFrameworkItems: [tickets, chat, calendar, addressbook, dashboard, logs, operations]
+  hideChatPanel: true
+  hideAssistant: true
+  defaultView: dnd-table
+
+summary:
+  path: /api/dnd/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: plan-meal
+      label: Plan a gathering meal
+      targetApp: eats
+      targetAction: plan-meal
+      contextType: planning-brief
+      version: 1

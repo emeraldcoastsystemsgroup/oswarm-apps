@@ -1,0 +1,313 @@
+name: fantasy-football
+suite: ai-productivity   # ADR-097: primary catalog shelf
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: fantasy-quant-concierge
+      unit: question
+      tier: T2
+      generation: hosted
+      degrade: template
+displayName: Fantasy Football
+description: >-
+  Manage the fantasy football team you actually have. It reads your own ESPN league with your own
+  connection, scores ESPN's raw projections with your league's own scoring rules (ESPN publishes
+  stats, not points, and this package holds no stat table), and sets the lineup with the best chance
+  of beating the team you play this week - which starts the volatile player when you are an underdog
+  and the steady one when you are favoured, always beside what the safest lineup would have won.
+  It prices every roster move over the rest of the season: a waiver board with a bid and a drop on
+  every row, trades both managers gain from, and a one-week streaming lane. A league typed in by hand
+  works with no ESPN connection at all. Your team, your leagues and your ledger are yours alone: no
+  other user, operator included, can see them. Every lineup is recorded before kickoff and graded
+  against what was actually started. It advises; you act.
+version: 0.4.0
+status: active
+chatBot: fantasy-quant
+
+bots:
+  - agentId: fa47a590-3e82-4b64-9c15-8d702a5f14e3
+    name: fantasy-quant
+    persona: personas/fantasy-quant.yaml
+    posture: inline
+    role: fantasy-football/quant
+    capabilities:
+      - start-sit-evaluation
+      - waiver-pricing
+      - matchup-winprob
+    selectorDescriptor: >-
+      Select for Fantasy Football start/sit flex decisions, projected points and floor/ceiling ranges,
+      matchup win-probability swings, rest-of-season waiver FAAB bids, and hand-typed league lineup moves.
+    routingKeywords:
+      - fantasy football
+      - start at flex
+      - start or sit
+      - waiver wire
+      - faab bid
+      - fantasy lineup
+uses: [test-catalog, app-dependencies, fantasy-leagues]
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: fantasy-football
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/fantasy-football/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+  - name: own-status
+    method: GET
+    path: /api/fantasy-football/status
+    auth: pat
+    requiresUser: true
+    expect:
+      status: 200
+      jsonPointer: /season
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+  - name: own-lineup
+    method: GET
+    path: /api/fantasy-football/lineup
+    auth: pat
+    requiresUser: true
+    expect:
+      status: 200
+      jsonPointer: /meanOptimal/starters
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+  - name: own-season-value
+    method: GET
+    path: /api/fantasy-football/season
+    auth: pat
+    requiresUser: true
+    expect:
+      status: 200
+      jsonPointer: /league/name
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+  - name: own-waiver-board
+    method: GET
+    path: /api/fantasy-football/waivers
+    auth: pat
+    requiresUser: true
+    expect:
+      status: 200
+      jsonPointer: /league/name
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+  - name: own-trade-finder
+    method: GET
+    path: /api/fantasy-football/trades
+    auth: pat
+    requiresUser: true
+    expect:
+      status: 200
+      jsonPointer: /league/name
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: [espn-fantasy]
+
+egress:
+  - host: lm-api-reads.fantasy.espn.com
+
+tools:
+  - name: fantasy_quant_start_sit
+    displayName: Fantasy start/sit and flex evaluation
+    type: api
+    category: productivity
+    description: >-
+      Evaluate who to start at FLEX or any roster slot in the caller's ESPN or hand-typed league.
+      Returns candidate players with projected points, 10th/90th-percentile floor/ceiling range,
+      NFL team, bye week, injury status, matchup posture, and expected win-probability swing. Read-only.
+    executor:
+      executorType: api
+      apiEndpoint: "GET /api/fantasy-football/quant/start-sit?slot={input.slot}&leagueId={input.leagueId}&manualId={input.manualId}&season={input.season}"
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        slot: { type: string, description: "Target slot such as FLEX, QB, RB, WR, TE, D/ST, or K (defaults to FLEX)." }
+        leagueId: { type: string, description: "Optional ESPN league id." }
+        manualId: { type: string, description: "Optional hand-typed league id." }
+        season: { type: integer, description: "Optional season year." }
+    usageInstructions: Call for "who should I start at flex?" or any start/sit roster question.
+    routingTags: [fantasy-football, flex, start-sit, lineup, projections]
+    skills: [fantasy-football]
+    tags: [fantasy-football, route-backed]
+
+  - name: fantasy_quant_waivers
+    displayName: Fantasy waiver wire and FAAB upgrades
+    type: api
+    category: productivity
+    description: >-
+      Evaluate rest-of-season waiver wire upgrades, recommended FAAB bids, drop candidates, and
+      one-week streaming options for the caller's fantasy league. Read-only.
+    executor:
+      executorType: api
+      apiEndpoint: "GET /api/fantasy-football/quant/waivers?leagueId={input.leagueId}&manualId={input.manualId}&season={input.season}"
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        leagueId: { type: string, description: "Optional ESPN league id." }
+        manualId: { type: string, description: "Optional hand-typed league id." }
+        season: { type: integer, description: "Optional season year." }
+    usageInstructions: Call for "best waiver wire upgrades", FAAB bids, or one-week streaming questions.
+    routingTags: [fantasy-football, waivers, faab, streaming, trades]
+    skills: [fantasy-football]
+    tags: [fantasy-football, route-backed]
+
+  - name: fantasy_quant_matchup
+    displayName: Fantasy weekly matchup win probability
+    type: api
+    category: productivity
+    description: >-
+      Break down this week's head-to-head fantasy matchup: win probability vs mean-maximising lineup
+      win probability, projected score and 10th/90th range vs opponent, posture (favoured/underdog),
+      variance swaps, and graded start/sit call ledger. Read-only.
+    executor:
+      executorType: api
+      apiEndpoint: "GET /api/fantasy-football/quant/matchup?leagueId={input.leagueId}&manualId={input.manualId}&season={input.season}"
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        leagueId: { type: string, description: "Optional ESPN league id." }
+        manualId: { type: string, description: "Optional hand-typed league id." }
+        season: { type: integer, description: "Optional season year." }
+    usageInstructions: Call for "matchup win probability breakdown" or weekly opponent comparisons.
+    routingTags: [fantasy-football, matchup, win-probability, ledger]
+    skills: [fantasy-football]
+    tags: [fantasy-football, route-backed]
+
+  - name: fantasy_quant_set_lineup
+    displayName: Set or record Fantasy Football lineup
+    cardText: Update your hand-typed league starters and record pre-kickoff start/sit calls for this week.
+    type: api
+    category: productivity
+    description: >-
+      Confirm-gated action to update starting players in a hand-typed league and record pre-kickoff
+      start/sit calls in the weekly ledger (never modifies live ESPN directly). Requires user approval.
+    executor: { executorType: api, apiEndpoint: "POST /api/fantasy-football/quant/set-lineup" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        manualId: { type: string, description: "Optional hand-typed league id." }
+        leagueId: { type: string, description: "Optional ESPN league id (records ledger calls only)." }
+        season: { type: integer, description: "Optional season year." }
+        startPlayerId: { type: integer, description: "Optional ESPN player id to move into starting lineup." }
+        sitPlayerId: { type: integer, description: "Optional ESPN player id to move to bench." }
+    usageInstructions: Propose only when the user explicitly asks to set/update their lineup or record weekly calls.
+    routingTags: [fantasy-football, set-lineup, record-calls]
+    skills: [fantasy-football]
+    tags: [fantasy-football, route-backed]
+
+  - name: fantasy_quant_apply_waiver
+    displayName: Apply Fantasy Football waiver swap
+    cardText: Add and drop players on your hand-typed league roster with the specified FAAB bid.
+    type: api
+    category: productivity
+    description: >-
+      Confirm-gated action to add an unrostered player and drop a rostered player (recording any FAAB
+      spend) in the caller's hand-typed league. Requires explicit user approval.
+    executor: { executorType: api, apiEndpoint: "POST /api/fantasy-football/quant/apply-waiver" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        manualId: { type: string, description: "Optional hand-typed league id." }
+        addPlayerId: { type: integer, description: "Positive ESPN player id to add." }
+        dropPlayerId: { type: integer, description: "Positive ESPN player id on your roster to drop." }
+        faabBid: { type: number, description: "Optional FAAB bid spent." }
+      required: [addPlayerId, dropPlayerId]
+    usageInstructions: Propose only when the user explicitly asks to apply a waiver add/drop to their hand-typed league.
+    routingTags: [fantasy-football, apply-waiver, add-drop]
+    skills: [fantasy-football]
+    tags: [fantasy-football, route-backed]
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/fantasy-football/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/fantasy-football/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/fantasy-routes.js
+    factory: createFantasyFootballRoutes
+    mountPath: /api/fantasy-football
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+migrations:
+  - migrations/001-fantasy-football.sql
+  - migrations/002-fantasy-manual-and-weeks.sql
+  - migrations/native/001-fantasy-football.sql
+nativeMigrations:
+  - id: migrations/001-fantasy-football.sql
+    native: skip
+    reason: "Its tables and indexes are in migrations/native/001-fantasy-football.sql; its RLS ENABLE/FORCE, pg_policy-guarded owner-policy loop and pg_class read-back are PostgreSQL-only, and the native per-person scope keeps each person's rows their own."
+  - id: migrations/002-fantasy-manual-and-weeks.sql
+    native: skip
+    reason: "Its tables and indexes are in migrations/native/001-fantasy-football.sql; its RLS ENABLE/FORCE, pg_policy-guarded owner-policy loop and pg_class read-back are PostgreSQL-only, and the native per-person scope keeps each person's rows their own."
+
+ui:
+  static:
+    - toolName: fantasy-football
+      label: Fantasy Football
+      icon: codicon codicon-organization
+      iframeUrl: /api/fantasy-football/
+      section: top
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - calendar
+    - addressbook
+    - logs
+    - operations
+  defaultView: fantasy-football
+
+surface:
+  ops: [context, custom, notify]
+
+summary:
+  path: /api/fantasy-football/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items

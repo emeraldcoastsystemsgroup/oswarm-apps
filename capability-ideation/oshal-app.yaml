@@ -1,0 +1,72 @@
+name: capability-ideation
+suite: ai-productivity
+rating:
+  memoryMb: { low: 32, high: 64, basis: declared }
+  features:
+    - id: capability-ideation-run
+      unit: capability ideation ticket
+      tier: T3
+      generation: none
+      degrade: disable
+displayName: Capability Ideation
+description: >-
+  Describe a business process as a ticket and Capability Ideator proposes up to three tools or
+  integrations for it, each with the inputs, steps, what it needs to verify and how to measure it.
+  Opens Capability Ideator's review screen, where recorded work continues in Presentations or
+  Venture Plan.
+version: 1.0.1
+status: active
+scope: person
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: capability-ideation
+  ref: main
+uses:
+  - app-dependencies
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/capability-ideation/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+routes:
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/capability-ideation/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+dependencies:
+  required:
+    apps: [capability-ideator]
+    bots:
+      - app: capability-ideator
+        name: capability-ideator
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+ticketType: capability-ideation
+workflow:
+  name: Capability Ideation
+  phases:
+    - name: ideate
+      bot: capability-ideator
+    - name: deliver
+      action: complete
+chatBot: capability-ideator
+ui:
+  static:
+    - toolName: capability-ideation-review
+      label: Capability Ideation
+      icon: codicon codicon-lightbulb
+      iframeUrl: /apps/capability-ideation/ui/index.html
+      section: top

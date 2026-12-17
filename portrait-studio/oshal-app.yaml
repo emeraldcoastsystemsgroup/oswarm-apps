@@ -1,0 +1,259 @@
+name: portrait-studio
+suite: ai-creative   # ADR-097: primary catalog shelf (tools keep their own category:)
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: portrait-generation
+      unit: portrait
+      tier: T0
+      generation: hosted
+      degrade: disable
+displayName: Portrait Studio
+description: "Edit face crops and generation settings in a saved source project, retain original photos, and hand rendered results into the image editor."
+version: 1.17.6
+chatBot: portrait-artist
+status: active
+scope: public
+lastingStorage: true
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: portrait-studio
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/portrait-studio/_smoke
+    auth: pat
+    requiresUser: true
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+uses:
+  - media-generation
+  - tool-registry
+  - test-catalog
+  - application-authorization
+  - authenticated-artifacts
+  - app-dependencies   # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+  - experience-roles
+
+authorization:
+  version: 1
+  catalog: authorization.yaml
+  roleTemplates:
+    - id: manager
+      version: 1
+      label: Portrait Studio Manager
+      members:
+        - { app: portrait-studio, role: manager }
+        - { app: create, role: admin }
+    - id: creator
+      version: 1
+      label: Portrait Creator
+      members:
+        - { app: portrait-studio, role: creator }
+        - { app: portrait-studio, role: editor }
+        - { app: portrait-studio, role: deleter }
+        - { app: portrait-studio, role: mailer }
+        - { app: portrait-studio, role: artist }
+        - { app: create, role: creator }
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+readiness:
+  - name: portrait
+    path: /api/portrait-studio/readiness
+    readyPointer: /portrait/ready
+    detailPointer: /portrait/detail
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: [create]   # owns the brand kit the brand chips read; absent, the chips stay hidden
+    tools: []
+    connectors: [google, microsoft]
+
+ragCollections: []
+
+artifacts:
+  provides:
+    - label: Portrait Studio
+      types: [image/png]
+      list: /api/portrait-studio/artifacts
+  accepts:
+    - id: restyle
+      label: Restyle in Portrait Studio
+      icon: 🎨
+      types: [image/*]
+      mode: open
+
+settings:
+  schema:
+    dailyCap:
+      type: integer
+      default: 25
+      label: Portrait generations per user per day
+
+bots:
+  - agentId: b0100000-0000-0000-0000-000000000001
+    name: portrait-artist
+    posture: inline
+    routingKeywords:
+      - portrait
+      - portrait studio
+      - headshot
+      - pet portrait
+      - avatar
+      - portrait of
+      - headshot from
+    persona: personas/portrait-artist.yaml
+    role: media/portrait-generation
+    capabilities: [portrait-generation, headshot-styling, identity-preservation, image-prompt-craft]
+
+ui:
+  static:
+    - toolName: portrait-studio
+      label: Portrait Studio
+      icon: codicon codicon-device-camera
+      iframeUrl: /api/portrait-studio/app
+      section: top
+
+routes:
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/portrait-studio/_smoke
+    auth: oidc
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/portrait-studio-routes.js
+    factory: createPortraitStudioRoutes
+    mountPath: /api/portrait-studio
+    auth: service-or-oidc
+    requiresContext: true
+
+  - module: routes/source-projects.mjs
+    factory: createSourceProjectRoutes
+    mountPath: /api/portrait-studio
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+migrations:
+  - migrations/001-portrait-studio.sql
+  - migrations/002-cost-and-resilience.sql
+  - migrations/003-verified-portrait-ownership.sql
+  - migrations/006-editor-source-projects.sql
+  - migrations/native/006-editor-source-projects.sql
+
+theme: light-blue
+
+ribbon:
+  defaultView: portrait-studio
+
+summary:
+  path: /api/portrait-studio/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+
+nativeMigrations:
+  - id: migrations/006-editor-source-projects.sql
+    native: skip
+    reason: Native schema retains physical original-person scope; PostgreSQL additionally forces owner RLS.
+
+tools:
+  - name: portrait-studio-source-list
+    displayName: Source List
+    type: api
+    category: creative
+    description: List this original owner’s saved editable source projects.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/portrait-studio/source-projects
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      required: []
+      additionalProperties: false
+    usageInstructions: Read the source-contract and source-read first. Use returned IDs and revision, copy requestKey from the just-read source-contract response for each exact edit intent, and retry an uncertain result with the identical requestKey and body. A conflict changes nothing; reread before proposing changes. The browser saves before assistant handoff and refreshes only when its draft is unchanged.
+    routingTags: [creative, editing, portrait, source]
+  - name: portrait-studio-source-contract
+    displayName: Source Contract
+    type: api
+    category: creative
+    description: Read the compact closed operation contract before changing photo crops and generation settings. Omit section for operation shapes and examples; set section to read one bounded actual catalog of allowed IDs.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/portrait-studio/source-projects/contract?section={input.section}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        section: {type: string, enum: [styles, background, attire, headwear, prop, finish, framing]}
+      required: []
+      additionalProperties: false
+    usageInstructions: Read the source-contract and source-read first. Use returned IDs and revision, copy requestKey from the just-read source-contract response for each exact edit intent, and retry an uncertain result with the identical requestKey and body. A conflict changes nothing; reread before proposing changes. The browser saves before assistant handoff and refreshes only when its draft is unchanged.
+    routingTags: [creative, editing, portrait, source]
+  - name: portrait-studio-source-read
+    displayName: Source Read
+    type: api
+    category: creative
+    description: Read the actual owned source project, stable photo and crop IDs, current revision and immutable history.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/portrait-studio/source-projects/{input.id}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {id: {type: string, minLength: 36, maxLength: 36}}
+      required: [id]
+      additionalProperties: false
+    usageInstructions: Read the source-contract and source-read first. Use returned IDs and revision, copy requestKey from the just-read source-contract response for each exact edit intent, and retry an uncertain result with the identical requestKey and body. A conflict changes nothing; reread before proposing changes. The browser saves before assistant handoff and refreshes only when its draft is unchanged.
+    routingTags: [creative, editing, portrait, source]
+  - name: portrait-studio-source-edits
+    displayName: Source Edits
+    type: api
+    category: creative
+    description: >-
+      Apply bounded typed source operations to an owned project at the exact revision.
+      Every operations item uses op, never type. Crop example: {"op":"set-crop","id":"actual crop UUID","values":{"x":17}}.
+      Notes example: {"op":"set-brief","values":{"notes":"requested notes"}}.
+      Substitute actual source-read IDs. Never renders or changes generated evidence.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/portrait-studio/source-projects/{input.id}/edits
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties: {id: {type: string, minLength: 36, maxLength: 36}, baseRevision: {type: integer, minimum: 1, maximum: 99}, requestKey: {description: "Copy requestKey unchanged from the just-read editing contract response for this new edit; never invent it. Read a fresh contract for each new intent; retry an uncertain result with the identical key and body.", type: string, format: uuid, pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$', minLength: 36, maxLength: 36}, operations: {type: array, minItems: 1, maxItems: 16, items: {type: object}}}
+      required: [id, baseRevision, requestKey, operations]
+      additionalProperties: false
+    usageInstructions: Read the source-contract and source-read first. Use returned IDs and revision, copy requestKey from the just-read source-contract response for each exact edit intent, and retry an uncertain result with the identical requestKey and body. A conflict changes nothing; reread before proposing changes. The browser saves before assistant handoff and refreshes only when its draft is unchanged.
+    routingTags: [creative, editing, portrait, source]

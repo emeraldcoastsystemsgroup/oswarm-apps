@@ -1,0 +1,188 @@
+name: feeds
+suite: ai-productivity   # ADR-097: primary catalog shelf (tools keep their own category:)
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: feeds-curation-ticket
+      unit: feeds ticket
+      tier: T3
+      generation: none
+      degrade: disable
+displayName: Feeds
+description: >-
+  Your connected message feeds in one place — live stream, activity trends, hot
+  channels, and trending topics over your own Slack messages. Other swarm bots can
+  ask the curator "what did I miss" and get a signal-first summary.
+version: 1.2.6
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: active
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: feeds
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/feeds/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: [slack]
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+uses:
+  - app-dependencies
+  - test-catalog
+
+bots:
+  - agentId: fd000000-0000-0000-0000-000000000001
+    name: feeds-curator
+    persona: personas/feeds-curator.yaml
+    role: communications/feeds
+    capabilities:
+      - feed-aggregation
+      - feed-summarization
+      - hot-area-detection
+      - trend-analysis
+      - sentiment-triage
+
+tools:
+  - name: slack_feed
+    displayName: Slack Feed
+    type: cli
+    description: >-
+      Read the signed-in user's indexed Slack feed — recent messages across their channels
+      and DMs, hottest channels, top voices, counts, and (if enabled) sentiment. Use it to
+      answer "what did I miss", summarize Slack activity, or find what needs attention.
+    executor:
+      executorType: cli
+      cliCommand: node /app/scripts/oshal-feeds.js query
+    defaultAuthMode: auto
+    usageInstructions: >-
+      Call slack_feed (no arguments) for a JSON snapshot of THIS user's Slack: totalIndexed,
+      activeChannels, peopleTalking, overallMood, mentionsOfYou, followSuggestions
+      (ranked channels to follow — each with channel/messages/mentionsOfYou/reason),
+      hotChannels, topVoices, and recent[] (channel/from/text/at/mood). It is already scoped
+      to the signed-in user — never ask them for a channel list or to paste messages. If
+      Slack is not connected, tell them to press Connect Slack on the Feeds page (or connect Slack on the Connections page). To answer "what should I follow / pay attention to", read
+      followSuggestions in order (top = highest signal; mentions of the user rank first). If
+      totalIndexed is 0, tell them to open Feeds and hit "Sync now".
+
+  - name: feeds-status
+    displayName: Feed Status
+    type: api
+    category: communication
+    description: Whether the person's Slack is connected for Feeds, and their feed settings.
+    executor: { executorType: api, apiEndpoint: "GET /api/feeds/status" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: >-
+      Call with {}. "connected":false means Slack is not connected: tell them to press Connect Slack on
+      the Feeds page (or connect Slack on the Connections page), then use Sync now. Never ask them to paste messages
+      and never give a path such as /utilities.
+    tags: [feeds, route-backed]
+  - name: feeds-messages
+    displayName: Feed Messages
+    type: api
+    category: communication
+    description: The person's indexed feed messages, newest first (channel, author, text, time, mood when enabled).
+    executor: { executorType: api, apiEndpoint: "GET /api/feeds/messages" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: >-
+      Call with {} to summarize, spot hot channels or answer "what did I miss". Use only these messages.
+      An empty list with an error "not connected" means Slack is not connected; an empty list otherwise
+      means nothing is indexed yet (open Feeds and use Sync now).
+    tags: [feeds, route-backed]
+
+ui:
+  static:
+    - toolName: feeds-dashboard
+      label: Feeds
+      icon: codicon codicon-comment-discussion
+      iframeUrl: /api/feeds/dashboard
+      section: top
+
+summary:
+  path: /api/feeds/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/feeds/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/feeds/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/feeds-routes.js
+    factory: createFeedsRoutes
+    mountPath: /api/feeds
+    auth: oidc   # what core server.ts mounted (requiresAuth — ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+
+migrations:
+  - migrations/045-feeds-platform.sql
+
+chatBot: feeds-curator
+
+ticketType: feeds
+workflow:
+  name: Feeds Curation Pipeline
+  pipeline: feeds
+  workerBot: feeds-curator
+  phases:
+    - intake      # understand the ask ("what did I miss", "summarize #channel")
+    - curate      # read the index, rank what matters, spot hot areas + trends
+    - deliver     # present the signal-first summary, record history
+
+ribbon:
+  hideFrameworkItems:
+    - addressbook
+    - logs
+    - operations
+  defaultView: feeds-dashboard
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-post
+      label: Prepare a post
+      targetApp: switchboard
+      targetAction: prepare-post
+      contextType: communication-brief
+      version: 1

@@ -1,0 +1,294 @@
+name: venture-plan
+suite: ai-finance   # ADR-097: one primary shelf, chosen by WHO IT SERVES — the owner-operator
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: venture-scoping
+      unit: venture scope
+      tier: T2
+      generation: none
+      degrade: template
+    - id: assumption-authoring
+      unit: assumption run
+      tier: T2
+      generation: none
+      degrade: template
+    - id: document-narration
+      unit: plan document
+      tier: T3
+      generation: none
+      degrade: disable
+    - id: scheduled-rebaseline
+      unit: scheduled rebaseline run
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: venture-chat
+      unit: strategist chat turn
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: venture-plan-ticket
+      unit: venture plan ticket
+      tier: T3
+      generation: none
+      degrade: disable
+displayName: Venture Plan
+description: >-
+  Turn an idea into the venture document set a real decision needs — bill of materials,
+  landed cost, channel margin, profit, cash and working capital, schedule, org, funding ask.
+  Bots supply assumptions with a source, a band and a confidence; a deterministic engine does
+  every calculation. Every number is either computed and traceable, or visibly a labelled guess
+  you should go replace with a quote.
+version: 1.5.4
+status: active
+scope: person
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: venture-plan
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/venture-plan/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+uses:
+  - test-catalog
+  - deck-generation
+  - notifications
+  - app-dependencies   # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+  - application-authorization
+
+authorization:
+  version: 1
+  catalog: authorization.yaml
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+theme: graphite
+
+bots:
+  - agentId: b7000000-0000-0000-0000-000000000001
+    name: venture-strategist
+    persona: personas/venture-strategist.yaml
+    role: finance/venture-strategist
+    jarvisMode: delegate
+    capabilities:
+      - venture-scoping
+      - business-plan-narration
+      - decision-memo-writing
+      - evidence-sequencing
+    routingKeywords:
+      - business plan
+      - what would it cost to make
+      - turn my idea into a plan
+      - can i sell this in a store
+      - unit economics
+      - break even
+      - is this worth building
+      - venture plan
+
+  - agentId: b7000000-0000-0000-0000-000000000002
+    name: venture-bom-analyst
+    persona: personas/venture-bom-analyst.yaml
+    role: finance/venture-bom-analyst
+    capabilities:
+      - bill-of-materials-drafting
+      - component-cost-banding
+      - supplier-category-identification
+    routingKeywords:
+      - bill of materials
+      - bom
+      - what parts
+      - component cost
+      - what is it made of
+      - unit cost
+      - tooling cost
+      - moq
+
+  - agentId: b7000000-0000-0000-0000-000000000003
+    name: venture-market-analyst
+    persona: personas/venture-market-analyst.yaml
+    role: finance/venture-market-analyst
+    capabilities:
+      - demand-scenario-drafting
+      - competitive-price-observation
+      - channel-terms-research
+      - seasonality-modelling
+    routingKeywords:
+      - who would buy this
+      - what should i price it at
+      - retail margin
+      - amazon fees
+      - competitors
+      - market size
+      - seasonality
+      - return rate
+
+  - agentId: b7000000-0000-0000-0000-000000000004
+    name: venture-ops-analyst
+    persona: personas/venture-ops-analyst.yaml
+    role: finance/venture-operations-analyst
+    capabilities:
+      - manufacturing-planning
+      - logistics-and-duty-assumptions
+      - certification-path-identification
+      - backward-schedule-drafting
+      - headcount-planning
+    routingKeywords:
+      - how do i manufacture this
+      - lead time
+      - mold tooling
+      - freight
+      - landed cost
+      - import duty
+      - hts code
+      - certification
+      - ul listing
+      - production schedule
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/venture-plan/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/venture-plan/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/venture-routes.js
+    factory: createVentureRoutes
+    mountPath: /api/venture
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+
+  - module: routes/venture-rebaseline-routes.js
+    factory: createVentureRebaselineRoutes
+    mountPath: /api/venture-rebaseline
+    auth: service
+    requiresContext: true
+    requiresAi: true
+
+schedules:
+  - id: rebaseline-policy-tick
+    cron: "7 * * * *"
+    runsAs: system
+    requires: [venture.rebaseline]
+    target: service-route
+    route: /api/venture-rebaseline/tick
+    handler: runScheduledRebaselineTick
+    body:
+      execute: true
+    scope: framework
+    description: Evaluate due owner-scoped rebaseline policies through the deterministic package worker.
+
+migrations:
+  - migrations/001-venture-core.sql
+  - migrations/002-venture-supply-chain.sql
+  - migrations/003-venture-outputs.sql
+  - migrations/004-venture-fx.sql
+  - migrations/005-venture-rebaseline.sql
+  - migrations/native/001-venture-plan.sql
+nativeMigrations:
+  - id: migrations/001-venture-core.sql
+    native: skip
+    reason: "Its tables and indexes are in migrations/native/001-venture-plan.sql; its owner-or-operator RLS DO blocks are PostgreSQL-only, and the native per-person scope and its owner-field check keep each person's ventures their own."
+  - id: migrations/002-venture-supply-chain.sql
+    native: skip
+    reason: "Its tables and indexes are in migrations/native/001-venture-plan.sql; its owner-or-operator RLS DO blocks are PostgreSQL-only, and the native per-person scope and its owner-field check keep each person's ventures their own."
+  - id: migrations/003-venture-outputs.sql
+    native: skip
+    reason: "Its tables and indexes are in migrations/native/001-venture-plan.sql; its owner-or-operator RLS DO blocks are PostgreSQL-only, and the native per-person scope and its owner-field check keep each person's ventures their own."
+  - id: migrations/004-venture-fx.sql
+    native: skip
+    reason: "Its FX table, quote FX columns, FX foreign key and FX binding check are in migrations/native/001-venture-plan.sql; its PL/pgSQL FX owner/currency, quote FX binding and FX append-only triggers and its RLS DO blocks are PostgreSQL-only."
+  - id: migrations/005-venture-rebaseline.sql
+    native: skip
+    reason: "Its policy table, run schedule/cost columns, checks and indexes are in migrations/native/001-venture-plan.sql; its PL/pgSQL rebaseline-owner, run-owner and cost-transition triggers and its RLS DO block are PostgreSQL-only."
+
+integrations:
+  accepts:
+    - id: research-idea
+      contextType: research-brief
+      version: 1
+      surface: venture-home
+      fields:
+        - title
+        - notes
+        - sourceUrl
+  offers:
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-campaign
+      label: Prepare a campaign
+      targetApp: marketing-engine
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+
+ui:
+  static:
+    - toolName: venture-home
+      label: Venture Plan
+      icon: codicon codicon-graph-line
+      iframeUrl: /api/venture/
+      section: top
+
+ticketType: venture-plan
+workflow:
+  name: Venture Plan Pipeline
+  pipeline: venture-plan
+  workerBot: venture-strategist
+  phases:
+    - scope     # the idea becomes a scoped venture; no number the operator did not say
+    - assume    # the three analysts author assumptions — value, unit, band, source, confidence
+    - compute   # the deterministic engine; NO model call happens in this phase
+    - narrate   # prose over a frozen model, written as figure tokens rather than numerals
+    - deliver   # the document set, its posture, and the one number worth buying next
+
+chatBot: venture-strategist
+
+ribbon:
+  hideFrameworkItems:
+    - addressbook
+    - calendar
+  defaultView: venture-home
+
+summary:
+  path: /api/venture-plan/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml

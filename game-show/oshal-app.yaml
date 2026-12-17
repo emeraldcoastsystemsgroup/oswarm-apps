@@ -1,0 +1,176 @@
+name: game-show
+suite: ai-creative   # ADR-097: primary catalog shelf (games/entertainment live under creative)
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: round-generation
+      unit: round of questions
+      tier: T2
+      generation: none
+      degrade: template
+    - id: answer-judging
+      unit: judged guess
+      tier: T1
+      generation: none
+      degrade: template
+    - id: host-narration
+      unit: spoken host line
+      tier: T2
+      generation: hosted
+      degrade: disable
+    - id: contestant-interview
+      unit: interview beat
+      tier: T2
+      generation: hosted
+      degrade: disable
+displayName: Game Show
+description: >-
+  AI game night that plays like the real TV show. Press a show to play against
+  computer players right away, or host for friends: everyone joins from their phone
+  and takes a podium — shown as their own camera, an avatar, or just a name, their
+  call — and the AI host runs the whole broadcast: a survey
+  generated on the fly, a buzzer race to answer, strikes and steals, a contestant
+  interview you actually answer, and cutaway shots (team huddle, audience pan,
+  celebration) on the big screen. Watch on a TV and buzz on your phone — say your
+  answer out loud on the clicker — or play the whole studio in ONE browser window
+  with the rehearsal view. Four shows ship on the one modular engine: Family Feud
+  (with Fast Money), Jeopardy (with Double Jeopardy), Wheel of Fortune, and Whammy;
+  the host can also play their OWN questions, no AI required.
+version: 0.13.3
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: active
+
+scope: public
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: game-show
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/game-show/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+uses:
+  - tool-registry
+  - voice
+  - media-generation
+  - app-dependencies   # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+  - test-catalog
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+settings:
+  schema:
+    readAloud:
+      type: boolean
+      default: true
+      label: Host reads the show aloud
+    cameraByDefault:
+      type: boolean
+      default: false
+      label: Turn on my podium camera when I join
+    audienceReactions:
+      type: boolean
+      default: true
+      label: Allow audience emoji reactions
+    familyFriendly:
+      type: boolean
+      default: true
+      label: Keep content family-friendly
+
+bots:
+  - agentId: 6a5e0000-0000-0000-0000-000000000001
+    name: game-show-host
+    persona: personas/host-mc.yaml
+    role: games/game-show-host
+    capabilities: [hosting, survey-generation, answer-judging, contestant-interview, banter, text-to-speech]
+
+ui:
+  static:
+    - { toolName: game-show-stage,   label: Play,        icon: codicon codicon-game,           iframeUrl: /api/game-show/stage,               section: top }
+    - { toolName: game-show-tv,      label: Big Screen,  icon: codicon codicon-device-desktop,  iframeUrl: "/api/game-show/stage?view=tv",       section: top }
+    - { toolName: game-show-clicker, label: Clicker,     icon: codicon codicon-radio-tower,     iframeUrl: "/api/game-show/stage?view=clicker",  section: top }
+    - { toolName: game-show-host,    label: Host Desk,   icon: codicon codicon-mortar-board,    iframeUrl: "/api/game-show/stage?view=host",     section: top }
+    - { toolName: game-show-help,    label: How to Play, icon: codicon codicon-book,            iframeUrl: "/api/game-show/stage?view=help",     section: bottom }
+
+routes:
+  - module: routes/review.js
+    factory: createReviewRoutes
+    mountPath: /api/game-show/review
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/game-show/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/game-show/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - { module: routes/game-show-routes.js, factory: createGameShowRoutes, mountPath: /api/game-show, requiresAuth: true, requiresContext: true }
+
+migrations:
+  - migrations/001-game-show.sql
+  - migrations/002-game-show-seat-key.sql
+  - migrations/003-game-show-podiums.sql
+
+voice:
+  tts: { provider: gemini-tts }
+
+sharedCss: ui/game-show.css
+
+ribbon:
+  hideFrameworkItems: [tickets, chat, calendar, addressbook, dashboard, logs, operations]
+  hideChatPanel: true
+  hideAssistant: true
+  defaultView: game-show-stage
+
+summary:
+  path: /api/game-show/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: plan-meal
+      label: Plan a gathering meal
+      targetApp: eats
+      targetAction: plan-meal
+      contextType: planning-brief
+      version: 1
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1

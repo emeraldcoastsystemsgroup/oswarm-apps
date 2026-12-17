@@ -1,0 +1,76 @@
+version: 1
+resources:
+  venture: { scopes: [own] }
+permissions:
+  app.open: { resource: venture, effect: read, minimumTier: viewer }
+  venture.read: { resource: venture, effect: read, minimumTier: viewer }
+  venture.change: { resource: venture, effect: write, minimumTier: editor }
+  venture.execute: { resource: venture, effect: execute, minimumTier: editor }
+  venture.export: { resource: venture, effect: export, minimumTier: editor }
+  venture.rebaseline: { resource: venture, effect: execute, minimumTier: editor }
+roles:
+  member:
+    tier: editor
+    grants:
+      - { permission: app.open, scope: own }
+      - { permission: venture.read, scope: own }
+      - { permission: venture.change, scope: own }
+      - { permission: venture.execute, scope: own }
+      - { permission: venture.export, scope: own }
+bindings:
+  http:
+    - { id: console, method: GET, path: /, allOf: [app.open] }
+    - { id: console-app, method: GET, path: /app, allOf: [app.open] }
+    - { id: ventures, method: GET, path: /ventures, allOf: [venture.read] }
+    - { id: venture-create, method: POST, path: /ventures, allOf: [venture.execute] }
+    - { id: venture, method: GET, path: /ventures/:id, allOf: [venture.read] }
+    - { id: venture-update, method: PATCH, path: /ventures/:id, allOf: [venture.change] }
+    - { id: venture-delete, method: DELETE, path: /ventures/:id, allOf: [venture.change] }
+    - { id: runs-start, method: POST, path: /ventures/:id/runs, allOf: [venture.execute] }
+    - { id: runs, method: GET, path: /ventures/:id/runs, allOf: [venture.read] }
+    - { id: run, method: GET, path: /runs/:runId, allOf: [venture.read] }
+    - { id: rebaseline-policy, method: GET, path: /ventures/:id/rebaseline-policy, allOf: [venture.read] }
+    - { id: rebaseline-policy-update, method: PUT, path: /ventures/:id/rebaseline-policy, allOf: [venture.execute] }
+    - { id: rebaseline-policy-preview, method: POST, path: /ventures/:id/rebaseline-policy/preview, allOf: [venture.read] }
+    - { id: assumptions, method: GET, path: /ventures/:id/assumptions, allOf: [venture.read] }
+    - { id: assumption-create, method: POST, path: /ventures/:id/assumptions, allOf: [venture.change] }
+    - { id: assumption-update, method: PATCH, path: /ventures/:id/assumptions/:key, allOf: [venture.change] }
+    - { id: assumption-history, method: GET, path: /ventures/:id/assumptions/:key/history, allOf: [venture.read] }
+    - { id: bom, method: GET, path: /ventures/:id/bom, allOf: [venture.read] }
+    - { id: bom-create, method: POST, path: /ventures/:id/bom, allOf: [venture.change] }
+    - { id: bom-update, method: PATCH, path: /ventures/:id/bom/:lineId, allOf: [venture.change] }
+    - { id: bom-delete, method: DELETE, path: /ventures/:id/bom/:lineId, allOf: [venture.change] }
+    - { id: vendors, method: GET, path: /ventures/:id/vendors, allOf: [venture.read] }
+    - { id: vendor-create, method: POST, path: /ventures/:id/vendors, allOf: [venture.change] }
+    - { id: vendor-update, method: PATCH, path: /ventures/:id/vendors/:vendorId, allOf: [venture.change] }
+    - { id: fx-assumptions, method: GET, path: /ventures/:id/fx-assumptions, allOf: [venture.read] }
+    - { id: fx-assumption, method: GET, path: /ventures/:id/fx-assumptions/:fxId, allOf: [venture.read] }
+    - { id: fx-assumption-create, method: POST, path: /ventures/:id/fx-assumptions, allOf: [venture.change] }
+    - { id: quotes, method: GET, path: /ventures/:id/quotes, allOf: [venture.read] }
+    - { id: quote-create, method: POST, path: /ventures/:id/quotes, allOf: [venture.change] }
+    - { id: scenarios, method: GET, path: /ventures/:id/scenarios, allOf: [venture.read] }
+    - { id: scenario-create, method: POST, path: /ventures/:id/scenarios, allOf: [venture.change] }
+    - { id: scenario-update, method: PATCH, path: /ventures/:id/scenarios/:scenarioId, allOf: [venture.change] }
+    - { id: model-compute, method: POST, path: /ventures/:id/model, allOf: [venture.change] }
+    - { id: model, method: GET, path: /ventures/:id/model, allOf: [venture.read] }
+    - { id: model-figure, method: GET, path: /ventures/:id/model/figures/:figureKey, allOf: [venture.read] }
+    - { id: sensitivity, method: GET, path: /ventures/:id/sensitivity, allOf: [venture.read] }
+    - { id: inversion, method: GET, path: /ventures/:id/inversion, allOf: [venture.read] }
+    - { id: chat, method: POST, path: /chat, allOf: [venture.execute] }
+    - { id: documents, method: GET, path: /ventures/:id/documents, allOf: [venture.read] }
+    - { id: document, method: GET, path: /ventures/:id/documents/:docKey, allOf: [venture.read] }
+    - { id: document-history, method: GET, path: /ventures/:id/documents/:docKey/history, allOf: [venture.read] }
+    - { id: document-regenerate, method: POST, path: /ventures/:id/documents/:docKey/regenerate, allOf: [venture.execute] }
+    - { id: document-print, method: GET, path: /ventures/:id/documents/:docKey/print, allOf: [venture.read] }
+    - { id: export-plan, method: GET, path: /ventures/:id/export/plan.docx, allOf: [venture.export] }
+    - { id: export-model, method: GET, path: /ventures/:id/export/model.xlsx, allOf: [venture.export] }
+    - { id: export-deck, method: GET, path: /ventures/:id/export/deck.pptx, allOf: [venture.export] }
+    - { id: export-bundle, method: GET, path: /ventures/:id/export/bundle.zip, allOf: [venture.export] }
+    - { id: rebaseline-tick, method: POST, path: /tick, allOf: [venture.rebaseline] }
+  jobs:
+    - { id: venture-plan-rebaseline-policy-tick, allOf: [venture.rebaseline] }
+  bots:
+    - { id: b7000000-0000-0000-0000-000000000001, allOf: [venture.execute] }
+    - { id: b7000000-0000-0000-0000-000000000002, allOf: [venture.execute] }
+    - { id: b7000000-0000-0000-0000-000000000003, allOf: [venture.execute] }
+    - { id: b7000000-0000-0000-0000-000000000004, allOf: [venture.execute] }

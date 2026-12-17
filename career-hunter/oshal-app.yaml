@@ -1,0 +1,1115 @@
+name: career-hunter
+suite: ai-knowledge   # ADR-097: primary catalog shelf (tools keep their own category:)
+rating:
+  memoryMb: { low: 64, high: 256, basis: declared }
+  features:
+    - id: career-assistant
+      unit: career assistant task
+      tier: T4
+      generation: none
+      degrade: disable
+    - id: job-fit-scoring
+      unit: job posting fit score
+      tier: T2
+      generation: none
+      degrade: template
+    - id: application-packet
+      unit: tailored resume and cover letter
+      tier: T3
+      generation: none
+      degrade: disable
+    - id: resume-studio-guide
+      unit: resume edit turn
+      tier: T3
+      generation: none
+      degrade: disable
+    - id: job-guide
+      unit: job guide turn
+      tier: T3
+      generation: none
+      degrade: disable
+    - id: interview-preparation
+      unit: interview guide or practice feedback
+      tier: T3
+      generation: none
+      degrade: disable
+    - id: linkedin-profile-draft
+      unit: profile draft turn
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: profile-ingest
+      unit: resume or artifact ingest
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: story-review
+      unit: story review answer
+      tier: T2
+      generation: none
+      degrade: template
+displayName: Intelligent Career
+description: >-
+  Search employers' public job feeds, score selected recent openings against your private career
+  profile, and save jobs to your board. Move a selected job to your submission queue, choose any other
+  experience to include, generate and review its résumé and cover letter, then approve submission.
+  Prepare for interviews after submitting.
+  Track recorded applications and matching email updates in your private workspace.
+  Edit your main résumé as a Word document on the My résumé page, with AI Office's Concierge beside it.
+  The Download my data page lists every role, bullet, skill and history record Career keeps for you, with Download and Print.
+version: 1.58.0
+
+localEditing:
+  itemId: master
+  format: odt
+  exportTool: career_resume_local_export
+  importTool: career_resume_local_import
+  description: Export your main résumé as an OpenDocument Text (.odt) document for local editing in LibreOffice Writer and import edited versions back while keeping previous snapshots.
+
+artifacts:
+  accepts:
+    - id: absorb
+      label: Add to Career profile
+      icon: 💼
+      types:
+        - application/pdf
+        - text/*
+        - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+        - application/msword
+        - application/json
+      mode: post
+      endpoint: /api/career-hunter/artifacts/import
+status: active
+
+uses:
+  - package-tools
+  - specialist-context
+  - test-catalog     # installed scenario registration; unavailable harnesses stay pending
+  - graph            # career-graph-routes.js queries the caller-scoped graph tier
+  - notifications    # career-digest.js sends the digest through the kernel notifier
+  - app-dependencies # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+  - application-authorization
+  - signed-package-callbacks
+  - experience-roles
+  - experience
+
+authorization:
+  version: 1
+  catalog: authorization.yaml
+  roleTemplates:
+    - id: member
+      version: 1
+      label: Job seeker
+      members:
+        - app: career-hunter
+          role: member
+    - id: admin
+      version: 1
+      label: Job source administrator
+      members:
+        - app: career-hunter
+          role: admin
+
+
+experience:
+  version: 1
+  label: Intelligent Career
+  entry: /api/career-hunter/home
+  shell: page
+  skin: daylight
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: career-hunter
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/career-hunter/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+  - name: cutover-status
+    method: GET
+    path: /api/career-hunter/cutover/status
+    auth: pat
+    requiresUser: true
+    expect:
+      status: 200
+      jsonPointer: /state
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+readiness:
+  - name: resume
+    path: /api/career-hunter/resume/state
+    readyPointer: /hasResume
+    detailPointer: /summary
+  - name: stories
+    path: /api/career-hunter/readiness
+    readyPointer: /stories/ready
+    detailPointer: /stories/detail
+  - name: materials
+    path: /api/career-hunter/readiness
+    readyPointer: /materials/ready
+    detailPointer: /materials/detail
+
+guestSeed:
+  path: /api/career-hunter/guest-seed
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: [portrait-studio, presentations, social]
+    tools: []
+    connectors: [anthropic, firecrawl, google, twilio]
+
+guestTier: readonly
+
+chatBot: career-concierge
+
+bots:
+  - agentId: cb000000-0000-0000-0000-000000000005
+    name: career-concierge
+    persona: personas/career-concierge.yaml
+    posture: inline
+    role: career/concierge
+    routingKeywords: [my resume, master resume, edit my resume, tighten my resume, update my resume]
+    capabilities:
+      - job-search
+      - job-fit-advice
+      - job-matching
+      - application-status
+      - application-strategy
+      - resume-tailoring
+      - career-coaching
+    selectorDescriptor: >-
+      Select for the signed-in person's own job search in Intelligent Career: their saved matches and fit, applications
+      and their status, their main résumé, interview preparation, recruiters and the job market, answered from their real
+      Career data. Hands career-application tickets and engine work to career-hunter.
+  - agentId: cb000000-0000-0000-0000-000000000001
+    name: career-hunter
+    persona: personas/career-hunter.yaml   # package copy — the one persona (worker + advisor)
+    container: career-bot
+    port: 5000
+    role: career/job-hunt-owner
+    capabilities:
+      - ats-scraping
+      - job-scoring
+      - resume-generation
+      - cover-letter-generation
+      - careers-discovery
+      - job-search
+      - job-fit-advice
+      - job-matching
+      - application-strategy
+      - application-status
+      - resume-tailoring
+      - recruiter-outreach
+      - career-coaching
+  - agentId: cb000000-0000-0000-0000-000000000004
+    name: career-submission-browser
+    posture: node
+    persona: Execute only an approved exact application form intent through browser-form-v1. No model inference, invented answers or automatic final-action retries.
+    role: career/submission-browser
+    capabilities: [application-submission]
+
+tools:
+  - name: career_database
+    displayName: Career Database
+    type: builtin
+    description: >-
+      Read the signed-in user's career-hunter data — scored job matches, applied/generated
+      pipeline counts, fresh high-fit roles, and a bounded profile — from their migrated jobs
+      database. With search filters, find public employer openings by title/description/company, city/ZIP
+      and radius, including useHome:true for this user's saved Career matching area.
+      Supports per/page pagination. These searches are read-only and do not change preferences.
+    executor:
+      executorType: builtin
+      builtinKey: package
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        q: { type: string, maxLength: 240, description: "Job title, description, skill, or employer keywords" }
+        title: { type: string, maxLength: 240 }
+        company: { type: string, maxLength: 240 }
+        description: { type: string, maxLength: 240 }
+        state: { type: string, maxLength: 2 }
+        near: { type: string, maxLength: 160, description: 'US city and state or ZIP, for example Tampa, FL' }
+        useHome: { type: boolean, description: Use only this user's saved Career matching-area center as home }
+        radiusMiles: { type: number, minimum: 1, maximum: 250 }
+        remote: { type: string, enum: [any, remote, on-site] }
+        days: { type: integer, minimum: 1, maximum: 365 }
+        sort: { type: string, enum: [relevant, recent, posted, salary, title] }
+        per: { type: integer, minimum: 1, maximum: 200 }
+        page: { type: integer, minimum: 1, maximum: 2001 }
+    outputSchema: { type: object, additionalProperties: true }
+    defaultAuthMode: auto
+    usageInstructions: >-
+      To FIND jobs near a location, call career_database with near (US city/state or ZIP)
+      and radiusMiles. "Within 50 miles of my home" means useHome:true,radiusMiles:50.
+      Home references only this user's saved Career matching area; ask for a city/ZIP if missing.
+      Search results are public openings, not resume fit scores. Most relevant puts primary keyword
+      matches in the title first, then orders by first seen and stable id. A chosen sort is retained.
+      When search reports a limited sample, say older description-only matches may be omitted.
+      Return the searchUrl and use
+      page+1 until exhausted/capped. Distances are approximate straight-line miles, not driving time.
+      A temporary radius does not change saved preferences. No refresh or scoring is required.
+      q combines its words; for alternative role categories, make separate searches rather
+      than combining every category into one query. Cover each requested category and report
+      when it has no results. For recent postings use days:7 and state that window. If a
+      category has no recent results, older active listings can be checked and clearly dated.
+      With {}, career_database returns a read-only JSON snapshot of THIS user's saved hunt.
+      The snapshot reports source timestamps, a bounded profile, scored topMatches, recentApplied,
+      pipeline and freshHighFit. It does not refresh or score jobs. topGaps explicitly reports
+      unavailable until a native gap reader exists. If the saved source is unavailable, report
+      that refusal; never invent matches or claim that a refresh ran.
+      freshHighFit.count = saved AI-scored roles with fit ≥70/100 first seen in the last 3 days,
+      within the saved matching area and remote preference, excluding dismissed jobs.
+      Keyword-only matches do not count as AI assessments. topMatches = saved best-fit
+      roles (title/company/fit/salary/status); recentApplied = the user's MOST RECENTLY
+      APPLIED jobs (title/company/fit/salary_max/applied_at), newest first; pipeline =
+      applied/generated/promoted counts. For ANY question about jobs the user APPLIED to / recent applications, answer
+      ONLY from recentApplied — NEVER from topMatches (those are best-FIT roles, not
+      applications). ALWAYS call this before answering questions about their jobs, matches,
+      applications, fit, or gaps. The data is already scoped to the signed-in user — never
+      request another user's data or infer missing details.
+      source.profileModifiedAt is null because retained/exported file mtimes are not résumé
+      content revision dates. Never infer résumé edits or score staleness from source-file
+      modification timestamps. Not-revalidated proves neither currentness nor staleness.
+      topMatches and recentApplied carry fitAssessment: kind distinguishes AI, keyword and
+      absent scores; assessedAt and model describe saved provenance. currentness is not-revalidated:
+      never describe these as newly scored or current after a resume/job change without a new
+      scoring receipt. Give the assessment date when relevant. A fit score is not a hiring probability.
+
+  - name: career_interview
+    displayName: Read interview preparation and practice
+    type: api
+    description: Read your saved preparation guide, exact experience references, practice answers and feedback for one job. Reports whether the job or profile changed.
+    executor: {executorType: api, apiEndpoint: "GET /api/career-hunter/interview/{input.postingId}"}
+    defaultAuthMode: auto
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        postingId: {type: integer, minimum: 1}
+      required: [postingId]
+    usageInstructions: Read the persisted result. Questions are suggested practice, not the employer's actual interview script. Never claim preparation succeeded while only a background run is acknowledged.
+  - name: career_interview_prepare
+    displayName: Prepare for this job's interview
+    type: api
+    description: Start a job-specific guide using recorded candidate experience. Preserves earlier practice and does not change the resume profile.
+    executor: {executorType: api, apiEndpoint: "POST /api/career-hunter/interview/{input.postingId}/prepare"}
+    defaultAuthMode: auto
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        postingId: {type: integer, minimum: 1}
+      required: [postingId]
+    usageInstructions: After acknowledgement, read career_interview until its operation receipt completes. Show experience citations and gaps honestly, with the workspace link /api/career-hunter/interview?postingId=POSTING_ID.
+  - name: career_interview_practice
+    displayName: Save an interview practice answer and get feedback
+    type: api
+    description: Assess the person's own answer to one saved question. Saves private feedback without treating new claims as verified profile facts.
+    executor: {executorType: api, apiEndpoint: "POST /api/career-hunter/interview/{input.postingId}/practice"}
+    defaultAuthMode: auto
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        postingId: {type: integer, minimum: 1}
+        planId: {type: string, minLength: 32, maxLength: 32}
+        questionId: {type: string, enum: [q1, q2, q3, q4, q5, q6, q7, q8, q9, q10]}
+        answer: {type: string, minLength: 1, maxLength: 8000}
+      required: [postingId, planId, questionId, answer]
+    usageInstructions: Use the current planId and questionId from career_interview and the person's actual answer. Do not invent an answer or achievements on their behalf. Read the saved receipt and feedback after the background run completes.
+  - name: career_submission_review
+    displayName: Review application for submission
+    type: api
+    description: Read one prepared job's exact documents, packet digest and applicant facts before proposing submission.
+    executor: {executorType: api, apiEndpoint: "GET /api/career-hunter/submission-review/{input.postingId}"}
+    defaultAuthMode: auto
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        postingId: {type: integer, minimum: 1}
+      required: [postingId]
+    usageInstructions: Read this first. Show the job, employer, document links and application facts to the person. Never infer missing answers or claim submission happened.
+  - name: career_submission_approve
+    displayName: Approve this application for auto-submit
+    cardText: Authorize one application using the reviewed job, exact resume, cover letter and applicant facts. The browser may click final Submit once.
+    type: api
+    description: Approve one reviewed job packet for automatic submission. This saves consent and input but does not start a browser yet.
+    executor: {executorType: api, apiEndpoint: "POST /api/career-hunter/submission-queue"}
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        postingId: {type: integer, minimum: 1}
+        packetDigest: {type: string, minLength: 64, maxLength: 64}
+        approved: {type: boolean, enum: [true]}
+      required: [postingId, packetDigest, approved]
+    usageInstructions: Use only the exact packetDigest just read from career_submission_review. Wait for the person's approval card. After approval returns its intent id, bind it, then start it; never say it was submitted until its retained result confirms it.
+  - name: career_submission_bind
+    displayName: Bind approved submission ticket
+    type: api
+    description: Save the native ticket reference of an already specifically approved submission intent. This cannot run a browser.
+    executor: {executorType: api, apiEndpoint: "POST /api/career-hunter/submission-queue/{input.id}/bind"}
+    defaultAuthMode: auto
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        id: {type: string, minLength: 36, maxLength: 36}
+      required: [id]
+  - name: career_submission_start
+    displayName: Start approved browser submission
+    type: api
+    description: Start the original ticket with the already approved immutable packet. Repeated calls recover the same dispatch and cannot create another final-submit intent.
+    usageInstructions: >-
+      If approval, binding or start was interrupted, read career_submissions first.
+      Reuse its exact intent id. Sync an existing ticket before binding or starting;
+      only queued, unexpired approvals may resume. Never create a replacement intent
+      to recover a lost acknowledgement, and never restart an unknown outcome.
+    executor: {executorType: api, apiEndpoint: "POST /api/career-hunter/submission-queue/{input.id}/start"}
+    defaultAuthMode: auto
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        id: {type: string, minLength: 36, maxLength: 36}
+      required: [id]
+  - name: career_submissions
+    displayName: Read submission activity
+    type: api
+    description: Read the caller's own durable submission intents, exact states, missing questions and retained confirmation references.
+    executor: {executorType: api, apiEndpoint: "GET /api/career-hunter/submission-queue"}
+    defaultAuthMode: auto
+    inputSchema: {type: object, additionalProperties: false, properties: {}}
+  - name: career_submission_sync
+    displayName: Reconcile submission outcome
+    type: api
+    description: Read the exact native result and retained employer confirmation into application status without opening or submitting the form again.
+    executor: {executorType: api, apiEndpoint: "POST /api/career-hunter/submission-queue/{input.id}/sync"}
+    defaultAuthMode: auto
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        id: {type: string, minLength: 36, maxLength: 36}
+      required: [id]
+  - name: career_submission_answers
+    displayName: Save employer question answers
+    cardText: Save your answers for this specific employer. A fresh review and approval are required before another submission attempt.
+    type: api
+    description: Save only the person's explicit answers to the questions returned by this exact submission. No browser is started and its previous approved input is immutable.
+    executor: {executorType: api, apiEndpoint: "POST /api/career-hunter/submission-queue/{input.id}/answers"}
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        id: {type: string, minLength: 36, maxLength: 36}
+        answers: {type: object}
+      required: [id, answers]
+
+  - name: career_job
+    displayName: Read a job and its preparation progress
+    type: api
+    description: Read one job's employer details, fit, private status, saved star and document-generation receipt.
+    executor: {executorType: api, apiEndpoint: "GET /api/career-hunter/jobs/{input.postingId}"}
+    defaultAuthMode: auto
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties: {postingId: {type: integer, minimum: 1}}
+      required: [postingId]
+    usageInstructions: >-
+      job.fit_assessment distinguishes a saved AI assessment from a keyword-only match.
+      Use its score, date and model provenance; an old or date-unknown assessment is not
+      evidence that the current resume and job were rechecked. Retired land_prob/high_win
+      fields are null. Never turn a fit score into a probability of being hired.
+  - name: career_save
+    displayName: Save and star a job
+    type: api
+    description: Add one selected job to your private saved board and star it. Sends no application.
+    executor: {executorType: api, apiEndpoint: "POST /api/career-hunter/jobs/{input.postingId}/status"}
+    defaultAuthMode: auto
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        postingId: {type: integer, minimum: 1}
+        favorite: {type: boolean, enum: [true]}
+      required: [postingId, favorite]
+  - name: career_promote
+    displayName: Promote a job to the document queue
+    type: api
+    description: Move one selected job to your submission preparation queue and star it. Generates no documents. Select optional experience and request document generation as the next step.
+    executor: {executorType: api, apiEndpoint: "POST /api/career-hunter/jobs/{input.postingId}/status"}
+    defaultAuthMode: auto
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        postingId: {type: integer, minimum: 1}
+        status: {type: string, enum: [promoted]}
+      required: [postingId, status]
+  - name: career_documents
+    displayName: Read one job's generated application documents
+    type: api
+    description: Read the actual saved resume and cover-letter content for one prepared job.
+    executor: {executorType: api, apiEndpoint: "GET /api/career-hunter/resume/doc?id={input.postingId}"}
+    defaultAuthMode: auto
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties: {postingId: {type: integer, minimum: 1}}
+      required: [postingId]
+  - name: career_draft
+    displayName: Draft Application
+    type: api
+    description: >-
+      Start fit scoring and tailored resume/cover generation for one selected job using its employer details and your recorded experience. Returns an acknowledgement, not finished documents.
+    executor: {executorType: api, apiEndpoint: "POST /api/career-hunter/jobs/{input.postingId}/generate"}
+    defaultAuthMode: auto
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        postingId: {type: integer, minimum: 1}
+        guidance: {type: string, maxLength: 2000}
+        experienceIds: {type: array, maxItems: 12, uniqueItems: true, items: {type: string, pattern: '^[a-zA-Z0-9-]{8,80}$'}}
+        experienceRevision: {type: string, pattern: '^[a-f0-9]{64}$'}
+      required: [postingId]
+    usageInstructions: >-
+      Other experience is opt-in per application. Read career_experience_bank to obtain IDs
+      and its current revision; pass experienceIds and experienceRevision only for entries the user
+      chose. Otherwise use the core resume alone.
+      Call career_draft with input.postingId (the posting id from the ticket or
+      career_database) to produce the tailored resume + cover letter for that ONE job.
+      Read career_job after the acknowledgement and wait for its board.completedAt receipt.
+      The board.requestId must equal the requestId returned by this draft acknowledgement.
+      A different requestId is an older packet receipt: report that this preparation is still in progress.
+      A receipt with phase ready means documents exist; phase failed gives the observed error.
+      Link the saved resume and cover from /api/career-hunter/resume?id=POSTING_ID&kind=resume or kind=cover.
+  - name: career_master_record
+    displayName: Read everything Career keeps
+    type: api
+    description: >-
+      Read everything Career keeps for the signed-in person, in pages of at most 12 KB: the counts, every role with its
+      numbered bullets and skills, skills by group, other experience, education and certifications, evidence, the
+      dated history of what was added, the answers given on Improve my résumé and snapshot dates, and the link to the Download my data page.
+      Read-only.
+    executor: {executorType: api, apiEndpoint: "GET /api/career-hunter/master-record?page={input.page}"}
+    defaultAuthMode: auto
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        page: {type: integer, minimum: 1, maximum: 9999}
+      required: [page]
+    usageInstructions: >-
+      Start with page 1; it carries the counts and the page link. When the person asks for everything (every bullet,
+      every skill, the history of what they added), answer with the counts and the link to the Download my data page,
+      where Download saves it all as one file and Print is in More. Do not paste the whole record into the chat. Read
+      further pages (nextPage) only for the part the person asks about and quote it as saved. If revision differs
+      between pages, the record changed: start again from page 1.
+  - name: career_experience_bank
+    displayName: Read other experience
+    type: api
+    description: Read the original owner's recorded optional projects, other work and skills, with IDs for per-application selection. Does not edit the core resume.
+    executor: {executorType: api, apiEndpoint: "GET /api/career-hunter/experience-bank?summary=1"}
+    defaultAuthMode: auto
+    inputSchema: {type: object, additionalProperties: false, properties: {}}
+  - name: career_draft_oshal
+    displayName: Draft with saved independent experience
+    type: api
+    description: >-
+      Legacy opt-in for the original owner's saved independent portfolio. Prefer career_experience_bank and career_draft for explicit other experience selection.
+    executor: {executorType: api, apiEndpoint: "POST /api/career-hunter/jobs/{input.postingId}/generate"}
+    defaultAuthMode: auto
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        postingId: {type: integer, minimum: 1}
+        oshal: {type: boolean, enum: [true]}
+      required: [postingId, oshal]
+    usageInstructions: >-
+      Call career_draft_oshal ONLY when the ticket or operator explicitly approved the
+      OSHAL/open-source variant for input.postingId. When in doubt, use career_draft.
+      Use career_job to check completion, requiring the same requestId as this acknowledgement.
+  - name: career_score
+    displayName: Score Fresh Postings
+    type: api
+    description: >-
+      Start a bounded fit-score pass for the signed-in user's recent saved target titles,
+      including teaching/support roles, using their saved area and remote preference.
+      An accepted run is not a finished pass.
+    executor: {executorType: api, apiEndpoint: "POST /api/career-hunter/run/score"}
+    defaultAuthMode: auto
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        limit: {type: integer, minimum: 1, maximum: 50}
+    usageInstructions: >-
+      Start only when asked to score fresh postings. limit defaults to 50 and must be 1..50.
+      The seven-day window uses the employer posted date, or first-seen date if undated.
+      On native installations a 202 acknowledgement means accepted and running, not scored.
+      Read career_runs and match this exact runId to a succeeded receipt before reporting its
+      scored/skipped counts. Missing status or no receipt is unconfirmed; never invent completion.
+      Unavailable or changed scoring configuration is a failure; previously saved fits are not new results.
+
+  - name: career_runs
+    displayName: Career Run Status
+    type: api
+    description: Read the signed-in user's actual active engine runs and retained manual-score success receipt.
+    executor: {executorType: api, apiEndpoint: "GET /api/career-hunter/runs"}
+    defaultAuthMode: auto
+    inputSchema: {type: object, additionalProperties: false, properties: {}}
+    usageInstructions: >-
+      Match the exact acknowledged runId. A running entry means still active. Only a succeeded
+      entry with saved scored/skipped counts confirms a manual score pass. Absence does not
+      establish success, failure or cancellation. These are personal engine runs, not the shared corpus ingest.
+
+  - name: career_run_cancel
+    displayName: Stop Career Engine Run
+    type: api
+    description: Request cancellation of one original-owner Career engine run identified by its start acknowledgement.
+    executor: {executorType: api, apiEndpoint: "POST /api/career-hunter/_runtime/runs/{input.runId}/cancel"}
+    defaultAuthMode: auto
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        runId: {type: string, format: uuid}
+      required: [runId]
+    usageInstructions: >-
+      Use only when the person requests stopping a specific in-progress engine task. Use the
+      exact runId from that task's acknowledgement or the person's explicit selection; never
+      guess which task an unidentified active id belongs to. Check career_runs and require
+      that exact active entry's canCancel true before requesting a stop. A 202 cancelling response is only
+      a stop request. Read career_runs for that exact id's cancelled receipt before confirming
+      it stopped. A finishing response means publication already began: check the saved result.
+      Stopped-run receipts are bounded and expire after 30 minutes or a kernel restart; missing
+      evidence is unconfirmed, never success. This does not withdraw an employer application.
+
+  - name: career_refresh
+    displayName: Refresh Jobs Database
+    type: api
+    description: >-
+      Request the existing authenticated refresh route. Native shared-corpus ingestion is
+      installation-managed and this route refuses a personal refresh request explicitly.
+    executor: {executorType: api, apiEndpoint: "POST /api/career-hunter/run/refresh"}
+    defaultAuthMode: auto
+    inputSchema: {type: object, additionalProperties: false, properties: {}}
+    usageInstructions: >-
+      Use only for an explicit refresh request. A native 409 installation-managed response
+      means this action did not start anything; say that the shared pull is managed by the
+      installation schedule. A 403 means refused, not started. Only an actual started response
+      confirms a start; none of these establish completion. Do not shell out or bypass a refusal.
+  - name: career_refresh_status
+    displayName: Refresh Status
+    type: api
+    description: >-
+      Read actual native pull state, last successful publication and its recorded counts;
+      legacy installations retain their own refresh and corpus observations.
+    executor: {executorType: api, apiEndpoint: "GET /api/career-hunter/run/refresh"}
+    defaultAuthMode: auto
+    inputSchema: {type: object, additionalProperties: false, properties: {}}
+    usageInstructions: >-
+      Read the actual returned facts. With observationAvailable true, status describes the native
+      scheduler: running, idle, failed, disabled or unavailable. A running pull is not published.
+      lastPublishedAt and lastPublication describe the previous successful publication, including
+      its recorded job and source counts; they do not describe current partial progress. Compare
+      lastStartedAt with lastCompletedAt before claiming the latest pull finished. running:null
+      means unavailable. corpusFreshAt is not supplied by the native scheduler; never substitute
+      publication time for a row-freshness scan. Missing counts are unknown, not zero. Source
+      failures remain separate from successful overall publication. This read starts no pull.
+
+  - name: career_resume_read
+    displayName: Read Resume (Master Document)
+    type: api
+    description: >-
+      Read the signed-in user's editable resume document — the durable master career profile
+      (headline, summary, competencies, experience with bullets, skills, clearance) every
+      tailored resume is generated from.
+    executor: {executorType: api, apiEndpoint: "GET /api/career-hunter/resume/doc?id=master"}
+    defaultAuthMode: auto
+    inputSchema: {type: object, additionalProperties: false, properties: {}}
+    usageInstructions: >-
+      Read recorded content before discussing edits. Large profiles should use career_resume_section
+      instead: it explicitly pages every section and returns the revision needed by career_resume_patch.
+      Quote real content and never infer credentials or experience from a missing section.
+  - name: career_resume_section
+    displayName: Read Resume Section
+    type: api
+    description: Read one bounded page of the signed-in user's master profile, including read-only qualifications.
+    executor: {executorType: api, apiEndpoint: "GET /api/career-hunter/resume/master-section?field={input.field}&index={input.index}&offset={input.offset}"}
+    defaultAuthMode: auto
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        field: {type: string, enum: [overview, headline, summary, clearance, competencies, skills, experience, education, certifications, licenses]}
+        index: {type: integer, minimum: 0, maximum: 9999}
+        offset: {type: integer, minimum: 0, maximum: 1000000}
+      required: [field, index, offset]
+    usageInstructions: >-
+      Start with field overview, index 0, offset 0. For experience use the role's zero-based
+      index; other fields require index 0. Follow nextOffset until complete. List entries have
+      zero-based indices; text offsets count Unicode code points. Every page names its exact
+      revision. If revisions differ, reread affected sections. Qualifications are source statements,
+      including expired or pending status, and read-only here. Role titles, employers and dates are anchors.
+  - name: career_resume_patch
+    displayName: Save Selected Master Edits
+    type: api
+    description: Apply at most 20 small exact edits to the current master revision with backup and audit.
+    executor: {executorType: api, apiEndpoint: "POST /api/career-hunter/resume/master-edit"}
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        revision: {type: string, minLength: 64, maxLength: 64}
+        edits:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              op: {type: string, enum: [set, add, remove]}
+              field: {type: string, enum: [headline, summary, clearance, competencies, skills, experience]}
+              index: {type: integer, minimum: 0}
+              roleIndex: {type: integer, minimum: 0}
+              roleTitle: {type: string}
+              before: {type: string}
+              value: {type: string}
+            required: [op, field, before]
+      required: [revision, edits]
+    usageInstructions: >-
+      Use only after approval of these specific changes. Carry the exact revision and before
+      text from career_resume_section. Text fields accept set only, without indices. List edits
+      require index; experience also requires roleIndex and exact roleTitle. add inserts before
+      index (before must match that item), or appends at total with before empty. set/add need
+      value; remove must omit value. Keep the entire request below 12 KiB. A conflict requires
+      rereading and reviewing new text, never an automatic overwrite. All edits apply or none.
+      Do not change role anchors or qualifications here; never add unverified claims.
+  - name: career_resume_save
+    displayName: Save Resume Edits
+    type: api
+    description: >-
+      Apply an edited resume document — 'master' saves the durable career profile through the
+      whitelist write-back (backup snapshot + audit), a numeric postingId saves that job
+      packet's tailored resume AND re-renders its PDF.
+    executor: { executorType: api, apiEndpoint: "POST /api/career-hunter/resume/save" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        postingId:
+          type: string
+          maxLength: 32
+          description: "'master' for the durable profile, or the numeric posting id for a job packet"
+        resume:
+          type: object
+          description: The FULL edited resume document (start from career_resume_read's output)
+        cover:
+          type: object
+          description: The full saved cover document, required when editing a job packet.
+      required: [postingId, resume]
+    usageInstructions: >-
+      Call career_resume_save ONLY after the user approves the specific edits. For a numeric
+      postingId send the FULL saved resume AND cover documents; this saves and re-renders that
+      packet's PDF. For master edits prefer career_resume_patch so large profiles need not be
+      round-tripped; this legacy master route accepts whitelisted fields. Report only the
+      changelog/paths actually returned. Titles, organizations and
+      date spans on master experience entries are anchors and cannot be changed here — say so
+      if asked.
+  - name: career_resume_local_export
+    displayName: Export Master Resume for Local Editing
+    type: api
+    description: >-
+      Export the signed-in owner's master resume as an OpenDocument Text (.odt) archive and
+      structured plain text so it can be opened locally in a bound word processor (such as
+      LibreOffice Writer) with the sidecar docked.
+    executor: { executorType: api, apiEndpoint: "GET /api/career-hunter/resume/local-export" }
+    defaultAuthMode: auto
+    inputSchema: { type: object, additionalProperties: false, properties: {} }
+    usageInstructions: >-
+      Use when the person asks to open and edit their master resume locally on their computer.
+      Returns the .odt file (base64), structured text, and current master fields without mutating
+      the career profile.
+  - name: career_resume_local_import
+    displayName: Import Locally Edited Master Resume
+    type: api
+    description: >-
+      Import an edited local resume (.odt archive or structured text) back into the signed-in
+      owner's master career profile through the whitelisted base-save path, saving a new version
+      while keeping the previous snapshot in backups/ and enrichment_log.jsonl.
+    executor: { executorType: api, apiEndpoint: "POST /api/career-hunter/resume/local-import" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        text:
+          type: string
+          maxLength: 96000
+          description: The edited structured resume text from the local document.
+        odtBase64:
+          type: string
+          maxLength: 262144
+          description: Optional base64-encoded OpenDocument Text (.odt) archive from the local document.
+    usageInstructions: >-
+      Use when the person says they are ready to import their locally edited resume back into
+      Career. Saves the new whitelisted master fields and preserves the previous version in backups/.
+      Role titles, employers, and date spans remain protected anchors.
+
+ui:
+  static:
+    - toolName: career-home
+      label: Home
+      icon: codicon codicon-home
+      iframeUrl: /api/career-hunter/home
+      section: top
+    - toolName: career-review
+      label: Career Review
+      icon: codicon codicon-briefcase
+      iframeUrl: /api/career-hunter/review
+      section: top
+    - toolName: career-search
+      label: Find jobs
+      icon: codicon codicon-search
+      iframeUrl: /api/career-hunter/search-ui
+      section: top
+      group: Job Search
+    - toolName: career-board
+      label: My jobs
+      icon: codicon codicon-briefcase
+      iframeUrl: /api/career-hunter/board-native
+      section: top
+      group: Job Search
+    - toolName: career-submission-activity
+      label: Submission activity
+      icon: codicon codicon-history
+      iframeUrl: /api/career-hunter/submissions
+      section: top
+      group: Activity
+    - toolName: career-recruiters
+      label: Recruiters
+      icon: codicon codicon-organization
+      iframeUrl: /api/career-hunter/recruiters-ui
+      section: top
+      group: Connections
+    - toolName: career-insights
+      label: Job market
+      icon: codicon codicon-graph-line
+      iframeUrl: /api/career-hunter/insights-ui
+      section: top
+      group: Review
+    - toolName: career-strengthen
+      label: Improve my résumé
+      icon: codicon codicon-sparkle
+      iframeUrl: /api/career-hunter/strengthen-ui
+      section: top
+      group: Resume
+    - toolName: career-resume-studio
+      label: My résumé
+      icon: codicon codicon-edit
+      iframeUrl: /api/career-hunter/resume-studio
+      section: top
+      group: Resume
+    - toolName: career-experience-library
+      label: Other experience
+      icon: codicon codicon-library
+      iframeUrl: /api/career-hunter/experience-library
+      section: top
+      group: Resume
+    - toolName: career-master-record
+      label: Download my data
+      icon: codicon codicon-book
+      iframeUrl: /api/career-hunter/master-record-ui
+      section: top
+      group: Resume
+    - toolName: career-profile-studio
+      label: LinkedIn profile
+      icon: codicon codicon-account
+      iframeUrl: /api/career-hunter/profile-studio
+      section: top
+      group: Presence
+    - toolName: career-portrait-studio
+      label: Portrait Studio
+      icon: codicon codicon-device-camera
+      iframeUrl: /api/portrait-studio/app
+      section: top
+      group: Presence
+    - toolName: career-companies
+      label: Companies
+      icon: codicon codicon-globe
+      iframeUrl: /api/career-hunter/companies-admin
+      section: bottom
+    - toolName: career-settings
+      label: Settings
+      icon: codicon codicon-settings-gear
+      iframeUrl: /api/career-hunter/settings
+      section: bottom
+
+egress:
+  - host: '*.myworkdayjobs.com'
+  - host: gmail.googleapis.com
+    credential: { connector: gmail, header: authorization, prefix: "Bearer " }
+
+schedules:
+  - id: career-application-updates
+    cron: "7,22,37,52 * * * *"
+    timezone: America/Chicago
+    runsAs: user
+    target: service-route
+    route: /api/career-hunter/jobs/updates/check
+    method: POST
+    timeoutSeconds: 60
+    description: Read your submission mailbox for exact employer and job-title matches on submitted applications; retain acknowledgements and update interview, offer or rejection status. Sends no email and submits no applications.
+  - id: career-nightly-matches
+    cron: "*/30 * * * *"
+    timezone: America/Chicago
+    runsAs: user
+    target: service-route
+    route: /api/career-hunter/title-pass/run-now
+    method: POST
+    timeoutSeconds: 60
+    description: After a new shared job corpus is published, keyword-match the last 14 days to your resume and AI-score up to 50 new or changed target-title jobs from the last 7 days using your saved matching area. Checks every 30 minutes; runs once per evening publication cycle. Creates no application submissions.
+    body: { nightly: true }
+  - id: career-source-maintenance
+    cron: "15 7 * * *"
+    timezone: America/Chicago
+    runsAs: user
+    target: service-route
+    route: /api/career-hunter/companies-admin/maintenance-report
+    method: POST
+    timeoutSeconds: 60
+    report: true
+    description: For Career administrators. Each morning, tell you what last night's source maintenance newly left for a person. It says how many more job sources need your decision to archive or keep trying, how many repair briefs opened for a developer, and how many employers were connected to a job site. Reads only; it changes no source and says nothing on a quiet night.
+
+surface:
+  ops: [context, custom, notify]
+
+routes:
+  - module: lib/career-interview-routes.js
+    factory: createCareerInterviewRoutes
+    mountPath: /api/career-hunter
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: lib/career-submission-routes.js
+    factory: createCareerSubmissionRoutes
+    mountPath: /api/career-hunter
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: lib/native-career-read.js
+    factory: createNativeCareerReadRoutes
+    mountPath: /api/career-hunter
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/review.js
+    factory: createReviewRoutes
+    mountPath: /api/career-hunter
+    auth: service-or-oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/career-hunter/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/career-hunter/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/career-hunter-routes.js
+    factory: createCareerHunterRoutes
+    mountPath: /api/career-hunter
+    auth: service-or-oidc   # what server.ts ACTUALLY mounts (ADR-085 D2; drifted to oidc here when the mount gained the service path — the standing guard caught it)
+    requiresAuth: true
+    requiresContext: true
+
+  - module: routes/career-worker-rail.js
+    factory: createCareerWorkerRailRoutes
+    mountPath: /api/career-hunter/engine
+    auth: public
+    callbackVerifier: createCareerRailCallbackVerifier
+    requiresContext: true
+    requiresAi: true
+
+  - module: routes/career-graph-routes.js
+    factory: createCareerGraphRoutes
+    mountPath: /api/career-hunter/graph
+    auth: oidc
+
+  - module: routes/career-cutover-status.js
+    factory: createCareerCutoverStatusRoutes
+    mountPath: /api/career-hunter/cutover
+    auth: oidc
+    requiresAuth: true
+    requiresAi: false
+
+migrations:
+  - migrations/031-career-hunter.sql
+  - migrations/077-career-digest.sql
+  - migrations/082-career-title-profile.sql
+  - migrations/090-career-rls.sql
+  - migrations/091-career-automation.sql
+  - migrations/100-career-user-targets.sql
+  - migrations/104-career-remote-only.sql
+  - migrations/095-career-corpus.sql
+  - migrations/096-career-corpus-complete.sql
+  - migrations/097-career-postings-view.sql
+  - migrations/098-career-peruser-views.sql
+  - migrations/099-career-interview-bank.sql
+  - migrations/100-career-application-provenance.sql
+  - migrations/101-career-apply-claim-lease.sql
+  - migrations/102-career-apply-run-binding.sql
+  - migrations/103-career-interview-source-identity.sql
+  - migrations/105-career-home-evidence-indexes.sql
+  - migrations/107-career-automation-owner-issuer.sql
+  - migrations/106-career-store-change-log.sql
+  - migrations/native/001-career-hunter.sql
+  - migrations/108-career-generated-queue-index.sql
+  - migrations/109-career-score-freshness.sql
+nativeMigrations:
+  - id: migrations/090-career-rls.sql
+    native: skip
+    reason: "It only enables row security and installs owner-or-operator policies through a DO loop, which is PostgreSQL-only; the native per-person scope and its owner-field check keep each person's rows their own."
+  - id: migrations/091-career-automation.sql
+    native: skip
+    reason: "Its table is in migrations/native/001-career-hunter.sql; its RLS DO loop is PostgreSQL-only."
+  - id: migrations/100-career-user-targets.sql
+    native: skip
+    reason: "Its table and indexes are in migrations/native/001-career-hunter.sql; its RLS DO loop is PostgreSQL-only."
+  - id: migrations/104-career-remote-only.sql
+    native: skip
+    reason: "Its column is in migrations/native/001-career-hunter.sql; its column comment (two adjacent string literals) is documentation."
+  - id: migrations/095-career-corpus.sql
+    native: skip
+    reason: "Its tables and indexes are in migrations/native/001-career-hunter.sql; its RLS DO loop and REVOKE statements are PostgreSQL-only."
+  - id: migrations/096-career-corpus-complete.sql
+    native: skip
+    reason: "Its columns, tables and indexes are in migrations/native/001-career-hunter.sql; its RLS DO loop and REVOKE are PostgreSQL-only."
+  - id: migrations/097-career-postings-view.sql
+    native: skip
+    reason: "Its compatibility views are in migrations/native/001-career-hunter.sql; its relkind guard and GRANT are PostgreSQL-only."
+  - id: migrations/098-career-peruser-views.sql
+    native: skip
+    reason: "Its compatibility views are in migrations/native/001-career-hunter.sql; its relkind guard and GRANT are PostgreSQL-only."
+  - id: migrations/099-career-interview-bank.sql
+    native: skip
+    reason: "Its tables, indexes and views are in migrations/native/001-career-hunter.sql; its app-role GRANT and relkind DO guards are PostgreSQL-only."
+  - id: migrations/100-career-application-provenance.sql
+    native: skip
+    reason: "Its columns, backfills, source CHECKs (as DROP IF EXISTS + ADD) and postings view are in migrations/native/001-career-hunter.sql; its pg_constraint DO guard is PostgreSQL-only."
+  - id: migrations/101-career-apply-claim-lease.sql
+    native: skip
+    reason: "Its column, CHECK and index are in migrations/native/001-career-hunter.sql; its pg_constraint DO guard and comment are PostgreSQL-only."
+  - id: migrations/102-career-apply-run-binding.sql
+    native: skip
+    reason: "Its columns, CHECK and unique indexes are in migrations/native/001-career-hunter.sql; its pg_constraint DO guard and comments are PostgreSQL-only."
+  - id: migrations/103-career-interview-source-identity.sql
+    native: skip
+    reason: "Its column, CHECK and unique index are in migrations/native/001-career-hunter.sql; its pg_constraint DO guard and comment are PostgreSQL-only."
+  - id: migrations/105-career-home-evidence-indexes.sql
+    native: skip
+    reason: "Its indexes are in migrations/native/001-career-hunter.sql, after the tables they index."
+  - id: migrations/107-career-automation-owner-issuer.sql
+    native: skip
+    reason: "Its column is in migrations/native/001-career-hunter.sql, after the table it alters."
+  - id: migrations/106-career-store-change-log.sql
+    native: skip
+    reason: "Its change-log and checkpoint tables are in migrations/native/001-career-hunter.sql; its operator-only RLS policies, GRANTs and PL/pgSQL capture triggers belong to the PostgreSQL reverse-sync outbox and are PostgreSQL-only."
+
+ticketType: career-application
+workflow:
+  name: Career Application Pipeline
+  pipeline: career-application
+  workerBot: career-hunter
+
+workflows:
+  - id: career-hunter:career-submission
+    ticketType: career-submission
+    name: Approved Career Submission
+    phases:
+      - {name: submit-approved-application, bot: career-submission-browser}
+      - {name: complete, action: complete}
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  defaultView: career-home
+
+summary:
+  path: /api/career-hunter/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-social
+      label: Prepare a networking draft
+      targetApp: social
+      targetAction: prepare-post
+      contextType: communication-brief
+      version: 1
+  accepts:
+    - id: prepare-brief
+      contextType: research-brief
+      version: 1
+      surface: career-review
+      fields:
+        - title
+        - notes
+        - sourceUrl

@@ -1,0 +1,245 @@
+name: eats
+suite: ai-home   # ADR-097: primary catalog shelf (tools keep their own category:)
+rating:
+  memoryMb: { low: 64, high: 256, basis: declared }
+  features:
+    - id: eats-concierge-chat
+      unit: concierge chat turn
+      tier: T2
+      generation: none
+      degrade: template
+    - id: eats-order-ticket
+      unit: food order ticket
+      tier: T4
+      generation: none
+      degrade: disable
+displayName: Eats
+description: >-
+  AI food-delivery concierge: the real restaurants near your delivery address from
+  Google Places, your tastes and allergies remembered, and a one-tap hand-off into
+  Uber Eats at your address with the restaurant you chose. Other swarm bots can ask
+  it to find food.
+version: 1.5.5
+status: active
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: eats
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/eats/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+egress:
+  - host: places.googleapis.com
+    credential: { connector: google-places, query: key }
+  - host: maps.googleapis.com
+    credential: { connector: google-places, query: key }
+
+uses:
+  - app-dependencies
+  - test-catalog
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+guestTier: blocked
+
+tools:
+  - name: search-restaurants
+    displayName: Search Restaurants
+    type: api
+    category: commerce
+    description: Find the real restaurants near the diner's delivery address (Google Places) for food delivery, each with its Uber Eats link. Use it for "order food", "get me delivery", "I want tacos" and any restaurant or cuisine request.
+    executor: { executorType: api, apiEndpoint: "POST /api/eats/search" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        query: { type: string, description: "The craving, cuisine or restaurant name; empty lists restaurants" }
+        address: { type: string, description: "The delivery address; omit to use the diner's saved address" }
+      required: [query]
+    usageInstructions: >-
+      Call with {query} and, when the diner names one, {address}. Use the returned items as the only source of
+      restaurants: each has placeId, name, cuisine, rating, priceLabel, openNow, delivery, distanceKm and uberUrl.
+      There are no menus or prices here: the diner chooses dishes in Uber Eats. To order, call open-uber-eats with
+      the placeId. A 400 address_required means the diner must give a delivery address first; a 503 with a message
+      means the restaurant source is unavailable, say that message, never that nothing matched. The answer's
+      served field is "live" or "saved" (results kept from an earlier search, savedAt says when; savedNote says why).
+    routingTags: [food, restaurants, delivery]
+    skills: [restaurant-search, dietary-awareness]
+    tags: [eats, route-backed]
+
+  - name: open-uber-eats
+    displayName: Open in Uber Eats
+    type: api
+    category: commerce
+    description: Hand the diner off into Uber Eats at their delivery address with the chosen restaurant searched. Nothing is ordered or paid in oshal.
+    executor: { executorType: api, apiEndpoint: "POST /api/eats/order" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        placeId: { type: string, description: "The restaurant's placeId from search-restaurants" }
+        address: { type: string, description: "The delivery address; omit to use the diner's saved address" }
+      required: [placeId]
+    usageInstructions: >-
+      Call only after the diner chose a restaurant and asked to order from it. It records the hand-off and returns
+      checkoutUrl, the Uber Eats page at the diner's address with that restaurant searched; give the diner that link.
+      The diner picks the dishes, confirms the address and pays in Uber Eats. Never say an order was placed.
+    routingTags: [food, checkout, handoff]
+    skills: [checkout-handoff]
+    tags: [eats, route-backed, approval-required]
+
+  - name: ask-eats-concierge
+    displayName: Ask Eats Concierge
+    type: api
+    category: commerce
+    description: Let the Eats concierge reason over the diner's tastes, allergies and the restaurants near them.
+    executor: { executorType: api, apiEndpoint: "POST /api/eats/chat" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        message: { type: string }
+      required: [message]
+    usageInstructions: >-
+      Call with {message} when the diner wants conversational help choosing where to order from.
+    routingTags: [food, concierge, delivery]
+    skills: [preference-learning, dietary-awareness]
+    tags: [eats, route-backed]
+
+ui:
+  static:
+    - toolName: eats-concierge
+      label: Order Food
+      icon: codicon codicon-flame
+      iframeUrl: /api/eats/app
+      section: top
+
+surface:
+  ops: [context, set_field, field_change, custom, propose, submit, notify]
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/eats/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/eats/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/eats-routes.js
+    factory: createEatsRoutes
+    mountPath: /api/eats
+    auth: service-or-oidc   # what server.ts ACTUALLY mounts (ADR-085 D2)
+    requiresContext: true
+
+migrations:
+  - migrations/040-eats-platform.sql
+  - migrations/041-eats-place-cache.sql
+
+chatBot: eats-concierge
+
+ticketType: eats
+workflow:
+  name: Eats Concierge Pipeline
+  pipeline: eats
+  workerBot: eats-concierge
+  phases:
+    - intake     # understand the craving + dietary needs
+    - find       # search the real restaurants near the address
+    - delivery   # hand off into Uber Eats, record history
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  hideChatPanel: true
+  hideAssistant: true
+  defaultView: eats-concierge
+
+integrations:
+  accepts:
+    - id: plan-meal
+      contextType: planning-brief
+      version: 1
+      surface: eats-concierge
+      fields:
+        - title
+        - notes
+        - sourceUrl
+  offers:
+    - id: plan-shopping
+      label: Plan shopping
+      targetApp: purchasing
+      targetAction: plan-purchase
+      contextType: planning-brief
+      version: 1
+    - id: plan-ride
+      label: Plan a ride
+      targetApp: rides
+      targetAction: plan-ride
+      contextType: planning-brief
+      version: 1
+    - id: plan-movie
+      label: Plan a movie night
+      targetApp: movies
+      targetAction: plan-movie
+      contextType: planning-brief
+      version: 1
+    - id: plan-music
+      label: Plan music
+      targetApp: spotify
+      targetAction: plan-music
+      contextType: planning-brief
+      version: 1
+
+summary:
+  path: /api/eats/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+bots:
+  - agentId: b0080000-0000-0000-0000-000000000001
+    name: eats-concierge
+    persona: personas/eats-concierge.yaml
+    posture: inline   # native kernel: runs with the route-backed tools below; no dedicated node
+    role: commerce/food-delivery
+    capabilities: ['restaurant-search', 'uber-eats-checkout-handoff', 'dietary-filtering', 'cuisine-preferences']

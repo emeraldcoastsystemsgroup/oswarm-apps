@@ -1,0 +1,69 @@
+name: intelligent-career
+kind: group
+suite: ai-knowledge   # ADR-097: primary catalog shelf
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features: []   # no model in the loop (T0)
+displayName: Intelligent Career
+description: >-
+  One front door for your job search: the board, search, resume and strengthen
+  tools and your profile picture, with account setup inside Career Settings
+  and optional Social workspace access when your role allows it.
+version: 1.1.13
+status: active
+scope: public
+theme: daylight
+chatBot: career-concierge
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: intelligent-career
+  ref: main
+
+dependencies:
+  required:
+    apps:
+      - career-hunter
+      - portrait-studio
+      - social
+    connectors: []
+  optional:
+    apps: []
+    connectors: [anthropic, firecrawl, google, twilio, microsoft, linkedin, twitter, meta-business, facebook]
+
+toolbar:
+  - { app: career-hunter,   surface: career-home }
+  - { app: career-hunter,   surface: career-search,         group: Job Search }
+  - { app: career-hunter,   surface: career-board,          group: Job Search }
+  - { app: career-hunter,   surface: career-recruiters,     group: Connections }
+  - { app: career-hunter,   surface: career-insights,       group: Review }
+  - { app: career-hunter,   surface: career-resume-studio,  group: Resume }
+  - { app: career-hunter,   surface: career-experience-library, group: Resume }
+  - { app: career-hunter,   surface: career-master-record,  group: Resume }
+  - { app: career-hunter,   surface: career-strengthen,     group: Resume }
+  - { app: career-hunter,   surface: career-profile-studio, group: Presence }
+  - { app: portrait-studio, surface: portrait-studio,       group: Presence }
+  - { app: social,          surface: linkedin-assistant,    group: Presence }
+  - { app: social,          surface: social-workspace,      group: Presence }
+  - { app: career-hunter,   surface: career-submission-activity, group: Activity }
+  - { app: career-hunter,   surface: career-settings,       group: Configuration }
+  - { app: career-hunter,   surface: career-companies,      group: Configuration }
+
+setup:
+  - { label: Upload your resume,                          app: career-hunter,   readiness: resume,       fix: career-resume-studio }
+  - { label: Take or upload a profile picture,            app: portrait-studio, readiness: portrait,     fix: portrait-studio }
+  - { label: Pick the articles you want to comment on,    app: social,          readiness: signals,      fix: social-workspace }
+  - { label: Review your resume story by story,           app: career-hunter,   readiness: stories,      fix: career-strengthen }
+  - { label: Add performance reports and other documents, app: career-hunter,   readiness: materials,    fix: career-settings }
+
+ribbon:
+  defaultView: career-hunter--career-home
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations

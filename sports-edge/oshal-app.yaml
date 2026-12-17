@@ -1,0 +1,309 @@
+name: sports-edge
+suite: ai-finance   # ADR-097: primary catalog shelf
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: team-news-classification
+      unit: news item
+      tier: T1
+      generation: none
+      degrade: template
+    - id: sports-quant-concierge
+      unit: question
+      tier: T2
+      generation: hosted
+      degrade: template
+displayName: Sports Edge
+description: >-
+  Follow a team and really know its next game. Sports Edge builds a line from the ground up —
+  Elo and schedule-adjusted power ratings from the season tape, an offence-versus-defence unit
+  matchup, injury reports weighted by each player's real share of team production, plus rest and
+  travel — then compares that line to the book's moneyline and spread. Every call is registered
+  before kickoff and graded on closing-line value, so the model has to beat the market before it is
+  allowed to stake anything. Fantasy leagues moved to their own app, Fantasy Football.
+version: 0.12.1
+status: active
+chatBot: sports-quant
+
+bots:
+  - agentId: 5d08e672-4c91-4f38-8a19-7b204e6c91d2
+    name: sports-quant
+    persona: personas/sports-quant.yaml
+    posture: inline
+    role: sports-edge/quant
+    capabilities:
+      - edge-evaluation
+      - ledger-robustness
+      - game-walkthrough
+    selectorDescriptor: >-
+      Select for Sports Edge upcoming game lines, vig and de-vigged probabilities, quarter-Kelly sizing,
+      forward-test pick ROI, closing-line value (CLV), and outlier-trimmed model robustness.
+    routingKeywords:
+      - sports edge
+      - games tonight
+      - betting edge
+      - closing line value
+      - pick roi
+      - quarter kelly
+uses: [test-catalog, app-dependencies, world-data]
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: sports-edge
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/sports-edge/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: [fantasy-football]
+    tools: []
+    connectors: []
+
+egress:
+  - host: site.api.espn.com
+  - host: sports.core.api.espn.com
+
+schedules:
+  - id: refresh-pass
+    startsItself: true
+    cron: "17 */3 * * *"
+    runsAs: user
+    target: service-route
+    route: /api/sports-edge/refresh/run
+    method: POST
+    body: {}
+    timeoutSeconds: 600
+    description: Capture the book's lines, grade finished calls and rebuild previews for the teams you follow.
+    offer: Keep my followed teams' previews, lines and graded calls fresh every three hours.
+
+tools:
+  - name: sports_edge_tonight
+    displayName: Sports Edge tonight slate
+    type: api
+    category: finance
+    description: >-
+      Evaluate tonight's and upcoming games from Sports Edge's stored previews, book quotes, and line
+      observations. Returns matchup, vig %, de-vigged market probability vs model probability, edge %,
+      quarter-Kelly sizing, line movement, and scorecard staking gate. Read-only.
+    executor: { executorType: api, apiEndpoint: "GET /api/sports-edge/quant/tonight?league={input.league}&days={input.days}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        league: { type: string, description: "Optional league filter: nfl, nba, or ncaaf." }
+        days: { type: integer, description: "Optional horizon in days (1-21)." }
+    usageInstructions: Call for "which games have edge tonight?" or upcoming slate edge questions.
+    routingTags: [sports-edge, tonight, edge, lines, kelly, odds]
+    skills: [sports-edge]
+    tags: [sports-edge, route-backed]
+
+  - name: sports_edge_roi
+    displayName: Sports Edge ledger ROI and robustness
+    type: api
+    category: finance
+    description: >-
+      Evaluate Sports Edge settled pick ROI, Brier score vs market Brier, closing-line value (CLV),
+      and outlier-trimmed robustness after removing the top 20% of winning picks (withoutTopWinners).
+      Read-only.
+    executor: { executorType: api, apiEndpoint: "GET /api/sports-edge/quant/roi?strategy={input.strategy}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        strategy: { type: string, description: "Strategy name (defaults to ensemble)." }
+    usageInstructions: Call for "does the model hold up?" or recent pick ROI / CLV questions.
+    routingTags: [sports-edge, roi, clv, holds-up, scorecard, ledger]
+    skills: [sports-edge]
+    tags: [sports-edge, route-backed]
+
+  - name: sports_edge_game
+    displayName: Sports Edge game preview walkthrough
+    type: api
+    category: finance
+    description: >-
+      Inspect a single upcoming game's full quantitative preview: Elo/power/unit signals, rest days,
+      production-weighted injury adjustments, book vig, edge candidates, line movement, and registered
+      forward-test calls. Read-only.
+    executor: { executorType: api, apiEndpoint: "GET /api/sports-edge/quant/game?eventId={input.eventId}&team={input.team}&league={input.league}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        eventId: { type: string, description: "ESPN event id." }
+        team: { type: string, description: "Team abbreviation (e.g. KC, BOS)." }
+        league: { type: string, description: "Optional league: nfl, nba, or ncaaf." }
+    usageInstructions: Call when the person asks to break down a specific team's next matchup or injury impact.
+    routingTags: [sports-edge, matchup, preview, injuries, line-movement]
+    skills: [sports-edge]
+    tags: [sports-edge, route-backed]
+
+  - name: sports_edge_record_pick
+    displayName: Record forward-test pick or follow team
+    cardText: Record pre-kickoff forward-test calls (at zero live money stake) or follow this team in Sports Edge.
+    type: api
+    category: finance
+    description: >-
+      Confirm-gated action to build/record pre-kickoff forward-test calls for an upcoming game in the
+      Sports Edge ledger (at zero live money stake) or follow a team. Requires explicit user approval.
+    executor: { executorType: api, apiEndpoint: "POST /api/sports-edge/quant/record-pick" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        action: { type: string, enum: [record_pick, follow_team], description: "Action to perform." }
+        league: { type: string, enum: [nfl, nba, ncaaf], description: "League identifier." }
+        eventId: { type: string, description: "ESPN event id when action is record_pick." }
+        team: { type: string, description: "Team abbreviation when action is follow_team." }
+        teamId: { type: string, description: "ESPN team id when action is follow_team." }
+        displayName: { type: string, description: "Optional team display name." }
+      required: [league]
+    usageInstructions: Propose only when the user explicitly asks to record/refresh a pick or follow a team.
+    routingTags: [sports-edge, record-pick, follow-team]
+    skills: [sports-edge]
+    tags: [sports-edge, route-backed]
+
+settings:
+  schema:
+    refreshEnabled:
+      type: boolean
+      default: true
+      scope: deployment
+      label: Keep refreshing previews in the background
+    refreshIntervalMinutes:
+      type: integer
+      default: 180
+      min: 30
+      max: 1440
+      scope: deployment
+      label: Rebuild previews every (minutes)
+    ratingsRefreshHours:
+      type: integer
+      default: 24
+      min: 6
+      max: 168
+      scope: deployment
+      label: Rebuild season ratings every (hours)
+    previewHorizonDays:
+      type: integer
+      default: 8
+      min: 1
+      max: 30
+      scope: user
+      label: Preview games starting within (days)
+    minEdgePoints:
+      type: number
+      default: 3
+      min: 0.5
+      max: 20
+      scope: user
+      label: Only flag a call at or above this edge (probability points)
+    notifyJarvis:
+      type: boolean
+      default: true
+      scope: user
+      label: Tell Jarvis when a followed team's game has a flagged call
+    notifyOutward:
+      type: boolean
+      default: false      # opt-in: a background job may not start emailing on its own
+      scope: user
+      label: Also send to my notification channel (email/SMS/Telegram)
+
+routes:
+  - module: routes/review.js
+    factory: createReviewRoutes
+    mountPath: /api/sports-edge/review
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/sports-edge/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/sports-edge/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/sports-routes.js
+    factory: createSportsEdgeRoutes
+    mountPath: /api/sports-edge
+    auth: service-or-oidc
+    requiresAuth: true
+    requiresContext: true
+
+migrations:
+  - migrations/001-sports-edge.sql
+  - migrations/002-sports-fantasy.sql
+  - migrations/003-sports-line-history.sql
+  - migrations/004-sports-world-subjects.sql
+  - migrations/005-sports-fantasy-player-weeks.sql
+
+ui:
+  static:
+    - toolName: sports-edge-home
+      label: Sports Edge
+      icon: codicon codicon-dashboard
+      iframeUrl: /api/sports-edge/
+      section: top
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - calendar
+    - addressbook
+    - logs
+    - operations
+  defaultView: sports-edge-home
+
+surface:
+  ops: [context, custom, notify]
+
+summary:
+  path: /api/sports-edge/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: plan-meal
+      label: Plan a gathering meal
+      targetApp: eats
+      targetAction: plan-meal
+      contextType: planning-brief
+      version: 1
+    - id: plan-trip
+      label: Discuss attending
+      targetApp: travel
+      targetAction: plan-trip
+      contextType: planning-brief
+      version: 1

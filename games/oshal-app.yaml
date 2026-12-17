@@ -1,0 +1,82 @@
+name: games
+suite: ai-creative
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features: []   # no model in the loop (T0)
+displayName: Games
+description: >-
+  One focused cockpit toolbar for OSHAL games. Open the AI Dungeon Master table
+  or Game Show directly without hunting through the full application catalog.
+version: 1.1.1
+status: active
+scope: public
+theme: aurora
+chatBot: dungeon-master
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: games
+  ref: main
+
+routes:
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/games/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/games/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps:
+      - dnd
+      - game-show
+    bots: [{ app: dnd, name: dungeon-master }]   # the launcher's concierge (chatBot)
+    tools: []
+    connectors: []
+
+uses:
+  - app-dependencies
+
+ui:
+  static:
+    - toolName: games-dnd
+      label: D&D
+      icon: codicon codicon-game
+      iframeUrl: /api/dnd/table
+      section: top
+    - toolName: games-game-show
+      label: Game Show
+      icon: codicon codicon-device-camera-video
+      iframeUrl: /api/game-show/stage
+      section: top
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - forge
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  hideChatPanel: true
+  hideAssistant: true
+  defaultView: games-dnd

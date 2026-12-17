@@ -1,0 +1,203 @@
+version: 1
+cases:
+  - id: creative-theme-browser
+    name: Stories follows the portal palette
+    purpose: Render the actual review page with real shared theme and handoff modules using only synthetic saved evidence.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/browser/creative-theme-proof.mjs
+    expected:
+      - All twelve live portal palettes retain the original document and unsent title, brief and source link.
+      - Standalone and optional Create colors follow the shared contract without persisting inherited preferences.
+      - Recorded evidence and edited connected drafts retain their existing handoff behavior without business writes.
+      - Controls remain readable across palettes and usable at mobile and laptop widths.
+    prerequisites:
+      - runner:playwright
+      - browser:chromium
+      - core:shared-theme-assets
+      - fixture:create-theme-css
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/browser/creative-theme-fixture.mjs
+      cleanup: Close every browser context and ephemeral HTTP server; reject external requests and every business mutation.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: package-readiness
+    name: Installed package readiness
+    purpose: Check the existing metadata-only smoke without providers or user-data reads.
+    level: integration
+    runner:
+      kind: smoke
+      smoke: package-readiness
+    expected:
+      - The installed creative-studio identity satisfies the manifest smoke assertions.
+    prerequisites: []
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: safe-smoke
+  - id: audience-view
+    name: Audience view contract
+    purpose: >-
+      Verify the page provides its family (Home shell) and company (Business shell) audience views through the shared kit: kit loaded after the
+      theme bootstrap, boot with this application's own name and exactly its audiences, full-page start gated
+      on the kit's decision, head block parses and reads only this package's own routes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audience-view.test.cjs
+    expected:
+      - The shared kit stylesheet and script follow the theme bootstrap exactly once.
+      - The boot names this application and exactly the audiences the page provides, with an escape label.
+      - The full page start runs only when the kit renders no audience, and when the kit is absent.
+      - The head block parses, reads only this package's routes and builds no HTML from data.
+      - On open the family view makes one read, GET /api/creative-studio/home-summary; it never writes, never fetches the connected-actions plan and never starts a story.
+      - Fed by the package's real home-summary route, the story counts read as plain stats and the newest stories as tiles with plain status words and timestamps; no tile starts or hands off anything.
+      - Waiting or being made (one count, since the route counts queued and running together), finished in five days, nothing waiting or being made, no story videos yet and a count that could not be checked each read as what they are.
+      - When the only active story is queued, neither the title nor any stat says a story is being made; its tile reads Waiting its turn.
+      - Signed out, refused, every source failed, a non-JSON failure and an unreachable server each read as what they are.
+      - Under the family view the module script binds no handoff listener, mounts no connected actions, binds no Refresh handler and reads nothing; the full page still runs every start step.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+
+  - id: workspace-foundation
+    name: Story brief controls and catalog-checked source handoffs
+    purpose: Exercise the actual shared editor shell and package source controls in real Chromium on isolated fixtures.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/workflow-foundation.test.mjs]}
+    expected:
+      - Shared properties edit the actual source controls and preserve the native domain command path.
+      - Phone navigation and inspector remain usable without horizontal overflow or provider calls.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies, source:kernel-shared-ui]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the exact owned browser and loopback fixture. Only synthetic data is used.
+    limits: {timeoutMs: 120000, maxMemoryMb: 1536}
+    installation: never
+
+  - id: durable-source-projects
+    name: Durable owned source and assistant handoff
+    purpose: Drive real Chromium through the package typed HTTP routes into disposable application-owned FORCE-RLS PostgreSQL.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/source-projects-browser.test.mjs]}
+    expected:
+      - Focused edits save and reopen with stable source object IDs and immutable revisions.
+      - Assistant edits refresh the same document while concurrent browser drafts remain untouched.
+      - The AI panel sends actual saved identity and selection and reports an unavailable provider honestly.
+      - Original grants and owner isolation remain enforced; generation is never invoked by saving source.
+    prerequisites: [runner:node, browser:chromium, runtime:canonical-store-toolchain, service:docker-local-postgres16, source:kernel-shared-ui]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures: [tests/fixtures/editor-source-postgres.fixture.mjs]
+      cleanup: Close Chromium and pools; verify the fixture container label before removing that exact disposable container.
+    limits: {timeoutMs: 120000, maxMemoryMb: 2048}
+    installation: never
+
+  - id: bounded-source-contract
+    name: Bounded native source operation contract
+    purpose: Execute the actual closed operation examples and keep model-facing contract responses within an 8KiB observation budget.
+    level: unit
+    runner: {kind: node-test, scope: package, files: [tests/source-contract.test.mjs]}
+    expected:
+      - Contract and native held-tool description examples execute through the actual package validator.
+      - Invented operation aliases, type discriminators and unrelated fields remain refused.
+    prerequisites: [runner:node, runtime:canonical-store-toolchain]
+    sideEffects: none
+    isolation:
+      mode: none
+    limits: {timeoutMs: 15000, maxMemoryMb: 256}
+    installation: never
+
+  - id: source-editor-authority
+    name: Owned source editor authority
+    purpose: Exercise the actual source access guard with explicit named decision seams and compare privileged operation bindings.
+    level: unit
+    runner: {kind: node-test, scope: package, files: [tests/authorization-catalog.test.mjs]}
+    expected:
+      - Source edits require the original active owner and current named permissions.
+      - Provider generation, training, printer control and sending are not conferred by the source editor role.
+      - Existing privileged roles retain their reviewed operations.
+    prerequisites: [runner:node, runtime:canonical-store-toolchain]
+    sideEffects: none
+    isolation: {mode: none}
+    limits: {timeoutMs: 15000, maxMemoryMb: 512}
+    installation: never
+
+  - id: design-standard
+    name: The design standard on the brief editor
+    purpose: >-
+      Drive the real page in real Chromium inside a Today-like frame at 1440x900 and 412x743, with the real shared editor
+      and loopback stand-ins for the routes: the declared contract, one primary in one app row, the name once, one copy of
+      each field, layers the browser's Back closes, in-page asks, and the application's planned controls.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/design-standard-browser.test.mjs]}
+    expected:
+      - The page declares category editor and first action type, and the brief text is inside data-ds-work.
+      - Exactly one primary is visible and the app row is one row; the Today bar's name is not repeated.
+      - With no render computer online a Render press says why and sends no render request.
+      - The More menu, a scene's row menu and a phone pane close on the browser's Back and stay in the app.
+      - Replacing an unsaved brief asks in the page; no native alert, confirm or prompt opens.
+      - Zero RP-CRS planned placeholders remain; Templates, Brand kit, Comment, Build, Resize, Schedule and Trim & split are live.
+      - At 412x915 with touch every button keeps its label on one line and hugs it at 44px, 16px, weight 600 and radius 10, the one primary included; Undo, Redo and More have no fill or edge.
+      - At 1440x900 the app row is a 36px toolbar at 15px, content buttons are 44px at 15px with Refresh evidence on one line, and a saved source project is a list row.
+      - At 1080x800, where the Saved pane is 180px, every page button keeps one line and stays inside its pane.
+    prerequisites: [runner:node, browser:chromium, runtime:canonical-store-toolchain, source:kernel-shared-ui]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the exact owned browser and loopback fixture. Only synthetic data is used.
+    limits: {timeoutMs: 120000, maxMemoryMb: 1536}
+    installation: never
+
+  - id: review-links
+    name: Review page hands off to other apps through the cockpit
+    purpose: Read the shipped review page; Open Vids Studio goes to /cockpit/?app=vids at the top level and no link opens another app inside this frame.
+    level: unit
+    runner: {kind: node-test, scope: package, files: [tests/review-links.test.cjs]}
+    expected:
+      - Open Vids Studio has href /cockpit/?app=vids and target _top.
+      - No same-origin link points at another package's /api/ screen, and every /cockpit/ link targets _top.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: {mode: none}
+    limits: {timeoutMs: 15000}
+    installation: never
+
+  - id: creative-studio-rp-enhancements
+    name: Creative Studio 1.5.0 storyboard templates, MP4 builds, comments and schedules
+    purpose: >-
+      Exercise RP-CRS-01..07 end to end against disposable PostgreSQL 16 with forced owner RLS, real FFmpeg/ffprobe
+      H.264 MP4 rendering in OSHAL_PACKAGE_DATA_DIR, and real Chromium over the shipped Creative Studio review page.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/creative-studio-rp-enhancements.test.mjs]}
+    expected:
+      - Starter templates load editable briefs and scenes; resize, brand kit, trim and split persist across revisions.
+      - Storyboard builds render real H.264 MP4s verified by SHA-256 and ffprobe and are purged when a project is deleted.
+      - Comments enforce one reply level and owner RLS; publication schedules require explicit approval and cancel cleanly.
+    prerequisites: [runner:node, browser:chromium, runtime:canonical-store-toolchain, service:docker-local-postgres16, source:kernel-shared-ui]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures: [tests/fixtures/editor-source-postgres.fixture.mjs]
+      cleanup: Close Chromium, servers, pools, disposable container and temporary package data directory.
+    limits: {timeoutMs: 180000, maxMemoryMb: 2048}
+    installation: never

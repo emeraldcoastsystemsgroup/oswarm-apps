@@ -1,0 +1,133 @@
+name: identity
+suite: ai-productivity   # ADR-097: primary catalog shelf (tools keep their own category:)
+rating:
+  memoryMb: { low: 64, high: 256, basis: declared }
+  features:
+    - id: access-review
+      unit: access review
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: identity-review-ticket
+      unit: identity review ticket
+      tier: T2
+      generation: none
+      degrade: disable
+displayName: Identity Hub
+description: >-
+  Every account you've connected, in one place — click to jump straight into Gmail,
+  LinkedIn, your smart-home app, and more, reconnect a login that's expired, or connect
+  a new one. Plus an optional access review that flags what needs attention. OSHAL never
+  shows or hands back a password — this launches accounts you've already authorized.
+version: 1.2.7
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+uses: [test-catalog, app-dependencies, jarvis-briefings]
+status: active
+
+briefings:
+  - id: expiring-connections
+    title: Expiring connection alerts
+    description: Warns before an unrenewable connection authorization lapses so you can reconnect before it breaks.
+    sessionId: identity-expiring-connections
+    defaults: { enabled: true, frequency: as-available, channel: voice }
+
+theme: ocean
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: identity
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/identity/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+chatBot: identity-advisor
+
+ticketType: identity-review
+
+workflow:
+  name: Identity Access Review
+  workerBot: identity-advisor
+
+bots:
+  - agentId: a0000000-0000-0000-0000-000000000045
+    name: identity-advisor
+    posture: inline
+    persona: personas/identity-advisor.yaml
+    role: identity/access-advisor
+    capabilities:
+      - connection-inventory-review
+      - access-health-review
+      - expired-login-detection
+      - duplicate-account-detection
+      - stale-connection-detection
+      - missing-connector-suggestion
+      - default-account-check
+
+ui:
+  static:
+    - toolName: identity-home
+      label: Identity Hub
+      icon: codicon codicon-key
+      iframeUrl: /api/identity/
+      section: top
+
+routes:
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/identity/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/expiring-connection-briefings.js
+    factory: createExpiringConnectionBriefingRoutes
+    mountPath: /api/identity/briefings
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/identity-routes.js
+    factory: createIdentityRoutes
+    mountPath: /api/identity
+    auth: oidc   # what core server.ts mounted (requiresAuth — ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  defaultView: identity-home
+
+summary:
+  path: /api/identity/summary
+  tilesPointer: /tiles
+  itemsPointer: /items
+  metricsPointer: /metrics

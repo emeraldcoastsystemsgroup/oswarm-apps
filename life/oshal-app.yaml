@@ -1,0 +1,132 @@
+name: life
+suite: ai-home   # ADR-097: primary catalog shelf (tools keep their own category:)
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features: []   # no model in the loop (T0)
+displayName: Life
+description: >-
+  One desk for everything lifestyle: movies & TV, music, food delivery, rides, shopping,
+  travel, payments, and the weekly AI Bake-Off — each already its own app, gathered here
+  so you don't have to hunt the full catalog for them.
+version: 1.0.2
+status: active
+scope: public
+theme: sakura
+chatBot: oshal-assistant
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: life
+  ref: main
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/life/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: false
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/life/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/life/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+summary:
+  path: /api/life/home-summary
+  itemsPointer: /items
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps:
+      - movies
+      - spotify
+      - eats
+      - rides
+      - purchasing
+      - travel
+      - payments
+      - bake-off
+    tools: []
+    connectors: []
+
+uses:
+  - app-dependencies
+
+ui:
+  static:
+    - toolName: life-movies
+      label: Movies & TV
+      icon: codicon codicon-device-camera-video
+      iframeUrl: /api/movies/app
+      section: top
+    - toolName: life-spotify
+      label: Music
+      icon: codicon codicon-unmute
+      iframeUrl: /api/spotify/app
+      section: top
+    - toolName: life-eats
+      label: Order Food
+      icon: codicon codicon-flame
+      iframeUrl: /api/eats/app
+      section: top
+    - toolName: life-rides
+      label: Get a Ride
+      icon: codicon codicon-milestone
+      iframeUrl: /api/rides/app
+      section: top
+    - toolName: life-shopping
+      label: Shopping
+      icon: codicon codicon-gift
+      iframeUrl: /api/purchasing/chat
+      section: top
+    - toolName: life-travel
+      label: Travel
+      icon: codicon codicon-globe
+      iframeUrl: /api/travel/app
+      section: top
+    - toolName: life-payments
+      label: Payments
+      icon: codicon codicon-credit-card
+      iframeUrl: /api/payments/
+      section: top
+    - toolName: life-bakeoff
+      label: AI Bake-Off
+      icon: codicon codicon-symbol-color
+      iframeUrl: /api/bake-off/
+      section: top
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  hideChatPanel: true
+  defaultView: life-movies

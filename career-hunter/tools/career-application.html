@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en" data-theme="midnight" data-career-surface="application"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Prepare application</title><link rel="stylesheet" href="/shared/ui/css/surface-themes.css"><script src="/shared/ui/js/surface-theme.js"></script><link rel="stylesheet" href="/api/career-hunter/static/career-journey.css"><link rel="stylesheet" href="/api/career-hunter/static/career-kit.css"><script src="/api/artifacts/send-to.js" defer></script><style>
+html[data-career-frame] .journey-nav{display:none}
+.send-lead{font-size:15px;color:var(--ds-ink-2,var(--muted));max-width:76ch}
+.send-ways{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 6px}
+.send-ways .btn{min-height:48px;padding:10px 18px;font-size:15px}
+.send-computer{margin:28px 0 0;padding:18px 0 0;border-top:1px solid var(--line)}
+.send-computer h3{margin:0 0 8px}
+.computer-how{margin:6px 0 0}
+.computer-how>summary{display:inline-flex;align-items:center;min-height:44px;color:var(--ds-accent-ink,var(--accent));font-weight:600}
+.computer-how ol{margin:6px 0 12px;padding-left:22px;display:grid;gap:6px;max-width:62ch}
+#downloadLinks[hidden]{display:none}
+#message{position:sticky;bottom:calc(var(--cf-bottom,0px) + 12px);z-index:5;width:fit-content;max-width:100%;margin:16px auto 0;padding:10px 16px;border:1px solid var(--ds-edge,var(--line));border-radius:var(--ds-radius-m,10px);background:var(--ds-surface,var(--panel));color:var(--ds-ink,var(--text));font-size:14px;font-weight:600;box-shadow:var(--ds-elev-float,0 2px 6px rgb(0 0 0 / .16))}
+#message.error{color:var(--danger);border-color:var(--danger)}
+#message:empty{display:none}
+@media(max-width:700px){.send-ways{flex-direction:column}.send-ways .btn{width:100%}}
+</style><link rel="stylesheet" href="/api/career-hunter/static/career-frame.css"><script src="/api/career-hunter/static/career-frame.js"></script></head><body>
+<main class="wrap"><nav class="journey-nav" aria-label="Career workspace"><a class="btn" data-career-tool="career-search" href="/api/career-hunter/search-ui">Search jobs</a><a class="btn" data-career-tool="career-board" href="/api/career-hunter/board-native">My jobs</a><a class="btn" data-career-tool="career-submissions" href="/api/career-hunter/board-native?view=queue">Prepare &amp; submit</a><a class="btn" data-career-tool="career-application-status" href="/api/career-hunter/board-native?view=status">Application status</a></nav>
+<div id="application" aria-busy="true"><p role="status">Loading this application…</p></div><p id="message" role="status" aria-live="polite"></p></main>
+<script src="/api/career-hunter/static/career-job-actions.js"></script><script src="/api/career-hunter/static/career-navigation.js"></script><script src="/api/career-hunter/static/career-status-line.js"></script><script src="/api/career-hunter/static/career-submit.js"></script><script src="/api/career-hunter/static/career-application.js"></script></body></html>

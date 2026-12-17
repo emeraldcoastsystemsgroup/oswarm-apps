@@ -1,0 +1,12 @@
+# Native exports scan every path. Generated dependencies are excluded by export
+# policy, never hidden from the credential scanner through directory allowlists.
+title = "native catalog complete-content credential policy"
+[extend]
+useDefault = true
+[allowlist]
+description = "Exact self-identifying synthetic placeholders only"
+regexes = [
+  '''AKIAIOSFODNN7EXAMPLE''',
+  '''replace-with-[a-z0-9-]+''',
+  '''SESSION_SECRET=\s*$'''
+]

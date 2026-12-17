@@ -1,0 +1,58 @@
+[
+  {
+    "path": "camera/tools/camera-ops.html",
+    "code": "a.download = name"
+  },
+  {
+    "path": "create/specs/functional-gaps/prototypes/motion-studio/tools/workbench.mjs",
+    "code": "a.download='composition.ecproj'"
+  },
+  {
+    "path": "create/specs/functional-gaps/prototypes/motion-studio/tools/workbench.mjs",
+    "code": "a.download='composition.motionbundle.tar'"
+  },
+  {
+    "path": "create/specs/functional-gaps/prototypes/motion-studio/tools/workbench.mjs",
+    "code": "a.download='motion-render.'+(renders.record.format==='mp4'?'mp4':'tar')"
+  },
+  {
+    "path": "create/tools/editor/editor-files.mjs",
+    "code": "link.download = filename"
+  },
+  {
+    "path": "little-monsters/tools/files.html",
+    "code": "a.download = name"
+  },
+  {
+    "path": "little-monsters/tools/lecture-recorder.html",
+    "code": "a.download = 'lecture-recovered.webm'"
+  },
+  {
+    "path": "little-monsters/tools/lecture-recorder.html",
+    "code": "'\u26a0\ufe0f Could not save the recording to the server \u2014 <a href=\"' + dl + '\" download=\"lecture.webm\">download it here</a> so it isn\\'t lost.'"
+  },
+  {
+    "path": "motion-studio/tools/workbench.mjs",
+    "code": "a.download='composition.motionbundle.tar'"
+  },
+  {
+    "path": "motion-studio/tools/workbench.mjs",
+    "code": "a.download = 'motion-render.' + (format === 'mp4' ? 'mp4' : 'tar')"
+  },
+  {
+    "path": "payroll/tools/payroll.html",
+    "code": "a.download = `payroll-${runId.slice(0, 8)}${prenote ? '-prenote' : ''}.ach`"
+  },
+  {
+    "path": "payroll/tools/payroll.html",
+    "code": "a.download = `W2REPORT-${year}.txt`"
+  },
+  {
+    "path": "phone-control/tools/session-collab.js",
+    "code": "link.download = fileName"
+  },
+  {
+    "path": "publishing-studio/tools/workbench.mjs",
+    "code": "a.download=filename"
+  }
+]

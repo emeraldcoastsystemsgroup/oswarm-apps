@@ -1,0 +1,284 @@
+name: sat-ops
+suite: ai-engineering   # ADR-097: primary catalog shelf
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: sat-command-draft
+      unit: command draft chat turn
+      tier: T2
+      generation: none
+      degrade: disable
+displayName: Sat Ops
+description: >-
+  Satellite fleet plane — a 3D orbit console with fleet attitude telemetry
+  (MEKF health, wheel momentum, ADCS mode), ground tracks and pass windows
+  from SGP4, pairwise conjunction screening, and an approval-gated command
+  console (point / detumble / desat / safe). Sim engines only: the in-process
+  RK4 gyrostat or the NASA 42 referee. Commands cannot leave simulation.
+version: 1.2.5
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: active
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: sat-ops
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/sat-ops/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+uses:
+  - app-dependencies
+  - test-catalog
+
+bots:
+  - agentId: b0102000-0000-0000-0000-000000000001
+    name: sat-operator
+    persona: personas/sat-operator.yaml
+    role: space/satellite-operations-planning
+    capabilities:
+      - sat-command-drafting
+      - adcs-mode-planning
+      - sat-telemetry-briefing
+      - pass-window-awareness
+      - conjunction-awareness
+    routingKeywords:
+      - satellite
+      - satellites
+      - sat ops
+      - orbit
+      - tle
+      - ground station
+      - satellite pass
+      - pass windows
+      - conjunction
+      - adcs
+      - detumble
+
+tools:
+  - name: sat-fleet-status
+    displayName: Sat Fleet Status
+    type: api
+    category: engineering
+    description: List every satellite in the fleet — engine kind, online/offline, ADCS mode, pointing error, estimator health, wheel momentum.
+    executor: { executorType: api, apiEndpoint: "GET /api/sat/fleet" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    usageInstructions: >-
+      Read-only. The fleet listing is the only source of which sats exist, which are reachable,
+      and what their ADCS/estimator state is.
+    routingTags: [satellite, fleet, telemetry, status]
+    tags: [sat-ops, route-backed]
+
+  - name: sat-orbit-catalog
+    displayName: Sat Orbit Catalog
+    type: api
+    category: engineering
+    description: List the registered TLE element sets (orbit identity per sat).
+    executor: { executorType: api, apiEndpoint: "GET /api/sat/catalog" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    usageInstructions: >-
+      Read-only. Orbit identity is decoupled from attitude nodes; join by satId.
+    routingTags: [satellite, orbit, tle, catalog]
+    tags: [sat-ops, route-backed]
+
+  - name: sat-orbit-track
+    displayName: Sat Orbit Track
+    type: api
+    category: engineering
+    description: Compute a satellite's orbit track (ECI + ground subpoint) from its catalog TLE via SGP4.
+    executor: { executorType: api, apiEndpoint: "POST /api/sat/track" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        satId: { type: string }
+        durationMinutes: { type: number }
+      required: [satId]
+    usageInstructions: >-
+      Call with {satId} (must be in the catalog). Deterministic SGP4 sampling; use for orbit
+      geometry questions, not attitude questions.
+    routingTags: [satellite, orbit, sgp4, track]
+    tags: [sat-ops, route-backed]
+
+  - name: sat-pass-windows
+    displayName: Sat Pass Windows
+    type: api
+    category: engineering
+    description: Predict ground-station contact windows (rise/culmination/set) for a TLE via SGP4.
+    executor: { executorType: api, apiEndpoint: "POST /api/sat/passes" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        tle: { type: string }
+        station:
+          type: object
+          properties:
+            latDeg: { type: number }
+            lonDeg: { type: number }
+            altKm: { type: number }
+          required: [latDeg, lonDeg, altKm]
+      required: [tle, station]
+    usageInstructions: >-
+      Supply the TLE text and the geodetic station. Windows come back with rise/set azimuths and
+      max elevation; grazing passes shorter than the step can be missed (documented behavior).
+    routingTags: [satellite, pass, ground-station, sgp4]
+    tags: [sat-ops, route-backed]
+
+  - name: sat-conjunction-screen
+    displayName: Sat Conjunction Screening
+    type: api
+    category: engineering
+    description: Screen the fleet catalog pairwise for close approaches (TCA + miss distance) inside a horizon.
+    executor: { executorType: api, apiEndpoint: "POST /api/sat/conjunctions" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        horizonHours: { type: number }
+        thresholdKm: { type: number }
+    usageInstructions: >-
+      Screening aid over the SIM fleet — TEME point geometry, no covariance, no collision
+      probability. Events are sorted by miss distance.
+    routingTags: [satellite, conjunction, proximity, screening]
+    tags: [sat-ops, route-backed]
+
+  - name: draft-sat-command
+    displayName: Draft Sat Command
+    type: api
+    category: engineering
+    description: Ask the sat-operator concierge to draft an ADCS command (point/detumble/desat/safe) from natural language over live fleet telemetry. Drafts never send by themselves.
+    executor: { executorType: api, apiEndpoint: "POST /api/sat/chat" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        message: { type: string }
+      required: [message]
+    usageInstructions: >-
+      Call with {message}. The reply contains say-text and an optional validated draft;
+      sending the command is a separate human-approved step.
+    routingTags: [satellite, command, planning, concierge]
+    tags: [sat-ops, route-backed]
+
+  - name: sat-point-command
+    displayName: Sat Point Command
+    type: api
+    category: engineering
+    description: Command a pointing target on a fleet sat (SLEW→POINT on the node's local ADCS). Approval-gated.
+    executor: { executorType: api, apiEndpoint: "POST /api/sat/nodes/{input.satId}/point" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        satId: { type: string }
+        axis:
+          type: object
+          properties:
+            x: { type: number }
+            y: { type: number }
+            z: { type: number }
+        angleDeg: { type: number }
+      required: [satId]
+    usageInstructions: >-
+      Call only after the human explicitly confirms. The node's mode manager refuses (409) when
+      the attitude estimate is unhealthy. Every engine is a simulator.
+    routingTags: [satellite, command, point, adcs]
+    tags: [sat-ops, route-backed, approval-required]
+
+  - name: sat-mode-command
+    displayName: Sat Mode Command
+    type: api
+    category: engineering
+    description: Command an ADCS mode (safe / detumble / desat) on a fleet sat. Approval-gated.
+    executor: { executorType: api, apiEndpoint: "POST /api/sat/nodes/{input.satId}/mode" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        satId: { type: string }
+        mode: { type: string, enum: [safe, detumble, desat] }
+      required: [satId, mode]
+    usageInstructions: >-
+      Call only after the human explicitly confirms. SAFE is sticky (never auto-exits); DESAT
+      returns to the latched target when momentum falls. Every engine is a simulator.
+    routingTags: [satellite, command, mode, adcs]
+    tags: [sat-ops, route-backed, approval-required]
+
+ui:
+  static:
+    - toolName: sat-ops
+      label: Sat Ops
+      icon: codicon codicon-globe
+      iframeUrl: /api/sat/app
+      section: top
+
+routes:
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/sat-ops/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/sat-routes.js
+    factory: createSatRoutes
+    mountPath: /api/sat
+    auth: service-or-oidc   # what core server.ts mounted (ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  hideChatPanel: true
+  defaultView: sat-ops
+
+summary:
+  path: /api/sat/home-summary
+  metricsPointer: /metrics
+  tilesPointer: /tiles
+  itemsPointer: /items
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a diagnostic brief
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1

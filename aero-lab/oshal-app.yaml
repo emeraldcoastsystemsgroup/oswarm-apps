@@ -1,0 +1,343 @@
+name: aero-lab
+suite: ai-engineering   # ADR-097: primary catalog shelf — exactly one
+rating:
+  memoryMb: { low: 544, high: 2176, basis: declared }
+  features:
+    - id: aero-design-draft
+      unit: design draft chat turn
+      tier: T2
+      generation: none
+      degrade: disable
+displayName: Aero Lab
+description: >-
+  Persistent-flight design lab — shape a solar-endurance aircraft with real
+  sliders (span, area, aspect ratio, battery, cells, buoyancy fraction, site,
+  season), run it through the validated aerosim engine (wing polar, 24 h energy
+  limit cycle, admissibility screen), read the verdict with real plots (SOC
+  trace, polar, drag buildup, margins), and download the build package
+  (STL / DXF / BOM). A design concierge turns plain language into a design
+  vector; the deterministic engine is the only source of numbers.
+version: 1.4.5
+status: active
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: aero-lab
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/aero-lab/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+uses:
+  - app-dependencies
+  - test-catalog       # the package's tests are registered with the AI Test Lab (tests/test-lab.yaml)
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+bots:
+  - agentId: b0ae0000-0000-0000-0000-000000000001
+    name: aero-designer
+    persona: personas/aero-designer.yaml
+    role: engineering/aero-design-drafting
+    capabilities:
+      - aero-design-drafting
+      - design-vector-translation
+      - energy-margin-briefing
+      - admissibility-awareness
+    routingKeywords:
+      - airfoil
+      - aero lab
+      - naca
+      - wing
+      - drag polar
+      - lift
+      - aerodynamic
+      - glider
+
+tools:
+  - name: aero-capabilities
+    displayName: Aero Lab Capabilities
+    type: api
+    category: engineering
+    description: Report the aerosim engine's availability and per-module capability flags (polar, evaluate, screen, mission, export, hybrid buoyancy).
+    executor: { executorType: api, apiEndpoint: "GET /api/aero-lab/capabilities" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    usageInstructions: >-
+      Read-only. Call FIRST. A capability reported false means that command will return 503 —
+      say so; never estimate numbers the engine cannot produce.
+    routingTags: [aero, engine, capabilities]
+    tags: [aero-lab, route-backed]
+
+  - name: aero-polar
+    displayName: Wing Polar
+    type: api
+    category: engineering
+    description: Compute the real wing polar (CL/CD vs alpha, drag buildup) for a design vector via the aerosim engine.
+    executor: { executorType: api, apiEndpoint: "POST /api/aero-lab/polar" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        design:
+          type: object
+          description: Every field is optional; a missing field takes the baseline solar glider's value, so {} runs the baseline.
+          properties:
+            area_m2: { type: number }
+            aspect_ratio: { type: number }
+            taper_ratio: { type: number }
+            twist_root_deg: { type: number }
+            twist_tip_deg: { type: number }
+            extra_CD0: { type: number }
+            battery_mass_kg: { type: number }
+            pack_Wh_per_kg: { type: number }
+            cell_eff: { type: number }
+            pv_density: { type: number }
+            pv_packing: { type: number }
+            prop_max_W: { type: number }
+            prop_diameter_m: { type: number }
+            payload_W: { type: number }
+            payload_mass_kg: { type: number }
+            altitude_m: { type: number }
+            latitude_deg: { type: number }
+            day_of_year: { type: number }
+            fus_over_floor: { type: number }
+            buoyancy_fraction: { type: number }
+          additionalProperties: false
+      required: [design]
+    usageInstructions: >-
+      Deterministic engine call. Send only the design fields the person gave (wing area, aspect ratio, battery, altitude ...); {} runs the baseline craft, so never stop to ask for a full design vector. Use the returned polar as the only source of aerodynamic numbers.
+    routingTags: [aero, polar, aerodynamics]
+    tags: [aero-lab, route-backed]
+
+  - name: aero-evaluate
+    displayName: Evaluate Design (24 h energy loop)
+    type: api
+    category: engineering
+    description: Build the vehicle from a design vector and fly the 24 h energy limit cycle — SOC trace, min SOC, drag buildup, mass closure, margins.
+    executor: { executorType: api, apiEndpoint: "POST /api/aero-lab/evaluate" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        design:
+          type: object
+          description: Every field is optional; a missing field takes the baseline solar glider's value, so {} runs the baseline.
+          properties:
+            area_m2: { type: number }
+            aspect_ratio: { type: number }
+            taper_ratio: { type: number }
+            twist_root_deg: { type: number }
+            twist_tip_deg: { type: number }
+            extra_CD0: { type: number }
+            battery_mass_kg: { type: number }
+            pack_Wh_per_kg: { type: number }
+            cell_eff: { type: number }
+            pv_density: { type: number }
+            pv_packing: { type: number }
+            prop_max_W: { type: number }
+            prop_diameter_m: { type: number }
+            payload_W: { type: number }
+            payload_mass_kg: { type: number }
+            altitude_m: { type: number }
+            latitude_deg: { type: number }
+            day_of_year: { type: number }
+            fus_over_floor: { type: number }
+            buoyancy_fraction: { type: number }
+          additionalProperties: false
+      required: [design]
+    usageInstructions: >-
+      The authoritative verdict on a design. Slow (up to minutes). Never paraphrase numbers —
+      quote them from the response.
+    routingTags: [aero, energy, evaluate, endurance]
+    tags: [aero-lab, route-backed]
+
+  - name: aero-screen
+    displayName: Admissibility Screen
+    type: api
+    category: engineering
+    description: Run the sweep-contract admissibility screen on a design — returns admissible plus the exact reasons when not.
+    executor: { executorType: api, apiEndpoint: "POST /api/aero-lab/screen" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        design:
+          type: object
+          description: Every field is optional; a missing field takes the baseline solar glider's value, so {} runs the baseline.
+          properties:
+            area_m2: { type: number }
+            aspect_ratio: { type: number }
+            taper_ratio: { type: number }
+            twist_root_deg: { type: number }
+            twist_tip_deg: { type: number }
+            extra_CD0: { type: number }
+            battery_mass_kg: { type: number }
+            pack_Wh_per_kg: { type: number }
+            cell_eff: { type: number }
+            pv_density: { type: number }
+            pv_packing: { type: number }
+            prop_max_W: { type: number }
+            prop_diameter_m: { type: number }
+            payload_W: { type: number }
+            payload_mass_kg: { type: number }
+            altitude_m: { type: number }
+            latitude_deg: { type: number }
+            day_of_year: { type: number }
+            fus_over_floor: { type: number }
+            buoyancy_fraction: { type: number }
+          additionalProperties: false
+      required: [design]
+    usageInstructions: >-
+      Reasons come verbatim from the engine's screen — surface them unedited.
+    routingTags: [aero, screen, admissibility]
+    tags: [aero-lab, route-backed]
+
+  - name: aero-export
+    displayName: Export Build Package
+    type: api
+    category: engineering
+    description: Generate the physical build package for a design — STL wing panels, DXF ribs/gores, airfoil dat, BOM, build sheet.
+    executor: { executorType: api, apiEndpoint: "POST /api/aero-lab/export" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        design:
+          type: object
+          description: Every field is optional; a missing field takes the baseline solar glider's value, so {} runs the baseline.
+          properties:
+            area_m2: { type: number }
+            aspect_ratio: { type: number }
+            taper_ratio: { type: number }
+            twist_root_deg: { type: number }
+            twist_tip_deg: { type: number }
+            extra_CD0: { type: number }
+            battery_mass_kg: { type: number }
+            pack_Wh_per_kg: { type: number }
+            cell_eff: { type: number }
+            pv_density: { type: number }
+            pv_packing: { type: number }
+            prop_max_W: { type: number }
+            prop_diameter_m: { type: number }
+            payload_W: { type: number }
+            payload_mass_kg: { type: number }
+            altitude_m: { type: number }
+            latitude_deg: { type: number }
+            day_of_year: { type: number }
+            fus_over_floor: { type: number }
+            buoyancy_fraction: { type: number }
+          additionalProperties: false
+      required: [design]
+    usageInstructions: >-
+      Returns an export id + file list; files download individually from the export routes.
+    routingTags: [aero, export, stl, bom]
+    tags: [aero-lab, route-backed]
+
+  - name: draft-aero-design
+    displayName: Draft Aero Design
+    type: api
+    category: engineering
+    description: Ask the aero-designer concierge to turn a plain-language craft request into a design vector draft. Drafts are pre-filled into the sliders; the human runs the engine.
+    executor: { executorType: api, apiEndpoint: "POST /api/aero-lab/chat" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        message: { type: string }
+      required: [message]
+    usageInstructions: >-
+      Call with {message}. The reply contains say-text and an optional validated design draft;
+      running the engine on it is a separate explicit step.
+    routingTags: [aero, design, concierge, drafting]
+    tags: [aero-lab, route-backed]
+
+ui:
+  static:
+    - toolName: aero-lab
+      label: Aero Lab
+      icon: codicon codicon-symbol-structure
+      iframeUrl: /api/aero-lab/app
+      section: top
+
+routes:
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/aero-lab/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/aero-lab-routes.js
+    factory: createAeroLabRoutes
+    mountPath: /api/aero-lab
+    requiresAuth: true
+    requiresContext: true
+
+  - module: routes/vehicle-routes.js
+    factory: createAeroVehicleRoutes
+    mountPath: /api/aero-lab/vehicles
+    requiresAuth: true
+    requiresContext: true
+
+  - module: routes/home-summary.js
+    factory: createAeroHomeSummaryRoutes
+    mountPath: /api/aero-lab/home-summary
+    requiresAuth: true
+    requiresContext: true
+
+migrations:
+  - migrations/001-aero-lab.sql
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  hideChatPanel: true
+  defaultView: aero-lab
+
+summary:
+  path: /api/aero-lab/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare an analysis document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1

@@ -1,0 +1,151 @@
+version: 1
+cases:
+  - id: audience-view
+    name: Audience view contract
+    purpose: >-
+      Verify the page provides its family (Home shell) and company (Business shell) audience views through the shared kit: kit loaded after the
+      theme bootstrap, boot with this application's own name and exactly its audiences, full-page start gated
+      on the kit's decision, head block parses and reads only this package's own routes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audience-view.test.cjs
+    expected:
+      - The shared kit stylesheet and script follow the theme bootstrap exactly once.
+      - The boot names this application and exactly the audiences the page provides, with an escape label.
+      - The full page start runs only when the kit renders no audience, and when the kit is absent.
+      - The head block parses, reads only this package's routes and builds no HTML from data.
+      - On open the family view makes two reads, GET /api/drone/missions and GET /api/drone/home-summary, and the real routes behind them only SELECT the caller's own rows; it never writes, never reads live telemetry, the fleet or the chat, and never sends a vehicle command.
+      - Fed by the package's real routes, the saved plans read as plain stats (saved, not flown yet, plans started in five days, commands turned down in five days) and as tiles naming each plan's shape, origin and state; no tile opens, flies or changes anything.
+      - A plan the route marks flown reads Started, never flown, because the route writes that flag when a flight starts; the title ladder, a full 50-plan list and odd rows each read as what they are.
+      - A summary count that could not be checked reads Could not check while the saved plans still show; signed out, refused, the route's own failure, an unreadable answer and an unreachable server each read as what they are.
+      - Under the family view the page's main script and connected-actions script bind no listener, read nothing, start no poll and mount no offer; the full page still runs every start step.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: location-scoping
+    name: Position for the drone's group
+    purpose: >-
+      Verify that GET /state, GET /fleet and GET /fleet/:droneId/state return live position and home only when the
+      kernel's locatedDevice answers for the caller (a member of the group that owns the drone's location record),
+      that everyone else gets both as null with positionWithheld, that a refused or failed location read is a
+      withheld answer and never an error, and that the surface guards every read of a withheld drone's position.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/location-scoping.test.cjs
+    expected:
+      - A member of the drone's group reads position and home on all three routes; battery, status, the fence and the fleet flags are unchanged.
+      - A non-member reads null position and home with positionWithheld true, and no coordinate of that drone appears in the answer.
+      - A drone enrolled nowhere is withheld from everyone; a locatedDevice refusal or failure is logged and answered as withheld.
+      - The surface guards every read of position and home it makes from the fleet and state answers.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: fleet-hint-native
+    name: Fleet hint says what this installation sudroneorts
+    purpose: The Drone Ops page must not tell a person to run the retired platform's npm run drone:node; the native kernel ships no drone node.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fleet-hint-native.test.cjs
+    expected:
+      - The visible page names no npm script, drone:node or swarm secret.
+      - The Fleet hint says no drone node ships with this installation, so none can be added here.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: chat-no-drone
+    name: Operator chat with no drone registered
+    purpose: Drive the compiled POST /chat with a double of the native drone service (configured false, every read throws) and with an engine whose reads fail, and run the surface's own applyFleetAvailability.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/chat-no-drone.test.cjs
+    expected:
+      - Both answer 200 with noDrone true, draft null and a plain reply naming that no drone or simulator is registered; no raw executor text, no planner call, no mission row.
+      - The surface disables the chat input and Send with the reason while no drone is registered and enables them with one; a chat failure reads in plain words.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: battery-unknown
+    name: An unknown battery reads empty, never full
+    purpose: >-
+      In Chromium at 412x915 the shipped Drone Ops page opens over a fleet that reports no drone (sweep 14: the header
+      battery bar was full and green beside "–%").
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/battery-unknown.test.cjs
+    expected:
+      - The No drone connected empty state shows on the canvas, the percentage reads "–%" and the bar's fill is 0 px wide.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: flight-bar-layout
+    name: The flight safety bar stays on screen
+    purpose: >-
+      UX audit 2026-11-06 (drone--drone-ops): scrolling the rail to name a mission moved Land, Return home and Abort ALL
+      off screen. In Chromium the shipped Drone Ops page keeps them in a fixed 52px flight bar; layout only, no command is sent.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/flight-bar-layout.test.cjs
+    expected:
+      - At 412x915 with touch, Land, Return home and Abort ALL are inside the viewport, 52px tall and uncovered at the top, at the end of the rail, and in the Plan view with the mission name in view.
+      - At 1440x900 the bar sits at the bottom of the canvas, the canvas keeps at least 60% of the width, the rail scrolls on its own and the page does not.
+      - Plan waypoints, Direct goto, 3D and CAM are one exclusive choice; the small buttons are 44px.
+      - With no drone one empty state sits on the canvas, the banner and map hint do not repeat it, flight buttons, mission inputs and Clear all are off, and no /fleet/<drone>/ poll is sent.
+      - Brief opens the diagnostic brief sheet over the canvas, never over the rail, and Done closes it.
+      - Every non-GET request is aborted and counted; none is sent.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never

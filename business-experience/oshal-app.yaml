@@ -1,0 +1,271 @@
+name: business-experience
+displayName: Business
+description: Your schedule, projects, documents and explicitly connected business applications.
+version: 1.0.5
+status: active
+suite: ai-productivity
+rating:
+  memoryMb: { low: 16, high: 64, basis: declared }
+  features:
+    - id: assistant-handoff
+      unit: assistant request
+      tier: T1
+      generation: none
+      degrade: disable
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: business-experience
+  ref: main
+uses:
+  - application-authorization
+  - experience
+  - experience-roles
+  - app-dependencies
+  - test-catalog
+dependencies:
+  required:
+    apps:
+      - presentations
+      - email-summarizer
+      - calendar
+      - world
+      - finance
+      - switchboard
+      - social
+      - calling-assistant
+      - marketing-engine
+      - venture-plan
+      - payroll
+      - payments
+      - identity
+      - cad-studio
+    bots: [{ app: email-summarizer, name: communications-bot }]   # the screen's concierge (chatBot)
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+authorization:
+  version: 1
+  catalog: authorization.yaml
+experience:
+  version: 1
+  label: Business
+  entry: /api/business-experience/app
+  shell: page
+  skin: company
+  surfaces:
+    - app: presentations
+      surface: presentations-studio
+      audience: company
+    - app: email-summarizer
+      surface: email-myday
+      audience: company
+    - app: calendar
+      surface: calendar-review
+      audience: company
+    - app: world
+      surface: world-dashboard
+      audience: company
+    - app: finance
+      surface: finance-home
+      audience: company
+    - app: switchboard
+      surface: switchboard-today
+      audience: company
+    - app: switchboard
+      surface: switchboard-inbox
+      audience: company
+    - app: switchboard
+      surface: switchboard-threads
+      audience: company
+    - app: switchboard
+      surface: switchboard-calendar
+      audience: company
+    - app: switchboard
+      surface: switchboard-compose
+      audience: company
+    - app: switchboard
+      surface: switchboard-stage
+      audience: company
+    - app: switchboard
+      surface: switchboard-streams
+      audience: company
+    - app: switchboard
+      surface: switchboard-feeds
+      audience: company
+    - app: switchboard
+      surface: switchboard-workspaces
+      audience: company
+    - app: social
+      surface: social-workspace
+      audience: company
+    - app: calling-assistant
+      surface: calling-settings
+      audience: company
+    - app: marketing-engine
+      surface: marketing-engine
+      audience: company
+    - app: venture-plan
+      surface: venture-home
+      audience: company
+    - app: payroll
+      surface: payroll-home
+      audience: company
+    - app: payments
+      surface: payments-home
+      audience: company
+    - app: identity
+      surface: identity-home
+      audience: company
+    - app: cad-studio
+      surface: cad-studio
+      audience: company
+  roleTemplates:
+    - id: staff
+      version: 4
+      label: Staff
+      members:
+        - app: business-experience
+          role: staff
+        - app: presentations
+          role: 'admin'
+        - app: email-summarizer
+          role: '@app-admin'
+        - app: calendar
+          role: '@app-admin'
+        - app: world
+          role: '@app-admin'
+        - app: finance
+          role: '@app-admin'
+        - app: switchboard
+          role: '@app-admin'
+        - app: social
+          role: '@app-admin'
+        - app: calling-assistant
+          role: caller
+        - app: marketing-engine
+          role: '@app-admin'
+        - app: venture-plan
+          role: member
+        - app: payroll
+          role: '@app-admin'
+        - app: payments
+          role: '@app-admin'
+        - app: identity
+          role: '@app-admin'
+        - app: cad-studio
+          role: '@app-admin'
+    - id: manager
+      version: 4
+      label: Manager
+      members:
+        - app: business-experience
+          role: manager
+        - app: presentations
+          role: 'admin'
+        - app: email-summarizer
+          role: '@app-admin'
+        - app: calendar
+          role: '@app-admin'
+        - app: world
+          role: '@app-admin'
+        - app: finance
+          role: '@app-admin'
+        - app: switchboard
+          role: '@app-admin'
+        - app: social
+          role: '@app-admin'
+        - app: calling-assistant
+          role: caller
+        - app: marketing-engine
+          role: '@app-admin'
+        - app: venture-plan
+          role: member
+        - app: payroll
+          role: '@app-admin'
+        - app: payments
+          role: '@app-admin'
+        - app: identity
+          role: '@app-admin'
+        - app: cad-studio
+          role: '@app-admin'
+    - id: specialist
+      version: 4
+      label: Specialist
+      members:
+        - app: business-experience
+          role: specialist
+        - app: presentations
+          role: 'admin'
+        - app: email-summarizer
+          role: '@app-admin'
+        - app: calendar
+          role: '@app-admin'
+        - app: world
+          role: '@app-admin'
+        - app: finance
+          role: '@app-admin'
+        - app: switchboard
+          role: '@app-admin'
+        - app: social
+          role: '@app-admin'
+        - app: calling-assistant
+          role: caller
+        - app: marketing-engine
+          role: '@app-admin'
+        - app: venture-plan
+          role: member
+        - app: payroll
+          role: '@app-admin'
+        - app: payments
+          role: '@app-admin'
+        - app: identity
+          role: '@app-admin'
+        - app: cad-studio
+          role: '@app-admin'
+routes:
+  - module: routes/experience.js
+    factory: createExperienceRoutes
+    mountPath: /api/business-experience
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/business-experience/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+ui:
+  static:
+    - toolName: business-experience-main
+      label: Business
+      icon: codicon codicon-layout
+      iframeUrl: /api/business-experience/app
+      section: top
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/business-experience/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+connectors: []
+chatBot: communications-bot # imported from the required member email-summarizer (dependencies.required.bots)

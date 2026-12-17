@@ -1,0 +1,195 @@
+name: switchboard
+suite: ai-productivity   # ADR-097: primary catalog shelf (who it serves — the operator's day)
+rating:
+  memoryMb: { low: 64, high: 256, basis: declared }
+  features:
+    - id: compose-variants
+      unit: per-platform rewrite
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: compose-image
+      unit: preview image
+      tier: T0
+      generation: hosted
+      degrade: disable
+displayName: Switchboard
+description: >-
+  Every line, one board. Switchboard pulls your mail, DMs, texts, calls, and social
+  mentions into a single prioritized stream — the Today board — so you triage your
+  whole day in one place instead of app-hopping. Reads run on your own connector
+  tokens; ranking and drafting run on the communications bot with cost captured
+  per user. Nothing is sent or posted without your say-so.
+version: 0.7.0
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: active
+chatBot: communications-bot # Metadata-only selector for the imported email-summarizer bot.
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: switchboard
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/switchboard/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+uses:
+  - media-generation # switchboard-compose-routes.js generates post imagery
+  - memory           # reply outbox content is owner-key encrypted through personal-data
+  - app-dependencies # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+  - test-catalog
+
+dependencies:
+  required:
+    apps: [email-summarizer]
+    bots:
+      - app: email-summarizer
+        name: communications-bot
+    tools: []
+    connectors: []
+  optional:
+    apps: [feeds]   # the Feeds tab FRAMES feeds' own dashboard; absent, that tab is empty
+    tools: []
+    connectors: [google, outlook, twilio, linkedin, twitter, meta-business, facebook, slack]
+
+egress:
+  - host: gmail.googleapis.com
+    credential: { connector: gmail, header: authorization, prefix: "Bearer " }
+  - host: www.googleapis.com
+    credential: { connector: google-calendar, header: authorization, prefix: "Bearer " }
+  - host: graph.microsoft.com
+    credential: { connector: outlook, header: authorization, prefix: "Bearer " }
+  - host: slack.com
+    credential: { connector: slack, header: authorization, prefix: "Bearer " }
+  - host: api.twitter.com
+    credential: { connector: twitter, header: authorization, prefix: "Bearer " }
+
+theme: forest
+
+ui:
+  static:
+    - toolName: switchboard-today
+      label: Today
+      icon: codicon codicon-inbox
+      iframeUrl: /api/switchboard/today
+      section: top
+    - toolName: switchboard-inbox
+      label: Inbox
+      icon: codicon codicon-mail
+      iframeUrl: /api/switchboard/inbox
+      section: top
+    - toolName: switchboard-threads
+      label: Threads
+      icon: codicon codicon-comment-discussion
+      iframeUrl: /api/switchboard/inbox?group=person
+      section: top
+    - toolName: switchboard-calendar
+      label: Calendar
+      icon: codicon codicon-calendar
+      iframeUrl: /api/switchboard/calendar
+      section: top
+    - toolName: switchboard-compose
+      label: Compose
+      icon: codicon codicon-edit
+      iframeUrl: /api/switchboard/compose
+      section: top
+    - toolName: switchboard-stage
+      label: Stage
+      icon: codicon codicon-megaphone
+      iframeUrl: /api/switchboard/compose
+      section: top
+    - toolName: switchboard-streams
+      label: Streams
+      icon: codicon codicon-library
+      iframeUrl: /api/switchboard/streams
+      section: top
+    - toolName: switchboard-feeds
+      label: Feeds
+      icon: codicon codicon-rss
+      iframeUrl: /api/feeds/dashboard
+      section: top
+    - toolName: switchboard-workspaces
+      label: Workspaces
+      icon: codicon codicon-organization
+      iframeUrl: /api/switchboard/organize
+      section: bottom
+
+summary:
+  path: /api/switchboard/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/switchboard/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/switchboard/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/switchboard-routes.js
+    factory: createSwitchboardRoutes
+    mountPath: /api/switchboard
+    auth: oidc   # requiresAuth — the board exposes the caller's own mail/signals (ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+
+migrations:
+  - migrations/001-switchboard-reply-outbox.sql
+  - migrations/002-switchboard-stream-posts.sql
+  - migrations/003-switchboard-calendar-workspaces.sql
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  defaultView: switchboard-today
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-social
+      label: Prepare a social draft
+      targetApp: social
+      targetAction: prepare-post
+      contextType: communication-brief
+      version: 1
+  accepts:
+    - id: prepare-post
+      contextType: communication-brief
+      version: 1
+      surface: switchboard-compose
+      fields:
+        - title
+        - notes
+        - sourceUrl

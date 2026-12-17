@@ -1,0 +1,235 @@
+name: print-ingest
+suite: ai-knowledge   # ADR-097: primary catalog shelf
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: print-queue-classify
+      unit: printed document
+      tier: T1
+      generation: none
+      degrade: template
+displayName: Print Ingest
+description: >-
+  An inbound virtual printer for the swarm: a document printed to the oshal virtual
+  printer, or sent to its inbox, is filed into the swarm's knowledge, never printed on
+  paper. Everything lands in one inbox with a recommended filing — a bot's corpus, the
+  swarm's shared knowledge, or private to you — and nothing is written until you
+  approve it. It cannot print to a home or office printer.
+version: 0.4.0
+
+artifacts:
+  accepts:
+    - id: file
+      label: File in the print inbox
+      icon: 🖨️
+      types:
+        - application/pdf
+        - text/*
+        - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+        - application/msword
+      mode: post
+      endpoint: /api/print-ingest/documents/import-artifact
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: inactive
+scope: public
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: print-ingest
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/print-ingest/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+uses:
+  - rag
+  - application-authorization
+  - experience-roles
+  - app-dependencies   # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+  - test-catalog
+
+readiness:
+  - name: subscription
+    path: /api/print-ingest/readiness
+    readyPointer: /subscription/ready
+    detailPointer: /subscription/detail
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: [jarvis]
+    bots:
+      - app: jarvis
+        name: oshal-assistant
+    tools: []
+    connectors: []
+
+authorization:
+  version: 1
+  catalog: authorization.yaml
+  roleTemplates:
+  - id: printer
+    version: 1
+    label: Print operator
+    members:
+    - app: print-ingest
+      role: printer
+  - id: publisher
+    version: 1
+    label: Print publisher
+    members:
+    - app: print-ingest
+      role: publisher
+    - app: jarvis
+      role: chat-user
+  - id: administrator
+    version: 1
+    label: Print administrator
+    members:
+    - app: print-ingest
+      role: administrator
+    - app: jarvis
+      role: chat-user
+ragBindings:
+- alias: my-knowledge
+  owner: print-ingest
+  collection: my-knowledge
+  scope: own
+  resource: rag.private
+- alias: swarm-knowledge
+  owner: print-ingest
+  collection: swarm-knowledge
+  scope: tenant
+  resource: rag.shared
+- alias: assistant-knowledge
+  owner: print-ingest
+  collection: assistant-knowledge
+  scope: tenant
+  resource: rag.bot
+  bot:
+    app: jarvis
+    name: oshal-assistant
+
+ragCollections:
+  - print-drop-*
+
+chatBot: print-ingest-bot
+
+ticketType: print-queue
+workflow:
+  name: Print Queue
+  pipeline: graph
+  workerBot: print-ingest-bot
+  processDefinition:
+    name: Print Queue
+    nodeGraph:
+      nodes:
+        - id: n-start
+          type: start
+          title: Start
+          config:
+            triggerMode: manual
+        - id: n-classify
+          type: execute-agent
+          title: Classify the document and propose a destination
+          config:
+            agentBinding: print-ingest-bot
+            workType: authored
+        - id: n-approve
+          type: approval-gate
+          title: Confirm the destination
+          config:
+            gateState: approval_required
+        - id: n-deliver
+          type: deliver
+          title: Deliver
+          config:
+            deliveryMode: standard
+      edges:
+        - id: e-start-classify
+          source: n-start
+          target: n-classify
+        - id: e-classify-approve
+          source: n-classify
+          target: n-approve
+        - id: e-approve-deliver
+          source: n-approve
+          target: n-deliver
+      topologicalOrder:
+        - n-start
+        - n-classify
+        - n-approve
+        - n-deliver
+
+bots:
+  - agentId: b7c1e340-5a92-4f18-9d63-2f80c4a1e551
+    name: print-ingest-bot
+    persona: personas/print-ingest-bot.yaml
+    role: Print Intake Specialist
+    capabilities:
+      - document-triage
+      - corpus-classification
+      - provenance-review
+
+migrations:
+  - migrations/001-print-ingest.sql
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/print-ingest/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/print-ingest/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/print-ingest-routes.js
+    factory: createPrintIngestRoutes
+    mountPath: /api/print-ingest
+    auth: service-or-oidc
+    requiresContext: true
+    requiresAi: false
+
+ui:
+  static:
+    - toolName: print-ingest
+      label: Print Inbox
+      icon: codicon codicon-inbox
+      iframeUrl: /api/print-ingest/app
+      section: bottom
+
+summary:
+  path: /api/print-ingest/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1

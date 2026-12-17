@@ -1,0 +1,190 @@
+version: 1
+cases:
+  - id: kernel-access-review
+    name: Native kernel access-review inventory
+    purpose: Drive the compiled /advice handler with OSHAL_EGRESS=kernel, synthetic connection metadata and a stub advisor.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/kernel-advice.test.cjs
+    expected:
+      - A renewable lapsed grant is healthy; a revoked or unrenewable lapsed grant is expired; an unrenewable grant inside 14 days is expiring.
+      - Under the kernel the inventory comes from connectors.metadata and the framework connection store is never read.
+      - A kernel without connection metadata answers 503 instead of reporting no accounts.
+      - Outside the kernel the framework connection store is read as before.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 20000
+    installation: never
+  - id: kernel-list-shape
+    name: Native kernel connection list and consent start
+    purpose: >-
+      Run the shipped surface over the native kernel's /api/connect/list shape and drive Connect/Reconnect
+      over a scripted fetch and a recording window.open.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/kernel-list-shape.test.js
+    expected:
+      - oauth providers offer Connect/Reconnect; personal_token and api_key providers are set up on /utilities.
+      - An expired or revoked native grant shows the Reconnect pill and counts as needing attention.
+      - Consent follows /api/connect/{id}/start when it redirects and never asks the kernel route then.
+      - Without the start route, the kernel's JSON authorize_url (or url) opens in the consent tab.
+      - A failed start closes the tab and names the reason; a non-https answer is never followed.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 20000
+    installation: never
+  - id: package-readiness
+    name: Installed package readiness
+    purpose: Verify the existing metadata-only readiness probe without provider or user-data access.
+    level: integration
+    runner:
+      kind: smoke
+      smoke: package-readiness
+    expected:
+      - The installed identity package identity satisfies its manifest smoke assertions.
+    prerequisites: []
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: safe-smoke
+  - id: connection-contract
+    name: Connection expiry surface contract
+    purpose: >-
+      Verify packaged source and compiled inventory agree with the connection-list keys and shared expiry
+      rule, and that the rendered surface reports every broken login - lapsed, or rejected by its provider.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/identity-list-contract.test.js
+    expected:
+      - The surface reads only promised connection fields and consumes the expired flag.
+      - A lapsed unrenewable login renders the marker and pill and is counted by the tile and filter.
+      - A grant the provider has revoked reaches the same four places via the liveness probe.
+      - A healthy self-renewing login stays unflagged, and a probe that cannot answer changes nothing.
+      - Source and compiled inventory use the shared expiry rule and expose refreshability.
+      - Providers that share a label (three 'Account API' cards) each show their provider id beneath the name; an id that only restates the name is not repeated.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: home-browser-postgres
+    name: Identity Home persistence and browser acceptance
+    purpose: >-
+      Run the standalone synthetic PostgreSQL and Chromium acceptance harness against a dedicated local test
+      database.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/home-summary.integration.cjs
+    expected:
+      - Real owner RLS, revision conflicts and read-only connection grants hold for synthetic users.
+      - Desktop and mobile Home settings persist, restore correctly and expose honest save failures.
+    prerequisites:
+      - runner:node
+      - fixture:core-checkout
+      - fixture:home-summary-postgres
+      - browser:chromium
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: >-
+        Requires HOME_TEST_DATABASE_URL for the dedicated localhost home_summary_test database. The harness
+        drops its random schema and role and closes its browser and server in finally; screenshots remain
+        under the core output/home-summary-acceptance directory.
+    limits:
+      timeoutMs: 300000
+      maxMemoryMb: 1024
+    installation: never
+  - id: audience-view
+    name: Audience view contract
+    purpose: >-
+      Verify the page provides its company (Business shell) and family (Home shell) audience views through the shared kit: kit loaded after the
+      theme bootstrap, boot with this application's own name and exactly its audiences, full-page start gated
+      on the kit's decision, head block parses and reads only this package's own routes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audience-view.test.cjs
+    expected:
+      - The shared kit stylesheet and script follow the theme bootstrap exactly once.
+      - The boot names this application and exactly the audiences the page provides, with an escape label.
+      - The full page start runs only when the kit renders no audience, and when the kit is absent.
+      - The head block parses, reads only this package's routes and builds no HTML from data.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: search-rank
+    name: Connection search ranks by relevance
+    purpose: Run the shipped searchRank and rankedMatches from tools/identity.html in a VM over a synthetic catalog slice - no browser, server or provider.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/identity-search-rank.test.cjs
+    expected:
+      - '"google" lists the Google sign-in connector first, then Google-named connectors, and Google Cloud APIs whose id merely starts with googleapis last.'
+      - A multi-word query matches word starts in the name; category and auth kind still match below any name match.
+      - A search renders one ranked list instead of category groups sorted by name.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: hub-views
+    name: Identity Hub opens on Your accounts; the catalog is its own view
+    purpose: Run the shipped tools/identity.html script in a VM over a stub DOM and a synthetic /api/connect/list - no browser, server or provider.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/identity-views.test.cjs
+    expected:
+      - The page opens on Your accounts, which lists only granted and needs-attention accounts with the attention item first; with none it shows an empty state.
+      - Add a connection and the Connector catalog tab open the catalog, and the address keeps the view for Reload.
+      - The catalog hides connectors whose sign-in is not configured until Show unavailable is on, shows 48 cards then Show more, and lists Other last.
+      - One primary per view; an unconnected card has no pill and no Not connected yet line; the labels are Needs attention and Available.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never

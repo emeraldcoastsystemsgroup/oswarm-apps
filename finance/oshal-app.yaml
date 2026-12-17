@@ -1,0 +1,216 @@
+name: finance
+suite: ai-finance   # ADR-097: primary catalog shelf (tools keep their own category:)
+rating:
+  memoryMb: { low: 64, high: 256, basis: declared }
+  features:
+    - id: money-brief
+      unit: money brief
+      tier: T3
+      generation: none
+      degrade: disable
+    - id: context-review
+      unit: draft review against your finances
+      tier: T3
+      generation: none
+      degrade: disable
+    - id: finance-brief-ticket
+      unit: finance brief ticket
+      tier: T3
+      generation: none
+      degrade: disable
+displayName: Finance
+description: >-
+  Your household money in one place. Link your banks and brokerages (via Plaid — OSHAL
+  never sees your bank password) to see balances, net worth and spending by category and
+  month, with a plain-English brief; brokerage holdings count toward net worth as they
+  stood at the last sync, and how investments performed over time is not tracked here.
+  Read-only — nothing is traded or moved. No crypto.
+version: 1.6.0
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: active
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: finance
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/finance/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: [intelligent-trades, world, kalshi, daily-trade-recap]   # four sections FRAME these apps' own surfaces and Home reads their summaries; absent, that section is empty and the rest of finance works
+    tools: []
+    connectors: []
+
+uses:
+  - test-catalog
+  - payments
+  - app-dependencies   # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+  - specialist-context
+
+tools:
+  - name: finance_facts
+    displayName: Finance Facts
+    type: api
+    category: finance
+    description: >-
+      The caller's saved finance evidence: how many banks and brokerages are linked, the cached
+      net worth and when accounts were last synced. Read-only and owner-scoped; it never links,
+      syncs, calls Plaid or moves money. Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/finance/home-summary" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+    usageInstructions: Call with {} to read what Finance holds for the caller before answering.
+    routingTags: [finance, net-worth, accounts]
+    tags: [finance]
+
+  - name: finance-summary
+    displayName: Finance Summary
+    type: api
+    category: finance
+    description: >-
+      The caller's saved finance aggregate from their last sync: accounts and balances, net worth,
+      holdings, top spending, spend and income by month, and recent categorized transactions (for
+      "how much did I spend on restaurants", a month or an account). Read-only and owner-scoped; it
+      never syncs, calls Plaid or moves money. A 404 means nothing is synced yet. Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/finance/summary" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+    usageInstructions: Call with {} for any spending, transaction, category, month or account question, then answer from what it returns.
+    routingTags: [finance, spending, transactions]
+    tags: [finance]
+
+ticketType: finance-brief
+
+workflow:
+  name: Finance Brief
+  workerBot: finance-analyst
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/finance/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/finance/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/finance-routes.js
+    factory: createFinanceRoutes
+    mountPath: /api/finance
+    auth: oidc
+    requiresContext: true
+
+migrations:
+  - migrations/001-finance-stores.sql
+
+ui:
+  static:
+    - toolName: finance-app
+      label: Finance
+      icon: codicon codicon-home
+      iframeUrl: /api/finance/app
+      section: top
+    - toolName: finance-home
+      label: Money
+      icon: codicon codicon-graph-line
+      iframeUrl: /api/finance/
+      section: top
+    - toolName: finance-banks
+      label: Linked banks
+      icon: codicon codicon-plug
+      iframeUrl: /api/finance/?view=banks
+      section: bottom
+    - toolName: finance-trading
+      label: Intelligent Trades
+      icon: codicon codicon-pulse
+      iframeUrl: /api/trading/
+      section: top
+    - toolName: finance-world
+      label: World Intelligence
+      icon: codicon codicon-globe
+      iframeUrl: /api/world/app
+      section: top
+    - toolName: finance-kalshi
+      label: Kalshi Edge
+      icon: codicon codicon-graph
+      iframeUrl: /api/kalshi/
+      section: top
+    - toolName: finance-recap
+      label: Daily recap
+      icon: codicon codicon-notebook
+      iframeUrl: /api/daily-trade-recap/review
+      section: top
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  defaultView: finance-app
+
+summary:
+  path: /api/finance/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+  accepts:
+    - id: review-context
+      contextType: financial-review
+      version: 1
+      surface: finance-home
+      fields:
+        - title
+        - notes
+        - sourceUrl
+
+bots:
+  - agentId: a0000000-0000-0000-0000-000000000044
+    name: finance-analyst
+    persona: personas/finance-analyst.yaml
+    container: finance-bot
+    port: 5000
+    requiresOwnNode: true
+    role: finance/analysis-specialist
+    capabilities: ['personal-finance-brief', 'net-worth-analysis', 'account-balance-aggregation', 'portfolio-holdings-review', 'spending-and-cashflow-analysis', 'budget-tracking']

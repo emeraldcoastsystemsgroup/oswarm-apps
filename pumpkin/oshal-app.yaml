@@ -1,0 +1,212 @@
+name: pumpkin
+suite: ai-creative   # ADR-097: primary catalog shelf (tools keep their own category:)
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: guest-reply
+      unit: in-character reply
+      tier: T2
+      generation: none
+      degrade: template
+displayName: Pumpkin
+description: >-
+  Animated talking jack-o'-lantern Halloween prop — project a glowing procedural
+  pumpkin face into an inflatable, with a lip-syncing mouth. Mimic mode says back
+  what you feed via mic; autonomous mode converses in character as a pumpkin. The
+  swarm can drive it too: pumpkin-bot holds route-backed tools to list the live
+  projector screens and make one speak on command.
+version: 1.4.0
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: active
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: pumpkin
+  ref: main
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+uses:
+  - app-dependencies
+  - test-catalog
+
+bots:
+  - agentId: a0000000-0000-0000-0000-000000000054
+    name: pumpkin-bot
+    persona: personas/pumpkin-bot.yaml
+    role: seasonal/jack-o-lantern-voice
+    capabilities:
+      - halloween-persona
+      - in-character-conversation
+      - spooky-improv
+      - prop-voice
+    jarvisMode: delegate
+    selectorDescriptor: >-
+      Select this bot for anything about the Halloween jack-o'-lantern projection prop.
+      It both VOICES the pumpkin (replying in character to what a guest on the porch said,
+      for the projector to speak and lip-sync) and DRIVES it on command — it can list which
+      projector screens are live and make a named screen speak a line out loud.
+    routingKeywords:
+      - pumpkin
+      - jack-o-lantern
+      - halloween
+      - spooky
+      - trick-or-treat
+      - prop
+      - projector
+
+tools:
+  - name: pumpkin-rooms
+    displayName: Pumpkin Screens
+    type: api
+    category: pumpkin
+    description: List the caller's registered jack-o'-lantern projector screens — room slug, label, and whether the screen is currently live.
+    executor: { executorType: api, apiEndpoint: "GET /api/pumpkin/rooms" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    usageInstructions: >-
+      Read-only. Call it before pumpkin-speak whenever you do not already know which screen to
+      talk on, or when a speak attempt reported that no projector was listening. The returned
+      list is the ONLY source of which screens exist — never guess a room name.
+    routingTags: [pumpkin, prop, projector, status]
+    skills: [prop-voice]
+    tags: [pumpkin, route-backed]
+
+  - name: pumpkin-speak
+    displayName: Speak Through The Pumpkin
+    type: api
+    category: pumpkin
+    description: Make the caller's jack-o'-lantern projector actually say a line out loud, with a facial expression. mode "say" speaks the text verbatim; mode "ask" runs the text through the pumpkin persona and speaks its in-character reply.
+    executor: { executorType: api, apiEndpoint: "POST /api/pumpkin/speak" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        text:
+          type: string
+          description: What to speak (mode "say"), or what a guest said (mode "ask"). Required, non-empty.
+        mode:
+          type: string
+          enum: [say, ask]
+          description: 'say = speak the text verbatim, no LLM. ask = the pumpkin persona replies and that reply is spoken. Default: say.'
+        room:
+          type: string
+          description: Which screen — a room slug or its label. Omit when exactly one screen is live. Pass "*" to speak on every live screen at once.
+        expression:
+          type: string
+          enum: [neutral, happy, mischief, spooky, angry, laugh, surprised]
+          description: Face animation for the line. Ignored when mode is "ask" (the persona picks its own).
+        intensity:
+          type: number
+          description: How big the delivery is, 0.0 calm to 1.0 huge. Ignored when mode is "ask". Default 0.6.
+        preset:
+          type: string
+          description: Optional saved look to push to the same screen(s) immediately before the line.
+      required: [text]
+    usageInstructions: >-
+      This drives a physical device in someone's home, out loud. It FAILS LOUD rather than
+      pretending — a 409 no_live_pumpkin means no projector is registered, projector_not_listening
+      means the room exists but its projector window is closed, and ambiguous_room means two or
+      more screens are live and you must name one (or pass room:"*" to deliberately speak on all
+      of them). Never report that the pumpkin spoke unless the response was ok:true; report the
+      returned error verbatim instead. Speak only on the screen you were asked about.
+    routingTags: [pumpkin, prop, projector, speak, halloween]
+    skills: [prop-voice, halloween-persona]
+    tags: [pumpkin, route-backed]
+
+  - name: pumpkin-stop
+    displayName: Stop The Pumpkin
+    type: api
+    category: pumpkin
+    description: Silence the caller's live jack-o'-lantern projector screen(s) immediately mid-sentence, clear queued speech, and snap the mouth closed.
+    executor: { executorType: api, apiEndpoint: "POST /api/pumpkin/stop" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        room:
+          type: string
+          description: Which screen — a room slug or its label. Omit when exactly one screen is live. Pass "*" to silence every live screen at once.
+    usageInstructions: >-
+      Stops audio playback and mouth animation immediately on the named projector room (or the sole
+      live room when omitted; pass room:"*" to stop every live screen). Fails loud with 409
+      no_live_pumpkin, projector_not_listening, or ambiguous_room when no target screen is attached.
+    routingTags: [pumpkin, prop, projector, stop, silence, quiet]
+    skills: [prop-voice, halloween-persona]
+    tags: [pumpkin, route-backed]
+
+ui:
+  static:
+    - toolName: pumpkin-control
+      label: Pumpkin
+      icon: codicon codicon-flame
+      iframeUrl: /api/pumpkin/app
+      section: top
+
+routes:
+  - module: routes/review.js
+    factory: createReviewRoutes
+    mountPath: /api/pumpkin/review
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/pumpkin/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/pumpkin-routes.js
+    factory: createPumpkinRoutes
+    mountPath: /api/pumpkin
+    auth: service-or-oidc   # what core server.ts mounted (ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+
+migrations:
+  - migrations/084-pumpkin-platform.sql
+  - migrations/094-pumpkin-responses.sql
+  - migrations/104-pumpkin-room-label.sql
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  hideChatPanel: true
+  defaultView: pumpkin-control
+
+summary:
+  path: /api/pumpkin/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: prepare-clip
+      label: Prepare a video clip
+      targetApp: vids
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1

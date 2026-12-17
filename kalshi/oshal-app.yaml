@@ -1,0 +1,308 @@
+name: kalshi
+suite: ai-finance   # ADR-097: primary catalog shelf (tools keep their own category:)
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: quant-walkthrough
+      unit: question
+      tier: T2
+      generation: hosted
+      degrade: template   # the Why walkthrough is deterministic words from the evaluator's numbers; the quant adds conversation
+displayName: Kalshi Prediction Markets
+description: >-
+  Browse Kalshi's open event contracts with a verdict on every one, and ask the quant why a bet is bad
+  or good. Every open market is evaluated like a poker hand —
+  calibrated true probability (from settled-market history) versus price plus fees — and the
+  playable hands are ranked with Kelly-sized stakes and explicit risk flags. Portfolio view and
+  order placement ride the per-user connector, confirm-gated and demo-exchange-first
+  (KALSHI_LIVE_ENABLED gates live money; every order and refusal is audited).
+version: 1.9.1
+status: active
+chatBot: kalshi-quant
+
+bots:
+  - agentId: 0bfe0791-8c27-4267-ba30-b254f45d76b6
+    name: kalshi-quant
+    persona: personas/kalshi-quant.yaml
+    posture: inline
+    role: kalshi/quant
+    capabilities:
+      - market-walkthrough
+      - edge-explanation
+
+uses: [jarvis-briefings, test-catalog, app-dependencies]
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+briefings:
+  - id: playable-hands
+    title: Kalshi playable hands
+    description: New playable scan candidates, subject to your Kalshi alert rules and application access.
+    sessionId: kalshi-alerts
+    defaults: { enabled: true, frequency: as-available, channel: voice }
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: kalshi
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/kalshi/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: [kalshi]
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+egress:
+  - host: api.elections.kalshi.com
+
+theme: light-blue
+
+settings:
+  schema:
+    scanEnabled:
+      type: boolean
+      default: true
+      scope: deployment
+      label: Keep scanning in the background
+    scanIntervalMinutes:
+      type: integer
+      default: 60          # the operator's "like every hour"
+      min: 5
+      max: 1440
+      scope: deployment
+      label: Scan every (minutes)
+    scanOnActivate:
+      type: boolean
+      default: true
+      scope: deployment
+      label: Run one scan shortly after start (so the first open is warm)
+    scanMaxMarketsPaged:
+      type: integer
+      default: 60000       # Kalshi pages 1000 at a time; >99% of the flat feed is parlay legs
+      min: 1000
+      max: 200000
+      scope: deployment
+      label: Markets paged per scan
+    scanMaxMarketsKept:
+      type: integer
+      default: 1500
+      min: 50
+      max: 5000
+      scope: deployment
+      label: Evaluable markets kept per scan
+    staleAfterMinutes:
+      type: integer
+      default: 180
+      min: 5
+      max: 10080
+      scope: deployment
+      label: Label the snapshot stale after (minutes)
+    notifyJarvis:
+      type: boolean
+      default: false        # off until the person switches it on: the scan does its job, Jarvis hears nothing
+      scope: user
+      label: Tell Jarvis when new playable hands appear (off until you switch it on)
+    notifyOutward:
+      type: boolean
+      default: false        # opt-in: an hourly job may not start emailing/texting on its own
+      scope: user
+      label: Also send to my notification channel (email/SMS/Telegram)
+    alertMinEdgeCents:
+      type: number
+      default: 3
+      min: 0
+      max: 50
+      scope: user
+      label: Only alert at or above this net edge (¢)
+    alertMinStrength:
+      type: string
+      default: playable
+      enum: [monster, strong, playable]
+      scope: user
+      label: Minimum hand strength to alert on
+    alertTopN:
+      type: integer
+      default: 5
+      min: 1
+      max: 25
+      scope: user
+      label: Hands named in one alert
+    alertMaxPerDay:
+      type: integer
+      default: 6
+      min: 0
+      max: 48
+      scope: user
+      label: Maximum alerts per day
+
+schedules:
+  - id: background-scan
+    cron: "*/15 * * * *"
+    runsAs: user
+    target: service-route
+    route: /api/kalshi/scan/tick
+    method: POST
+    body: {}
+    timeoutSeconds: 300
+    description: Scan Kalshi's open markets when the snapshot is due. Jarvis hears about new hands only when Tell Jarvis is on in Settings.
+    offer: Keep my Kalshi edge scan fresh.
+
+tools:
+  - name: kalshi_market
+    displayName: Kalshi market walkthrough
+    type: api
+    category: finance
+    description: >-
+      One Kalshi market with the evaluator's full walkthrough: verdict (monster, strong, playable,
+      fold or not evaluable), the side, price vs calibrated chance, fee, net edge, evidence
+      (settled-market count and confidence), book, risk flags, sizing, and the numbers behind them.
+      Read from the last scan, else live from Kalshi. Read-only. Input: {"ticker":"KXRAIN-26OCT31-AUS"}.
+    executor: { executorType: api, apiEndpoint: "GET /api/kalshi/markets/{input.ticker}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [ticker]
+      properties:
+        ticker: { type: string, description: "The Kalshi market ticker, such as KXRAIN-26OCT31-AUS (find one with kalshi_markets)" }
+    usageInstructions: Call it for any question about one market; speak its numbers in cents and percentages and keep its verdict and reasons.
+    routingTags: [kalshi, market, bet, odds, edge, why]
+    skills: [kalshi]
+    tags: [kalshi]
+
+  - name: kalshi_markets
+    displayName: Kalshi markets browse
+    type: api
+    category: finance
+    description: >-
+      The markets the last scan walked, each with its book, close time and verdict headline.
+      Filter by a search word (title, ticker or category), a category, a verdict (all, playable,
+      fold, not-evaluable) and a sort (closes, edge, volume). Read-only.
+      Input: {"q":"rain","category":"Weather","verdict":"all","sort":"edge","limit":20}.
+    executor: { executorType: api, apiEndpoint: "GET /api/kalshi/markets?q={input.q}&category={input.category}&verdict={input.verdict}&sort={input.sort}&limit={input.limit}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        q: { type: string, description: "A word from the market title, ticker or category" }
+        category: { type: string, description: "An exact category name from the list" }
+        verdict: { type: string, enum: [all, playable, fold, not-evaluable] }
+        sort: { type: string, enum: [verdict, closes, edge, volume], description: "verdict (default): priced markets first, strongest and best edge on top" }
+        limit: { type: integer, minimum: 1, maximum: 200, description: "Rows to return (default 300 on the route; ask for fewer)" }
+    usageInstructions: Use it to find a market by words before kalshi_market, or to answer what is open in a category; name the scan's time.
+    routingTags: [kalshi, markets, browse, search]
+    skills: [kalshi]
+    tags: [kalshi]
+
+  - name: kalshi_scan
+    displayName: Kalshi edge scan
+    type: api
+    category: finance
+    description: >-
+      The last background scan: the playable hands ranked by strength and edge, the strategy's
+      stake gate and scorecard, the calibration table's age and the scan's freshness. Read-only. Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/kalshi/scan" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+    usageInstructions: Use it for "what is playable now" questions; say when the scan ran and whether the strategy may stake.
+    routingTags: [kalshi, scan, playable, hands]
+    skills: [kalshi]
+    tags: [kalshi]
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/kalshi/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/kalshi/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/kalshi-routes.js
+    factory: createKalshiRoutes
+    mountPath: /api/kalshi
+    auth: service-or-oidc   # what core server.ts mounted (ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+
+migrations:
+  - migrations/074-kalshi-orders.sql
+  - migrations/075-kalshi-forward-test.sql
+  - migrations/076-kalshi-scan-automation.sql
+  - migrations/077-kalshi-calibration.sql
+
+ui:
+  static:
+    - toolName: kalshi-home
+      label: Kalshi
+      icon: codicon codicon-graph-scatter
+      iframeUrl: /api/kalshi/
+      section: top
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - calendar
+    - addressbook
+    - logs
+    - operations
+  defaultView: kalshi-home
+
+summary:
+  path: /api/kalshi/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+integrations:
+  offers:
+    - id: review-finance
+      label: Review with Finance
+      targetApp: finance
+      targetAction: review-context
+      contextType: financial-review
+      version: 1
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: review-research
+      label: Research with Trading
+      targetApp: intelligent-trades
+      targetAction: review-research
+      contextType: research-brief
+      version: 1
+    - id: prepare-recap
+      label: Prepare a trade recap
+      targetApp: daily-trade-recap
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1

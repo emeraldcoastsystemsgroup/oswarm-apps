@@ -1,0 +1,198 @@
+name: camera
+suite: ai-creative   # ADR-097: primary catalog shelf (remote capture = content creation)
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: camera-nl-control
+      unit: camera instruction
+      tier: T1
+      generation: none
+      degrade: disable
+displayName: Camera Ops
+description: >-
+  Remote camera control — connect to a GoPro (and other Wi-Fi/USB cameras) and
+  drive it: start/stop recording, take photos, switch modes, change settings, and
+  run a low-latency preview. A control concierge turns natural language into one
+  validated command; a human confirms anything destructive. Sim engine built in,
+  real GoPro (Open GoPro HTTP) at the camera node. Does not read SmartThings
+  devices, smart-home cameras, or refrigerator/appliance interior cameras (Smart
+  Home handles those).
+version: 1.2.1
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: active
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: camera
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/camera/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+uses:
+  - app-dependencies
+  - test-catalog
+
+bots:
+  - agentId: b0200000-0000-0000-0000-000000000001
+    name: camera-operator
+    persona: personas/camera-operator.yaml
+    role: devices/camera-control
+    capabilities:
+      - camera-control-intent
+      - camera-status-briefing
+      - capture-planning
+
+tools:
+  - name: camera-status
+    displayName: Camera Status
+    type: api
+    category: devices
+    description: Read the selected camera's live state — status, mode, recording, battery, SD headroom, preview.
+    executor: { executorType: api, apiEndpoint: "GET /api/camera/state" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    usageInstructions: >-
+      Read-only. Use the returned telemetry as the only source of camera state.
+    routingTags: [camera, status, telemetry]
+    skills: [camera-status-briefing]
+    tags: [camera, route-backed]
+
+  - name: camera-fleet-status
+    displayName: Camera Fleet Status
+    type: api
+    category: devices
+    description: List every camera in the fleet — engine kind, online/offline, model, mode, recording, battery.
+    executor: { executorType: api, apiEndpoint: "GET /api/camera/fleet" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    usageInstructions: >-
+      Read-only. The fleet listing is the only source of which cameras exist and which are reachable.
+    routingTags: [camera, fleet, status]
+    skills: [camera-status-briefing]
+    tags: [camera, route-backed]
+
+  - name: control-camera
+    displayName: Control Camera
+    type: api
+    category: devices
+    description: Issue one camera command (record/stop/photo/setMode/preview/connect). Destructive ops (delete-all) are confirmation-gated by the route.
+    executor: { executorType: api, apiEndpoint: "POST /api/camera/control" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        cameraId: { type: string }
+        op: { type: string }
+        mode: { type: string }
+        presetId: { type: number }
+        setting: { type: number }
+        option: { type: number }
+        confirm: { type: boolean }
+      required: [op]
+    usageInstructions: >-
+      Call with {op} (and cameraId; defaults to sim-1). Non-destructive ops run immediately;
+      deleteAll returns 428 until re-sent with confirm:true.
+    routingTags: [camera, control, record, photo]
+    skills: [camera-control-intent]
+    tags: [camera, route-backed]
+
+  - name: camera-assistant
+    displayName: Camera Assistant
+    type: api
+    category: devices
+    description: Ask the camera-operator concierge to interpret a natural-language instruction into one validated camera command and execute it (non-destructive).
+    executor: { executorType: api, apiEndpoint: "POST /api/camera/chat" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        message: { type: string }
+        cameraId: { type: string }
+      required: [message]
+    usageInstructions: >-
+      Call with {message}. The reply contains the spoken response plus which op (if any) was executed.
+    routingTags: [camera, assistant, control]
+    skills: [camera-control-intent, camera-status-briefing]
+    tags: [camera, route-backed]
+
+ui:
+  static:
+    - toolName: camera-ops
+      label: Camera Ops
+      icon: codicon codicon-device-camera-video
+      iframeUrl: /api/camera/app
+      section: top
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/camera/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/camera/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/camera-routes.js
+    factory: createCameraRoutes
+    mountPath: /api/camera
+    auth: service-or-oidc   # what core server.ts mounted (ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  hideChatPanel: true
+  defaultView: camera-ops
+
+summary:
+  path: /api/camera/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a diagnostic brief
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1

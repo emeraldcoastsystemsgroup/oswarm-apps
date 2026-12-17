@@ -1,0 +1,45 @@
+name: intelligent-sports
+kind: group
+suite: ai-productivity   # ADR-097: primary catalog shelf, with its fantasy-football member (operator decision Q4)
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features: []   # no model in the loop (T0)
+displayName: Intelligent Sports
+description: >-
+  One front door for sport: manage your own fantasy football team, and follow a team's next game
+  with an odds maker that is graded on closing-line value before it may stake anything. Each
+  destination remains owned by its member app.
+version: 1.0.3
+status: active
+scope: public
+theme: light-blue
+chatBot: fantasy-quant
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: intelligent-sports
+  ref: main
+
+dependencies:
+  required:
+    apps:
+      - fantasy-football
+      - sports-edge
+    connectors: []
+  optional:
+    apps: []
+    connectors: [espn-fantasy]
+
+toolbar:
+  - { app: fantasy-football, surface: fantasy-football }
+  - { app: sports-edge,      surface: sports-edge-home,   group: Odds }
+
+ribbon:
+  defaultView: fantasy-football
+  hideFrameworkItems:
+    - tickets
+    - calendar
+    - addressbook
+    - logs
+    - operations

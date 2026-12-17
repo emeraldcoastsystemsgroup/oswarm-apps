@@ -1,0 +1,969 @@
+name: little-monsters
+suite: ai-home   # ADR-097: primary catalog shelf (tools keep their own category:)
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: lecture-study-materials
+      unit: lecture study pack
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: lecture-recording-pipeline
+      unit: lecture recording ticket
+      tier: T4
+      generation: none
+      degrade: disable
+    - id: study-set-generation
+      unit: flashcard set or quiz
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: tutoring-turn
+      unit: tutoring turn
+      tier: T3
+      generation: hosted
+      degrade: disable
+    - id: personalized-test-prep
+      unit: personalized topic training pack
+      tier: T2
+      generation: hosted
+      degrade: template
+displayName: Little Monsters
+description: >-
+  Voice-first ADHD study companion for K-12 students. SAT and ACT Study Lab
+  provides a student progress dashboard, shared question bank, private answer and timing records,
+  saved topic training packs, timed diagnostics, focused practice, and shortcut lessons
+  taught on video by the app's monsters at /api/education/test-prep. Record lectures, then
+  make flashcards, a practice quiz or a summary of the lecture as a PDF from
+  them; read the student's class textbooks (list their books, read a chapter,
+  make chapter flashcards and a lesson summary); keep the student's classes,
+  schedule and action items (reminders) on
+  their school calendar; and chat with a Socratic tutor grounded only in
+  caller-owned or teacher/admin-approved class material through per-material
+  RAG collections.
+version: 1.9.2
+lastingStorage: true
+chatBot: class-tutor # Concierge the cockpit offers beside this application's screens.
+
+authorization:
+  version: 1
+  catalog: authorization.yaml
+  roleTemplates:
+    - id: student
+      version: 3
+      label: Student
+      members:
+        - app: little-monsters
+          role: student
+        - app: presentations
+          role: 'admin'
+        - app: circuit-lab
+          role: '@app-admin'
+        - app: email-summarizer
+          role: '@app-admin'
+    - id: teacher
+      version: 3
+      label: Teacher
+      members:
+        - app: little-monsters
+          role: teacher
+        - app: presentations
+          role: 'admin'
+        - app: circuit-lab
+          role: '@app-admin'
+        - app: email-summarizer
+          role: '@app-admin'
+    - id: admin
+      version: 3
+      label: School administrator
+      members:
+        - app: little-monsters
+          role: admin
+        - app: presentations
+          role: 'admin'
+        - app: circuit-lab
+          role: '@app-admin'
+        - app: email-summarizer
+          role: '@app-admin'
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+artifacts:
+  accepts:
+    - id: tutor
+      label: Ask the Tutor about it
+      icon: 🧑‍🏫
+      types: [image/*, application/pdf]
+      mode: open
+    - id: class-material
+      label: File into a class
+      icon: 📚
+      keywords: [class, classroom, handout, material, school]
+      useWhen: Choose a class before filing this owner-bound image or PDF as a class material.
+      types: [image/*, application/pdf]
+      mode: open
+status: active
+ragCollections:
+  - "lm-class-*"
+  - "lm-cls-*"
+  - "lm-prv-*"
+  - "lm-shr-*"
+  - "lm-material-*"
+  - "lm-global-*"
+scope: public
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: little-monsters
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/little-monsters/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+uses:
+  - bound-workflow-results # prompt-containment imports the shared orchestration module
+  - application-authorization
+  - experience-roles
+  - test-catalog
+  - deck-generation
+  - voice
+  - rag
+  - tool-registry
+  - storage
+  - app-dependencies   # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+
+skillProfiles:
+  summarize:
+    pattern: class-notes
+    instructions: >-
+      Turn the lecture transcript into study notes a K-12 student can revise from. Use plain,
+      grade-appropriate language. Pull out the key concepts, define every new term, capture any
+      formulas with a worked example, and list the homework/assignments mentioned. Where the
+      class knowledge base supports a point, cite the source (e.g. "See textbook Chapter 5,
+      p.47"). Do not invent facts, dates, or assignments that are not in the transcript.
+    sections:
+      - key-concepts
+      - definitions
+      - formulas-and-examples
+      - homework-and-assignments
+    outputContract: markdown study notes, concept-first
+
+dependencies:
+  required:
+    apps:
+      - presentations
+      - circuit-lab
+      - email-summarizer
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+egress:
+  - host: openlibrary.org
+  - host: covers.openlibrary.org
+  - host: api.crossref.org
+  - host: doi.org
+  - host: dx.doi.org
+  - host: en.wikipedia.org
+  - host: '*.wikipedia.org'
+  - host: www.britannica.com
+  - host: www.nationalgeographic.com
+  - host: kids.nationalgeographic.com
+  - host: science.nasa.gov
+  - host: www.nasa.gov
+
+settings:
+  schema:
+    dailyGoalMinutes:
+      type: integer
+      default: 30
+      label: Daily study goal (minutes)
+    gamesRequireStudy:
+      type: boolean
+      default: true
+      label: Require study time before the games arcade unlocks
+    readAloudVoice:
+      type: string
+      default: gemini-tts
+      label: Read-aloud voice provider
+
+bots:
+  - agentId: ed000000-0000-0000-0000-000000000001
+    name: lecture-scribe
+    persona: personas/lecture-scribe.yaml
+    role: education/lecture-processing
+    capabilities: [audio-transcription, note-generation, assignment-extraction, flashcard-generation, knowledge-indexing]
+  - agentId: ed000000-0000-0000-0000-000000000002
+    name: class-tutor
+    posture: inline
+    routingKeywords:
+      - practice quiz
+      - quiz for my kid
+      - homework help
+      - homework
+      - study guide
+      - flashcards
+      - my kid
+      - for my son
+      - for my daughter
+      - little monsters
+      - my classes
+      - new class
+      - add a class
+      - add class
+      - add my class
+      - my assignments
+      - assignments due
+      - school reminder
+      - study reminder
+      - school action items
+      - school calendar
+      - my school
+      - homework list
+      - lecture
+      - lectures
+      - my lecture
+      - the lecture
+      - lecture summary
+      - lecture as a pdf
+      - notes as a pdf
+      - lecture notes
+      - practice quiz on
+      - my textbook
+      - math book
+      - my math book
+      - from chapter
+      - lesson summary
+      - my books
+      - my textbooks
+      - textbook
+      - class books
+      - school books
+    persona: personas/class-tutor.yaml
+    role: education/tutor
+    capabilities: [tutoring, socratic-method, subject-expertise, rag-query, text-to-speech]
+  - agentId: ed000000-0000-0000-0000-000000000007
+    name: test-prep-coach
+    persona: personas/test-prep-coach.yaml
+    role: education/test-prep
+    capabilities: [tutoring, test-preparation, study-planning, training-generation]
+    routingKeywords: [SAT prep, ACT prep, SAT practice, ACT practice, test prep progress, SAT shortcuts, ACT shortcuts, test prep training]
+  - agentId: ed000000-0000-0000-0000-000000000003
+    name: quiz-master
+    persona: personas/quiz-master.yaml
+    role: education/assessment
+    capabilities: [quiz-generation, assessment, bloom-taxonomy, performance-analysis]
+  - agentId: ed000000-0000-0000-0000-000000000004
+    name: textbook-librarian
+    persona: personas/textbook-librarian.yaml
+    role: education/knowledge-management
+    capabilities: [pdf-ingestion, knowledge-management, content-indexing, quality-verification]
+  - agentId: ed000000-0000-0000-0000-000000000005
+    name: study-coach
+    persona: personas/study-coach.yaml
+    role: education/planning
+    capabilities: [study-planning, performance-analysis, motivation, scheduling]
+  - agentId: ed000000-0000-0000-0000-000000000006
+    name: writing-coach
+    persona: personas/writing-coach.yaml
+    role: education/writing
+    capabilities: [writing-feedback, essay-structure, grammar-guidance, rubric-analysis]
+
+tools:
+  - name: lm-test-prep-progress
+    displayName: My SAT and ACT Progress
+    type: api
+    category: education
+    description: Read the student's saved test-prep accuracy, speed, focus skills, practice history and study plan. Returns the Study Lab link for lessons, videos and timed practice.
+    executor: { executorType: api, apiEndpoint: "GET /api/education/prep/progress" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        exam: { type: string, enum: [SAT, ACT] }
+        science: { type: boolean, description: "Include optional ACT Science skills." }
+      required: [exam]
+    usageInstructions: Read before describing test-prep progress. Link studyUrl for diagnostics, lessons and practice. These are raw original-practice results, not official or predicted scaled scores. Never infer mastery from a watched video or one diagnostic answer.
+    routingTags: [education, sat, act, test-prep]
+    tags: [education, route-backed]
+  - name: lm-test-prep-topics
+    displayName: SAT and ACT Training Topics
+    type: api
+    category: education
+    description: Find supported SAT/ACT topic IDs, sections, tips, limitations and related foundation lesson IDs.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/education/prep/topics
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        exam:
+          type: string
+          enum:
+            - SAT
+            - ACT
+        query:
+          type: string
+          maxLength: 120
+      required:
+        - exam
+    usageInstructions: >-
+      Call before creating training or choosing a practice skill. Use topic ids for training and lessonId for
+      focused practice.
+    routingTags:
+      - education
+      - sat
+      - act
+      - test-prep
+    tags:
+      - education
+      - route-backed
+  - name: lm-test-prep-start
+    displayName: Prepare SAT or ACT Practice
+    type: api
+    category: education
+    description: >-
+      Save a private diagnostic, focused practice or full-length pacing session ready for the student. Timer
+      starts only when the student presses Begin practice.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/education/prep/launch
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        exam:
+          type: string
+          enum:
+            - SAT
+            - ACT
+        mode:
+          type: string
+          enum:
+            - diagnostic
+            - practice
+            - simulation
+        skill:
+          type: string
+          description: Optional foundation lessonId returned by topics or progress.
+        science:
+          type: boolean
+        multiplier:
+          type: number
+          enum:
+            - 1
+            - 1.5
+            - 2
+      required:
+        - exam
+        - mode
+    usageInstructions: >-
+      Call once when asked for practice. For weak areas read progress first; omit skill to target the focus
+      queue. Return practiceUrl exactly. Never answer the questions for the student or promise an official
+      score.
+    routingTags:
+      - education
+      - sat
+      - act
+      - test-prep
+    tags:
+      - education
+      - route-backed
+  - name: lm-test-prep-answers
+    displayName: My Test Prep Answer History
+    type: api
+    category: education
+    description: >-
+      Read the caller’s latest graded answer records: correctness, active question time, confidence, flags,
+      mistake category and reflection. Includes review links.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/education/prep/answers
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        exam:
+          type: string
+          enum:
+            - SAT
+            - ACT
+        skill:
+          type: string
+      required:
+        - exam
+    usageInstructions: >-
+      Use for completed-practice review or slow-question analysis. These are this student’s saved records. Do
+      not invent timing or results; use reviewUrl to inspect the finished session.
+    routingTags:
+      - education
+      - sat
+      - act
+      - test-prep
+    tags:
+      - education
+      - route-backed
+  - name: lm-test-prep-create-training
+    displayName: Create My Test Prep Training
+    type: api
+    category: education
+    description: >-
+      Create and save a private topic training pack with lesson steps, worked examples, recall cards, tips and
+      relevant practice links. Guided packs use the reviewed method library; personalized packs ask the study
+      model for a tailored explanation.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/education/prep/training
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        exam:
+          type: string
+          enum:
+            - SAT
+            - ACT
+        strategyIds:
+          type: array
+          items:
+            type: string
+          minItems: 1
+          maxItems: 3
+          uniqueItems: true
+        mode:
+          type: string
+          enum:
+            - guided
+            - personalized
+        goal:
+          type: string
+          maxLength: 300
+      required:
+        - exam
+        - strategyIds
+    usageInstructions: >-
+      Find topic IDs with topics first. Use guided unless the student asks for a tailored explanation. Include
+      only a learning goal, not personal details. Return trainingUrl exactly; creation succeeds only with a
+      returned id. Existing progress and the shared bank are unchanged.
+    routingTags:
+      - education
+      - sat
+      - act
+      - test-prep
+    tags:
+      - education
+      - route-backed
+  - name: lm-test-prep-my-training
+    displayName: My Saved Test Prep Training
+    type: api
+    category: education
+    description: List the caller’s saved topic training packs, reviewed cards, notes and completion state.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/education/prep/training
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        exam:
+          type: string
+          enum:
+            - SAT
+            - ACT
+      required:
+        - exam
+    usageInstructions: >-
+      Read before resuming an existing pack. Return its trainingUrl exactly. Lesson completion means study
+      activity, not demonstrated mastery.
+    routingTags:
+      - education
+      - sat
+      - act
+      - test-prep
+    tags:
+      - education
+      - route-backed
+  - name: lm-test-prep-training-content
+    displayName: Read My Test Prep Training
+    type: api
+    category: education
+    description: Read one caller-owned saved training pack, its source methods, examples, recall cards and progress.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/education/prep/training/{input.trainingId}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        trainingId:
+          type: string
+          format: uuid
+      required:
+        - trainingId
+    usageInstructions: >-
+      Use the id from my-training or create-training. Teach from this saved content and link its sources. Never
+      read another student’s content.
+    routingTags:
+      - education
+      - sat
+      - act
+      - test-prep
+    tags:
+      - education
+      - route-backed
+  - name: lm-test-prep-save-training
+    displayName: Save My Training Reflection
+    type: api
+    category: education
+    description: Save the caller’s training note, a reviewed recall card or a student-reported lesson completion.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/education/prep/training/{input.trainingId}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        trainingId:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          minimum: 0
+        action:
+          type: string
+          enum:
+            - note
+            - review-card
+            - complete
+        cardId:
+          type: string
+        note:
+          type: string
+          maxLength: 1000
+      required:
+        - trainingId
+        - revision
+        - action
+    usageInstructions: >-
+      Read training-content for the current revision. Save only the note or study activity the student reports.
+      Do not mark mastery or completion on their behalf without their request. On conflict reload rather than
+      overwriting.
+    routingTags:
+      - education
+      - sat
+      - act
+      - test-prep
+    tags:
+      - education
+      - route-backed
+  - name: lm-test-prep-save-plan
+    displayName: Save My SAT and ACT Study Plan
+    type: api
+    category: education
+    description: Save the caller’s test choice, daily study budget and optional test date.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/education/prep/profile
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        exam:
+          type: string
+          enum:
+            - SAT
+            - ACT
+        dailyMinutes:
+          type: integer
+          enum:
+            - 10
+            - 15
+            - 20
+            - 30
+        testDate:
+          type: string
+          description: YYYY-MM-DD or empty string when not set.
+      required:
+        - exam
+        - dailyMinutes
+        - testDate
+    usageInstructions: >-
+      Read progress first to retain settings the student did not change. Use the date and budget they requested.
+      Return studyUrl.
+    routingTags:
+      - education
+      - sat
+      - act
+      - test-prep
+    tags:
+      - education
+      - route-backed
+  - name: lm-my-classes
+    displayName: My Classes
+    type: api
+    category: education
+    description: The person's Little Monsters classes (the ones they created or are enrolled in), each with its class_id, name, subject, grade, teacher and schedule.
+    executor: { executorType: api, apiEndpoint: "GET /api/education/classes" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} before naming any class, and to find a class_id. An empty list means the person has no classes yet; offer lm-add-class.
+    routingTags: [school, classes, education]
+    tags: [education, route-backed]
+  - name: lm-add-class
+    displayName: Add Class
+    type: api
+    category: education
+    description: Add a class to the person's Little Monsters and enroll them in it. Held for the person's approval.
+    cardText: Adds this class to your Little Monsters.
+    executor: { executorType: api, apiEndpoint: "POST /api/education/classes" }
+    defaultAuthMode: auto
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120, description: "The class name as the person said it (Biology, Period 3 English)." }
+        subject: { type: string, minLength: 1, maxLength: 80, description: "The subject (Biology, Math, English). Use the name when the person gave nothing else." }
+        gradeLevel: { type: string, maxLength: 40 }
+        teacherName: { type: string, maxLength: 120 }
+        schedule: { type: string, maxLength: 200, description: "When it meets, in the person's words (Tuesdays and Thursdays at 10am)." }
+        room: { type: string, maxLength: 80 }
+        description: { type: string, maxLength: 1000 }
+      required: [name, subject]
+    usageInstructions: Call once per class the person asked to add. Read lm-my-classes first and never add a class whose name is already listed. The approval card is the person's confirmation; never call it again because they said yes. Say a class is added only when its result shows a classId.
+    routingTags: [school, classes, education]
+    tags: [education, route-backed]
+  - name: lm-my-schedule
+    displayName: My School Calendar
+    type: api
+    category: education
+    description: The person's Little Monsters calendar - their own reminders and study sessions plus the due dates, quizzes and tests of their classes - each with event_id, title, event_type, event_date, event_time and class_name.
+    executor: { executorType: api, apiEndpoint: "GET /api/education/calendar" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} for anything about what is coming up, due, scheduled or on their list, and to find an event_id before removing one. Answer only from what it returns, using the date on this turn's Current time line for "today" and "this week".
+    routingTags: [school, schedule, education]
+    tags: [education, route-backed]
+  - name: lm-my-assignments
+    displayName: My Assignments
+    type: api
+    category: education
+    description: The assignments of the person's classes, soonest due first, each with title, class_name, assignment_type, due_date and status.
+    executor: { executorType: api, apiEndpoint: "GET /api/education/assignments" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks about homework, assignments or what is due.
+    routingTags: [school, assignments, education]
+    tags: [education, route-backed]
+  - name: lm-add-reminder
+    displayName: Add to My School Calendar
+    type: api
+    category: education
+    description: Put one item on the person's own Little Monsters calendar - an action item, reminder, study session, due date, quiz or test. Held for the person's approval.
+    cardText: Adds this item to your Little Monsters calendar.
+    executor: { executorType: api, apiEndpoint: "POST /api/education/calendar" }
+    defaultAuthMode: auto
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200, description: "The item in the person's words (Finish the lab write-up)." }
+        eventDate: { type: string, minLength: 10, maxLength: 10, description: "The day, as YYYY-MM-DD (2026-10-21). Use the date on this turn's Current time line to resolve today, tomorrow or a weekday." }
+        eventTime: { type: string, maxLength: 8, description: "Optional time of day, 24-hour HH:MM (15:30). Leave it out when the person gave no time." }
+        eventType: { type: string, enum: [reminder, study-session, assignment, quiz, test, custom], description: "reminder for an action item or to-do; study-session for planned study; assignment, quiz or test for something due." }
+        classId: { type: string, format: uuid, description: "Optional. The class_id from lm-my-classes when the item belongs to one of the person's classes, never a class name." }
+        description: { type: string, maxLength: 1000, description: "Optional. Only a note the person asked to keep, in their own words." }
+      required: [title, eventDate, eventType]
+    usageInstructions: Call once per item; a list of action items is one call per item, each with its own date (ask for a date only when the person gave none and none is implied). Each call makes one card, so name only the items you made a card for in this reply. Never call it again for an item already proposed or saved, or because the person said yes. Say an item is saved only when its result shows an eventId.
+    routingTags: [school, reminders, education]
+    tags: [education, route-backed]
+  - name: lm-remove-reminder
+    displayName: Remove from My School Calendar
+    type: api
+    category: education
+    description: Remove one item the person added to their own Little Monsters calendar. Held for the person's approval.
+    cardText: Removes this item from your Little Monsters calendar.
+    executor: { executorType: api, apiEndpoint: "DELETE /api/education/calendar/{input.eventId}" }
+    defaultAuthMode: auto
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        eventId: { type: string, format: uuid, description: "Call lm-my-schedule first: the event_id exactly as it lists it, never the title." }
+      required: [eventId]
+    usageInstructions: Read lm-my-schedule first and send the event_id of the item the person named. Class due dates set by a teacher cannot be removed here.
+    routingTags: [school, reminders, education]
+    tags: [education, route-backed]
+  - name: lm-my-lectures
+    displayName: My Lectures
+    type: api
+    category: education
+    description: The person's most recent lectures across their classes, newest first, each with lecture_id, class_id, class_name, lecture_date, flashcard_set_id and whether notes, slides, a transcript and a recording exist.
+    executor: { executorType: api, apiEndpoint: "GET /api/education/lectures/recent" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} to find a lecture the person names ("today's lecture", "my photosynthesis lecture") and its lecture_id, class_id and flashcard_set_id before any other lecture tool.
+    routingTags: [school, lectures, education]
+    tags: [education, route-backed]
+  - name: lm-lecture-notes
+    displayName: Lecture Notes
+    type: api
+    category: education
+    description: One lecture's study notes (markdown) and transcript.
+    executor: { executorType: api, apiEndpoint: "GET /api/education/lectures/{input.lectureId}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        lectureId: { type: string, format: uuid, description: "The lecture_id from lm-my-lectures, never a title." }
+      required: [lectureId]
+    usageInstructions: Read lm-my-lectures first. Use the notes to summarise or answer questions about the lecture; quote only what they say.
+    routingTags: [school, lectures, education]
+    tags: [education, route-backed]
+  - name: lm-make-flashcards
+    displayName: Make Flashcards
+    type: api
+    category: education
+    description: Generate a new flashcard set for one of the person's own classes, grounded in that class's material, focused on a topic when given, or made from one chapter of a class book (materialId + chapter).
+    executor: { executorType: api, apiEndpoint: "POST /api/education/flashcards/generate" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        classId: { type: string, format: uuid, description: "The class_id from lm-my-classes, lm-my-lectures or lm-my-books." }
+        topic: { type: string, maxLength: 200, description: "Optional focus, such as the lecture's topic (photosynthesis)." }
+        count: { type: integer, minimum: 3, maximum: 20 }
+        materialId: { type: string, format: uuid, description: "A book's materialId from lm-my-books, to make the cards from one of its chapters (with chapter and that book's classId)." }
+        chapter: { type: integer, minimum: 1, maximum: 99, description: "The chapter number, with materialId." }
+      required: [classId]
+    usageInstructions: Call once when the person asks for new flashcards. For a book chapter pass the book's classId, materialId and chapter from lm-my-books. Give the answer's studyUrl exactly as returned (a relative link starting /api/education/) as a markdown link named "Study the flashcards". Never write any other URL or host for it.
+    routingTags: [school, flashcards, education]
+    tags: [education, route-backed]
+  - name: lm-make-quiz
+    displayName: Make a Practice Quiz
+    type: api
+    category: education
+    description: Generate a multiple-choice practice quiz for one of the person's classes, grounded in the class material and focused on a topic when given.
+    executor: { executorType: api, apiEndpoint: "POST /api/education/quiz/generate" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        classId: { type: string, format: uuid, description: "The class_id from lm-my-classes or lm-my-lectures." }
+        topic: { type: string, maxLength: 200, description: "Optional focus, such as the lecture's topic." }
+        count: { type: integer, minimum: 3, maximum: 10 }
+      required: [classId]
+    usageInstructions: Call once when the person asks for a quiz. Show the questions and choices (the answers are not returned and are never invented), then give the answer's quizUrl exactly as returned (a relative link starting /api/education/) as a markdown link named "Take the quiz" so they can answer and get it graded. Never write any other URL or host for it.
+    routingTags: [school, quiz, education]
+    tags: [education, route-backed]
+  - name: lm-lecture-summary-pdf
+    displayName: Lecture Summary PDF
+    type: api
+    category: education
+    description: Make a PDF of one lecture's summary notes and save it to the person's files.
+    executor: { executorType: api, apiEndpoint: "POST /api/education/lectures/{input.lectureId}/summary-pdf" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        lectureId: { type: string, format: uuid, description: "The lecture_id from lm-my-lectures, never a title." }
+      required: [lectureId]
+    usageInstructions: Read lm-my-lectures first. The answer has downloadUrl and fileName; give the person the downloadUrl as a markdown link named with the fileName. Say the PDF is ready only when the answer has a downloadUrl.
+    routingTags: [school, lectures, pdf, education]
+    tags: [education, route-backed]
+  - name: lm-my-books
+    displayName: My Books
+    type: api
+    category: education
+    description: The books (class materials) the person can read in their classes, each with its materialId, title, class and subject.
+    executor: { executorType: api, apiEndpoint: "GET /api/education/my-books" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call before reading or making cards from a book. When the person's words match more than one book or class (two math books, two math classes), ask which one and name the choices; do not pick one.
+    routingTags: [school, textbooks, education]
+    tags: [education, route-backed]
+  - name: lm-book-chapter
+    displayName: Book Chapter
+    type: api
+    category: education
+    description: One chapter of a class book - its heading and text - or, when the chapter is not found, the chapter headings the book has.
+    executor: { executorType: api, apiEndpoint: "GET /api/education/materials/{input.materialId}/chapters/{input.chapter}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        materialId: { type: string, format: uuid, description: "The book's materialId from lm-my-books, never a title." }
+        chapter: { type: integer, minimum: 1, maximum: 99, description: "The chapter number." }
+      required: [materialId, chapter]
+    usageInstructions: Read lm-my-books first. Write lesson summaries and answers from the chapter text only. When found is false, say the chapter was not found and list the chapters it has (or that its text has no chapter headings).
+    routingTags: [school, textbooks, education]
+    tags: [education, route-backed]
+
+ui:
+  static:
+    - { toolName: lm-test-prep, label: SAT & ACT, icon: codicon codicon-mortar-board, iframeUrl: /api/education/test-prep, section: top }
+    - { toolName: lm-dashboard,     label: Class dashboard,   icon: codicon codicon-home,        iframeUrl: /api/education/dashboard,        section: top }
+    - { toolName: lm-myday,         label: My Day,            icon: codicon codicon-calendar,            iframeUrl: /api/education/my-day,           section: top }
+    - { toolName: lm-tutor,         label: Tutor,             icon: codicon codicon-comment-discussion,  iframeUrl: /api/education/tutor,            section: top }
+    - { toolName: lm-flashcards,    label: Flashcards,        icon: codicon codicon-versions,            iframeUrl: /api/education/flashcards-hub,   section: top }
+    - { toolName: lm-arcade,        label: Games,             icon: codicon codicon-game,                iframeUrl: /api/education/arcade,           section: top }
+    - { toolName: lm-monsters,      label: My Monsters,       icon: codicon codicon-heart,               iframeUrl: /api/education/my-monsters,      section: top }
+    - { toolName: lm-recorder,      label: Record,            icon: codicon codicon-record,              iframeUrl: /api/education/recorder,         section: top }
+    - { toolName: lm-presentations, label: Presentations,     icon: codicon codicon-graph,               iframeUrl: /api/education/presentation, section: top }
+    - { toolName: lm-timelines,     label: Timelines,         icon: codicon codicon-history,             iframeUrl: /api/education/timelines,        section: top }
+    - { toolName: lm-formula-lab,   label: Formula Lab,       icon: codicon codicon-symbol-operator,     iframeUrl: /api/education/formula-lab,      section: top }
+    - { toolName: lm-stem,          label: STEM Helpers,      icon: codicon codicon-beaker,              iframeUrl: /api/education/stem-helpers,     section: top }
+    - { toolName: lm-citations,     label: Citations,         icon: codicon codicon-quote,               iframeUrl: /api/education/citations,        section: top }
+    - { toolName: lm-files,         label: My Files,          icon: codicon codicon-folder,              iframeUrl: /api/education/files,            section: top }
+    - { toolName: lm-email,         label: Email,             icon: codicon codicon-mail,                iframeUrl: /api/education/email,            section: top }
+    - { toolName: lm-teacher,       label: Teacher,           icon: codicon codicon-mortar-board,        iframeUrl: /api/education/teacher,          section: bottom }
+    - { toolName: lm-voice-settings, label: Voice,            icon: codicon codicon-unmute,              iframeUrl: /api/education/voice-settings,   section: bottom }
+  dynamic:
+    source: lm_classes
+    where: "status = 'active'"
+    toolNameTemplate: "lm-class-{class_id_prefix}"
+    labelField: name
+    icon: codicon codicon-book
+    iframeUrlTemplate: /api/education/class?classId={class_id}
+    section: top
+    visibility:
+      endpoint: /api/education/class-tool-keys
+      pattern: "lm-*"
+
+routes:
+  - module: routes/review.js
+    factory: createReviewRoutes
+    mountPath: /api/little-monsters/review
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/little-monsters/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/little-monsters/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - { module: routes/education-routes.js,          factory: createEducationRoutes,         mountPath: /api/education, requiresAuth: true,  requiresContext: true }
+  - { module: routes/education-calendar-routes.js,  factory: createEducationCalendarRoutes, mountPath: /api/education, requiresAuth: true,  requiresContext: true }
+  - { module: routes/education-voice-routes.js,     factory: createEducationVoiceRoutes,    mountPath: /api/education, requiresAuth: true,  requiresContext: false }
+
+migrations:
+  - migrations/019-education-platform.sql
+  - migrations/020-seed-education-bots.sql
+  - migrations/021-calendar-and-notifications.sql
+  - migrations/024-lecture-slides.sql
+  - migrations/025-calendar-google-sync.sql
+  - migrations/026-education-identity.sql
+  - migrations/027-class-publishing.sql
+  - migrations/028-class-materials.sql
+  - migrations/029-material-sharing.sql
+  - migrations/030-multi-tenant.sql
+  - migrations/031-tenant-domain-uniqueness.sql
+  - migrations/032-oidc-principal-binding.sql
+  - migrations/033-flashcard-set-ownership.sql
+  - migrations/034-material-rag-lifecycle.sql
+  - migrations/035-enrollment-tenant-invariant.sql
+  - migrations/036-authoritative-progress.sql
+  - migrations/037-authorization-audit.sql
+  - migrations/038-rewards.sql
+  - migrations/039-test-prep.sql
+  - migrations/040-test-prep-records.sql
+  - migrations/041-test-prep-bank.sql
+  - migrations/042-reference-features.sql
+  - migrations/native/001-little-monsters.sql
+nativeMigrations:
+  - id: migrations/020-seed-education-bots.sql
+    native: skip
+    reason: "It seeds the platform's agents and persona_layers tables, which are not package tables; the native kernel registers the six bots from this manifest's bots: block."
+  - id: migrations/031-tenant-domain-uniqueness.sql
+    native: skip
+    reason: "Its unique lower(domain) index is in migrations/native/001-little-monsters.sql; the DO block that refuses duplicate historical domains is PostgreSQL-only and a fresh native scope has none."
+  - id: migrations/032-oidc-principal-binding.sql
+    native: skip
+    reason: "Its external_issuer column and (external_issuer, external_id) unique index are in migrations/native/001-little-monsters.sql; the native kernel has no DROP INDEX, and the retired subject-only index 026 created admits one learner per subject in a person's own native scope, which is that person."
+  - id: migrations/033-flashcard-set-ownership.sql
+    native: skip
+    reason: "Its owner_student_id column and private-owner index are in migrations/native/001-little-monsters.sql; its DO-guarded NOT VALID constraints are PostgreSQL-only."
+  - id: migrations/035-enrollment-tenant-invariant.sql
+    native: skip
+    reason: "Its enrollment tenant_id column and the (student_id, tenant_id) and (class_id, tenant_id) unique indexes are in migrations/native/001-little-monsters.sql; its cross-tenant DO check, PL/pgSQL tenant trigger and composite foreign keys are PostgreSQL-only, and one person's native scope holds only the seeded default school."
+  - id: migrations/036-authoritative-progress.sql
+    native: skip
+    reason: "Its XP dedupe key and lm_quiz_attempts table are in migrations/native/001-little-monsters.sql; its PL/pgSQL tenant trigger and composite foreign keys are PostgreSQL-only."
+  - id: migrations/037-authorization-audit.sql
+    native: skip
+    reason: "Its lm_authorization_audit table and indexes are in migrations/native/001-little-monsters.sql; its PL/pgSQL stamp and append-only triggers are PostgreSQL-only."
+
+voice:
+  tts: { provider: gemini-tts }
+  stt: { provider: swarm-default }
+
+ticketType: education
+workflow:
+  name: Education Processing Pipeline
+  pipeline: education
+  workerBot: lecture-scribe
+  phases: [intake, processing, delivery]
+
+theme: little-monsters
+sharedCss: ui/education.css
+
+ribbon:
+  hideFrameworkItems: [tickets, chat, calendar, addressbook, dashboard, logs, operations]
+  defaultView: lm-dashboard
+  hideChatPanel: true
+
+summary:
+  path: /api/little-monsters/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+integrations:
+  offers:
+    - id: prepare-study-plan
+      label: Prepare a study plan
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1

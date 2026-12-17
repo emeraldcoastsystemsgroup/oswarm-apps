@@ -1,0 +1,346 @@
+version: 1
+cases:
+  - id: editor-foundation
+    name: Shared property adapter preserves native publishing operations
+    purpose: Validate geometry, fill and styled text adapters against the actual closed publishing model.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/editor-foundation.test.mjs]
+    expected:
+      - Invalid geometry refuses and unrelated styled content remains unchanged.
+    prerequisites: [runner:node]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: In-memory models only; no network, files or user data.
+    limits: {timeoutMs: 30000, maxMemoryMb: 512}
+    installation: never
+  - id: editor-foundation-browser
+    name: Shared inspector save reopen and assistant handoff
+    purpose: Real Chromium and owned disposable SQL prove property edits, history, saved reopen, focused-field handoff and phone layout.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files: [tests/browser/editor-foundation.test.mjs]
+    expected:
+      - Shared property edits remain native and editable after manual and assistant handoffs.
+      - Invalid field drafts block handoff and remain visible for correction.
+    prerequisites: [runner:node, runtime:publishing-pinned-python, runtime:publishing-pinned-typst, service:disposable-postgres-35689, browser:chromium, source:kernel-shared-ui]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Remove only unique fixture databases, roles, engine children and temp directories; preserve shared services and user documents.
+    limits: {timeoutMs: 180000, maxMemoryMb: 1536}
+    installation: never
+  - id: phone-start
+    name: Publishing Studio on a phone starts in one tap
+    purpose: At 390x844 with touch the app row is one row and the page starts within 74 px of the frame, a blank Letter page's one first action is Add text frame with only Undo and Redo disabled, one tap makes a Letter publication with a frame and asks for no preview, and a choice in More runs and closes it; with a publication open a finger scrolls the page and only the chosen frame's Move handle drags it (the round-2 trial check).
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files: [tests/browser/phone-start.test.mjs]
+    expected:
+      - 'The app row: the publication menu, Undo, Redo, More and Add text frame in one row; only Undo and Redo are disabled; a blank Letter page, no pane band.'
+      - One tap opens Revision 1 of an untitled Letter publication with the Text sheet open and no refused request; Refresh files from More closes the menu.
+      - '0.3.7, with a publication open: a CDP touch swipe that starts on the story frame, on the page margin or on the page body scrolls the editor and moves nothing; no swipe leaves a draft.'
+      - '0.3.7: a tap selects a frame without moving it or the scroll; only its 44 px opaque Move handle (touch-action none) drags it into an unsaved draft.'
+      - '0.3.7, desktop guard: at 1440x900 with a mouse no handle is drawn and dragging the outline still moves the frame.'
+      - '0.3.7: opening a never-rendered revision makes no preview request (no 409, no console error).'
+    prerequisites: [runner:node, runtime:publishing-pinned-python, runtime:publishing-pinned-typst, service:disposable-postgres-35689, browser:chromium, source:kernel-shared-ui]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Remove only unique fixture databases, roles, engine children and temp directories; preserve shared services and user documents.
+    limits: {timeoutMs: 180000, maxMemoryMb: 1536}
+    installation: never
+  - id: design-standard
+    name: Publishing Studio to the oshal design standard
+    purpose: The UX audit decision publishing-studio--publishing-studio (P0) and REFP CONVENTIONS §5.5, proved by a person's presses in real Chromium over the real routes, the real publishing engine and disposable SQL, at 412x915 with touch and 1440x900.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files: [tests/browser/design-standard.test.mjs]
+    expected:
+      - A blank Letter page opens ready, declaring its contract, with one primary (Add text frame) and one tool row along the bottom with More last and Brand withheld when Create has no kit.
+      - Typed text is drawn in its frame before any save; Download PDF saves, renders and downloads by itself; no page preview is asked for before a render; nothing is refused.
+      - The chosen frame raises an opaque selection float within 48 px and the row switches to Done, Text, Font, Size, Colour, Align, Arrange, More; Duplicate and Delete undo.
+      - Menus and sheets are opaque modal dialogs that Back closes inside the studio; Delete confirms in the page; no browser dialog; zero planned placeholders remain.
+      - With publications the first screen lists them newest first with one New at the bottom right; New offers Blank Letter, Blank A4 and From template, and makes a blank A4 page.
+      - 'Desktop: Pages 240 | page | Properties·Concierge 320 with the concierge as a tab, not a fourth column; one app row with live Comment; one X field; a one-page publication folds Pages to 48 px.'
+    prerequisites: [runner:node, runtime:publishing-pinned-python, runtime:publishing-pinned-typst, service:disposable-postgres-35689, browser:chromium, source:kernel-shared-ui]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Remove only unique fixture databases, roles, engine children and temp directories; preserve shared services and user documents.
+    limits: {timeoutMs: 180000, maxMemoryMb: 1536}
+    installation: never
+  - id: workbench-older-platform
+    name: Publishing Studio opens on a platform without the planned-control helper
+    purpose: A regression guard for 0.4.1. Real Chromium over the real routes and disposable SQL, with only the shared planned-control helper's address answering 404, as on an older kernel platform.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files: [tests/workbench-older-platform.test.mjs]
+    expected:
+      - The studio reaches ready, draws no greyed placeholder and its tool row is Text, Image, Shape, Concierge, More.
+      - Add text frame still makes a publication and opens the Text sheet; no page error.
+    prerequisites: [runner:node, runtime:publishing-pinned-python, runtime:publishing-pinned-typst, service:disposable-postgres-35689, browser:chromium, source:kernel-shared-ui]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Remove only unique fixture databases, roles, engine children and temp directories; preserve shared services and user documents.
+    limits: {timeoutMs: 120000, maxMemoryMb: 1536}
+    installation: never
+  - id: model
+    name: Closed human/agent model and actual Python parity
+    purpose: >-
+      Closed human/agent model and actual Python parity. Actual source fixtures name their grant/port/kept-run seams;
+      this is not installed kernel or configured-provider acceptance.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/model.test.mjs
+    expected:
+      - Required source assertions pass with genuine declared prerequisites; no skip or fallback.
+    prerequisites:
+      - runner:node
+      - runtime:publishing-pinned-python
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        Remove only unique own fixture databases/roles/children/temp directories.
+        Preserve shared PostgreSQL127.0.0.1:35689 and its container; never use live data.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 1536
+    installation: never
+  - id: engine-real
+    name: Authoritative four-page native flow and independent PDF proofs
+    purpose: >-
+      Authoritative four-page native flow and independent PDF proofs. Actual source fixtures name their grant/port/kept-run seams;
+      this is not installed kernel or configured-provider acceptance.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/engine-real.test.mjs
+    expected:
+      - Required source assertions pass with genuine declared prerequisites; no skip or fallback.
+    prerequisites:
+      - runner:node
+      - runtime:typst-pinned
+      - runtime:typst-original-archive
+      - runtime:pypdf-original-wheel
+      - runtime:pypdf-pinned
+      - runtime:poppler
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: >-
+        Remove only unique own fixture databases/roles/children/temp directories.
+        Preserve shared PostgreSQL127.0.0.1:35689 and its container; never use live data.
+    limits:
+      timeoutMs: 240000
+      maxMemoryMb: 1536
+    installation: never
+  - id: engine-adapter
+    name: Actual framed native producer and current-authority client fences
+    purpose: >-
+      Actual framed native producer and current-authority client fences. Actual source fixtures name their grant/port/kept-run seams;
+      this is not installed kernel or configured-provider acceptance.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/engine-adapter.test.mjs
+    expected:
+      - Required source assertions pass with genuine declared prerequisites; no skip or fallback.
+    prerequisites:
+      - runner:node
+      - runtime:typst-pinned
+      - runtime:pypdf-pinned
+      - runtime:poppler
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: >-
+        Remove only unique own fixture databases/roles/children/temp directories.
+        Preserve shared PostgreSQL127.0.0.1:35689 and its container; never use live data.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1536
+    installation: never
+  - id: http-tools
+    name: Closed HTTP tool contracts and native artifact unit guards
+    purpose: >-
+      Closed HTTP tool contracts and native artifact unit guards. Actual source fixtures name their grant/port/kept-run seams;
+      this is not installed kernel or configured-provider acceptance.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/http-tools.test.mjs
+    expected:
+      - Required source assertions pass with genuine declared prerequisites; no skip or fallback.
+    prerequisites:
+      - runner:node
+      - runtime:express-multer
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: >-
+        Remove only unique own fixture databases/roles/children/temp directories.
+        Preserve shared PostgreSQL127.0.0.1:35689 and its container; never use live data.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 1536
+    installation: never
+  - id: http-runtime
+    name: Actual HTTP original SQL and kept native renderer source integration
+    purpose: >-
+      Actual HTTP original SQL and kept native renderer source integration. Actual source fixtures name their grant/port/kept-run seams;
+      this is not installed kernel or configured-provider acceptance.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/http-runtime.test.mjs
+    expected:
+      - Required source assertions pass with genuine declared prerequisites; no skip or fallback.
+    prerequisites:
+      - runner:node
+      - runtime:express-multer
+      - runtime:typst-pinned
+      - runtime:pypdf-pinned
+      - runtime:poppler
+      - service:postgres-disposable-35689
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: >-
+        Remove only unique own fixture databases/roles/children/temp directories.
+        Preserve shared PostgreSQL127.0.0.1:35689 and its container; never use live data.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1536
+    installation: never
+  - id: project-store
+    name: Forced RLS immutable CAS retries quotas and producer fences
+    purpose: >-
+      Forced RLS immutable CAS retries quotas and producer fences. Actual source fixtures name their grant/port/kept-run seams;
+      this is not installed kernel or configured-provider acceptance.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/project-store.test.mjs
+    expected:
+      - Required source assertions pass with genuine declared prerequisites; no skip or fallback.
+    prerequisites:
+      - runner:node
+      - runtime:typst-pinned
+      - runtime:pypdf-pinned
+      - runtime:poppler
+      - service:postgres-disposable-35689
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: >-
+        Remove only unique own fixture databases/roles/children/temp directories.
+        Preserve shared PostgreSQL127.0.0.1:35689 and its container; never use live data.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1536
+    installation: never
+  - id: workbench-browser
+    name: Human layout edit save reopen render export and chat source workflow
+    purpose: >-
+      Human layout edit save reopen render export and chat source workflow. Actual source fixtures name their grant/port/kept-run seams;
+      this is not installed kernel or configured-provider acceptance.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/workbench-browser.test.mjs
+    expected:
+      - Required source assertions pass with genuine declared prerequisites; no skip or fallback.
+    prerequisites:
+      - runner:node
+      - runtime:chromium
+      - runtime:typst-pinned
+      - runtime:pypdf-pinned
+      - runtime:poppler
+      - service:postgres-disposable-35689
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: >-
+        Remove only unique own fixture databases/roles/children/temp directories.
+        Preserve shared PostgreSQL127.0.0.1:35689 and its container; never use live data.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1536
+    installation: never
+
+  - id: document-handoff
+    name: Manual and concierge publication handoff
+    purpose: Automatically save current editor fields before concierge reading and retain complete model undo across saved same-document updates while guarding dirty or switched publications.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files: [tests/browser/document-handoff.test.mjs]
+    expected:
+      - Unapplied manual text saves without pressing Apply or Save before the assistant reads.
+      - The same original-owner native story refreshes, then the next manual change reaches the next handoff.
+      - Failed saves and concurrent focused fields preserve the browser draft.
+      - Real assistant story, style and view updates undo and redo across saves without losing the earlier manual history.
+      - Unchanged saved revisions retain redo, and a delayed refresh cannot replace a newly opened publication.
+      - Old handoffs preserve a later historical view, and old approval cards cannot execute from a different document.
+      - The embedded chat saves before sending its real request; a full manual batch saves before pending fields continue.
+    prerequisites: [runner:node, browser:chromium, runtime:publishing-pinned-python, runtime:typst-pinned, fixture:postgres-35689, core:shared-theme-assets]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Remove only unique own fixture databases, roles, children and temporary directories; preserve shared PostgreSQL.
+    limits: { timeoutMs: 180000, maxMemoryMb: 1536 }
+    installation: never
+  - id: rp-pub-features
+    name: Reference-product publishing enhancements and refusals (RP-PUB-01..08)
+    purpose: Real Chromium, disposable forced-RLS PostgreSQL and native Typst/FFmpeg engine prove starter templates, multi-select grouping, foreground subject cutout, proportional format resize, Create brand kit application, pinned comments, confirmed social scheduling/posting and animated H.264 MP4 timeline export alongside explicit refusals.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files: [tests/rp-pub-features.test.mjs]
+    expected:
+      - Starter templates (event-flyer, newsletter, booklet) open populated editable layouts and render PDFs; unknown templateId refuses with 400 publishing_template_unsupported.
+      - Multi-select groups items under a shared groupId that moves together and ungroups cleanly; single-item group refuses without mutating the layout.
+      - Remove background extracts foreground RGBA PNG keeping original bytes intact and refuses uniform images with 422 publishing_subject_not_detected.
+      - Format resize scales pages, frames and linked stories into a new owned copy and refuses unknown formats with 400 publishing_page_size_unsupported.
+      - Brand is withheld when Create has no kit, applies colours, fonts and logo in one tap when present, and refuses malformed hex colours.
+      - Pinned comments support replies, resolve and forced-RLS cross-user isolation while refusing missing targets with 404 publishing_comment_target_missing.
+      - Social scheduling and immediate posting enforce confirmation (428), ready render (409), connected channel (409) and forced-RLS dispatch.
+      - Item animations, timeline scrubbing and H.264 MP4 video export coexist with print PDF while refusing unknown presets (400) and unrendered video exports (409).
+    prerequisites: [runner:node, browser:chromium, runtime:publishing-pinned-python, runtime:publishing-pinned-typst, service:disposable-postgres-35689, source:kernel-shared-ui]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Remove only unique own fixture databases, roles, children and temporary directories; preserve shared PostgreSQL.
+    limits: { timeoutMs: 240000, maxMemoryMb: 1536 }
+    installation: never

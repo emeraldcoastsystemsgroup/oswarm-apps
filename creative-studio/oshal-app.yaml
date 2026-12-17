@@ -1,0 +1,358 @@
+name: creative-studio
+suite: ai-creative   # ADR-097: primary catalog shelf (tools keep their own category:)
+chatBot: story-editor # Source editing is owned here; generation still uses the declared Vids worker.
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: story-video
+      unit: story video
+      tier: T2
+      generation: hosted
+      degrade: disable
+displayName: Creative Studio
+status: active
+description: "Edit and save story briefs and selectable storyboard scenes, with revision history, an AI partner and real editing handoffs."
+scope: public
+ticketType: creative-story
+theme: amber
+version: 1.5.1
+lastingStorage: true
+authorization:
+  version: 1
+  catalog: authorization.yaml
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+uses: [test-catalog, app-dependencies, application-authorization]
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: creative-studio
+  ref: main
+
+routes:
+  - module: routes/source-projects.mjs
+    factory: createSourceProjectRoutes
+    mountPath: /api/creative-studio
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/review.js
+    factory: createReviewRoutes
+    mountPath: /api/creative-studio
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/creative-studio/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/creative-studio/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/creative-studio/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: []
+    bots: []
+    tools: []
+    connectors: []
+  optional:
+    apps: [video, portrait-studio, lora, vids, create]
+    bots:
+      - app: vids
+        name: vids-operator
+    tools: []
+    connectors: []
+
+tools:
+  - name: creative-studio-source-list
+    displayName: Source List
+    type: api
+    category: creative
+    description: List this original owner’s saved editable source projects.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/creative-studio/source-projects
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      required: []
+      additionalProperties: false
+    usageInstructions: Read the source-contract and source-read first. Use returned IDs and revision, copy requestKey from the just-read source-contract response for each exact edit intent, and retry an uncertain result with the identical requestKey and body. A conflict changes nothing; reread before proposing changes. The browser saves before assistant handoff and refreshes only when its draft is unchanged.
+    routingTags: [creative, editing, storyboard, source]
+  - name: creative-studio-source-contract
+    displayName: Source Contract
+    type: api
+    category: creative
+    description: Read the typed source edit contract before changing briefs or storyboard scenes.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/creative-studio/source-projects/contract
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      required: []
+      additionalProperties: false
+    usageInstructions: Read the source-contract and source-read first. Use returned IDs and revision, copy requestKey from the just-read source-contract response for each exact edit intent, and retry an uncertain result with the identical requestKey and body. A conflict changes nothing; reread before proposing changes. The browser saves before assistant handoff and refreshes only when its draft is unchanged.
+    routingTags: [creative, editing, storyboard, source]
+  - name: creative-studio-source-read
+    displayName: Source Read
+    type: api
+    category: creative
+    description: Read the actual owned source project, stable scene IDs, current revision and immutable history.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/creative-studio/source-projects/{input.id}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {id: {type: string, minLength: 36, maxLength: 36}}
+      required: [id]
+      additionalProperties: false
+    usageInstructions: Read the source-contract and source-read first. Use returned IDs and revision, copy requestKey from the just-read source-contract response for each exact edit intent, and retry an uncertain result with the identical requestKey and body. A conflict changes nothing; reread before proposing changes. The browser saves before assistant handoff and refreshes only when its draft is unchanged.
+    routingTags: [creative, editing, storyboard, source]
+  - name: creative-studio-source-edits
+    displayName: Source Edits
+    type: api
+    category: creative
+    description: >-
+      Apply bounded typed source operations to an owned project at the exact revision.
+      A scene text change uses {"op":"set-scene","id":"actual scene UUID","values":{"text":"requested text"}} in operations.
+      Use op, never type, and substitute the actual source-read ID. Never renders or changes generated evidence.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/creative-studio/source-projects/{input.id}/edits
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties: {id: {type: string, minLength: 36, maxLength: 36}, baseRevision: {type: integer, minimum: 1, maximum: 99}, requestKey: {description: "Copy requestKey unchanged from the just-read editing contract response for this new edit; never invent it. Read a fresh contract for each new intent; retry an uncertain result with the identical key and body.", type: string, format: uuid, pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$', minLength: 36, maxLength: 36}, operations: {type: array, minItems: 1, maxItems: 16, items: {type: object}}}
+      required: [id, baseRevision, requestKey, operations]
+      additionalProperties: false
+    usageInstructions: Read the source-contract and source-read first. Use returned IDs and revision, copy requestKey from the just-read source-contract response for each exact edit intent, and retry an uncertain result with the identical requestKey and body. A conflict changes nothing; reread before proposing changes. The browser saves before assistant handoff and refreshes only when its draft is unchanged.
+    routingTags: [creative, editing, storyboard, source]
+  - name: creative_produce_next
+    displayName: Produce the next story video
+    type: cli
+    category: media
+    description: >-
+      Make the next unproduced kid-safe story video: rotate the library (fables /
+      fairytales / famous sayings), animate the ~100-word story across ~10
+      continuous Google Vids EXTEND scenes on the remote node, download the MP4,
+      and save it to the content folder + Google Drive. Returns which story was
+      made, scene count, local path, and Drive status. Never fabricates a result.
+    executor:
+      executorType: cli
+      cliCommand: node /app/scripts/oshal-vids.js story-next {input}
+    defaultAuthMode: auto
+    timeoutMs: 2400000
+    inputSchema:
+      type: object
+      properties:
+        beats: { type: number, description: "Scenes per story (default 10)" }
+        node: { type: string, description: "Override the Vids worker (clientId or name); default auto-picks it" }
+    usageInstructions: >-
+      Call with no arguments ({}) to produce the next story in the rotation. The
+      library rotates across fables, fairytales, and famous sayings so the feed
+      stays varied; already-produced stories are skipped.
+    routingTags: [creative, story, video, kids, vids]
+    skills: [veo-prompt-craft, browser-operate]
+    tags: [creative-studio]
+
+  - name: creative_produce
+    displayName: Produce a specific story video
+    type: cli
+    category: media
+    description: >-
+      Animate a specific story across ~10 continuous Extend scenes in Google Vids
+      and save it. Pass a library storyId (e.g. tortoise-and-hare,
+      raining-cats-and-dogs) or an ad-hoc {title, script}. Returns the local path
+      + Drive status.
+    executor:
+      executorType: cli
+      cliCommand: node /app/scripts/oshal-vids.js story {input}
+    defaultAuthMode: ask
+    requiresApproval: true
+    timeoutMs: 2400000
+    inputSchema:
+      type: object
+      properties:
+        storyId: { type: string, description: "A library story id" }
+        title: { type: string, description: "Ad-hoc story title (with script)" }
+        script: { type: string, description: "Ad-hoc ~100-word narration to animate" }
+        beats: { type: number, description: "Scenes (default 10)" }
+        orientation: { type: string, description: "Landscape | Portrait | Square" }
+    routingTags: [creative, story, video]
+    skills: [veo-prompt-craft, browser-operate]
+    tags: [creative-studio]
+
+  - name: creative_list
+    displayName: List produced story videos
+    type: cli
+    category: media
+    description: Read back the dispatched story/clip jobs and their status (from the vids_jobs ledger). The node's own `oshal-vids story --list` reads the content-folder manifests directly.
+    executor:
+      executorType: cli
+      cliCommand: node /app/scripts/oshal-vids.js jobs {input}
+    defaultAuthMode: auto
+    timeoutMs: 60000
+    inputSchema:
+      type: object
+      properties:
+        limit: { type: number, description: "Max entries (default 50)" }
+    routingTags: [creative, list]
+    tags: [creative-studio]
+
+ui:
+  static:
+    - toolName: creative-studio
+      label: Creative Studio
+      icon: codicon codicon-sparkle
+      iframeUrl: /api/creative-studio/review
+      section: top
+    - toolName: creative-video
+      label: Video Studio
+      icon: codicon codicon-device-camera-video
+      iframeUrl: /api/video/ui
+      section: top
+    - toolName: creative-portrait
+      label: Portrait Studio
+      icon: codicon codicon-person
+      iframeUrl: /api/portrait-studio/app
+      section: top
+    - toolName: creative-lora
+      label: LoRA Studio
+      icon: codicon codicon-symbol-color
+      iframeUrl: /api/lora/ui
+      section: top
+
+workflow:
+  name: Creative Studio Pipeline
+  pipeline: graph
+  workerBot: creative-producer
+  stages:
+    - bot: creative-producer
+      name: Produce the next story video
+  processDefinition:
+    name: Creative Studio
+    nodeGraph:
+      nodes:
+        - id: n-start
+          type: start
+          title: Start
+          config:
+            triggerMode: manual
+        - id: n-produce
+          type: execute-agent
+          title: Produce the next story video
+          config:
+            agentBinding: creative-producer
+            workType: authored
+        - id: n-deliver
+          type: deliver
+          title: Deliver
+          config:
+            deliveryMode: standard
+      edges:
+        - id: e-start-produce
+          source: n-start
+          target: n-produce
+        - id: e-produce-deliver
+          source: n-produce
+          target: n-deliver
+      topologicalOrder:
+        - n-start
+        - n-produce
+        - n-deliver
+  autoStart: true
+
+ribbon:
+  hideFrameworkItems:
+    - addressbook
+    - logs
+    - operations
+  defaultView: creative-studio
+
+summary:
+  path: /api/creative-studio/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-episode
+      label: Prepare a video episode
+      targetApp: video
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+  accepts:
+    - id: prepare-brief
+      contextType: research-brief
+      version: 1
+      surface: creative-studio
+      fields:
+        - title
+        - notes
+        - sourceUrl
+
+migrations:
+  - migrations/006-editor-source-projects.sql
+  - migrations/native/006-editor-source-projects.sql
+  - migrations/007-creative-studio-rp-enhancements.sql
+  - migrations/native/007-creative-studio-rp-enhancements.sql
+nativeMigrations:
+  - id: migrations/006-editor-source-projects.sql
+    native: skip
+    reason: Native final schema retains physical original-person scope; PostgreSQL additionally forces owner RLS.
+  - id: migrations/007-creative-studio-rp-enhancements.sql
+    native: skip
+    reason: Native final schema provisions comments, storyboard builds and publication schedules; PostgreSQL additionally forces owner RLS.
+
+bots:
+  - agentId: f0e5b11c-3d1a-42be-899c-90afcb22b536
+    name: story-editor
+    posture: inline
+    persona: personas/story-editor.yaml
+    role: creative/source-editing
+    capabilities: [storyboard-editing, brief-editing]
+  - agentId: 5fb9f7fe-5327-4564-9608-d177ecf60598
+    name: creative-producer
+    persona: personas/creative-producer.yaml
+    role: creative/production-coordination
+    capabilities: [story-production]

@@ -1,0 +1,81 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.registerMechanism = registerMechanism;
+const logger_1 = require("@/shared/logger");
+const mechanism_model_1 = require("./mechanism-model");
+const mechanism_store_1 = require("./mechanism-store");
+const phase_model_1 = require("./phase-model");
+const project_store_1 = require("./project-store");
+const logger = (0, logger_1.createChildLogger)({ module: 'design-studio-mechanism' });
+/** Answer a ModelError with its status, code and field; anything else is the caller's 500. */
+function refuse(res, error, what) {
+    if (error instanceof phase_model_1.ModelError) {
+        res.status(error.status).json({ error: error.code, field: error.field, message: error.message });
+        return;
+    }
+    logger.error({ err: error }, `${what} failed`);
+    res.status(500).json({ error: `${what.replace(/\s+/g, '_')}_failed` });
+}
+/**
+ * @description Mount the mechanism routes on the package router.
+ * @param router - The package's router. @param deps - The pool and the project loader.
+ */
+function registerMechanism(router, deps) {
+    router.get('/projects/:id/mechanism', async (req, res) => {
+        const c = await deps.withProject(deps.pool, req, res);
+        if (!c)
+            return;
+        try {
+            const row = await (0, mechanism_store_1.getMechanism)(c.pool, c.sub, c.project.id);
+            res.setHeader('Cache-Control', 'no-store');
+            const briefTask = (0, mechanism_model_1.taskFromBrief)(c.project.brief);
+            if (!row) {
+                res.status(404).json({ error: 'no_mechanism', project: c.project.id, briefTask, message: 'no mechanism is defined for this product yet: Define the mechanism on the Design poster, or design-set-mechanism' });
+                return;
+            }
+            res.json({ project: c.project.id, mechanism: row.mechanism, revision: row.revision, savedAt: row.saved_at, briefTask });
+        }
+        catch (error) {
+            refuse(res, error, 'read mechanism');
+        }
+    });
+    router.put('/projects/:id/mechanism', async (req, res) => {
+        const c = await deps.withProject(deps.pool, req, res);
+        if (!c)
+            return;
+        const body = (req.body ?? {});
+        try {
+            const binding = (0, project_store_1.latestBindings)(await (0, project_store_1.listBindings)(c.pool, c.sub, c.project.id)).design ?? null;
+            const mechanism = (0, mechanism_model_1.validateMechanism)(body.mechanism ?? body, binding ? binding.artifact : null);
+            if (!mechanism.task)
+                mechanism.task = (0, mechanism_model_1.taskFromBrief)(c.project.brief);
+            const existed = !!(await (0, mechanism_store_1.getMechanism)(c.pool, c.sub, c.project.id));
+            const row = await (0, mechanism_store_1.saveMechanism)(c.pool, c.sub, c.project.id, mechanism);
+            logger.info({ sub: c.sub, projectId: c.project.id, revision: row.revision, joints: mechanism.joints.length }, 'Mechanism saved');
+            res.status(existed ? 200 : 201).json({ project: c.project.id, mechanism: row.mechanism, revision: row.revision, savedAt: row.saved_at, briefTask: (0, mechanism_model_1.taskFromBrief)(c.project.brief) });
+        }
+        catch (error) {
+            refuse(res, error, 'save mechanism');
+        }
+    });
+    router.post('/projects/:id/plant-spec', async (req, res) => {
+        const c = await deps.withProject(deps.pool, req, res);
+        if (!c)
+            return;
+        const body = (req.body ?? {});
+        try {
+            const row = await (0, mechanism_store_1.getMechanism)(c.pool, c.sub, c.project.id);
+            if (!row) {
+                res.status(404).json({ error: 'no_mechanism', project: c.project.id });
+                return;
+            }
+            const parts = Array.isArray(body.parts) ? body.parts : [];
+            const motors = Array.isArray(body.motors) ? body.motors : [];
+            res.json({ project: c.project.id, revision: row.revision, spec: (0, mechanism_model_1.plantSpecFrom)(row.mechanism, parts, motors) });
+        }
+        catch (error) {
+            refuse(res, error, 'plant spec');
+        }
+    });
+}
+//# sourceMappingURL=mechanism-routes.js.map

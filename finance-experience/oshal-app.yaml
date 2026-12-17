@@ -1,0 +1,82 @@
+name: finance-experience
+displayName: Finance
+description: Opens Finance as one application, with your money, trades, markets and world events and the work running on them.
+version: 1.0.1
+status: active
+suite: ai-finance   # ADR-097: primary catalog shelf
+rating:
+  memoryMb: { low: 16, high: 64, basis: declared }
+  features: []
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: finance-experience
+  ref: main
+uses:
+  - application-authorization
+  - experience
+  - experience-roles
+  - app-dependencies
+  - test-catalog
+dependencies:
+  required:
+    apps: [finance]   # the entry opens Finance's own application page; without Finance there is nothing to open
+    tools: []
+    connectors: []
+  optional:
+    apps: [intelligent-trades, world, kalshi]   # sections of the Finance application; each is a choice when the role is given
+    tools: []
+    connectors: []
+authorization:
+  version: 1
+  catalog: authorization.yaml
+experience:
+  version: 1
+  label: Finance
+  entry: /api/finance-experience/app
+  shell: page
+  skin: midnight
+  surfaces: []
+  roleTemplates:
+    - id: member
+      version: 1
+      label: Finance member
+      members:
+        - app: finance-experience
+          role: member
+        - app: finance
+          role: '@app-admin'
+        - app: intelligent-trades
+          role: '@app-admin'
+        - app: world
+          role: '@app-admin'
+        - app: kalshi
+          role: '@app-admin'
+routes:
+  - module: routes/experience.js
+    factory: createExperienceRoutes
+    mountPath: /api/finance-experience
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/finance-experience/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/finance-experience/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+connectors: []

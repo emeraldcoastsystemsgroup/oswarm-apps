@@ -1,0 +1,335 @@
+name: marketing-engine
+displayName: Marketing Engine
+description: >-
+  Takes a built oshal product to traffic, users, and revenue: campaign board with stage-gated
+  intake, per-channel consent (explicit opt-in, default OFF), UTM-tagged links, a deterministic
+  metrics scorecard, experiment registry, budget proposals a human approves, and weekly review
+  tickets worked by inline concierge bots only after human approval.
+version: 0.5.8
+status: active
+suite: ai-productivity
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: channel-post-draft
+      unit: channel post draft
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: icp-research
+      unit: ideal customer profile refinement
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: launch-kit
+      unit: launch kit
+      tier: T3
+      generation: none
+      degrade: disable
+    - id: weekly-campaign-review
+      unit: weekly review ticket
+      tier: T3
+      generation: none
+      degrade: disable
+theme: light-blue
+scope: public
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: marketing-engine
+  ref: main
+
+uses:
+  - test-catalog
+  - notifications
+  - app-dependencies   # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors:
+      - linkedin
+      - mastodon
+      - bluesky
+      - resend
+      - google
+      - google-search-console
+      - posthog
+      - twitter
+      - meta-business
+
+guestTier: blocked
+
+bots:
+  - agentId: cadf0000-0000-4000-8000-000000000001
+    name: campaign-director
+    persona: personas/campaign-director.yaml
+    role: marketing/campaign-strategy
+    selectorDescriptor: "Select when the user wants to plan, review, or steer a marketing campaign: stage-gate reviews, the weekly marketing scorecard, campaign copy from a brief, experiments, or a budget reallocation proposal. Drafts and proposes only; never publishes or spends."
+    routingKeywords:
+      - campaign draft
+      - marketing email campaign
+      - campaign email
+      - campaign
+      - marketing email
+      - email campaign
+      - email marketing
+      - newsletter
+      - drip campaign
+      - marketing copy
+      - marketing campaign
+      - campaign plan
+      - campaign review
+      - weekly marketing review
+      - campaign brief
+      - channel copy
+      - marketing experiment
+      - a/b test
+      - marketing budget
+      - ad spend
+      - budget reallocation
+    capabilities:
+      - campaign-planning
+      - marketing-scorecard-review
+      - budget-proposals
+      - experiment-review
+      - content-briefing
+  - agentId: cadf0000-0000-4000-8000-000000000002
+    name: market-analyst
+    persona: personas/market-analyst.yaml
+    role: marketing/market-research
+    selectorDescriptor: "Select when the user wants market research for a campaign: an ideal customer profile (ICP), where that audience gathers, competitor positioning, SEO keyword research, or pricing comparables. Researches and structures only; never contacts anyone."
+    routingKeywords:
+      - ideal customer profile
+      - icp card
+      - audience research
+      - market research
+      - competitor scan
+      - competitive positioning
+      - keyword research
+      - seo keywords
+      - pricing comparables
+      - buyer objections
+      - message angles
+    capabilities:
+      - icp-research
+      - competitor-scan
+      - keyword-research
+      - pricing-comparables
+  - agentId: cadf0000-0000-4000-8000-000000000003
+    name: growth-analyst
+    persona: personas/growth-analyst.yaml
+    role: marketing/measurement
+    selectorDescriptor: "Select when the user wants marketing numbers explained: a weekly scorecard narrative from Search Console, PostHog, or GitHub traffic, funnel analysis, or traffic and signup anomalies. Reads and explains only; never changes a campaign."
+    routingKeywords:
+      - scorecard narrative
+      - growth metrics
+      - funnel analysis
+      - conversion funnel
+      - traffic trends
+      - search console
+      - posthog
+      - github traffic
+      - signup trends
+      - week-over-week change
+      - traffic anomaly
+    capabilities:
+      - funnel-analysis
+      - scorecard-narrative
+      - anomaly-flagging
+  - agentId: cadf0000-0000-4000-8000-000000000004
+    name: launch-coordinator
+    persona: personas/launch-coordinator.yaml
+    role: marketing/launches
+    selectorDescriptor: "Select when the user is preparing a product launch: a launch checklist, Hacker News, Reddit, or Product Hunt drafts a human posts by hand, press outreach drafts, or a launch retrospective. Drafts only; never posts or submits."
+    routingKeywords:
+      - product launch
+      - launch checklist
+      - launch plan
+      - launch day
+      - show hn
+      - hacker news
+      - reddit launch
+      - product hunt
+      - press outreach
+      - media pitch
+      - launch retro
+      - community launch drafts
+    capabilities:
+      - launch-checklists
+      - community-post-drafts
+      - press-outreach-drafts
+      - launch-retro
+
+chatBot: campaign-director
+
+ticketType: marketing-campaign
+workflow:
+  name: marketing-campaign-review
+  workerBot: campaign-director
+
+schedules:
+  - id: daily-metrics-ingest
+    cron: "20 6 * * *"
+    scope: framework
+    runsAs: system
+    description: Pull configured metrics sources (Search Console, PostHog, GitHub traffic) into the owner-scoped marketing_events store. Reads only; sources missing config are recorded as NO DATA, never invented.
+    target: service-route
+    route: /api/marketing-ops/ingest
+    handler: runMarketingDailyIngest
+  - id: weekly-campaign-review
+    cron: "0 12 * * 1"
+    scope: framework
+    runsAs: system
+    description: Roll up the weekly scorecard and open ONE backlog review ticket per owner with active campaigns. No bot runs and nothing publishes until a human approves the ticket in the cockpit.
+    target: service-route
+    route: /api/marketing-ops/weekly
+    handler: runMarketingWeeklyReview
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/marketing-engine/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/marketing-routes.js
+    factory: createMarketingRoutes
+    mountPath: /api/marketing
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+  - module: routes/marketing-ops-routes.js
+    factory: createMarketingOpsRoutes
+    mountPath: /api/marketing-ops
+    auth: service
+    requiresContext: true
+  - module: routes/marketing-readiness.js
+    factory: createMarketingReadinessRoutes
+    mountPath: /api/marketing-engine/readiness
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/marketing-engine/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+readiness:
+  - name: campaign
+    path: /api/marketing-engine/readiness
+    readyPointer: /campaign/ready
+    detailPointer: /campaign/detail
+  - name: channels
+    path: /api/marketing-engine/readiness
+    readyPointer: /channels/ready
+    detailPointer: /channels/detail
+  - name: sender
+    path: /api/marketing-engine/readiness
+    readyPointer: /sender/ready
+    detailPointer: /sender/detail
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/marketing-engine/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+ui:
+  static:
+    - toolName: marketing-engine
+      label: Marketing
+      icon: codicon codicon-megaphone
+      iframeUrl: /api/marketing
+      section: top
+    - toolName: marketing-content-studio
+      label: Content Studio
+      icon: codicon codicon-edit
+      iframeUrl: /api/content/studio
+      section: top
+    - toolName: marketing-linkedin-assistant
+      label: LinkedIn Assistant
+      icon: codicon codicon-comment-discussion
+      iframeUrl: /api/linkedin-assistant/panel
+      section: top
+
+ribbon:
+  defaultView: marketing-engine
+
+migrations:
+  - migrations/001-marketing-core.sql
+  - migrations/002-marketing-metrics.sql
+
+integrations:
+  accepts:
+    - id: prepare-brief
+      contextType: research-brief
+      version: 1
+      surface: marketing-engine
+      fields:
+        - title
+        - notes
+        - sourceUrl
+  offers:
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-post
+      label: Prepare a post
+      targetApp: switchboard
+      targetAction: prepare-post
+      contextType: communication-brief
+      version: 1
+    - id: prepare-social
+      label: Prepare a social draft
+      targetApp: social
+      targetAction: prepare-post
+      contextType: communication-brief
+      version: 1
+    - id: prepare-video
+      label: Prepare a video clip
+      targetApp: vids
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-episode
+      label: Prepare a video episode
+      targetApp: video
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-brand
+      label: Prepare a brand graphic
+      targetApp: brand-graphics
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+
+summary:
+  path: /api/marketing-engine/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml

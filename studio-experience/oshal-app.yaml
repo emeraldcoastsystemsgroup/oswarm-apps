@@ -1,0 +1,249 @@
+name: studio-experience
+displayName: Studio
+description: Applications, recent work and conversations in your established Studio workspace.
+version: 1.1.8
+status: active
+suite: ai-productivity
+rating:
+  memoryMb: { low: 16, high: 64, basis: declared }
+  features:
+    - id: assistant-handoff
+      unit: assistant request
+      tier: T1
+      generation: none
+      degrade: disable
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: studio-experience
+  ref: main
+uses:
+  - application-authorization
+  - experience
+  - experience-roles
+  - app-dependencies
+  - test-catalog
+dependencies:
+  required:
+    apps:
+      - home
+      - purchasing
+      - finance
+      - little-monsters
+      - movies
+      - spotify
+      - travel
+      - presentations
+      - calendar
+      - email-summarizer
+      - world
+      - switchboard
+      - social
+      - calling-assistant
+      - marketing-engine
+      - venture-plan
+      - payroll
+      - payments
+      - identity
+      - cad-studio
+      - circuit-lab
+      - create
+      - portrait-studio
+      - video
+      - lora
+      - vids
+      - creative-studio
+      - scan-to-print
+      - brand-graphics
+      - motion-studio
+      - publishing-studio
+      - pdf-workbench
+      - scene-studio
+      - storage
+      - career-hunter
+      - dnd
+      - game-show
+      - games
+      - jarvis
+      - workflow-studio
+    bots: [{ app: jarvis, name: oshal-assistant }]   # the screen's concierge (chatBot)
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+authorization:
+  version: 1
+  catalog: authorization.yaml
+experience:
+  version: 1
+  label: Studio
+  entry: /api/studio-experience/app
+  shell: page
+  skin: studio
+  surfaces: []
+  roleTemplates:
+    - id: member
+      version: 9
+      label: Complete workspace member
+      members:
+        - app: studio-experience
+          role: member
+        - app: home
+          role: '@app-admin'
+        - app: purchasing
+          role: '@app-admin'
+        - app: finance
+          role: '@app-admin'
+        - app: little-monsters
+          role: student
+        - app: movies
+          role: '@app-admin'
+        - app: spotify
+          role: '@app-admin'
+        - app: travel
+          role: '@app-admin'
+        - app: presentations
+          role: 'admin'
+        - app: calendar
+          role: '@app-admin'
+        - app: email-summarizer
+          role: '@app-admin'
+        - app: world
+          role: '@app-admin'
+        - app: switchboard
+          role: '@app-admin'
+        - app: social
+          role: '@app-admin'
+        - app: calling-assistant
+          role: caller
+        - app: marketing-engine
+          role: '@app-admin'
+        - app: venture-plan
+          role: member
+        - app: payroll
+          role: '@app-admin'
+        - app: payments
+          role: '@app-admin'
+        - app: identity
+          role: '@app-admin'
+        - app: cad-studio
+          role: '@app-admin'
+        - app: circuit-lab
+          role: '@app-admin'
+        - app: create
+          role: creator
+        - app: create
+          role: editor
+        - app: create
+          role: exporter
+        - app: create
+          role: generator
+        - app: portrait-studio
+          role: creator
+        - app: portrait-studio
+          role: editor
+        - app: portrait-studio
+          role: deleter
+        - app: portrait-studio
+          role: artist
+        - app: portrait-studio
+          role: mailer
+        - app: video
+          role: creator
+        - app: video
+          role: editor
+        - app: video
+          role: exporter
+        - app: video
+          role: producer
+        - app: lora
+          role: trainer
+        - app: vids
+          role: admin
+        - app: creative-studio
+          role: admin
+        - app: scan-to-print
+          role: maker
+        - app: brand-graphics
+          role: admin
+        - app: motion-studio
+          role: creator
+        - app: motion-studio
+          role: editor
+        - app: motion-studio
+          role: exporter
+        - app: publishing-studio
+          role: creator
+        - app: publishing-studio
+          role: editor
+        - app: publishing-studio
+          role: exporter
+        - app: pdf-workbench
+          role: creator
+        - app: pdf-workbench
+          role: editor
+        - app: pdf-workbench
+          role: exporter
+        - app: pdf-workbench
+          role: ocr
+        - app: scene-studio
+          role: creator
+        - app: storage
+          role: '@app-admin'
+        - app: career-hunter
+          role: member
+        - app: dnd
+          role: '@app-admin'
+        - app: game-show
+          role: '@app-admin'
+        - app: games
+          role: '@app-admin'
+        - app: jarvis
+          role: chat-user
+        - app: workflow-studio
+          role: '@app-admin'
+routes:
+  - module: routes/experience.js
+    factory: createExperienceRoutes
+    mountPath: /api/studio-experience
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/studio-experience/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+ui:
+  static:
+    - toolName: studio-experience-main
+      label: Studio
+      icon: codicon codicon-layout
+      iframeUrl: /api/studio-experience/app
+      section: top
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/studio-experience/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+connectors: []
+chatBot: oshal-assistant # imported from the required member jarvis (dependencies.required.bots)

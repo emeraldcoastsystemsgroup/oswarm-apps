@@ -1,0 +1,1034 @@
+name: intelligent-trades
+suite: ai-finance   # ADR-097: primary catalog shelf (tools keep their own category:)
+rating:
+  memoryMb: { low: 64, high: 256, basis: declared }
+  features:
+    - id: trade-decision
+      unit: trade decision
+      tier: T2
+      generation: none
+      degrade: template
+    - id: strategy-draft
+      unit: strategy draft
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: strategy-studio
+      unit: strategy studio turn
+      tier: T3
+      generation: none
+      degrade: disable
+    - id: futures-study-review
+      unit: futures study review
+      tier: T3
+      generation: none
+      degrade: disable
+    - id: earnings-release-read
+      unit: earnings release
+      tier: T1
+      generation: none
+      degrade: disable
+    - id: trading-decision-ticket
+      unit: trading decision ticket
+      tier: T4
+      generation: none
+      degrade: disable
+displayName: Intelligent Trades
+description: >-
+  Your stock portfolio and trading desk. Connect your brokerage account (Charles Schwab)
+  to see its positions, day change and how it performed over a week, a month or a year
+  against the S&P 500; research stocks; and test strategies in a separate paper book,
+  with a decision trail from signals to orders. Trading actions follow the connected
+  account's supported controls. Cash equities. No crypto.
+version: 1.55.0
+lastingStorage: true
+status: active
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: trading
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/intelligent-trades/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: [world, futures-research]   # optional World surface and opt-in scheduled Futures reviewer
+    tools: []
+    connectors: [finnhub]   # Optional company news; the kernel retains the caller's key.
+
+uses:
+  - app-dependencies
+  - bound-workflow-results
+  - futures-forward-receipts
+  - futures-archive-import
+  - world-data
+  - specialist-context
+  - test-catalog
+
+orderAuthority:
+  sources:
+    - routes/trading-native-management.js
+    - routes/live/management.js
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+egress:
+  - host: www.sec.gov
+  - host: data.sec.gov
+  - host: finnhub.io
+    credential: { connector: finnhub, header: x-finnhub-token }
+
+theme: light-blue
+
+ticketType: trading-decision
+
+workflow:
+  name: Trading Decision
+  pipeline: trading
+  workerBot: trading-analyst
+
+chatBot: trading-concierge
+
+bots:
+  - agentId: 4f8a1e72-3c59-4b8d-9e41-7206c8a31f4e
+    name: trading-concierge
+    persona: personas/trading-concierge.yaml
+    posture: inline
+    role: trading/concierge
+    capabilities:
+      - portfolio-audit
+      - trading-watchlist-inspection
+      - paper-book-management
+      - strategy-research
+      - quant-desk-briefing
+    selectorDescriptor: >-
+      Select for the person's Intelligent Trades portfolio and trading desk: connected Charles Schwab
+      accounts, holdings, day change, period performance against the S&P 500, watchlist symbols,
+      local paper accounts, saved research strategies and the nightly Quant desk. Hands signal-decision
+      and back-office specialist work to trading-analyst, trading-research-analyst,
+      futures-research-analyst and weather-analyst.
+    routingKeywords:
+      - trading
+      - trade
+      - stock
+      - equities
+      - ticker
+      - portfolio
+      - position
+      - watchlist
+      - watch list
+      - my watchlist
+      - schwab
+      - schwab account
+      - schwab accounts
+      - trading desk
+      - intelligent trades
+      - my stocks
+      - our stocks
+      - my portfolio
+      - our portfolio
+      - my trades
+      - our trades
+      - stock performance
+      - paper book
+      - backtest
+      - quant desk
+  - agentId: 90a8023d-7f86-485a-b215-f427d92ce032
+    name: futures-research-analyst
+    persona: personas/futures-research-analyst.yaml
+    role: trading/futures-research
+    accessRoles: [operator, swarm]
+    capabilities: [futures-study-review]
+  - agentId: a0000000-0000-0000-0000-000000000046
+    name: trading-analyst
+    persona: personas/trading-analyst.yaml
+    role: trading/decision-specialist
+    capabilities:
+      - market-signal-analysis
+      - trade-decision
+      - decision-tree-justification
+      - portfolio-audit
+      - autopilot-pnl
+      - order-forensics
+      - risk-gate-forensics
+  - agentId: a0000000-0000-0000-0000-000000000049
+    name: trading-research-analyst
+    persona: personas/trading-research-analyst.yaml
+    role: trading/research-mass-finder
+    capabilities:
+      - event-classification
+      - influencer-gravity
+      - coupling-estimation
+  - agentId: a0000000-0000-0000-0000-00000000004a
+    name: weather-analyst
+    persona: personas/weather-analyst.yaml
+    role: trading/weather-mass-finder
+    capabilities:
+      - weather-impact
+      - disaster-demand
+      - coupling-estimation
+
+tools:
+  - name: trading_status
+    displayName: Trading Status
+    type: api
+    category: trading
+    description: >-
+      The whole trading book at a glance: paper/live broker config + the autopilot legs
+      (technical/research/fast/assess/review) — enabled?, cron, next/last run. Read-only. Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/status" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+    usageInstructions: Call with {} to report whether the autopilot is running and how the book is configured.
+    routingTags: [trading, status, autopilot]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_autopilot
+    displayName: Trading Autopilot Control
+    type: cli
+    category: trading
+    description: >-
+      Turn the autopilot knob: enable (start the every-5-min multi-timeframe paper advisor plus
+      its research/fast/assess/review legs), disable (stop all legs), or status. Paper-only.
+      Input: {action: "enable"|"disable"|"status", cron?, universe?}.
+    executor:
+      executorType: cli
+      cliCommand: node /app/scripts/oshal-trade-ops.js autopilot {input}
+    defaultAuthMode: auto
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        action: { type: string, enum: [enable, disable, status], description: "enable | disable | status" }
+        cron: { type: string, description: "override cadence (default */5 * * * *)" }
+        universe: { type: array, items: { type: string }, description: "symbols to PIN; omit it and every leg tracks the engine's own default universe as it grows. A list over TRADING_UNIVERSE_MAX_PIN is refused, never truncated" }
+      required: [action]
+    usageInstructions: "{action:'enable'} starts autonomous paper trading; {action:'disable'} stops it. Confirm with the user before enabling or disabling."
+    routingTags: [trading, autopilot, control]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_scan
+    displayName: Trading Signal Scan
+    type: cli
+    category: trading
+    description: >-
+      Run the deterministic engine (momentum / gravity / donchian / mean-rev + ensemble) over a
+      watchlist — reproducible from market data, no LLM. Returns per-symbol signals + the ensemble
+      action/score. Input: {symbols: string[] or "A,B,C"}.
+    executor:
+      executorType: cli
+      cliCommand: node /app/scripts/oshal-trade-ops.js scan {input}
+    defaultAuthMode: auto
+    requiresApproval: false
+    timeoutMs: 60000
+    inputSchema:
+      type: object
+      properties:
+        symbols: { type: array, items: { type: string }, description: "tickers to score" }
+      required: [symbols]
+    routingTags: [trading, scan, signals, algos]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_positions
+    displayName: Trading Positions
+    type: api
+    category: trading
+    description: >-
+      The selected book's open positions: symbol, quantity, average cost, last price, market value
+      and unrealized P&L. Read-only and owner-scoped. Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/positions" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+    routingTags: [trading, positions, ledger]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_account
+    displayName: Trading Account
+    type: api
+    category: trading
+    description: >-
+      The selected book's cash, buying power, equity and portfolio value. Read-only and
+      owner-scoped. Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/account" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+    usageInstructions: Call with {} for how much cash the book has and its buying power.
+    routingTags: [trading, account, cash]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_accounts
+    displayName: Trading Accounts (Schwab)
+    type: api
+    category: trading
+    description: >-
+      Every connected brokerage account (Schwab) with its masked number, type, equity, cash, buying power,
+      day change and current holdings (symbol, quantity, market value). Read-only, owner-scoped and view-only:
+      it never places an order. Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/accounts" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+    usageInstructions: Call with {} for the person's Schwab accounts and what they hold; trading_account and trading_positions read only the selected (paper) book.
+    routingTags: [trading, accounts, schwab, holdings]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_trade
+    displayName: Place Paper Trade
+    type: cli
+    category: trading
+    description: >-
+      Decide one symbol with the deterministic ensemble and, if actionable, place the resulting
+      PAPER order (never live). Returns the decision + order status. Input: {symbol}.
+    executor:
+      executorType: cli
+      cliCommand: node /app/scripts/oshal-trade-ops.js trade {input}
+    defaultAuthMode: auto
+    requiresApproval: true
+    timeoutMs: 60000
+    inputSchema:
+      type: object
+      properties:
+        symbol: { type: string, description: "ticker to trade" }
+      required: [symbol]
+    usageInstructions: Places a PAPER order only (never live). Confirm with the user before trading.
+    routingTags: [trading, order, paper]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_book_facts
+    displayName: Trading Book Facts
+    type: api
+    category: trading
+    description: >-
+      Today's numbers for ONE book per key, never summed across books and never across live and
+      paper: recorded equity, the day change against that book's prior session close, and
+      engine-priced realized P&L. Read-only, owner-scoped, and it never calls the venue - a book
+      with no recorded snapshot today reads "unknown", never a stale figure and never 0.
+      Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/summary" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+    usageInstructions: Call with {} to read each book's own equity, day change and realized P&L.
+    routingTags: [trading, performance, summary]
+    skills: [trading]
+    tags: [intelligent-trades]
+  - name: trading_stock_info
+    displayName: Stock quote and research
+    type: api
+    category: trading
+    description: >-
+      Read a stock ticker's current quote and company research from the Trading module.
+      Includes source, timestamp, delay status, SEC filings and an explicit availability
+      reason for each missing section. Never invent company financials or news when a
+      section is unavailable. Read-only. Input: {"symbol":"NVDA"}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/research/{input.symbol}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [symbol]
+      properties:
+        symbol: { type: string, description: "Stock ticker, such as NVDA, ANET or BRK.B" }
+    usageInstructions: Use for stock prices and company research; retain the source, as-of timestamp and availability reasons in your answer.
+    routingTags: [trading, stock, stocks, quote, price, ticker, company, research]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_stock_chart
+    displayName: Stock price history
+    type: api
+    category: trading
+    description: >-
+      Read actual OHLCV candle bars for a stock ticker through the Trading module and
+      the caller's connected market-data source. Read-only. Input: {"symbol":"NVDA",
+      "timeframe":"1Day"}. Reports missing data as unavailable; never places orders.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading-charts/bars?symbol={input.symbol}&timeframe={input.timeframe}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [symbol]
+      properties:
+        symbol: { type: string, description: "Stock ticker" }
+        timeframe: { type: string, enum: [5Min, 15Min, 1Hour, 1Day, 1Week] }
+    usageInstructions: Use actual returned bars for price-history questions; disclose missing or delayed data.
+    routingTags: [trading, stock, stocks, chart, candles, price, history]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_company_search
+    displayName: Find companies by name
+    type: api
+    category: trading
+    description: >-
+      Find company names and tickers in the public SEC company directory, up to 25
+      matches. Includes source and cache fetch time; this directory does not prove
+      broker tradability, current prices or financial fundamentals. Read-only.
+      Input: {"q":"NVIDIA"}. Ask which company when several matches are plausible.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/companies/search?q={input.q}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [q]
+      properties:
+        q: { type: string, description: "Company name or ticker, 1–80 characters" }
+    usageInstructions: Resolve a company name before stock research. Use returned tickers without inventing a match; disclose unavailable directory reads and ambiguous companies.
+    routingTags: [trading, stock, stocks, company, name, ticker, search]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_symbol_search
+    displayName: Find stock tickers
+    type: api
+    category: trading
+    description: >-
+      Search stock ticker prefixes through the Trading module using the caller's
+      connected source. This native search matches symbols, not company names.
+      Read-only. Input: {"q":"NVD"}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/symbols/search?q={input.q}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [q]
+      properties:
+        q: { type: string, description: "Ticker prefix, such as NVD" }
+    usageInstructions: Look up a ticker prefix, then call trading_stock_info with a returned ticker. For company names use trading_company_search first.
+    routingTags: [trading, stock, stocks, symbol, ticker, company, search]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_performance
+    displayName: Trading Performance
+    type: api
+    category: trading
+    description: >-
+      How the caller's selected book did over a period: start and end equity, total return and the
+      S&P 500 (SPY) return over the same days, from the book's recorded daily equity or the broker's
+      equity curve. Read-only and owner-scoped. Input: {"period": "1W" | "1M" | "3M" | "1Y"}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/performance?period={input.period}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [period]
+      properties:
+        period: { type: string, enum: ["1W", "1M", "3M", "1Y"], description: "1W for last week, 1M, 3M or 1Y" }
+    usageInstructions: Call with {"period":"1W"} for "how did we do last week", 1M for the month.
+    routingTags: [trading, performance, return]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_strategies
+    displayName: Saved Strategies and Backtests
+    type: api
+    category: trading
+    description: >-
+      The caller's saved portfolio strategies (id, name, model and assets), their completed account
+      backtests (total return, max drawdown, the SPY return over the same days and the excess return),
+      the versioned strategyPresets for saving a new model, and each account's assigned strategy
+      (accountId, connectionKey, label, strategyId). Read-only and
+      owner-scoped. Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/portfolio/research" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+    usageInstructions: Call first to see what exists and which strategy each account runs before proposing or comparing one.
+    routingTags: [trading, strategy, backtest, research]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_strategy_save
+    displayName: Save a Strategy
+    type: api
+    category: trading
+    description: >-
+      Save a new research strategy for the caller. Saving never assigns it to an account or trades.
+      First read trading_strategies and copy the exact config from its strategyPresets. Daily models use
+      modelVersion 3: quant-stock-daily for confirmed taxable margin accounts, with 1-20 explicitly
+      selected equity symbols and rankBy momentum; retirement-defensive-daily is the separate cash-funded
+      retirement model. Preserve each preset's fixed fields and accountClass. A stock universe is saved
+      in config.assets as [{symbol, weightPct}]; weights are normalized and the daily model determines sizing.
+      Older modelVersion 2 monthly-trend and quarterly-rotation strategies remain supported. The reply
+      carries the saved id; invalid settings return the reason. New daily live execution requires the
+      matching native service and passing exact-account, exact-capital historical validation.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/portfolio/strategies" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [name, config]
+      properties:
+        name: { type: string, description: "a short name the owner will recognise, 1-120 characters" }
+        config:
+          type: object
+          description: "modelVersion, kind, assets [{symbol, weightPct}], lookbackSessions, rebalanceSessions, topN, grossExposurePct, transactionCostBps, marginAprPct, maintenancePct, fractionalShares"
+        parentId: { type: string, description: "optional id of the saved strategy this one revises" }
+    usageInstructions: Save only after the owner agrees to the assets and weights you describe. Then backtest it on the account they name.
+    routingTags: [trading, strategy, create]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_strategy_backtest
+    displayName: Backtest a Strategy on an Account
+    type: api
+    category: trading
+    description: >-
+      Run a saved strategy over verified daily prices on one of the caller's accounts (its measured equity
+      is the starting capital) for a window of at most one year that ends no later than the last completed
+      session. Returns the run with total return, max drawdown, the SPY return over the same days and the
+      excess return, or a failed run with the reason. Research only; no order and no assignment. A completed
+      run is not proof of passing daily validation. For daily models, inspect result.validation.passed
+      and its reasons; never describe a failed or missing validation as eligible for live execution.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/portfolio/backtest" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    timeoutMs: 120000
+    inputSchema:
+      type: object
+      required: [strategyId, accountId, connectionKey, startDate, endDate]
+      properties:
+        strategyId: { type: string, description: "a saved strategy id from trading_strategies or trading_strategy_save" }
+        accountId: { type: string, description: "the account's accountId from trading_strategies or trading_accounts" }
+        connectionKey: { type: string, description: "the same account's connectionKey" }
+        startDate: { type: string, description: "YYYY-MM-DD, at most one year before endDate" }
+        endDate: { type: string, description: "YYYY-MM-DD, the last completed session or earlier" }
+    usageInstructions: Backtest the new strategy and, for a comparison, the account's assigned strategy over the same window.
+    routingTags: [trading, strategy, backtest]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_paper_accounts
+    displayName: Paper Accounts
+    type: api
+    category: trading
+    description: >-
+      The caller's local paper accounts: each one's book_ref, label, archived flag, cash, equity, starting
+      cash, configuration (armed, posture, universe, maxShares, maxNotional, maxOrdersPerTick) and last tick
+      (time, trigger, outcome, orders); the reference paper book; and paperSchedule.lastScheduledTickAt, the
+      last time the person's paper schedule ran a tick. Simulated, read-only and owner-scoped. Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/paper/books" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+    usageInstructions: Call first for any paper question, and again after creating or starting an account to report what is armed and whether the schedule is running.
+    routingTags: [trading, paper, accounts]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_paper_create
+    displayName: Create a Paper Account
+    type: api
+    category: trading
+    description: >-
+      Open a new local paper account with simulated cash and arm it with its strategy: posture (the risk
+      policy of the multi-timeframe engine: conservative, balanced, active or aggressive), the symbols it
+      may trade, and per-order guardrails. It is armed on creation. Simulated only; it never places a
+      broker order. The reply carries the account's book_ref.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/paper/books" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [label, startingCash, posture]
+      properties:
+        label: { type: string, description: "the account's name, 1-100 characters" }
+        startingCash: { type: number, description: "simulated starting cash in dollars, 1,000 to 10,000,000" }
+        posture: { type: string, enum: [conservative, balanced, active, aggressive], description: "risk posture" }
+        universe: { type: array, items: { type: string }, description: "tickers it may trade (at most 200); omit for the engine's default universe" }
+        maxShares: { type: number, description: "most shares in one simulated order, 1-100,000 (default 100)" }
+        maxNotional: { type: number, description: "largest simulated order in dollars, 100-10,000,000 (default 5,000)" }
+        maxOrdersPerTick: { type: number, description: "most simulated orders per five-minute pass, 1-20 (default 8)" }
+    usageInstructions: Create only after the person agrees to the name, cash, posture and symbols you describe. Then read trading_paper_accounts.
+    routingTags: [trading, paper, create]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_paper_start
+    displayName: Start a Paper Account
+    type: api
+    category: trading
+    description: >-
+      Arm (start) one of the caller's paper accounts, optionally changing its posture, symbols or
+      guardrails. Its cash and positions are kept; starting cash cannot change. Simulated only.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/paper/books/{input.ref}/arm" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [ref]
+      properties:
+        ref: { type: string, description: "the account's book_ref from trading_paper_accounts" }
+        posture: { type: string, enum: [conservative, balanced, active, aggressive], description: "new risk posture" }
+        universe: { type: array, items: { type: string }, description: "new symbol list" }
+        maxShares: { type: number, description: "most shares in one simulated order" }
+        maxNotional: { type: number, description: "largest simulated order in dollars" }
+        maxOrdersPerTick: { type: number, description: "most simulated orders per pass" }
+    usageInstructions: Start or re-configure a paper account the person names.
+    routingTags: [trading, paper, start]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_paper_strategy
+    displayName: Run a Strategy on a Paper Account
+    type: api
+    category: trading
+    description: >-
+      Put a saved strategy into use on one of the caller's paper accounts and start the account. From the next
+      scheduled pass of a regular US session, the account is rebalanced in whole shares to the strategy's current
+      targets from the saved model. Daily models reassess each completed session using saved stops, costed
+      turnover and retirement settlement; older models keep their monthly decisions. Send no strategyId to stop running a strategy (the account returns to its posture engine).
+      Simulated only; never a broker order.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/paper/books/{input.ref}/strategy" }
+    timeoutMs: 120000
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [ref]
+      properties:
+        ref: { type: string, description: "the paper account's book_ref from trading_paper_accounts or trading_paper_create" }
+        strategyId: { type: string, description: "a saved strategy id from trading_strategies or trading_strategy_save; omit to clear" }
+    usageInstructions: After saving the strategy the person agreed to, create a paper account for it if needed, then call this with its book_ref and the strategy id.
+    routingTags: [trading, paper, strategy, activate]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_quant_today
+    displayName: Quant Desk List
+    type: api
+    category: trading
+    description: >-
+      Tonight's ranked stock list across the whole pool: how the market looks, what the pool holds, the top 20 and
+      weakest 5 with their score, reasons and cautions, where each of the caller's holdings ranks, the verdict on the
+      ranking itself, tonight's quality-dip candidates (at least 25% below the 52-week high yet profitable with growing
+      revenue, deepest first), and the industries and themes it can be narrowed to. A ranking is research, not
+      a buy or sell instruction. Read-only and owner-scoped. Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/quant/today?view=brief" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+    usageInstructions: Call for which stocks look strong or weak, where the person's holdings rank, or how the market looks. If ready is false, call trading_quant_run.
+    routingTags: [trading, quant, ranking, stocks]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_quant_group
+    displayName: Quant Desk Group
+    type: api
+    category: trading
+    description: >-
+      The same ranked list narrowed to one industry or theme: its top 20 and weakest 5 with their rank among the whole
+      pool, score, reasons and cautions. Group names come from trading_quant_today, for example Gold & silver, Uranium &
+      nuclear, Crypto stocks, Crypto funds, Traded by Congress or Banks. Read-only and owner-scoped. Input: {group}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/quant/today?view=brief&group={input.group}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [group]
+      properties:
+        group: { type: string, description: "an industry or theme name exactly as trading_quant_today lists it" }
+    usageInstructions: Call when the person asks about an industry, a niche or a theme, or what Congress has been trading.
+    routingTags: [trading, quant, ranking, industry, theme]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_quant_symbol
+    displayName: Quant Desk Stock
+    type: api
+    category: trading
+    description: >-
+      One stock's rank on tonight's list with every factor behind it, its reasons and its cautions. Read-only and
+      owner-scoped. Input: {symbol}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/quant/symbol/{input.symbol}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [symbol]
+      properties:
+        symbol: { type: string, description: "ticker" }
+    usageInstructions: Call when the person asks how one stock scores.
+    routingTags: [trading, quant, stock]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_quant_scoreboard
+    displayName: Quant Desk Scoreboard
+    type: api
+    category: trading
+    description: >-
+      Whether the signals work. The history test: each fixed signal's top names every month over up to ten years,
+      after costs, against SPY and the same list's average, with its verdict, its result in 2022 and when the market
+      fell. The forward scoreboard: every pick recorded before its outcome and graded against SPY. Read-only and
+      owner-scoped. Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/quant/scoreboard?view=brief" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+    usageInstructions: Call whenever you describe a signal, a rank or a pick, so you can say what the evidence shows.
+    routingTags: [trading, quant, scoreboard, backtest]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_quant_settings
+    displayName: Turn the Quant Desk On or Off
+    type: api
+    category: trading
+    description: >-
+      Turn the nightly scoring on or off for the caller. On, the Intelligent Trades page switches the person's nightly
+      job on in their own session. It only reads prices and writes research records. Input: {enabled}.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/quant/settings" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: { type: boolean, description: "true to score every evening, false to stop" }
+    usageInstructions: Use when the person asks to start or stop the nightly scoring.
+    routingTags: [trading, quant, schedule]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_quant_run
+    displayName: Run the Quant Desk Now
+    type: api
+    category: trading
+    description: >-
+      Run one bounded pass of scoring now (up to about a minute). The reply gives the phase and how many stocks have
+      been read; call it again until the status is done. Finished work is not repeated. Research only. Input: {}.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/quant/run" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    timeoutMs: 60000
+    inputSchema:
+      type: object
+      properties: {}
+    usageInstructions: Use when there is no list yet or the person asks for a fresh one.
+    routingTags: [trading, quant, run]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_paper_stop
+    displayName: Stop a Paper Account
+    type: api
+    category: trading
+    description: >-
+      Disarm (stop) one of the caller's paper accounts. Positions and history stay; it makes no further
+      simulated trades until started again.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/paper/books/{input.ref}/disarm" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [ref]
+      properties:
+        ref: { type: string, description: "the account's book_ref from trading_paper_accounts" }
+    usageInstructions: Stop a paper account the person names.
+    routingTags: [trading, paper, stop]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_watchlist
+    displayName: Read Trading Watchlist
+    type: api
+    category: trading
+    description: >-
+      The caller's saved stock watchlist across Intelligent Trades, with each symbol's note, addedAt timestamp,
+      latest quote from the selected book's price rail (or stored archive), and recent congressional disclosure
+      activity. Read-only and owner-scoped. Input: {}.
+    executor: { executorType: api, apiEndpoint: "GET /api/trading/watchlist" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+    usageInstructions: Always call before stating what is on the person's watchlist or whether their watchlist is empty.
+    routingTags: [trading, watchlist, stock, quote]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_watchlist_add
+    displayName: Add Symbol to Trading Watchlist
+    type: api
+    category: trading
+    description: >-
+      Add a ticker symbol (with an optional note) to the caller's Intelligent Trades watchlist. Re-adding an
+      existing symbol updates its note. Owner-scoped; never places an order. Input: {symbol, note?}.
+    executor: { executorType: api, apiEndpoint: "POST /api/trading/watchlist" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [symbol]
+      properties:
+        symbol: { type: string, description: "ticker symbol to watch, e.g. NVDA" }
+        note: { type: string, description: "optional note for this watchlist symbol" }
+    usageInstructions: Call when the person asks to add a stock ticker to their watchlist.
+    routingTags: [trading, watchlist, add, stock]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+  - name: trading_watchlist_remove
+    displayName: Remove Symbol from Trading Watchlist
+    type: api
+    category: trading
+    description: >-
+      Remove one ticker symbol from the caller's Intelligent Trades watchlist. Owner-scoped; never places an order.
+      Input: {symbol}.
+    executor: { executorType: api, apiEndpoint: "DELETE /api/trading/watchlist/{input.symbol}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      required: [symbol]
+      properties:
+        symbol: { type: string, description: "ticker symbol to remove from the watchlist" }
+    usageInstructions: Call when the person asks to remove a stock ticker from their watchlist.
+    routingTags: [trading, watchlist, remove, stock]
+    skills: [trading]
+    tags: [intelligent-trades]
+
+migrations:
+  - migrations/001-trading-watchlist.sql
+  - migrations/002-native-paper.sql
+  - migrations/003-native-predictions.sql
+  - migrations/004-native-futures-research.sql
+  - migrations/005-native-futures-reviews.sql
+  - migrations/006-native-futures-predictions.sql
+  - migrations/007-native-portfolio.sql
+  - migrations/008-local-paper-books.sql
+  - migrations/009-native-oshal-reports.sql
+  - migrations/010-report-presenter-media.sql
+  - migrations/011-native-account-values.sql
+  - migrations/012-native-quant-desk.sql
+  - migrations/013-native-quant-pool.sql
+  - migrations/014-report-videos.sql
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/trading/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/intelligent-trades/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/trading-paper-routes.js
+    factory: createTradingPaperRoutes
+    mountPath: /api/trading/paper
+    auth: service-or-oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/trading-autopilot-routes.js
+    factory: createTradingAutopilotRoutes
+    mountPath: /api/trading/autopilot
+    auth: service-or-oidc   # what core server.ts ACTUALLY mounted (ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true   # Futures run ledger reads the framework pool through the route context.
+  - module: routes/trading-strategy-lab-routes.js
+    factory: createTradingStrategyLabRoutes
+    mountPath: /api/trading/lab
+    auth: service-or-oidc   # what core server.ts ACTUALLY mounted (ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+  - module: routes/trading-charts-routes.js
+    factory: createTradingChartsRoutes
+    mountPath: /api/trading-charts
+    auth: public   # what core server.ts ACTUALLY mounted (no wrapper; router self-guards /bars)
+    requiresAuth: false
+    requiresContext: false
+  - module: routes/trading-routes.js
+    factory: createTradingRoutes
+    mountPath: /api/trading
+    auth: service-or-oidc   # what core server.ts ACTUALLY mounted (ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+
+schedules:
+  - id: oshal-daily-report
+    startsItself: true
+    cron: "5 17 * * 1-5"
+    timezone: America/Chicago
+    runsAs: user
+    target: service-route
+    route: /api/trading/paper/reports
+    method: POST
+    body: {}
+    timeoutSeconds: 120
+    description: Save your private OSHAL report from current account snapshots, local simulated results and assigned research. No publication, generation spend or broker orders.
+    offer: Prepare my private OSHAL report after the market closes.
+  - id: report-video
+    cron: "20-55/5 17 * * 1-5"
+    timezone: America/Chicago
+    runsAs: user
+    target: service-route
+    route: /api/trading/paper/reports/videos/tick
+    method: POST
+    body: {}
+    timeoutSeconds: 60
+    description: Film the saved OSHAL report inside Trading - one video per connected account, with the day's fills, positions and strategy, narrated by the installation's own voice beside your silent presenter clip; each pass films the next account. No broker call, no external upload, no model spend.
+    offer: Film my OSHAL report after each close, one video per account.
+  - id: portfolio-watcher
+    cron: "* * * * *"
+    timezone: America/New_York
+    runsAs: user
+    target: service-route
+    route: /api/trading/portfolio/watch/tick
+    method: POST
+    body: {}
+    timeoutSeconds: 120
+    description: Check approved watcher trailing exits every minute; reconcile approved daily or monthly account strategies every five minutes under their separate authorities.
+    offer: Monitor moving stops every minute, including outside regular hours; submit only orders covered by my exact activated account policies.
+  - id: paper-autopilot
+    cron: "*/5 9-15 * * 1-5"
+    timezone: America/New_York
+    runsAs: user
+    target: service-route
+    route: /api/trading/paper/tick
+    method: POST
+    body: {}
+    timeoutSeconds: 120
+    description: Paper autopilot tick - multi-timeframe decisions from kernel prices, simulated fills in your own paper book (never a broker order).
+    offer: Run my paper trading autopilot every five minutes while the US market is open.
+  - id: quant-desk
+    startsItself: true
+    cron: "* 17-23 * * 1-5"
+    timezone: America/New_York
+    runsAs: user
+    target: service-route
+    route: /api/trading/quant/tick
+    method: POST
+    body: {}
+    timeoutSeconds: 60
+    description: Quant desk - after the close, score a pool of about 3,400 stocks from your Schwab daily prices in short passes, one a minute, and grade earlier picks against SPY (research only, never an order).
+    offer: Score my stock list every evening after the market closes and keep the record of its picks.
+  - id: futures-research
+    startsItself: true
+    cron: "15 2 * * 2-6"
+    timezone: America/New_York
+    runsAs: user
+    target: service-route
+    route: /api/trading/autopilot/futures/tick
+    method: POST
+    body: {}
+    timeoutSeconds: 300
+    description: Futures study - your saved ES/CL walk-forward study over your Schwab connection, once a night after the session (research only, never an order).
+    offer: Run my saved Futures study every night after the market session.
+
+ui:
+  static:
+    - toolName: intelligent-trades-home
+      label: Intelligent Trades
+      icon: codicon codicon-pulse
+      iframeUrl: /api/trading/
+      section: top
+    - toolName: intelligent-trades-world
+      label: World Intelligence
+      icon: codicon codicon-globe
+      iframeUrl: /api/world/app
+      section: top
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  hideStatusBar: true
+  defaultView: intelligent-trades-home
+
+summary:
+  path: /api/trading/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+integrations:
+  offers:
+    - id: review-finance
+      label: Review with Finance
+      targetApp: finance
+      targetAction: review-context
+      contextType: financial-review
+      version: 1
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-recap
+      label: Prepare a trade recap
+      targetApp: daily-trade-recap
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+  accepts:
+    - id: review-research
+      contextType: research-brief
+      version: 1
+      surface: intelligent-trades-home
+      fields:
+        - title
+        - notes
+        - sourceUrl

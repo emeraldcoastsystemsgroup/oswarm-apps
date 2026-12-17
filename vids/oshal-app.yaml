@@ -1,0 +1,349 @@
+name: vids
+suite: ai-creative   # ADR-097: primary catalog shelf (tools keep their own category:)
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: clip-generate
+      unit: Veo clip
+      tier: T2
+      generation: hosted
+      degrade: disable
+    - id: story-produce
+      unit: multi-scene story
+      tier: T2
+      generation: hosted
+      degrade: disable
+    - id: brand-graphic
+      unit: brand graphic
+      tier: T2
+      generation: hosted
+      degrade: disable
+    - id: vids-ticket
+      unit: vids ticket
+      tier: T4
+      generation: hosted
+      degrade: disable
+displayName: Vids Studio
+description: >-
+  Turn an idea into generated video. The Veo specialist drives Google Vids by
+  clicking — describes the shot, generates the clip, places it on the timeline —
+  on a remote operator machine, and learns what works over time.
+version: 1.6.6
+authorization:
+  version: 1
+  catalog: authorization.yaml
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: active
+
+theme: light-blue
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: vids
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/vids/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+uses:
+  - app-dependencies
+  - test-catalog
+  - package-anonymous-routes
+  - package-anonymous-catalog-reads
+  - application-authorization
+
+bots:
+  - agentId: b00e0000-0000-0000-0000-000000000001
+    name: vids-operator
+    posture: inline
+    persona: personas/vids-operator.yaml
+    role: media/video
+    capabilities:
+      - veo-prompt-craft
+      - vids-generate
+      - vids-operate
+      - shot-planning
+
+tools:
+  - name: vids-source-list
+    displayName: Vids Source List
+    type: api
+    category: creative
+    description: List actual original-owned saved generation briefs and revisions.
+    executor: {executorType: api, apiEndpoint: "GET /api/vids/source-projects"}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      required: []
+      additionalProperties: false
+    usageInstructions: Read the source contract and actual saved source first. Use returned IDs and baseRevision, and requestKey copied unchanged from the just-read source-contract response per exact edit intent. Retry an uncertain result unchanged. Brief edits never generate a clip; generation requires a separate explicit request and its existing approval.
+    tags: [vids, editing, source]
+
+  - name: vids-source-contract
+    displayName: Vids Source Contract
+    type: api
+    category: creative
+    description: Read the typed generation-brief editing contract.
+    executor: {executorType: api, apiEndpoint: "GET /api/vids/source-projects/contract"}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      required: []
+      additionalProperties: false
+    usageInstructions: Read the source contract and actual saved source first. Use returned IDs and baseRevision, and requestKey copied unchanged from the just-read source-contract response per exact edit intent. Retry an uncertain result unchanged. Brief edits never generate a clip; generation requires a separate explicit request and its existing approval.
+    tags: [vids, editing, source]
+
+  - name: vids-source-read
+    displayName: Vids Source Read
+    type: api
+    category: creative
+    description: Read one actual owned brief, current revision and immutable history.
+    executor: {executorType: api, apiEndpoint: "GET /api/vids/source-projects/{input.id}"}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {id: {type: string, minLength: 36, maxLength: 36}}
+      required: [id]
+      additionalProperties: false
+    usageInstructions: Read the source contract and actual saved source first. Use returned IDs and baseRevision, and requestKey copied unchanged from the just-read source-contract response per exact edit intent. Retry an uncertain result unchanged. Brief edits never generate a clip; generation requires a separate explicit request and its existing approval.
+    tags: [vids, editing, source]
+
+  - name: vids-source-edits
+    displayName: Vids Source Edits
+    type: api
+    category: creative
+    description: >-
+      Apply typed edits to an actual saved generation brief at its exact revision.
+      A prompt change uses {"op":"set-brief","values":{"prompt":"requested prompt"}} in operations.
+      Use op, never type; prompt belongs inside values. Never dispatches generation or changes finished media.
+    executor: {executorType: api, apiEndpoint: "POST /api/vids/source-projects/{input.id}/edits"}
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties: {id: {type: string, minLength: 36, maxLength: 36}, baseRevision: {type: integer, minimum: 1, maximum: 99}, requestKey: {description: "Copy requestKey unchanged from the just-read editing contract response for this new edit; never invent it. Read a fresh contract for each new intent; retry an uncertain result with the identical key and body.", type: string, format: uuid, pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$', minLength: 36, maxLength: 36}, operations: {type: array, minItems: 1, maxItems: 16, items: {type: object}}}
+      required: [id, baseRevision, requestKey, operations]
+      additionalProperties: false
+    usageInstructions: Read the source contract and actual saved source first. Use returned IDs and baseRevision, and requestKey copied unchanged from the just-read source-contract response per exact edit intent. Retry an uncertain result unchanged. Brief edits never generate a clip; generation requires a separate explicit request and its existing approval.
+    tags: [vids, editing, source]
+
+  - name: vids-jobs
+    displayName: My Vids Jobs
+    type: api
+    category: creative
+    description: The person's Vids clip, story and brand jobs, newest first, with each job's status, prompt and result. Read-only.
+    executor: { executorType: api, apiEndpoint: "GET /api/vids/jobs" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks what videos they have made or how a job is doing. Name only jobs this returns.
+    tags: [vids, route-backed]
+
+  - name: vids-generate-clip
+    displayName: Generate a Veo clip
+    cardText: Makes one Veo video clip from this prompt on your Vids worker. A clip uses your Google Vids generation quota.
+    type: api
+    category: creative
+    description: Generate one Veo video clip from a shaped prompt on the person's registered Vids worker. Held for the person's approval; a clip uses their Google Vids quota.
+    executor: { executorType: api, apiEndpoint: "POST /api/vids/jobs" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        prompt: { type: string, minLength: 1, maxLength: 10000, description: The shaped Veo prompt (subject, action, setting, camera, lighting, mood). }
+        orientation: { type: string, description: landscape or portrait. }
+      required: [prompt]
+    usageInstructions: >-
+      Shape the prompt first, then call this once for the clip the person asked for; the approval card is their
+      confirmation. A 503 answer means no Vids worker is online: say so plainly. Never say a clip was made until
+      vids-jobs shows it done.
+    tags: [vids, route-backed, approval-required]
+
+  - name: vids-brand-graphic
+    displayName: Make a brand intro or graphic
+    cardText: Makes a brand intro or graphic from this brief on your Vids worker.
+    type: api
+    category: creative
+    description: Make a brand intro (brandMode intro) or a still brand graphic (brandMode graphic) from a brief on the person's Vids worker. Held for the person's approval.
+    executor: { executorType: api, apiEndpoint: "POST /api/vids/brand" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        confirm: { type: boolean, const: true }
+        brief: { type: string, minLength: 1, maxLength: 2000 }
+        brandMode: { type: string, description: intro or graphic. }
+      required: [confirm, brief]
+    usageInstructions: Call once with {"confirm":true,"brief":...,"brandMode":"intro"|"graphic"}. A 503 answer means no Vids worker is online; say so.
+    tags: [vids, route-backed, approval-required]
+
+  - name: vids_generate
+    displayName: Generate a Veo clip
+    type: cli
+    category: media
+    description: >-
+      Generate an AI video clip in Google Vids from a prompt and place it on the
+      timeline. Runs on the remote Vids worker machine's Chrome.
+    executor:
+      executorType: cli
+      cliCommand: node /app/scripts/oshal-vids.js generate {input}
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        prompt: { type: string, description: "What to generate (the bot will optimize it)" }
+        orientation: { type: string, description: "Landscape | Portrait | Square" }
+        insertMode: { type: string, description: "Insert | Extend | none" }
+      required: [prompt]
+    routingTags: [vids, veo, video, generate]
+    skills: [veo-prompt-craft, browser-operate]
+    tags: [vids-studio]
+
+routes:
+  - module: routes/source-projects.mjs
+    factory: createSourceProjectRoutes
+    mountPath: /api/vids
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/vids/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/vids/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/vids-routes.js
+    factory: createVidsRoutes
+    mountPath: /api/vids
+    auth: service-or-oidc   # what core server.ts mounted (ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+  - module: routes/vids-public-routes.js
+    factory: createVidsPublicRoutes
+    mountPath: /api/vids-public
+    auth: public
+    requiresAuth: false
+    requiresContext: true
+    anonymousRoutes:
+      - method: GET
+        path: /:token/video.mp4
+      - method: HEAD
+        path: /:token/video.mp4
+
+ui:
+  static:
+    - toolName: vids-studio
+      label: Vids Studio
+      icon: codicon codicon-device-camera-video
+      iframeUrl: /api/vids/app
+      section: top
+
+migrations:
+  - migrations/006-editor-source-projects.sql
+  - migrations/native/006-editor-source-projects.sql
+  - migrations/059-vids-platform.sql
+  - migrations/100-vids-owner-rls.sql
+  - migrations/101-vids-artifact-publication.sql
+  - migrations/native/001-vids.sql
+nativeMigrations:
+  - id: migrations/006-editor-source-projects.sql
+    native: skip
+    reason: Native final schema retains physical original-person scope; PostgreSQL additionally forces owner RLS.
+  - id: migrations/059-vids-platform.sql
+    native: skip
+    reason: "Its job table and indexes are in migrations/native/001-vids.sql; it seeds the platform agents table, which is not a package table (the native kernel registers vids-operator from this manifest's bots: block), and its RLS policy is PostgreSQL-only."
+  - id: migrations/100-vids-owner-rls.sql
+    native: skip
+    reason: "It backfills legacy blank owners, sets user_sub NOT NULL (native 001 declares it NOT NULL from the start) and installs RLS policies, which are PostgreSQL-only; the native per-person scope keeps each person's jobs their own."
+  - id: migrations/101-vids-artifact-publication.sql
+    native: skip
+    reason: "Its artifact table and exact-owner unique key are in migrations/native/001-vids.sql; its RLS policies and pg_roles-guarded GRANT are PostgreSQL-only."
+
+chatBot: vids-operator
+
+ticketType: vids
+workflow:
+  name: Vids Studio Pipeline
+  pipeline: vids
+  workerBot: vids-operator
+  phases:
+    - intake     # scope the idea + inputs into a shot
+    - plan       # optimize into a Veo prompt + settings
+    - generate   # drive the remote Chrome to render + place the clip
+    - deliver    # report the placed clip + what was learned
+
+ribbon:
+  hideFrameworkItems:
+    - addressbook
+    - logs
+    - operations
+  defaultView: vids-studio
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-episode
+      label: Prepare a video episode
+      targetApp: video
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+  accepts:
+    - id: prepare-brief
+      contextType: research-brief
+      version: 1
+      surface: vids-studio
+      fields:
+        - title
+        - notes
+        - sourceUrl
+
+summary:
+  path: /api/vids/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items

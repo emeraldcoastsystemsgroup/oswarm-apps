@@ -1,0 +1,343 @@
+<!doctype html>
+<!--
+  Drone Relay — design a chain of mini drones that relays commands and telemetry drone to drone so
+  one can work beyond the base link: size the hop from a link budget, place the slots, break a
+  relay in a simulated scenario and read how long the tip was out of reach and when the chain was
+  restored. A self-contained cockpit surface: the script is served by this package's route
+  (/api/drone-relay/assets/…), the theme is inherited from the surrounding cockpit through the
+  shared surface-theme bootstrap, and every framework token is consumed READ-ONLY with a local
+  fallback so the page renders in any skin. (.html is exempt from the CHANGE LOG header.)
+-->
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Drone Relay</title>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<!-- Audience view (ADR-164 D6). The Business shell (and every shell that opens applications with ?audience=company)
+     opens this page with ?audience=company: the signed-in account's OWN saved relay chains as a dense board (how many,
+     how many are feasible as sized, how many last runs held or restored and how many lost the tip, the newest chains
+     with their shape, radio, relays, hop and last run, and the chains that need a look) from the SAME
+     GET /api/drone-relay/plans the full page reads, painted by the shared kit. On open it makes only that read, an
+     owner-scoped SELECT under the caller's session. It never sizes, previews, saves, changes or deletes a chain, never
+     runs a scenario, traces an envelope or drafts a formation, and commands no vehicle; a row opens the chain's
+     generated design write-up (a GET the full page also opens) in a new tab. Any other request runs the full Drone
+     Relay page below unchanged. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var API = '/api/drone-relay', KICKER = 'Engineering · Drone Relay', ROWS = 8, CONCERNS = 6;
+  var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  // The simulation's four verdicts (routes/engine/relay-sim.js verdict()) with the tone each one reads in.
+  var VERDICTS = { held: ['Held', 'ok'], restored: ['Restored', 'ok'], degraded: ['Degraded', 'warn'], lost: ['Lost', 'bad'] };
+  var RANK = { Lost: 0, 'Not feasible': 1, Degraded: 2 };
+  var LEDE = 'Relay-chain designs saved by this account, each as sized with its last simulated run. Simulated only: nothing here flies, and this view sizes, runs and changes nothing.';
+  var NOTE = 'Each chain as sized, with the one run stored beside it (changing a chain clears its run). Held: no outage, loss or swap. Restored: every hop back at the design spacing and the tip back on station after the last loss or swap. Degraded: the tip in reach at the end, the chain not back at the design spacing after its last loss or swap. Lost: the tip out of reach when the run ended. Simulated on a hard-edge link model; a row opens the generated design write-up in a new tab.';
+  function read(path) {
+    return fetch(API + path, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().then(function (j) { return { ok: r.ok, status: r.status, body: j }; }, function () { return { ok: r.ok, status: r.status, body: null }; });
+    });
+  }
+  function openFull() { window.location.assign(window.location.pathname); }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function num(v) { var n = v === null || v === undefined || v === '' ? NaN : Number(v); return isFinite(n) ? n : null; }
+  function metres(v) { var n = num(v); if (n === null) return '—'; return n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, '') + ' km' : Math.round(n) + ' m'; }
+  function db(v) { var n = num(v); return n === null ? '—' : n.toFixed(1) + ' dB'; }
+  function secs(v) { var n = num(v); return n === null ? '—' : Math.round(n * 10) / 10 + ' s'; }
+  function sized(p) { return p.plan && typeof p.plan === 'object' ? p.plan : {}; }
+  function feasible(p) { return sized(p).feasible === true; }
+  function verdict(p) { var m = p.last_metrics; return m && typeof m === 'object' && m.verdict ? String(m.verdict) : null; }
+  function named(p) { return p.title ? String(p.title) : 'Untitled chain'; }
+  // The catalog name without its bracketed detail: 'ESP-NOW (2.4 GHz, 1 Mbps)' reads 'ESP-NOW' in a dense row.
+  function radio(p) {
+    var t = sized(p).transport, name = t && t.name ? String(t.name) : p.spec && p.spec.transport ? String(p.spec.transport) : 'radio not recorded';
+    return name.replace(/\s*\([^)]*\)\s*$/, '');
+  }
+  // A plan is a corridor, a tree (a trunk and 2 to 4 branches) or a lattice (an area tiled with slots).
+  function shape(p) {
+    var plan = sized(p), tree = plan.tree && Array.isArray(plan.tree.branches) ? plan.tree.branches.length : null;
+    var form = plan.lattice ? 'Lattice · ' + plural(num(plan.lattice.slots) || 0, 'slot', 'slots') : tree !== null ? 'Tree · ' + plural(tree, 'branch', 'branches') : 'Corridor · ' + metres(plan.pathLengthM);
+    return form + ' · ' + radio(p);
+  }
+  // sparesAvailable is negative on a chain the fleet cannot fill; the full page shows it as no spare, and so does this.
+  function relays(p) {
+    var need = num(sized(p).relaysNeeded), spare = Math.max(0, num(sized(p).sparesAvailable) || 0);
+    return need === null ? '—' : need + (spare ? ' + ' + plural(spare, 'spare', 'spares') : ' · no spare');
+  }
+  function lastRun(p) {
+    if (!feasible(p)) return { text: 'Not feasible as sized', tone: 'warn' };
+    var v = verdict(p); if (!v) return { text: 'Not run yet' };
+    var label = VERDICTS[v] || ['Verdict: ' + v, null], out = num(p.last_metrics.tipOutageS);
+    return { text: label[0] + (out === null ? '' : out > 0 ? ' · tip out ' + secs(out) : ' · no outage'), tone: label[1] };
+  }
+  // Only the write-up path the route itself builds for this chain, never a URL taken on trust.
+  function design(p) { var u = String(p.designUrl || ''); return UUID.test(String(p.plan_id)) && u === API + '/plans/' + p.plan_id + '/design.md' ? u : null; }
+  function row(p) {
+    var link = design(p);
+    return { cells: [named(p), shape(p), relays(p), metres(sized(p).hopM) + ' · ' + db(sized(p).perHopMarginDb), lastRun(p), A.when(p.updated_at)], href: link, target: link ? '_blank' : null };
+  }
+  function concern(p) {
+    var m = p.last_metrics || {}, v = verdict(p), link = design(p), reasons = Array.isArray(sized(p).reasons) ? sized(p).reasons : [];
+    var item = function (text, badge, tone) { return { title: named(p), text: text, badge: badge, tone: tone, href: link, target: link ? '_blank' : null }; };
+    if (!feasible(p)) return item(reasons.join('; ') || 'The sized plan is not feasible.', 'Not feasible', 'warn');
+    if (v === 'lost') return item('Last run lost the tip: out of reach ' + secs(m.tipOutageS) + ' of ' + secs(m.durationS) + '; worst hop margin ' + db(m.minHopMarginDb) + '.', 'Lost', 'bad');
+    if (v === 'degraded') return item('Last run ended degraded: the tip in reach, the chain not back at the design spacing after its last loss or swap; worst hop margin ' + db(m.minHopMarginDb) + '.', 'Degraded', 'warn');
+    return null;
+  }
+  function counts(plans) {
+    var c = { total: plans.length, feasible: 0, run: 0, unrun: 0, holding: 0, lost: 0, degraded: 0 };
+    plans.forEach(function (p) {
+      var v = verdict(p);
+      if (feasible(p)) { c.feasible++; if (!v) c.unrun++; }
+      if (v) c.run++;
+      if (v === 'held' || v === 'restored') c.holding++;
+      if (v === 'lost') c.lost++;
+      if (v === 'degraded') c.degraded++;
+    });
+    c.infeasible = c.total - c.feasible;
+    return c;
+  }
+  function stats(c) {
+    return [
+      { id: 'chains', label: 'Relay chains', value: c.total, hint: c.run + ' with a saved run' },
+      { id: 'feasible', label: 'Feasible as sized', value: c.feasible, tone: c.infeasible ? 'warn' : null, hint: c.infeasible ? c.infeasible + ' not feasible' : null },
+      { id: 'holding', label: 'Held or restored', value: c.holding, tone: c.holding ? 'ok' : null, hint: 'In the last saved run' },
+      { id: 'lost', label: 'Lost the tip', value: c.lost, tone: c.lost ? 'bad' : null, hint: 'In the last saved run' }
+    ];
+  }
+  function title(c) {
+    if (!c.total) return 'No relay chains designed yet';
+    if (c.lost) return c.lost === 1 ? '1 chain lost the tip in its last run' : c.lost + ' chains lost the tip in their last run';
+    if (c.infeasible) return c.infeasible === 1 ? '1 chain is not feasible as sized' : c.infeasible + ' chains are not feasible as sized';
+    if (c.degraded) return c.degraded === 1 ? '1 chain ended its last run degraded' : c.degraded + ' chains ended their last run degraded';
+    if (c.unrun) return plural(c.total, 'relay chain', 'relay chains') + ', ' + c.unrun + ' not run yet';
+    return plural(c.total, 'relay chain', 'relay chains') + ', every last run held or restored';
+  }
+  function model(plans) {
+    var c = counts(plans), newest = plans[0];
+    var concerns = plans.map(concern).filter(Boolean).sort(function (a, b) { return RANK[a.badge] - RANK[b.badge]; }).slice(0, CONCERNS);
+    return { kicker: KICKER, title: title(c), lede: (newest ? 'Newest: ' + named(newest) + ', changed ' + A.when(newest.updated_at) + '. ' : '') + LEDE,
+      actions: [{ label: 'Open the chain designer', primary: true, onClick: openFull }],
+      stats: stats(c),
+      sections: [
+        { kind: 'table', id: 'chains', title: 'Newest relay chains', note: (c.total > ROWS ? 'The newest ' + ROWS + ' of ' + c.total + ' chains. ' : '') + NOTE,
+          empty: 'No relay chains saved yet. Size one in the designer and it appears here with its last run.',
+          columns: ['Chain', 'Design', 'Relays', 'Hop · margin', 'Last run', 'Changed'], rows: plans.slice(0, ROWS).map(row) },
+        c.total ? { kind: 'list', id: 'attention', title: 'Needs a look', empty: 'Every saved chain is feasible as sized and no last run was lost or degraded.', items: concerns } : null
+      ] };
+  }
+  function company() {
+    return read('/plans').then(function (res) {
+      if (res.status === 401 || res.status === 403) return { kicker: KICKER, title: res.status === 401 ? 'Sign in to see the relay chains' : 'This account cannot open Drone Relay',
+        lede: res.status === 401 ? 'Drone Relay shows the relay-chain designs of whoever is signed in, and this session is not signed in.' : 'The Drone Relay routes refused this account (HTTP 403).' };
+      if (!res.ok) throw new Error('Drone Relay could not read the saved relay chains (HTTP ' + res.status + ').');
+      if (!res.body || !Array.isArray(res.body.plans)) throw new Error('Drone Relay sent an answer this view could not read.');
+      return model(res.body.plans);
+    }, function () { throw new Error('Drone Relay could not be reached just now.'); });
+  }
+  // ADR-164 D6: the other shells' audience (family) paints this same account-scoped card in its own grammar; the reads and the model do not change.
+  A.boot({ app: 'drone-relay', escapeLabel: 'Open Drone Relay in the cockpit', audiences: { company: company, family: company } });
+})();
+</script>
+<style>
+  :root { --dr-bg: var(--bg, var(--bg-primary, #12151c)); --dr-panel: var(--panel, var(--bg-card, #1b1f29)); --dr-panel2: var(--panel2, var(--bg-tertiary, #232836));
+          --dr-text: var(--text, var(--text-primary, #e6e9ef)); --dr-muted: var(--muted, var(--text-muted, #9aa3b2)); --dr-line: var(--line, var(--border-color, #2f3646));
+          --dr-accent: var(--accent, #4f8cff); --dr-danger: var(--danger, #e5534b); --dr-ok: var(--ok, #3fb950); --dr-warn: var(--warn, #d29922); }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--dr-text); background: var(--dr-bg); }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--dr-line); background: var(--dr-panel); }
+  header h1 { font-size: 16px; margin: 0; }
+  header .spacer { flex: 1; }
+  .layout { display: grid; grid-template-columns: 300px 1fr; min-height: calc(100vh - 49px); }
+  aside { border-right: 1px solid var(--dr-line); padding: 12px; background: var(--dr-panel); overflow: auto; }
+  main { padding: 16px 20px 40px; overflow: auto; }
+  .plan-item { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; padding: 8px 10px; margin-bottom: 6px; border: 1px solid var(--dr-line); border-radius: 8px; background: var(--dr-panel2); color: var(--dr-text); cursor: pointer; }
+  .plan-item.active { border-color: var(--dr-accent); }
+  .plan-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--dr-line); color: var(--dr-muted); white-space: nowrap; }
+  .badge.ok { border-color: var(--dr-ok); color: var(--dr-ok); }
+  .badge.bad { border-color: var(--dr-danger); color: var(--dr-danger); }
+  .badge.warn { border-color: var(--dr-warn); color: var(--dr-warn); }
+  section.step { border: 1px solid var(--dr-line); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; background: var(--dr-panel); }
+  section.step h2 { font-size: 14px; margin: 0 0 8px; }
+  section.step h2 small { color: var(--dr-muted); font-weight: normal; margin-left: 8px; }
+  button, input, select { font: inherit; color: var(--dr-text); }
+  button.primary { background: var(--dr-accent); color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+  button.primary:disabled { opacity: .5; cursor: default; }
+  button.ghost { background: transparent; border: 1px solid var(--dr-line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button.link { background: none; border: 0; color: var(--dr-accent); cursor: pointer; padding: 0 4px; }
+  button.link.danger { color: var(--dr-danger); }
+  input[type=number], input[type=text], select { background: var(--dr-panel2); border: 1px solid var(--dr-line); border-radius: 6px; padding: 6px 8px; }
+  input[type=number] { width: 100%; box-sizing: border-box; }
+  .row > .field { flex: 1 1 120px; min-width: 0; }
+  input[type=range] { width: 100%; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 6px 0; }
+  .field { display: flex; flex-direction: column; justify-content: flex-end; gap: 3px; font-size: 12px; color: var(--dr-muted); }
+  .muted { color: var(--dr-muted); }
+  .small { font-size: 12px; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; }
+  dt { color: var(--dr-muted); }
+  dd { margin: 0; }
+  ul.notes { margin: 6px 0 0; padding-left: 18px; }
+  ul.notes li.bad { color: var(--dr-danger); }
+  ul.notes li.warn { color: var(--dr-warn); }
+  svg#map { width: 100%; height: 300px; border-radius: 8px; border: 1px solid var(--dr-line); background: var(--dr-panel2); }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--dr-line); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.ok td { color: var(--dr-text); }
+  tr.bad td { color: var(--dr-danger); }
+  .events { max-height: 220px; overflow: auto; font-size: 12px; }
+  .toast { position: fixed; right: 16px; bottom: 16px; padding: 10px 14px; border-radius: 8px; background: var(--dr-panel2); border: 1px solid var(--dr-line); max-width: 460px; z-index: 5; }
+  .toast.error { border-color: var(--dr-danger); }
+  .toast.ok { border-color: var(--dr-ok); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--dr-muted); margin-top: 6px; }
+  .legend span::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+  .legend .l-reach::before { background: var(--dr-accent); }
+  .legend .l-lost::before { background: var(--dr-danger); }
+  .legend .l-return::before { background: var(--dr-muted); }
+  .legend .l-slot::before { background: transparent; border: 1px dashed var(--dr-muted); }
+  /* Phone width: the chain list and form stack above the results, so the preview and its design
+     write-up get the full width instead of a ~70px column beside the form. */
+  @media (max-width: 760px) {
+    header { flex-wrap: wrap; gap: 4px 12px; padding: 8px 12px; }
+    .layout { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+    aside { border-right: 0; border-bottom: 1px solid var(--dr-line); overflow: visible; }
+    main { padding: 12px 12px 32px; overflow: visible; min-width: 0; }
+    .two { grid-template-columns: minmax(0, 1fr); }
+    table { display: block; max-width: 100%; overflow-x: auto; }
+    .legend { flex-wrap: wrap; }
+    .toast { left: 12px; right: 12px; max-width: none; }
+  }
+
+  /* UX audit 2026-11-06: grouped editor, sticky Preview / Save, Plan | Simulate, a corridor as tall as its track, 44px rows, legible advisories. */
+  fieldset.group { border: 1px solid var(--dr-line); border-radius: 8px; padding: 8px 10px; margin: 8px 0; min-width: 0; }
+  fieldset.group legend { font-weight: 600; font-size: 13px; padding: 0 4px; }
+  details.advanced { margin: 8px 0; } details.advanced > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+  .edit-actions { position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: flex-end; gap: 8px; padding: 10px 0 4px; background: var(--dr-panel); border-top: 1px solid var(--dr-line); margin-top: 8px; }
+  .edit-actions button { min-height: 44px; padding: 0 16px; }
+  .delete-confirm { border: 1px solid var(--dr-danger); border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
+  .danger-solid { background: var(--dr-danger); color: #fff; border: 0; border-radius: 8px; min-height: 44px; padding: 0 16px; font-weight: 600; }
+  .plan-row { display: flex; align-items: center; gap: 4px; }
+  .plan-row .plan-item { flex: 1 1 auto; min-width: 0; }
+  .plan-more { min-width: 44px; min-height: 44px; }
+  .view-tabs { display: inline-grid; grid-auto-flow: column; gap: 4px; padding: 3px; margin-bottom: 12px; border: 1px solid var(--dr-line); border-radius: 10px; }
+  .view-tabs button { min-height: 40px; min-width: 96px; border: 0; border-radius: 8px; background: transparent; color: var(--dr-text); font: inherit; font-weight: 600; }
+  .view-tabs button[aria-selected="true"] { background: var(--dr-text); color: var(--dr-panel); }
+  svg#map { height: auto; }
+  #plan-panel .view-off { display: none !important; }
+  .check-row { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+  .check-row input { width: 20px; height: 20px; }
+  #run-why { color: var(--dr-muted); }
+  ul.notes li.warn { color: color-mix(in srgb, var(--dr-warn) 55%, var(--dr-text)); }
+  @media (min-width: 761px) { .layout { height: calc(100vh - 49px); min-height: 0; } aside, main { overflow: auto; } .edit-actions { bottom: -12px; padding-bottom: 16px; } }
+  @media (max-width: 760px) { aside { padding-bottom: 84px; } .edit-actions { padding-right: 64px; } svg#map { min-height: 96px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Drone Relay</h1>
+  <span class="muted small">size the hop from a link budget · place the chain · break a relay · read the outage</span>
+  <span class="spacer"></span>
+  <span class="muted small" id="engine-note">simulated — nothing here flies</span>
+</header>
+<div class="layout">
+  <aside>
+    <div class="row"><strong>Chains</strong><span class="spacer"></span><button class="ghost" id="new-plan">New</button></div>
+    <div id="plan-list"></div>
+    <section class="step" id="plan-form">
+      <h2 id="form-title">New chain</h2>
+      <div class="field">Title <input type="text" id="f-title" value="Data run east" /></div>
+      <div class="field">Corridor east (m) <input type="number" id="f-length" value="1000" min="2" step="50" /></div>
+      <fieldset class="group"><legend>Radio</legend><div class="field">Transport <select id="f-transport"></select></div><div class="row"><div class="field">Spacing × design range <input type="number" id="f-spacing" value="0.6" min="0.2" max="1" step="0.05" /></div><div class="field">Path-loss exponent <input type="number" id="f-exponent" value="2.2" min="1.8" max="4" step="0.1" /></div></div><div class="row"><div class="field">Design margin (dB) <input type="number" id="f-margin" value="10" min="0" max="30" step="1" /></div><div class="field">Degraded margin (dB) <input type="number" id="f-degraded" value="5" min="0" max="30" step="1" /></div></div><div class="field">Tip data (kbps) <input type="number" id="f-kbps" value="20" min="0" step="1" /></div></fieldset>
+      <fieldset class="group"><legend>Fleet</legend><div class="row"><div class="field">Relays in the fleet <input type="number" id="f-fleet" value="6" min="0" max="64" step="1" /></div><div class="field">Gap policy <select id="f-policy"><option value="retreat">retreat</option><option value="hold-degraded">hold-degraded</option></select></div></div><div class="row"><div class="field">Endurance (s) <input type="number" id="f-endurance" value="480" min="60" step="30" /></div><div class="field">Reserve (s) <input type="number" id="f-reserve" value="90" min="0" step="10" /></div></div></fieldset>
+      <fieldset class="group"><legend>Flight</legend><div class="row"><div class="field">Posture <select id="f-posture"><option value="hover">hover</option><option value="perch">perch</option></select></div><div class="field">Perched draw (× hover) <input type="number" id="f-perch" value="0.03" min="0.005" max="0.5" step="0.005" /></div></div></fieldset>
+      <details class="advanced"><summary>Advanced: control plane and courier</summary><div class="row"><div class="field">Control channel <select id="f-control"></select></div><div class="field">Heartbeat (s) <input type="number" id="f-heartbeat" value="2" min="0.5" max="60" step="0.5" /></div></div><div class="row"><div class="field">Courier (MB per trip) <input type="number" id="f-courier" value="0" min="0" step="10" /></div><div class="field">Courier radio <select id="f-courier-transport"></select></div></div></details>
+      <div class="edit-actions"><button class="ghost" id="preview-plan">Preview</button><button class="primary" id="save-plan">Save</button></div>
+      <div id="delete-confirm" class="delete-confirm" role="alertdialog" aria-labelledby="delete-confirm-text" hidden><p id="delete-confirm-text"></p><div class="row"><button class="danger-solid" id="delete-plan">Delete</button><button class="ghost" id="delete-cancel">Cancel</button></div></div>
+    </section>
+  </aside>
+  <main>
+    <section class="step" id="empty-panel"><p class="muted">Pick a chain from the list, or set the numbers and press <em>Preview</em> to size one without saving.</p></section>
+    <div id="plan-panel" hidden>
+      <div class="view-tabs" role="tablist" aria-label="Chain views"><button id="tab-plan" role="tab" type="button" aria-selected="true">Plan</button><button id="tab-sim" role="tab" type="button" aria-selected="false">Simulate</button></div>
+      <section class="step" data-view="plan">
+        <h2 id="plan-heading">Chain</h2>
+        <div class="two">
+          <dl id="plan-facts"></dl>
+          <div><ul class="notes" id="plan-notes"></ul><div class="row"><button class="ghost" id="open-design">Design write-up</button><button class="ghost" id="trace-cmd">Trace a command to the tip</button></div></div>
+        </div>
+      </section>
+      <section class="step" data-view="sim">
+        <h2>Corridor <small id="frame-note"></small></h2>
+        <svg id="map" viewBox="0 0 1000 300" preserveAspectRatio="xMidYMid meet"></svg>
+        <div class="legend"><span class="l-reach">reachable</span><span class="l-lost">out of reach</span><span class="l-return">returning / failed</span><span class="l-slot">slot</span></div>
+        <div class="row"><input type="range" id="scrub" min="0" max="0" value="0" /></div>
+        <div class="row"><button class="ghost" id="play">Play</button><span class="small muted" id="clock"></span></div>
+      </section>
+      <section class="step" data-view="sim">
+        <h2>Scenario</h2>
+        <div class="row">
+          <div class="field">Duration (s) <input type="number" id="s-duration" value="300" min="10" step="30" /></div>
+          <div class="field">Fail drone <select id="s-drone"></select></div>
+          <div class="field">at (s) <input type="number" id="s-at" value="60" min="0" step="5" /></div>
+          <button class="ghost" id="s-add">Add failure</button>
+          <label class="small muted check-row"><input type="checkbox" id="s-deployed" checked /> chain on station at t = 0</label>
+        </div>
+        <ul class="notes small" id="s-events"></ul>
+        <div class="row"><button class="primary" id="run-sim" aria-describedby="run-why">Run</button><span class="small" id="run-why"></span><span class="small muted" id="run-note"></span></div>
+      </section>
+      <section class="step" id="result-panel" data-view="sim" hidden>
+        <h2>Result <small id="verdict"></small></h2>
+        <div class="two">
+          <dl id="metrics"></dl>
+          <div class="events" id="events"></div>
+        </div>
+      </section>
+      <section class="step" id="trace-panel" data-view="sim" hidden>
+        <h2>One command through the chain <small>source-routed, signed end to end</small></h2>
+        <table><thead><tr><th>node</th><th class="num">hop</th><th class="num">ttl</th><th>decision</th></tr></thead><tbody id="trace-body"></tbody></table>
+        <p class="small muted" id="trace-note"></p>
+      </section>
+      <section class="step" data-view="plan">
+        <h2>Transports at one hop <small>margin at the distance below, all catalog entries</small></h2>
+        <div class="row"><div class="field">Distance (m) <input type="number" id="c-distance" value="200" min="1" step="10" /></div><button class="ghost" id="compare">Compare</button></div>
+        <table><thead><tr><th>transport</th><th class="num">design range</th><th class="num">margin here</th><th class="num">kbps / hop</th><th>multi-hop</th><th>module</th></tr></thead><tbody id="compare-body"></tbody></table>
+      </section>
+      <!-- The declared hand-off (integrations.offers prepare-document "Prepare a design brief" -> AI Office
+           prepare-brief). Inside the chain panel, so it is only on screen when a chain is open; the brief is the
+           chain's facts and notes and the last scenario result as this page shows them, labelled as simulated. -->
+      <section class="step" id="design-brief" data-view="plan">
+        <h2>Design brief <small>this chain and its last simulated scenario, as a brief in AI Office</small></h2>
+        <div id="briefActions" class="row"></div>
+      </section>
+    </div>
+  </main>
+</div>
+<div id="toast" class="toast" hidden></div>
+<script src="/api/drone-relay/assets/drone-relay.js"></script>
+<script>
+(function () {
+  if (window.AppView && AppView.active && AppView.active()) return;
+  var el = document.getElementById('briefActions');
+  function txt(id) { var n = document.getElementById(id); return n ? n.innerText.replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim() : ''; }
+  /** The open chain as a research-brief context, or null when no chain is open (the shell then says so). */
+  function designBrief() {
+    if (document.getElementById('plan-panel').hidden) return null;
+    var head = txt('plan-heading') || 'Relay chain', ran = !document.getElementById('result-panel').hidden;
+    var lines = ['SIMULATED in Drone Relay, not a flight test.', head, txt('plan-facts'), txt('plan-notes'),
+      ran ? 'Last scenario: ' + (txt('verdict') || 'run') + '\n' + txt('metrics') : 'No scenario has been run for this chain yet.'];
+    return { title: 'Design brief: ' + head, notes: lines.filter(Boolean).join('\n').slice(0, 2000) };
+  }
+  import('/cockpit/js/app-workflows.js')
+    .then(function (m) { return m.mountConnectedActions({ app: 'drone-relay', element: el, contextForOffer: designBrief }); })
+    .catch(function () { el.textContent = 'Connected actions are unavailable on this screen.'; });
+})();
+</script>
+</body>
+</html>

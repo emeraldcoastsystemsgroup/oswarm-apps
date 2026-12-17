@@ -1,0 +1,231 @@
+name: rides
+suite: ai-home   # ADR-097: primary catalog shelf (tools keep their own category:)
+rating:
+  memoryMb: { low: 64, high: 256, basis: declared }
+  features:
+    - id: ride-chat
+      unit: ride planning chat turn
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: rides-ticket
+      unit: ride request ticket
+      tier: T4
+      generation: none
+      degrade: disable
+displayName: Get a Ride
+description: >-
+  AI transportation concierge on a real map — set pickup and destination by pin or
+  address, see the measured distance, compare Uber ride types, and hand off a ready
+  Uber ride link. Other swarm bots can ask it to plan a trip.
+version: 1.5.8
+status: active
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: rides
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/rides/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: [uber-rides]
+
+uses:
+  - app-dependencies
+  - test-catalog
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+guestTier: blocked
+
+tools:
+  - name: estimate-ride
+    displayName: Estimate Ride
+    type: api
+    category: transportation
+    description: Estimate ride options and fares for a pickup/dropoff pair.
+    executor: { executorType: api, apiEndpoint: "GET /api/rides/estimate?pickup={input.pickup}&dropoff={input.dropoff}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        pickup: { type: string }
+        dropoff: { type: string }
+      required: [pickup, dropoff]
+    usageInstructions: >-
+      Call with {pickup,dropoff}. Return options as estimates and ask before preparing a handoff.
+    routingTags: [rides, transportation, estimate]
+    skills: [ride-estimate, ride-options]
+    tags: [rides, route-backed]
+
+  - name: prepare-ride-booking
+    displayName: Prepare Ride Handoff
+    type: api
+    category: transportation
+    description: Build a ride deep-link handoff. The rider confirms and pays in Uber.
+    executor: { executorType: api, apiEndpoint: "POST /api/rides/request" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        pickup: { type: string }
+        dropoff: { type: string }
+        rideType: { type: string }
+      required: [pickup, dropoff]
+    usageInstructions: >-
+      Call when the rider asks to prepare a hand-off, book or request the ride, with the pickup and drop-off
+      they named (the screen's map button need not be on). It returns a handoff URL, not an in-app charge.
+    routingTags: [rides, transportation, handoff]
+    skills: [ride-handoff, trip-planning]
+    tags: [rides, route-backed, approval-required]
+
+  - name: ask-rides-concierge
+    displayName: Ask Rides Concierge
+    type: api
+    category: transportation
+    description: Let the rides concierge reason over pickup, destination, preferences, options, and handoff.
+    executor: { executorType: api, apiEndpoint: "POST /api/rides/chat" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        message: { type: string }
+        pickup: { type: string }
+        dropoff: { type: string }
+      required: [message]
+    usageInstructions: >-
+      Call with {message,pickup?,dropoff?} for conversational ride planning or clarification.
+    routingTags: [rides, transportation, concierge]
+    skills: [trip-planning, preference-learning, ride-options]
+    tags: [rides, route-backed]
+
+ui:
+  static:
+    - toolName: rides-concierge
+      label: Get a Ride
+      icon: codicon codicon-rocket
+      iframeUrl: /api/rides/app
+      section: top
+    - toolName: rides-history
+      label: Trips
+      icon: codicon codicon-history
+      iframeUrl: /api/rides/app?view=history
+      section: top
+
+surface:
+  ops: [context, set_field, field_change, custom, propose, submit, notify]
+
+egress:
+  - host: nominatim.openstreetmap.org
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/rides/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/rides/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/rides-routes.js
+    factory: createRidesRoutes
+    mountPath: /api/rides
+    auth: service-or-oidc   # what server.ts ACTUALLY mounts (ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+
+migrations:
+  - migrations/042-rides-platform.sql
+
+chatBot: rides-concierge
+
+ticketType: rides
+workflow:
+  name: Rides Concierge Pipeline
+  pipeline: rides
+  workerBot: rides-concierge
+  phases:
+    - intake     # confirm pickup + destination
+    - estimate   # show ride options + fares
+    - delivery   # hand off the Uber ride deep link
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  hideChatPanel: true
+  hideAssistant: true
+  defaultView: rides-concierge
+
+integrations:
+  accepts:
+    - id: plan-ride
+      contextType: planning-brief
+      version: 1
+      surface: rides-concierge
+      fields:
+        - title
+        - notes
+        - sourceUrl
+  offers:
+    - id: plan-meal
+      label: Plan a meal
+      targetApp: eats
+      targetAction: plan-meal
+      contextType: planning-brief
+      version: 1
+    - id: plan-trip
+      label: Plan a trip
+      targetApp: travel
+      targetAction: plan-trip
+      contextType: planning-brief
+      version: 1
+
+summary:
+  path: /api/rides/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+bots:
+  - agentId: b0090000-0000-0000-0000-000000000001
+    name: rides-concierge
+    persona: personas/rides-concierge.yaml
+    posture: inline   # native kernel: an application bot with the route-backed tools above; no dedicated node
+    role: transportation/rides
+    capabilities: ['ride-fare-estimate', 'ride-options-comparison', 'rideshare-trip-planning', 'uber-ride-handoff', 'ride-preference-learning']

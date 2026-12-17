@@ -1,0 +1,85 @@
+name: system
+suite: ai-productivity   # ADR-097: primary catalog shelf (tools keep their own category:)
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features: []   # no model in the loop (T0)
+displayName: System
+description: >-
+  One desk for account infrastructure: Identity Hub, Storage, and Cloud accounts —
+  each already its own app, gathered here so you don't have to hunt the full catalog.
+version: 1.0.2
+status: active
+scope: public
+theme: gray
+chatBot: oshal-assistant
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: system
+  ref: main
+
+routes:
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/system/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/system/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps:
+      - identity
+      - storage
+      - cloud
+    tools: []
+    connectors: []
+
+uses:
+  - app-dependencies
+
+ui:
+  static:
+    - toolName: system-identity
+      label: Identity Hub
+      icon: codicon codicon-key
+      iframeUrl: /api/identity/
+      section: top
+    - toolName: system-storage
+      label: Storage
+      icon: codicon codicon-database
+      iframeUrl: /api/storage/assistant/ui
+      section: top
+    - toolName: system-cloud
+      label: Cloud Accounts
+      icon: codicon codicon-cloud
+      iframeUrl: /utilities   # core framework surface — stays kernel-mounted (cloud's own tile matches)
+      section: top
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  hideChatPanel: true
+  defaultView: system-identity

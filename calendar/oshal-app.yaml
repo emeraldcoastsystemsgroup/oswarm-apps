@@ -1,0 +1,289 @@
+name: calendar
+suite: ai-home
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: calendar-concierge
+      unit: concierge answer
+      tier: T1
+      generation: none
+      degrade: disable
+displayName: Calendar Preparation
+description: Sync your upcoming primary-calendar events explicitly, prepare reviewed gift, meal, travel and meeting plans, and receive an opt-in cited brief before a meeting.
+version: 1.2.3
+status: active
+scope: person
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: calendar
+  ref: main
+chatBot: calendar-concierge
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: [google-calendar]
+
+uses:
+  - app-dependencies
+  - google-calendar
+  - jarvis-briefings
+  - test-catalog
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+briefings:
+  - id: meeting-briefs
+    title: Brief me before the meeting
+    description: A cited brief assembled from material you already recorded; no prior material means an honest "no prior context".
+    sessionId: calendar-meeting-briefs
+    defaults: { enabled: false, frequency: as-available, channel: bubble }
+
+schedules:
+  - id: calendar-meeting-briefs
+    cron: "*/15 * * * *"
+    scope: framework
+    runsAs: system
+    description: Assemble, deliver and store briefs for meetings starting inside the lead window, for callers who enabled the meeting-brief source.
+    target: service-route
+    route: /api/calendar/brief-collection/collect
+    handler: collectMeetingBriefs
+    body:
+      leadHours: 24
+      maxOwners: 50
+      maxBriefsPerOwner: 5
+      maxPriors: 2
+      maxSegments: 3
+      maxClaims: 6
+      excerptChars: 240
+      snapshotAgeDays: 30
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/calendar/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+bots:
+  - agentId: ca1e0000-0000-0000-0000-000000000001
+    name: calendar-concierge
+    posture: inline
+    persona: personas/calendar-concierge.yaml
+    role: ai-home/calendar-concierge
+    capabilities:
+      - calendar-snapshot-reading
+      - meeting-preparation
+
+tools:
+  - name: calendar-upcoming
+    displayName: Upcoming Events
+    type: api
+    category: productivity
+    description: The synced calendar snapshot as the home summary - saved event counts for 5 and 30 days, the upcoming events with start times, and a note when nothing is synced or Google is not connected.
+    executor: { executorType: api, apiEndpoint: "GET /api/calendar/home-summary" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} before naming any event. "Not synced" means there is no snapshot yet; the item text says what to do.
+    tags: [calendar, route-backed]
+  - name: calendar-briefs
+    displayName: Meeting Briefs
+    type: api
+    category: productivity
+    description: The meeting briefs already delivered, each exactly as it was sent.
+    executor: { executorType: api, apiEndpoint: "GET /api/calendar/meeting-briefs" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks about a brief. Quote only what is returned.
+    tags: [calendar, route-backed]
+  - name: calendar-sync
+    displayName: Sync Calendar
+    type: api
+    category: productivity
+    description: Refresh the snapshot from the person's primary Google Calendar for the next 30 days. Held for the person's approval.
+    cardText: Refreshes this app's copy of your Google Calendar for the next 30 days. Nothing is written to Google.
+    executor: { executorType: api, apiEndpoint: "POST /api/calendar/sync" }
+    defaultAuthMode: auto
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        confirm: { type: boolean, const: true }
+      required: [confirm]
+    usageInstructions: Send {"confirm":true} only when the person asks to sync or refresh their Google Calendar. Never call it as a step of adding, finding or removing an event added in OSHAL (calendar-my-events lists those without a sync). A 409 answer means Google Calendar is not connected; relay its text.
+    tags: [calendar, route-backed]
+  - name: calendar-my-events
+    displayName: My OSHAL Events
+    type: api
+    category: productivity
+    description: The events the person added in OSHAL (not Google), from today on, soonest first, each with its id.
+    executor: { executorType: api, apiEndpoint: "GET /api/calendar/events" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} to list what the person added here, or to find an event's id before removing it.
+    tags: [calendar, route-backed]
+  - name: calendar-add-event
+    displayName: Add Event
+    type: api
+    category: productivity
+    description: Put an event on the person's OSHAL calendar in this app (not Google Calendar). Held for the person's approval.
+    cardText: Adds this event to your OSHAL calendar. It is not added to Google Calendar.
+    executor: { executorType: api, apiEndpoint: "POST /api/calendar/events" }
+    defaultAuthMode: auto
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        title: { type: string, minLength: 1, maxLength: 120 }
+        start: { type: string, description: "A date (2026-11-07) for an all-day event, or the person's local date-time (2026-11-06T18:00) with timeZone. A date-time with its own UTC offset (2026-11-06T18:00:00-06:00) is also accepted." }
+        end: { type: string, description: "When the event ends, in the same form as start and not before it. Send it whenever the person said when it ends (until 3 PM, to Sunday at 3 PM, for two hours): a trip from Friday 6 PM to Sunday 3 PM is ONE event with that start and this end, never a start-only event. Leave it out only when they gave no end or length." }
+        timeZone: { type: string, description: "The person's IANA time zone (America/Chicago), as named on the Current time line of this turn. Required for a local date-time start." }
+        allDay: { type: boolean }
+        location: { type: string, maxLength: 200 }
+        notes: { type: string, maxLength: 2000, description: "Optional. Only a note the person asked to keep on this event, in their own words (bring the tickets). Leave it out when they gave none. Never your own explanation, a sync or connection status, or instructions about what to do if the add fails: the note is saved on the person's event as written." }
+        confirm: { type: boolean, const: true }
+      required: [title, start, confirm]
+    usageInstructions: Call once per event the person asked to add, with {"confirm":true}. For a timed event send the local date-time the person said (2026-11-06T18:00) and "timeZone", the IANA zone on this turn's Current time line; ask only when no zone is given there. Never call it again for an event the conversation shows was already proposed or saved, and never because the person said yes, confirm or save it - the approval card is their confirmation. Each call makes one card for one event, so in the reply name only the events you called it for in that reply, with their count, and never say you proposed, added or saved any other event. After an approval, say an event is saved only when its result or calendar-my-events shows it. A 409 answer means it is already on their calendar; say so. A 400 answer says what to fix; relay it.
+    tags: [calendar, route-backed]
+  - name: calendar-remove-event
+    displayName: Remove Event
+    type: api
+    category: productivity
+    description: Remove one event the person added in OSHAL. Held for the person's approval.
+    cardText: Removes this event from your OSHAL calendar.
+    executor: { executorType: api, apiEndpoint: "DELETE /api/calendar/events/{input.id}" }
+    defaultAuthMode: auto
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        id: { type: string, format: uuid, description: "Call calendar-my-events first: this is the event's id exactly as it lists it (a uuid such as 3f2b6c1e-8d4a-4f0e-9b1c-2a7d5e6f8a90), never its title." }
+      required: [id]
+    usageInstructions: Read calendar-my-events first and send the id of the event the person named. Synced Google events cannot be removed here.
+    tags: [calendar, route-backed]
+
+egress:
+  - host: www.googleapis.com
+    credential: { connector: google-calendar, header: authorization, prefix: "Bearer " }
+
+routes:
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/calendar/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/calendar/home-summary
+    auth: oidc
+    requiresContext: true
+    requiresAuth: true
+    requiresAi: false
+  - module: routes/review.js
+    factory: createReviewRoutes
+    mountPath: /api/calendar/review
+    auth: oidc
+    requiresContext: true
+    requiresAuth: true
+    requiresAi: false
+  - module: routes/own-events.js
+    factory: createOwnEventsRoutes
+    mountPath: /api/calendar/events
+    auth: oidc
+    requiresContext: true
+    requiresAuth: true
+    requiresAi: false
+  - module: routes/sync.js
+    factory: createCalendarSyncRoutes
+    mountPath: /api/calendar/sync
+    auth: oidc
+    requiresContext: true
+    requiresAuth: true
+    requiresAi: false
+  - module: routes/meeting-brief-view.js
+    factory: createMeetingBriefViewRoutes
+    mountPath: /api/calendar/meeting-briefs
+    auth: oidc
+    requiresContext: true
+    requiresAuth: true
+    requiresAi: false
+  - module: routes/meeting-briefs.js
+    factory: createMeetingBriefRoutes
+    mountPath: /api/calendar/brief-collection
+    auth: service
+    requiresContext: true
+    requiresAi: false
+ui:
+  static:
+    - toolName: calendar-review
+      label: Calendar
+      icon: codicon codicon-calendar
+      iframeUrl: /api/calendar/review
+      section: top
+    - toolName: calendar-briefs
+      label: Meeting briefs
+      icon: codicon codicon-note
+      iframeUrl: /api/calendar/review?view=briefs
+      section: top
+summary:
+  path: /api/calendar/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+integrations:
+  offers:
+    - id: plan-gift
+      label: Discuss gift ideas
+      targetApp: purchasing
+      targetAction: plan-purchase
+      contextType: planning-brief
+      version: 1
+    - id: plan-meal
+      label: Plan a gathering meal
+      targetApp: eats
+      targetAction: plan-meal
+      contextType: planning-brief
+      version: 1
+    - id: plan-trip
+      label: Discuss event travel
+      targetApp: travel
+      targetAction: plan-trip
+      contextType: planning-brief
+      version: 1
+    - id: prepare-meeting
+      label: Prepare a meeting brief
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+migrations:
+  - migrations/001-calendar-preparation.sql
+  - migrations/002-meeting-briefs.sql
+  - migrations/native/001-calendar.sql
+  - migrations/003-calendar-own-events.sql
+  - migrations/004-calendar-own-events-rls.sql
+  - migrations/005-calendar-own-events-zone.sql
+nativeMigrations:
+  - id: migrations/001-calendar-preparation.sql
+    native: skip
+    reason: "Its table is in migrations/native/001-calendar.sql; its RLS ENABLE/FORCE and pg_policies-guarded CREATE POLICY are PostgreSQL-only, and the native per-person scope keeps each person's snapshot their own."
+  - id: migrations/002-meeting-briefs.sql
+    native: skip
+    reason: "Its table and indexes are in migrations/native/001-calendar.sql; its RLS ENABLE/FORCE and pg_policies-guarded CREATE POLICY are PostgreSQL-only, and the native per-person scope keeps each person's briefs their own."
+  - id: migrations/004-calendar-own-events-rls.sql
+    native: skip
+    reason: "Row security for calendar_own_events: ENABLE/FORCE and a pg_policies-guarded CREATE POLICY, PostgreSQL-only; the native per-person scope keeps each person's own events their own."

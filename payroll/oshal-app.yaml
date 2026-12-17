@@ -1,0 +1,128 @@
+name: payroll
+suite: ai-finance   # ADR-097: primary catalog shelf — the app serves the business owner-operator
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features: []   # no model in the loop (T0)
+displayName: Payroll
+description: >-
+  Run payroll for your team, ADP-style. Earnings CODES (regular, overtime, double
+  time, holiday, PTO, sick, commission, tips, imputed income) with FLSA overtime
+  computed PER WORKWEEK and a weighted regular rate; typed deductions with annual
+  caps, arrears, and garnishments applied in statutory priority under one CCPA
+  ceiling; encrypted SSN/EIN so a W-2 is a document rather than a preview;
+  gross-up; void corrections; a change audit log; and GL journal + federal
+  deposit-schedule reports. Produces the artifacts that get people paid and
+  returns filed — the NACHA ACH file, printable checks, Form 941/940 and Florida
+  RT-6 worksheets, issuable W-2s and the SSA EFW2 submission — then reads the
+  bank's returns and notifications of change back in, so a failed deposit is
+  visible instead of silent. Deterministic engine — no LLM ever computes a
+  dollar, and every tax constant cites the primary IRS/SSA document it was
+  verified against. oshal computes and produces; your bank and the agencies
+  execute. It transmits nothing.
+version: 2.3.7
+status: active
+
+theme: ocean
+chatBot: general-bot
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: payroll
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/payroll/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+uses:
+  - test-catalog
+  - memory         # @/features/personal-data vault crypto — SSN/bank encryption at rest
+  - app-dependencies   # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+guestTier: blocked
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/payroll/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/payroll/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/payroll-routes.js
+    factory: createPayrollRoutes
+    mountPath: /api/payroll
+    auth: oidc
+    requiresContext: true
+
+migrations:
+  - migrations/001-payroll.sql
+
+ui:
+  static:
+    - toolName: payroll-home
+      label: Payroll
+      icon: codicon codicon-organization
+      iframeUrl: /api/payroll/
+      section: top
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  defaultView: payroll-home
+
+summary:
+  path: /api/payroll/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+integrations:
+  offers:
+    - id: review-finance
+      label: Review with Finance
+      targetApp: finance
+      targetAction: review-context
+      contextType: financial-review
+      version: 1
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml

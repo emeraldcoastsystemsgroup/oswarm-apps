@@ -1,0 +1,426 @@
+name: email-summarizer
+suite: ai-productivity   # ADR-097: primary catalog shelf (tools keep their own category:)
+rating:
+  memoryMb: { low: 64, high: 256, basis: declared }
+  features:
+    - id: day-summary
+      unit: day summary
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: reply-draft
+      unit: reply draft
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: comms-ticket
+      unit: communications ticket
+      tier: T3
+      generation: none
+      degrade: disable
+displayName: Intelligent Communication
+description: >-
+  Your inbox, calendar, social channels and day in one surface. Reads the signed-in
+  user's own connected Gmail + Google Calendar or Outlook / Microsoft 365 mail +
+  calendar, builds a prioritized "My Day" digest, drafts replies with the
+  communications bot, and publishes to the person's own X, LinkedIn, Facebook
+  Page, Slack and Mastodon accounts from a Buffer-style desk: write once,
+  customize per channel, add to the queue, schedule or post now, answer Slack
+  and X mentions in place, and announce a live stream on every channel. Sending
+  mail is a single explicit-confirm gated action; every social publish goes out
+  on the person's own connection through the kernel. The bot does the reasoning
+  on its own harness/model with cost captured per user.
+version: 1.8.1
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+uses: [jarvis-briefings, test-catalog, app-dependencies, memory]
+briefings:
+  - id: mailbox-watches
+    title: Mailbox security & priority alerts
+    description: Watched Gmail alerts (such as TotalConnect security notifications) delivered only when a new matching email arrives.
+    sessionId: mail-watches
+    botAgentId: b0000000-0000-0000-0000-000000000001
+    defaults: { enabled: true, frequency: as-available, channel: voice }
+status: active
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: email-summarizer
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/email-summarizer/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: [google, outlook, yahoo, twilio, facebook, meta-business, twitter, linkedin, slack, mastodon]
+
+egress:
+  - host: gmail.googleapis.com
+    credential: { connector: gmail, header: authorization, prefix: "Bearer " }
+  - host: www.googleapis.com
+    credential: { connector: google-calendar, header: authorization, prefix: "Bearer " }
+  - host: graph.microsoft.com
+    credential: { connector: outlook, header: authorization, prefix: "Bearer " }
+  - host: graph.facebook.com
+    credential: { connector: facebook, header: authorization, prefix: "Bearer " }
+  - host: api.twitter.com
+    credential: { connector: twitter, header: authorization, prefix: "Bearer " }
+  - host: api.linkedin.com
+    credential: { connector: linkedin, header: authorization, prefix: "Bearer " }
+  - host: slack.com
+    credential: { connector: slack, header: authorization, prefix: "Bearer " }
+  - host: mastodon.social
+    credential: { connector: mastodon, header: authorization, prefix: "Bearer " }
+
+theme: gray
+
+chatBot: communications-bot
+
+ticketType: email-summarizer
+
+workflow:
+  name: Email Digest Pipeline
+  workerBot: communications-bot
+
+skillProfiles:
+  summarize:
+    pattern: email-digest
+    instructions: >-
+      Summarize the inbox/thread for a busy professional who wants to act, not read. Lead with
+      what NEEDS A REPLY and by when. Name each sender and the single decision or ask on the
+      table. Flag anything time-sensitive (deadlines, meetings, approvals). Keep it skimmable —
+      short lines, no restating full email bodies. Never invent senders, dates, or commitments
+      that are not in the source.
+    sections:
+      - needs-reply
+      - decisions-and-asks
+      - deadlines-and-meetings
+      - fyi
+    outputContract: markdown, newest/most-urgent first
+
+bots:
+  - agentId: b0000000-0000-0000-0000-000000000001
+    name: communications-bot
+    posture: inline   # native kernel: an application bot with route-backed tools (tools below); no dedicated node
+    persona: personas/email-summarizer.yaml
+    role: comms/email-calendar-social
+    capabilities:
+      - email-summarization
+      - gmail-triage
+      - outlook-mail
+      - calendar-digest
+      - meeting-agenda
+      - reply-drafting
+      - inbox-triage
+      - social-signals-feed
+      - social-publishing
+      - sms-texting
+      - voice-calls
+
+tools:
+  - name: email-digest
+    displayName: My Day Digest
+    type: api
+    category: communication
+    description: The last day's mail and today's calendar as counts plus unread, important, starred and priority lists.
+    executor: { executorType: api, apiEndpoint: "GET /api/email/digest" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} for "my day", a summary, triage or "what did I miss". no_mail_connection means no mailbox is connected.
+    tags: [email, route-backed]
+  - name: email-messages
+    displayName: Inbox
+    type: api
+    category: communication
+    description: The person's mail (sender, subject, preview, time, unread/important/starred), or a search of it by words over a number of days, from their stored copy of Gmail when it is current.
+    executor: { executorType: api, apiEndpoint: "GET /api/email/messages?q={input.query}&days={input.days}&max={input.max}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        query: { type: string, maxLength: 300, description: "Words the wanted mail would contain (sender, subject or preview); OR between alternatives; from:, subject: and newer_than: work. Gmail only." }
+        days: { type: integer, minimum: 1, maximum: 180, description: "How many days back to look (default 7; up to 180 on the stored copy, 30 when read live)." }
+        max: { type: integer, minimum: 1, maximum: 50, description: "How many messages to list (default 25, newest first; the person's Inbox page lists everything the copy holds, fifty at a time)." }
+    usageInstructions: >-
+      Call with {} to list recent mail. To find something ("an offer for ACT prep in the last 2 days"), call with
+      {"query":"ACT prep","days":2}; try close variants of the words and a wider window before saying nothing was found,
+      and say which words and how many days you searched. The answer's source says where it came from: "stored" is the
+      person's copy of their Gmail (store.stored messages back to store.oldestAt, current to store.syncedThrough; matchedAll
+      false means no message held every word and the closest are listed), "live" is Gmail itself (at most 30 days). Use a
+      returned id with email-message to read one in full.
+    tags: [email, route-backed]
+  - name: email-message
+    displayName: Read Message
+    type: api
+    category: communication
+    description: One full message from the person's mailbox by its id.
+    executor: { executorType: api, apiEndpoint: "GET /api/email/message/{input.id}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id: { type: string }
+      required: [id]
+    usageInstructions: Call with {id} taken from email-messages or email-digest; never guess an id.
+    tags: [email, route-backed]
+
+  - name: email-send
+    displayName: Send Email
+    cardText: Sends this email from your own mailbox.
+    type: api
+    category: communication
+    description: Send one email from the person's own connected mailbox (Gmail, Outlook or Yahoo). Held for the person's approval.
+    executor: { executorType: api, apiEndpoint: "POST /api/email/send" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        confirm: { type: boolean, const: true }
+        to: { type: string, minLength: 3, maxLength: 320, description: The recipient address as the person gave it; leave it out to send to the person themselves ("email it to me"). }
+        subject: { type: string, maxLength: 300 }
+        body: { type: string, maxLength: 20000 }
+      required: [confirm, body]
+    usageInstructions: >-
+      Call once with {"confirm":true,"to","subject","body"} when the person asks to send an email; write the subject and
+      body from what they asked. For "email it to me" leave "to" out: it goes to their own address. To send something an
+      earlier step made (a deck, a document), put its title and its link in the body. The approval card is their confirmation. Say it was sent only when the tool answers ok;
+      an insufficient_scope answer means their mailbox connection does not allow sending: say to reconnect it with send access.
+    tags: [email, route-backed, approval-required]
+
+  - name: social-post
+    displayName: Post to social channels
+    cardText: Posts this on your connected social channels.
+    type: api
+    category: communication
+    description: Publish one text on the person's own connected channels (X, LinkedIn, Facebook Page, Slack, Mastodon) now, or add it to their posting queue. Held for the person's approval.
+    executor: { executorType: api, apiEndpoint: "POST /api/email-social/posts" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        confirm: { type: boolean, const: true }
+        text: { type: string, minLength: 1, maxLength: 3000, description: The post, written for the person in their voice; X allows 280 characters. }
+        channels: { type: array, minItems: 1, maxItems: 5, items: { type: string, enum: [x, linkedin, facebook, slack, mastodon] }, description: Where to post. }
+        when: { type: string, enum: [now, queue], description: now posts immediately; queue takes the next time in the person's posting plan. }
+      required: [confirm, text, channels, when]
+    usageInstructions: >-
+      Call once with {"confirm":true,"text","channels","when"} when the person asks to post, share, tweet or announce something
+      on their social channels; write the text from what they asked and keep it inside each channel's length (X: 280). Use
+      "now" only when they say now; otherwise "queue". The approval card is their confirmation. Say it was posted only when the
+      answer's post.status is "sent"; a "partial" or "failed" status names which channel refused and why in post.outcomes; a
+      no_<channel>_connection outcome means that account is not connected yet (the Social desk's Channels view connects it).
+    tags: [social, route-backed, approval-required]
+
+  - name: email-watches
+    displayName: Mailbox Watches
+    type: api
+    category: communication
+    description: List the person's active Gmail mailbox watches (such as TotalConnect security monitoring), available presets and recent alert hits.
+    executor: { executorType: api, apiEndpoint: "GET /api/email-watches" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks what email watches or security monitors (such as TotalConnect) are configured, or to see recent watched alert hits.
+    tags: [email, watches, route-backed]
+
+  - name: email-watch-check
+    displayName: Check Mailbox Watches
+    type: api
+    category: communication
+    description: Run an immediate deterministic check of the person's enabled Gmail mailbox watches against connected Gmail and their stored mail copy.
+    executor: { executorType: api, apiEndpoint: "POST /api/email-watches/check" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        days: { type: integer, minimum: 1, maximum: 30, description: "Optional stored-copy lookback window in days (default 7)." }
+    usageInstructions: Call with {} (or {"days":7}) when the person asks to check their watched alerts or TotalConnect emails right now; report checked count, newHits and any matching hits returned.
+    tags: [email, watches, route-backed]
+
+  - name: email-watch-save
+    displayName: Save Mailbox Watch
+    type: api
+    category: communication
+    description: Create or update a deterministic Gmail mailbox watch rule (including the built-in totalconnect security monitor preset) for the signed-in person.
+    executor: { executorType: api, apiEndpoint: "POST /api/email-watches" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        preset: { type: string, enum: [totalconnect, totconnect], description: "Optional built-in preset (totalconnect or alias totconnect sets watchId, label and TotalConnect/AlarmNet/Resideo query defaults)." }
+        watchId: { type: string, maxLength: 64, description: "Slug identifier (2-64 lowercase letters, digits, hyphens or underscores); defaults to preset id when preset is supplied." }
+        label: { type: string, maxLength: 120, description: "Human-readable watch name." }
+        accountHint: { type: string, maxLength: 200, description: "Monitored Gmail address hint, e.g. the person's Gmail address." }
+        query: { type: string, maxLength: 500, description: "Gmail search expression (supports OR, from:, subject: and quoted phrases)." }
+        enabled: { type: boolean, description: "Whether periodic 5-minute monitoring is enabled (default true)." }
+    usageInstructions: >-
+      For TotalConnect security monitoring on Gmail, call with {"preset":"totalconnect","accountHint":"<their gmail address>","enabled":true}.
+      For a custom watch, supply {"watchId","label","query","accountHint","enabled":true}. Saving updates the person's own watch rule immediately.
+    tags: [email, watches, route-backed]
+
+ui:
+  static:
+    - toolName: email-myday
+      label: My Day
+      icon: codicon codicon-calendar
+      iframeUrl: /api/email/my-day
+      section: top
+    - toolName: email-inbox
+      label: Inbox
+      icon: codicon codicon-mail
+      iframeUrl: /api/email/inbox
+      section: top
+    - toolName: email-social
+      label: Social
+      icon: codicon codicon-megaphone
+      iframeUrl: /api/email-social/
+      section: top
+    - toolName: email-engage
+      label: Engage
+      icon: codicon codicon-comment-discussion
+      iframeUrl: /api/email-social/?view=engage
+      section: top
+    - toolName: email-golive
+      label: Go Live
+      icon: codicon codicon-broadcast
+      iframeUrl: /api/email-social/?view=live
+      section: top
+
+summary:
+  path: /api/email-summarizer/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/email-summarizer/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/email-summarizer/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/email-app-routes.js
+    factory: createEmailRoutes
+    mountPath: /api/email
+    auth: oidc   # what core server.ts mounted (requiresAuth — ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+
+  - module: routes/social-desk.js
+    factory: createSocialDeskRoutes
+    mountPath: /api/email-social
+    auth: oidc   # the desk exposes the caller's own channels, posts and mentions
+    requiresAuth: true
+    requiresContext: true
+
+  - module: routes/mail-watches.js
+    factory: createMailWatchRoutes
+    mountPath: /api/email-watches
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+migrations:
+  - migrations/001-email-mail-store.sql
+  - migrations/002-email-social-desk.sql
+  - migrations/003-email-digests.sql
+  - migrations/004-email-sync-gap.sql
+  - migrations/005-email-watches.sql
+
+schedules:
+  - id: mail-copy
+    startsItself: true
+    startsWhenConnected: google
+    cron: "*/10 * * * *"
+    runsAs: user
+    target: service-route
+    route: /api/email/sync
+    method: POST
+    body: {}
+    timeoutSeconds: 60
+    description: Keep a searchable copy of your Gmail (sender, subject, preview and time; never the full message) so Intelligent Communication searches it without asking Gmail each time.
+    offer: Keep a searchable copy of my Gmail so Intelligent Communication can search all of it.
+  - id: social-publish
+    startsItself: true
+    cron: "*/5 * * * *"
+    runsAs: user
+    target: service-route
+    route: /api/email-social/run-due
+    method: POST
+    body: {}
+    timeoutSeconds: 60
+    description: Send the social posts and stream announcements you scheduled, on your own connected accounts, within five minutes of their time.
+    offer: Send my scheduled social posts and stream announcements when their time comes.
+  - id: mail-watches
+    startsItself: true
+    startsWhenConnected: google
+    cron: "*/5 * * * *"
+    runsAs: user
+    target: service-route
+    route: /api/email-watches/check
+    method: POST
+    body: {}
+    report: true
+    timeoutSeconds: 60
+    description: Check your connected Gmail for watched security and priority alerts (such as TotalConnect) and notify Jarvis only when a new matching email arrives.
+    offer: Monitor my Gmail for watched security and priority alerts (such as TotalConnect) every 5 minutes.
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  defaultView: email-myday
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: review-sales
+      label: Review with Sales
+      targetApp: intelligent-sales
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1

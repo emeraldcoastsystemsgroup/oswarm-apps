@@ -1,0 +1,164 @@
+name: movies
+suite: ai-home   # ADR-097: primary catalog shelf (tools keep their own category:)
+rating:
+  memoryMb: { low: 64, high: 256, basis: declared }
+  features:
+    - id: movie-chat
+      unit: concierge chat turn
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: movies-ticket
+      unit: movie or TV request ticket
+      tier: T4
+      generation: none
+      degrade: disable
+displayName: Movies & TV
+description: >-
+  AI movies & TV concierge — search films and shows, see where they're streaming,
+  watch trailers, get recommendations, build a watchlist, and find showtimes. Other
+  swarm bots can ask it what to watch or where to watch it.
+version: 1.1.7
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: active
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: movies
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/movies/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: [tmdb]
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+uses:
+  - app-dependencies
+  - test-catalog
+
+guestTier: blocked
+
+egress:
+  - host: api.themoviedb.org
+    credential: { connector: tmdb, query: api_key }
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/movies/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/movies/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/movies-routes.js
+    factory: createMoviesRoutes
+    mountPath: /api/movies
+    auth: oidc
+    requiresContext: true
+
+migrations:
+  - migrations/048-movies-platform.sql
+
+chatBot: movies-concierge
+
+ticketType: movies
+workflow:
+  name: Movies & TV Concierge Pipeline
+  pipeline: movies
+  workerBot: movies-concierge
+  phases:
+    - intake     # understand the mood / title / "what's on tonight"
+    - find       # search titles, check where-to-watch, recommend
+    - handoff    # save to watchlist + hand off the stream/ticket link
+
+ui:
+  static:
+    - toolName: movies-concierge
+      label: Movies & TV
+      icon: codicon codicon-device-camera-video
+      iframeUrl: /api/movies/app
+      section: top
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  hideChatPanel: true
+  hideAssistant: true
+  defaultView: movies-concierge
+
+summary:
+  path: /api/movies/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: plan-meal
+      label: Plan a meal
+      targetApp: eats
+      targetAction: plan-meal
+      contextType: planning-brief
+      version: 1
+    - id: plan-music
+      label: Plan music
+      targetApp: spotify
+      targetAction: plan-music
+      contextType: planning-brief
+      version: 1
+    - id: plan-ride
+      label: Plan a ride
+      targetApp: rides
+      targetAction: plan-ride
+      contextType: planning-brief
+      version: 1
+  accepts:
+    - id: plan-movie
+      contextType: planning-brief
+      version: 1
+      surface: movies-concierge
+      fields:
+        - title
+        - notes
+        - sourceUrl
+
+bots:
+  - agentId: b00b0000-0000-0000-0000-000000000001
+    name: movies-concierge
+    persona: personas/movies-concierge.yaml
+    posture: inline   # native kernel: an application bot turn; no dedicated node
+    role: media/film-tv
+    capabilities: ['movie-tv-discovery', 'title-search', 'where-to-watch-streaming', 'watchlist-curation', 'movie-taste-learning', 'showtimes-handoff']

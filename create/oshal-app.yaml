@@ -1,0 +1,825 @@
+name: create
+suite: ai-creative   # ADR-097: primary catalog shelf (tools keep their own category:)
+rating:
+  memoryMb: { low: 32, high: 512, basis: declared }
+  features:
+    - id: create-editing-command
+      unit: editing command
+      tier: T1
+      generation: none
+      degrade: disable
+    - id: region-regenerate
+      unit: region regeneration
+      tier: T0
+      generation: hosted
+      degrade: disable
+    - id: generate-image
+      unit: generated picture
+      tier: T0
+      generation: hosted
+      degrade: disable
+displayName: Create
+description: >-
+  One studio for everything you make: decks, documents and workbooks from AI
+  Office, portraits, short videos, story episodes, LoRA characters, 3D scans and
+  brand intro clips —
+  a single home page that shows what you were working on and one tap to pick up
+  where you left off, in every studio you already have. Generate a picture from a sentence, or draw one in editable layers.
+version: 1.20.1
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+uses: [test-catalog, application-authorization, authenticated-artifacts, app-dependencies, media-generation, experience-roles]
+surface:
+  ops: [context, custom]
+artifacts:
+  accepts:
+    - id: image-layer
+      label: Add image layer in Create
+      types: [image/png, image/jpeg, image/webp]
+      mode: open
+authorization:
+  version: 1
+  catalog: authorization.yaml
+  roleTemplates:
+    - id: admin
+      version: 4
+      label: Create Studio Administrator
+      members:
+        - { app: create, role: admin }
+        - { app: presentations, role: 'admin' }
+        - { app: portrait-studio, role: manager }
+        - { app: video, role: admin }
+        - { app: lora, role: trainer }
+        - { app: vids, role: admin }
+        - { app: creative-studio, role: admin }
+        - { app: scan-to-print, role: maker }
+        - { app: brand-graphics, role: admin }
+        - { app: motion-studio, role: administrator }
+        - { app: publishing-studio, role: administrator }
+        - { app: pdf-workbench, role: administrator }
+        - { app: scene-studio, role: creator }
+    - id: creator
+      version: 4
+      label: Creator
+      members:
+        - { app: create, role: creator }
+        - { app: presentations, role: 'admin' }
+        - { app: portrait-studio, role: creator }
+        - { app: video, role: creator }
+        - { app: lora, role: trainer }
+        - { app: vids, role: admin }
+        - { app: creative-studio, role: admin }
+        - { app: scan-to-print, role: maker }
+        - { app: brand-graphics, role: admin }
+        - { app: motion-studio, role: creator }
+        - { app: publishing-studio, role: creator }
+        - { app: pdf-workbench, role: editor }
+        - { app: scene-studio, role: creator }
+status: active
+scope: public
+theme: create   # package-bundled skin: ui/create.css (ADR-085), used when Application colors is enabled
+chatBot: create-editor
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: create
+  ref: main
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps:
+      - presentations
+      - portrait-studio
+      - video
+      - lora
+      - vids
+      - creative-studio
+      - scan-to-print
+      - brand-graphics
+      - motion-studio
+      - publishing-studio
+      - pdf-workbench
+      - scene-studio
+      - cad-studio
+    tools: []
+    connectors: []
+
+routes:
+  - module: routes/create-routes.js
+    factory: createCreateRoutes
+    mountPath: /api/create
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/create/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/create-project-routes.js
+    factory: createCreateProjectRoutes
+    mountPath: /api/create
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+migrations:
+  - migrations/001-create-projects.sql
+  - migrations/002-create-brand-kits.sql
+  - migrations/003-force-row-level-security.sql
+  - migrations/004-owner-policy-standard-identity-arm.sql
+  - migrations/005-create-region-edits.sql
+  - migrations/native/001-create.sql
+  - migrations/native/002-create-images.sql
+  - migrations/006-create-psd.sql
+  - migrations/native/003-create-psd.sql
+nativeMigrations:
+  - id: migrations/006-create-psd.sql
+    native: skip
+    reason: "Its immutable source/part tables, keys and checks are in migrations/native/003-create-psd.sql; exact-owner RLS is PostgreSQL-only, native Person SQL isolation and explicit owner joins remain required."
+  - id: migrations/001-create-projects.sql
+    native: skip
+    reason: "Its tables, indexes and immutable rejection trigger are in migrations/native/001-create.sql; its exact-owner policy DO loop is PostgreSQL-only, and the native per-person scope and its owner-field check keep each person's rows their own."
+  - id: migrations/002-create-brand-kits.sql
+    native: skip
+    reason: "Its table and index are in migrations/native/001-create.sql; its RLS ENABLE/FORCE and pg_policy-guarded CREATE POLICY are PostgreSQL-only, and the native per-person scope and its owner-field check keep each person's rows their own."
+  - id: migrations/003-force-row-level-security.sql
+    native: skip
+    reason: "It only forces row security and reads pg_class back, which is PostgreSQL-only; the native per-person scope and its owner-field check keep each person's rows their own."
+  - id: migrations/004-owner-policy-standard-identity-arm.sql
+    native: skip
+    reason: "It only rewrites the exact-owner policies and reads pg_policies back, which is PostgreSQL-only; the native per-person scope and its owner-field check keep each person's rows their own."
+  - id: migrations/005-create-region-edits.sql
+    native: skip
+    reason: "Its table and indexes are in migrations/native/001-create.sql; its RLS ENABLE/FORCE and pg_policy-guarded CREATE POLICY are PostgreSQL-only, and the native per-person scope and its owner-field check keep each person's rows their own."
+
+summary:
+  path: /api/create/home-summary
+  tilesPointer: /metrics
+  itemsPointer: /items
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/create/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+ui:
+  static:
+    - toolName: create-home
+      label: Home
+      icon: codicon codicon-home
+      iframeUrl: /api/create/home
+      section: top
+    - toolName: create-brand
+      label: Brand Kit
+      icon: codicon codicon-symbol-color
+      iframeUrl: /api/create/brand
+      section: top
+    - toolName: create-editor
+      label: Image editor
+      icon: codicon codicon-edit
+      iframeUrl: /api/create/editor
+      section: top
+      group: Studios
+    - toolName: create-office
+      label: AI Office
+      icon: codicon codicon-files
+      iframeUrl: /api/presentations/editor/app
+      section: top
+      group: Studios
+    - toolName: create-portrait
+      label: Portrait
+      icon: codicon codicon-person
+      iframeUrl: /api/portrait-studio/app
+      section: top
+      group: Studios
+    - toolName: create-video
+      label: Video
+      icon: codicon codicon-device-camera-video
+      iframeUrl: /api/video/editor
+      section: top
+      group: Studios
+    - toolName: create-video-editor
+      label: Video editor
+      icon: codicon codicon-edit
+      iframeUrl: /api/video/editor
+      section: top
+      group: Studios
+    - toolName: create-lora
+      label: LoRA
+      icon: codicon codicon-circuit-board
+      iframeUrl: /api/lora/ui
+      section: top
+      group: Studios
+    - toolName: create-scan-to-print
+      label: 3D Scan-to-Print
+      icon: codicon codicon-package
+      iframeUrl: /api/scan-to-print/app
+      section: top
+      group: Studios
+    - toolName: create-brand-graphics
+      label: Brand Graphics
+      icon: codicon codicon-symbol-color
+      iframeUrl: /api/brand-graphics/review
+      section: top
+      group: Studios
+    - toolName: create-motion-studio
+      label: Motion Studio
+      icon: codicon codicon-flame
+      iframeUrl: /api/motion-studio/app
+      section: top
+      group: Studios
+    - toolName: create-publishing-studio
+      label: Publishing Studio
+      icon: codicon codicon-book
+      iframeUrl: /api/publishing-studio/app
+      section: top
+      group: Studios
+    - toolName: create-pdf-workbench
+      label: PDF Workbench
+      icon: codicon codicon-file-pdf
+      iframeUrl: /api/pdf-workbench/app
+      section: top
+      group: Studios
+    - toolName: create-scene-studio
+      label: Scene Studio
+      icon: codicon codicon-globe
+      iframeUrl: /api/scene-studio/app
+      section: top
+      group: Studios
+    - toolName: create-cad-studio
+      label: CAD Studio
+      icon: codicon codicon-tools
+      iframeUrl: /api/cad-studio/app
+      section: top
+      group: Studios
+    - toolName: create-vids
+      label: Vids
+      icon: codicon codicon-play-circle
+      iframeUrl: /api/vids/app
+      section: top
+      group: Pipeline
+    - toolName: create-story
+      label: Stories
+      icon: codicon codicon-sparkle
+      iframeUrl: /api/creative-studio/review
+      section: top
+      group: Pipeline
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  hideChatPanel: false
+  hideStatusBar: true
+  defaultView: create-home
+
+bots:
+  - agentId: 992feff6-bda5-4d30-a075-22fd6f4aa9ee
+    name: create-editor
+    persona: personas/create-editor.yaml
+    posture: inline
+    role: creative/create-editor
+    capabilities:
+      - create-project-inspection
+      - create-revision-editing
+    selectorDescriptor: >-
+      Select for owned Create image/vector projects: masks, adjustments, layers, groups, paths and layout
+      edits, and for a picture or drawing made from a sentence. Do not select for unimplemented RAW, motion, PDF or audio workstations.
+    routingKeywords:
+      - in create
+      - image editing
+      - vector editing
+      - mask
+      - adjustment layer
+      - create editor
+      - editing contract
+      - psd
+      - picture
+      - illustration
+      - cartoon
+      - draw
+      - drawing
+      - picture of
+      - image of
+      - draw me
+      - make a picture
+      - make me a picture
+      - make an image
+      - generate a picture
+      - generate an image
+
+tools:
+  - name: create-inspect-psd
+    displayName: Inspect PSD Import
+    type: api
+    category: creative
+    description: Inspect this person's actual owned PSD artifact and report supported editable layers and conversion losses. Saves nothing.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/create/psd-artifacts/{input.ref}/inspect
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        ref: { type: string, minLength: 68, maxLength: 68, description: 'Actual protected artifact reference: art_ followed by 64 lowercase hexadecimal characters.' }
+      required: [ref]
+      additionalProperties: false
+    usageInstructions: Use an actual protected artifact ref supplied in this request. Never invent refs, URLs, paths or ownership. Read the returned SHA/profile/report and ask which permitted conversion mode the person wants before proposing import.
+    routingTags: [creative, editing, psd]
+    skills: [creative-editing]
+    tags: [route-backed]
+  - name: create-import-psd
+    displayName: Import Reviewed PSD
+    type: api
+    category: creative
+    description: Create an owned editable project or explicitly flattened copy from a reviewed PSD artifact, retaining its immutable original and conversion report.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/psd-artifact-imports
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        ref: { type: string, minLength: 68, maxLength: 68, description: 'Actual protected artifact reference: art_ followed by 64 lowercase hexadecimal characters.' }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        mode: { type: string, enum: [editable, flattened] }
+        expectedSha256: { type: string, minLength: 64, maxLength: 64, description: 'Exact inspected SHA256, 64 lowercase hexadecimal characters.' }
+        requestKey: { type: string, format: uuid, minLength: 36, maxLength: 36, description: 'Canonical lowercase RFC4122 UUID4; retain the same key for this exact sealed import on uncertain retries.' }
+      required: [ref, title, mode, expectedSha256, requestKey]
+      additionalProperties: false
+    usageInstructions: Inspect this same artifact first. Explain all reported losses and get an explicit conversion choice; editable requires editable=true, flattened requires flattened=true and is one rendered image. Use the inspected SHA. Generate one UUID4 requestKey for this approved import and retain it on uncertain retries; changed bytes/mode/title with that key refuse. This call proposes a held approval card, saves nothing before approval, and never opens the editor automatically. A success returns the immutable first revision and source metadata; read the current project before subsequent edits. Do not claim full Photoshop fidelity or PSD export.
+    routingTags: [creative, editing, psd]
+    skills: [creative-editing]
+    tags: [route-backed]
+  - name: create-psd-source
+    displayName: Read PSD Source Report
+    type: api
+    category: creative
+    description: Read the immutable original PSD digest, import mode and conversion report for an owned project.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/create/projects/{input.id}/psd-source
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id: { type: string, minLength: 36, maxLength: 36 }
+      required: [id]
+      additionalProperties: false
+    usageInstructions: Use an actual owned project id from the current list or import result. Source lineage describes the first import; later edits are ordinary Create revisions. The editor's original download requires a separate current export grant.
+    routingTags: [creative, editing, psd]
+    skills: [creative-editing]
+    tags: [route-backed]
+  - name: create-editing-contract
+    displayName: Create Editing Contract
+    type: api
+    category: creative
+    description: Read the installed editing operations, examples, limits and unsupported features.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/create/editing-contract
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      additionalProperties: false
+    usageInstructions: >-
+      Read this before constructing edits. It describes the installed source contract; it does not certify
+      installed rendering.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-list-projects
+    displayName: Create List Projects
+    type: api
+    category: creative
+    description: List this person’s own saved editing projects.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/create/projects
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      additionalProperties: false
+    usageInstructions: Choose a project returned here; never guess an id or ownership.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-read-project
+    displayName: Create Read Project
+    type: api
+    category: creative
+    description: Inspect an owned project document and its exact current revision.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/create/projects/{input.id}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+      required:
+        - id
+      additionalProperties: false
+    usageInstructions: >-
+      Read before editing; use actual layer/track/source/clip ids and returned revision. Large documents may
+      exceed bounded tool output; ask for the editor surface rather than invent missing data.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-new-project
+    displayName: Create New Project
+    type: api
+    category: creative
+    description: >-
+      Create an owned editable project. To draw something new, include the layers as operations, using the
+      operation shapes and the drawing convention of create-apply-edits, so one approval makes the finished drawing.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/agent-projects
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        width:
+          type: integer
+          minimum: 1
+          maximum: 4096
+        height:
+          type: integer
+          minimum: 1
+          maximum: 4096
+        background:
+          type: string
+          maxLength: 32
+          description: A hex color such as #ffffff, a plain color name such as white, or transparent (the default).
+        operations:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - type
+            properties:
+              type:
+                type: string
+                enum:
+                  - add
+                  - update
+                  - remove
+                  - reorder
+                  - duplicate
+                  - group
+                  - ungroup
+                  - arrange
+                  - project
+                  - boolean
+                  - mask
+                  - clearMask
+              id:
+                type: string
+                maxLength: 100
+              ids:
+                type: array
+                minItems: 2
+                maxItems: 200
+                items:
+                  type: string
+                  maxLength: 100
+              layer:
+                type: object
+                required: [id, type]
+                properties:
+                  id: { type: string, minLength: 1, maxLength: 100 }
+                  type:
+                    type: string
+                    enum: [image, text, rect, ellipse, freehand, adjustment, group, path]
+                  contours:
+                    type: array
+                    minItems: 1
+                    maxItems: 128
+                    items:
+                      type: object
+                      required: [nodes]
+                      properties:
+                        closed: { type: boolean }
+                        nodes:
+                          type: array
+                          minItems: 2
+                          maxItems: 2000
+                          items:
+                            type: object
+                            required: [x, y]
+                            properties:
+                              x: { type: number, minimum: 0, maximum: 1 }
+                              y: { type: number, minimum: 0, maximum: 1 }
+              patch:
+                type: object
+              images:
+                type: object
+              mask:
+                type: object
+              index:
+                type: integer
+                minimum: 0
+                maximum: 200
+              newId:
+                type: string
+                maxLength: 100
+              offset:
+                type: number
+                minimum: -32768
+                maximum: 32768
+              mode:
+                type: string
+                enum:
+                  - left
+                  - center
+                  - right
+                  - top
+                  - middle
+                  - bottom
+                  - distribute-x
+                  - distribute-y
+                  - union
+                  - difference
+                  - intersection
+                  - xor
+      required:
+        - title
+      additionalProperties: false
+    usageInstructions: >-
+      Create only when requested. Returns an owned saved project, with its first layers when operations are given. Video starts with empty video1/audio1
+      tracks; Create starts with an empty canvas.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-apply-edits
+    displayName: Create Apply Edits
+    type: api
+    category: creative
+    description: |-
+      Apply a bounded batch of immutable editing operations as one new owned revision.
+      Use this complete current editing contract in this turn. If it is unavailable, read
+      create-editing-contract before constructing edits. Find the owned named project and read
+      its actual current revision and layer identities. Hold the exact edit card for approval;
+      do not claim that the edit ran before the approved result.
+      CURRENT_EDITING_CONTRACT_JSON
+      {"editor":"create","version":1,"sourceVersion":"1.20.1","maxOperations":16,"maxInputBytes":16384,"operations":{"add":["layer","index","images"],"update":["id","patch"],"remove":["id"],"reorder":["id","index"],"duplicate":["id","newId","offset"],"group":["ids","id"],"ungroup":["id"],"arrange":["ids","mode"],"project":["patch"],"boolean":["ids","mode"],"mask":["id","mask"],"clearMask":["id"]},"operationSchema":{"type":"object","additionalProperties":false,"required":["type"],"properties":{"type":{"type":"string","enum":["add","update","remove","reorder","duplicate","group","ungroup","arrange","project","boolean","mask","clearMask"]},"id":{"type":"string","maxLength":100},"ids":{"type":"array","minItems":2,"maxItems":200,"items":{"type":"string","maxLength":100}},"layer":{"type":"object","required":["id","type"],"properties":{"id":{"type":"string","minLength":1,"maxLength":100},"type":{"type":"string","enum":["image","text","rect","ellipse","freehand","adjustment","group","path"]},"contours":{"type":"array","minItems":1,"maxItems":128,"items":{"type":"object","required":["nodes"],"properties":{"closed":{"type":"boolean"},"nodes":{"type":"array","minItems":2,"maxItems":2000,"items":{"type":"object","required":["x","y"],"properties":{"x":{"type":"number","minimum":0,"maximum":1},"y":{"type":"number","minimum":0,"maximum":1}}}}}}}}},"patch":{"type":"object"},"images":{"type":"object"},"mask":{"type":"object"},"index":{"type":"integer","minimum":0,"maximum":200},"newId":{"type":"string","maxLength":100},"offset":{"type":"number","minimum":-32768,"maximum":32768},"mode":{"type":"string","enum":["left","center","right","top","middle","bottom","distribute-x","distribute-y","union","difference","intersection","xor"]}}},"conventions":{"drawing":"Compose a requested picture yourself from rect, ellipse, text and path layers; no asset is needed. A rect, ellipse or text layer has id, type, x, y, w, h in canvas pixels. A path layer also has contours; each contour has at least 2 nodes, each node x and y between 0 and 1 of the layer box. Layer type is exactly one of image, text, rect, ellipse, freehand, adjustment, group, path.","coordinates":"Canvas pixels; children use parent-local coordinates; path node x/y normalized 0..1, in/out offsets relative to node.","opacity":"0..1","masks":"Original image source pixels; polygon points or additive/subtractive brush operations; feather 0..64.","adjustments":"Add a layer type adjustment with scope stack or layer/targetId. exposure -8..8, black < white 0..255, gamma .1..10, saturation 0..300, curve ordered {x,y} 0..1.","appearance":"Version 4 shape primitives (rect/ellipse layer types) accept shape rectangle|rounded-rectangle|ellipse|triangle|diamond and radius 0..4096. Outlines on primitives/freehand/path accept dash (up to16 lengths .1..512), cap butt|round|square, join miter|round|bevel. Every paint layer/group supports shadow null or {color six-digit hex, opacity0..1, blur0..64, offsetX/offsetY -512..512}; parent-coordinate pixels, source alpha preserved. Shadows have an aggregate bounded scratch pixel budget. Group shadows must be removed before ungrouping; transformed child paint scales with the group.","vectors":"Add/update path contours [{closed,nodes:[{x,y,in:{x,y},out:{x,y}}]}], fill, stroke, strokeWidth, dash, cap, join, gradient {from,to,stops:[{offset,color}]}, clip polygon.","assets":"Only original-owner canonical uploaded image references. No URL fetching, filesystem paths, code, provider calls or inline data.","saves":"Read project id/revision first. One batch = one immutable revision; invalid batch saves nothing. A stale revision is a conflict. The editor automatically saves its current draft before the concierge reads it and refreshes the same project on return. A concurrent browser draft is preserved with a conflict message.","locks":"Locked layers/ancestors are refused. Explicit unlocking is an edit, never silently unlock.","duplicate":"Duplicate supports nested groups. Supply newId for the copied root; descendants receive deterministic newId-prefix:base36-index IDs (prefix at most96 characters), in existing layer order. Read the returned document for IDs. Child coordinates, masks, isolated opacity and owned image references stay unchanged; clipped targets inside the copy are remapped. Only the copied root receives offset. Locked descendants, ID collisions or existing resource ceilings refuse the whole operation.","booleans":"One boolean per batch; at most256 total operand nodes. Larger paths use the browser worker. Two visible unlocked root paths, closed unclipped contours. 0.1 pixel flattening; originals hidden and retained. Mixed-winding nonzero contours refused.","exports":"Document export is editable JSON only. PNG/JPEG and bounded SVG export remain editor controls; agents must not claim a raster render."},"examples":[{"type":"add","layer":{"id":"heading","type":"text","text":"Hello","x":40,"y":40,"w":300,"h":80}},{"type":"update","id":"heading","patch":{"text":"Updated heading","opacity":0.8}},{"type":"add","layer":{"id":"exposure","type":"adjustment","scope":"stack","exposure":0.5}},{"type":"mask","id":"photo-layer","mask":{"points":[{"x":0,"y":0},{"x":100,"y":0},{"x":100,"y":100}],"feather":4}},{"type":"group","ids":["heading","photo-layer"],"id":"composition"},{"type":"boolean","ids":["path-a","path-b"],"mode":"union"},{"type":"add","layer":{"id":"hull","type":"rect","name":"Hull","x":340,"y":200,"w":120,"h":400,"fill":"#e63946","stroke":"#1b2a4a","strokeWidth":6}},{"type":"add","layer":{"id":"window","type":"ellipse","name":"Window","x":370,"y":280,"w":60,"h":60,"fill":"#87ceeb","stroke":"#1b2a4a","strokeWidth":4}},{"type":"add","layer":{"id":"flame","type":"path","name":"Flame","x":350,"y":600,"w":100,"h":140,"fill":"#ff8c00","contours":[{"closed":true,"nodes":[{"x":0,"y":0},{"x":1,"y":0},{"x":0.5,"y":1}]}]}}],"psd":{"profileVersion":1,"inspectTool":"create-inspect-psd","importTool":"create-import-psd","sourceTool":"create-psd-source","maxBytes":4194304,"dimensions":2048,"pixelLayers":32,"groupDepth":4,"supported":"RGB8 PSDv1 raw/RLE pixel layers, normal isolated groups, opacity and placement. Preserve immutable original; inspect losses and explicit mode before held import.","unsupported":"Other blends/pass-through, masks, text/effects/smart objects/adjustments refuse editable conversion. Flattened opaque merged cache only by explicit choice; no PSD export/full fidelity."},"unsupported":["Motion/compositing","RAW development","Page publishing","Audio workstation","PDF workbench","PSD export/full fidelity"]}
+      END_CURRENT_EDITING_CONTRACT_JSON
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/projects/{input.id}/operations
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        baseRevision:
+          type: integer
+          minimum: 1
+          maximum: 100000
+        operations:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - type
+            properties:
+              type:
+                type: string
+                enum:
+                  - add
+                  - update
+                  - remove
+                  - reorder
+                  - duplicate
+                  - group
+                  - ungroup
+                  - arrange
+                  - project
+                  - boolean
+                  - mask
+                  - clearMask
+              id:
+                type: string
+                maxLength: 100
+              ids:
+                type: array
+                minItems: 2
+                maxItems: 200
+                items:
+                  type: string
+                  maxLength: 100
+              layer:
+                type: object
+                required: [id, type]
+                properties:
+                  id: { type: string, minLength: 1, maxLength: 100 }
+                  type:
+                    type: string
+                    enum: [image, text, rect, ellipse, freehand, adjustment, group, path]
+                  contours:
+                    type: array
+                    minItems: 1
+                    maxItems: 128
+                    items:
+                      type: object
+                      required: [nodes]
+                      properties:
+                        closed: { type: boolean }
+                        nodes:
+                          type: array
+                          minItems: 2
+                          maxItems: 2000
+                          items:
+                            type: object
+                            required: [x, y]
+                            properties:
+                              x: { type: number, minimum: 0, maximum: 1 }
+                              y: { type: number, minimum: 0, maximum: 1 }
+              patch:
+                type: object
+              images:
+                type: object
+              mask:
+                type: object
+              index:
+                type: integer
+                minimum: 0
+                maximum: 200
+              newId:
+                type: string
+                maxLength: 100
+              offset:
+                type: number
+                minimum: -32768
+                maximum: 32768
+              mode:
+                type: string
+                enum:
+                  - left
+                  - center
+                  - right
+                  - top
+                  - middle
+                  - bottom
+                  - distribute-x
+                  - distribute-y
+                  - union
+                  - difference
+                  - intersection
+                  - xor
+      required:
+        - id
+        - baseRevision
+        - operations
+      additionalProperties: false
+    usageInstructions: >-
+      Use the complete current editing contract in this tool description, or read editing-contract when it
+      is unavailable. Always read-project first. Use returned revision exactly; at most16 operations/16KiB
+      total. One batch saves one revision. The editor saves the browser draft automatically before the concierge reads it, then refreshes saved edits on return. Concurrent browser drafts are preserved. On conflict
+      re-read and reconsider intent; never retry blindly. The person approves the exact edit card before
+      execution.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-generate-image
+    displayName: Generate Image
+    type: api
+    category: creative
+    description: >-
+      Generate a new picture from a sentence with this installation's image generator and save it as an image layer.
+      Use it when the person asks for a picture, image, illustration, photo, artwork or poster art of something.
+      With no id it makes a new project; with id it adds the picture to that project.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/generated-images
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        prompt:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: What the picture shows, its style and its mood, in one or two sentences.
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: The new project's name. Leave it out when adding to a project with id.
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+      required:
+        - prompt
+      additionalProperties: false
+    usageInstructions: >-
+      Write the prompt yourself from what the person asked. The first picture after a quiet period can answer that the
+      generator is starting; say so and ask them to try again in a minute. Use create-apply-edits instead when they ask
+      for shapes, layers to edit or a drawing built from parts.
+    routingTags:
+      - creative
+      - image-generation
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-export-document
+    displayName: Create Export Document
+    type: api
+    category: creative
+    description: Read the owned editable JSON export; this does not render pixels.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/create/projects/{input.id}/export
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+      required:
+        - id
+      additionalProperties: false
+    usageInstructions: Requires project.export. Report this as JSON; PNG/JPEG and SVG are exported using the editor controls.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed

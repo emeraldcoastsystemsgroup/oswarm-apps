@@ -1,0 +1,132 @@
+name: spaces
+suite: ai-home   # ADR-097: primary catalog shelf (spatial capture / home family)
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features: []   # no model in the loop (T0)
+displayName: Spaces
+description: >-
+  Turn a real space into an explorable 3D scene. Film a walkthrough (or import an
+  iPhone/LiDAR/drone capture), walk the Gaussian splat in a WebGL viewer, get live
+  "walk/pan" guidance while you film, and paint Wi-Fi coverage onto the map.
+  Handheld, imported, or sim-drone capture — one 3D space.
+version: 0.10.1
+
+artifacts:
+  accepts:
+    - id: scan
+      label: Reconstruct in Spaces
+      icon: 🏠
+      types: [video/*]
+      mode: post
+      endpoint: /api/spaces/scans/import-artifact
+  provides:
+    - label: Spaces scene
+      types: [application/vnd.oshal.embodied-scene+json]
+      list: /api/spaces/scenes
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: active
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: spaces
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/spaces/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+uses:
+  - spatial-mapping
+  - app-dependencies   # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+  - test-catalog
+  - location
+
+bots:
+  - agentId: b0300000-0000-0000-0000-000000000001
+    name: spaces-operator
+    persona: personas/spaces-operator.yaml
+    role: reconstruction/spatial-capture
+    capabilities:
+      - scan-status-briefing
+      - capture-planning
+      - guided-capture
+      - reconstruction-guidance
+      - coverage-briefing
+
+ui:
+  static:
+    - toolName: spaces-viewer
+      label: Spaces
+      icon: codicon codicon-globe
+      iframeUrl: /api/spaces/app
+      section: top
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/spaces/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/spaces/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/spaces-routes.js
+    factory: createSpacesRoutes
+    mountPath: /api/spaces
+    auth: oidc
+    requiresContext: true
+
+migrations: []
+
+ribbon:
+  hideFrameworkItems:
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  hideChatPanel: true
+  defaultView: spaces-viewer
+
+summary:
+  path: /api/spaces/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a diagnostic brief
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1

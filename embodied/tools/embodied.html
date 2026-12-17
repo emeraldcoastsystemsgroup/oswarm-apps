@@ -1,0 +1,489 @@
+<!doctype html>
+<!--
+  Embodied Swarm — the machine knows only what its sensors have seen. A self-contained cockpit
+  surface: the one script is served by this package's route (/api/embodied/assets/embodied.js),
+  the theme is inherited from the surrounding cockpit through the shared surface-theme bootstrap,
+  and every framework token is consumed READ-ONLY with a local fallback so the page renders in any
+  skin. Everything shown is a SIMULATION and says so; the 3-D view draws the DISCOVERED map, never
+  the hidden scene. (.html is exempt from the CHANGE LOG header.)
+  UX audit 2026-11-06 (embodied--embodied, SPLIT): three views, one job each. Mission console (the default): the 3-D
+  map with the cameras as a toggle over it, Explore the room, the task planner and the command log, with the manual
+  pad beside the map on desktop and as a bottom-bar sheet on a phone that opens when Take command succeeds. Hardware
+  sizing: the drone and arm fits as collapsible assemblies whose parts open in CAD Studio from a row menu, and the
+  policy registry. Physics & medium lab: the hull drop, with the physics engine's state as one quiet chip there
+  only. Headings lose their essay subtitles (a Help dialog holds them); a phone's top bar is one row (mode, Take or
+  Release command, Setup, E-STOP) and the sensor, room, truth and controller choices sit in a Setup sheet. Every
+  control keeps its id, and no request or command changed.
+-->
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Embodied Swarm</title>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<!-- Audience view (ADR-164 D6). The Jarvis Home shell opens this page with ?audience=family: the signed-in account's
+     own saved robot jobs (what each job was, how far it got, whether its dry run passed) and the saved counts, painted
+     by the shared kit in the family grammar from the package's own saved-state routes: GET /tasks (the list the
+     concierge's embodied-tasks tool reads) and GET /home-summary (the cockpit Home tile), both owner-scoped SELECTs.
+     On open it reads nothing else: never the world (GET /state, /world, /world/voxels, /picture and /camera create the
+     owner's simulation, and all but /world/voxels advance it), never the physics engine (/physics/status, /physics/reports), the designs, the
+     scenes or the command log, and it never plans, runs, aborts, stops or resets anything. Any other request runs the
+     full Embodied Swarm page below unchanged: the surface script starts only when no audience view renders. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var FULL = '/cockpit/?app=embodied', KICKER = 'Robot practice', SHOWN = 6, LISTED = 20;
+  // The three tasks the planner knows (TASKS in routes/embodied-routes.js), in plain words.
+  var KINDS = { explore: { icon: '🧭', text: 'Map the room' }, 'clear-surface': { icon: '🧽', text: 'Clear a surface' }, 'fetch-from-appliance': { icon: '🥛', text: 'Fetch from the fridge' } };
+  var BADGES = { draft: 'Planned', executing: 'Started', done: 'Finished', failed: 'Stopped', aborted: 'Called off' };
+  var TONES = { done: 'ok', failed: 'warn', aborted: 'warn' };
+  var HEADLINES = { done: 'The last robot job finished', failed: 'The last robot job stopped early', aborted: 'The last robot job was called off',
+    executing: 'The last robot job started, with no end saved yet', draft: 'The last robot job is planned, not run yet' };
+  function read(path) {
+    return fetch('/api/embodied' + path, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().then(function (j) { return { ok: r.ok, status: r.status, body: j }; }, function () { return { ok: r.ok, status: r.status, body: null }; });
+    });
+  }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function clip(v, cap) { var s = String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim(); return s.length > cap ? s.slice(0, cap - 1) + '…' : s; }
+  // home-summary sends each count as digits in a string ('0', '12'), or the word 'Unavailable' when that source failed.
+  function count(value) { return typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : null; }
+  function metric(summary, id) {
+    var m = ((summary && (summary.metrics || summary.tiles)) || []).filter(function (x) { return x && x.id === id; })[0];
+    return m ? count(m.value) : null;
+  }
+  function steps(t) { return t.plan && Array.isArray(t.plan.steps) ? t.plan.steps.length : 0; }
+  // current_step is saved when a run ends (the step it stopped on), so "at step N of M" is read only from an ended run.
+  function where(t) { var total = steps(t), n = Number(t.current_step); return total && isFinite(n) && n >= 0 ? ' at step ' + Math.min(n + 1, total) + ' of ' + total : ''; }
+  function why(t) { return t.failure ? ': ' + clip(t.failure, 140) : ''; }
+  // The dry run is the rehearsal the routes save with every drafted plan: the same plan tried on a copy of the simulated world.
+  function planned(t) {
+    var r = t.rehearsal && typeof t.rehearsal === 'object' ? t.rehearsal : null;
+    if (r && r.ok === true) return 'Planned; the dry run went through';
+    if (r && r.ok === false) return 'Planned; the dry run found a problem' + (Array.isArray(r.issues) && r.issues[0] ? ': ' + clip(r.issues[0], 140) : '');
+    return 'Planned; not run yet';
+  }
+  function story(t) {
+    if (t.status === 'done') return steps(t) ? 'Finished all ' + plural(steps(t), 'step', 'steps') : 'Finished';
+    if (t.status === 'failed') return 'Stopped' + where(t) + why(t);
+    if (t.status === 'aborted') return 'Called off' + where(t) + why(t);
+    // 'executing' is written when a person confirms the run and replaced when it ends; the step it is on is not saved.
+    if (t.status === 'executing') return 'Started; no end saved yet';
+    if (t.status === 'draft') return planned(t);
+    return t.status ? 'Status: ' + clip(t.status, 40) : 'No status saved';
+  }
+  function timing(t) {
+    if (t.status === 'done' || t.status === 'failed' || t.status === 'aborted') return 'ended ' + A.when(t.updated_at);
+    return t.status === 'executing' ? 'started ' + A.when(t.updated_at) : 'planned ' + A.when(t.created_at);
+  }
+  function item(t) {
+    var kind = KINDS[t.task];
+    return { icon: kind ? kind.icon : '🤖', title: clip(t.title, 120) || 'Untitled job', text: (kind ? kind.text + ' · ' : '') + story(t), meta: timing(t), badge: BADGES[t.status] || null, tone: TONES[t.status] || null };
+  }
+  function stat(id, label, n, tone, hint) {
+    return { id: id, label: label, value: n === null ? '—' : n, tone: n === null ? null : tone, hint: n === null ? 'Could not check' : hint };
+  }
+  // The counts come from home-summary and cover every saved job; the tiles are the newest 20 that GET /tasks lists.
+  // commands-refused counts every refused row of the command log (plan steps and manual commands, whatever refused
+  // them), so its label names commands and gives no cause.
+  function stats(summary) {
+    var stopped = metric(summary, 'tasks-stopped');
+    return [
+      stat('jobs', 'Robot jobs planned', metric(summary, 'tasks-total'), null, null),
+      stat('done', 'Finished', metric(summary, 'tasks-done'), null, 'In the simulation'),
+      stat('stopped', 'Stopped or called off', stopped, stopped > 0 ? 'warn' : null, null),
+      stat('refused', 'Commands refused, last 7 days', metric(summary, 'commands-refused'), null, null)
+    ];
+  }
+  function headline(rows) { return rows.length ? HEADLINES[rows[0].status] || plural(rows.length, 'saved robot job', 'saved robot jobs') : 'No robot jobs yet'; }
+  function lede(rows) {
+    var first = rows[0];
+    if (first) return 'Latest: ' + (clip(first.title, 120) || 'Untitled job') + ', ' + timing(first) + '. Everything here happened in a simulated room; no real robot moved.';
+    return 'Embodied Swarm practises with a simulated drone and a rolling robot arm in a simulated room. Jobs planned there show up here, and no real robot moves.';
+  }
+  function model(rows, summary) {
+    return { kicker: KICKER, title: headline(rows), lede: lede(rows),
+      actions: [{ label: 'Open Embodied Swarm', primary: true, onClick: function () { A.open(FULL); } }],
+      stats: stats(summary),
+      sections: [
+        { kind: 'tiles', id: 'jobs', title: 'Latest robot jobs', empty: 'No robot jobs yet.', items: rows.slice(0, SHOWN).map(item),
+          note: 'Only this account’s saved jobs show here, and every one ran in a simulation, never on a real arm or drone. Nothing on this page plans, runs or stops a job.' },
+        rows.length > SHOWN ? { kind: 'list', id: 'earlier', title: 'Planned earlier', items: rows.slice(SHOWN, LISTED).map(item) } : null
+      ] };
+  }
+  function family() {
+    // The counts are extra: when home-summary fails, the saved jobs still show and the four counts read Could not check.
+    var summary = read('/home-summary').then(function (res) { return res.ok && res.body ? res.body : null; }, function () { return null; });
+    return Promise.all([read('/tasks'), summary]).then(function (r) {
+      var res = r[0];
+      if (res.status === 401 || res.status === 403) return { kicker: KICKER, title: res.status === 401 ? 'Sign in to see the robot jobs' : 'This account cannot open Embodied Swarm',
+        lede: res.status === 401 ? 'Embodied Swarm shows the saved robot jobs of whoever is signed in, and this session is not signed in.' : 'The Embodied Swarm routes refused this account (HTTP 403).' };
+      if (!res.ok) throw new Error('Embodied Swarm could not read the saved robot jobs (HTTP ' + res.status + ').');
+      if (!Array.isArray(res.body)) throw new Error('Embodied Swarm sent an answer this view could not read.');
+      return model(res.body, r[1]);
+    }, function () { throw new Error('Embodied Swarm could not be reached just now.'); });
+  }
+  // ADR-164 D6: the other shells' audience (company) paints this same account-scoped card in its own grammar; the reads and the model do not change.
+  A.boot({ app: 'embodied', escapeLabel: 'Open Embodied Swarm in the cockpit', audiences: { family: family, company: family } });
+})();
+</script>
+<style>
+  :root { --em-bg: var(--bg, var(--bg-primary, #12151c)); --em-panel: var(--panel, var(--bg-card, #1b1f29)); --em-panel2: var(--panel2, var(--bg-tertiary, #232836));
+          --em-text: var(--text, var(--text-primary, #e6e9ef)); --em-muted: var(--muted, var(--text-muted, #9aa3b2)); --em-line: var(--line, var(--border-color, #2f3646));
+          --em-accent: var(--accent, #4f8cff); --em-danger: var(--danger, #e5534b); --em-ok: var(--ok, #3fb950); --em-warn: var(--warn, #d9a441); }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--em-text); background: var(--em-bg); }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--em-line); background: var(--em-panel); flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; }
+  header .spacer { flex: 1; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--em-line); color: var(--em-muted); white-space: nowrap; text-transform: uppercase; letter-spacing: .04em; }
+  .badge.auto { border-color: var(--em-accent); color: var(--em-accent); }
+  .badge.manual { border-color: var(--em-warn); color: var(--em-warn); }
+  .badge.estop { border-color: var(--em-danger); color: var(--em-danger); background: rgba(229,83,75,.12); }
+  .badge.sim { border-color: var(--em-warn); color: var(--em-warn); }
+  button, select, input { font: inherit; color: var(--em-text); }
+  select, input[type=number], input[type=text] { background: var(--em-panel2); border: 1px solid var(--em-line); border-radius: 6px; padding: 4px 6px; }
+  button.primary { background: var(--em-accent); color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+  button.primary:disabled, button.ghost:disabled, button.jog:disabled { opacity: .45; cursor: default; }
+  button.ghost { background: transparent; border: 1px solid var(--em-line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button.danger { background: var(--em-danger); color: #fff; border: 0; border-radius: 8px; padding: 8px 16px; font-weight: 700; cursor: pointer; }
+  button.jog { background: var(--em-panel2); border: 1px solid var(--em-line); border-radius: 8px; padding: 6px 10px; cursor: pointer; min-width: 44px; }
+  button.link { background: none; border: 0; color: var(--em-accent); cursor: pointer; padding: 0 4px; }
+  .layout { display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px; padding: 14px 16px 40px; }
+  .panel { border: 1px solid var(--em-line); border-radius: 10px; padding: 12px 14px; background: var(--em-panel); }
+  .panel h2 { font-size: 13px; margin: 0 0 8px; text-transform: uppercase; letter-spacing: .05em; color: var(--em-muted); }
+  .panel h2 small { text-transform: none; letter-spacing: 0; font-weight: normal; margin-left: 8px; }
+  canvas#view3d { width: 100%; aspect-ratio: 16 / 10; background: #0b0d12; border-radius: 8px; border: 1px solid var(--em-line); cursor: grab; touch-action: none; }
+  svg#map { width: 100%; aspect-ratio: 5 / 4; background: var(--em-panel2); border-radius: 8px; border: 1px solid var(--em-line); }
+  .pictures { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .pictures canvas { width: 100%; aspect-ratio: 4 / 3; background: #0b0d12; border-radius: 8px; border: 1px solid var(--em-line); image-rendering: pixelated; }
+  .pictures figcaption { font-size: 11px; color: var(--em-muted); margin-top: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+  .muted { color: var(--em-muted); } .small { font-size: 12px; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; margin: 0; font-size: 13px; }
+  dt { color: var(--em-muted); } dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .stack { display: flex; flex-direction: column; gap: 14px; }
+  table.world { width: 100%; border-collapse: collapse; font-size: 12px; }
+  table.world th, table.world td { text-align: left; padding: 3px 6px; border-bottom: 1px dotted var(--em-line); }
+  table.world input { width: 90px; padding: 2px 4px; font-size: 12px; }
+  ol#steps { margin: 6px 0 0; padding-left: 20px; max-height: 220px; overflow: auto; font-size: 13px; }
+  ol#steps li.done { color: var(--em-muted); } ol#steps li.current { color: var(--em-accent); font-weight: 600; } ol#steps li.failed { color: var(--em-danger); }
+  .gauge { height: 8px; border-radius: 4px; background: var(--em-panel2); border: 1px solid var(--em-line); overflow: hidden; }
+  .gauge > div { height: 100%; background: var(--em-ok); }
+  .gauge.warn > div { background: var(--em-warn); } .gauge.bad > div { background: var(--em-danger); }
+  ul#log { list-style: none; margin: 6px 0 0; padding: 0; max-height: 200px; overflow: auto; font-size: 12px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  ul#log li { padding: 2px 0; border-bottom: 1px dotted var(--em-line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  ul#log li.refused, ul#log li.failed { color: var(--em-danger); }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 44px); gap: 4px; }
+  .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+  .controls h3 { font-size: 12px; margin: 0 0 6px; color: var(--em-muted); }
+  .toast { position: fixed; right: 16px; bottom: 16px; padding: 10px 14px; border-radius: 8px; background: var(--em-panel2); border: 1px solid var(--em-line); max-width: 460px; z-index: 5; }
+  .toast.error { border-color: var(--em-danger); } .toast.ok { border-color: var(--em-ok); }
+  .toast { background: var(--em-bg); box-shadow: 0 8px 24px rgba(0,0,0,.35); } /* opaque: nothing shows through it (UX audit 2026-11-06) */
+  .watermark { position: absolute; left: 10px; top: 8px; font-size: 11px; color: var(--em-warn); letter-spacing: .08em; }
+  .rel { position: relative; }
+  .legend { font-size: 11px; color: var(--em-muted); display: flex; gap: 12px; flex-wrap: wrap; margin-top: 6px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
+  @media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } }
+  /* A grid/flex child's min-width defaults to its content, so one long caption or wide table widened the whole
+     column to ~520px on a 412px phone. Children may shrink; long captions wrap; wide tables scroll in their panel. */
+  .layout > *, .stack > *, .panel { min-width: 0; }
+  .panel { overflow-wrap: anywhere; }
+  .panel table.world { display: block; overflow-x: auto; }
+  @media (max-width: 600px) {
+    .layout { padding: 10px 8px 32px; gap: 10px; }
+    .panel { padding: 10px; }
+    .panel h2 small { display: block; margin: 2px 0 0; }
+    .controls { grid-template-columns: 1fr; }
+    header label { max-width: 100%; }
+    header select { max-width: 100%; }
+  }
+
+  /* UX audit 2026-11-06: three views, the setup row/sheet, the cameras over the map, sheets on a phone, Help. */
+  .view-bar { display: flex; gap: 4px; padding: 0 16px; border-bottom: 1px solid var(--em-line); background: var(--em-panel); }
+  .view-tab { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--em-muted); font-weight: 600; cursor: pointer; }
+  .view-tab[aria-selected="true"], .view-tab[aria-expanded="true"] { color: var(--em-text); border-bottom-color: var(--em-accent); }
+  .view-tab .short { display: none; }
+  .view[hidden] { display: none !important; }
+  .layout.one { grid-template-columns: minmax(0, 900px); }
+  .phone-only { display: none !important; }
+  .setup { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 6px 16px; border-bottom: 1px solid var(--em-line); background: var(--em-panel); }
+  .panel-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .panel-head h2 { margin: 0; }
+  .panel-head .spacer { flex: 1; }
+  .cams { position: absolute; top: 8px; right: 8px; width: min(46%, 340px); padding: 6px; border-radius: 8px; background: var(--em-panel); border: 1px solid var(--em-line); }
+  .cams[hidden] { display: none; }
+  .chip { display: inline-block; padding: 2px 10px; border: 1px solid var(--em-line); border-radius: 999px; max-width: 100%; }
+  details.assembly > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; min-height: 44px; }
+  details.assembly > summary::before { content: '\25B8'; color: var(--em-muted); }
+  details.assembly[open] > summary::before { content: '\25BE'; }
+  details.assembly > summary h2 { margin: 0; }
+  #drop-result, #drop-result * { overflow-wrap: anywhere; word-break: break-word; white-space: normal; }
+  button.row-menu { background: var(--em-panel2); border: 1px solid var(--em-line); border-radius: 8px; min-width: 44px; min-height: 36px; cursor: pointer; }
+  .menu[popover] { margin: 0; padding: 4px; min-width: 200px; border: 1px solid var(--em-line); border-radius: 10px; background: var(--em-panel); color: var(--em-text); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+  .menu[popover] button { display: block; width: 100%; min-height: 44px; text-align: left; padding: 0 12px; background: none; border: 0; border-radius: 6px; cursor: pointer; }
+  .menu[popover] button:hover { background: var(--em-panel2); }
+  dialog#help { max-width: 560px; width: calc(100% - 32px); border: 1px solid var(--em-line); border-radius: 12px; background: var(--em-panel); color: var(--em-text); padding: 0 16px 16px; }
+  dialog#help::backdrop { background: rgba(0,0,0,.5); }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; min-height: 56px; }
+  .sheet-head .link { min-height: 44px; font-weight: 600; }
+  dl.help { grid-template-columns: 1fr; } dl.help dt { color: var(--em-text); font-weight: 600; margin-top: 8px; } dl.help dd { color: var(--em-muted); }
+  @media (max-width: 640px) {
+    .phone-only { display: inline-flex !important; } .desk-only { display: none !important; }
+    header { flex-wrap: nowrap; gap: 8px; padding: 8px 10px; }
+    header h1, header .badge.sim, header #holder { display: none; }
+    header button { min-height: 44px; white-space: nowrap; padding: 0 10px; font-size: 13px; }
+    .sheet-head.phone-only { display: flex !important; }
+    .view-bar:has([aria-expanded="true"]) [aria-selected="true"] { border-top-color: transparent; color: var(--em-muted); }
+    .view-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; height: calc(56px + env(safe-area-inset-bottom, 0px)); padding: 0 72px env(safe-area-inset-bottom, 0px) 4px; border-top: 1px solid var(--em-line); border-bottom: 0; }
+    .view-tab { flex: 1; justify-content: center; min-height: 56px; padding: 0 2px; font-size: 12px; border-bottom: 0; border-top: 2px solid transparent; }
+    .view-tab[aria-selected="true"], .view-tab[aria-expanded="true"] { border-top-color: var(--em-accent); }
+    .view-tab .long { display: none; } .view-tab .short { display: inline; }
+    .layout { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+    .sheet:not(.open) { display: none !important; }
+    .sheet.open { display: block; position: fixed; left: 0; right: 0; bottom: calc(56px + env(safe-area-inset-bottom, 0px)); z-index: 35; max-height: 62vh; overflow: auto;
+      margin: 0; padding: 0 14px 14px; border-radius: 16px 16px 0 0; border: 1px solid var(--em-line); background: var(--em-panel); box-shadow: 0 -10px 30px rgba(0,0,0,.35); }
+    .sheet.open > h2 { display: none; }
+    .setup.open label { display: block; margin: 8px 0; } .setup.open label select { width: 100%; min-height: 44px; }
+    .setup.open > button { min-height: 44px; margin: 6px 8px 0 0; }
+    .cams { width: 62%; }
+    .toast { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); left: 12px; right: 84px; z-index: 45; }
+    button.jog { min-height: 44px; }
+  }
+  /* UX audit 2026-11-06 follow-up: the theme's card tone is translucent (light-blue --bg-card is 62% white), so every bar,
+     sheet, menu and dialog this page added is that tone laid over the opaque page colour: nothing shows through (R3, R5). */
+  .view-bar, .setup, .cams, .menu[popover], dialog#help, .toast { background: linear-gradient(var(--em-panel), var(--em-panel)), var(--em-bg); }
+  @media (max-width: 640px) { .sheet.open { background: linear-gradient(var(--em-panel), var(--em-panel)), var(--em-bg); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Embodied Swarm</h1>
+  <span class="badge sim">simulation</span>
+  <span id="mode" class="badge">idle</span>
+  <span id="holder" class="muted small"></span>
+  <span class="spacer"></span>
+  <button id="take" class="ghost">Take command</button>
+  <button id="release" class="ghost" hidden>Release command</button>
+  <button id="reset-estop" class="ghost" hidden>Reset e-stop</button>
+  <button id="setup-open" class="ghost phone-only" type="button" aria-controls="setup" aria-expanded="false">Setup</button>
+  <button id="help-open" class="ghost desk-only" type="button" aria-haspopup="dialog">Help</button>
+  <button id="estop" class="danger">E-STOP</button>
+</header>
+<!-- Setup: what the next Reset world builds. A row under the header on desktop; a sheet on a phone. -->
+<div id="setup" class="setup sheet" aria-label="Setup">
+  <div class="sheet-head phone-only"><strong>Setup</strong><button type="button" class="link" data-close-sheet="setup">Done</button></div>
+  <label class="small muted" title="What the drone carries. The 2-D ring is the drone we print; the 3-D LiDAR is the one we would buy. Applied on Reset world.">Drone sensors <select id="sensor-set"><option value="recon-3d">3-D LiDAR (Mid-360 class)</option><option value="recon-mini">2-D ring + ToF (the printed drone)</option></select></label>
+  <label class="small muted" title="The hidden room the machine starts in knowing nothing: every scene is plain data; the discovery reads only the map. Applied on Reset world.">Room <select id="scenario"><option value="kitchen">Kitchen</option><option value="studio">Studio</option></select></label>
+  <label class="small muted" title="What moves the drone's TRUE pose. Kinematic: the odometry drift model. Physics: the MuJoCo engine container flies the printed drone's parts model under gusts, with real contacts; every guard, the map and the registration are unchanged. A rail node: the same physics on a node that joined the swarm by heartbeat (the engine container as a drone node, or a real one later). Applied on Reset world."><select id="backend"><option value="kinematic">kinematic truth</option><option value="physics">physics (MuJoCo)</option></select></label>
+  <label class="small muted" title="What flies the physics plant: its own cascaded controller, or a trained policy that has passed THIS world's certification gate (Policies panel)."><select id="controller"><option value="pid">flown by PID</option></select></label>
+  <button id="reset-world" class="ghost">Reset world</button>
+  <button id="help-open-2" class="ghost phone-only" type="button" aria-haspopup="dialog">Help</button>
+</div>
+<!-- Three views, one job each (UX audit 2026-11-06, SPLIT). Desktop: a tab row. Phone: the bottom bar, where Task and
+     Pad open the planner and the manual pad as sheets over the console. -->
+<nav class="view-bar" role="tablist" aria-label="Embodied Swarm views">
+  <button type="button" class="view-tab" role="tab" id="tab-console" data-view="console" aria-controls="view-console" aria-selected="true"><span class="long">Mission console</span><span class="short">Map</span></button>
+  <button type="button" class="view-tab phone-only" id="tab-task" data-sheet="task-panel" aria-controls="task-panel" aria-expanded="false"><span class="short">Task</span></button>
+  <button type="button" class="view-tab phone-only" id="tab-pad" data-sheet="pad-panel" aria-controls="pad-panel" aria-expanded="false"><span class="short">Pad</span></button>
+  <button type="button" class="view-tab" role="tab" id="tab-sizing" data-view="sizing" aria-controls="view-sizing" aria-selected="false"><span class="long">Hardware sizing</span><span class="short">Sizing</span></button>
+  <button type="button" class="view-tab" role="tab" id="tab-lab" data-view="lab" aria-controls="view-lab" aria-selected="false"><span class="long">Physics &amp; medium lab</span><span class="short">Lab</span></button>
+</nav>
+<div class="layout view" id="view-console" role="tabpanel" aria-labelledby="tab-console">
+  <div class="stack">
+    <section class="panel rel" id="map-panel">
+      <div class="panel-head"><h2>Discovered world — 3-D</h2><span class="spacer"></span><button id="cams-toggle" class="ghost" type="button" aria-controls="cams" aria-pressed="true">Cameras</button><button id="explore" class="primary">Explore the room</button></div>
+      <!-- The watermark is pinned to the canvas, not to a guessed offset below the heading: the caption wraps to
+           two lines on a phone and the old top:34px label sat on it. The cameras are a toggle over the map. -->
+      <div class="rel"><canvas id="view3d" width="960" height="600"></canvas>
+      <span class="watermark">SIMULATED · DISCOVERED MAP</span>
+      <div id="cams" class="cams pictures" aria-label="Cameras">
+        <figure style="margin:0"><canvas id="pic-drone" width="160" height="120"></canvas><figcaption id="cap-drone">drone camera</figcaption></figure>
+        <figure style="margin:0"><canvas id="pic-wrist" width="160" height="120"></canvas><figcaption id="cap-wrist">wrist camera</figcaption></figure>
+      </div></div>
+      <div class="legend"><span><i style="background:#6b7a99"></i>mapped voxels (by height)</span><span><i style="background:#3fb950"></i>discovered surface</span><span><i style="background:#f6c177"></i>discovered object</span><span><i style="background:#4f8cff"></i>rover + arm</span><span><i style="background:#c792ea"></i>drone (believed pose)</span><span><i style="background:#5a4470"></i>drone true pose (sim only)</span><span><i style="background:#ffffff"></i>last sweep</span></div>
+      <div id="world-stats" class="small muted" style="margin-top:6px">No scans yet — the map is entirely unknown.</div>
+    </section>
+    <section class="panel sheet" id="task-panel" aria-label="Task">
+      <div class="sheet-head phone-only"><strong>Task</strong><button type="button" class="link" data-close-sheet="task-panel">Done</button></div>
+      <h2>Task</h2>
+      <div class="row">
+        <label class="small">Task <select id="task"><option value="explore">Explore the room</option><option value="clear-surface">Clear a discovered surface</option><option value="fetch-from-appliance">Fetch from the fridge (taught door)</option></select></label>
+        <label class="small" data-task="explore">Scans <input id="max-scans" type="number" min="1" max="30" value="12" style="width:64px" /></label>
+        <label class="small" data-task="explore" title="The rover stays parked. The drone's upward ranger clears its climb and every sweep is registered against the map it has built."><input id="drone-first" type="checkbox" /> drone first (rover parked)</label>
+        <label class="small" data-task="clear-surface" hidden>From <select id="from"></select></label>
+        <label class="small" data-task="clear-surface" hidden>To <select id="to"></select></label>
+        <label class="small" data-task="fetch-from-appliance" hidden>Object <select id="object"><option value="milk-1">milk-1 (carton)</option></select></label>
+        <button id="draft" class="primary">Draft plan</button>
+        <button id="execute" class="primary" disabled>Execute</button>
+        <button id="abort" class="ghost" disabled>Abort</button>
+      </div>
+      <div id="task-summary" class="small muted">No plan drafted.</div>
+      <div id="rehearsal" class="small"></div>
+      <ol id="steps"></ol>
+    </section>
+    <section class="panel">
+      <h2>Command log</h2>
+      <ul id="log"></ul>
+    </section>
+  </div>
+  <div class="stack">
+    <section class="panel sheet" id="pad-panel" aria-label="Manual control">
+      <div class="sheet-head phone-only"><strong>Manual control</strong><button type="button" class="link" data-close-sheet="pad-panel">Done</button></div>
+      <h2>Manual control</h2>
+      <div class="controls">
+        <div>
+          <h3>Sensors</h3>
+          <div class="row"><button class="jog" data-cmd="scan" data-sensor="rover">Base LiDAR</button><button class="jog" data-cmd="scan" data-sensor="wrist">Wrist camera</button><button class="jog" data-cmd="scan" data-sensor="drone">Drone LiDAR</button></div>
+          <h3 style="margin-top:8px">Base</h3>
+          <div class="grid3">
+            <span></span><button class="jog" data-cmd="jog" data-v="0.3" data-w="0">▲</button><span></span>
+            <button class="jog" data-cmd="jog" data-v="0" data-w="0.6">↶</button><button class="jog" data-cmd="stop">■</button><button class="jog" data-cmd="jog" data-v="0" data-w="-0.6">↷</button>
+            <span></span><button class="jog" data-cmd="jog" data-v="-0.3" data-w="0">▼</button><span></span>
+          </div>
+          <div class="row"><button class="jog" data-cmd="lift" data-dz="0.1">Lift +</button><button class="jog" data-cmd="lift" data-dz="-0.1">Lift −</button></div>
+        </div>
+        <div>
+          <h3>Arm (tool, 5 cm)</h3>
+          <div class="row"><button class="jog" data-cmd="arm" data-dx="0.05">X+</button><button class="jog" data-cmd="arm" data-dx="-0.05">X−</button><button class="jog" data-cmd="arm" data-dy="0.05">Y+</button><button class="jog" data-cmd="arm" data-dy="-0.05">Y−</button></div>
+          <div class="row"><button class="jog" data-cmd="arm" data-dz="0.05">Z+</button><button class="jog" data-cmd="arm" data-dz="-0.05">Z−</button><button class="jog" data-cmd="joints" data-q="ready">Ready</button><button class="jog" data-cmd="joints" data-q="stow">Stow</button></div>
+          <div class="row"><button class="jog" data-cmd="grasp">Grasp</button><button class="jog" data-cmd="release">Release</button></div>
+        </div>
+        <div>
+          <h3>Drone</h3>
+          <div class="row"><button class="jog" data-cmd="drone" data-drone="takeoff">Take off</button><button class="jog" data-cmd="drone" data-drone="land">Land</button><button class="jog" data-cmd="drone" data-drone="recover" title="One wide registration sweep (30 cm capture) for a drone that reports itself lost; a plan recovers on its own — climb, wide sweep, back along the registered trail.">Recover</button></div>
+          <div class="row"><button class="jog" data-cmd="drone" data-drone="frontier">Next frontier</button></div>
+        </div>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>Top view</h2>
+      <svg id="map" viewBox="0 0 500 400" preserveAspectRatio="xMidYMid meet"></svg>
+    </section>
+    <section class="panel">
+      <h2>Discovered surfaces &amp; objects</h2>
+      <table class="world" id="surfaces"><thead><tr><th>surface</th><th>height</th><th>area</th><th>label</th></tr></thead><tbody></tbody></table>
+      <table class="world" id="objects" style="margin-top:8px"><thead><tr><th>object</th><th>guess</th><th>at</th><th>on</th><th>label</th></tr></thead><tbody></tbody></table>
+    </section>
+    <section class="panel">
+      <h2>Nodes</h2>
+      <div class="controls">
+        <div>
+          <h3>rover-arm-1 · mobile manipulator · class 2</h3>
+          <dl id="unit"></dl>
+          <div class="small muted" style="margin-top:6px">Tip budget vs the 60 N fridge pull</div>
+          <div id="tip-gauge" class="gauge"><div style="width:0%"></div></div>
+          <div id="tip-text" class="small"></div>
+        </div>
+        <div>
+          <h3>mini-drone-1 · drone · class 2</h3>
+          <dl id="drone"></dl>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+<div class="layout view" id="view-sizing" role="tabpanel" aria-labelledby="tab-sizing" hidden>
+  <div class="stack">
+    <details class="panel assembly" open>
+      <summary><h2>Build the drone</h2></summary>
+      <div class="row"><label class="small">Fit <select id="build-fit"><option value="recon-mini">Recon-mini — 2-D ring + ToF (print this one)</option><option value="recon-3d">Recon-3D — the 3-D LiDAR fit, in reserve</option></select></label> <a id="build-md" class="small" href="#" target="_blank" rel="noopener">design as markdown</a></div>
+      <div id="build-summary" class="small muted" style="margin-top:6px">Loading the design…</div>
+      <table class="world" id="build-parts" style="margin-top:8px"><thead><tr><th>part</th><th>qty</th><th>base</th><th>features</th><th>material</th><th>mass</th><th></th></tr></thead><tbody></tbody></table>
+      <div id="build-bought" class="small muted" style="margin-top:6px"></div>
+    </details>
+    <details class="panel assembly" open>
+      <summary><h2>Build the arm</h2></summary>
+      <div class="row"><label class="small">Fit <select id="arm-fit"><option value="desk-6">Desk-6 &mdash; the arm we print first</option></select></label> <a id="arm-md" class="small" href="#" target="_blank" rel="noopener">design document</a> <button id="arm-check" class="jog build" title="The engine container holds the payload in each joint's worst pose and runs the taught pick-and-place, then reports what it measured against what the design expects.">Check on physics</button></div>
+      <div id="arm-summary" class="small muted" style="margin-top:6px">Loading the design&hellip;</div>
+      <table class="world" id="arm-joints" style="margin-top:8px"><thead><tr><th>joint</th><th>holds</th><th>needs</th><th>drive</th><th>continuous</th><th>margin</th><th>measured</th></tr></thead><tbody></tbody></table>
+      <table class="world" id="arm-parts" style="margin-top:8px"><thead><tr><th>part</th><th>qty</th><th>material</th><th>mass</th><th></th></tr></thead><tbody></tbody></table>
+      <div id="arm-bought" class="small muted" style="margin-top:6px"></div>
+    </details>
+  </div>
+  <div class="stack">
+    <section class="panel">
+      <h2>Policies</h2>
+      <div id="policies-note" class="small muted">A policy may fly the plant only after its recorded flight passes this world's guards — explore first, then certify.</div>
+      <table class="world" id="policies" style="margin-top:8px"><thead><tr><th>report</th><th>mode</th><th>steps</th><th>baseline hold / leg</th><th>policy hold / leg</th><th>beats</th><th>gate</th><th></th></tr></thead><tbody></tbody></table>
+    </section>
+  </div>
+</div>
+<div class="layout view one" id="view-lab" role="tabpanel" aria-labelledby="tab-lab" hidden>
+  <div class="stack">
+    <section class="panel">
+      <div class="panel-head"><h2>Medium — drop the explorer hull</h2><span class="spacer"></span><span id="physics-status" class="chip small muted"></span></div>
+      <div class="row">
+        <label class="small" title="Choose what the scene runs in. The plant takes ONLY the gravity vector from a medium: no density and no viscosity are written into the model, so no fluid model runs.">Medium <select id="medium"></select></label>
+        <label class="small" title="Height of the hull's underside above the floor at release.">Drop from <input id="drop-height" type="number" min="0.1" max="99" step="0.5" value="2" style="width:72px" />&nbsp;m</label>
+        <button id="drop-hull" class="primary">Drop the hull</button>
+        <a id="hull-mjcf" class="small" href="#" target="_blank" rel="noopener">scene as MJCF</a>
+      </div>
+      <div id="medium-summary" class="small muted" style="margin-top:6px">Loading the media&hellip;</div>
+      <svg id="fall" viewBox="0 0 320 128" preserveAspectRatio="xMidYMid meet" style="width:100%;height:132px;margin-top:8px;background:var(--em-panel2);border:1px solid var(--em-line);border-radius:8px"></svg>
+      <div id="drop-result" class="small" style="margin-top:6px"></div>
+    </section>
+  </div>
+</div>
+<dialog id="help" aria-labelledby="help-title">
+  <div class="sheet-head"><strong id="help-title">How Embodied Swarm works</strong><button type="button" class="link" id="help-close">Done</button></div>
+  <dl class="help">
+    <dt>Discovered world</dt><dd>Only what the LiDAR sweeps and depth pictures have mapped. Drag to orbit, use the wheel to zoom.</dd>
+    <dt>Task</dt><dd>Explore first, then draft against the discovered ids. Every plan is rehearsed on a clone, you execute it, and every step is checked again live.</dd>
+    <dt>Top view</dt><dd>Discovered surfaces and objects. The room outline and the taught fridge door are the only given geometry.</dd>
+    <dt>Command log</dt><dd>Every command, every actor, every outcome.</dd>
+    <dt>Cameras</dt><dd>What the cameras see right now (simulated depth pictures).</dd>
+    <dt>Manual control</dt><dd>Take command first. The same guards apply to you, and unknown space blocks everyone.</dd>
+    <dt>Discovered surfaces &amp; objects</dt><dd>The ids are what plans take. Label what you recognise.</dd>
+    <dt>Build the drone</dt><dd>The parts model behind the simulation, sized by momentum theory. Every part is a CAD Studio program.</dd>
+    <dt>Build the arm</dt><dd>Six axes on serial-bus servos, sized from the same parts model.</dd>
+    <dt>Policies</dt><dd>Trained in the engine container. A policy may fly the plant only after its recorded flight passes this world's guards.</dd>
+    <dt>Medium</dt><dd>The medium is a parameter, not a property of this lab. One solid from the study's published 300&nbsp;mm envelope, simulated.</dd>
+  </dl>
+</dialog>
+<script>
+// Views, sheets and Help (UX audit 2026-11-06). Only where things are shown changes: every control keeps its id, and
+// embodied.js still owns every request, command and poll.
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var phone = function () { return window.matchMedia('(max-width: 640px)').matches; };
+  var SHEETS = ['setup', 'task-panel', 'pad-panel'];
+  function closeSheets(except) {
+    SHEETS.forEach(function (id) { if (id !== except) $(id).classList.remove('open'); });
+    $('setup-open').setAttribute('aria-expanded', String(except === 'setup'));
+    $('tab-task').setAttribute('aria-expanded', String(except === 'task-panel'));
+    $('tab-pad').setAttribute('aria-expanded', String(except === 'pad-panel'));
+  }
+  function openSheet(id) { if (id !== 'setup') setView('console'); closeSheets(id); $(id).classList.add('open'); }
+  function setView(view) {
+    var v = ['console', 'sizing', 'lab'].indexOf(view) >= 0 ? view : 'console';
+    ['console', 'sizing', 'lab'].forEach(function (id) { $('view-' + id).hidden = id !== v; $('tab-' + id).setAttribute('aria-selected', String(id === v)); });
+    closeSheets(null);
+    history.replaceState(null, '', location.pathname + location.search + (v === 'console' ? '' : '#view=' + v));
+  }
+  function toggleSheet(id) { if ($(id).classList.contains('open')) closeSheets(null); else openSheet(id); }
+  document.querySelectorAll('.view-tab[data-view]').forEach(function (b) { b.addEventListener('click', function () { setView(b.dataset.view); }); });
+  document.querySelectorAll('.view-tab[data-sheet]').forEach(function (b) { b.addEventListener('click', function () { toggleSheet(b.dataset.sheet); }); });
+  document.querySelectorAll('[data-close-sheet]').forEach(function (b) { b.addEventListener('click', function () { closeSheets(null); }); });
+  $('setup-open').addEventListener('click', function () { toggleSheet('setup'); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSheets(null); });
+  // The cameras: shown over the map on desktop, a toggle that starts closed on a phone.
+  function showCams(on) { $('cams').hidden = !on; $('cams-toggle').setAttribute('aria-pressed', String(on)); }
+  $('cams-toggle').addEventListener('click', function () { showCams($('cams').hidden); });
+  showCams(!phone());
+  // The manual pad opens on a phone the moment Take command succeeds (embodied.js shows Release command then).
+  new MutationObserver(function () { if (!$('release').hidden && phone()) openSheet('pad-panel'); }).observe($('release'), { attributes: true, attributeFilter: ['hidden'] });
+  function openHelp() { closeSheets(null); var d = $('help'); if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }
+  $('help-open').addEventListener('click', openHelp); $('help-open-2').addEventListener('click', openHelp);
+  $('help-close').addEventListener('click', function () { $('help').close(); });
+  var m = /(?:^|[#&])view=(sizing|lab)\b/.exec(location.hash);
+  setView(m ? m[1] : 'console');
+})();
+</script>
+<script src="/api/embodied/assets/embodied.js"></script>
+</body>
+</html>

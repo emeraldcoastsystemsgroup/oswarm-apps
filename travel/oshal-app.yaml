@@ -1,0 +1,331 @@
+name: travel
+suite: ai-home   # ADR-097: primary catalog shelf (tools keep their own category:)
+rating:
+  memoryMb: { low: 64, high: 256, basis: declared }
+  features:
+    - id: travel-concierge-chat
+      unit: concierge chat turn
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: travel-ticket
+      unit: travel request ticket
+      tier: T4
+      generation: none
+      degrade: disable
+displayName: Travel
+description: >-
+  AI travel concierge (ADR-059) — search flights through Duffel, see an honest price read from
+  the swarm's shared price history, watch routes for a fare drop, and book via a deep-link
+  handoff. Hotels and cars are deep-link handoffs (Google Flights, Booking.com, Kayak). Other swarm bots can ask it to plan a
+  trip or check a fare on a traveller's behalf.
+version: 1.3.3
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: active
+
+guestTier: full
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: travel
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/travel/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: [duffel]
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+egress:
+  - host: api.duffel.com
+    credential: { connector: duffel, header: authorization, prefix: "Bearer " }
+
+uses:
+  - app-dependencies
+  - test-catalog
+
+bots:
+  - agentId: b00c0000-0000-0000-0000-000000000001
+    name: travel-concierge
+    persona: personas/travel-concierge.yaml
+    role: travel/concierge
+    capabilities:
+      - flight-search
+      - hotel-search
+      - car-search
+      - fare-price-intelligence
+      - fare-watch
+      - trip-itinerary-planning
+      - traveller-preference-learning
+      - booking-handoff
+
+tools:
+  - name: search-flights
+    displayName: Search Flights
+    type: api
+    category: travel
+    description: Search flight options and price intelligence for the route. Where this installation has no flight-search rail it returns the Google Flights search link for the exact trip and no fares; give the person that link and never name a fare it did not return.
+    executor: { executorType: api, apiEndpoint: "GET /api/travel/flights?origin={input.origin}&destination={input.destination}&departDate={input.departDate}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        origin: { type: string }
+        destination: { type: string }
+        departDate: { type: string }
+      required: [origin, destination, departDate]
+    usageInstructions: >-
+      Call with {origin,destination,departDate}. Use only returned flights and price readouts.
+    routingTags: [travel, flights, price]
+    skills: [flight-search, price-intelligence]
+    tags: [travel, route-backed]
+
+  - name: search-hotels
+    displayName: Search Hotels
+    type: api
+    category: travel
+    description: Search hotel handoff options for a city and dates.
+    executor: { executorType: api, apiEndpoint: "GET /api/travel/hotels?city={input.city}&checkIn={input.checkIn}&checkOut={input.checkOut}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        city: { type: string }
+        checkIn: { type: string }
+        checkOut: { type: string }
+      required: [city, checkIn, checkOut]
+    usageInstructions: >-
+      Call with {city,checkIn,checkOut}. Never claim a booking is complete; return options and handoff links.
+    routingTags: [travel, hotels]
+    skills: [hotel-search, booking-handoff]
+    tags: [travel, route-backed]
+
+  - name: search-cars
+    displayName: Search Rental Cars
+    type: api
+    category: travel
+    description: Search rental car handoff options for a city and dates.
+    executor: { executorType: api, apiEndpoint: "GET /api/travel/cars?city={input.city}&pickupDate={input.pickupDate}&dropoffDate={input.dropoffDate}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        city: { type: string }
+        pickupDate: { type: string }
+        dropoffDate: { type: string }
+      required: [city, pickupDate, dropoffDate]
+    usageInstructions: >-
+      Call with {city,pickupDate,dropoffDate}. Return options and handoff links only.
+    routingTags: [travel, cars]
+    skills: [car-search, booking-handoff]
+    tags: [travel, route-backed]
+
+  - name: read-price-intelligence
+    displayName: Read Travel Price Intelligence
+    type: api
+    category: travel
+    description: Read route price intelligence by refreshing the route search.
+    executor: { executorType: api, apiEndpoint: "GET /api/travel/flights?origin={input.origin}&destination={input.destination}&departDate={input.departDate}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        origin: { type: string }
+        destination: { type: string }
+        departDate: { type: string }
+      required: [origin, destination, departDate]
+    usageInstructions: >-
+      Call with the route and date to get the current price read. Report whether the fare looks high, normal, or low from the returned price block.
+    routingTags: [travel, price-intelligence, fare]
+    skills: [price-intelligence, flight-search]
+    tags: [travel, route-backed]
+
+  - name: create-fare-watch
+    displayName: Create Fare Watch
+    type: api
+    category: travel
+    description: Create a user-scoped fare watch for a route or trip.
+    executor: { executorType: api, apiEndpoint: "POST /api/travel/watches" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        kind: { type: string }
+        origin: { type: string }
+        destination: { type: string }
+        departDate: { type: string }
+        targetPrice: { type: number }
+    usageInstructions: >-
+      Call when the traveller asks to watch, track, or alert on a fare drop.
+    routingTags: [travel, fare-watch, price]
+    skills: [fare-watch, price-intelligence]
+    tags: [travel, route-backed]
+
+  - name: explain-travel-pick
+    displayName: Explain Travel Pick
+    type: api
+    category: travel
+    description: Ask the travel concierge to explain or refine options using the traveller profile and search context.
+    executor: { executorType: api, apiEndpoint: "POST /api/travel/chat" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        message: { type: string }
+      required: [message]
+    usageInstructions: >-
+      Call with {message} when explaining why an itinerary is a good fit or asking for refinements.
+    routingTags: [travel, explanation, itinerary]
+    skills: [itinerary-planning, preference-learning]
+    tags: [travel, route-backed]
+
+  - name: prepare-booking
+    displayName: Prepare Booking Handoff
+    type: api
+    category: travel
+    description: Prepare a booking handoff through the travel concierge. No booking or payment is completed in OSHAL.
+    executor: { executorType: api, apiEndpoint: "POST /api/travel/chat" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        message: { type: string }
+      required: [message]
+    usageInstructions: >-
+      Call only after the traveller asks to book or proceed. It returns handoff guidance/links; the traveller completes booking externally.
+    routingTags: [travel, booking, handoff]
+    skills: [booking-handoff, itinerary-planning]
+    tags: [travel, route-backed, approval-required]
+
+ui:
+  static:
+    - toolName: travel-concierge
+      label: Travel
+      icon: codicon codicon-globe
+      iframeUrl: /api/travel/app
+      section: top
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/travel/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/travel/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/travel-routes.js
+    factory: createTravelRoutes
+    mountPath: /api/travel
+    auth: service-or-oidc   # what server.ts ACTUALLY mounted (ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+
+migrations:
+  - migrations/050-travel-platform.sql
+
+chatBot: travel-concierge
+
+ticketType: travel
+workflow:
+  name: Travel Concierge Pipeline
+  pipeline: travel
+  workerBot: travel-concierge
+  phases:
+    - intake
+    - search
+    - handoff
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  hideAssistant: true
+  hideChatPanel: true
+  defaultView: travel-concierge
+
+integrations:
+  accepts:
+    - id: plan-trip
+      contextType: planning-brief
+      version: 1
+      surface: travel-concierge
+      fields:
+        - title
+        - notes
+        - sourceUrl
+  offers:
+    - id: plan-ride
+      label: Plan a ride
+      targetApp: rides
+      targetAction: plan-ride
+      contextType: planning-brief
+      version: 1
+    - id: plan-meal
+      label: Plan a meal
+      targetApp: eats
+      targetAction: plan-meal
+      contextType: planning-brief
+      version: 1
+    - id: plan-shopping
+      label: Plan shopping
+      targetApp: purchasing
+      targetAction: plan-purchase
+      contextType: planning-brief
+      version: 1
+    - id: plan-movie
+      label: Plan a movie night
+      targetApp: movies
+      targetAction: plan-movie
+      contextType: planning-brief
+      version: 1
+    - id: plan-music
+      label: Plan music
+      targetApp: spotify
+      targetAction: plan-music
+      contextType: planning-brief
+      version: 1
+
+summary:
+  path: /api/travel/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items

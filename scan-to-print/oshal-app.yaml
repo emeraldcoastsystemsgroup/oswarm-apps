@@ -1,0 +1,320 @@
+name: scan-to-print
+suite: ai-engineering   # ADR-097: primary catalog shelf — exactly one
+rating:
+  memoryMb: { low: 64, high: 3200, basis: declared }
+  features: []   # no model in the loop (T0)
+displayName: Scan to Print
+description: >-
+  Scans and 3D-prints objects. 3D printers only; it cannot print paper documents.
+  Photograph an object from its six sides (or film it, or import a LiDAR point
+  cloud), enter one ruler measurement, and get a third-angle engineering drawing
+  with overall dimensions, a watertight STL/OBJ you can rotate in the browser,
+  and a one-click job on your own OctoPrint, Klipper/Moonraker, PrusaLink or
+  Bambu Lab printer (sliced for that printer by a bundled OrcaSlicer engine and
+  sent over your home network). The same printers are a swarm print service any
+  agent or app can call, starting a print on its own only on printers where you
+  turned auto-start on. The geometry is deterministic — silhouettes carve a voxel
+  grid, the grid becomes the mesh and the drawing — and the same occupancy grid
+  accepts depth and LiDAR input, so it is the building block a scanner plugs into.
+version: 0.10.1
+status: active
+scope: person
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: scan-to-print
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/scan-to-print/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+artifacts:
+  accepts:
+    - id: photo
+      label: Scan in Scan to Print
+      icon: 🧊
+      types: [image/*]
+      mode: open
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: [cad-studio]   # the Open in CAD Studio hand-off POSTs to it; absent, that button reports and nothing else changes
+    tools: []
+    connectors: []
+
+uses:
+  - memory
+  - test-catalog
+  - app-dependencies   # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+  - application-authorization   # ADR-149: the authorization.yaml catalog below
+  - package-tools               # the five print-service tools run in-process (src-routes/print-tools.ts)
+  - experience-roles
+authorization:
+  version: 1
+  catalog: authorization.yaml
+  roleTemplates:
+    - id: maker
+      version: 1
+      label: Scan to Print Maker
+      members:
+        - { app: scan-to-print, role: maker }
+        - { app: cad-studio, role: '@app-admin' }
+
+bots:
+  - agentId: b4039c9b-a918-48b1-a98f-c66ecc70c4b4
+    name: scan-to-print-operator
+    posture: inline
+    persona: personas/scan-to-print-operator.yaml
+    role: reconstruction/scan-to-print
+    capabilities:
+      - scan-job-briefing
+      - capture-guidance
+      - reconstruction-explainer
+      - print-readiness
+      - print-service
+    selectorDescriptor: >-
+      Select for the Scan to Print app ONLY: briefing an object-scan job (which views are
+      assigned, the ruler measurement, the reconstruction report), explaining why a visual
+      hull filled a cavity or why a mesh is not printable, drafting photo-capture guidance
+      (background, framing, the six views, scale), or explaining how a job reaches the
+      person's own 3D printer (OctoPrint, Moonraker, PrusaLink, Bambu Lab) and the print
+      service's auto-start rules. Do NOT select for room-scale scanning (spaces-operator),
+      camera devices, drones, or anything that is not this app.
+    routingKeywords:
+      - 3d print
+      - scan to print
+      - engineering drawing
+      - stl
+      - visual hull
+      - silhouette
+      - point cloud
+      - octoprint
+      - prusalink
+      - moonraker
+      - bambu
+      - print service
+      - six views
+
+tools:
+  - name: scan-read-calibration
+    displayName: Read saved scan calibration
+    category: engineering
+    description: Read the actual original-owned scan calibration, source SHA, measured dimensions and bounded reconstruction settings. No reconstruction or printing.
+    executor: { executorType: api, apiEndpoint: 'GET /api/scan-to-print/jobs/{input.jobId}/calibration' }
+    authGroup: scan-to-print
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        jobId: { type: string, format: uuid }
+      required: [jobId]
+    tags: [scan-to-print, calibration-source]
+  - name: scan-update-calibration
+    displayName: Update saved scan calibration
+    category: engineering
+    description: Save complete measured calibration using the current source SHA. Retires stale geometry without reconstructing, slicing or printing. Never guess a ruler measurement.
+    executor: { executorType: api, apiEndpoint: 'PATCH /api/scan-to-print/jobs/{input.jobId}/calibration' }
+    authGroup: scan-to-print
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        jobId: { type: string, format: uuid }
+        expectedSourceSha: { type: string, minLength: 64, maxLength: 64 }
+        knownDimensionsJson: { type: string, maxLength: 2048, description: 'Complete JSON array of zero to three distinct {axis:x|y|z,mm:number} measurements, positive and at most 100000 mm.' }
+        settingsJson: { type: string, maxLength: 1024, description: 'Complete JSON object with resolution and smoothIterations from the actual capabilities bounds.' }
+      required: [jobId, expectedSourceSha, knownDimensionsJson, settingsJson]
+    tags: [scan-to-print, calibration-source]
+  - name: scan-to-print-capabilities
+    displayName: Scan to Print Capabilities
+    category: engineering
+    description: Report the six canonical views, the reconstruction bounds (resolution, smoothing), upload ceilings, supported printer hosts, whether a slicer and frame extraction are configured, and the slicer engine for Bambu Lab printers.
+    executor: { executorType: builtin, builtinKey: package }
+    authGroup: scan-to-print
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: >-
+      Read-only. The bounds returned are the SAME numbers the reconstruct route enforces, so
+      quote them rather than guessing.
+    routingTags: [scan, print, capabilities]
+    tags: [scan-to-print, package-tool]
+
+  - name: print-service-jobs
+    displayName: Scan Jobs (print service)
+    category: engineering
+    description: The person's scan jobs as the print service sees them — id, title, state, source, whether the current model is printable, last change. Use the jobId with print-to-3d-printer.
+    executor: { executorType: builtin, builtinKey: package }
+    authGroup: scan-to-print
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: >-
+      Read-only and owner-scoped. Only a job whose printable is true can be printed; never offer
+      one that is not.
+    routingTags: [scan, jobs, print]
+    tags: [scan-to-print, package-tool, print-service]
+
+  - name: print-service-printers
+    displayName: 3D Printers (print service)
+    category: engineering
+    description: The person's printers as the print service sees them — id, label, kind (octoprint, moonraker, prusalink, bambu-lan), model, whether auto-start is on, and the slice profile (nozzle, filament, plate). Never a key or access code.
+    executor: { executorType: builtin, builtinKey: package }
+    authGroup: scan-to-print
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: >-
+      Read-only. Use it to pick a printerId and to tell the person whether a print will start by
+      itself (autoStart true) or wait for them on the printer (autoStart false).
+    routingTags: [printer, 3d-print, bambu]
+    tags: [scan-to-print, package-tool, print-service]
+
+  - name: print-service-printer-status
+    displayName: 3D Printer Status
+    category: engineering
+    description: One printer's live state — idle, preparing, printing, paused, finished, failed or offline — with progress, layers, minutes left and, for a Bambu Lab printer, whether it accepts start commands from oshal (Developer Mode) and any health codes.
+    executor: { executorType: builtin, builtinKey: package }
+    authGroup: scan-to-print
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        printerId: { type: string, description: "From print-service-printers." }
+      required: [printerId]
+    usageInstructions: >-
+      Read-only. Quote the state the printer reports; never infer that a print finished or
+      succeeded from anything else.
+    routingTags: [printer, status, 3d-print]
+    tags: [scan-to-print, package-tool, print-service]
+
+  - name: print-to-3d-printer
+    displayName: Print to 3D Printer
+    category: engineering
+    description: Send a scan job's current model to one of the person's 3D printers through the print service. A Bambu Lab printer gets it sliced for that printer and uploaded over the home network; the print STARTS only when the owner turned auto-start on for that printer and the printer accepts it — otherwise the file waits on the printer for a person to start it.
+    executor: { executorType: builtin, builtinKey: package }
+    authGroup: scan-to-print
+    defaultAuthMode: ask
+    requiresApproval: true
+    timeoutMs: 600000
+    inputSchema:
+      type: object
+      properties:
+        jobId: { type: string, description: "A printable scan job from print-service-jobs." }
+        printerId: { type: string, description: "Optional when the person has exactly one printer." }
+      required: [jobId]
+    usageInstructions: >-
+      Physical action. Before calling, ask the person to confirm the build plate is clear.
+      Report exactly what the reply says: ok false means nothing was sent and error/message say
+      why; outcome.started true means the printer began; false means the file is on the printer
+      and outcome.message says why it did not start (auto-start off for that printer, the printer
+      requires its vendor's signed commands, it is busy, or no loaded AMS slot holds the sliced
+      material). Never tell the person a print started unless outcome.started is true, and never
+      call this to retry a refused start.
+    routingTags: [print, 3d-print, bambu, printer]
+    tags: [scan-to-print, package-tool, print-service, approval-required]
+
+ui:
+  static:
+    - toolName: scan-to-print
+      label: Scan to Print
+      icon: codicon codicon-package
+      iframeUrl: /api/scan-to-print/app
+      section: top
+
+routes:
+  - module: routes/scan-to-print-routes.js
+    factory: createScanToPrintServiceRoutes
+    mountPath: /api/scan-to-print/service
+    auth: service-or-oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/scan-to-print/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/scan-to-print/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/scan-to-print-routes.js
+    factory: createScanToPrintRoutes
+    mountPath: /api/scan-to-print
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+migrations:
+  - migrations/001-scan-to-print.sql
+  - migrations/002-bambu-lan-printers.sql
+  - migrations/003-calibration-editor.sql
+  - migrations/native/003-calibration-editor.sql
+  - migrations/004-share-links.sql
+  - migrations/native/004-share-links.sql
+
+nativeMigrations:
+  - id: migrations/003-calibration-editor.sql
+    native: skip
+    reason: Original-person native scopes use native/003 for the same provenance table; PostgreSQL RLS and session policies are not native DDL.
+  - id: migrations/004-share-links.sql
+    native: skip
+    reason: Native personal scopes use native/004 for the share-link table; PostgreSQL RLS and session policies are not native DDL.
+
+chatBot: scan-to-print-operator
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  defaultView: scan-to-print
+
+summary:
+  path: /api/scan-to-print/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a build sheet
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1

@@ -1,0 +1,73 @@
+name: oshal-embodied-engine
+services:
+  embodied-engine:
+    image: oshal-embodied-engine:local
+    container_name: oshal-embodied-engine
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=2g,mode=1777
+    volumes:
+      - reports:/var/lib/embodied/reports
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: ${EMBODIED_ENGINE_MEM_LIMIT:-2g}
+    environment:
+      OSHAL_API_URL: ${EMBODIED_API_URL:-http://oshal-api:5000}
+      EMBODIED_NODE_ID: ${EMBODIED_NODE_ID:-embodied-plant}
+      EMBODIED_NODE_TOKEN: ${EMBODIED_NODE_TOKEN:-}
+      EMBODIED_PX4_NODE_TOKEN: ${EMBODIED_PX4_NODE_TOKEN:-}
+      EMBODIED_NODE_ENDPOINT: http://embodied-engine:7414
+      EMBODIED_PX4_ADDR: ${EMBODIED_PX4_ADDR:-}
+      EMBODIED_PX4_NODE_ENDPOINT: http://embodied-engine:7415
+    labels:
+      oshal.app: embodied
+    networks:
+      oshal:
+        aliases:
+          - embodied-engine
+  embodied-px4:
+    image: px4io/px4-sitl:latest
+    container_name: oshal-embodied-px4
+    entrypoint: ["/opt/px4/bin/px4"]
+    stdin_open: true
+    restart: unless-stopped
+    init: true
+    profiles: [px4]
+    environment:
+      PX4_SIM_MODEL: sihsim_quadx
+    labels:
+      oshal.app: embodied
+    networks:
+      oshal:
+        aliases:
+          - embodied-px4
+  embodied-px4-external:
+    image: px4io/px4-sitl:latest
+    container_name: oshal-embodied-px4-external
+    entrypoint: ["/opt/px4/bin/px4"]
+    stdin_open: true
+    restart: "no"
+    init: true
+    profiles: [px4-external]
+    environment:
+      PX4_SIM_MODEL: none_iris
+      PX4_SIM_HOSTNAME: ${EMBODIED_PX4_SIM_HOSTNAME:-host.docker.internal}
+      PX4_SIM_SPEED_FACTOR: "1"
+    labels:
+      oshal.app: embodied
+    networks:
+      oshal:
+        aliases:
+          - embodied-px4-external
+networks:
+  oshal:
+    external: true
+    name: ${OSHAL_NETWORK:-oshal-local_oshal}
+
+volumes:
+  reports:

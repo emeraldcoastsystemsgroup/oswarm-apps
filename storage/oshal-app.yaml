@@ -1,0 +1,285 @@
+name: storage
+suite: ai-productivity   # ADR-097: primary catalog shelf (tools keep their own category:)
+rating:
+  memoryMb: { low: 64, high: 256, basis: declared }
+  features:
+    - id: storage-assistant-command
+      unit: storage command
+      tier: T1
+      generation: none
+      degrade: disable
+displayName: Storage
+description: >-
+  Your storage hub: choose where OSHAL saves generated code vs files (GitHub / Dropbox /
+  OSHAL-local), upload files to your connected cloud storage (Dropbox, Google Drive,
+  OneDrive, GitHub, or OSHAL-local), and browse your files. Generators (e.g. Presentations)
+  save to the target you set here.
+version: 1.4.2
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: active
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: storage
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/storage/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+uses:
+  - storage          # storage-routes.js calls the kernel storage-target resolver
+  - app-dependencies # compatibility floor for the tiered dependencies block (ADR-085 addendum)
+  - test-catalog
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: [dropbox, github, google-drive]
+
+theme: graphite
+
+chatBot: storage-assistant
+
+bots:
+  - agentId: a0000000-0000-0000-0000-000000000041
+    name: storage-assistant
+    persona: personas/storage-assistant.yaml
+    role: storage/operations-assistant
+    capabilities:
+      - storage-target-config
+      - github-repo-create
+      - file-store-listing
+      - storage-backend-routing
+      - storage-management
+
+tools:
+  - name: storage-prefs
+    displayName: Storage Targets
+    type: api
+    category: storage
+    description: Where the person's CODE and FILES buckets save now (github, dropbox or oshal-local, with repo/folder) and which storage connections are usable.
+    executor: { executorType: api, apiEndpoint: "GET /api/storage/prefs" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} before describing where anything saves. "connected" lists the usable storage connections; an empty list means none is connected.
+    tags: [storage, route-backed]
+  - name: storage-local-files
+    displayName: OSHAL-local Files
+    type: api
+    category: storage
+    description: The files saved in the person's OSHAL-local store.
+    executor: { executorType: api, apiEndpoint: "GET /api/storage/local/list" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} to list saved files. An empty "files" list means nothing is saved yet.
+    tags: [storage, route-backed]
+  - name: storage-github-repos
+    displayName: GitHub Repositories
+    type: api
+    category: storage
+    description: The person's GitHub repositories, through their own GitHub connection.
+    executor: { executorType: api, apiEndpoint: "GET /api/storage/github/repos" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} only when the person asks about GitHub repositories. A not-connected answer means GitHub is not connected in Connections.
+    tags: [storage, github, route-backed]
+  - name: storage-set-targets
+    displayName: Set Storage Targets
+    type: api
+    category: storage
+    description: Change where the CODE and FILES buckets save. Held for the person's approval.
+    executor: { executorType: api, apiEndpoint: "PUT /api/storage/prefs" }
+    defaultAuthMode: auto
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        code:
+          type: object
+          properties: { provider: { type: string, enum: [github, dropbox, oshal-local] }, repo: { type: string }, folder: { type: string } }
+          required: [provider]
+        files:
+          type: object
+          properties: { provider: { type: string, enum: [github, dropbox, oshal-local] }, repo: { type: string }, folder: { type: string } }
+          required: [provider]
+      required: [code, files]
+    usageInstructions: Read storage-prefs first and send BOTH buckets, keeping the one the person did not ask to change. Only choose github or dropbox when storage-prefs lists it as connected.
+    tags: [storage, route-backed]
+  - name: storage-save-note
+    displayName: Save Note
+    cardText: Saves this note as a file in your OSHAL storage.
+    type: api
+    category: storage
+    description: Save a text note as a .txt or .md file in the person's OSHAL-local store, where Storage lists it. Held for the person's approval.
+    executor: { executorType: api, apiEndpoint: "POST /api/storage/local/save" }
+    defaultAuthMode: auto
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        name: { type: string, maxLength: 120, description: "The file name the person asked for, like sweep8-budget-note.txt; .txt is added when there is no extension." }
+        text: { type: string, description: "The whole note, exactly as agreed with the person. Plain text for a .txt note (** bold is taken out on saving; everything else is saved exactly as sent); Markdown only for a .md note." }
+        replace: { type: boolean, description: "true only when the person asked to replace a file of the same name." }
+        confirm: { type: boolean, const: true }
+      required: [name, text, confirm]
+    usageInstructions: Send the note the person agreed to, with {"confirm":true}. A 409 answer means a file of that name exists; ask before sending replace true. Say it is saved only after the tool answers ok.
+    tags: [storage, route-backed]
+  - name: storage-read-file
+    displayName: Read Note
+    type: api
+    category: storage
+    description: Read a saved .txt or .md note from the person's OSHAL-local store as text.
+    executor: { executorType: api, apiEndpoint: "GET /api/storage/local/read?name={input.name}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        name: { type: string, maxLength: 120 }
+      required: [name]
+    usageInstructions: Call with the exact file name from storage-local-files when the person asks to read a note back. Quote only what it returns.
+    tags: [storage, route-backed]
+  - name: storage-delete-note
+    displayName: Remove Note
+    cardText: Deletes this note from your OSHAL storage.
+    type: api
+    category: storage
+    description: Remove a saved .txt or .md note from the person's OSHAL-local store. Held for the person's approval.
+    executor: { executorType: api, apiEndpoint: "DELETE /api/storage/local/note?name={input.name}" }
+    defaultAuthMode: auto
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        name: { type: string, maxLength: 120 }
+      required: [name]
+    usageInstructions: Only when the person asks to remove a note; send its exact file name from storage-local-files.
+    tags: [storage, route-backed]
+  - name: storage-upload-file
+    displayName: Upload File to Storage
+    cardText: Uploads this file to your OSHAL storage or connected cloud drive.
+    type: api
+    category: storage
+    description: Upload a text or base64-encoded file to the person's configured FILES target or a specified connected provider (Dropbox, Google Drive, OneDrive, GitHub, or OSHAL-local) and folder. Held for the person's approval.
+    executor: { executorType: api, apiEndpoint: "POST /api/storage/files/upload" }
+    defaultAuthMode: auto
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120, description: "Safe file name with an allowed extension (.txt, .md, .json, .csv, .pdf, .png, .jpg, .jpeg, .webp, .svg, .docx, .xlsx, .pptx, .zip, .html)." }
+        contentBase64: { type: string, description: "Base64-encoded file content (up to 10 MB decoded). Provide either contentBase64 or text." }
+        text: { type: string, description: "UTF-8 text content when uploading a text/markdown/CSV/JSON file." }
+        provider: { type: string, enum: [dropbox, google-drive, onedrive, github, oshal-local], description: "Optional connected storage provider override; omit to use the person's FILES bucket target." }
+        folder: { type: string, maxLength: 200, description: "Optional destination folder path (e.g. Research/2026) when provider is specified." }
+        repo: { type: string, maxLength: 200, description: "Optional owner/repo when provider is github." }
+        replace: { type: boolean, description: "true only when replacing an existing file of the same name." }
+        confirm: { type: boolean, const: true }
+      required: [name, confirm]
+    usageInstructions: >-
+      Send {"name", "contentBase64" (or "text"), "confirm": true} and optional {"provider", "folder"} when the person
+      asks to upload a file to Dropbox, Google Drive, OneDrive, GitHub, or OSHAL-local. Report the exact provider and
+      location returned by the route only after it answers ok.
+    tags: [storage, upload, route-backed]
+
+ui:
+  static:
+    - toolName: storage-settings
+      label: Storage Settings
+      icon: codicon codicon-settings-gear
+      iframeUrl: /api/storage
+      section: top
+    - toolName: storage-files
+      label: Files
+      icon: codicon codicon-folder
+      iframeUrl: /api/files   # core framework surface — stays kernel-mounted
+      section: top
+
+egress:
+  - host: api.github.com
+    credential: { connector: github, header: authorization, prefix: "Bearer " }
+  - host: api.dropboxapi.com
+    credential: { connector: dropbox, header: authorization, prefix: "Bearer " }
+  - host: "*.dropboxusercontent.com"
+  - host: www.googleapis.com
+    credential: { connector: google-drive, header: authorization, prefix: "Bearer " }
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/storage/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/storage/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/file-sources.js
+    factory: createFileSourceRoutes
+    mountPath: /api/storage/sources
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/storage-routes.js
+    factory: createStorageRoutes
+    mountPath: /api/storage
+    auth: oidc   # what core server.ts mounted (requiresAuth — ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+
+artifacts:
+  provides:
+    - label: Dropbox
+      types: ["*/*"]
+      list: /api/storage/sources/dropbox
+    - label: Google Drive
+      types: ["*/*"]
+      list: /api/storage/sources/google-drive
+    - label: GitHub
+      types: ["*/*"]
+      list: /api/storage/sources/github
+    - label: OSHAL-local files
+      types: ["*/*"]
+      list: /api/storage/sources/local
+
+ribbon:
+  hideFrameworkItems:
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - operations
+  defaultView: storage-files
+
+summary:
+  path: /api/storage/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items

@@ -1,0 +1,193 @@
+name: drone
+suite: ai-home   # ADR-097: primary catalog shelf (device/automation family)
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: mission-draft-chat
+      unit: mission draft chat turn
+      tier: T2
+      generation: none
+      degrade: disable
+displayName: Drone Ops
+description: >-
+  Drone fleet automation control — arm, take off, fly waypoint missions, and
+  coordinate multi-drone fleet plans inside a hard geofence with deterministic
+  separation checks. A flight-planning concierge drafts single or fleet
+  missions from natural language; a human approves every flight. Sim engine
+  built in, MAVLink (ArduPilot/PX4) at the drone node.
+version: 1.4.0
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: active
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: drone
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/drone/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+uses:
+  - app-dependencies
+  - test-catalog
+  - location
+
+bots:
+  - agentId: b00f0000-0000-0000-0000-000000000001
+    name: drone-operator
+    persona: personas/drone-operator.yaml
+    role: robotics/drone-flight-planning
+    capabilities:
+      - drone-mission-drafting
+      - waypoint-planning
+      - drone-telemetry-briefing
+      - geofence-awareness
+      - fleet-mission-coordination
+
+tools:
+  - name: drone-status
+    displayName: Drone Status
+    type: api
+    category: robotics
+    description: Read the drone's live telemetry, geofence, and engine kind.
+    executor: { executorType: api, apiEndpoint: "GET /api/drone/state" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    usageInstructions: >-
+      Read-only. Use the returned telemetry as the only source of drone position, battery, and status.
+    routingTags: [drone, telemetry, status]
+    skills: [drone-telemetry-briefing]
+    tags: [drone, route-backed]
+
+  - name: drone-fleet-status
+    displayName: Drone Fleet Status
+    type: api
+    category: robotics
+    description: List every drone in the fleet — engine kind, online/offline, battery, and telemetry — plus the active geofence.
+    executor: { executorType: api, apiEndpoint: "GET /api/drone/fleet" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    usageInstructions: >-
+      Read-only. The fleet listing is the only source of which drones exist and which are reachable.
+    routingTags: [drone, fleet, telemetry, status]
+    skills: [drone-telemetry-briefing, fleet-mission-coordination]
+    tags: [drone, route-backed]
+
+  - name: draft-drone-mission
+    displayName: Draft Drone Mission
+    type: api
+    category: robotics
+    description: Ask the drone-operator concierge to draft a geofence-compliant waypoint mission from natural language — single drone or a coordinated fleet plan. Drafts never fly by themselves.
+    executor: { executorType: api, apiEndpoint: "POST /api/drone/chat" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        message: { type: string }
+      required: [message]
+    usageInstructions: >-
+      Call with {message}. The reply contains a saved draft mission id when a plan was produced;
+      execution is a separate human-approved step.
+    routingTags: [drone, mission, planning]
+    skills: [drone-mission-drafting, waypoint-planning]
+    tags: [drone, route-backed]
+
+  - name: execute-drone-mission
+    displayName: Execute Drone Mission
+    type: api
+    category: robotics
+    description: Execute a stored mission on the drone. Approval-gated — the human confirms every flight.
+    executor: { executorType: api, apiEndpoint: "POST /api/drone/missions/{input.missionId}/execute" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        missionId: { type: string }
+      required: [missionId]
+    usageInstructions: >-
+      Call only after the human explicitly confirms the flight. The plan is re-validated against
+      the geofence at execution time.
+    routingTags: [drone, mission, execute]
+    skills: [waypoint-planning]
+    tags: [drone, route-backed, approval-required]
+
+ui:
+  static:
+    - toolName: drone-ops
+      label: Drone Ops
+      icon: codicon codicon-rocket
+      iframeUrl: /api/drone/app
+      section: top
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/drone/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/drone/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/drone-routes.js
+    factory: createDroneRoutes
+    mountPath: /api/drone
+    auth: service-or-oidc   # what core server.ts mounted (ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  hideChatPanel: true
+  defaultView: drone-ops
+
+summary:
+  path: /api/drone/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a diagnostic brief
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1

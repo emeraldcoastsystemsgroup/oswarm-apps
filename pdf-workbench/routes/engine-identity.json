@@ -1,0 +1,5 @@
+{
+  "protocol": 1,
+  "buildHash": "27c06611443019a0dae4444b609653fc4f7d53b389c42f48288927764936fbda",
+  "upstream": "pypdf/6.20.1+pypdfium2/5.14.0+Pillow/13.0.0"
+}

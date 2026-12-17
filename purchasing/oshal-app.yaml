@@ -1,0 +1,368 @@
+name: purchasing
+suite: ai-productivity   # ADR-097: primary catalog shelf (tools keep their own category:)
+rating:
+  memoryMb: { low: 64, high: 256, basis: declared }
+  features:
+    - id: shopping-chat
+      unit: shopping chat turn
+      tier: T2
+      generation: none
+      degrade: disable
+    - id: shopping-ticket
+      unit: shopping request ticket
+      tier: T4
+      generation: none
+      degrade: disable
+displayName: Shopping
+description: >-
+  AI shopping concierge — search Walmart/Amazon, build lists, learn your
+  preferences, find deals, and hand off a ready-to-checkout cart. Other swarm
+  bots can ask it to make a purchase.
+version: 1.4.8
+status: active  # active | inactive
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: purchasing
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/purchasing/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: [walmart]
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+uses:
+  - app-dependencies
+  - test-catalog
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+guestTier: blocked
+
+tools:
+  - name: search-products
+    displayName: Search Products
+    type: api
+    category: commerce
+    description: Search the shopper's connected retail catalog for real products.
+    executor: { executorType: api, apiEndpoint: "GET /api/purchasing/search?q={input.query}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        query: { type: string }
+      required: [query]
+    usageInstructions: >-
+      Call with {query}. Returns real product cards scoped to the signed-in shopper.
+    routingTags: [shopping, products, retail]
+    skills: [product-search, price-comparison]
+    tags: [shopping, route-backed]
+
+  - name: compare-prices
+    displayName: Compare Prices
+    type: api
+    category: commerce
+    description: Compare real retailer product options for a shopping intent.
+    executor: { executorType: api, apiEndpoint: "GET /api/purchasing/search?q={input.query}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        query: { type: string }
+      required: [query]
+    usageInstructions: >-
+      Call with {query} before recommending an item; summarize price, retailer, and tradeoffs from the returned cards.
+    routingTags: [shopping, prices, retail]
+    skills: [price-comparison, product-search]
+    tags: [shopping, route-backed]
+
+  - name: scan-deals
+    displayName: Scan Deals
+    type: api
+    category: commerce
+    description: Find current deal candidates for a shopping query.
+    executor: { executorType: api, apiEndpoint: "GET /api/purchasing/deals?q={input.query}" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        query: { type: string }
+      required: [query]
+    usageInstructions: >-
+      Call with {query} when the shopper asks for deals, savings, or cheaper alternatives.
+    routingTags: [shopping, deals, retail]
+    skills: [deal-finding, product-search]
+    tags: [shopping, route-backed]
+
+  - name: suggest-from-history
+    displayName: Suggest From History
+    type: api
+    category: commerce
+    description: Read shopper-scoped repeat-purchase suggestions and remembered preferences.
+    executor: { executorType: api, apiEndpoint: "GET /api/purchasing/suggestions" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    usageInstructions: >-
+      Call with {} when the shopper asks what they usually buy, what to restock, or what OSHAL remembers.
+    routingTags: [shopping, preferences, history]
+    skills: [preference-learning, shopping-list-management]
+    tags: [shopping, route-backed]
+
+  - name: shopping-lists
+    displayName: Shopping Lists
+    type: api
+    category: commerce
+    description: The shopper's own shopping lists, each with its id, name and how many items are still to buy.
+    executor: { executorType: api, apiEndpoint: "GET /api/purchasing/lists" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: >-
+      Call with {} whenever the shopper asks what is on their list or what they still need. Then call
+      shopping-list-items with a returned list_id. An empty "lists" array means they have no list yet.
+    routingTags: [shopping, list, groceries]
+    skills: [shopping-list-management]
+    tags: [shopping, route-backed]
+
+  - name: shopping-list-items
+    displayName: Shopping List Items
+    type: api
+    category: commerce
+    description: The items on one of the shopper's lists (title, quantity, price when the catalog priced it, status).
+    executor: { executorType: api, apiEndpoint: "GET /api/purchasing/lists/{input.listId}/items" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        listId: { type: string, description: a list_id returned by shopping-lists }
+      required: [listId]
+    usageInstructions: >-
+      Call with {listId} using a list_id from shopping-lists, never a guess. Name the items exactly as
+      their titles read. An item with no price is a free-text entry ("milk") with no product chosen yet.
+    routingTags: [shopping, list, groceries]
+    skills: [shopping-list-management]
+    tags: [shopping, route-backed]
+
+  - name: shopping-list-add
+    displayName: Add to Shopping List
+    cardText: Puts this item on your shopping list, exactly as written. Nothing is bought.
+    type: api
+    category: commerce
+    description: Put one item on the shopper's shopping list exactly as written (a free-text entry such as "AA batteries", no product chosen), on the list Home shows. The cart IS this list's pending items, so use it for "add to my cart", "order groceries" and "buy" requests too (checkout later hands the cart to the retailer; nothing is bought here). Call it as soon as they ask to add an item; the approval card it makes is their confirmation, so never ask them to confirm in words first.
+    executor: { executorType: api, apiEndpoint: "POST /api/purchasing/lists/default/items" }
+    defaultAuthMode: auto
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        title: { type: string, minLength: 1, maxLength: 300, description: "The item exactly as the shopper named it." }
+        quantity: { type: integer, minimum: 1, maximum: 99 }
+      required: [title]
+    usageInstructions: >-
+      Call once per item the shopper asked to put on their list, with {"title"} as they wrote it and "quantity" when they
+      gave one. No product search is needed. The shopper approves the card; until the tool answers with the saved item
+      it is only proposed, so never say it was added before that, and never propose the same item again on a "yes".
+    routingTags: [shopping, list, groceries]
+    skills: [shopping-list-management]
+    tags: [shopping, route-backed]
+
+  - name: shopping-list-add-many
+    displayName: Add items to Shopping List
+    cardText: Puts these items on your shopping list, exactly as written. Nothing is bought.
+    type: api
+    category: commerce
+    description: Put several items on the shopper's shopping list at once, each exactly as written (free-text entries such as "milk", "eggs", no product chosen), on the list Home shows. The cart IS this list's pending items, so use it for "add milk, eggs and bread to my cart" and "order groceries" requests too. One approval card holds every item; nothing is bought here.
+    executor: { executorType: api, apiEndpoint: "POST /api/purchasing/lists/default/items" }
+    defaultAuthMode: auto
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 30
+          items:
+            type: object
+            properties:
+              title: { type: string, minLength: 1, maxLength: 300, description: The item exactly as the shopper named it. }
+              quantity: { type: integer, minimum: 1, maximum: 99 }
+            required: [title]
+      required: [items]
+    usageInstructions: >-
+      Call once with {"items": [{"title": ...}, ...]} holding every item the shopper asked for in this message, each as they
+      wrote it, with "quantity" when they gave one. The shopper approves the one card; until the tool answers with the saved
+      items they are only proposed, so never say they were added before that, and never propose them again on a "yes".
+    routingTags: [shopping, list, groceries]
+    skills: [shopping-list-management]
+    tags: [shopping, route-backed]
+
+  - name: shopping-cart
+    displayName: Shopping Cart
+    type: api
+    category: commerce
+    description: The shopper's open cart (their default list's pending items) with the server-computed total.
+    executor: { executorType: api, apiEndpoint: "GET /api/purchasing/cart" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: >-
+      Call with {} for the cart and its total. listId null means no cart yet. unpricedLines counts items
+      with no price, so the total covers only the priced ones; say so when it is not zero.
+    routingTags: [shopping, cart, total]
+    skills: [shopping-list-management, checkout-handoff]
+    tags: [shopping, route-backed]
+
+  - name: explain-pick
+    displayName: Explain Shopping Pick
+    type: api
+    category: commerce
+    description: Ask the shopping concierge to explain or refine a choice using current cart, profile, and catalog context.
+    executor: { executorType: api, apiEndpoint: "POST /api/purchasing/chat" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        message: { type: string }
+      required: [message]
+    usageInstructions: >-
+      Call with {message} to explain why an item fits, compare candidates, or refine the basket.
+    routingTags: [shopping, explanation, preferences]
+    skills: [preference-learning, product-search]
+    tags: [shopping, route-backed]
+
+  - name: prepare-checkout
+    displayName: Prepare Checkout Handoff
+    type: api
+    category: commerce
+    description: Build a retailer checkout handoff for the shopper's current cart. No payment is taken in OSHAL.
+    executor: { executorType: api, apiEndpoint: "POST /api/purchasing/checkout" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        listId: { type: string }
+    usageInstructions: >-
+      Call only after the shopper asks to checkout or order. It returns a handoff URL; the shopper finishes payment on the retailer site.
+    routingTags: [shopping, checkout, handoff]
+    skills: [checkout-handoff, shopping-list-management]
+    tags: [shopping, route-backed, approval-required]
+
+ui:
+  static:
+    - toolName: shop-lists
+      label: List
+      icon: codicon codicon-list-unordered
+      iframeUrl: /api/purchasing/dashboard?view=lists
+      section: top
+
+surface:
+  ops: [context, set_field, field_change, custom, propose, submit, notify]
+
+routes:
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/purchasing/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/purchasing/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/purchasing-routes.js
+    factory: createPurchasingRoutes
+    mountPath: /api/purchasing
+    auth: service-or-oidc   # what server.ts ACTUALLY mounts (ADR-085 D2)
+    requiresAuth: true
+    requiresContext: true
+
+migrations:
+  - migrations/035-purchasing-platform.sql
+  - migrations/037-purchasing-chat-memory.sql
+  - migrations/038-purchasing-profile.sql
+
+chatBot: shopping-concierge
+
+ticketType: shopping
+workflow:
+  name: Shopping Concierge Pipeline
+  pipeline: shopping
+  workerBot: shopping-concierge
+  phases:
+    - intake       # understand the request (resolve "milk" -> a concrete SKU)
+    - shop         # search, compare, apply preferences, build the basket
+    - delivery     # hand off a tracked checkout link, record history
+
+ribbon:
+  hideFrameworkItems:
+    - tickets
+    - chat
+    - calendar
+    - addressbook
+    - dashboard
+    - logs
+    - operations
+  defaultView: shop-lists
+
+integrations:
+  accepts:
+    - id: plan-purchase
+      contextType: planning-brief
+      version: 1
+      surface: shop-lists   # an accept must name a declared tile, or the kernel's Home plan refuses the whole manifest
+      fields:
+        - title
+        - notes
+        - sourceUrl
+  offers:
+    - id: plan-meal
+      label: Plan a meal
+      targetApp: eats
+      targetAction: plan-meal
+      contextType: planning-brief
+      version: 1
+
+summary:
+  path: /api/purchasing/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+bots:
+  - agentId: b0070000-0000-0000-0000-000000000001
+    name: shopping-concierge
+    persona: personas/shopping-concierge.yaml
+    posture: inline   # native kernel: an application bot with the route-backed tools above; no dedicated node
+    role: commerce/purchasing
+    capabilities: ['product-search', 'retail-price-comparison', 'shopping-list-management', 'cross-retailer-cart-building', 'rollback-deal-tracking', 'retail-checkout-handoff', 'purchase-preference-memory']

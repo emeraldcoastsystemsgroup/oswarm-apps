@@ -1,0 +1,241 @@
+version: 1
+cases:
+  - id: own-events
+    name: Events the person adds in OSHAL
+    purpose: Drive the compiled own-events and home-summary handlers over a recording pool that keeps rows per owner.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/own-events.test.cjs] }
+    expected:
+      - "The persona names a card by the event it holds, never by where it sits or when it appeared (sweep 13)."
+      - Adding needs confirm, a title and a real start; a date is all day and a timed start must carry its UTC offset.
+      - Every statement is pinned to the verified caller; another person neither sees nor removes the event; a full calendar answers 409 without a write.
+      - The Home summary lists added events marked added in OSHAL with an Added in OSHAL tile, and is unchanged when there are none.
+      - The manifest mounts /api/calendar/events, applies migration 003 and holds calendar-add-event and calendar-remove-event for approval.
+      - A local start with the person's IANA timeZone is saved as that zone's instant and listed with its local words; an unknown zone or a start with neither is refused naming timeZone.
+      - An event identical to a saved one (title, start, all-day) answers 409 and writes no second row.
+      - The add tool declares timeZone, migration 005 is declared, and the persona never asks for a UTC offset, never re-proposes an approved event and never says an OSHAL event appears in Google.
+      - The remove tool's id is format uuid and its id field says to read calendar-my-events first and never send a title; a title answers 400 and removes nothing; the listed id removes the event; the persona reads calendar-my-events before removing, never proposes a card for a question and never guesses CST or CDT.
+      - Every approval-held tool's description, which the kernel shows as the approval card's sentence, is person-facing with no tool name, id or call instruction.
+      - "A span the person gave is one event with its end: the add tool's end field and the persona say so, and the route saves a local Friday-to-Sunday span with its end in the person's zone."
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 20000 }
+    installation: never
+  - id: kernel-egress-sync
+    name: Native kernel sync through the declared egress
+    purpose: Drive the compiled sync and Home summary handlers with OSHAL_EGRESS=kernel, a recording fetch and synthetic connection metadata.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/kernel-egress.test.cjs] }
+    expected:
+      - The sync request goes to www.googleapis.com primary events with fixed bounds and no Authorization header.
+      - The stored rows carry only id, title, start, end, all-day and link; description and attendees are dropped.
+      - A kernel "not connected" refusal, a 401 or a 403 answers 409 and keeps the previous snapshot.
+      - With no snapshot the Home summary says connected-not-synced, not connected or reconnect from the caller's connections.
+      - The legacy connector broker and Calendar service are never loaded under the kernel.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 20000 }
+    installation: never
+  - id: native-independent-load
+    name: Independent reads with optional services unavailable
+    purpose: Exercise real Calendar HTTP route factories without legacy connector or briefing modules.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-load.test.cjs] }
+    expected:
+      - The review page loads without resolving optional connector or briefing services.
+      - Unconfirmed sync performs no optional import or storage operation.
+      - Confirmed sync and briefing collection report failure when their real services are absent.
+    prerequisites: [runner:node-test, fixture:core-checkout]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Loopback HTTP closes and the module resolver is restored. }
+    limits: { timeoutMs: 20000 }
+    installation: never
+  - id: package-readiness
+    name: Installed package readiness
+    purpose: Read package metadata without syncing a calendar, assembling a brief or contacting a provider.
+    level: integration
+    runner: { kind: smoke, smoke: package-readiness }
+    expected: [The installed package readiness marker satisfies the manifest assertions.]
+    prerequisites: []
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: safe-smoke
+  - id: meeting-brief-honesty
+    name: A brief never invents background
+    purpose: Exercise the compiled brief assembler with explicit synthetic material and no database.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/meeting-brief.test.js] }
+    expected:
+      - Every claim names the recorded row that produced it.
+      - Material that cannot be cited is dropped rather than rendered without a source.
+      - A meeting with no recorded material states that plainly instead of producing background.
+      - Recorded conversation is cited by its row id and never copied into the brief.
+      - The assembler is handed recorded words on purpose and renders none of them.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 20000 }
+    installation: never
+  - id: meeting-brief-agent
+    name: Consent before reading, delivery parity, and the ambient consent gates
+    purpose: Drive the compiled collector, surface read and real briefing service over synthetic SQL and loopback HTTP.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/meeting-briefs.core.test.js] }
+    expected:
+      - An owner who never enabled this source has nothing of theirs read, delivered or stored.
+      - The stored brief carries the exact bytes delivered, and the surface returns those bytes.
+      - With ambient capture off the transcript and review tables are never read.
+      - A voice that declined, was never asked, is a minor, or is unattributed is never cited.
+      - Neither the query, the delivered notification nor the stored row carries the recorded words.
+      - The scheduled handler returns only the bounded summary the scheduler accepts.
+    prerequisites: [runner:node-test, fixture:core-checkout]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures: [tests/meeting-briefs.fixture.js]
+      cleanup: Synthetic SQL maps are discarded; loopback connections close; the composed briefing runtime is restored. No live database is used.
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: audience-view
+    name: Audience view contract
+    purpose: >-
+      Verify the page provides its company (Business shells) and family (Jarvis shell) audience views through the
+      shared kit: kit loaded after the theme bootstrap, boot with this application's own name and exactly its
+      audiences, full-page start gated on the kit's decision, head block parses and reads only this package's own
+      routes; the family view also runs over the package's real home-summary and meeting-brief handlers.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audience-view.test.cjs
+    expected:
+      - The shared kit stylesheet and script follow the theme bootstrap exactly once.
+      - The boot names this application and exactly the audiences the page provides, with an escape label.
+      - The full page start runs only when the kit renders no audience, and when the kit is absent.
+      - The head block parses, reads only this package's routes and builds no HTML from data.
+      - On open the company view reads only GET /home-summary and GET /meeting-briefs; it never POSTs /sync (the one write on this page, which asks Google) and never fetches connected-actions offers.
+      - The stats are the route's own saved-event tiles plus the last sync; the events table names each saved event's day and its clock time or all day from the route's detail string; the briefs list names the meeting, its time and whether it was cited, newest first as the route orders them, capped at ten.
+      - Not synced, an empty snapshot, no delivered brief, a 401, a 403, a failed summary read and a failed briefs read each read as what they are, and a failed briefs read never hides the calendar.
+      - On open the family view reads only GET /home-summary and GET /meeting-briefs, and over the real handlers those routes run only SELECTs pinned to the caller; it never POSTs /sync.
+      - The family view lists "Coming up" in plain words, an all-day start as its calendar day and a timed start as a local date, clock and relative time, says when only the next few of the saved events are shown, and names the briefs plainly, capped at five.
+      - In the family view not synced ("Nothing on the calendar yet", with the full page's own Google link in a new tab), an empty snapshot, nothing in five days, no brief, a 401, a 403, a failed summary read and a failed briefs read each read as what they are.
+      - Under an audience view the page's module script mounts no connected actions and reads nothing; without the audience it still runs every start step.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: own-events-postgres
+    name: Another person's own event is invisible and undeletable on PostgreSQL
+    purpose: >-
+      Apply migrations 003 and 004 as the package's NOSUPERUSER NOBYPASSRLS runtime role (it owns the table) on a
+      disposable PostgreSQL 16, then drive the compiled own-events routes over loopback HTTP and raw statements through
+      the framework's identity (GUC) pool. Seams: the logger and the caller middleware standing in for OIDC.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/own-events-postgres.test.cjs
+    expected:
+      - With 003 alone the runtime role reads and deletes another person's row (the gap the fixture shows first).
+      - After 004 the table has row security enabled and forced, owned by the runtime role, with one owner policy.
+      - Through the routes B's list never shows A's event and B's DELETE answers 404 with A's row still stored.
+      - Under B's identity a select, update or delete reaches none of A's rows, a row in A's name is refused 42501, and an operator identity sees none.
+      - With migration 005 a local start with timeZone is stored with its zone and answered in its own words, and an identical add answers 409 leaving one row.
+    prerequisites:
+      - runner:node-test
+      - core:dependencies
+      - harness:oshal-core-root
+      - service:docker
+      - image:postgres-16-alpine-local
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/own-events-postgres.test.cjs
+      cleanup: Remove the uniquely labelled fixture container and its tmpfs storage; never connect to the installed database.
+    limits:
+      timeoutMs: 300000
+      maxMemoryMb: 1024
+    installation: never
+  - id: own-events-local-time-browser
+    name: Added events read in their own zone and can be removed from the screen
+    purpose: >-
+      Serve tools/review.html with the REAL compiled own-events, home-summary and event-time routes on express over loopback,
+      add an event with timeZone America/Chicago, and drive the page in Chromium at 412x915. Seams: an in-memory pool, a
+      signed-in caller stub and empty stand-ins for the shell's theme scripts and connected-action modules.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/local-time.test.cjs] }
+    expected:
+      - The Added in OSHAL list and the Recorded work list show 'Fri, Nov 6, 2099, 6:00 PM CST', never a raw UTC instant.
+      - Remove asks first, in the page; Cancel removes nothing; Remove sends DELETE and the event leaves the list and the summary.
+      - Nothing is wider than the 412-pixel screen.
+    prerequisites: [runner:node-test, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+
+  - id: personal-calendar-dates
+    name: Personal calendar civil-day boundaries
+    purpose: Validate the closed bounded window, original event shapes and exclusive-end date projection.
+    level: unit
+    runner: { kind: external, scope: package, files: [tests/personal-calendar.test.cjs] }
+    expected:
+      - Invalid windows and zones are refused; timed DST spans and all-day exclusive ends retain their intended days.
+    prerequisites: [runner:node, runtime:store-pinned-toolchain]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 20000 }
+    installation: never
+  - id: personal-calendar-postgres
+    name: Personal calendar original-owner PostgreSQL
+    purpose: Real HTTP and forced nonbypass RLS over original migrations; OIDC and scoped session are named Source fixture seams.
+    level: integration
+    runner: { kind: external, scope: package, files: [tests/personal-calendar-postgres.test.cjs] }
+    expected:
+      - Owned past and ongoing events merge with the actual saved snapshot; foreign access and writes refuse, and both caps refuse explicitly.
+    prerequisites: [runner:node, runtime:store-pinned-toolchain, fixture:postgres-127.0.0.1-35689]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Drop only the unique owned fixture database and role; never remove the shared Postgres container. }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: personal-calendar-browser
+    name: Personal calendar actual Chromium entry
+    purpose: Load the real compact review screen over actual owner-scoped PostgreSQL routes with named OIDC and session fixture seams.
+    level: integration
+    runner: { kind: external, scope: package, files: [tests/personal-calendar-browser.test.mjs] }
+    expected:
+      - Month and selected-day agenda show real own events and saved Google data, with no implicit write or sync.
+      - Human save, reload, removal, DST-gap refusal and phone layout pass; refused reads are never presented as an empty calendar.
+    prerequisites: [runner:node, runtime:store-pinned-toolchain, runtime:chromium, fixture:postgres-127.0.0.1-35689]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close only own browser/server and drop unique fixture database and role; preserve shared Postgres. }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: personal-calendar-design-standard
+    name: The design standard on the full Calendar page
+    purpose: >-
+      Real Chromium over the real owner-scoped PostgreSQL routes (named OIDC and session fixture seams): the declared contract,
+      one New event primary whose dialog the browser's Back closes, a save that refreshes Added in OSHAL at once, in-page asks
+      for Remove and Sync, Sync as one item of More, and on a phone inside a frame the grid within 120px with day dots.
+    level: integration
+    runner: { kind: external, scope: package, files: [tests/personal-calendar-layout-browser.test.mjs] }
+    expected:
+      - The page declares category collection and first action tap, and the month grid is inside data-ds-work.
+      - New event opens a modal add form that Back closes; a save appears in the grid and in Added in OSHAL in the same step.
+      - Remove and Sync confirm in the page; Cancel changes nothing and sends no sync; no native dialog opens.
+      - Framed at 412x743 the name is not repeated, the work starts within 120px, days show dots and nothing is wider than the screen.
+    prerequisites: [runner:node, runtime:store-pinned-toolchain, runtime:chromium, fixture:postgres-127.0.0.1-35689]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close only own browser/server and drop unique fixture database and role; preserve shared Postgres. }
+    limits: { timeoutMs: 90000 }
+    installation: never

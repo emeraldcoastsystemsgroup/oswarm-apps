@@ -1,0 +1,515 @@
+name: intelligent-operations
+suite: ai-engineering
+rating:
+  memoryMb: { low: 192, high: 768, basis: declared }
+  features:
+    - id: incident-rca
+      unit: incident ticket
+      tier: T3
+      generation: none
+      degrade: disable
+displayName: Intelligent Operations
+description: >-
+  Watch monitored installations and recorded server health: last-heard times, firing alerts, and
+  healthy, degraded or unknown assets. Inspect source-owned telemetry, recorded topology and
+  incident work in an operator workspace.
+  Stored-query filtering, noise reduction and bounded evidence packets support accountable RCA
+  investigation and review. A separately configured personal Kubernetes connection enables current
+  pod inspection, logs and reviewed commands; the evidence-only analysis bot receives selected
+  results and no cluster credential. Report acceptance does not establish verified recovery. A
+  generated response (remediate.sh, verify.sh, rollback.md, verify.md) can be approved as exact
+  artifacts for one exec on one observed pod through that same personal connection, then verified
+  against a resolved signal before the canonical ticket is updated. Four monitoring desks over the
+  same pipeline, App Ops, Sec Ops, Platform Ops and Dev Ops, each with its own alert rules, alert
+  topic and role: what is firing in security, in the platform, in the applications or in releases.
+version: 1.9.1
+status: active
+scope: public
+theme: light-blue
+access:
+  supported: [deny, viewer, editor, admin]
+  defaultTier: editor
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: intelligent-operations
+  ref: main
+uses:
+  - application-authorization
+  - experience
+  - app-dependencies
+  - test-catalog
+  - notify.send
+  - connector.read.kubernetes
+  - connector.read.splunk
+  - connector.read.jira
+  - connector.read.gitlab
+  - connector.read.servicenow
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/intelligent-operations/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+authorization:
+  version: 1
+  catalog: authorization.yaml
+experience:
+  version: 1
+  label: Operations
+  entry: /api/intelligent-operations/app
+  shell: page
+  skin: light-blue
+  surfaces: []
+routes:
+  - module: routes/experience.js
+    factory: createOperationsExperienceRoutes
+    mountPath: /api/intelligent-operations
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/intelligent-operations/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+producers:
+  enroll:
+    action: Monitor this installation
+    prepare: /installations/enroll
+    routes: [/ingest/alertmanager/, /ingest/otlp/]
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+ticketType: intelligent-operations
+workflow:
+  name: Intelligent Operations RCA Pipeline
+  phases:
+    - name: investigate
+      bot: ops-rca-specialist
+    - name: review
+      bot: ops-incident-reviewer
+    - name: revise
+      bot: ops-rca-specialist
+    - name: queue-deliver
+      action: complete
+      approval:
+        approver: admin
+chatBot: ops-concierge
+ui:
+  static:
+    - toolName: operations-workspace
+      label: Overview
+      icon: codicon codicon-server-environment
+      iframeUrl: /api/intelligent-operations/app#overview
+      section: top
+    - toolName: operations-desk-app
+      label: App Ops
+      icon: codicon codicon-package
+      iframeUrl: /api/intelligent-operations/app#app-ops
+      section: top
+    - toolName: operations-desk-security
+      label: Sec Ops
+      icon: codicon codicon-shield
+      iframeUrl: /api/intelligent-operations/app#sec-ops
+      section: top
+    - toolName: operations-desk-platform
+      label: Platform Ops
+      icon: codicon codicon-server
+      iframeUrl: /api/intelligent-operations/app#platform-ops
+      section: top
+    - toolName: operations-desk-release
+      label: Dev Ops
+      icon: codicon codicon-rocket
+      iframeUrl: /api/intelligent-operations/app#dev-ops
+      section: top
+    - toolName: operations-estate
+      label: Systems
+      icon: codicon codicon-type-hierarchy
+      iframeUrl: /api/intelligent-operations/app#systems
+      section: top
+    - toolName: operations-data
+      label: Data pipeline
+      icon: codicon codicon-filter
+      iframeUrl: /api/intelligent-operations/app#data
+      section: top
+    - toolName: operations-sources
+      label: Sources
+      icon: codicon codicon-plug
+      iframeUrl: /api/intelligent-operations/app#sources
+      section: top
+    - toolName: operations-streams
+      label: Live context
+      icon: codicon codicon-pulse
+      iframeUrl: /api/intelligent-operations/app#streams
+      section: top
+    - toolName: operations-connections
+      label: Connections & access
+      icon: codicon codicon-plug
+      iframeUrl: /api/intelligent-operations/app#connections
+      section: top
+    - toolName: operations-commands
+      label: Command helper
+      icon: codicon codicon-terminal
+      iframeUrl: /api/intelligent-operations/app#commands
+      section: top
+    - toolName: operations-git
+      label: Git explorer
+      icon: codicon codicon-source-control
+      iframeUrl: /api/intelligent-operations/app#git
+      section: top
+    - toolName: operations-provisioning
+      label: Provisioning
+      icon: codicon codicon-server-process
+      iframeUrl: /api/intelligent-operations/app#provision
+      section: top
+    - toolName: operations-swarms
+      label: Swarm hand-off
+      icon: codicon codicon-references
+      iframeUrl: /api/intelligent-operations/app#swarms
+      section: top
+    - toolName: operations-library
+      label: RCA library
+      icon: codicon codicon-book
+      iframeUrl: /api/intelligent-operations/app#library
+      section: top
+    - toolName: operations-runbooks
+      label: Runbooks
+      icon: codicon codicon-notebook
+      iframeUrl: /api/intelligent-operations/app#runbooks
+      section: top
+    - toolName: operations-files
+      label: Files
+      icon: codicon codicon-folder-opened
+      iframeUrl: /api/files
+      section: top
+    - toolName: operations-workflow
+      label: Workflow Studio
+      icon: codicon codicon-type-hierarchy-sub
+      iframeUrl: /workflow-studio/
+      section: top
+ribbon:
+  defaultView: operations-estate
+  hideFrameworkItems: [chat, calendar, addressbook, dashboard, logs, settings, operations]
+  showPlatformTools: false
+
+tools:
+  - name: ops-attention
+    displayName: Operations attention
+    type: api
+    category: operations
+    description: What waits on the person in Intelligent Operations, from their own saved records only - response plans to approve, executions without verified recovery, overdue break-glass reconciliations, firing anomaly baselines, investigations started automatically or whose automatic start was refused or uncertain, processing that needs review, and swarm hand-offs sent and received.
+    executor: { executorType: api, apiEndpoint: "GET /api/intelligent-operations/attention" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks what needs their attention in operations, about incidents, servers that stopped reporting, critical alerts, response plans, anomalies or hand-offs. Read the summary sentence aloud and offer to open the page named for each count. Nothing here runs anything.
+    routingTags: [operations, incidents, attention]
+    tags: [operations, route-backed, read-only]
+  - name: ops-handoffs
+    displayName: Swarm hand-offs
+    type: api
+    category: operations
+    description: The person's swarm-to-swarm hand-offs - response plans sent to peer swarms with their delivery state, and delegations from other swarms they filed as investigations with the ticket.
+    executor: { executorType: api, apiEndpoint: "GET /api/intelligent-operations/delegations" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks what was handed to or received from another swarm. Delegations not yet filed are on the Swarm hand-off page; sending and filing happen there with the person's confirmation.
+    routingTags: [operations, swarm, hand-off]
+    tags: [operations, route-backed, read-only]
+  - name: ops-investigations
+    displayName: Operations investigations
+    type: api
+    category: operations
+    description: The person's evidence investigations with their canonical ticket state, including whether each was started automatically, refused or uncertain.
+    executor: { executorType: api, apiEndpoint: "GET /api/intelligent-operations/investigations" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks about investigations or RCA tickets. Starting or approving happens in Incident work.
+    routingTags: [operations, incidents, investigations]
+    tags: [operations, route-backed, read-only]
+  - name: ops-systems
+    displayName: Operations systems health
+    type: api
+    category: operations
+    description: Whether each monitored server is reporting (when it was last heard, what is firing, or that it has stopped reporting), and the person's recorded inventory health - counts of healthy, degraded and unknown assets, the degraded and unknown assets themselves (name, kind, cluster scope, namespace, pressure) and whether scheduled discovery is keeping the inventory current.
+    executor: { executorType: api, apiEndpoint: "GET /api/intelligent-operations/summary/systems" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks whether a server or droplet is being monitored or has stopped reporting, which systems, nodes, pods or workloads are unhealthy or degraded, or whether the inventory is current. Read the summary sentence, name the degraded assets with their cluster and namespace, and offer to open Systems. Nothing here reads a cluster now or runs anything.
+    routingTags: [operations, systems, health, kubernetes]
+    tags: [operations, route-backed, read-only]
+  - name: ops-response-plans
+    displayName: Operations response plans
+    type: api
+    category: operations
+    description: The person's response plans - the ticket, the target pod, the generated files, whether the plan is approved, invalidated or expired, and each execution's result and verified recovery.
+    executor: { executorType: api, apiEndpoint: "GET /api/intelligent-operations/summary/responses" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks about remediation, response plans, what was executed or whether recovery was verified. Say which plans wait for approval and which executions lack verified recovery. Approving and running happen only in Incident work with the person's fresh confirmation; never claim Jarvis approved or ran anything.
+    routingTags: [operations, remediation, response, recovery]
+    tags: [operations, route-backed, read-only]
+  - name: ops-anomalies
+    displayName: Operations anomaly baselines
+    type: api
+    category: operations
+    description: The person's anomaly detection - whether it is on, and the metric baselines with readiness, last score and whether each is firing, firing first.
+    executor: { executorType: api, apiEndpoint: "GET /api/intelligent-operations/summary/anomalies" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks about anomalies, unusual metrics or what is firing. Name firing metrics with their resource and score, and offer to open Live context. Nothing here changes detection.
+    routingTags: [operations, anomalies, metrics]
+    tags: [operations, route-backed, read-only]
+  - name: ops-app-desk
+    displayName: App Ops desk
+    type: api
+    category: operations
+    description: The App Ops desk, from the person's own records - which application alerts are firing or cleared on the spark/app-ops source (refused or missed package schedules, failed cost durability, failed installs, error bursts, egress spikes, version drift), whether that source is reporting and when it was last heard, how many of its rules are on, and the runbooks for its alert types.
+    executor: { executorType: api, apiEndpoint: "GET /api/intelligent-operations/desks/app-ops" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks what is firing in the applications or packages, about app ops, package health, a refused or missed schedule, version drift or an install that failed. Read the summary sentence aloud, name the firing alert types, and offer to open App Ops. Nothing here runs anything or changes a rule.
+    routingTags: [operations, app ops, package health, application alerts]
+    tags: [operations, route-backed, read-only]
+  - name: ops-security-desk
+    displayName: Sec Ops desk
+    type: api
+    category: operations
+    description: The Sec Ops desk, from the person's own records - which security alerts are firing or cleared on the spark/sec-ops source (sign-in failure bursts, a root transfer, an admin tier granted, a producer token issued, door seats exhausted, uncommitted code in production, a plain HTTP listener, refusal storms, new refusal codes, token revocations, location step-ups), whether that source is reporting, how many rules are on, and the runbooks for its alert types.
+    executor: { executorType: api, apiEndpoint: "GET /api/intelligent-operations/desks/sec-ops" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks what is firing in security, about sec ops, sign-in failures, refusals, tokens, admission or the perimeter. Read the summary sentence aloud, name the firing alert types, and offer to open Sec Ops. Nothing here runs anything or changes a rule.
+    routingTags: [operations, sec ops, security alerts, sign-in failures]
+    tags: [operations, route-backed, read-only]
+  - name: ops-platform-desk
+    displayName: Platform Ops desk
+    type: api
+    category: operations
+    description: The Platform Ops desk, from the person's own records - which infrastructure alerts are firing or cleared on the spark/platform-ops source (site down or slow, kernel metrics unreachable, containers missing or restarting, disk, memory, Postgres, monitoring blind, a silent installation, a slot or tunnel down, reboots and updates pending), the host's last heartbeat readings, how many rules are on, and the runbooks for its alert types.
+    executor: { executorType: api, apiEndpoint: "GET /api/intelligent-operations/desks/platform-ops" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks what is firing in the platform or infrastructure, about platform ops, the host, disk, memory, containers, the database, the tunnel or a slot. Read the summary sentence aloud, name the firing alert types, and offer to open Platform Ops. Nothing here runs anything or changes a rule.
+    routingTags: [operations, platform ops, infrastructure alerts, host health]
+    tags: [operations, route-backed, read-only]
+  - name: ops-release-desk
+    displayName: Dev Ops desk
+    type: api
+    category: operations
+    description: The Dev Ops desk, from the person's own records - which release alerts are firing or were recorded on the spark/dev-ops source (a release promoted, rolled back, a label mismatch, a failed verification, the trial behind dev, a dirty tree on a host, a red publish gate), whether that source is reporting, how many rules are on, and the runbooks for its alert types.
+    executor: { executorType: api, apiEndpoint: "GET /api/intelligent-operations/desks/dev-ops" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: Call with {} when the person asks what is firing in releases or deployments, about dev ops, what was promoted or rolled back, a label mismatch, the trial being behind or a red gate. Read the summary sentence aloud, name the alert types, and offer to open Dev Ops. Nothing here runs anything or changes a rule.
+    routingTags: [operations, dev ops, release alerts, deployments]
+    tags: [operations, route-backed, read-only]
+  - name: ops-remove-source
+    displayName: Remove an Operations source
+    cardText: Removes this source from Operations; everything it recorded stays.
+    type: api
+    category: operations
+    description: Remove one of the person's saved sources from Operations, such as a retired or made-up monitored installation. It leaves Sources, Systems, the desks and the attention list, and alerts sent to it are refused; its alerts, readings and investigations stay. Held for the person's approval.
+    executor: { executorType: api, apiEndpoint: "POST /api/intelligent-operations/sources/remove" }
+    defaultAuthMode: auto
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80, description: "The source's exact name, as ops-systems names its installation. Send name or sourceId, not both." }
+        sourceId: { type: string, pattern: "^[a-f0-9]{64}$", description: "The source's id, when a tool result gave it. Send sourceId or name, not both." }
+        confirm: { type: boolean, const: true }
+      required: [confirm]
+    usageInstructions: Only when the person asks to remove a source or a monitored installation from Operations. Use the exact name ops-systems gives, send confirm true, and the person approves before it runs. A 409 answer means two saved sources share that name or it is a desk's own source, and a 404 means no saved source has it; say so in the answer's words. Say it is removed only after the tool answers removed true.
+    routingTags: [operations, systems]
+    tags: [operations, route-backed]
+bots:
+  - agentId: 0be32215-3a5a-43cd-9f84-afc659aa1d65
+    name: ops-concierge
+    persona: personas/ops-concierge.yaml
+    posture: inline
+    role: operations/concierge
+    routingKeywords:
+      - needs my attention in operations
+      - operations attention
+      - swarm hand-off
+      - handed off to another swarm
+      - delegation from another swarm
+      - response plan
+      - incident investigation
+      - degraded systems
+      - which systems are degraded
+      - monitored installations
+      - monitored servers
+      - stopped reporting
+      - unhealthy pods
+      - is the inventory current
+      - remediation status
+      - response plans
+      - verified recovery
+      - anomalies firing
+      - handed to us by another swarm
+      - another swarm
+      - from another swarm
+      - operations investigations
+      - my investigations
+      - app ops
+      - sec ops
+      - platform ops
+      - dev ops
+      - firing in security
+      - firing in the platform
+      - firing in the applications
+      - firing in releases
+      - security alerts
+      - release alerts
+      - platform alerts
+      - application alerts
+    capabilities:
+      - operations-attention
+      - systems-health
+      - operations-alerts
+      - incident-investigations
+      - response-and-recovery
+      - anomalies
+      - swarm-hand-off
+    selectorDescriptor: >-
+      Select for the person's Intelligent Operations front desk: what needs their attention, whether their monitored
+      servers and installations are reporting, degraded systems, what is firing on App Ops, Sec Ops, Platform Ops and
+      Dev Ops, their investigations, response plans and verified recovery, anomaly baselines and swarm hand-offs, read
+      from their own saved records. Root-cause investigation stays with the RCA pipeline (ops-rca-specialist and
+      ops-incident-reviewer).
+  - agentId: a0000000-0000-0000-0000-000000000016
+    name: ops-rca-specialist
+    persona: personas/ops-rca-specialist.yaml
+    role: incident/rca
+    capabilities:
+      - root-cause-analysis
+      - timeline-reconstruction
+      - impact-assessment
+      - remediation-proposal
+  - agentId: 5b770acf-69d5-4361-8d2e-19a2cd05e181
+    name: ops-incident-reviewer
+    persona: personas/ops-incident-reviewer.yaml
+    role: incident/review
+    capabilities:
+      - deliverable-review
+      - quality-gate
+
+schedules:
+  - id: operations-process-recorded-alerts
+    startsItself: true
+    cron: "* * * * *"
+    runsAs: user
+    target: service-route
+    route: /api/intelligent-operations/pipeline/process
+    method: POST
+    body: {}
+    description: Evaluate admitted alerts and optionally preserve retained evidence from explicitly enabled source revisions, with durable retries under the activating person's authority. When the person turns on scheduled discovery, also read one chosen cluster and namespace through their own Kubernetes connection (reads only) and save it as a live scan.
+    offer: Process my enabled Operations sources every minute, and refresh my chosen cluster's live inventory if I turn that on. This does not authorize infrastructure actions.
+    timeoutSeconds: 120
+
+migrations:
+  - migrations/001-intake.sql
+  - migrations/002-intake-rls.sql
+  - migrations/003-topology.sql
+  - migrations/004-topology-rls.sql
+  - migrations/005-pipeline.sql
+  - migrations/006-pipeline-rls.sql
+  - migrations/007-processing-worker.sql
+  - migrations/008-processing-worker-rls.sql
+  - migrations/009-telemetry.sql
+  - migrations/010-telemetry-rls.sql
+  - migrations/011-investigations.sql
+  - migrations/012-investigations-rls.sql
+  - migrations/013-ticket-sync.sql
+  - migrations/014-ticket-sync-rls.sql
+  - migrations/015-execution.sql
+  - migrations/016-execution-rls.sql
+  - migrations/017-anomaly.sql
+  - migrations/018-anomaly-rls.sql
+  - migrations/019-commands.sql
+  - migrations/020-commands-rls.sql
+  - migrations/021-git-promotions.sql
+  - migrations/022-git-promotions-rls.sql
+  - migrations/023-delegations.sql
+  - migrations/024-delegations-rls.sql
+  - migrations/025-provisioning.sql
+  - migrations/026-provisioning-rls.sql
+  - migrations/027-repo-links.sql
+  - migrations/028-repo-links-rls.sql
+  - migrations/029-external-evidence.sql
+  - migrations/030-external-evidence-rls.sql
+  - migrations/031-incident-trace-indexes.sql
+nativeMigrations:
+  - id: migrations/030-external-evidence-rls.sql
+    native: skip
+    reason: "Forced PostgreSQL owner policy; native SQL preserves original-person scope for optional connector evidence."
+  - id: migrations/028-repo-links-rls.sql
+    native: skip
+    reason: "Forced PostgreSQL owner policy; native SQL preserves original-person scope for repository links."
+  - id: migrations/026-provisioning-rls.sql
+    native: skip
+    reason: "Forced PostgreSQL owner policy; native SQL preserves original-person scope for provisioning requests."
+  - id: migrations/024-delegations-rls.sql
+    native: skip
+    reason: "Forced PostgreSQL owner policy; native SQL preserves original-person scope for delegations."
+  - id: migrations/022-git-promotions-rls.sql
+    native: skip
+    reason: "Forced PostgreSQL owner policy; native SQL preserves original-person scope for Git promotions."
+  - id: migrations/020-commands-rls.sql
+    native: skip
+    reason: "Forced PostgreSQL owner policy; native SQL preserves original-person scope for command records."
+  - id: migrations/018-anomaly-rls.sql
+    native: skip
+    reason: "Forced PostgreSQL owner policy; native SQL preserves original-person scope for detector state."
+  - id: migrations/016-execution-rls.sql
+    native: skip
+    reason: "Forced PostgreSQL owner policies; native SQL preserves original-person scope and checked atomic commits for response plans, artifacts, approvals and executions."
+  - id: migrations/014-ticket-sync-rls.sql
+    native: skip
+    reason: "Forced PostgreSQL owner policies; native SQL preserves original-person scope and checked atomic commits for ticket links and attempts."
+  - id: migrations/012-investigations-rls.sql
+    native: skip
+    reason: "PostgreSQL forced owner policy; native SQL retains original-caller person scope and atomic checked commits for investigation links."
+  - id: migrations/010-telemetry-rls.sql
+    native: skip
+    reason: "PostgreSQL forced owner policies; native SQL retains original-caller scope and atomic checked commits for every telemetry bank."
+  - id: migrations/002-intake-rls.sql
+    native: skip
+    reason: "PostgreSQL owner policies; native SQL supplies original-caller person scope and atomic checked commits."
+  - id: migrations/004-topology-rls.sql
+    native: skip
+    reason: "PostgreSQL owner policies; native SQL preserves original-caller isolation and atomic checked commits."
+  - id: migrations/006-pipeline-rls.sql
+    native: skip
+    reason: "PostgreSQL owner policies; native SQL enforces original-caller isolation and checked commits."
+  - id: migrations/008-processing-worker-rls.sql
+    native: skip
+    reason: "PostgreSQL owner policies; native SQL retains original-caller person scope for activated personal schedules."

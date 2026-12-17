@@ -1,0 +1,273 @@
+name: brand-graphics
+suite: ai-creative   # ADR-097: primary catalog shelf (tools keep their own category:)
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features:
+    - id: brand-graphic
+      unit: brand motion graphic
+      tier: T2
+      generation: hosted
+      degrade: disable
+displayName: Brand Graphics
+description: "Edit and save brand briefs with an AI partner, retain generated evidence, and hand the source into document and graphics editing."
+version: 1.4.1
+authorization:
+  version: 1
+  catalog: authorization.yaml
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+status: inactive
+
+theme: light-blue
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: brand-graphics
+  ref: main
+
+routes:
+  - module: routes/source-projects.mjs
+    factory: createSourceProjectRoutes
+    mountPath: /api/brand-graphics
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+  - module: routes/review.js
+    factory: createReviewRoutes
+    mountPath: /api/brand-graphics
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/brand-graphics/home-summary
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/brand-graphics/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/brand-graphics/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: [vids, create]   # create: the person's brand kit (GET /api/create/brand-kit), read only when Create answers
+    tools: []
+    connectors: []
+
+uses:
+  - app-dependencies
+  - application-authorization
+  - test-catalog
+
+bots:
+  - agentId: b0110000-0000-0000-0000-000000000001
+    name: brand-graphics
+    posture: inline
+    persona: personas/brand-graphics.yaml
+    role: media/brand-graphics
+    capabilities:
+      - brand-graphics
+      - veo-prompt-craft
+      - vids-generate
+      - vids-operate
+
+tools:
+  - name: brand-graphics-source-list
+    displayName: Source List
+    type: api
+    category: creative
+    description: List this original owner’s saved editable source projects.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/brand-graphics/source-projects
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      required: []
+      additionalProperties: false
+    usageInstructions: Read the source-contract and source-read first. Use returned IDs and revision, copy requestKey from the just-read source-contract response for each exact edit intent, and retry an uncertain result with the identical requestKey and body. A conflict changes nothing; reread before proposing changes. The browser saves before assistant handoff and refreshes only when its draft is unchanged.
+    routingTags: [creative, editing, storyboard, source]
+  - name: brand-graphics-source-contract
+    displayName: Source Contract
+    type: api
+    category: creative
+    description: Read the typed source edit contract before changing briefs or storyboard scenes.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/brand-graphics/source-projects/contract
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      required: []
+      additionalProperties: false
+    usageInstructions: Read the source-contract and source-read first. Use returned IDs and revision, copy requestKey from the just-read source-contract response for each exact edit intent, and retry an uncertain result with the identical requestKey and body. A conflict changes nothing; reread before proposing changes. The browser saves before assistant handoff and refreshes only when its draft is unchanged.
+    routingTags: [creative, editing, storyboard, source]
+  - name: brand-graphics-source-read
+    displayName: Source Read
+    type: api
+    category: creative
+    description: Read the actual owned source project, stable scene IDs, current revision and immutable history.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/brand-graphics/source-projects/{input.id}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {id: {type: string, minLength: 36, maxLength: 36}}
+      required: [id]
+      additionalProperties: false
+    usageInstructions: Read the source-contract and source-read first. Use returned IDs and revision, copy requestKey from the just-read source-contract response for each exact edit intent, and retry an uncertain result with the identical requestKey and body. A conflict changes nothing; reread before proposing changes. The browser saves before assistant handoff and refreshes only when its draft is unchanged.
+    routingTags: [creative, editing, storyboard, source]
+  - name: brand-graphics-source-edits
+    displayName: Source Edits
+    type: api
+    category: creative
+    description: >-
+      Apply bounded typed source operations to an owned project at the exact revision.
+      A scene text change uses {"op":"set-scene","id":"actual scene UUID","values":{"text":"requested text"}} in operations.
+      Use op, never type, and substitute the actual source-read ID. Never renders or changes generated evidence.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/brand-graphics/source-projects/{input.id}/edits
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties: {id: {type: string, minLength: 36, maxLength: 36}, baseRevision: {type: integer, minimum: 1, maximum: 99}, requestKey: {description: "Copy requestKey unchanged from the just-read editing contract response for this new edit; never invent it. Read a fresh contract for each new intent; retry an uncertain result with the identical key and body.", type: string, format: uuid, pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$', minLength: 36, maxLength: 36}, operations: {type: array, minItems: 1, maxItems: 16, items: {type: object}}}
+      required: [id, baseRevision, requestKey, operations]
+      additionalProperties: false
+    usageInstructions: Read the source-contract and source-read first. Use returned IDs and revision, copy requestKey from the just-read source-contract response for each exact edit intent, and retry an uncertain result with the identical requestKey and body. A conflict changes nothing; reread before proposing changes. The browser saves before assistant handoff and refreshes only when its draft is unchanged.
+    routingTags: [creative, editing, storyboard, source]
+  - name: brand_graphic
+    displayName: Make an OSHAL brand graphic
+    type: cli
+    category: media
+    description: >-
+      Create an on-brand OSHAL motion graphic / intro clip from a short brief
+      (e.g. "intro for daily trade recap"). Produces the validated electric-"oshal"
+      look in Google Vids — graphic, optional Tyra voiceover, optional serious
+      evening-news music — and returns the project URL. Runs on the remote Vids
+      worker machine's signed-in Chrome.
+    executor:
+      executorType: cli
+      cliCommand: node {packageDir}/tools/oshal-brand.js intro {input}
+    defaultAuthMode: ask
+    requiresApproval: true
+    timeoutMs: 600000
+    inputSchema:
+      type: object
+      properties:
+        brief: { type: string, description: "Short brief, e.g. 'intro for daily trade recap'" }
+        subject: { type: string, description: "What the graphic is for (flavors the mood; defaults to the brief)" }
+        voiceover: { type: string, description: "Spoken line; if set, the Tyra voiceover is added ('oshal' is spoken 'Oh-shal')" }
+        music: { type: boolean, description: "Add the serious evening-news music bed (default true for an intro)" }
+      required: [brief]
+    usageInstructions: >-
+      Call with {brief}. Keep any spoken finance line filter-safe: percentages +
+      industry names only — never company names, never the words "dollars"/"trades".
+      Never request a talking on-screen anchor (Veo refuses it). Returns {ok,url}.
+    routingTags: [brand, graphics, intro, motion-graphic, vids, veo]
+    skills: [brand-graphics, veo-prompt-craft, browser-operate]
+    tags: [brand-graphics]
+
+ui:
+  static:
+    - toolName: brand-graphics
+      label: Brand Graphics
+      icon: codicon codicon-symbol-color
+      iframeUrl: /api/brand-graphics/review
+      section: top
+
+chatBot: brand-graphics
+
+ticketType: brand-graphics
+workflow:
+  name: Brand Graphics Pipeline
+  pipeline: brand-graphics
+  workerBot: brand-graphics
+  phases:
+    - intake     # scope the brief into an on-brand graphic
+    - plan       # shape it onto the brand templates (filter-safe)
+    - generate   # drive the remote Chrome to render + place the layers
+    - deliver    # report the project URL + what was built
+
+ribbon:
+  hideFrameworkItems:
+    - addressbook
+    - logs
+    - operations
+  defaultView: brand-graphics
+
+summary:
+  path: /api/brand-graphics/home-summary
+  tilesPointer: /tiles
+  metricsPointer: /metrics
+  itemsPointer: /items
+
+integrations:
+  offers:
+    - id: prepare-document
+      label: Prepare a document
+      targetApp: presentations
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-episode
+      label: Prepare a video episode
+      targetApp: video
+      targetAction: prepare-brief
+      contextType: research-brief
+      version: 1
+    - id: prepare-post
+      label: Schedule or post
+      targetApp: switchboard
+      targetAction: prepare-post
+      contextType: communication-brief
+      version: 1
+  accepts:
+    - id: prepare-brief
+      contextType: research-brief
+      version: 1
+      surface: brand-graphics
+      fields:
+        - title
+        - notes
+        - sourceUrl
+
+migrations:
+  - migrations/006-editor-source-projects.sql
+  - migrations/native/006-editor-source-projects.sql
+nativeMigrations:
+  - id: migrations/006-editor-source-projects.sql
+    native: skip
+    reason: Native final schema retains physical original-person scope; PostgreSQL additionally forces owner RLS.

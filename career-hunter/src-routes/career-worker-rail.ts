@@ -1,0 +1,412 @@
+/**
+ * Career worker rail — the engine's only model path in multi-user mode.
+ *
+ * ADR-036: the bot owns the domain's reasoning. The package engine keeps its deterministic work
+ * (corpus, SQLite/Postgres, PDF rendering) on the controller, and every model call it makes is a
+ * loopback POST here. This route never calls a provider itself: it hands the text to the
+ * accountable Career bot on its own node, where the kernel's budget gate and cost settlement run.
+ *
+ * @module career-worker-rail
+ */
+import { Router, type Request, type Response } from 'express';
+import { createChildLogger } from '@/shared/logger';
+import type { AppContext } from '@/app/composition/app-context';
+import {
+  BotNodeClient,
+  createRegistryEndpointResolver,
+  type BotNodeRequest,
+  type BotNodeResponse,
+} from '@/features/agent-management';
+import { executeBotOrInline } from '@/app/routes/inline-bot-execution';
+import { getRequestIdentity } from '@/shared/services/database/request-identity';
+import { admittedRunOf, createCareerRailCallbackVerifier, type EngineRunRecord } from './career-rail-grants';
+import { registerCareerAuthorization } from './career-authorization';
+
+// The manifest's callbackVerifier is looked up on THIS route module, beside the factory.
+export { createCareerRailCallbackVerifier };
+
+interface RailLimits {
+  concurrency: number;
+  deadlineMs: number;
+  queueWaitMs: number;
+  heartbeatStaleMs: number;
+  maxBodyBytes: number;
+}
+
+const engineRuns = require('../lib/career-engine-runs') as {
+  railLimits: () => RailLimits;
+  noteRailCall: (runId: string) => void;
+  markRailFailure: (runId: string, reason: string) => void;
+};
+
+const logger = createChildLogger({ module: 'career-worker-rail' });
+const CAREER_AGENT_ID = 'cb000000-0000-0000-0000-000000000001';
+const JSON_ONLY = 'Respond with ONLY a single JSON object, no prose, no code fence.';
+
+/** Preserve the engine's bounded output allowance through the native bot bridge. */
+interface RailInput { system: string; prompt: string; jsonMode: boolean; maxTokens: number; expectedModelIdentity?: string }
+interface RailOutcome { status: number; body: Record<string, unknown> }
+type BodyResult = { ok: true; value: unknown } | { ok: false; outcome: RailOutcome };
+type WorkerCall = (run: EngineRunRecord, subject: string, input: RailInput) => Promise<BotNodeResponse>;
+
+interface RailDeps {
+  ctx: AppContext;
+  botClient: BotNodeClient;
+  limits: RailLimits;
+  semaphore: RailSemaphore;
+  execute: WorkerCall;
+}
+
+/** Package-owned admission: at most `limit` completions occupy the Career bot at once. */
+class RailSemaphore {
+  private active = 0;
+  private readonly waiters: Array<() => void> = [];
+
+  constructor(private readonly limit: number) {}
+
+  /** Wait for a slot until the signal aborts; resolves false when the wait was abandoned. */
+  acquire(signal: AbortSignal): Promise<boolean> {
+    if (signal.aborted) return Promise.resolve(false);
+    if (this.active < this.limit) {
+      this.active += 1;
+      return Promise.resolve(true);
+    }
+    return new Promise((resolve) => {
+      const grant = (): void => {
+        signal.removeEventListener('abort', abandon);
+        this.active += 1;
+        resolve(true);
+      };
+      const abandon = (): void => {
+        const index = this.waiters.indexOf(grant);
+        if (index >= 0) this.waiters.splice(index, 1);
+        resolve(false);
+      };
+      this.waiters.push(grant);
+      signal.addEventListener('abort', abandon, { once: true });
+    });
+  }
+
+  /** Return a slot once the worker call has actually settled, then admit the next waiter. */
+  release(): void {
+    this.active = Math.max(0, this.active - 1);
+    const next = this.waiters.shift();
+    if (next) next();
+  }
+}
+
+/** Build a refused body-read result. */
+function refused(status: number, error: string): BodyResult {
+  return { ok: false, outcome: { status, body: { ok: false, error } } };
+}
+
+/**
+ * Parse the signed body the verifier read (the rail's own content type and byte ceiling are
+ * enforced there, because the signature covers those exact bytes) as the rail's JSON document.
+ */
+function parseRailJson(req: Request): BodyResult {
+  if (!Buffer.isBuffer(req.body)) return refused(400, 'body-unreadable');
+  try {
+    return { ok: true, value: JSON.parse(req.body.toString('utf8')) };
+  } catch (err) {
+    logger.warn({ err: (err as Error).message }, 'career rail body is not JSON');
+    return refused(400, 'invalid-json');
+  }
+}
+
+/**
+ * The run the kernel's callback rail admitted for this request, which must also be the owner the
+ * kernel authorized (its request identity). Both fail closed: a request that reached this router
+ * without the verifier, or under another identity, is answered without touching the bot.
+ */
+function admittedRun(req: Request, res: Response): EngineRunRecord | null {
+  const run = admittedRunOf(req);
+  if (!run) {
+    logger.warn({ path: req.path }, 'career rail route reached without an admitted grant');
+    res.status(401).json({ ok: false, error: 'rail-grant-required' });
+    return null;
+  }
+  const identity = getRequestIdentity();
+  if (!identity || identity.sub !== run.owner) {
+    logger.warn({ runId: run.runId }, 'career rail request identity is not the run owner');
+    res.status(403).json({ ok: false, error: 'run-owner-mismatch' });
+    return null;
+  }
+  return run;
+}
+
+/** Validate the completion document the engine sends; anything else is refused. */
+function railInput(value: unknown): RailInput | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const doc = value as Record<string, unknown>;
+  const system = doc.system === undefined ? '' : doc.system;
+  if (typeof system !== 'string' || typeof doc.prompt !== 'string' || !doc.prompt.trim()) return null;
+  if (doc.jsonMode !== undefined && typeof doc.jsonMode !== 'boolean') return null;
+  const maxTokens = doc.maxTokens === undefined ? 2048 : doc.maxTokens;
+  if (typeof maxTokens !== 'number' || !Number.isInteger(maxTokens) || maxTokens<1 || maxTokens>8192) return null;
+  if (doc.expectedModelIdentity !== undefined && (process.env.OSHAL_EGRESS !== 'kernel'
+    || typeof doc.expectedModelIdentity !== 'string' || !/^[a-f0-9]{64}$/.test(doc.expectedModelIdentity))) return null;
+  return { system, prompt: doc.prompt, jsonMode: doc.jsonMode !== false, maxTokens,
+    ...(doc.expectedModelIdentity === undefined ? {} : {expectedModelIdentity: doc.expectedModelIdentity as string}) };
+}
+
+/** Configured labels are bounded metadata, never routing selectors supplied by a browser. */
+function modelLabel(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && Array.from(value).length <= 256
+    && value === value.trim() && !/[\x00-\x1f\x7f]/.test(value);
+}
+
+/** One fixed, source-checked kernel read; no model call or model-call accounting. */
+async function scoringIdentity(deps: RailDeps, value: Record<string, unknown>): Promise<RailOutcome> {
+  if (Object.keys(value).some(key => key !== 'operation')) return {status:400,body:{ok:false,error:'invalid-model-identity'}};
+  const unavailable = {status:503,body:{ok:false,error:'model-identity-unavailable'}};
+  if (process.env.OSHAL_EGRESS !== 'kernel') return unavailable;
+  try {
+    const native = deps.ctx as unknown as {intent?: (name: string, input: object) => Promise<unknown>};
+    const answer = native.intent ? await native.intent('career.model_identity', {}) : null;
+    const identity = answer as {version?: unknown; identity?: unknown; primary?: {provider?: unknown; model?: unknown}} | null;
+    if (!identity || identity.version !== 1 || typeof identity.identity !== 'string' || !/^[a-f0-9]{64}$/.test(identity.identity)
+        || !modelLabel(identity.primary?.provider) || !modelLabel(identity.primary?.model)) return unavailable;
+    // Do not forward arbitrary kernel metadata, source documents or selectors to the child.
+    return {status:200,body:{ok:true,identity:{version:1,identity:identity.identity,
+      primary:{provider:identity.primary.provider,model:identity.primary.model}}}};
+  } catch {
+    return unavailable;
+  }
+}
+
+/** Compose the one text the Career bot answers, in the order the engine's prompts assume. */
+function railPrompt(input: RailInput): string {
+  const parts = input.system ? [input.system, input.prompt] : [input.prompt];
+  if (input.jsonMode) parts.push(JSON_ONLY);
+  return parts.join('\n\n');
+}
+
+/** The accountable, owner-scoped bot request: direct, non-agentic, one task per engine run. */
+function workerRequest(run: EngineRunRecord, subject: string, input: RailInput): BotNodeRequest & {max_output_tokens: number; expectedModelIdentity?: string} {
+  return {
+    text: railPrompt(input),
+    taskId: `career-engine-${run.runId}`,
+    workspaceFolderId: `career-engine-${subject}`,
+    agentId: CAREER_AGENT_ID,
+    direct: true,
+    agenticMode: false,
+    userSub: subject,
+    max_output_tokens: input.maxTokens,
+    ...(input.expectedModelIdentity === undefined ? {} : {expectedModelIdentity:input.expectedModelIdentity}),
+  };
+}
+
+/** Require a dedicated Career node and a fresh, online heartbeat before any model-bearing call. */
+async function workerPreflight(deps: RailDeps): Promise<{ ok: true } | { ok: false; detail: string }> {
+  // Native kernel: its bot turn resolves the declared bot and refuses when it cannot run.
+  if (process.env.OSHAL_EGRESS === 'kernel') return { ok: true };
+  if (!deps.botClient.hasEndpoint(CAREER_AGENT_ID)) return { ok: false, detail: 'no-dedicated-node' };
+  const registry = deps.ctx.swarm?.runtimeRegistryService;
+  if (!registry) return { ok: false, detail: 'heartbeat-registry-unavailable' };
+  let registration: Awaited<ReturnType<typeof registry.getAgentRegistration>>;
+  try {
+    registration = await registry.getAgentRegistration(CAREER_AGENT_ID);
+  } catch (err) {
+    logger.error({ err }, 'career worker heartbeat read failed');
+    return { ok: false, detail: 'heartbeat-read-failed' };
+  }
+  if (!registration || registration.status !== 'online') return { ok: false, detail: 'heartbeat-missing' };
+  const age = Date.now() - Date.parse(registration.heartbeatAt);
+  if (!Number.isFinite(age) || age > deps.limits.heartbeatStaleMs) return { ok: false, detail: 'heartbeat-stale' };
+  return { ok: true };
+}
+
+/**
+ * One abort signal bounded by `limitMs` and by the run's own cancellation or exit. The rail uses
+ * two of these per call: one for the wait for a slot, one for the call once the slot is granted.
+ */
+function boundedSignal(run: EngineRunRecord, limitMs: number) {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, limitMs);
+  const onRunAbort = (): void => controller.abort();
+  if (run.abort.signal.aborted) controller.abort();
+  else run.abort.signal.addEventListener('abort', onRunAbort, { once: true });
+  return {
+    signal: controller.signal,
+    timedOut: () => timedOut,
+    dispose: () => { clearTimeout(timer); run.abort.signal.removeEventListener('abort', onRunAbort); },
+  };
+}
+
+/** Resolve with the work's value, or `done: false` when the signal aborts first. */
+function raceAbort<T>(work: Promise<T>, signal: AbortSignal): Promise<{ done: true; value: T } | { done: false }> {
+  if (signal.aborted) return Promise.resolve({ done: false });
+  return new Promise((resolve, reject) => {
+    const onAbort = (): void => resolve({ done: false });
+    signal.addEventListener('abort', onAbort, { once: true });
+    work.then(
+      (value) => { signal.removeEventListener('abort', onAbort); resolve({ done: true, value }); },
+      (err) => { signal.removeEventListener('abort', onAbort); reject(err); },
+    );
+  });
+}
+
+/** Map a kernel refusal or transport failure onto the rail's stable failure codes. */
+function failureOf(err: unknown): RailOutcome {
+  const e = err as { code?: unknown; statusCode?: unknown; message?: unknown } | null;
+  if (typeof e?.message === 'string' && /\bcareer-model-identity-mismatch\b/.test(e.message)) {
+    return {status:409,body:{ok:false,error:'model-identity-mismatch'}};
+  }
+  if (e?.code === 'budget_cap_exceeded' || e?.statusCode === 402) {
+    return { status: 402, body: { ok: false, error: 'budget-cap-exceeded' } };
+  }
+  if (e?.code === 'NO_HOSTED_BRAIN') return { status: 424, body: { ok: false, error: 'no-configured-brain' } };
+  if (e?.statusCode === 403) return { status: 403, body: { ok: false, error: 'not-entitled' } };
+  return { status: 503, body: { ok: false, error: 'career-worker-unavailable' } };
+}
+
+/** Distinguish an owner's cancellation from the per-call deadline. */
+function abandonedOutcome(run: EngineRunRecord, timedOut: boolean): RailOutcome {
+  if (!timedOut && (run.cancelled || run.abort.signal.aborted)) {
+    return { status: 409, body: { ok: false, error: 'run-cancelled' } };
+  }
+  return { status: 504, body: { ok: false, error: 'career-worker-timeout' } };
+}
+
+/** A call that never got a slot: the queue ceiling passed, or its run was cancelled or ended. */
+function notAdmittedOutcome(run: EngineRunRecord, waitTimedOut: boolean): RailOutcome {
+  if (!waitTimedOut) return abandonedOutcome(run, false);
+  return { status: 504, body: { ok: false, error: 'career-worker-queue-timeout' } };
+}
+
+/** Turn the bot's answer into the rail response the engine parses. */
+function answerOf(result: BotNodeResponse, input: RailInput): RailOutcome {
+  if (!result || result.success === false) {
+    return { status: 502, body: { ok: false, error: 'career-worker-error' } };
+  }
+  const metadata = result as BotNodeResponse & {modelIdentity?: unknown; fallback?: unknown};
+  if (input.expectedModelIdentity !== undefined) {
+    if (metadata.modelIdentity !== input.expectedModelIdentity || !modelLabel(result.provider)
+        || !modelLabel(result.model) || typeof metadata.fallback !== 'boolean') {
+      return {status:503,body:{ok:false,error:'model-identity-unavailable'}};
+    }
+    return {status:200,body:{ok:true,text:String(result.response ?? ''),model:result.model,provider:result.provider,
+      modelIdentity:metadata.modelIdentity,fallback:metadata.fallback}};
+  }
+  return {
+    status: 200,
+    body: { ok: true, text: String(result.response ?? ''), model: result.model ?? null, provider: result.provider ?? null },
+  };
+}
+
+/**
+ * Wait for a Career bot slot. The wait has its own ceiling and ends early when the run is
+ * cancelled or exits; it never spends the per-call deadline. Resolves null once a slot is held.
+ */
+async function admitCall(deps: RailDeps, run: EngineRunRecord): Promise<RailOutcome | null> {
+  const wait = boundedSignal(run, deps.limits.queueWaitMs);
+  try {
+    if (await deps.semaphore.acquire(wait.signal)) return null;
+    return notAdmittedOutcome(run, wait.timedOut());
+  } finally {
+    wait.dispose();
+  }
+}
+
+/** Admit one call under the semaphore, then run it on the Career bot under a deadline that starts at the grant. */
+async function executeOnWorker(
+  deps: RailDeps, run: EngineRunRecord, subject: string, input: RailInput,
+): Promise<RailOutcome> {
+  const notAdmitted = await admitCall(deps, run);
+  if (notAdmitted) return notAdmitted;
+  const call = boundedSignal(run, deps.limits.deadlineMs);
+  try {
+    if (call.signal.aborted) {
+      // The run ended between the grant and here: hand the slot back and never dispatch.
+      deps.semaphore.release();
+      return abandonedOutcome(run, call.timedOut());
+    }
+    const work = deps.execute(run, subject, input).finally(() => deps.semaphore.release());
+    const raced = await raceAbort(work, call.signal);
+    if (!raced.done) {
+      work.catch((err) => logger.error({ err, runId: run.runId }, 'abandoned career rail call failed'));
+      return abandonedOutcome(run, call.timedOut());
+    }
+    return answerOf(raced.value, input);
+  } catch (err) {
+    logger.error({ err, runId: run.runId }, 'career rail worker call failed');
+    return failureOf(err);
+  } finally {
+    call.dispose();
+  }
+}
+
+/** Preflight the worker, then execute; a failed preflight never reaches the bot. */
+async function railOutcome(
+  deps: RailDeps, run: EngineRunRecord, subject: string, input: RailInput,
+): Promise<RailOutcome> {
+  const preflight = await workerPreflight(deps);
+  if (!preflight.ok) {
+    logger.warn({ runId: run.runId, detail: preflight.detail }, 'career worker unavailable');
+    return { status: 503, body: { ok: false, error: 'career-worker-unavailable', detail: preflight.detail } };
+  }
+  return executeOnWorker(deps, run, subject, input);
+}
+
+/** Take the admitted run, validate the signed body, and answer one completion as its owner. */
+async function handleComplete(deps: RailDeps, req: Request, res: Response): Promise<void> {
+  const startedAt = Date.now();
+  const run = admittedRun(req, res);
+  if (!run) return;
+  const body = parseRailJson(req);
+  if (body.ok && body.value && typeof body.value === 'object' && !Array.isArray(body.value)
+      && (body.value as Record<string, unknown>).operation === 'model-identity') {
+    const outcome = await scoringIdentity(deps, body.value as Record<string, unknown>);
+    res.status(outcome.status).json(outcome.body);
+    return;
+  }
+  if (body.ok && body.value && typeof body.value === 'object' && (body.value as Record<string, unknown>).operation === 'employer-detail-get') {
+    const outcome = await require('../lib/career-employer-detail').employerDetailGet(deps.ctx, body.value);
+    logger.info({ runId: run.runId, status: outcome.status, employerStatus: outcome.body.status ?? null, durationMs: Date.now()-startedAt }, 'career employer detail read');
+    res.status(outcome.status).json(outcome.body);
+    return;
+  }
+  const input = body.ok ? railInput(body.value) : null;
+  if (!body.ok || !input) {
+    const outcome = body.ok ? { status: 400, body: { ok: false, error: 'invalid-completion' } } : body.outcome;
+    res.status(outcome.status).json(outcome.body);
+    return;
+  }
+  engineRuns.noteRailCall(run.runId);
+  const outcome = await railOutcome(deps, run, run.owner, input);
+  if (outcome.status !== 200) engineRuns.markRailFailure(run.runId, String(outcome.body.error));
+  logger.info({ runId: run.runId, verb: run.verb, status: outcome.status, durationMs: Date.now() - startedAt },
+    'career rail completion');
+  res.status(outcome.status).json(outcome.body);
+}
+
+/**
+ * @description Mounts the Career worker rail (manifest `auth: public` + `callbackVerifier` at
+ * /api/career-hunter/engine, on the kernel's signed-package-callbacks rail). The kernel admits
+ * POST only, runs createCareerRailCallbackVerifier first, refreshes the grant owner and requires
+ * career.execute; the handler then requires the admitted run and that same owner as the request
+ * identity, so browsers, anonymous callers and any request without a live per-run grant are
+ * refused before the bot is reached.
+ * @param ctx - Kernel context: the accounted bot rail, budget gate and heartbeat registry.
+ * @returns The Express router exposing POST /complete.
+ */
+export function createCareerWorkerRailRoutes(ctx: AppContext): Router {
+  registerCareerAuthorization(ctx);
+  const limits = engineRuns.railLimits();
+  const botClient = new BotNodeClient(createRegistryEndpointResolver(), limits.deadlineMs);
+  const deps: RailDeps = {
+    ctx, botClient, limits,
+    semaphore: new RailSemaphore(limits.concurrency),
+    execute: (run, subject, input) => executeBotOrInline(ctx, botClient, CAREER_AGENT_ID, workerRequest(run, subject, input)),
+  };
+  const router = Router();
+  router.post('/complete', (req: Request, res: Response) => {
+    handleComplete(deps, req, res).catch((err) => {
+      logger.error({ err }, 'career rail request failed');
+      if (!res.headersSent) res.status(500).json({ ok: false, error: 'rail-failed' });
+    });
+  });
+  return router;
+}

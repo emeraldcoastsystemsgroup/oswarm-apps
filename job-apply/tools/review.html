@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en" data-theme="midnight" data-ds-category="collection" data-ds-first-action="tap"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Submission Review</title><link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+<!-- Audience view (ADR-164 D6). The Business shell opens this page with ?audience=company: the signed-in account's
+     OWN submission runs (active, failed or unknown, manually marked, verified in 24 hours and in 5 days, and the newest
+     three runs with their company, state and last update) from the SAME GET /api/job-apply/home-summary the full page
+     reads, painted by the shared kit in the company grammar. On open it makes only that one read, an owner-scoped
+     SELECT under the caller's session. It never fetches connected-actions offers, binds no handoff listener and writes
+     nothing (this page has no write; retrying a submission is Career's job). Any other request runs the full
+     Submission Review page below unchanged. -->
+<link rel="stylesheet" href="/shared/ui/css/app-view.css" />
+<script src="/shared/ui/js/app-view.js"></script>
+<script>
+(function () {
+  var A = window.AppView; if (!A) return;
+  var KICKER = 'Knowledge · Job Apply';
+  var LEDE = 'Submission runs for the signed-in account, read from the authoritative Apply run ledger rather than workflow completion. This view never retries a submission; review in Career first.';
+  function read() {
+    return fetch('/api/job-apply/home-summary', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, body: j || {} }; });
+    });
+  }
+  function refused(res) { return res.status === 401 || res.status === 403; }
+  function openFull() { window.location.assign(window.location.pathname); }
+  // A run item carries the route's two continuation offers; the trailing ledger, partial and no-work notes carry none.
+  function isRun(item) { return Array.isArray(item.actions) && item.actions.length > 0; }
+  // A run item's detail is '<company> / <state> / <updated>' (routes/home-summary.js): updated is an ISO instant or the route's
+  // own 'date unavailable'; the company is clipped text that may itself contain a slash, so state and updated are read from the end.
+  function parse(detail) {
+    var parts = String(detail || '').split(' / ');
+    if (parts.length < 3) return { company: parts.join(' / '), state: '', updated: '' };
+    return { company: parts.slice(0, -2).join(' / '), state: parts[parts.length - 2], updated: parts[parts.length - 1] };
+  }
+  // The route sends each count as digits in a string ('0', '12'), or the word 'Unavailable' when that source failed.
+  function count(value) { return typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : null; }
+  function metrics(body) { return body.metrics || body.tiles || []; }
+  function value(body, id) { var m = metrics(body).filter(function (x) { return x.id === id; })[0]; return m ? count(m.value) : null; }
+  function isPartial(body) { return body.partial === true || metrics(body).some(function (m) { return count(m.value) === null; }); }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function title(body, runs, partial) {
+    var review = value(body, 'runs-review'), active = value(body, 'runs-active'), five = value(body, 'verified-5d');
+    if (partial) return 'Some saved sources cannot be checked';
+    if (review > 0) return plural(review, 'failed or unknown run', 'failed or unknown runs') + ' to review';
+    if (active > 0) return plural(active, 'submission run', 'submission runs') + ' active';
+    if (five > 0) return plural(five, 'verified submission', 'verified submissions') + ' in 5 days';
+    return runs.length ? 'No submission runs active' : 'No submission runs yet';
+  }
+  // Failed or unknown runs want attention; a verified count is the one figure backed by retained confirmation evidence.
+  function tone(id, n) {
+    if (n === null) return 'warn';
+    if (n === 0) return null;
+    return id === 'runs-review' ? 'warn' : /^verified-/.test(id) ? 'ok' : null;
+  }
+  function stats(body) {
+    return metrics(body).map(function (m) { var n = count(m.value); return { id: m.id, label: m.label, value: m.value, tone: tone(m.id, n), hint: n === null ? 'Could not be checked' : null }; });
+  }
+  function when(updated) { return /^\d{4}-\d{2}-\d{2}T/.test(updated) ? A.when(updated) : (updated || '—'); }
+  function row(item) {
+    var p = parse(item.detail), state = p.state.replace(/_/g, ' ');
+    return [item.text || 'Application', p.company || '—', { text: state || '—', tone: item.tone === 'warn' ? 'warn' : p.state === 'submitted_verified' ? 'ok' : null }, when(p.updated)];
+  }
+  function runsSection(runs, partial) {
+    return { kind: 'table', id: 'runs', title: 'Newest submission runs',
+      note: 'The newest three runs from the Apply run ledger, failed and unknown outcomes first. Only submitted_verified has retained confirmation evidence; a manual mark or a completed workflow is not a verified submission. Review in Career before retrying or contacting anyone.',
+      empty: partial ? 'Some saved sources cannot be checked.' : 'No submission runs recorded yet. Runs appear here once a job-apply ticket has been pushed.',
+      columns: ['Application', 'Company', 'State', 'Updated'], rows: runs.map(row) };
+  }
+  function notesSection(items) {
+    return { kind: 'list', id: 'notes', title: 'What these numbers mean', empty: 'The ledger note could not be read.',
+      items: items.filter(function (i) { return !isRun(i) && i.text; }).map(function (i) { return { title: String(i.text), tone: i.tone === 'warn' ? 'warn' : null }; }) };
+  }
+  function company() {
+    return read().then(function (res) {
+      if (refused(res)) return { kicker: KICKER, title: res.status === 401 ? 'Sign in to see submission runs' : 'This account cannot open Job Apply',
+        lede: res.status === 401 ? 'This view shows the submission runs of whoever is signed in, and this session is not signed in.' : 'The Job Apply routes refused this account (HTTP 403).' };
+      if (!res.ok) throw new Error(typeof res.body.error === 'string' && res.body.error ? res.body.error : 'Saved evidence cannot be checked right now (HTTP ' + res.status + ').');
+      var items = res.body.items || [], runs = items.filter(isRun), partial = isPartial(res.body), review = value(res.body, 'runs-review');
+      return { kicker: KICKER, title: title(res.body, runs, partial), lede: LEDE,
+        actions: [{ label: review > 0 ? 'Review the failed runs' : 'Open Submission Review', primary: true, onClick: openFull }],
+        stats: stats(res.body), sections: [runsSection(runs, partial), notesSection(items)] };
+    });
+  }
+  // ADR-164 D6: the other shells' audience (family) paints this same account-scoped card in its own grammar; the reads and the model do not change.
+  A.boot({ app: 'job-apply', escapeLabel: 'Open Job Apply in the cockpit', audiences: { company: company, family: company } });
+})();
+</script>
+<style>
+:root{--accent:var(--ds-accent,var(--accent-primary,#2563eb));--ink:var(--ds-ink,var(--text-primary,#142034));--muted:var(--ds-ink-2,var(--text-muted,#52627a));--border:var(--ds-line,var(--border-color,#d4deec))}*{box-sizing:border-box}html,body{margin:0;overscroll-behavior:contain}body{background:var(--bg-primary,#f6f8fc);color:var(--ink);font:15px/1.5 system-ui,sans-serif}main{max-width:1180px;min-height:100dvh;margin:auto;padding:20px 16px}html.in-shell header h1{display:none}header{margin-bottom:16px}h1{font-size:24px;line-height:1.25;letter-spacing:-.02em;margin:0 0 8px}h2{font-size:18px;line-height:1.3;margin:0 0 12px}.eyebrow{color:var(--accent);text-transform:uppercase;font-size:12px;letter-spacing:.08em}.hint{color:var(--muted);font-size:14px;margin:0 0 10px}#metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:16px}#metrics[hidden],[hidden]{display:none!important}.metric,.panel{border:1px solid var(--border);border-radius:14px;background:var(--bg-card,#ffffff)}.metric{padding:14px}.metric strong{display:block;font-size:24px;font-weight:650}.metric span{color:var(--muted);font-size:12px}.layout{display:grid;grid-template-columns:1fr;gap:20px}.panel{padding:20px;min-width:0}button,a{font:inherit}button,a.primary{font:var(--ds-text-body,400 16px/24px system-ui,sans-serif);font-weight:600;color:var(--ds-ink,var(--ink));background:var(--ds-surface-2,var(--bg-tertiary,#eef3fa));border:1px solid var(--ds-line-control,var(--border-color,#b8c7dc));border-radius:var(--ds-radius-m,10px);padding:0 16px;cursor:pointer;text-decoration:none;backdrop-filter:none;background-image:none;box-shadow:none}button:where(:not(.av-btn)),a.primary{display:inline-flex;align-items:center;justify-content:center;min-height:44px;margin:4px 8px 4px 0;white-space:nowrap}button:hover{background:var(--ds-surface-3,var(--bg-card-hover,#e2eaf5))}button:disabled{opacity:1;color:var(--ds-ink-disabled,var(--muted));background:var(--ds-surface-2,var(--bg-tertiary,#eef3fa));cursor:not-allowed}.primary,a.primary{background:var(--ds-accent,var(--accent-primary,#2563eb));border-color:var(--ds-accent,var(--accent-primary,#2563eb));color:var(--ds-on-accent,var(--text-on-accent,#ffffff));font-weight:600}.primary:hover,a.primary:hover{background:var(--ds-accent,var(--accent-primary,#2563eb));box-shadow:inset 0 0 0 1px var(--ds-on-accent,#fff)}a{color:var(--accent)}button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}@media(max-width:720px){main{padding:12px}.panel{padding:16px}}
+.table-scroll{overflow:auto}.records{width:100%;border-collapse:collapse;font-size:14px}.records th{text-align:left;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:0 10px;border-bottom:1px solid var(--border);white-space:nowrap}.records td{padding:10px;border-bottom:1px solid var(--border);vertical-align:top}.records strong.item{display:inline;font-size:inherit;font-weight:600}.records td:last-child{white-space:nowrap}#records>p.hint{margin:10px 0 0;line-height:1.5}.records th .ks-sort{all:unset;display:inline-flex;align-items:center;gap:5px;min-height:44px;cursor:pointer;font:inherit;color:inherit;letter-spacing:inherit;text-transform:inherit}.records th .ks-sort::after{content:'';border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:5px solid currentColor;opacity:.28}.records th[aria-sort] .ks-sort::after{opacity:1;color:var(--accent)}.records th[aria-sort=descending] .ks-sort::after{transform:rotate(180deg)}
+</style><script src="/ui/kernel/table.js" defer></script></head><body><main><header><h1>Submission Review</h1><p class="hint">Submissions are prepared and followed in Career.</p><a class="primary" id="openCareer" href="/cockpit/?app=career-hunter&amp;screen=career-submission-activity" target="_top">Open in Career</a></header><div id="metrics" aria-label="Saved work metrics" hidden></div><div class="layout"><section class="panel" data-ds-work data-no-glass><h2>Recorded work</h2><div id="records">Loading…</div><button id="refresh" hidden>Refresh</button></section></div></main><script type="module">
+// The full page only: under an audience view the shared kit paints instead (see the head script), so no handoff listener
+// is bound, no connected-actions offer is fetched, no Refresh handler is bound and the summary is not read a second time.
+if (!window.AppView || !AppView.active()) {
+const framed=(()=>{try{return window.self!==window.top;}catch(_){return true;}})();
+if(framed)document.documentElement.classList.add('in-shell');
+const app="job-apply",refreshBtn=document.querySelector('#refresh');
+/* The ledger contract and the empty-account line are not shown on this page. */
+const HIDDEN_NOTE=/^(Uses the authoritative Apply V2 ledger|No saved work yet\. Open the app to begin\.)/;
+const localInstants=t=>String(t).replace(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})/g,m=>{const d=new Date(m);return Number.isFinite(d.getTime())?d.toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):m;});
+async function refresh(){const list=document.querySelector('#records'),metrics=document.querySelector('#metrics');try{const r=await fetch('/api/'+app+'/home-summary',{cache:'no-store'}),data=await r.json();if(!r.ok)throw Error('Saved evidence cannot be checked right now.');list.replaceChildren();metrics.replaceChildren();const mList=(data.metrics||[]).filter(m=>m.value!=='0');for(const m of mList){const card=document.createElement('div');card.className='metric';const v=document.createElement('strong'),l=document.createElement('span');v.textContent=m.value;l.textContent=m.label;card.append(v,l);metrics.append(card);}metrics.hidden=!mList.length;const rows=[],notes=[];for(const item of data.items||[]){if(HIDDEN_NOTE.test(String(item.text||'')))continue;const context=item.actions?.[0]?.context;if(!item.detail&&!context){notes.push(item.text);continue;}rows.push({item,context});}refreshBtn.hidden=!rows.length;if(rows.length){const wrap=document.createElement('div');wrap.className='table-scroll';const table=document.createElement('table');table.className='records';table.setAttribute('data-sortable','');const hr=table.createTHead().insertRow();for(const h of ['Item','Detail','']){const th=document.createElement('th');th.textContent=h;if(!h)th.setAttribute('data-sortable','false');hr.append(th);}const tbody=table.createTBody();for(const {item,context} of rows){const tr=tbody.insertRow(),c1=tr.insertCell(),detail=tr.insertCell(),c3=tr.insertCell();const name=document.createElement('strong');name.className='item';name.textContent=item.text;c1.append(name);detail.textContent=localInstants(item.detail||'');}wrap.append(table);list.append(wrap);if(window.KernelTable)window.KernelTable.enhance(list);}else if(!notes.length){const p=document.createElement('p');p.className='hint';p.textContent='No submission runs yet.';list.append(p);}for(const text of notes){const p=document.createElement('p');p.className='hint';p.textContent=text;list.append(p);}}catch(e){list.textContent=e.message;metrics.replaceChildren();metrics.hidden=true;}}
+refreshBtn.addEventListener('click',refresh);
+await refresh();
+}
+</script></body></html>
