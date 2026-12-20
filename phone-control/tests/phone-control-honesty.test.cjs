@@ -199,7 +199,7 @@ test('every route has exactly one catalog binding and every tool is bound', () =
       : file.includes('config-routes') ? '/config'
         : file.includes('session-routes') ? '/sessions'
           : file.includes('concierge-routes') ? '/concierge' : '';
-    for (const match of read(file).matchAll(/router\.(get|post|delete)\('([^']+)'/g)) {
+    for (const match of read(file).matchAll(/router\.(get|head|post|delete)\('([^']+)'/g)) {
       routes.push([match[1].toUpperCase(), (prefix + (match[2] === '/' ? '' : match[2])) || '/']);
     }
   }

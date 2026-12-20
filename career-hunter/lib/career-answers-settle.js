@@ -1,5 +1,5 @@
 'use strict';
-const rules=require('./career-apply-record-rules'),kinds=require('./career-answers-kinds'),meaning=require('./career-answers-meaning'),bucket=require('./career-answers-bucket');
+const rules=require('./career-apply-record-rules'),kinds=require('./career-answers-kinds'),meaning=require('./career-answers-meaning'),bucket=require('./career-answers-bucket'),check=require('./career-answers-check');
 const MAX_ANSWER=2000,MAX_WHY=400;
 const fold=value=>String(value??'').trim().toLowerCase();
 /** Words that change nothing in a question: an article, please, and when the question is asked. */
@@ -47,6 +47,17 @@ function fromSaved(question,saved,ctx={}){
  return meaning.match({...question,options:question.options||[]},list,ctx);
 }
 /**
+ * @description The person's own Saved answer to a question that is not plain: exact id or same folded words, never automatic, never by meaning.
+ * @param {object} question @param {object[]} saved @param {{employer?:string,ownKey?:boolean}} ctx @returns {object|null}
+ */
+function ownWords(question,saved,ctx){
+ const ids=new Set(idsOf(question)),list=(Array.isArray(saved)?saved:[]).filter(item=>(ctx.ownKey===true||item?.key!==question.key)&&item?.source!=='automatic'
+  &&typeof item?.value==='string'&&item.value.trim());
+ const found=list.find(item=>[item.id,...(Array.isArray(item.also)?item.also:[])].some(id=>ids.has(id)))||list.find(item=>sameWords(item.text,question.text));
+ const options=question.options||[],value=!found?'':options.length?meaning.optionFor(found.value,options,ctx.employer):found.value.trim();
+ return value?{value:value.slice(0,MAX_ANSWER),rule:'saved-answer',source:'saved'}:null;
+}
+/**
  * @description The answer the person's record gives this question for one job: the rules' option as the employer wrote it,
  * or their words for a box, with the rule's own words for where it came from when it gives them (why: a pay answer names the
  * range it came from). @param {object} question @param {object} person That job's person view. @returns {{value:string,rule:string,source:string,why?:string}|null}
@@ -77,7 +88,8 @@ function fromList(question,lists){
  */
 function settle(question,person,saved,lists=null,ctx={}){
  if(question.kind==='check'||question.kind==='month')return null;
- const near={employer:person?.job?.company||'',...ctx};
+ const near={employer:person?.job?.company||'',...ctx},kind=check.classOf(question.text);
+ if(kind!=='plain')return kind==='check'?null:ownWords(question,saved,near)||fromList(question,lists)||(person?fromRecord(question,person):null);
  return fromSaved(question,saved,near)||(person?fromList(question,lists)||fromRecord(question,person)||fromReading(question,person,ctx):null);
 }
 /**
@@ -97,7 +109,7 @@ function fromReading(question,person,ctx){
  */
 async function settleSmart(question,person,saved,lists=null,ctx={}){
  const fast=settle(question,person,saved,lists,ctx);if(fast)return fast;
- if(question.kind==='check'||question.kind==='month'||typeof ctx?.smartMatcher!=='function')return null;
+ if(question.kind==='check'||question.kind==='month'||check.classOf(question.text)!=='plain'||typeof ctx?.smartMatcher!=='function')return null;
  const near={employer:person?.job?.company||'',...ctx};
  const hit=await bucket.smartMatch(near.dir||'',question,near);
  return hit?{value:hit.value.slice(0,MAX_ANSWER),rule:hit.rule,source:'saved',bucketId:hit.bucketId,why:hit.why}:null;
@@ -111,4 +123,4 @@ function outside(question,person){
  const result=rules.settle(question.text,question.options,person);
  return result?.outside===true&&typeof result.why==='string'?result.why.trim().slice(0,MAX_WHY):'';
 }
-module.exports={outside,settle,settleSmart,fromSaved,fromRecord,fromList,fromReading,idsOf,sameWords,canonical};
+module.exports={outside,settle,settleSmart,fromSaved,ownWords,fromRecord,fromList,fromReading,idsOf,sameWords,canonical};

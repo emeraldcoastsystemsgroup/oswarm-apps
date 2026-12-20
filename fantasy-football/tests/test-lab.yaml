@@ -872,3 +872,120 @@ cases:
       timeoutMs: 30000
       maxMemoryMb: 256
     installation: never
+  - id: single-assistant-entry
+    name: Single assistant entry hides host orb while Fantasy Quant concierge is mounted
+    purpose: >-
+      In Chromium at 412x915 (touch) and 1440x900 inside a host shell carrying Cockpit's data-ef-concierge orb rule, prove Fantasy Football hides the host assistant orb while active, updates data-ef-concierge on toggle, and restores the orb on pagehide.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-single-orb.test.js
+    expected:
+      - Manifest declares ribbon.hideAssistant true.
+      - Host #jarvisOrbFab stays display none while Fantasy Football is active and data-ef-concierge tracks the concierge rail state across toggles.
+      - Navigating away clears data-ef-concierge and data-ff-concierge-host on pagehide so #jarvisOrbFab restores cleanly, with zero overflow and >= 44px toggle target.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: fantasy-winrate-calibration
+    name: Realised win rate vs claimed P(win) grading and calibration
+    purpose: >-
+      Verify Backlog Item B grading and calibration: record opponent starters at lineup time, grade actual
+      opponent scores from ESPN/manual rosters or hand-typed POST /grade opponentPoints, compute realised win
+      rate beside claimed P(win) with calibration delta and Brier score, and reject malformed opponent score payloads.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-winrate-calibration.test.js
+    expected:
+      - Wins, losses, and ties (0.5 credit) compute exact realised win rate, claimed P(win), calibration delta, and Brier score, staying null when outcomes are unrecorded.
+      - Manual and ESPN leagues grade opponent actuals from ff_player_weeks (ESPN uses actual week starters) and populate GET /record calibration fields.
+      - Hand-typed POST /grade opponentPoints updates graded weeks and rejects invalid leagueKey/week/points with 400.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: fantasy-winrate-browser
+    name: Week by week realised win rate vs claimed P(win) browser workflow
+    purpose: >-
+      Verify in Chromium at 1440x900 and 412x915 that Week by week displays realised win rate beside claimed
+      P(win), calibration delta, Brier score, opponent score, and Result badges, submits hand-typed opponent
+      scores via POST /grade, maintains >= 44px phone controls, and produces zero overflow or page errors.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-winrate-browser.test.js
+    expected:
+      - Desktop (1440x900) and phone (412x915) render Realised win rate, Claimed P(win), Calibration, Brier score, Opponent scored, and Result badges cleanly.
+      - Submitting the Record opponent score form posts to /api/fantasy-football/grade and updates the rendered record in place with zero overflow and >= 44px phone controls.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: fantasy-record-export
+    name: Fantasy Football week-record CSV and JSON attachment exports
+    purpose: Verify allowlisted query validation (incl. deterministic sort), RFC 4180 leading-space formula neutralization, owner-free projection, and compiled fantasy-routes 401/400/200 strict per-user isolation on GET and HEAD /record/export.csv and /record/export.json.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-record-export.test.js
+    expected:
+      - Unauthenticated callers receive 401, invalid queries receive 400, week exports stay isolated per caller without leaking user_sub or credentials, HEAD probes return empty bodies with attachment headers, and formula-leading opponent names are neutralized.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: fantasy-record-export-browser
+    name: Fantasy Football week-record filter/sort toolbar, Season bye outlook, and native CSV/JSON exports in Chromium
+    purpose: Verify in headless Chromium at 1440x900 and 412x915 that #weekRecordTools filters and sorts weeks, updates native GET/HEAD #weekExportCsv/#weekExportJson links, Season renders #seasonByeOutlook, skip link and <th scope="col"> are present, phone targets measure >= 44px, and overflow and page errors are zero.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/fantasy-record-export-browser.test.cjs
+    expected:
+      - Status, outcome, and search filters narrow the week-by-week table and sync attachment export hrefs, CSV/JSON routes return formula-safe payloads, phone controls measure >= 44px tall, and overflow and page errors are zero.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never

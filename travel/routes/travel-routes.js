@@ -64,6 +64,7 @@ const provider_operation_clients_1 = require("@/app/routes/provider-operation-cl
 const travel_farewatch_1 = require("@/app/routes/travel-farewatch");
 const travelHandoff = __importStar(require("./travel-handoff"));
 const duffelEgress = __importStar(require("./duffel-egress"));
+const travel_export_1 = require("./travel-export");
 const logger = (0, logger_1.createChildLogger)({ module: 'travel-routes' });
 /** The travel-concierge agent (seeded by migration 051; inline bot run via the orchestrator). */
 const CONCIERGE_AGENT_ID = 'b00c0000-0000-0000-0000-000000000001';
@@ -113,7 +114,7 @@ async function duffelProviderOperation(pool, sub, args) {
     if (duffelEgress.isKernelEgress())
         return duffelEgressOperation(args);
     const creds = await (0, connector_token_broker_1.resolveServerOperationCreds)(pool, sub, ['duffel'], 'fixed-server-operation');
-    const run = (a) => (0, provider_operation_clients_1.runDuffelProviderOperation)(creds.OSHAL_CRED_DUFFEL, a);
+    const run = (args) => (0, provider_operation_clients_1.runDuffelProviderOperation)(creds.OSHAL_CRED_DUFFEL, args);
     if (runtimeRail === null || args[0] === 'status') {
         const st = await run(['status']);
         runtimeRail = !!st && st.mode === 'not_connected' ? 'handoff' : 'provider';
@@ -352,6 +353,7 @@ function createTravelRoutes(ctx) {
         const rows = (await pool.query(`SELECT * FROM travel_watches WHERE user_sub = $1 ORDER BY created_at DESC`, [sub])).rows;
         res.json({ items: rows });
     }));
+    (0, travel_export_1.registerTravelExportRoutes)(router, pool, traveller);
     // ── Profile ────────────────────────────────────────────────────────────────
     router.get('/profile', traveller(async (_req, res, sub) => { res.json({ profile: await loadProfile(pool, sub) }); }));
     router.post('/profile', traveller(async (req, res, sub) => {

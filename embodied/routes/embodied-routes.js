@@ -13,6 +13,7 @@ const embodied_arm_routes_1 = require("./embodied-arm-routes");
 const embodied_hexapod_physics_routes_1 = require("./embodied-hexapod-physics-routes");
 const embodied_hexapod_routes_1 = require("./embodied-hexapod-routes");
 const embodied_plant_routes_1 = require("./embodied-plant-routes");
+const embodied_task_export_1 = require("./embodied-task-export");
 const logger_1 = require("@/shared/logger");
 const explicit_write_confirmation_1 = require("@/shared/security/explicit-write-confirmation");
 const artifact_exchange_1 = require("@/shared/artifact-exchange");
@@ -30,10 +31,37 @@ const SURFACE_SCRIPTS = ['embodied.js'];
 const MAX_ADVANCE_MS = 2000;
 /** @description The timer cadence while a plan executes. */
 const TICK_MS = 250;
-/** @description The tasks the planner knows. `clear-surface` takes DISCOVERED surface ids. */
-const TASKS = ['explore', 'clear-surface', 'fetch-from-appliance'];
+/** @description The tasks the planner knows. `clear-surface`, `survey-surface`, `fetch-object` and `tidy-floor` take DISCOVERED ids. */
+const TASKS = ['explore', 'survey-surface', 'clear-surface', 'fetch-from-appliance', 'fetch-object', 'tidy-floor'];
 /** @description Sensors a picture or a manual scan can name. */
 const SENSORS = ['drone', 'rover', 'wrist'];
+const LABEL_SOURCES = new Set(['human', 'picture-guess', 'geometry-guess']);
+const LABEL_CONFIDENCES = new Set(['low', 'medium', 'high']);
+/** @description Validate optional semantic-label provenance fields on POST /world/label (BACKLOG B11). */
+function parseLabelOptions(body) {
+    const opts = {};
+    if (body.guess !== undefined) {
+        if (typeof body.guess !== 'boolean')
+            return { ok: false, field: 'guess', message: 'guess must be a boolean' };
+        opts.guess = body.guess;
+    }
+    if (body.source !== undefined) {
+        const src = typeof body.source === 'string' ? body.source.trim() : '';
+        if (!LABEL_SOURCES.has(src))
+            return { ok: false, field: 'source', message: 'source must be one of human, picture-guess, geometry-guess' };
+        opts.source = src;
+    }
+    if (body.confidence !== undefined) {
+        const conf = typeof body.confidence === 'string' ? body.confidence.trim() : '';
+        if (!LABEL_CONFIDENCES.has(conf))
+            return { ok: false, field: 'confidence', message: 'confidence must be one of low, medium, high' };
+        opts.confidence = conf;
+    }
+    if (opts.guess === false && (opts.source === 'picture-guess' || opts.source === 'geometry-guess')) {
+        return { ok: false, field: 'source', message: 'guess=false cannot be combined with a guess source' };
+    }
+    return { ok: true, opts };
+}
 /** @description The simulated and hexapod nodes' manifests — validated at mount, published on /capabilities. */
 exports.NODE_MANIFESTS = [
     { nodeId: engine_1.UNIT_NODE_ID, kind: 'mobile-manipulator', model: 'sim-6 arm on a differential base with a lift (simulated)', safetyClass: 2, senses: ['pose', 'joint-state', 'lift', 'gripper', 'tip-budget'], acts: ['drive-to', 'jog', 'stop', 'lift', 'move-to-pose', 'move-joints', 'grasp', 'release', 'abort', 'e-stop'], envelope: { reachM: (0, engine_1.maxReach)(engine_1.SIM_ARM_6), vStowedMps: engine_1.DEFAULT_BASE_LIMITS.vStowed, vLiftedMps: engine_1.DEFAULT_BASE_LIMITS.vLifted, liftMinM: engine_1.DEFAULT_BASE_LIMITS.liftMin, liftMaxM: engine_1.DEFAULT_BASE_LIMITS.liftMax } },
@@ -221,7 +249,7 @@ function createEmbodiedRoutes(ctx, opts = {}) {
             }
             void write().catch((error) => logger.error({ err: error, sub, command: record.command }, 'Command log insert failed'));
         };
-        s = { sim, control: new engine_1.ControlAuthority(sim, sink), taskId: null, lastWallMs: now(), timer: null, writes: [], flushing: null };
+        s = { sim, control: new engine_1.ControlAuthority(sim, sink), taskId: null, latestDraftId: null, lastWallMs: now(), timer: null, writes: [], flushing: null };
         holder.current = s;
         sessions.set(sub, s);
         return s;
@@ -347,6 +375,7 @@ function createEmbodiedRoutes(ctx, opts = {}) {
     };
     const controlView = (s) => ({
         mode: s.control.mode, holder: s.control.holder, executor: s.control.executor.state, taskId: s.taskId,
+        latestDraftId: s.latestDraftId,
         stepIndex: s.control.executor.stepIndex, currentStep: s.control.executor.currentStep?.label ?? null, stepsTotal: s.control.executor.current?.steps.length ?? 0,
         failure: s.control.executor.failure, lastObservation: s.control.executor.lastObservation,
         pendingWrites: s.writes.length,
@@ -368,9 +397,9 @@ function createEmbodiedRoutes(ctx, opts = {}) {
             armBackends: ARM_BACKENDS,
             scenarios: [...(0, scenes_1.listScenarios)(), ...(mine ? imported.list(mine) : [])],
             sceneImport: { accepts: imported_scenes_1.EMBODIED_SCENE_TYPE, endpoint: '/api/embodied/world/scenes/import-artifact', limits: imported_scenes_1.SCENE_LIMITS },
-            taskNotes: { explore: 'the base LiDAR and the drone map the room; run this first — {droneFirst:true} keeps the rover parked and sends the drone blind (upward ranger + scan-to-map registration)', 'clear-surface': 'from/to are DISCOVERED surface ids (GET /world)', 'fetch-from-appliance': 'the fridge door is a taught fixture; drives use the discovered map' },
+            taskNotes: { explore: 'the base LiDAR and the drone map the room; run this first — {droneFirst:true} keeps the rover parked and sends the drone blind (upward ranger + scan-to-map registration)', 'survey-surface': 'low, close wrist-camera look from two standoffs over a discovered elevated surface (especially one within 15 cm of a wall) before drafting clear-surface', 'clear-surface': 'from/to are DISCOVERED surface ids (GET /world)', 'fetch-from-appliance': 'the fridge door is a taught fixture; drives use the discovered map', 'fetch-object': 'object is a DISCOVERED object id and to is a DISCOVERED surface id (GET /world)', 'tidy-floor': 'moves every reachable object discovered on the floor onto an elevated DISCOVERED surface id (GET /world)' },
             scene: scene.zones.map((z) => ({ id: z.id, name: z.name })),
-            appliances: scene.appliances.map((a) => ({ id: a.id, name: a.name, hasDoor: Boolean(a.door) })),
+            appliances: scene.appliances.map((a) => ({ id: a.id, name: a.name, hasDoor: Boolean(a.door), maxOpenDeg: a.door ? Math.round((a.door.maxOpen * 180) / Math.PI) : 0, maxWideOpenDeg: a.door ? Math.round(((a.door.maxWideOpen ?? a.door.maxOpen) * 180) / Math.PI) : 0 })),
             objects: scene.objects.map((o) => ({ id: o.id, cls: o.cls })),
             limits: { base: engine_1.DEFAULT_BASE_LIMITS, drone: engine_1.DEFAULT_DRONE_LIMITS }, tickMs: TICK_MS,
         });
@@ -456,21 +485,62 @@ function createEmbodiedRoutes(ctx, opts = {}) {
         const s = session(sub);
         await advanceForRead(sub, s);
         const pic = s.sim.picture(sensor);
+        const png = (0, engine_1.encodeRgbPng)(pic.width, pic.height, pic.rgb);
         res.setHeader('Cache-Control', 'no-store');
-        res.json({ simulated: true, sensor, width: pic.width, height: pic.height, rgb: Buffer.from(pic.rgb).toString('base64'), camera: pic.camera, returns: pic.sweep.hits.length });
+        if (String(req.query.format ?? '').toLowerCase() === 'png') {
+            res.setHeader('Content-Type', 'image/png');
+            res.send(png);
+            return;
+        }
+        const imageBase64 = png.toString('base64');
+        const visibleEntities = (0, engine_1.visibleEntitiesInPicture)(s.sim.world, pic.camera, pic.width, pic.height);
+        res.json({
+            simulated: true, sensor, width: pic.width, height: pic.height,
+            rgb: Buffer.from(pic.rgb).toString('base64'),
+            mimeType: 'image/png', imageBase64, imageDataUrl: `data:image/png;base64,${imageBase64}`,
+            visibleEntities, camera: pic.camera, returns: pic.sweep.hits.length,
+        });
     });
     router.post('/scan', async (req, res) => {
         const sub = withSub(req, res);
         if (!sub)
             return;
         const body = (req.body ?? {});
+        const mode = typeof body.mode === 'string' ? body.mode.trim()
+            : Array.isArray(body.hits) ? 'external-sweep'
+                : Array.isArray(body.depthM) ? 'depth-image'
+                    : typeof body.ply === 'string' ? 'ply' : 'sim';
+        if (mode !== 'sim' && mode !== 'external-sweep' && mode !== 'depth-image' && mode !== 'ply') {
+            res.status(400).json({ error: 'unknown_scan_mode', modes: ['sim', 'external-sweep', 'depth-image', 'ply'] });
+            return;
+        }
+        const s = session(sub);
+        await advanceAndSettle(sub, s);
+        if (mode === 'external-sweep' || mode === 'depth-image' || mode === 'ply') {
+            try {
+                const bounds = s.sim.world.map.bounds;
+                const sweep = mode === 'external-sweep' ? (0, engine_1.parseExternalSweep)(body, bounds)
+                    : mode === 'depth-image' ? (0, engine_1.parseExternalDepthImage)(body, bounds)
+                        : (0, engine_1.parsePlyPointCloud)(body.ply, bounds, { origin: body.origin, scaleM: body.scaleM });
+                s.sim.ingestExternalSweep(sweep, mode === 'ply' ? 'external .ply seed' : mode);
+                await settle(sub, s);
+                res.json({ ok: true, mode, returns: sweep.hits.length, misses: sweep.misses.length, world: s.sim.world.snapshot() });
+            }
+            catch (error) {
+                await settle(sub, s);
+                if (error instanceof engine_1.ExternalScanError) {
+                    res.status(400).json({ error: 'invalid_external_scan', field: error.field, message: error.message });
+                    return;
+                }
+                res.status(409).json({ error: 'scan_refused', message: error instanceof Error ? error.message : String(error) });
+            }
+            return;
+        }
         const sensor = str(body.sensor, 'rover');
         if (!SENSORS.includes(sensor)) {
             res.status(400).json({ error: 'unknown_sensor', sensors: SENSORS });
             return;
         }
-        const s = session(sub);
-        await advanceAndSettle(sub, s);
         try {
             const result = s.control.manual({ nodeId: sensor === 'drone' ? engine_1.DRONE_NODE_ID : engine_1.UNIT_NODE_ID, command: 'scan', params: { sensor } }, sub);
             await settle(sub, s);
@@ -486,17 +556,21 @@ function createEmbodiedRoutes(ctx, opts = {}) {
         if (!sub)
             return;
         const body = (req.body ?? {});
+        const parsed = parseLabelOptions(body);
+        if (!parsed.ok) {
+            res.status(400).json({ error: 'invalid_label_metadata', field: parsed.field, message: parsed.message });
+            return;
+        }
         const s = session(sub);
         const id = str(body.id, '');
         const label = str(body.label, '').slice(0, 40) || null;
-        const target = s.sim.world.surface(id) ?? s.sim.world.object(id);
+        const target = s.sim.world.setLabel(id, label, parsed.opts);
         if (!target) {
             res.status(404).json({ error: 'not_discovered', id });
             return;
         }
-        target.label = label;
-        logger.info({ sub, id, label }, 'Discovered entity labelled');
-        res.json({ ok: true, id, label });
+        logger.info({ sub, id, label: target.label, labelGuess: target.labelGuess, labelSource: target.labelSource }, 'Discovered entity labelled');
+        res.json({ ok: true, id, label: target.label, labelGuess: target.labelGuess, labelSource: target.labelSource, labelConfidence: target.labelConfidence });
     });
     /**
      * B23 — the ADR-139 `accepts` destination for a Spaces scan. `{ref}` is redeemed through the
@@ -738,6 +812,19 @@ function createEmbodiedRoutes(ctx, opts = {}) {
         physicsFailure,
         plantOp: async (op, payload, timeoutMs) => getBridge().callAsync(op, payload, timeoutMs),
         rememberCertified: (sub, policyFile, certificate) => certifiedOf(sub).set(policyFile, { certification: certificate, kind: 'plant', residual: true, interface: 'motors', reportFile: certificate.reportFile }),
+        forgetCertified: (sub, project) => {
+            const map = certifiedOf(sub);
+            let removed = 0;
+            const prefix = `plant-${project}-`;
+            for (const [key, entry] of [...map.entries()]) {
+                const certProj = entry.certification?.project;
+                if (entry.kind === 'plant' && (certProj === project || String(entry.reportFile || '').startsWith(prefix))) {
+                    map.delete(key);
+                    removed += 1;
+                }
+            }
+            return removed;
+        },
     });
     router.get('/physics/reports', async (req, res) => {
         const sub = withSub(req, res);
@@ -807,17 +894,26 @@ function createEmbodiedRoutes(ctx, opts = {}) {
         let plan;
         try {
             plan = task === 'explore' ? (0, engine_1.planExplore)(s.sim, Math.min(30, Math.max(1, Number(body.maxScans) || 12)), { droneFirst: body.droneFirst === true })
-                : task === 'fetch-from-appliance' ? (0, engine_1.planFetchFromAppliance)(s.sim, str(body.appliance, 'fridge'), str(body.object, 'milk-1'), str(body.to, 'island'))
-                    : (0, engine_1.planClearSurface)(s.sim, str(body.from, ''), str(body.to, ''));
+                : task === 'survey-surface' ? (0, engine_1.planSurfaceSurvey)(s.sim, str(body.surface, str(body.from, '')))
+                    : task === 'fetch-from-appliance' ? (0, engine_1.planFetchFromAppliance)(s.sim, str(body.door, str(body.appliance, str(body.from, 'fridge'))), str(body.object, 'milk-1'), str(body.to, 'island'), body.openAngleDeg === undefined || body.openAngleDeg === '' ? undefined : { openAngleDeg: Number(body.openAngleDeg) })
+                        : task === 'fetch-object' ? (0, engine_1.planFetchObject)(s.sim, str(body.object, ''), str(body.to, ''))
+                            : task === 'tidy-floor' ? (0, engine_1.planTidyFloor)(s.sim, str(body.to, ''))
+                                : (0, engine_1.planClearSurface)(s.sim, str(body.from, ''), str(body.to, ''));
         }
         catch (error) {
             res.status(422).json({ error: 'plan_refused', message: error instanceof Error ? error.message : String(error) });
             return;
         }
+        const proposedBy = str(body.proposedBy, '').slice(0, 60);
+        const rationale = str(body.rationale, '').slice(0, 280);
+        if (proposedBy || rationale) {
+            plan = { ...plan, proposal: { proposedBy: proposedBy || 'embodied-operator', rationale: rationale || null, proposedAt: new Date(now()).toISOString() } };
+        }
         const rehearsal = (0, engine_1.validatePlan)(s.sim, plan);
         try {
             const row = await (0, task_store_1.insertTask)(pool, sub, plan, rehearsal);
-            logger.info({ sub, taskId: row.task_id, steps: plan.steps.length, ok: rehearsal.ok }, 'Drafted a physical task');
+            s.latestDraftId = row.task_id;
+            logger.info({ sub, taskId: row.task_id, steps: plan.steps.length, ok: rehearsal.ok, proposedBy: proposedBy || null }, 'Drafted a physical task');
             res.status(201).json(row);
         }
         catch (error) {
@@ -838,6 +934,7 @@ function createEmbodiedRoutes(ctx, opts = {}) {
             res.status(500).json({ error: 'task_store_failed' });
         }
     });
+    (0, embodied_task_export_1.registerEmbodiedTaskExportRoutes)(router, { pool, withSub, pendingOutcomes, withOutcome, logger });
     router.get('/tasks/:id', async (req, res) => {
         const sub = withSub(req, res);
         if (!sub)
@@ -882,6 +979,8 @@ function createEmbodiedRoutes(ctx, opts = {}) {
             return;
         }
         s.taskId = row.task_id;
+        if (s.latestDraftId === row.task_id)
+            s.latestDraftId = null;
         await (0, task_store_1.updateTaskStatus)(pool, sub, row.task_id, 'executing', 0, null).catch((error) => logger.error({ err: error, sub }, 'Task status update failed'));
         await settle(sub, s);
         startTimer(sub, s);

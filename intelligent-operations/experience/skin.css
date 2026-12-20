@@ -257,3 +257,6 @@ details.advanced>summary{min-height:44px;display:flex;align-items:center;cursor:
  .seg-tabs{display:inline-flex;flex-wrap:nowrap;align-items:center;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;max-width:100%}
  .seg-tabs a,.seg-tabs button{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;min-height:44px}
 }
+@media(max-width:640px){
+ #main select,#main input:not([type=checkbox]):not([type=radio]):not([type=hidden]),#main button{min-height:44px;box-sizing:border-box}
+}

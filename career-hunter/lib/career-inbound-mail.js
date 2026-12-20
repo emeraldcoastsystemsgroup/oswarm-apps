@@ -4,6 +4,8 @@ const FILE = 'recruiter-leads.json';
 const MAX_LEADS = 300;
 const MAX_SEEN = 2000;
 const PER_SOURCE = 20;
+const MAX_PAGES_PER_SOURCE = 5;
+const PERMANENT_READ_ERROR = /\b(?:413|too large|exceeds?\b.*\b(?:limit|size|mib|mb|bytes)|payload_too_large|response_too_large|message_too_large)\b/i;
 const DAY = 86400000;
 /** Job boards whose own mail is an alert or a newsletter, never a person writing. LinkedIn has its own source. */
 const BOARD_DOMAINS = /(?:^|\.)(?:indeed\.com|ziprecruiter\.com|dice\.com|glassdoor\.com|monster\.com|careerbuilder\.com|simplyhired\.com|clearancejobs\.com|wellfound\.com|ladders\.com|hired\.com)$/i;
@@ -132,38 +134,60 @@ function leadOf(source, message, content, context) {
     ...lead, preview: String(message.snippet || '').slice(0, 240), date: new Date(at).toISOString(), state: linked ? 'linked' : 'new' };
 }
 
+async function readSourcePages(source, after, sources, state, seen, options) {
+  const q = `after:${after} ${source.query}`;
+  const base = `messages?maxResults=${PER_SOURCE}&q=${encodeURIComponent(q)}&fields=nextPageToken%2Cmessages(id%2CthreadId)`;
+  let pageToken = null, pages = 0, added = 0;
+  do {
+    const list = await options.api(base + (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : ''));
+    for (const row of list.messages || []) {
+      if (seen.has(row.id)) continue;
+      let message;
+      try {
+        message = await options.api('messages/' + encodeURIComponent(row.id) + '?format=full', true);
+      } catch (error) {
+        if (error?.status === 413 || PERMANENT_READ_ERROR.test(String(error?.message || ''))) {
+          seen.add(row.id); state.seen.push(row.id); continue;
+        }
+        throw error;
+      }
+      // Each message is tried by every source, so one a source's search also finds is never lost to another.
+      const lead = message && sources.map((each) => leadOf(each, message, options.content, options)).find(Boolean);
+      if (lead) { state.leads.push(lead); added++; }
+      seen.add(row.id); state.seen.push(row.id);
+    }
+    pageToken = list.nextPageToken || null;
+    pages += 1;
+  } while (pageToken && pages < MAX_PAGES_PER_SOURCE);
+  return { added, complete: !pageToken };
+}
+
 /**
- * @description Read each source's newest messages since the last pass, within the check's own time, and file new leads.
+ * @description Read each source's messages since the last pass, paginating across outage backlogs within the check's
+ * time budget and advancing `after` only once every source has drained all pages.
  * @param {{dir:string, fs:object, path:object, api:Function, content:Function, mailbox:string, now:number,
  *   isApplicationReply:Function}} options The person's store, the check's mailbox reader and the application matcher.
- * @returns {Promise<{added:number}>} How many leads this pass filed.
+ * @returns {Promise<{added:number, complete:boolean}>} How many leads this pass filed and whether every source drained.
  */
 async function readSources(options) {
   const file = options.path.join(options.dir, FILE), state = readLeads(options.fs, file);
   const after = Math.floor((Date.parse(state.after) || options.now - 14 * DAY) / 1000) - 1;
-  const seen = new Set(state.seen.concat(state.leads.map((lead) => lead.id)));
-  let added = 0;
+  const seen = new Set(state.seen.concat(state.leads.map((lead) => lead.id), options.skippedIds ? [...options.skippedIds] : []));
+  let added = 0, complete = true;
   try {
     const sources = sourcesFor(options.kept);
     for (const source of sources) {
-      const q = `after:${after} ${source.query}`;
-      const list = await options.api(`messages?maxResults=${PER_SOURCE}&q=${encodeURIComponent(q)}&fields=messages(id%2CthreadId)`);
-      for (const row of list.messages || []) {
-        if (seen.has(row.id)) continue;
-        const message = await options.api('messages/' + encodeURIComponent(row.id) + '?format=full', true);
-        // Each message is tried by every source, so one a source's search also finds is never lost to another.
-        const lead = message && sources.map((each) => leadOf(each, message, options.content, options)).find(Boolean);
-        if (lead) { state.leads.push(lead); added++; }
-        seen.add(row.id); state.seen.push(row.id);
-      }
+      const part = await readSourcePages(source, after, sources, state, seen, options);
+      added += part.added;
+      if (!part.complete) complete = false;
     }
-    state.after = new Date(options.now).toISOString();
+    if (complete) state.after = new Date(options.now).toISOString();
   } finally {
     state.seen = state.seen.slice(-MAX_SEEN);
     state.leads = state.leads.sort((a, b) => a.date.localeCompare(b.date)).slice(-MAX_LEADS);
     writeLeads(options.fs, file, state);
   }
-  return { added };
+  return { added, complete };
 }
 
 function writeLeads(fs, file, state) {

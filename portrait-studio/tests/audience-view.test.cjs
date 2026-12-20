@@ -191,7 +191,7 @@ test('every inline body script starts behind the kit gate', () => {
   assert.equal(inline.length, 2, 'the brand-kit script and the studio script');
   for (const src of inline) assert.ok(src.startsWith('if (!window.AppView || !AppView.active()) (function () {'), 'gated: ' + src.slice(0, 80));
   const sources = [...body.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);
-  assert.deepEqual(sources, ['/api/portrait-studio/capture-module', '/api/portrait-studio/face-module', '/api/artifacts/picker.js'], 'a new body script must be checked for start work under the view');
+  assert.deepEqual(sources, ['/api/portrait-studio/capture-module', '/api/portrait-studio/face-module', '/api/portrait-studio/gallery-tools-module', '/api/artifacts/picker.js'], 'a new body script must be checked for start work under the view');
 });
 
 /**
@@ -234,7 +234,8 @@ function loadModule(file) {
   return { touched, globals: Object.keys(context).filter((k) => !before.has(k)) };
 }
 
-test('the two package modules loaded by src only define their globals: no read, listener or worker on load', () => {
+test('the package modules loaded by src only define their globals: no read, listener or worker on load', () => {
   assert.deepEqual(loadModule('portrait-capture.js'), { touched: [], globals: ['PortraitCapture'] });
   assert.deepEqual(loadModule('portrait-face.js'), { touched: [], globals: ['PortraitFaces'] });
+  assert.deepEqual(loadModule('portrait-gallery-tools.js'), { touched: [], globals: ['PortraitGalleryTools'] });
 });

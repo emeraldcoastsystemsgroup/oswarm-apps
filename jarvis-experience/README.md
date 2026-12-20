@@ -23,7 +23,7 @@ Existing version 1 assignments keep their original constituent grants until an a
 
 Requires core `experience`, `experience-roles`, and migration 185. Review named roles in Access, then open `/api/ui/experiences/jarvis-experience/open`. Direct entry and assets independently require the session and own app.open permission. Composite revoke removes only that source; upgrades require a fresh review.
 
-The registered source checks run without deployment data. Source release does not claim installed acceptance.
+The registered source checks (`package-contract` offline unit/role-closure suite and `jarvis-surface-browser` headless Chromium E2E at `1440x900` desktop and `412x915` phone widths) run without deployment data. Every entry and asset response carries `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`, and phone controls enforce `>= 44px` touch targets. Source release does not claim installed acceptance.
 
 <!-- oshal-rating:start -->
 ## Models and requirements

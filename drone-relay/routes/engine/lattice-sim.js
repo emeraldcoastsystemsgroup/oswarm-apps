@@ -4,6 +4,7 @@ exports.latticeSpacingM = latticeSpacingM;
 exports.simulateLattice = simulateLattice;
 const chain_1 = require("./chain");
 const lattice_1 = require("./lattice");
+const loss_model_1 = require("./loss-model");
 const node_policy_1 = require("./node-policy");
 const path_1 = require("./path");
 const transports_1 = require("./transports");
@@ -117,28 +118,48 @@ function routeTree(w) {
 function linkPass(w) {
     const tree = routeTree(w);
     const hops = [];
+    const hopOk = new Map();
     const note = (from, to, m) => {
         const margin = (0, chain_1.hopMarginDb)(w.spec, w.plan, m);
-        hops.push({ from, to: to.id, distanceM: round1(m), marginDb: margin, ok: true });
-        if (w.metrics.minHopMarginDb === null || margin < w.metrics.minHopMarginDb)
+        const ok = w.channel ? w.channel.deliver(from, to.id, margin) : true;
+        hops.push({ from, to: to.id, distanceM: round1(m), marginDb: margin, ok });
+        if (ok && (w.metrics.minHopMarginDb === null || margin < w.metrics.minHopMarginDb))
             w.metrics.minHopMarginDb = margin;
+        return ok;
     };
     const relays = activeRelays(w);
     for (const d of relays) {
         const link = tree.get(d.id);
         if (link)
-            note(link.from, d, link.m);
+            hopOk.set(d.id, note(link.from, d, link.m));
     }
-    const link = tipLink(w, new Map([...tree].map(([id, l]) => [id, l.from])));
+    const reachSet = new Set(['base']);
+    if (w.channel) {
+        let grew = true;
+        while (grew) {
+            grew = false;
+            for (const d of relays) {
+                const link = tree.get(d.id);
+                if (link && !reachSet.has(d.id) && hopOk.get(d.id) && reachSet.has(link.from)) {
+                    reachSet.add(d.id);
+                    grew = true;
+                }
+            }
+        }
+    }
+    else {
+        for (const id of tree.keys())
+            reachSet.add(id);
+    }
+    const reachMap = new Map([...tree].filter(([id]) => reachSet.has(id)).map(([id, l]) => [id, l.from]));
+    const link = tipLink(w, reachMap);
     const t = tip(w);
-    t.reachable = t.state === 'active' && link !== null;
+    const tipOk = link && t.state === 'active' ? note(link.id, t, link.m) : false;
+    t.reachable = t.state === 'active' && tipOk;
     t.innerLinkOk = t.reachable;
-    if (link && t.state === 'active')
-        note(link.id, t, link.m);
     for (const d of relays) {
-        d.reachable = tree.has(d.id);
-        // A relay that hears the base's traffic knows its way in works; otherwise it judges by its neighbours.
-        d.innerLinkOk = d.reachable || at(d, BASE) <= w.plan.hardRangeM || relays.some((e) => e !== d && rank(w, e) < rank(w, d) && at(e, d) <= w.plan.hardRangeM);
+        d.reachable = reachSet.has(d.id);
+        d.innerLinkOk = d.reachable || (!w.channel && (at(d, BASE) <= w.plan.hardRangeM || relays.some((e) => e !== d && rank(w, e) < rank(w, d) && at(e, d) <= w.plan.hardRangeM)));
     }
     for (const d of w.drones)
         if (d.state === 'active' && d.reachable) {
@@ -377,6 +398,7 @@ function accountPass(w, dt) {
     if (!reach && w.awaitingGapDetect && w.outageStart !== null && w.t - w.outageStart >= w.spec.staleS) {
         w.awaitingGapDetect = false;
         w.metrics.gapDetectedAtS.push(round1(w.t));
+        w.channel?.noteStaleness(w.metrics.failures);
         log(w, 'gap-detected', 'controller: the tip is stale — the lattice is broken');
     }
     if (reach && w.outageStart !== null) {
@@ -414,6 +436,8 @@ function finish(w) {
     const lastFail = Math.max(-1, ...w.events.filter((e) => e.kind === 'fail' || e.kind === 'release').map((e) => e.atS));
     const lastRestore = w.metrics.restoredAtS.length ? w.metrics.restoredAtS[w.metrics.restoredAtS.length - 1] : -1;
     w.metrics.verdict = !tip(w).reachable ? 'lost' : !w.metrics.outages.length && !w.metrics.failures && !w.metrics.swaps ? 'held' : lastRestore > lastFail ? 'restored' : 'degraded';
+    if (w.channel)
+        w.metrics.loss = w.channel.snapshot();
 }
 /**
  * @description The lattice's spacing from the spec — the design hop, unrounded — the same number the planner tiled with.
@@ -430,6 +454,7 @@ function makeWorld(spec, plan, scenario) {
         spec, plan, geo, drones: [], t: 0, events: [], frames: [], approach: scenario.startDeployed ? [geo.survey[0]] : [{ x: 0, y: 0, z: 0 }, geo.survey[0]], loop: [...geo.survey, geo.survey[0]],
         tipFlownM: 0, lastLaunchS: -LAUNCH_INTERVAL_S, outageStart: null, awaitingRestore: false, awaitingGapDetect: false,
         metrics: { durationS: scenario.durationS, tipReachableS: 0, tipOutageS: 0, outages: [], gapDetectedAtS: [], reconnectedAtS: [], restoredAtS: [], minHopMarginDb: null, sparesLaunched: 0, swaps: 0, forcedReturns: 0, landings: 0, failures: 0, longestOutageS: 0, tipBufferKB: 0, drainS: 0, verdict: 'held' },
+        channel: scenario.lossModel ? (0, loss_model_1.createLossChannel)(scenario.lossModel, spec.heartbeatS) : null,
     };
     w.drones = initDrones(w, scenario);
     return w;
@@ -448,6 +473,7 @@ function simulateLattice(spec, plan, scenario) {
     const steps = Math.round(scenario.durationS / dt);
     for (let step = 0; step <= steps; step += 1) {
         w.t = round3(step * dt);
+        w.channel?.beginTick(w.t);
         applyEvents(w, scenario, dt);
         const hops = linkPass(w);
         const targets = controllerTargets(w);

@@ -1,5 +1,7 @@
 # Marketing Engine (marketing-engine) — Open Swarm app package
 
+0.6.18 adds caller-scoped read-only campaign portfolio summary & filtering (`GET /api/marketing/campaigns/portfolio-summary`) and native `GET`/`HEAD` formula-safe RFC-4180 CSV (`GET /api/marketing/campaigns/export.csv`) and credential-free JSON (`GET /api/marketing/campaigns/export.json`) attachment downloads (`Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, scope-spoof `400` rejection), surfaced through the DOM-only **Campaign Portfolio Summary & Export** card (`#portfolioExportCard`) in `#pane-scorecard`. Proven by `tests/marketing-portfolio-export.test.mjs` and `tests/marketing-portfolio-export-browser.test.mjs` at `1440×900` desktop and `412×915` phone (Test Lab cases `marketing-portfolio-export`, `marketing-portfolio-export-browser`).
+
 0.5.3 adds the family audience view beside the company one (ADR-164 D6): Jarvis (the Home shell) opens this package's first surface with `?audience=family`, and the shared kit paints the same account-scoped card in the family grammar; the reads and the model are unchanged. Proven by `tests/audience-view.test.cjs` (Test Lab case `audience-view`) and the store's `scripts/audience-views.browser.cjs` over `tests/audience-view.fixture.cjs`, which expects the same card under both audiences.
 
 Takes a built Open Swarm product to traffic, users, and revenue — without ever acting on
@@ -24,6 +26,9 @@ Companion docs in the core repo (plain paths — open them in the oshal checkout
 
 Open work, with a done-when on every item: BACKLOG.md.
 
+Phase-by-phase operator runbook (P0–P6 setup, DNS, env vars, arming, and instant disarm):
+docs/RUNBOOK.md.
+
 ## In this package
 
 - The app manifest (`oshal-app.yaml`): ticketType `marketing-campaign` (backlog-gated
@@ -45,14 +50,15 @@ Open work, with a done-when on every item: BACKLOG.md.
   `003-marketing-audience.sql`, `004-marketing-compliance.sql`,
   `005-marketing-double-optin.sql`, `006-marketing-broadcasts.sql`,
   `007-marketing-sequences.sql`, `008-marketing-launch-plans.sql`,
-  `009-marketing-finance-link.sql`, `010-marketing-attribution.sql`, and
-  `011-marketing-sms-consent.sql` — all tables
+  `009-marketing-finance-link.sql`, `010-marketing-attribution.sql`, `011-marketing-sms-consent.sql`,
+  `012-marketing-actuals.sql`, `013-marketing-sms-inbound.sql`, and
+  `014-marketing-email-events.sql` — all tables
   owner FORCE-RLS (`user_sub` on core/metrics, exact-owner `owner_sub` on the five
   audience tables, `oshal_marketing_compliance_settings`,
   `oshal_marketing_signup_forms`, `oshal_marketing_optin_tokens`,
   `oshal_marketing_messages`, `oshal_marketing_deliveries`,
   `oshal_marketing_sequences`, `oshal_marketing_sequence_steps`,
-  `oshal_marketing_enrollments`, `oshal_marketing_launch_plans`,
+  `oshal_marketing_enrollments`, `oshal_marketing_launch_plans`, `oshal_marketing_campaign_actuals`,
   `oshal_marketing_conversions`, and `oshal_marketing_sms_queue`), mirrored at the
   route factories' lazy-DDL chokepoints.
 

@@ -13,7 +13,7 @@ description: >-
   a failed deposit is visible instead of silent. Deterministic: no LLM computes a dollar, and
   every tax constant cites the primary IRS/SSA document it was verified against.
   Open Swarm computes and produces; your bank and the agencies execute. It transmits nothing.
-version: 2.4.3
+version: 2.4.36
 status: active
 
 theme: ocean
@@ -79,6 +79,12 @@ migrations:
   - migrations/001-payroll.sql
   - migrations/002-payroll-garnishment-orders.sql
   - migrations/003-payroll-flsa-records.sql
+  - migrations/004-payroll-garnishment-remittance.sql
+  - migrations/005-payroll-repayments.sql
+  - migrations/006-payroll-leave-and-contractors.sql
+  - migrations/007-payroll-employer-benefits.sql
+  - migrations/008-payroll-local-taxes.sql
+  - migrations/009-payroll-self-service.sql
 
 ui:
   static:

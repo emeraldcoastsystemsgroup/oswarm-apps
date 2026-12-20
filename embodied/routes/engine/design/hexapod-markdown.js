@@ -95,11 +95,11 @@ function hexapodJumpTable(d) {
  * @returns A markdown table.
  */
 function hexapodPartsTable(d) {
-    const rows = ['| Part | Qty | Link | Base | Features | Material | Mass each (g) | Option | Print notes |', '|---|---|---|---|---|---|---|---|---|'];
+    const rows = ['| Part | Qty | Link | Base | Features | Material | Orientation | Layer (mm) | Supports | Mass each (g) | Option | Print notes |', '|---|---|---|---|---|---|---|---|---|---|---|---|'];
     for (const p of d.printed) {
         const b = p.cad.base;
         const base = b.kind === 'box' ? `box ${n2(b.sizeX)} × ${n2(b.sizeY)} × ${n2(b.sizeZ)} mm` : b.kind === 'cylinder' ? `cylinder Ø${b.diameter} × ${b.height} mm` : `sketch, ${b.points.length} points, ${b.height} mm`;
-        rows.push(`| ${p.name} | ${p.qty} | ${p.link} | ${base} | ${p.cad.features.length} | ${p.material} | ${p.massEachG} | ${p.option ?? ''} | ${p.printNotes} |`);
+        rows.push(`| ${p.name} | ${p.qty} | ${p.link} | ${base} | ${p.cad.features.length} | ${p.material} | ${p.orientation} | ${p.layerHeightMm} | ${p.supports ? 'yes' : 'no'} | ${p.massEachG} | ${p.option ?? ''} | ${p.printNotes} |`);
     }
     return rows.join('\n');
 }

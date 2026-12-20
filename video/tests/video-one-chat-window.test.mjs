@@ -49,7 +49,7 @@ async function openEditorInToday(t, context, address) {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(`${api.origin}${address}`);
-  const screen = page.frameLocator('.tool-view-container > iframe');
+  const screen = page.frameLocator('.tool-view-container > iframe:not([data-outgoing-frame])');
   await screen.locator('html[data-editor-ready="true"]').waitFor({ timeout: 20000 });
   await page.waitForTimeout(1500);
   return { page, screen, errors };
@@ -154,10 +154,10 @@ for (const { name, options } of SIZES) {
     });
 
     await page.goto(`${api.origin}/cockpit/?app=create`);
-    await page.frameLocator('.tool-view-container > iframe').locator('main').waitFor({ timeout: 15000 });
+    await page.frameLocator('.tool-view-container > iframe:not([data-outgoing-frame])').locator('main').waitFor({ timeout: 15000 });
     await page.waitForTimeout(600);
     await page.evaluate(() => { window.postMessage({ type: 'app-navigate', tool: 'create-video' }, location.origin); });
-    const screen = page.frameLocator('.tool-view-container > iframe');
+    const screen = page.frameLocator('.tool-view-container > iframe:not([data-outgoing-frame])');
     await screen.locator('header.bar').waitFor({ state: 'visible', timeout: 15000 });
     await page.waitForTimeout(400);
 

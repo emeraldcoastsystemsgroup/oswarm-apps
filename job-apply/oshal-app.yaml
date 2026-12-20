@@ -14,7 +14,7 @@ description: >-
   Choose which connected device Career and Jarvis use when applying to jobs. Lists your connected
   Open Swarm Orbit computers and browser workers, explains how to connect one when none are connected,
   and runs the job-apply submission workflow.
-version: 1.2.0
+version: 1.3.0
 theme: light-blue
 testing:
   version: 1

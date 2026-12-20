@@ -24,3 +24,8 @@ test('named once: no visible "Sat Ops — Fleet Plane" title, the SIM FLEET badg
   assert.match(html, /<h1 class="sr-only">Sat Ops<\/h1>/);
   assert.match(html, /<span class="sim-badge">SIM FLEET/);
 });
+
+test('header Help and 3D viewport buttons meet 44x44px touch targets on narrow viewports', () => {
+  assert.match(html, /header #btnHelp \{ min-height: 44px; min-width: 44px;/);
+  assert.match(html, /#view3dCtl button \{ min-height: 44px; min-width: 44px;/);
+});

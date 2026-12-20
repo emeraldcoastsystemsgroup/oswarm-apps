@@ -43,8 +43,13 @@ class RelayRole {
         const released = prev !== null && link.up(prev) ? this.release(prev, nowMs) : [];
         if (decision.action === 'deliver')
             return [...released, { action: 'deliver', env }];
-        if (env.kind === 'heartbeat')
+        if (env.kind === 'heartbeat') {
             this.heard.set(env.src, { env, heardAtMs: nowMs });
+            const rawRssi = prev && typeof link.rssi === 'function' ? link.rssi(prev) : -65;
+            const rssi = Number.isFinite(rawRssi) ? rawRssi : -65;
+            const stamped = (0, envelope_1.viaAppend)(env, this.self, rssi);
+            return [...released, this.onward(stamped, decision.to, nowMs, link)];
+        }
         return [...released, this.onward(env, decision.to, nowMs, link)];
     }
     /**

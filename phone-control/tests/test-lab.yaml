@@ -555,3 +555,49 @@ cases:
     limits:
       timeoutMs: 120000
     installation: never
+
+  - id: phone-control-single-orb
+    name: Phone Control single assistant entry across Home and Connection Concierge
+    purpose: Verify in Chromium at 412x915 (touch) and 1440x900 inside a host shell that Phone & Device Control keeps the host Jarvis orb active on Your devices, hides the duplicate orb via data-ef-concierge=open while Connection Concierge is open, and restores it on close and pagehide.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-single-orb.test.cjs
+    expected:
+      - Your devices keeps host data-ef-concierge unset so the host Jarvis orb stays visible.
+      - Opening Connection Concierge sets host data-ef-concierge=open so #jarvisOrbFab hides.
+      - Closing the Connect sheet or navigating away (pagehide) clears data-ef-concierge and restores the host orb.
+    prerequisites:
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+    installation: never
+
+  - id: phone-control-export-browser
+    name: Phone Control fleet summary, state filter, and native CSV/JSON exports in Chromium
+    purpose: Verify leading-whitespace formula-safe export formatting, fleet summary aggregation, compiled-route auth/owner isolation and GET/HEAD parity on /exports/{summary,devices.{csv,json},history.{csv,json}}, and Chromium 1440x900 and 412x915 summary chips, status filtering, Escape reset, and native CSV/JSON downloads with >= 44px targets.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-control-export-browser.test.cjs
+    expected:
+      - Leading-whitespace and direct spreadsheet formula triggers are neutralized in CSV exports, fleet summary counts stay accurate, and owner identifiers never leak into summary, CSV, or JSON payloads.
+      - Unauthenticated callers receive 401, unsupported query keys receive 400, cross-owner records stay isolated, and valid GET and HEAD requests return consistent X-Export-Count, Content-Length, nosniff, and private no-store headers with native Content-Disposition attachments.
+      - At 1440x900 and 412x915, #deviceSummaryChips updates dynamically, #deviceStatusFilter and #deviceSearch filter the tree and sync CSV/JSON export hrefs, Escape clears active filters, and all controls meet >= 44x44 touch targets with zero horizontal overflow and zero console/page errors.
+    prerequisites:
+      - runner:node-test
+      - runtime:chromium
+      - runtime:store-pinned-toolchain
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+    installation: never

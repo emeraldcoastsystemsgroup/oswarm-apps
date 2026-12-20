@@ -67,9 +67,9 @@ test('production workflow owns a distinct coordinator and never imports an optio
  for(const role of ['reader','source-editor'])assert.ok(binding.allOf.some(permission=>!holds(role,permission)));
  assert.ok(binding.allOf.every(permission=>holds('admin',permission)));
  const persona=read('../'+producer.persona);assert.equal(persona.name,producer.name);assert.equal(persona.agent_id,producer.agentId);
- assert.deepEqual(persona.authorizations,{'creative-studio-library':'auto',creative_produce_next:'approval',creative_produce:'approval',creative_list:'auto'});
- const modes=Object.fromEntries(manifest.tools.filter(tool=>['creative-studio-library','creative_produce_next','creative_produce','creative_list'].includes(tool.name)).map(tool=>[tool.name,tool.defaultAuthMode]));
- assert.deepEqual(modes,{'creative-studio-library':'auto',creative_produce_next:'ask',creative_produce:'ask',creative_list:'auto'});
+ assert.deepEqual(persona.authorizations,{'creative-studio-library':'auto',creative_produce_next:'approval',creative_produce:'approval',creative_approve_story:'approval',creative_prepare_video_edit:'approval',creative_list:'auto'});
+ const modes=Object.fromEntries(manifest.tools.filter(tool=>['creative-studio-library','creative_produce_next','creative_produce','creative_approve_story','creative_prepare_video_edit','creative_list'].includes(tool.name)).map(tool=>[tool.name,tool.defaultAuthMode]));
+ assert.deepEqual(modes,{'creative-studio-library':'auto',creative_produce_next:'ask',creative_produce:'ask',creative_approve_story:'ask',creative_prepare_video_edit:'ask',creative_list:'auto'});
 });
 test('real mounted surfaces/contracts/HTTP edits have one exact binding and matching API tools',()=>{
  const mount='/api/'+APP;
@@ -84,8 +84,17 @@ test('real mounted surfaces/contracts/HTTP edits have one exact binding and matc
  assert.deepEqual(bound('GET',mount+'/stories/jobs'),['app.open','legacy.read']);
  assert.deepEqual(bound('POST',mount+'/stories/next'),['app.open','legacy.execute']);
  assert.deepEqual(bound('POST',mount+'/stories/produce'),['app.open','legacy.execute']);
+ assert.deepEqual(bound('POST',mount+'/stories/jobs/job-id/approve'),['app.open','legacy.execute']);
+ assert.deepEqual(bound('POST',mount+'/stories/jobs/job-id/video-package'),['app.open','legacy.execute']);
+ assert.deepEqual(bound('GET',mount+'/stories/jobs/job-id/video-package/clip.mp4'),['app.open','legacy.read']);
  assert.deepEqual(bound('DELETE',mount+'/stories/jobs/job-id'),['app.open','legacy.execute']);
  assert.deepEqual(bound('GET',mount+'/source-projects/templates'),['app.open','source.read']);
+ assert.deepEqual(bound('GET',mount+'/source-projects/summary'),['app.open','source.read']);
+ for(const ext of ['json','csv','md']){
+  assert.deepEqual(bound('GET',mount+'/source-projects/export.'+ext),['app.open','source.read']);
+  assert.deepEqual(bound('HEAD',mount+'/source-projects/export.'+ext),['app.open','source.read']);
+ }
+ assert.ok(catalog.bindings.http.length<=256,'HTTP bindings must remain within the 256 native catalog cap');
  assert.deepEqual(bound('GET',mount+'/source-projects/owned-id/comments'),['app.open','source.read']);
  assert.deepEqual(bound('POST',mount+'/source-projects/owned-id/comments'),['app.open','source.read','source.change']);
  assert.deepEqual(bound('POST',mount+'/source-projects/owned-id/comments/comment-id/resolve'),['app.open','source.read','source.change']);

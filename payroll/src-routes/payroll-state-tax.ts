@@ -14,9 +14,9 @@
  *                     nothing for a state that taxes wages is the single most
  *                     dangerous thing this module could do.
  *
- * Adding a state = one verified entry in STATE_RULES with its citation. A state
- * we researched and deliberately did NOT ship goes in KNOWN_UNSUPPORTED with the
- * reason, so the decision is not silently re-litigated.
+ * Adding a state = one verified entry in payroll-state-tax-tables-{a,b}.ts with
+ * its citation. A state we researched and deliberately did NOT ship goes in
+ * KNOWN_UNSUPPORTED with the reason, so the decision is not silently re-litigated.
  *
  * SCOPE, stated plainly: this models the ordinary state WITHHOLDING computation
  * for a resident employee. It does NOT model local/city taxes (Indiana counties,
@@ -30,7 +30,30 @@
  * @module payroll-state-tax
  */
 
-import { STANDARD_DEDUCTION_CENTS, type FilingStatus, type TaxBracket, type W4LikeProfile } from './payroll-tax-tables';
+import {
+  FEDERAL_BRACKETS,
+  MEDICARE_RATE,
+  SS_RATE,
+  STANDARD_DEDUCTION_CENTS,
+  type FilingStatus,
+  type W4LikeProfile,
+} from './payroll-tax-tables';
+import {
+  STATE_NAMES,
+  STATE_RULES_A,
+  type PhasedDeduction,
+  type StateBracket,
+  type StateTaxRule,
+  type UnsupportedReason,
+} from './payroll-state-tax-tables-a';
+import { KNOWN_UNSUPPORTED, STATE_RULES_B } from './payroll-state-tax-tables-b';
+import { computeCustomStateAnnualTax, STATE_RULES_C } from './payroll-state-tax-tables-c';
+
+/** Optional federal/FICA withholding context passed from computeTaxes for states that subtract FIT or FICA (AL, MA, OR). */
+export interface StateWithholdingContext {
+  fedWithholdingPeriodCents?: number;
+  ficaPeriodCents?: number;
+}
 
 /** What the engine carries per employee for state withholding. */
 export interface StateTaxProfile {
@@ -49,114 +72,39 @@ export interface StateWithholdingResult {
   warnings: string[];
 }
 
-/** A verified state rule. Absent from STATE_RULES = unsupported, by design. */
-interface StateTaxRule {
+/** Catalog entry describing one verified state withholding rule. */
+export interface StateCatalogEntry {
+  code: string;
+  name: string;
   kind: 'none' | 'flat' | 'brackets';
-  /** kind 'flat': the statutory withholding rate, percent. */
-  ratePct?: number;
-  /** kind 'brackets': annual thresholds in cents, last one Infinity. */
-  brackets?: TaxBracket[];
-  /** Annual state standard deduction by filing status. Applies to BOTH kinds. */
-  standardDeductionCents?: Record<FilingStatus, number>;
-  /** Deduction used instead when the filer is married AND the spouse works. */
-  marriedSpouseWorksDeductionCents?: number;
-  /** Annual value of ONE withholding allowance, cents. */
-  allowanceValueCents?: number;
-  /** State requires the period withholding rounded to the nearest whole dollar. */
-  roundToDollar?: boolean;
+  ratePct: number | null;
+  standardDeductionCents: Record<FilingStatus, number> | null;
+  marriedSpouseWorksDeductionCents: number | null;
+  allowanceValueCents: number;
+  allowanceCreditCents: number;
+  roundToDollar: boolean;
   note: string;
   source: string;
 }
 
-/** A state researched and DELIBERATELY not shipped, with the reason. */
-interface UnsupportedReason { code: string; reason: string; source: string }
+const STATE_RULES: Record<string, StateTaxRule> = { ...STATE_RULES_A, ...STATE_RULES_B, ...STATE_RULES_C };
 
-/**
- * States with NO tax on wage income. Withholding is a known zero.
- *
- * New Hampshire and Washington are here for WAGES specifically: NH's interest
- * and dividends tax is repealed and never reached wages; Washington taxes only
- * certain long-term capital gains, which does not reach payroll.
- */
-const NO_WAGE_INCOME_TAX = ['AK', 'FL', 'NH', 'NV', 'SD', 'TN', 'TX', 'WA', 'WY'];
-
-/**
- * Verified per-state rules. ONLY add an entry backed by a retrieved primary
- * source, and put that citation in `source`. An unverified state must stay
- * absent so it reports unsupported instead of quietly withholding a wrong amount.
- */
-const STATE_RULES: Record<string, StateTaxRule> = {
-  ...Object.fromEntries(NO_WAGE_INCOME_TAX.map((code) => [code, {
-    kind: 'none',
-    note: 'No state tax on wage income.',
-    source: 'State statute — no wage income tax.',
-  } as StateTaxRule])),
-
-  /* ── PENNSYLVANIA — flat, and genuinely bare: no deduction, no exemption. ── */
-  PA: {
-    kind: 'flat',
-    ratePct: 3.07,
-    note: 'Flat 3.07% of compensation; Pennsylvania provides no standard deduction and no personal exemption.',
-    source: 'PA Dept. of Revenue, Personal Income Tax (retrieved 2026-08-01): "levied at the rate of 3.07 percent"; "does not provide for a standard deduction or personal exemption."',
-  },
-
-  /* ── ILLINOIS — flat 4.95%, each IL-W-4 allowance shelters $2,925. ───────── */
-  IL: {
-    kind: 'flat',
-    ratePct: 4.95,
-    allowanceValueCents: 292_500,
-    note: 'Flat 4.95%. Each IL-W-4 allowance shelters $2,925 of annual wages.',
-    source: 'IL DOR tax rates ("4.95 percent of net income") + Informational Bulletin FY 2026-15: "The personal exemption amount for tax year 2026 will increase to $2,925."',
-  },
-
-  /* ── KENTUCKY — flat 3.5% after a status-independent $3,360 deduction. ──── */
-  KY: {
-    kind: 'flat',
-    ratePct: 3.5,
-    standardDeductionCents: { single: 336_000, married: 336_000, hoh: 336_000 },
-    note: 'Flat 3.5% after a $3,360 annual standard deduction (identical for every filing status).',
-    // The DOR's own formula PDF prints the STALE 2025 figure ($3,270) in its header while its worked
-    // examples use $3,360 ($39,240 − $3,360 = $35,880). $3,360 matches the DOR news release and the
-    // form's arithmetic, so $3,360 is what ships.
-    source: 'KY DOR 2026 Withholding Tax Formula 42A003(TCF)(10-2025): "2026 Kentucky Tax Rate 3.5% of taxable income"; KY DOR release: "the standard deduction for 2026 is $3,360, an increase of $90."',
-  },
-
-  /* ── MISSOURI — progressive, deduction tracks the federal amounts. ──────── */
-  MO: {
-    kind: 'brackets',
-    brackets: [
-      { upToCents: 134_800, rate: 0.000 }, // to $1,348
-      { upToCents: 269_600, rate: 0.020 }, // to $2,696
-      { upToCents: 404_400, rate: 0.025 }, // to $4,044
-      { upToCents: 539_200, rate: 0.030 }, // to $5,392
-      { upToCents: 674_000, rate: 0.035 }, // to $6,740
-      { upToCents: 808_800, rate: 0.040 }, // to $8,088
-      { upToCents: 943_600, rate: 0.045 }, // to $9,436
-      { upToCents: Infinity, rate: 0.047 },
-    ],
-    // Missouri's deductions equal the federal ones — reference the federal
-    // constant so a federal update carries instead of drifting.
-    standardDeductionCents: STANDARD_DEDUCTION_CENTS,
-    marriedSpouseWorksDeductionCents: STANDARD_DEDUCTION_CENTS.single,
-    roundToDollar: true,
-    note: 'Eight graduated brackets, 0%–4.70%, after a standard deduction tracking the federal amounts. Withholding rounds to the nearest whole dollar.',
-    source: 'MO DOR 2026 Missouri Withholding Tax Formula (retrieved + text-extracted 2026-08-01): annual table "$0.00 to $1,348.00 … 9,436.01 and over" at "0.00% 2.00% 2.50% 3.00% 3.50% 4.00% 4.50% 4.70%"; deductions "Single: $16,100 / Married and Spouse Works: $16,100 / Married and Spouse Does Not Work: $32,200 / Head of Household: $24,150".',
-  },
-};
-
-/** Researched states deliberately NOT shipped, so the decision is on the record. */
-const KNOWN_UNSUPPORTED: UnsupportedReason[] = [
-  {
-    code: 'IN',
-    reason: 'The state rate is a verified flat 2.95%, but Indiana also levies a MANDATORY county income tax (0.5%–2.95% by county of residence) plus WH-4 exemption constants. A state-only entry would under-withhold every Indiana employee, so the county table has to come first.',
-    source: 'IN DOR Departmental Notice #1 (R46/01-26): "For 2026, the state adjusted gross income tax rate for individuals is 2.95%," with a worked example showing state AND county tax withheld.',
-  },
-  {
-    code: 'NC',
-    reason: 'North Carolina sets its wage-WITHHOLDING rate deliberately higher than the individual income tax rate. The 2026 statutory rate (3.99%) is verified, but the withholding rate could not be confirmed from the NC-30 primary source — shipping the tax rate would be a guess in the under-withholding direction.',
-    source: 'NCDOR Tax Rate Schedules (statutory rate verified); NC-30 withholding rate NOT confirmed.',
-  },
-];
+/** Default annual 2026 federal withholding when standalone callers omit fedWithholdingPeriodCents (used by AL/OR). */
+function defaultAnnualFedCents(annualGrossCents: number, w4: W4LikeProfile): number {
+  const status: FilingStatus = w4.filingStatus;
+  const std = w4.step2 ? STANDARD_DEDUCTION_CENTS[status] / 2 : STANDARD_DEDUCTION_CENTS[status];
+  const taxable = Math.max(0, annualGrossCents - std);
+  const brackets = FEDERAL_BRACKETS[status] || FEDERAL_BRACKETS.single;
+  const divisor = w4.step2 ? 2 : 1;
+  let tax = 0, prev = 0;
+  for (const b of brackets) {
+    const top = b.upToCents === Infinity ? Infinity : b.upToCents / divisor;
+    if (taxable <= top) { tax += Math.max(0, taxable - prev) * b.rate; break; }
+    tax += (top - prev) * b.rate;
+    prev = top;
+  }
+  return tax;
+}
 
 /** Round to whole cents, half-up. */
 function cents(v: number): number {
@@ -170,29 +118,115 @@ function safe(v: unknown, fallback = 0): number {
 }
 
 /** Progressive tax over annual taxable income against a state schedule. */
-function stateBracketTax(annualCents: number, brackets: TaxBracket[]): number {
+function stateBracketTax(annualCents: number, brackets: StateBracket[], rule?: StateTaxRule): number {
   if (!(annualCents > 0)) return 0;
+  let lookup = annualCents;
+  if (rule?.midrangeLookupBelowCents && lookup < rule.midrangeLookupBelowCents) {
+    lookup = Math.floor(lookup / 10_000) * 10_000 + 5_000;
+  }
+  const rec = rule?.recaptureBand;
+  if (rec && lookup >= rec.startCents && lookup <= rec.endCents) {
+    const band = Math.floor((lookup - rec.startCents) / rec.stepCents);
+    return Math.max(0, lookup * rec.rate - (rec.baseMinusCents - band * rec.stepMinusCents));
+  }
   let tax = 0;
   let prevTop = 0;
   for (const b of brackets) {
-    const slice = Math.min(annualCents, b.upToCents) - prevTop;
+    if (lookup <= b.upToCents) {
+      if (b.minusAdjustmentCents !== undefined) return Math.max(0, lookup * b.rate - b.minusAdjustmentCents);
+      if (b.baseTaxCents !== undefined) return b.baseTaxCents + Math.max(0, lookup - prevTop) * b.rate;
+      const slice = lookup - prevTop;
+      if (slice > 0) tax += slice * b.rate;
+      break;
+    }
+    const slice = b.upToCents - prevTop;
     if (slice > 0) tax += slice * b.rate;
-    if (annualCents <= b.upToCents) break;
     prevTop = b.upToCents;
   }
   return tax;
 }
 
+/** Resolve the active bracket schedule for a progressive state rule. */
+function resolveBrackets(rule: StateTaxRule, w4: W4LikeProfile): StateBracket[] {
+  if (w4.filingStatus === 'married' && w4.step2 === true && rule.marriedSpouseWorksBrackets) {
+    return rule.marriedSpouseWorksBrackets;
+  }
+  if (rule.bracketsByStatus) {
+    const status: FilingStatus = (w4.filingStatus === 'married' && w4.step2 === true && rule.marriedSpouseWorksUsesSingleBrackets)
+      ? 'single' : w4.filingStatus;
+    return rule.bracketsByStatus[status] || rule.bracketsByStatus.single;
+  }
+  return rule.brackets || [];
+}
+
+/** Resolve top-income flat-rate recapture override (e.g. NY Method III), or null. */
+function topFlatTax(rule: StateTaxRule, w4: W4LikeProfile, annualNetCents: number): number | null {
+  if (!rule.topFlatRateByStatus || !(annualNetCents > 0)) return null;
+  const status: FilingStatus = (w4.filingStatus === 'married' && w4.step2 === true && rule.marriedSpouseWorksUsesSingleBrackets)
+    ? 'single' : w4.filingStatus;
+  const tiers = rule.topFlatRateByStatus[status] || rule.topFlatRateByStatus.single;
+  let rate: number | null = null;
+  for (const tier of tiers) if (annualNetCents >= tier.minCents) rate = tier.rate;
+  return rate === null ? null : annualNetCents * rate;
+}
+
+/** Check annual gross low-income exemption ceiling (e.g. CA Table 1). */
+function isLowIncomeExempt(rule: StateTaxRule, profile: StateTaxProfile, w4: W4LikeProfile, annualGrossCents: number): boolean {
+  const lim = rule.lowIncomeExemptionCents;
+  if (!lim) return false;
+  const spouseWorks = w4.filingStatus === 'married' && w4.step2 === true;
+  const singleForAllow = lim.marriedSingleAllowanceUsesSingle && w4.filingStatus === 'married' && safe(profile?.allowances) <= 1;
+  const status: FilingStatus = (spouseWorks || singleForAllow) ? 'single' : w4.filingStatus;
+  return annualGrossCents <= lim[status];
+}
+
+/** Linear phase-out standard deduction: full base up to start, zero at/above end. */
+function phasedDeductionCents(p: PhasedDeduction, annualGrossCents: number): number {
+  if (annualGrossCents <= p.startCents) return p.baseCents;
+  if (annualGrossCents >= p.endCents) return 0;
+  return Math.round(p.baseCents * ((p.endCents - annualGrossCents) / (p.endCents - p.startCents)));
+}
+
+/** Linear phase-out annual tax credit (e.g. Utah Pub 14 base allowance minus 1.3% over threshold). */
+function phasedCreditCents(rule: StateTaxRule, w4: W4LikeProfile, annualGrossCents: number): number {
+  if (!rule.phasedCreditByStatus) return 0;
+  const spouseWorks = w4.filingStatus === 'married' && w4.step2 === true;
+  const status: FilingStatus = (spouseWorks && rule.marriedSpouseWorksUsesSingleBrackets) ? 'single' : w4.filingStatus;
+  const c = rule.phasedCreditByStatus[status] || rule.phasedCreditByStatus.single;
+  return Math.max(0, c.baseCents - Math.max(0, annualGrossCents - c.thresholdCents) * c.phaseoutRate);
+}
+
 /** The annual deduction + allowance shelter for a filer under a rule. */
-function shelterCents(rule: StateTaxRule, profile: StateTaxProfile, w4: W4LikeProfile): number {
+function shelterCents(
+  rule: StateTaxRule,
+  profile: StateTaxProfile,
+  w4: W4LikeProfile,
+  annualGrossCents: number,
+  annualFicaCents: number,
+): number {
+  const spouseWorks = w4.filingStatus === 'married' && w4.step2 === true;
+  const allowances = safe(profile?.allowances);
   let deduction = 0;
   if (rule.standardDeductionCents) {
-    const spouseWorks = w4.filingStatus === 'married' && w4.step2 === true;
-    deduction = spouseWorks && rule.marriedSpouseWorksDeductionCents !== undefined
+    const singleForAllow = rule.marriedSingleAllowanceUsesSingleStdDed && w4.filingStatus === 'married' && allowances <= 1;
+    deduction = (spouseWorks && rule.marriedSpouseWorksDeductionCents !== undefined)
       ? rule.marriedSpouseWorksDeductionCents
-      : safe(rule.standardDeductionCents[w4.filingStatus]);
+      : singleForAllow ? safe(rule.standardDeductionCents.single) : safe(rule.standardDeductionCents[w4.filingStatus]);
   }
-  return deduction + safe(rule.allowanceValueCents) * safe(profile?.allowances);
+  if (rule.phasedDeductionByStatus) {
+    const status: FilingStatus = (spouseWorks && rule.marriedSpouseWorksUsesSingleBrackets) ? 'single' : w4.filingStatus;
+    const sched = rule.phasedDeductionByStatus[status] || rule.phasedDeductionByStatus.single;
+    deduction += phasedDeductionCents(sched, annualGrossCents);
+  }
+  if (rule.pctStandardDeduction && (!rule.pctStandardDeduction.requiresAllowance || allowances >= 1)) {
+    deduction += Math.min(rule.pctStandardDeduction.maxCents, annualGrossCents * rule.pctStandardDeduction.rate);
+  }
+  if (rule.ficaDeductionCapCents) {
+    deduction += Math.min(rule.ficaDeductionCapCents, Math.max(0, annualFicaCents));
+  }
+  const allowAllowed = rule.allowanceCutoffAnnualCents === undefined || annualGrossCents <= rule.allowanceCutoffAnnualCents;
+  const allowBase = allowAllowed && allowances >= 1 ? safe(rule.allowanceBaseWhenClaimedCents) : 0;
+  return deduction + allowBase + (allowAllowed ? safe(rule.allowanceValueCents) * allowances : 0);
 }
 
 /**
@@ -202,10 +236,10 @@ function shelterCents(rule: StateTaxRule, profile: StateTaxProfile, w4: W4LikePr
  * @param code - Two-letter state code (case-insensitive).
  * @returns supported flag, rule kind, and a human-readable note.
  */
-export function stateSupport(code: string): { supported: boolean; kind: string; note: string } {
+export function stateSupport(code: string): { supported: boolean; kind: string; note: string; source: string } {
   const key = String(code || '').toUpperCase();
   const rule = STATE_RULES[key];
-  if (rule) return { supported: true, kind: rule.kind, note: rule.note };
+  if (rule) return { supported: true, kind: rule.kind, note: rule.note, source: rule.source };
   const known = KNOWN_UNSUPPORTED.find((u) => u.code === key);
   return {
     supported: false,
@@ -213,6 +247,7 @@ export function stateSupport(code: string): { supported: boolean; kind: string; 
     note: known
       ? `Not supported by design: ${known.reason}`
       : 'No verified withholding table for this state — the flat rate entered on the employee is used. Verify it against the state’s withholding publication.',
+    source: known ? known.source : 'No verified state withholding publication loaded for this state.',
   };
 }
 
@@ -230,6 +265,7 @@ export function stateWithholding(
   taxablePeriodCents: number,
   w4: W4LikeProfile,
   periodsPerYear: number,
+  taxCtx?: StateWithholdingContext,
 ): StateWithholdingResult {
   const taxable = safe(taxablePeriodCents);
   const periods = safe(periodsPerYear, 26) || 26;
@@ -249,23 +285,65 @@ export function stateWithholding(
     return { cents: cents((taxable * rate) / 100), supported: false, warnings };
   }
 
-  if (rule.kind === 'none') return { cents: 0, supported: true, warnings: [] };
+  const ruleWarnings = rule.localTaxWarning ? [rule.localTaxWarning] : [];
+  if (rule.kind === 'none') return { cents: 0, supported: true, warnings: ruleWarnings };
 
-  const annual = Math.max(0, taxable * periods - shelterCents(rule, profile, w4));
-  const annualTax = rule.kind === 'flat'
-    ? annual * (safe(rule.ratePct) / 100)
-    : stateBracketTax(annual, rule.brackets || []);
-  const perPeriod = annualTax / periods;
+  const annualGross = taxable * periods;
+  const allowances = safe(profile?.allowances);
+  if (isLowIncomeExempt(rule, profile, w4, annualGross)) return { cents: 0, supported: true, warnings: ruleWarnings };
+  if (rule.lowIncomeWithAllowancesCents && allowances >= 1 && annualGross < rule.lowIncomeWithAllowancesCents) {
+    return { cents: 0, supported: true, warnings: ruleWarnings };
+  }
+  const annualFed = taxCtx?.fedWithholdingPeriodCents !== undefined
+    ? safe(taxCtx.fedWithholdingPeriodCents) * periods : defaultAnnualFedCents(annualGross, w4);
+  const customAnnual = computeCustomStateAnnualTax(code, annualGross, annualFed, allowances, w4);
+  if (customAnnual !== null) {
+    const perPeriod = customAnnual / periods;
+    return { cents: rule.roundToDollar ? cents(perPeriod / 100) * 100 : cents(perPeriod), supported: true, warnings: ruleWarnings };
+  }
+  const annualFica = taxCtx?.ficaPeriodCents !== undefined
+    ? safe(taxCtx.ficaPeriodCents) * periods : annualGross * (SS_RATE + MEDICARE_RATE);
+  const annual = Math.max(0, annualGross - shelterCents(rule, profile, w4, annualGross, annualFica));
+  const topOverride = topFlatTax(rule, w4, annual);
+  const rawAnnualTax = topOverride !== null
+    ? topOverride
+    : rule.kind === 'flat'
+      ? annual * (safe(rule.ratePct) / 100)
+      : stateBracketTax(annual, resolveBrackets(rule, w4), rule);
+  const grossAnnualTax = rule.roundAnnualGrossTaxToDollar ? cents(rawAnnualTax / 100) * 100 : rawAnnualTax;
+  const hohCredit = w4.filingStatus === 'hoh' ? safe(rule.hohAnnualCreditCents) : 0;
+  const credits = safe(rule.allowanceCreditCents) * allowances + phasedCreditCents(rule, w4, annualGross) + hohCredit;
+  const perPeriod = Math.max(0, grossAnnualTax - credits) / periods;
   return {
     cents: rule.roundToDollar ? cents(perPeriod / 100) * 100 : cents(perPeriod),
     supported: true,
-    warnings: [],
+    warnings: ruleWarnings,
   };
 }
 
 /** The states this build computes without an operator-supplied rate. */
 export function supportedStates(): string[] {
   return Object.keys(STATE_RULES).sort();
+}
+
+/** Full verified state catalog with primary-source citations, sorted by state code. */
+export function stateCatalog(): StateCatalogEntry[] {
+  return supportedStates().map((code) => {
+    const rule = STATE_RULES[code];
+    return {
+      code,
+      name: STATE_NAMES[code] || code,
+      kind: rule.kind,
+      ratePct: rule.kind === 'flat' ? safe(rule.ratePct) : rule.kind === 'none' ? 0 : null,
+      standardDeductionCents: rule.standardDeductionCents ? { ...rule.standardDeductionCents } : null,
+      marriedSpouseWorksDeductionCents: rule.marriedSpouseWorksDeductionCents ?? null,
+      allowanceValueCents: safe(rule.allowanceValueCents),
+      allowanceCreditCents: safe(rule.allowanceCreditCents),
+      roundToDollar: rule.roundToDollar === true,
+      note: rule.note,
+      source: rule.source,
+    };
+  });
 }
 
 /** States researched and deliberately not shipped, with reasons. */

@@ -21,6 +21,10 @@ const DSPEngine = require('../lib/dsp_engine.js');
 const { decodeAudioBuffer, encodeMixdownOutput } = require('../lib/audio_io.js');
 const { authorizeRequest } = require('../lib/security.js');
 const { MACRO_PRESETS, selectTargetStems, applyStemInstruction, buildStemDirectives } = require('./audio-macro-presets.js');
+const {
+  validateExportQuery, parseCatalogFilter, stemsToMixSheetCsv, mixdownsToCsv,
+  buildSessionReportJson, summarizeAudioStudio, buildProjectsCatalogJson,
+} = require('../lib/session_export.js');
 
 const EDITING_CONTRACT = {
   contractVersion: '2.1.0',
@@ -475,6 +479,90 @@ function registerConciergeAndRenderRoutes(router, ctx, repo, blobStore) {
   });
 }
 
+function registerProjectExportRoutes(router, ctx, repo) {
+  const mixSheetHandler = async (req, res) => {
+    const actor = await authorizeRequest(ctx, req, res, 'editor.read');
+    if (!actor) return;
+    const valid = validateExportQuery(req.query);
+    if (!valid.ok) return res.status(400).json({ error: valid.error, message: valid.message });
+    const project = await repo.getProject(actor, req.params.id);
+    if (!project) return res.status(404).json({ error: 'project_not_found' });
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="audio-mix-sheet.csv"');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(stemsToMixSheetCsv(project));
+  };
+
+  const mixdownsCsvHandler = async (req, res) => {
+    const actor = await authorizeRequest(ctx, req, res, 'editor.read');
+    if (!actor) return;
+    const valid = validateExportQuery(req.query);
+    if (!valid.ok) return res.status(400).json({ error: valid.error, message: valid.message });
+    const project = await repo.getProject(actor, req.params.id);
+    if (!project) return res.status(404).json({ error: 'project_not_found' });
+    const mixdowns = await repo.listMixdowns(actor, project.id);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="audio-mixdowns.csv"');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(mixdownsToCsv(mixdowns));
+  };
+
+  const reportJsonHandler = async (req, res) => {
+    const actor = await authorizeRequest(ctx, req, res, 'editor.read');
+    if (!actor) return;
+    const valid = validateExportQuery(req.query);
+    if (!valid.ok) return res.status(400).json({ error: valid.error, message: valid.message });
+    const project = await repo.getProject(actor, req.params.id);
+    if (!project) return res.status(404).json({ error: 'project_not_found' });
+    const mixdowns = await repo.listMixdowns(actor, project.id);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="audio-session-report.json"');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(JSON.stringify(buildSessionReportJson(project, mixdowns), null, 2));
+  };
+
+  router.get('/projects/:id/mix-sheet.csv', mixSheetHandler);
+  router.head('/projects/:id/mix-sheet.csv', mixSheetHandler);
+  router.get('/projects/:id/mixdowns.csv', mixdownsCsvHandler);
+  router.head('/projects/:id/mixdowns.csv', mixdownsCsvHandler);
+  router.get('/projects/:id/report.json', reportJsonHandler);
+  router.head('/projects/:id/report.json', reportJsonHandler);
+}
+
+function registerCatalogExportRoutes(router, ctx, repo) {
+  const summaryHandler = async (req, res) => {
+    const actor = await authorizeRequest(ctx, req, res, 'editor.read');
+    if (!actor) return;
+    const valid = validateExportQuery(req.query);
+    if (!valid.ok) return res.status(400).json({ error: valid.error, message: valid.message });
+    const [projects, mixdowns] = await Promise.all([repo.listProjects(actor), repo.listMixdowns(actor)]);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.json(summarizeAudioStudio(projects, mixdowns, MACRO_PRESETS));
+  };
+
+  const catalogExportHandler = async (req, res) => {
+    const actor = await authorizeRequest(ctx, req, res, 'editor.read');
+    if (!actor) return;
+    const parsed = parseCatalogFilter(req.query);
+    if (!parsed.ok) return res.status(400).json({ error: parsed.error, message: parsed.message });
+    const [projects, mixdowns] = await Promise.all([repo.listProjects(actor), repo.listMixdowns(actor)]);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="audio-sessions-catalog.json"');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(`${JSON.stringify(buildProjectsCatalogJson(projects, mixdowns, MACRO_PRESETS, parsed), null, 2)}\n`);
+  };
+
+  router.get('/catalog/summary', summaryHandler);
+  router.head('/catalog/summary', summaryHandler);
+  router.get('/catalog/export.json', catalogExportHandler);
+  router.head('/catalog/export.json', catalogExportHandler);
+}
+
 function createAudioEditorRoutes(ctx) {
   const router = createRouter();
   const pkgDir = ctx?.appPackageDir || path.resolve(__dirname, '..');
@@ -499,6 +587,8 @@ function createAudioEditorRoutes(ctx) {
 
   registerProjectReadAndMutationRoutes(router, ctx, repo, blobStore);
   registerConciergeAndRenderRoutes(router, ctx, repo, blobStore);
+  registerProjectExportRoutes(router, ctx, repo);
+  registerCatalogExportRoutes(router, ctx, repo);
 
   router.post('/projects/:id/stems', jsonMiddleware({ limit: '50mb' }), async (req, res) => {
     const actor = await authorizeRequest(ctx, req, res, 'editor.change');

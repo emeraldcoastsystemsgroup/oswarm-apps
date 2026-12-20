@@ -123,6 +123,7 @@ test('a release over nothing drops the object to the floor and the event says so
   const sim = explored();
   const plate = E.objectById(sim.scene, 'plate-1');
   sim.unit.base = { ...sim.unit.base, x: 1.25, y: 2.95, yaw: Math.PI / 2, liftZ: 0.85 };
+  sim.roverTruth = { x: 1.25, y: 2.95, yaw: Math.PI / 2 };
   sim.unit.q = [...E.READY_Q];
   sim.moveArmToWorldPose(E.toolDown(plate.pose.x, plate.pose.y, plate.pose.z, 0), 0, 0.2);
   sim.advance(8000);

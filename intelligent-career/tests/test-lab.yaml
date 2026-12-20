@@ -1,0 +1,30 @@
+version: 1
+cases:
+  - id: toolbar-contract
+    name: Intelligent Career ADR-141 group toolbar, setup readiness, and connector contract
+    purpose: Verify Intelligent Career stays code-free, borrows unique valid surfaces from all three required members (including Goals and Interviews), maps every Setup step to a declared member readiness probe and borrowed fix surface, and limits optional connectors to the members' union.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/toolbar.test.cjs] }
+    expected:
+      - Intelligent Career declares zero routes, bots, tools, migrations, workflows, or smoke checks of its own, carries zero executable directories on disk, matches audits/intelligent-career.json and marketplace.json versions, and pins chatBot to career-concierge.
+      - Every borrowed toolbar tile (including career-interviews in Job Search) and every Setup readiness probe and fix surface resolves uniquely on its owning active member manifest with safe same-origin URLs and member authorization.yaml <= 256 HTTP bindings without ambiguous collisions.
+      - Optional connectors match the exact union of career-hunter, portrait-studio, and social declarations with zero catalog widening.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: career-ribbon-browser
+    name: Intelligent Career ribbon and Setup readiness browser E2E
+    purpose: Synthesize the Intelligent Career ADR-141 ribbon and five-step Setup readiness panel from intelligent-career/oshal-app.yaml and its three required member manifests and verify default Home open, Goals and Interviews navigation, fail-closed Setup readiness and fix jumps, inert XSS escaping, >= 44px controls, and zero overflow at 1440x900 desktop and 412x915 phone.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/career-ribbon-browser.test.cjs] }
+    expected:
+      - Skip-link targets focusable main landmark, default screen opens Career Home, band summary chips and filtered-empty Clear filters work cleanly, Escape closes the mobile drawer restoring focus and aria-expanded, and XSS filter input stays inert.
+      - Toolbar switches to Goals, Interviews, Download my data, Portrait Studio, and Social Workspace, Setup jumps to each step's borrowed fix surface, unready/non-boolean/503 probes stay fail-closed with hostile detail rendered as inert literal text, and member/readiness responses carry private no-store and nosniff headers.
+      - All visible controls measure >= 44px tall and mobile filter input >= 16px with zero horizontal overflow and zero unexpected console or page errors at 1440x900 and 412x915.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never

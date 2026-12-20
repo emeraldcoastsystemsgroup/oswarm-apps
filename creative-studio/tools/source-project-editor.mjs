@@ -46,6 +46,80 @@ function briefEditValues(kind,snapshot){
  return values;
 }
 
+function buildExportUrl(base,ext,filter){
+ const params=new URLSearchParams();
+ if(filter.aspectRatio)params.set('aspectRatio',filter.aspectRatio);
+ if(filter.q.trim())params.set('q',filter.q.trim());
+ const qs=params.toString();
+ return `${base}/export.${ext}${qs?'?'+qs:''}`;
+}
+
+function renderSourceLibraryState(ui, filter, allProjects, summaryStats, onOpen, onPaint) {
+  for (const [ext, a] of ui.links) a.href = buildExportUrl(ui.base, ext, filter);
+  const hasFilter = Boolean(filter.aspectRatio || filter.q.trim());
+  ui.bar.hidden = !allProjects.length;
+  ui.clearBtn.hidden = !hasFilter;
+  const needle = filter.q.trim().toLowerCase();
+  const filtered = allProjects.filter(p =>
+    (!filter.aspectRatio || (p.aspectRatio || '16:9') === filter.aspectRatio) &&
+    (!needle || `${p.title} ${p.notes || ''} ${(p.scenes || []).map(s => `${s.title} ${s.text}`).join(' ')}`.toLowerCase().includes(needle))
+  );
+  const totalScenes = filtered.reduce((n, p) => n + (p.sceneCount ?? p.scenes?.length ?? 0), 0);
+  const totalSec = filtered.reduce((n, p) => n + (p.totalDurationSeconds ?? 0), 0);
+  ui.meta.textContent = allProjects.length ? `${filtered.length} of ${allProjects.length} brief(s) · ${totalScenes} scene(s) · ${totalSec}s` : '';
+  ui.chips.replaceChildren();
+  const ratioCounts = summaryStats?.countsByAspectRatio || {};
+  if (allProjects.length) {
+    const addChip = (ratio, label) => {
+      const b = make('button', 'source-lib-chip', label);
+      b.type = 'button';
+      b.dataset.sourceRatioChip = ratio || 'all';
+      b.setAttribute('aria-pressed', String(filter.aspectRatio === ratio));
+      b.onclick = () => { filter.aspectRatio = ratio; onPaint(); };
+      ui.chips.append(b);
+    };
+    addChip('', `All (${allProjects.length})`);
+    for (const r of ['16:9', '9:16', '1:1', '4:5']) {
+      if ((ratioCounts[r] || 0) > 0 || filter.aspectRatio === r) addChip(r, `${r} (${ratioCounts[r] || 0})`);
+    }
+  }
+  ui.exportsRow.hidden = !allProjects.length;
+  ui.list.replaceChildren();
+  for (const item of filtered) {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'source-library-row';
+    row.textContent = item.title + ' · revision ' + item.revision;
+    row.onclick = () => onOpen(item.id);
+    ui.list.append(row);
+  }
+  if (!allProjects.length) ui.list.textContent = 'No saved source projects yet.';
+  else if (!filtered.length) ui.list.textContent = 'No saved source projects match the active filter.';
+}
+
+function createSourceLibraryController({ base, list, onOpen }) {
+  const bar = make('div', 'source-lib-toolbar'); bar.id = 'sourceLibraryToolbar'; bar.hidden = true;
+  const meta = make('p', 'source-lib-meta', ''); meta.id = 'sourceLibraryMeta'; meta.setAttribute('role', 'status');
+  const searchRow = make('div', 'source-lib-search-row');
+  const input = make('input', ''); input.id = 'sourceFilterInput'; input.type = 'search'; input.placeholder = 'Filter saved briefs…'; input.setAttribute('aria-label', 'Filter saved briefs');
+  const clearBtn = make('button', '', 'Clear'); clearBtn.id = 'sourceFilterClearBtn'; clearBtn.type = 'button'; clearBtn.hidden = true;
+  searchRow.append(input, clearBtn);
+  const chips = make('div', 'source-lib-chips'); chips.id = 'sourceFilterChips';
+  const exportsRow = make('div', 'source-lib-exports'); exportsRow.id = 'sourceExportLinks';
+  const links = [['json', 'Export JSON'], ['csv', 'Export CSV'], ['md', 'Export Markdown']].map(([ext, label]) => {
+    const a = make('a', 'source-export-link', label); a.dataset.sourceExport = ext; a.href = buildExportUrl(base, ext, { aspectRatio: '', q: '' }); exportsRow.append(a); return [ext, a];
+  });
+  bar.append(meta, searchRow, chips, exportsRow);
+  const filter = { aspectRatio: '', q: '' }; let allProjects = []; let summaryStats = null;
+  const ui = { base, bar, meta, clearBtn, chips, exportsRow, links, list };
+  const paint = () => renderSourceLibraryState(ui, filter, allProjects, summaryStats, onOpen, paint);
+  const reset = () => { filter.aspectRatio = ''; filter.q = ''; input.value = ''; paint(); input.focus(); };
+  input.addEventListener('input', () => { filter.q = input.value; paint(); });
+  input.addEventListener('keydown', e => { if (e.key === 'Escape' && input.value) { e.preventDefault(); e.stopPropagation(); reset(); } });
+  clearBtn.onclick = reset;
+  return { bar, setData(projects, summary) { allProjects = projects || []; summaryStats = summary || null; paint(); } };
+}
+
 export function installSourceEditor({app,kind,viewport,navigation,header,foundation,readBrief,writeBrief,message,onChange=()=>{},onProjectLoaded=()=>{},primary=null,menu:pageRows=()=>[],tools={}}){
  const base='/api/'+app+'/source-projects';let id=null,revision=0,baseline=null,scenes=[],selected=null,busy=false,epoch=0,pending=null,draftId='brief:'+crypto.randomUUID(),undo=[],redo=[],autosaveTimer=0,autosaveBlocked=false;
  const read=()=>{const b=readBrief(),out={version:1,kind,title:b.title,notes:b.notes,sourceUrl:b.sourceUrl,mode:b.mode,scenes:scenes.map(copyScene)};if(b.aspectRatio)out.aspectRatio=b.aspectRatio;if(b.brandKit)out.brandKit=clone(b.brandKit);return out;};
@@ -72,7 +146,9 @@ export function installSourceEditor({app,kind,viewport,navigation,header,foundat
   ...(tools.resize?[{label:'Resize',run:()=>tools.resize(),disabled:busy}]:[]),
   ...(tools.schedule?[{label:'Schedule',run:()=>tools.schedule(),disabled:busy}]:[]),
  ]);
- const library=document.createElement('section'),list=document.createElement('div'),libraryTitle=document.createElement('h2');libraryTitle.textContent='Saved source projects';library.append(libraryTitle,list);navigation.prepend(library);
+ const library=document.createElement('section'),list=document.createElement('div'),libraryTitle=document.createElement('h2');libraryTitle.textContent='Saved source projects';
+ const libraryCtrl=createSourceLibraryController({base,list,onOpen:projectId=>open(projectId).catch(error=>status(error.message))});
+ library.append(libraryTitle,libraryCtrl.bar,list);navigation.prepend(library);
  const story=document.createElement('section'),storyTitle=document.createElement('h2'),sceneList=document.createElement('div'),add=document.createElement('button');story.className='source-story';storyTitle.textContent='Storyboard';add.type='button';add.textContent='Add scene';sceneList.className='source-scenes';story.append(storyTitle,sceneList,add);viewport.append(story);
  add.onclick=()=>{if(busy)return;if(scenes.length>=32){status('A source project can contain at most 32 scenes.');return;}checkpoint();const scene={id:crypto.randomUUID(),title:'Scene '+(scenes.length+1),text:'',duration:5};scenes.push(scene);selected=scene.id;notify();scheduleAutosave();};
  function checkpoint(){const value=read();if(!undo.length||signature(undo.at(-1))!==signature(value)){undo.push(value);if(undo.length>50)undo.shift();}redo=[];}
@@ -95,7 +171,7 @@ export function installSourceEditor({app,kind,viewport,navigation,header,foundat
  function notify(){const isDirty=dirty();savedCaption.textContent=busy?'Saving…':id?(isDirty?'Unsaved changes':'Saved'):'';undoButton.disabled=busy||!undo.length;redoButton.disabled=busy||!redo.length;add.disabled=busy||scenes.length>=32;const key=JSON.stringify([scenes,selected,busy]);if(key!==drawnScenes){drawnScenes=key;renderScenes();}previous=read();foundation()?.refresh();onChange();}
  let previous=read();
  for(const field of viewport.querySelectorAll('#title,#notes'))field.addEventListener('input',()=>{autosaveBlocked=false;if(signature(previous)!==signature(read())){undo.push(previous);if(undo.length>50)undo.shift();redo=[];previous=read();}notify();scheduleAutosave();});
- async function refreshLibrary(){try{const data=await api();list.replaceChildren();for(const item of data.projects){const row=document.createElement('button');row.type='button';row.className='source-library-row';row.textContent=item.title+' · revision '+item.revision;row.onclick=()=>open(item.id).catch(error=>status(error.message));list.append(row);}if(!data.projects.length)list.textContent='No saved source projects yet.';}catch(error){list.textContent='Saved sources unavailable: '+error.message;}}
+ async function refreshLibrary(){try{try{const sum=await api('/summary');if(Array.isArray(sum.projects)){libraryCtrl.setData(sum.projects,sum);return;}}catch{}const data=await api();libraryCtrl.setData(data.projects||[],null);}catch(error){list.textContent='Saved sources unavailable: '+error.message;}}
  async function mayReplace(){return !dirty()||confirmInPage({title:'Discard unsaved changes?',text:'Your unsaved source changes are lost if you open another project.',action:'Discard'});}
  async function open(nextId,{fromAssistant=false}={}){
   if(busy)throw Error('Wait for the current source operation.');clearAutosave();const original=signature(read()),originalPending=foundation()?.hasPending();if(!fromAssistant&&!await mayReplace())return;const loading=++epoch;busy=true;notify();
@@ -121,7 +197,9 @@ export function installSourceEditor({app,kind,viewport,navigation,header,foundat
  function applyProperty(key,value,expected){if(expected.documentId!==(id??draftId)||expected.revision!==revision||expected.selection.ids[0]!==selected)throw Error('The source selection changed.');const scene=scenes.find(v=>v.id===selected);if(!scene)throw Error('Select a scene first.');const field={sceneTitle:'title',sceneText:'text',sceneDuration:'duration'}[key];if(!field)throw Error('Unsupported scene property.');if(field==='duration'){if(!Number.isSafeInteger(value)||value<1||value>120)throw Error('Scene duration must be between 1 and 120 seconds.');delete scene.trimIn;delete scene.trimOut;}else if(typeof value!=='string'||value.length>(field==='title'?120:2000)||(field==='title'&&!value.trim()))throw Error('Correct the scene text.');autosaveBlocked=false;checkpoint();scene[field]=value;notify();scheduleAutosave();}
  const getState=()=>({documentId:id??draftId,revision,selection:getSelection(),title:readBrief().title||'New source',dirty:dirty(),busy,readOnly:false,canUndo:undo.length>0,canRedo:redo.length>0,status:id?'Source revision '+revision+(dirty()?' · unsaved changes':' · saved'):'Unsaved source project'});
  const getSelection=()=>selected?{kind:'scene',ids:[selected]}:{kind:'brief',ids:['current']};
- const session={app,prepare:async()=>{for(let attempt=0;attempt<3;attempt++){await save();if(!dirty())break;}if(dirty())throw Error('Finish your source edit before asking the assistant.');return{app,selection:getSelection(),screen:'source-editor',surface:app+'-source',title:readBrief().title,recordId:id,digest:'Editable source project. Read its typed editing contract and current revision before changing it. Generated outputs stay immutable.',can:[],customOps:[],fields:{available:true,readOnly:false,revision,saved:true,draft:false,kind,sceneCount:scenes.length,...(selected?{sceneId:selected}:{})}};},refresh:async expected=>{if(expected?.recordId&&expected.recordId!==id)return;if(id)await open(id,{fromAssistant:true});}};registerDocumentSession(session);
+ /** The AI partner works on a saved source, and a save needs a title: a brief asked about before it was named is named "Untitled brief", as New source names one, so a first request ("make a brand for me") reaches the partner instead of a refusal. */
+ function nameBlankBrief(){const field=viewport.querySelector('#title');if(!field||field.value.trim())return;field.value='Untitled brief';field.dispatchEvent(new Event('input',{bubbles:true}));}
+ const session={app,prepare:async()=>{nameBlankBrief();for(let attempt=0;attempt<3;attempt++){await save();if(!dirty())break;}if(dirty())throw Error('Finish your source edit before asking the assistant.');return{app,selection:getSelection(),screen:'source-editor',surface:app+'-source',title:readBrief().title,recordId:id,digest:'Editable source project. Read its typed editing contract and current revision before changing it. Generated outputs stay immutable.',can:[],customOps:[],fields:{available:true,readOnly:false,revision,saved:true,draft:false,kind,sceneCount:scenes.length,...(selected?{sceneId:selected}:{})}};},refresh:async expected=>{if(expected?.recordId&&expected.recordId!==id)return;if(id)await open(id,{fromAssistant:true});}};registerDocumentSession(session);
  viewport.closest('main').addEventListener('editor-foundation:draft',()=>notify());window.addEventListener('pagehide',()=>clearAutosave());window.addEventListener('beforeunload',event=>{if(dirty()){event.preventDefault();event.returnValue='';}});
  baseline=signature(read());previous=read();notify();void refreshLibrary();
  function handoffNotes(){const value=[readBrief().notes,...scenes.map((scene,index)=>(index+1)+'. '+scene.title+' ('+sceneSpan(scene)+'s)\n'+scene.text)].filter(Boolean).join('\n\n');if(value.length>2000)throw Error('This source exceeds the receiving workflow’s 2,000-character brief limit. Shorten the scene text or continue editing the complete source here.');return value;}

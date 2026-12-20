@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const ENGINE_DOWN = 'The CAD engine is not answering on this installation, so parts cannot be built right now. Try again shortly.';
   const ENGINE_SHORT = 'The CAD engine is not answering on this installation.';
-  const state = { models: [], model: null, revisions: [], caps: null, viewer: null, editing: null, lastSeen: '', pollTimer: null, selection: 0, listRequest: 0, previewRequest: 0, building: {}, writes: new Set(), densityShown: null, budgetShown: null, editBaseline: '', creating: false };
+  const state = { models: [], model: null, revisions: [], caps: null, viewer: null, editing: null, lastSeen: '', pollTimer: null, selection: 0, listRequest: 0, previewRequest: 0, building: {}, writes: new Set(), densityShown: null, budgetShown: null, editBaseline: '', creating: false, turnParts: null };
 
   /** Capture user selection without reconstructing or changing server authority. */
   const selection = () => ({ epoch: state.selection, modelId: state.model && state.model.model_id });
@@ -148,6 +148,17 @@
     return notes.map((n, i) => (n && byNote.get(key(models[i].title) + '|' + n) > 1 ? n + ' · #' + String(models[i].model_id || '').slice(0, 8) : n));
   }
   window.CadStudioParts = { partNotes };
+  let modelExportMod = null;
+  function syncModelExportToolbar() {
+    const mount = $('modelExportMount');
+    if (!mount || typeof document.createElement !== 'function') return;
+    const payload = { models: state.models || [], activeModelId: state.model ? state.model.model_id : '' };
+    if (modelExportMod && typeof modelExportMod.mountCadModelExport === 'function') { modelExportMod.mountCadModelExport(mount, payload); return; }
+    import(BASE + '/assets/cad-export-ui.mjs').then((mod) => {
+      modelExportMod = mod;
+      if (mod && typeof mod.mountCadModelExport === 'function') mod.mountCadModelExport(mount, payload);
+    }).catch(() => {});
+  }
   async function loadModels() {
     const request = ++state.listRequest, out = await api('/models');
     if (request !== state.listRequest) return;
@@ -156,10 +167,22 @@
     list.replaceChildren();
     if (!state.models.length) list.appendChild(el('p', { class: 'muted small', text: 'No parts yet.' }));
     const notes = partNotes(state.models);
-    state.models.forEach((m, i) => list.appendChild(el('button', { class: 'model-item' + (state.model && state.model.model_id === m.model_id ? ' active' : ''), onclick: () => openModel(m.model_id) }, [
+    state.models.forEach((m, i) => list.appendChild(el('button', {
+      class: 'model-item' + (state.model && state.model.model_id === m.model_id ? ' active' : ''),
+      'data-model-id': m.model_id || '',
+      'data-model-state': m.state || 'draft',
+      'data-model-title': m.title || '',
+      'data-model-updated': m.updated_at || '',
+      'data-model-features': String(Array.isArray(m.features) ? m.features.length : 0),
+      'data-model-revisions': String(Number(m.revision) || 0),
+      'data-model-volume': String(typeof m.report?.volumeMm3 === 'number' && Number.isFinite(m.report.volumeMm3) ? m.report.volumeMm3 : -1),
+      'data-model-search': [m.title, m.state, m.base?.kind || '', m.model_id].join(' '),
+      onclick: () => openModel(m.model_id),
+    }, [
       el('span', { class: 'model-name' }, [el('span', { class: 'model-title', text: m.title })].concat(notes[i] ? [el('span', { class: 'model-note', text: notes[i] })] : [])),
       el('span', { class: 'badge ' + m.state, text: 'r' + m.revision }),
     ])));
+    syncModelExportToolbar();
   }
   async function openModel(modelId) {
     const intent = clearSelection();
@@ -243,7 +266,11 @@
     if (document.activeElement !== $('model-heading')) $('model-heading').textContent = m.title;
     $('model-heading').contentEditable = 'plaintext-only'; $('header-title').textContent = m.title; renderPartControls(true); renderExport(m);
     $('model-state').textContent = m.state + ' · revision ' + m.revision; $('model-state').className = 'badge ' + m.state;
-    $('model-source').textContent = m.source && m.source.kind === 'scan' ? 'from Scan to Print job "' + (m.source.title || m.source.jobId) + '"' : '';
+    $('model-source').textContent = m.source && m.source.kind === 'scan'
+      ? 'from Scan to Print job "' + (m.source.title || m.source.jobId) + '"'
+      : m.source && m.source.kind === 'scan-reference'
+        ? 'reference scan rev ' + String(m.source.revisionTag || '').slice(0, 8) + ' (mm)'
+        : '';
     if (m.state === 'failed' && m.failure_reason) toast(m.failure_reason, 'error');
     renderBase(m); renderReport(m); renderViews(m); renderFeatures(m); renderRevisions(); renderStop();editorFoundation?.refresh();
     if (m.artifacts && m.artifacts.stl) loadStl(m); else clearPreview();
@@ -574,8 +601,63 @@
     return { app: 'cad-studio', screen: 'surface', surface: 'cad-studio', recordId: m.model_id, title: String(m.title).slice(0, 200),
       fields: { revision: m.revision, updatedAt: m.updated_at, state: m.state, featureCount: m.features.length, selectedFeature:state.editing||null, readOnly: false, draft: false } };
   }
-  /** Save every unsaved change through the page's own save paths, then hand over the saved part. */
+  /** Every listed part's last change, with the open part's own (fresher) one: what a concierge turn is compared to. */
+  function partsSnapshot() {
+    const parts = new Map(state.models.map((m) => [m.model_id, m.updated_at]));
+    if (state.model) parts.set(state.model.model_id, state.model.updated_at);
+    return parts;
+  }
+  /** The part a turn made or changed other than the open one (the newest of them), or null. Exposed for tests. */
+  function partChangedByTurn(before, models, openId) {
+    const changed = models.filter((m) => m.model_id !== openId && before.get(m.model_id) !== m.updated_at);
+    return changed.sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))[0] || null;
+  }
+  window.CadStudioParts.partChangedByTurn = partChangedByTurn;
+  /** Save, then note every part's last change, so the reply can open a part the concierge made or changed. */
   async function prepareDocumentHandoff() {
+    state.turnParts = null;
+    const snapshot = await saveForHandoff();
+    state.turnParts = partsSnapshot();
+    return snapshot;
+  }
+  /**
+   * After a turn: when it made or changed a part other than the open one, and the open one is unchanged, open that
+   * part (unsaved input on the open part keeps it open; the list still shows the new part). True when it opened one.
+   */
+  async function openPartFromTurn(before) {
+    const open = state.model;
+    await loadModels();
+    const listed = open && state.models.find((m) => m.model_id === open.model_id);
+    if (listed && listed.updated_at !== before.get(open.model_id)) return false;
+    const target = partChangedByTurn(before, state.models, open && open.model_id);
+    if (!target) return false;
+    const verb = before.has(target.model_id) ? 'changed' : 'made';
+    if (open && draftWords()) { toast('The concierge ' + verb + ' ' + target.title + '; it is in Parts. Your unsaved ' + draftWords() + ' on this part is kept.', 'info'); return false; }
+    const intent = selection();
+    const show = async () => {
+      if (!selected(intent)) return; // the person opened another part meanwhile: theirs wins
+      await openModel(target.model_id);
+      if (state.model && state.model.model_id === target.model_id) toast('Opened ' + target.title + ', the part the concierge just ' + verb + '.', 'info');
+    };
+    if (conciergeSheetUp()) {
+      toast('The concierge ' + verb + ' ' + target.title + '. It opens when you close the concierge.', 'info');
+      afterConciergeSheet(show);
+    } else await show();
+    return true;
+  }
+  /**
+   * On a phone the concierge is a sheet over the canvas, and the shared concierge keeps one conversation per part, so
+   * opening another part while the sheet is up would swap its reply for that part's conversation. Wait for it to close.
+   */
+  function conciergeSheetUp() {
+    return document.body.dataset.editorPanel === 'ai' && Boolean(window.matchMedia && window.matchMedia('(max-width:800px)').matches);
+  }
+  function afterConciergeSheet(run) {
+    const watch = new MutationObserver(() => { if (!conciergeSheetUp()) { watch.disconnect(); run().catch((e) => toast(e.message, 'error')); } });
+    watch.observe(document.body, { attributes: true, attributeFilter: ['data-editor-panel'] });
+  }
+  /** Save every unsaved change through the page's own save paths, then hand over the saved part. */
+  async function saveForHandoff() {
     await editorFoundation?.flushPending();
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     await settleWrites();
@@ -590,6 +672,9 @@
   /** Re-read the handed-over part and redraw it when it is newer, keeping any field the person is still editing. */
   async function refreshDocumentHandoff(expected) {
     await settleWrites();
+    const before = state.turnParts;
+    state.turnParts = null;
+    if (before && await openPartFromTurn(before)) return;
     const model = state.model;
     if (!model || (expected && expected.recordId && expected.recordId !== model.model_id)) return;
     const intent = selection(), out = await api('/models/' + model.model_id);
@@ -637,7 +722,7 @@
   // ── The Part menu, Export and in-page questions (no native dialogs, DS-30) ─────────────────────
   /** A part's own commands are offered only while a part is open; Export, the finishing action, is the app row's primary. */
   function renderPartControls(open) {
-    for (const id of ['rename-model', 'rebuild-model', 'delete-model']) $(id).disabled = !open;
+    for (const id of ['rename-model', 'rebuild-model', 'delete-model', 'open-bom', 'open-assembly', 'open-review']) if ($(id)) $(id).disabled = !open;
     $('export-model').hidden = !open;
   }
   const EXPORTS = [['step', 'STEP', 'the solid, for other CAD'], ['stl', 'STL', 'the mesh, for a slicer'], ['obj', 'OBJ', 'Wavefront mesh, for DCC and renderers'], ['mtl', 'MTL', 'companion material library for OBJ'], ['3mf', '3MF', 'packaged mesh and metadata, for slicers'], ['svg-front', 'Front view (SVG)', 'hidden-line drawing'], ['svg-top', 'Top view (SVG)', 'hidden-line drawing'],
@@ -752,7 +837,16 @@
   // ── Boot ───────────────────────────────────────────────────────────────────
   let editorFoundation = null;
   let viewportTools = null;
-  window.CadStudioApp = { getState: () => state, getModel: () => state.model, getViewer: () => state.viewer, api, toast, ask };
+  async function openCreatedModel(out) {
+    const intent = selection();
+    if (out.model && applyResponse(out, intent, true)) {
+      await loadModels().catch(() => {});
+      if (selected(intent)) startPoll();
+    } else if (out.build && !out.build.ok) {
+      showBuild(out.build);
+    }
+  }
+  window.CadStudioApp = { getState: () => state, getModel: () => state.model, getViewer: () => state.viewer, specFor, showFeatureForm: () => editorFoundation?.showFeatureForm(), showViewport: () => editorFoundation?.showPanel?.(null), closeMenu, openCreatedModel, api, toast, ask };
   function wirePartActions() {
     $('new-model').addEventListener('click', () => { createModel().catch((e) => toast(e.message, 'error')); });
     $('rename-model').addEventListener('click', () => { closeMenu(); startRename(); });
@@ -799,6 +893,11 @@
     try { await bindEditor(); }
     catch { showEditorStartupFailure(); return; }
     viewportTools = window.CadViewportTools ? window.CadViewportTools.initCadViewportTools(window.CadStudioApp) : null;
+    if (window.CadTemplatesUi) window.CadTemplatesUi.initCadTemplates(window.CadStudioApp);
+    if (window.CadBomUi) window.CadBomUi.initCadBom(window.CadStudioApp);
+    if (window.CadScanRefUi) window.CadScanRefUi.initCadScanRef(window.CadStudioApp);
+    if (window.CadAssemblyUi) window.CadAssemblyUi.initCadAssembly(window.CadStudioApp);
+    if (window.CadReviewUi) window.CadReviewUi.initCadReview(window.CadStudioApp);
     $('views').closest('details')?.addEventListener('toggle', (event) => {
       if (event.currentTarget.open && state.model) renderViews(state.model);
     });

@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-const { loadDriverCatalog, listDrivers, sharedReaderFor } = require(path.resolve(__dirname, '..', 'routes', 'driver-catalog.js'));
+const { loadDriverCatalog, loadDriverCatalogAsync, nativePackageDataReader, listDrivers, sharedReaderFor } = require(path.resolve(__dirname, '..', 'routes', 'driver-catalog.js'));
 const { ContractError } = require(path.resolve(__dirname, '..', 'routes', 'circuit-contract.js'));
 const { missingSharedOwners } = require(path.resolve(__dirname, 'shared-part-owners.js'));
 
@@ -484,4 +484,59 @@ test('and the guard can see red: put back the assumption that the owner is alway
   assert.notEqual(run.status, 0, `an isolated run that assumes the owner is installed must FAIL:\n${run.output}`);
   assert.match(run.output, /^# fail [1-9]\d*$/m);
   assert.match(run.output, /driver-catalog\.test\.js/, 'and it is the guarded suite that went red');
+});
+
+test('B17: native package.data.read resolves all shared parts from an isolated no-siblings root with zero unresolved', async () => {
+  const emptyRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'circuit-lab-b17-nosib-'));
+  const isolatedCatalog = path.join(emptyRoot, 'circuit-lab', 'catalog', 'drivers.json');
+  fs.mkdirSync(path.dirname(isolatedCatalog), { recursive: true });
+  fs.copyFileSync(FILE, isolatedCatalog);
+
+  try {
+    // Baseline: without native intent, the isolated directory withholds all 8 shared rows.
+    const syncAlone = loadDriverCatalog(isolatedCatalog, { packagesRoot: emptyRoot });
+    assert.equal(syncAlone.unresolved.length, 8);
+
+    const embYaml = fs.readFileSync(path.join(PACKAGES_ROOT, 'embodied', 'oshal-app.yaml'), 'utf8');
+    const aniYaml = fs.readFileSync(path.join(PACKAGES_ROOT, 'animatronics', 'oshal-app.yaml'), 'utf8');
+    const embMatch = /^  parts-catalog:\r?\n    consumers: \[circuit-lab\]\r?\n    value: (\{[^\r\n]*\})$/m.exec(embYaml);
+    const aniMatch = /^  servos-catalog:\r?\n    consumers: \[circuit-lab\]\r?\n    value: (\{[^\r\n]*\})$/m.exec(aniYaml);
+    assert.ok(embMatch && aniMatch, 'both owners publish their native dataExports for circuit-lab');
+
+    const exportsMap = {
+      'embodied:parts-catalog': JSON.parse(embMatch[1]),
+      'animatronics:servos-catalog': JSON.parse(aniMatch[1]),
+    };
+    const calls = [];
+    const host = {
+      async intent(name, input) {
+        assert.equal(name, 'package.data.read');
+        calls.push(`${input.provider}:${input.name}`);
+        const value = exportsMap[`${input.provider}:${input.name}`];
+        if (!value) throw new Error('denied');
+        return value;
+      },
+    };
+    const reader = nativePackageDataReader(host);
+    const resolved = await loadDriverCatalogAsync(isolatedCatalog, { packagesRoot: emptyRoot, readPackageData: reader });
+    assert.deepEqual(resolved.unresolved, [], 'zero unresolved rows when native package.data.read serves both owners');
+    assert.equal(resolved.drivers.length, 10, 'all 10 drivers resolved (2 own + 3 embodied + 5 animatronics)');
+    assert.deepEqual(calls.sort(), ['animatronics:servos-catalog', 'embodied:parts-catalog'], 'each provider export read once per call');
+
+    const sts = resolved.drivers.find((d) => d.id === 'servo-bus-sts3215-12v');
+    assert.ok(sts && sts.nameplate.stallTorqueMnm > 2900 && sts.source.includes('embodied:parts-catalog#sts3215-12v'));
+    const sg90 = resolved.drivers.find((d) => d.id === 'servo-micro-9g');
+    assert.ok(sg90 && sg90.nameplate.travelDeg === 180 && sg90.source.includes('animatronics:servos-catalog#sg90'));
+
+    // Fail-closed: even when sibling packages exist on disk (PACKAGES_ROOT), a denied native intent NEVER falls back to sibling files.
+    const denied = await loadDriverCatalogAsync(FILE, {
+      packagesRoot: PACKAGES_ROOT,
+      readPackageData: async (provider) => { if (provider === 'embodied') throw new Error('not_installed'); return exportsMap['animatronics:servos-catalog']; },
+    });
+    assert.deepEqual(denied.unresolved.map((u) => u.id).sort(), [...EMBODIED_IDS].sort(), 'embodied denial withholds only embodied rows with zero sibling fallback');
+    assert.equal(denied.drivers.length, 7);
+    assert.ok(denied.unresolved.every((u) => u.reason.includes('embodied')));
+  } finally {
+    fs.rmSync(emptyRoot, { recursive: true, force: true });
+  }
 });

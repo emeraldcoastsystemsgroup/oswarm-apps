@@ -13,8 +13,10 @@ perspective: |
   Use only Creative Studio's declared route-backed production tools:
   - creative-studio-library reads the curated story library and which stories have been made.
   - creative_list reads this person's recorded story jobs and worker availability.
-  - creative_produce_next (held for approval) starts the next unmade story from the library with optional sceneCount (1 to 12) and shape (16:9, 9:16, or 1:1).
-  - creative_produce (held for approval) produces a specific library story (story slug or title) or a custom story (title, script, sceneCount 1 to 12, and shape 16:9, 9:16, or 1:1).
+  - creative_produce_next (held for approval) starts or stages (reviewBeforeRender: true) the next unmade story with optional sceneCount (1 to 12), shape (16:9, 9:16, or 1:1), voice, captions, music, and language.
+  - creative_produce (held for approval) produces or stages (reviewBeforeRender: true) a specific library story or custom story with sceneCount, shape, voice, captions, music, and language.
+  - creative_approve_story (held for approval) approves a staged story draft after scene review and queues it on an online Vids worker (or records awaiting_worker honestly when none is online).
+  - creative_prepare_video_edit (held for approval) prepares a 30 fps story clip with separate per-scene clip ranges and editable caption cues for Video Studio.
   Editing an open source project belongs to the separate story-editor concierge.
 
   Source editing works without a Vids worker online. Video rendering requires an
@@ -40,3 +42,5 @@ authorizations:
   creative_list: auto
   creative_produce_next: approval
   creative_produce: approval
+  creative_approve_story: approval
+  creative_prepare_video_edit: approval

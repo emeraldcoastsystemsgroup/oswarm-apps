@@ -79,9 +79,10 @@ test('Home opens on your work: picture cards newest first, meta in words, one Ne
   for (const gone of ['.seg', '#studioGrid', '#starterTiles', '.hero', '#seeAll']) assert.equal(await surface.locator(gone).count(), 0, `${gone} is gone`);
   const first = await surface.locator('#recentGrid .wcard').first().boundingBox();
   assert.ok(first.y < 260, 'the work starts on the first screen');
-  const fab = await surface.locator('#newBtn').boundingBox(), frame = await page.locator('iframe').boundingBox();
-  assert.equal(Math.round(fab.height), 52);
-  assert.ok(frame.x + frame.width - (fab.x + fab.width) <= 24 && frame.y + frame.height - (fab.y + fab.height) <= 140, 'New sits at the bottom right');
+  const fab = await surface.locator('#newBtn').boundingBox(), grid = await surface.locator('#recentGrid').boundingBox();
+  const search = await surface.locator('.approw .search').boundingBox();
+  assert.equal(Math.round(fab.height), 28);
+  assert.ok(Math.abs(fab.y - search.y) <= 4 && fab.x >= search.x + search.width && Math.abs(grid.x + grid.width - (fab.x + fab.width)) <= 2, 'New sits in the app row beside the search, at the right edge of the work ' + JSON.stringify({fab, search, grid}));
   assert.equal((await surface.locator('#newBtn').textContent()).trim(), 'New');
   await capture(page, 'create-home-light-blue-desktop');
 });

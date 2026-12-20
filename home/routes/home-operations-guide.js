@@ -9,15 +9,51 @@
  *
  * @module home-operations-guide
  */
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.DEFAULT_PLAYBOOKS = void 0;
 exports.readOperationsGuide = readOperationsGuide;
 exports.recordDiscoveredDevices = recordDiscoveredDevices;
 exports.updateOperationsGuideEntry = updateOperationsGuideEntry;
 exports.buildOperationsGuideSummary = buildOperationsGuideSummary;
-const fs = require("fs");
-const os = require("os");
-const path = require("path");
+exports.filterOperationsGuideEntries = filterOperationsGuideEntries;
+exports.deleteOperationsGuideEntry = deleteOperationsGuideEntry;
+exports.operationsGuideToMarkdown = operationsGuideToMarkdown;
+const fs = __importStar(require("fs"));
+const os = __importStar(require("os"));
+const path = __importStar(require("path"));
 exports.DEFAULT_PLAYBOOKS = [
     {
         id: 'smartthings-api-discovery',
@@ -219,4 +255,68 @@ function buildOperationsGuideSummary(sub) {
         discoveredDevices: discovered,
         recentEntries,
     };
+}
+/** @description Filter Operations Guide notes by case-insensitive substring across title, device, category and content. */
+function filterOperationsGuideEntries(entries, q) {
+    const needle = String(q || '').trim().toLowerCase();
+    if (!needle)
+        return [...(entries || [])];
+    return (entries || []).filter((e) => ([e.title, e.device, e.category, e.content].filter(Boolean).join(' ').toLowerCase().includes(needle)));
+}
+/** @description Remove a single personal Operations Guide entry owned by the caller without touching other users. */
+function deleteOperationsGuideEntry(sub, entryId) {
+    const id = typeof entryId === 'string' ? entryId.trim() : '';
+    if (!id || id.length > 120 || /[\\/\0]/.test(id)) {
+        return { ok: false, error: 'invalid_entry_id' };
+    }
+    const doc = readOperationsGuide(sub);
+    const idx = doc.entries.findIndex((e) => e.id === id);
+    if (idx < 0)
+        return { ok: false, error: 'entry_not_found' };
+    doc.entries.splice(idx, 1);
+    const saved = writeOperationsGuide(sub, doc);
+    return { ok: true, deletedId: id, guide: saved };
+}
+/** @description Render a person's Operations Guide playbooks, discovered capabilities and notes as clean Markdown. */
+function operationsGuideToMarkdown(doc, opts = {}) {
+    const query = String(opts.q || '').trim();
+    const entries = filterOperationsGuideEntries(doc.entries || [], query);
+    const lines = [
+        '# Open Swarm Smart Home Operations Guide',
+        '',
+        `Exported: ${opts.exportedAt || new Date().toISOString()}`,
+    ];
+    if (query)
+        lines.push(`Filter: ${query}`);
+    lines.push('', '## Playbooks', '');
+    for (const pb of doc.playbooks || []) {
+        lines.push(`### ${pb.title}`, '', pb.summary, '');
+        (pb.steps || []).forEach((step, idx) => lines.push(`${idx + 1}. ${step}`));
+        lines.push('');
+    }
+    lines.push('## Discovered Devices', '');
+    if (!doc.discoveredDevices || !doc.discoveredDevices.length) {
+        lines.push('_No SmartThings devices discovered yet._', '');
+    }
+    else {
+        for (const d of doc.discoveredDevices) {
+            const caps = (d.capabilities || []).slice(0, 12).join(', ') || 'indexed';
+            lines.push(`- **${d.name}** (${caps})`);
+        }
+        lines.push('');
+    }
+    lines.push('## Saved Notes', '');
+    if (!entries.length) {
+        lines.push(query ? '_No saved notes match this filter._' : '_No saved notes yet._', '');
+    }
+    else {
+        for (const e of entries) {
+            const meta = [e.device ? `Device: ${e.device}` : null, e.updatedAt ? `Updated: ${e.updatedAt}` : null].filter(Boolean).join(' · ');
+            lines.push(`### ${e.title}`, '');
+            if (meta)
+                lines.push(`_${meta}_`, '');
+            lines.push(e.content, '');
+        }
+    }
+    return `${lines.join('\n').trimEnd()}\n`;
 }

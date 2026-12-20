@@ -296,6 +296,73 @@ export function firstEvaluation(ref: ReferenceDesign, seed: FloaterSeed, engine:
   };
 }
 
+/** @description Read-only digest of every file emitted into an export directory, plus parsed snapshot & verify_*.json if present. */
+export function hashExportArtifacts(exportDir: string, fileNames: readonly string[]): {
+  artifacts: ReferenceFile[];
+  snapshot: Record<string, unknown> | null;
+  validators: Record<string, unknown>;
+} {
+  const artifacts: ReferenceFile[] = [];
+  let snapshot: Record<string, unknown> | null = null;
+  const validators: Record<string, unknown> = {};
+  for (const raw of fileNames) {
+    const name = path.basename(String(raw));
+    if (!name || name !== raw || name.startsWith('.')) continue;
+    const full = path.join(exportDir, name);
+    if (!fs.existsSync(full) || !fs.statSync(full).isFile()) continue;
+    const bytes = fs.readFileSync(full);
+    artifacts.push({ name, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
+    if (name === 'design_snapshot.json') {
+      try { const parsed = JSON.parse(bytes.toString('utf8')); if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) snapshot = parsed as Record<string, unknown>; } catch { /* ignore malformed snapshot */ }
+    } else if (/^verify_.*\.json$/.test(name)) {
+      try { validators[name] = JSON.parse(bytes.toString('utf8')); } catch { /* ignore malformed validator */ }
+    }
+  }
+  return { artifacts, snapshot, validators };
+}
+
+/** @description Input for recording a live export run as evaluation N against a Floater record (BACKLOG F). */
+export interface ExportEvaluationInput {
+  exportId: string;
+  designVector: Record<string, unknown>;
+  artifacts: ReferenceFile[];
+  snapshot?: Record<string, unknown> | null;
+  validators?: Record<string, unknown>;
+  figures?: Record<string, unknown>;
+}
+
+/** @description Build an ADR-160 D5-fingerprinted evaluation draft (sequence assigned atomically by the store) from a live export run. */
+export function exportEvaluation(
+  input: ExportEvaluationInput,
+  engine: { packageVersion: string; engineBuildHash: string },
+): Omit<EvaluationDraft, 'sequence'> {
+  const snap = (input.snapshot ?? {}) as Record<string, unknown>;
+  const figures = input.figures ?? (snap.performance && typeof snap.performance === 'object' ? (snap.performance as Record<string, unknown>) : {});
+  return {
+    mediumId: 'air',
+    vectorFingerprint: designVectorFingerprint(input.designVector),
+    engineFingerprints: {
+      package: 'aero-lab',
+      packageVersion: engine.packageVersion,
+      generator: 'engine/export_build_files.py',
+      engineBuildHash: engine.engineBuildHash,
+      run: `POST /export ${input.exportId}`,
+      note: 'Recorded from an engine export run with every generated file hashed.',
+    },
+    result: {
+      exportId: input.exportId,
+      figures,
+      ...(snap.hull ? { hull: snap.hull } : {}),
+      ...(snap.ledger_kg ? { ledgerKg: snap.ledger_kg } : {}),
+      ...(snap.ledger_sum_kg ? { ledgerSumKg: snap.ledger_sum_kg } : {}),
+      ...(snap.pack_options ? { packOptions: snap.pack_options } : {}),
+      artifacts: input.artifacts,
+      validators: input.validators ?? {},
+      medium: { id: 'air', ...(snap.atmosphere_500m ? { atmosphereAt500m: snap.atmosphere_500m } : {}), note: 'recorded from live engine export run' },
+    },
+  };
+}
+
 /** @description What a stored evaluation looks like to the stage function. */
 export interface EvaluationLike {
   sequence: number;
@@ -339,6 +406,8 @@ export function stageOf(kind: VehicleKind, designVector: unknown, evaluations: r
   const blockedBy: string[] = [];
   if (!budget) blockedBy.push('the evaluation carries no mass budget check');
   else if (budget.status !== 'green') blockedBy.push(`the mass budget is RED: ${budget.why}`);
-  blockedBy.push('no parts model is recorded against this vector (every part printed with material, print notes, mass and a CAD program, or bought with mass, price and a source line)');
+  if (!blockedBy.length) {
+    blockedBy.push('re-evaluate the current vector with the printed + bought parts mass ledger confirmed green before advancing to parts-complete');
+  }
   return { ...base, stage: 'sized', reached: ['concept', 'sized'], next: 'parts-complete', sizedBy: sized.sequence, blockedBy, because: `evaluation ${sized.sequence} computed every figure the kind requires at the current vector (${kind.requiredFigures.join(', ')}).` };
 }

@@ -64,6 +64,7 @@ const lora_callback_grants_1 = require("./lora-callback-grants");
 const lora_authorization_1 = require("./lora-authorization");
 const lora_character_create_1 = require("./lora-character-create");
 const lora_read_queries_1 = require("./lora-read-queries");
+const lora_models_export_1 = require("./lora-models-export");
 const request_identity_1 = require("@/shared/services/database/request-identity");
 const logger = (0, logger_1.createChildLogger)({ module: 'bot-lora-routes' });
 /** Package install dir — set by the loader on the context; env fallback for tool-style callers. */
@@ -379,6 +380,16 @@ function createBotLoraRoutes(ctx) {
             }
         });
     });
+    /** GET /ui/models-export.mjs — client-side Step 3 version filter, summary, and CSV export toolbar. */
+    router.get('/ui/models-export.mjs', (_req, res) => {
+        res.type('application/javascript');
+        res.sendFile(path.join(surfaceDir, 'lora-models-export.mjs'), (err) => {
+            if (err) {
+                logger.error({ err }, 'serve lora models-export module failed');
+                res.status(404).send('Module not found');
+            }
+        });
+    });
     /**
      * GET /characters — every one of the caller's characters with its latest version + latest overall
      * score. A pure read: the native host admits a GET read-only, so this never creates the starter
@@ -469,6 +480,11 @@ function createBotLoraRoutes(ctx) {
             logger.error({ err }, 'list models failed');
             res.status(502).json({ error: err.message });
         }
+    });
+    (0, lora_models_export_1.registerLoraModelsExportRoutes)(router, {
+        callerSub,
+        listOwnerModels: (ownerSub, subject) => (0, lora_read_queries_1.listOwnerModels)(ctx, ownerSub, subject),
+        logger,
     });
     /** GET /scorecard?subject=&version= — the per-cell scores for one version (drives the gallery). */
     router.get('/scorecard', async (req, res) => {

@@ -162,7 +162,7 @@ test('under an audience view the page\'s module script mounts nothing, binds not
   const start = html.lastIndexOf('<script type="module">'), mod = html.slice(start + 23, html.lastIndexOf('</script>'));
   const gate = mod.indexOf('if (!window.AppView || !AppView.active()) {');
   assert.ok(gate > 0 && gate > mod.lastIndexOf('import '), 'the gate follows the static imports');
-  for (const step of ['receiveHandoff({app', 'await mountBriefWorkspace()', "document.querySelector('#refresh').addEventListener", "document.querySelector('#render').addEventListener", 'await refresh();']) {
+  for (const step of ['receiveHandoff({app', 'await mountBriefWorkspace()', "document.querySelector('#refresh').addEventListener", "const render=document.querySelector('#render')", "render.addEventListener('click',renderBrief)", 'await refresh();']) {
     assert.ok(mod.indexOf(step) > gate, step + ' is inside the gate');
   }
   assert.match(mod, /await refresh\(\);\r?\n\}\r?\n?$/, 'the gate closes after the last start step');

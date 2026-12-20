@@ -6,17 +6,19 @@ one manifest. It gathers the account-infrastructure apps that are useful on thei
 own but don't each need a dedicated subdomain onto a single cockpit toolbar, and
 `system.oshal.ai` is that front door.
 
-Its three tiles route straight to the installed sibling apps' own surfaces:
+Its four tiles open the built-in **System Hub** launcher (`system/ui/index.html`) alongside
+direct shortcuts to the installed sibling apps' own surfaces:
 
 | Tile | Opens | App |
 |---|---|---|
+| System Hub | `/apps/system/ui/index.html` | `system` (default view — category chips, keyword search, summary counts, direct launch links, and on-demand `HEAD` install checks) |
 | Identity Hub | `/api/identity/` | `identity` |
 | Storage | `/api/storage/assistant/ui` | `storage` |
-| Cloud Accounts | `/utilities` | `cloud` (the connector hub is a core framework surface; cloud's own tile points at the same place) |
+| Cloud Accounts | `/utilities` | `cloud` (the connector hub is a core framework surface; cloud's own screen is also reachable from System Hub) |
 
-Installing the launcher resolves all three sibling apps as dependencies
-(npm-style, fail-closed — the games-launcher precedent), so the tiles never point
-at surfaces that aren't there.
+Every sibling app is optional so it is never installed unasked; checking installed
+apps from System Hub probes each surface on demand with `HEAD` and links missing apps
+straight to the App Store.
 
 After installation, open:
 
@@ -25,7 +27,7 @@ After installation, open:
 ```
 
 The ribbon hides the generic framework tabs and the chat panel; the default view is
-Identity Hub. The package declares the `gray` skin as its default; the operator's
+System Hub. The package declares the `gray` skin as its default; the operator's
 chosen theme always wins.
 
 <!-- oshal-rating:start -->

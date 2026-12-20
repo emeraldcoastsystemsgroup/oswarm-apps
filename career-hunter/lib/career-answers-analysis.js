@@ -43,6 +43,7 @@ const plainWords=text=>norm(String(text??'').replace(/^\s*(?:\(?[a-h]\)|[a-h]\.|
 function never(question,person){
  const text=one(question?.text,500),words=plainWords(text),kind=question?.kind||kinds.kindOf(text,question?.options);
  if(!words||check.isCheck(text)||kind==='check')return 'a check';
+ if(check.uncertain(text))return 'a question Career cannot tell from a check';
  if(kind==='month'||question?.scoped)return 'a history box';
  if(kind==='written')return 'a written question';
  for(const [name,pattern] of NEVER)if(pattern.test(words))return name;

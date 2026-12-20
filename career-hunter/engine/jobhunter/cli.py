@@ -16,7 +16,7 @@
 """
 from __future__ import annotations
 
-from . import closures, pull_checkpoint, pull_details, source_maintenance, source_memory, source_requests, source_review
+from . import closures, pull_checkpoint, pull_details, pull_order, source_maintenance, source_memory, source_requests, source_review
 import argparse
 import csv
 import json
@@ -209,11 +209,40 @@ def _unread_source(r, pull):
     return {"unconfirmed": 1}
 
 
-def _scrape_source(r, pull):
+def _board(r):
+    """The board a source reads: two employer names on one board are one read."""
+    return (str(r["ats_type"]).lower(), str(r["ats_token"]).strip().lower())
+
+
+class _SharedBoards:
+    """The boards more than one employer of this pull names: each is read once and filed for every one of them. Only
+    those reads are kept, and each only until its last employer has been filed, so the pull's memory stays one board."""
+
+    def __init__(self, rows):
+        self.left = Counter(_board(r) for r in rows)
+        self.reads = {}
+
+    def fetch(self, r):
+        board = _board(r)
+        self.left[board] -= 1
+        read = self.reads.get(board)
+        if read is not None:
+            if not self.left[board]:
+                del self.reads[board]
+            print(f"   {r['name']:<28} same board as {read.employer}: filed from that read", flush=True)
+            return source_memory.reuse(r["id"], r["ats_type"], r["ats_token"], read)
+        postings = source_memory.fetch(r["id"], r["ats_type"], r["ats_token"])
+        if self.left[board] > 0 and source_memory.reusable(postings):
+            postings.employer = r["name"]
+            self.reads[board] = postings
+        return postings
+
+
+def _scrape_source(r, pull, boards=None):
     """Read one employer and return what it adds to the totals. One short transaction per company so long runs
     don't lock the DB against the bot/dashboard, and so a killed pull loses at most the company it was reading."""
     try:
-        postings = source_memory.fetch(r["id"], r["ats_type"], r["ats_token"])
+        postings = boards.fetch(r) if boards else source_memory.fetch(r["id"], r["ats_type"], r["ats_token"])
     except Exception as e:
         print(f"!! {r['name']} ({r['ats_type']}): {e}", flush=True)
         return _unread_source(r, pull)
@@ -247,12 +276,15 @@ def cmd_scrape(a, *, require_readable=False):
         source_requests.apply_waiting(pull)
     with db.connect() as conn:
         rows = [dict(r) for r in _companies(conn, company=a.company, source_list=a.list, need_ats=True)]
+        if full:
+            rows = pull_order.order(conn, rows)
     if a.limit:
         rows = rows[:a.limit]
     totals = pull.totals if pull else Counter()
+    boards = _SharedBoards([r for r in rows if not pull or r["id"] not in pull.finished]) if full else None
     for r in rows:
         if not pull or pull.claim(r):
-            totals.update(_scrape_source(r, pull))
+            totals.update(_scrape_source(r, pull, boards))
     if require_readable and full and totals["unconfirmed"] and not (totals["confirmed"] or totals["new"] or totals["seen"]):
         raise SystemExit(f"Career pull failed: 0 of {totals['unconfirmed']} job sources returned readable results.")
     described = pull_details.stage(pull, rows) if full else {"detail_reads": 0}
@@ -262,6 +294,9 @@ def cmd_scrape(a, *, require_readable=False):
     if totals["rekeyed"] or totals["possible_rekey"]:
         tail = f" {totals['rekeyed']} re-keyed (kept as the same job); {totals['possible_rekey']} of the closed may be re-keyed.{tail}"
     continued = f" Continued after {pull.resumes} interruption{'s' if pull.resumes > 1 else ''}." if pull and pull.resumes else ""
+    if full and totals["unconfirmed"]:
+        with db.connect() as conn:
+            continued += source_memory.reasons_text(source_memory.reasons(conn, pull_started))
     print(f"\nScrape done: {totals['new']} new, {totals['seen']} refreshed, {totals['closed']} closed.{tail} Sources: {totals['confirmed']} confirmed, {totals['unconfirmed']} unconfirmed.{continued}")
     _report_dropped(dropped0)
     if full:

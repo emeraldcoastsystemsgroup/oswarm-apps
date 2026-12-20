@@ -46,6 +46,7 @@ function loadRoutes(pool, reply = { say: 'ok', show: [], remember: [], order: nu
     './places': require(path.join(PKG, 'routes', 'places.js')),
     './uber-link': require(path.join(PKG, 'routes', 'uber-link.js')),
     './place-cache': require(path.join(PKG, 'routes', 'place-cache.js')),
+    './eats-history-export': require(path.join(PKG, 'routes', 'eats-history-export.js')),
     '@/shared/logger': { createChildLogger: () => ({ info() {}, warn() {}, error() {}, debug() {} }) },
     '@/shared/services/database': { buildOwnerRlsPolicyStatements: () => [], runRuntimeSchemaBootstrap: async () => {} },
     '@/shared/middleware/authz': { getTrustedServiceUserSub: () => undefined },

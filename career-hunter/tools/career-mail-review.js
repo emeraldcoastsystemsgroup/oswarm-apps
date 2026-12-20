@@ -16,9 +16,9 @@
     }
 
     container.addEventListener('click', async event => {
-      const button = event.target.closest('button[data-mail-choice]');
+      const button = event.target.closest('button[data-mail-choice],button[data-mail-dismiss]');
       if (!button || busy) return;
-      const { mailChoice, messageId } = button.dataset;
+      const { mailChoice, messageId } = button.dataset, notReply = 'mailDismiss' in button.dataset;
       busy = true;
       rows.setAttribute('aria-busy', 'true');
       for (const choice of rows.querySelectorAll('button')) choice.disabled = true;
@@ -27,7 +27,7 @@
       try {
         const response = await root.fetch('/api/career-hunter/jobs/updates/resolve', {
           method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ messageId, postingId: Number(mailChoice) }),
+          body: JSON.stringify(notReply ? { messageId, notReply: true } : { messageId, postingId: Number(mailChoice) }),
         });
         const answer = await response.json();
         if (!response.ok) throw Error(answer.error || 'Could not file this reply.');
@@ -35,7 +35,7 @@
         update(answer.reviews);
         const next = Array.from(rows.children).find(group => group.dataset.messageId === nextMessage)
           ?.querySelector('button') || rows.querySelector('button');
-        feedback.textContent = 'Reply filed.';
+        feedback.textContent = notReply ? 'Set aside.' : 'Reply filed.';
         if (next) next.focus();
         else { feedback.tabIndex = -1; feedback.focus(); }
         onSaved(answer);
@@ -55,7 +55,8 @@
     const group = document.createElement('fieldset');
     group.dataset.messageId = review.messageId;
     const legend = document.createElement('legend');
-    legend.textContent = 'Which application is this reply about?';
+    const only = review.suggested && review.choices?.length === 1 ? review.choices[0] : null;
+    legend.textContent = only ? 'Likely about ' + only.title + ' at ' + only.company + '?' : 'Which application is this reply about?';
     const subject = document.createElement('p');
     subject.textContent = review.subject || 'Email without a subject';
     group.append(legend, subject);
@@ -72,8 +73,17 @@
       choice.dataset.messageId = review.messageId;
       const date = new Date(String(job.appliedAt).includes('T') ? job.appliedAt : String(job.appliedAt).replace(' ', 'T') + 'Z');
       const label = job.title + ' at ' + job.company;
-      choice.textContent = Number.isFinite(date.getTime()) ? label + ' · ' + date.toLocaleDateString() : label;
+      choice.textContent = only ? 'Yes' : Number.isFinite(date.getTime()) ? label + ' · ' + date.toLocaleDateString() : label;
       group.append(choice);
+    }
+    if (only) {
+      const aside = document.createElement('button');
+      aside.type = 'button';
+      aside.className = buttonClass;
+      aside.dataset.mailDismiss = '';
+      aside.dataset.messageId = review.messageId;
+      aside.textContent = 'Not a reply';
+      group.append(aside);
     }
     return group;
   }

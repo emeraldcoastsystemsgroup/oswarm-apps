@@ -5,6 +5,8 @@ import{workbookCalculator}from'../../tools/office/formulas.mjs';
 import{injectDocxCollab}from'./docx-collab.mjs';
 import{renderPdf,renderPlainText}from'./pdf.mjs';
 import{renderRtf}from'./rtf.mjs';
+import{renderCsv}from'./csv.mjs';
+import{renderMarkdown}from'./markdown.mjs';
 const require=createRequire(import.meta.url),hex=value=>value.slice(1),inch=value=>value/72;
 export const MIME={
  pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',
@@ -13,7 +15,9 @@ export const MIME={
  json:'application/vnd.oshal.office+json',
  pdf:'application/pdf',
  txt:'text/plain; charset=utf-8',
- rtf:'text/rtf'
+ rtf:'text/rtf',
+ csv:'text/csv; charset=utf-8',
+ md:'text/markdown; charset=utf-8'
 };
 export const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 export const modelHash=model=>sha(Buffer.from(stableJSON(model)));
@@ -40,13 +44,15 @@ async function xlsx(model,{Excel}){const workbook=new Excel.Workbook();workbook.
 async function packageDigest(zip){const parts=[];for(const name of Object.keys(zip.files).filter(name=>!zip.files[name].dir&&name!=='oshal/office.json').sort()){const data=await zip.file(name).async('nodebuffer');parts.push([name,sha(data)]);}return sha(Buffer.from(JSON.stringify(parts)));}
 export async function visibleContentDigest(zip){const parts=[];for(const name of Object.keys(zip.files).filter(name=>!zip.files[name].dir&&name!=='oshal/office.json'&&name!=='docProps/core.xml').sort()){const data=await zip.file(name).async('nodebuffer');parts.push([name,sha(data)]);}return sha(Buffer.from(JSON.stringify(parts)));}
 async function embed(bytes,model,{Zip}){const zip=await Zip.loadAsync(bytes);if(model.kind==='docx')await injectDocxCollab(zip,model);const types=await zip.file('[Content_Types].xml').async('string');zip.file('[Content_Types].xml',types.replace('</Types>','<Override PartName="/oshal/office.json" ContentType="application/vnd.oshal.office+json"/></Types>'));const relationships=await zip.file('_rels/.rels').async('string');zip.file('_rels/.rels',relationships.replace('</Relationships>','<Relationship Id="oshalOfficeSource" Type="https://oshal.ai/relationships/office-source" Target="oshal/office.json"/></Relationships>'));const digest=await packageDigest(zip);zip.file('oshal/office.json',JSON.stringify({version:1,visiblePackageSha256:digest,model}));return zip.generateAsync({type:'nodebuffer',compression:'DEFLATE',compressionOptions:{level:6}});}
-export async function renderOffice(input,format=input.kind,runtime=dependencies()){
+export async function renderOffice(input,format=input.kind,runtime=dependencies(),options={}){
  const model=validate(input);
  if(format==='json')return Buffer.from(JSON.stringify(model,null,2));
  if(format==='txt')return renderPlainText(model);
  if(format==='rtf')return renderRtf(model);
+ if(format==='csv')return renderCsv(model,options.sheet);
+ if(format==='md')return renderMarkdown(model);
  if(format==='pdf'){const pdf=await renderPdf(model);if(pdf.length>10485760)fail('office_export_limit','This PDF artifact exceeds 10 MiB.');return pdf;}
- if(format!==model.kind)fail('office_format_mismatch','Export the document in its own Office format, PDF, plain text or JSON.');
+ if(format!==model.kind)fail('office_format_mismatch','Export the document in its own Office format, PDF, plain text, Markdown (Word/PowerPoint), CSV (workbooks), RTF (Word) or JSON.');
  const bytes=await({pptx,docx,xlsx}[format])(model,runtime);
  const output=await embed(bytes,model,runtime);
  if(output.length>10485760)fail('office_export_limit','This Office artifact exceeds 10 MiB.');

@@ -6,15 +6,25 @@ import {assertCalibrationOwner,calibrationAccess} from './calibration-editor';
 import { claimJobOperation, currentOutputRefusal } from './job-outputs';
 import { getJob, listJobs, listPrinters } from './job-store';
 import { type PrintRouteDeps, printJob, serviceDepsOf } from './print-routes';
-import { loadPrinter, printerState } from './print-service';
-import { autoStartForReply, autoStartNow, choosePrinter } from './service-routes';
+import { type PrintModel, loadPrinter, printerState } from './print-service';
+import { SERVICE_MODEL_MAX_BYTES, autoStartForReply, autoStartNow, choosePrinter, modelFromBytes, printPostedModel } from './service-routes';
 
 const logger = createChildLogger({ module: 'scan-to-print-tools' });
+const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
+
+/** @description Redeemed ADR-139 artifact handle result (matches `@/shared/artifact-exchange`). */
+export type ArtifactRedeemOutcome =
+  | { ok: true; name: string; type: string; buffer: Buffer }
+  | { ok: false; status: number; error: string };
 
 /** @description What the tool handlers need: the print dependencies plus the capabilities reader. */
 export interface PrintToolDeps extends PrintRouteDeps {
   /** The same document GET /capabilities answers. */
   capabilities: () => Record<string, unknown>;
+  /** Optional ADR-139 artifact handle redeemer (defaults to `@/shared/artifact-exchange` when `artifactRef` is passed). */
+  redeemArtifact?: (input: { port: number | undefined; callerSub: string; ref: string; maxBytes?: number }) => Promise<ArtifactRedeemOutcome>;
+  /** Optional loopback relay port for artifact handle redemption. */
+  relayPort?: number;
 }
 
 /** @description The kernel's current application actor (the fields this package reads). */
@@ -79,8 +89,8 @@ async function status(deps: PrintToolDeps, sub: string, input: Record<string, st
   return { ok: state.ok, printer: { printerId: printer.row.printer_id, label: printer.row.label, kind: printer.row.kind, autoStart: printer.row.auto_start }, status: state };
 }
 
-/** @description Print one job's current model, holding the job's write lock for the whole attempt. */
-async function print(deps: PrintToolDeps, sub: string, input: Record<string, string>): Promise<Record<string, unknown>> {
+/** @description Print one scan job's current model, holding the job's write lock for the whole attempt. */
+async function printScanJob(deps: PrintToolDeps, sub: string, input: Record<string, string>): Promise<Record<string, unknown>> {
   const jobId = requireUuid(input.jobId);
   const claim = claimJobOperation(deps, sub, jobId, 'write');
   if (!('release' in claim)) return { ok: false, status: claim.status, ...claim.body };
@@ -100,13 +110,102 @@ async function print(deps: PrintToolDeps, sub: string, input: Record<string, str
   } finally { claim.release(); }
 }
 
+/** @description Decode and bound a base64-encoded posted model payload. */
+function decodeModelBase64(raw: string): Uint8Array {
+  const clean = raw.replace(/\s+/g, '');
+  if (!clean || clean.length % 4 !== 0 || !BASE64_RE.test(clean)) {
+    throw new PrintToolError('invalid_tool_input', 400, 'modelBase64 must be valid non-empty base64');
+  }
+  const estimated = Math.floor((clean.length * 3) / 4);
+  if (estimated > SERVICE_MODEL_MAX_BYTES) {
+    throw new PrintToolError('model_too_large', 413, `posted model exceeds ${SERVICE_MODEL_MAX_BYTES} bytes`);
+  }
+  const buf = Buffer.from(clean, 'base64');
+  if (!buf.length) throw new PrintToolError('invalid_tool_input', 400, 'modelBase64 decoded to zero bytes');
+  if (buf.length > SERVICE_MODEL_MAX_BYTES) {
+    throw new PrintToolError('model_too_large', 413, `posted model exceeds ${SERVICE_MODEL_MAX_BYTES} bytes`);
+  }
+  return new Uint8Array(buf);
+}
+
+/** @description Lazily load the kernel artifact-exchange relay only when `artifactRef` is used. */
+function defaultRedeemArtifact(): PrintToolDeps['redeemArtifact'] {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require('@/shared/artifact-exchange') as { redeemArtifactViaRelay?: PrintToolDeps['redeemArtifact'] };
+    return typeof mod.redeemArtifactViaRelay === 'function' ? mod.redeemArtifactViaRelay : undefined;
+  } catch { return undefined; }
+}
+
+/** @description Redeem a caller-owned ADR-139 artifact handle into a validated {@link PrintModel}. */
+async function resolveArtifactModel(
+  deps: PrintToolDeps,
+  sub: string,
+  ref: string,
+  explicitName?: string,
+): Promise<{ ok: true; model: PrintModel; sourceName: string } | { ok: false; reply: Record<string, unknown> }> {
+  const redeem = deps.redeemArtifact ?? defaultRedeemArtifact();
+  if (!redeem) return { ok: false, reply: { ok: false, status: 503, error: 'artifact_exchange_unavailable', message: 'Artifact exchange is not available in this runtime.' } };
+  const rawPort = deps.relayPort ?? Number(deps.env?.PORT || process.env.PORT || 0);
+  const port = Number.isFinite(rawPort) && rawPort > 0 ? rawPort : undefined;
+  const redeemed = await redeem({ port, callerSub: sub, ref, maxBytes: SERVICE_MODEL_MAX_BYTES });
+  if (!redeemed.ok) {
+    return { ok: false, reply: { ok: false, status: redeemed.status, error: redeemed.error || 'artifact_redeem_failed', message: `Could not redeem artifact reference (${redeemed.error || redeemed.status}).` } };
+  }
+  let name = (explicitName || redeemed.name || 'model').trim();
+  if (!/\.(gcode\.3mf|stl|gcode|gco|g|bgcode)$/i.test(name) && /^model\/stl\b/i.test(redeemed.type || '')) name = `${name}.stl`;
+  const model = modelFromBytes(new Uint8Array(redeemed.buffer), name);
+  if (!model) return { ok: false, reply: { ok: false, status: 415, error: 'unsupported_model', message: 'The print service takes .stl, .gcode.3mf or .gcode.' } };
+  return { ok: true, model, sourceName: name };
+}
+
+/** @description Send a resolved posted or redeemed model to the caller's chosen printer. */
+async function printExternalModel(
+  deps: PrintToolDeps,
+  sub: string,
+  model: PrintModel,
+  sourceName: string,
+  printerId?: string,
+): Promise<Record<string, unknown>> {
+  const chosen = await choosePrinter(deps, sub, printerId);
+  if (!('printerId' in chosen)) return { ok: false, status: chosen.status, ...chosen.body };
+  const printer = await loadPrinter(deps.pool, sub, chosen.printerId);
+  if (!printer) return { ok: false, status: 404, error: 'printer_not_found' };
+  try {
+    return await printPostedModel(deps, sub, printer, model, sourceName);
+  } catch (error) {
+    if (error instanceof Error && error.name === 'PrinterKeyUnreadable') {
+      return { ok: false, status: 409, error: 'printer_key_unreadable', message: error.message };
+    }
+    throw error;
+  }
+}
+
+/** @description Print a scan job (`jobId`), a posted model (`modelBase64` + `modelName`), or an artifact handle (`artifactRef`). */
+async function print(deps: PrintToolDeps, sub: string, input: Record<string, string>): Promise<Record<string, unknown>> {
+  const sources = [input.jobId, input.modelBase64, input.artifactRef].filter(Boolean).length;
+  if (sources === 0) throw new PrintToolError('invalid_tool_input', 400, 'print-to-3d-printer needs jobId, modelBase64 (with modelName), or artifactRef');
+  if (sources > 1) throw new PrintToolError('invalid_tool_input', 400, 'print-to-3d-printer takes only one of jobId, modelBase64, or artifactRef');
+  if (input.jobId) return printScanJob(deps, sub, input);
+  if (input.modelBase64) {
+    if (!input.modelName) throw new PrintToolError('invalid_tool_input', 400, 'print-to-3d-printer needs modelName when modelBase64 is provided');
+    const bytes = decodeModelBase64(input.modelBase64);
+    const model = modelFromBytes(bytes, input.modelName);
+    if (!model) return { ok: false, status: 415, error: 'unsupported_model', message: 'The print service takes .stl, .gcode.3mf or .gcode.' };
+    return printExternalModel(deps, sub, model, input.modelName, input.printerId);
+  }
+  const resolved = await resolveArtifactModel(deps, sub, input.artifactRef, input.modelName);
+  if (!resolved.ok) return resolved.reply;
+  return printExternalModel(deps, sub, resolved.model, resolved.sourceName, input.printerId);
+}
+
 /** @description The five package tools, in manifest order. */
 export const PRINT_TOOL_SPECS: readonly ToolSpec[] = [
   { name: 'scan-to-print-capabilities', allowed: [], required: [], run: async (deps) => deps.capabilities() },
   { name: 'print-service-jobs', allowed: [], required: [], run: (deps, sub) => jobs(deps, sub) },
   { name: 'print-service-printers', allowed: [], required: [], run: (deps, sub) => printers(deps, sub) },
   { name: 'print-service-printer-status', allowed: ['printerId'], required: ['printerId'], run: status },
-  { name: 'print-to-3d-printer', allowed: ['jobId', 'printerId'], required: ['jobId'], run: print },
+  { name: 'print-to-3d-printer', allowed: ['jobId', 'modelBase64', 'modelName', 'artifactRef', 'printerId'], required: [], run: print },
 ];
 
 /** @description Run one tool for the current actor; refuse before any query when there is none. */

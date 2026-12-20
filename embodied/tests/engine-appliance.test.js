@@ -34,6 +34,7 @@ test('the gripper takes the handle, the door follows the tool, and opening revea
   const sim = explored();
   const zone = E.zoneById(sim.scene, 'fridge-door');
   sim.unit.base = { ...sim.unit.base, x: zone.standoff.x, y: zone.standoff.y, yaw: zone.standoff.yaw, liftZ: 0.85 };
+  sim.roverTruth = { x: zone.standoff.x, y: zone.standoff.y, yaw: zone.standoff.yaw };
   const fridge = E.applianceById(sim.scene, 'fridge');
   assert.throws(() => sim.graspHandle('fridge'), /m from the fridge handle/);
   const g0 = E.handleGrasp(fridge.door, 0);

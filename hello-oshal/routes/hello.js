@@ -14,28 +14,115 @@
 
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
+
+function readPackageVersion() {
+  try {
+    const manifest = fs.readFileSync(path.join(__dirname, '..', 'oshal-app.yaml'), 'utf8');
+    const match = manifest.match(/^version:\s*([0-9]+\.[0-9]+\.[0-9]+)\s*$/m);
+    return match ? match[1] : '1.2.10';
+  } catch (_) {
+    return '1.2.10';
+  }
+}
+
+const PACKAGE_VERSION = readPackageVersion();
+
+function parseRouteTarget(rawUrl) {
+  const text = String(rawUrl || '/');
+  const qIndex = text.indexOf('?');
+  return {
+    pathname: qIndex >= 0 ? text.slice(0, qIndex) : text,
+    search: qIndex >= 0 ? text.slice(qIndex + 1) : '',
+  };
+}
+
+function setSecurityHeaders(res, contentType, attachmentFilename) {
+  res.setHeader('content-type', contentType);
+  res.setHeader('cache-control', 'private, no-store');
+  res.setHeader('x-content-type-options', 'nosniff');
+  if (attachmentFilename) {
+    res.setHeader('content-disposition', 'attachment; filename="' + attachmentFilename + '"');
+  }
+}
+
+function parseDownloadFlag(search) {
+  if (!search) return { download: false };
+  const params = new URLSearchParams(search);
+  const values = params.getAll('download');
+  if (values.length === 0) return { download: false };
+  if (values.length > 1) return { error: 'invalid_download_flag', message: 'download must appear at most once', allowed: ['0', '1'] };
+  const value = values[0].trim();
+  if (value === '' || value === '0') return { download: false };
+  if (value === '1') return { download: true };
+  return { error: 'invalid_download_flag', message: 'download must be 0 or 1', allowed: ['0', '1'] };
+}
+
+function allowReadMethod(req, res) {
+  const method = String(req.method || 'GET').toUpperCase();
+  if (method === 'GET' || method === 'HEAD') return method;
+  res.statusCode = 405;
+  res.setHeader('allow', 'GET, HEAD');
+  setSecurityHeaders(res, 'application/json; charset=utf-8');
+  res.end(JSON.stringify({ error: 'method_not_allowed', allowed: ['GET', 'HEAD'] }));
+  return null;
+}
+
+function handleStatusJson(ctx, search, method, res) {
+  const parsed = parseDownloadFlag(search);
+  if (parsed.error) {
+    res.statusCode = 400;
+    setSecurityHeaders(res, 'application/json; charset=utf-8');
+    res.end(method === 'HEAD' ? '' : JSON.stringify(parsed));
+    return;
+  }
+  const payload = {
+    schemaVersion: 1,
+    app: 'hello-oshal',
+    version: PACKAGE_VERSION,
+    ok: true,
+    contextAvailable: Boolean(ctx),
+    routes: ['/app', '/ping', '/status.json'],
+    checkedAt: new Date().toISOString(),
+  };
+  setSecurityHeaders(res, 'application/json; charset=utf-8', parsed.download ? 'hello-oshal-status.json' : undefined);
+  res.end(method === 'HEAD' ? '' : JSON.stringify(payload, null, 2) + '\n');
+}
+
 /**
  * @param {object} ctx - the swarm app context (pool, services, …). Unused here.
  * @returns {import('express').RequestHandler}
  */
 exports.createHelloRoutes = function createHelloRoutes(ctx) {
   return function helloRouter(req, res, next) {
-    // The loader strips the mount path, so req.url is relative to /api/hello-oshal.
-    if (req.url === '/app' || req.url.indexOf('/app?') === 0) {
-      res.setHeader('content-type', 'text/html; charset=utf-8');
-      res.end(APP_HTML);
+    const { pathname, search } = parseRouteTarget(req.url);
+    if (pathname === '/app') {
+      const method = allowReadMethod(req, res);
+      if (!method) return;
+      setSecurityHeaders(res, 'text/html; charset=utf-8');
+      res.end(method === 'HEAD' ? '' : APP_HTML);
       return;
     }
-    if (req.url === '/ping' || req.url.indexOf('/ping') === 0) {
-      res.setHeader('content-type', 'application/json');
-      res.end(JSON.stringify({
+    if (pathname === '/ping') {
+      const method = allowReadMethod(req, res);
+      if (!method) return;
+      setSecurityHeaders(res, 'application/json; charset=utf-8');
+      const body = JSON.stringify({
         ok: true,
         app: 'hello-oshal',
         message: 'Hello from an installed Open Swarm app package!',
         greeting: 'Hello from Blue',
         contextAvailable: !!ctx,
         at: new Date().toISOString(),
-      }));
+      });
+      res.end(method === 'HEAD' ? '' : body);
+      return;
+    }
+    if (pathname === '/status.json') {
+      const method = allowReadMethod(req, res);
+      if (!method) return;
+      handleStatusJson(ctx, search, method, res);
       return;
     }
     next();
@@ -149,6 +236,21 @@ const APP_HTML = `<!doctype html>
     .dot { width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--muted); }
     .status.ok .dot { background: var(--good); }
     .status.bad .dot { background: var(--bad); }
+    .diag-meta {
+      display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px;
+      margin: 16px 0 0; font-size: 13px;
+    }
+    .diag-meta dt { color: var(--muted); }
+    .diag-meta dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; min-height: 44px;
+      padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px;
+      background: transparent; color: var(--text); font: inherit; font-weight: 600;
+      text-decoration: none; cursor: pointer;
+    }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .btn:disabled { opacity: 0.55; cursor: default; }
   </style>
 </head>
 <body>
@@ -157,23 +259,52 @@ const APP_HTML = `<!doctype html>
     <h1>Hello from Open Swarm</h1>
     <p>This installed application route is mounted and responding through the swarm control plane.</p>
     <div class="status" id="status" role="status"><span class="dot"></span><span>Checking the package route…</span></div>
+    <dl class="diag-meta" id="diag-meta" aria-label="Package route diagnostics">
+      <dt>Package</dt><dd id="meta-app">—</dd>
+      <dt>Context</dt><dd id="meta-context">—</dd>
+      <dt>Greeting</dt><dd id="meta-greeting">—</dd>
+      <dt>Checked</dt><dd id="meta-at">—</dd>
+    </dl>
+    <div class="actions">
+      <button id="recheck" class="btn" type="button">Check route again</button>
+      <a id="download-status" class="btn" href="/api/hello-oshal/status.json?download=1">Download status JSON</a>
+    </div>
   </main>
   <script>
     // The full page only: under an audience view the shared kit paints instead (see the head script) and has made
     // its own read, so the route is not read a second time.
     if (!window.AppView || !AppView.active()) {
-      fetch('/api/hello-oshal/ping')
-        .then(function (response) { if (!response.ok) throw new Error('HTTP ' + response.status); return response.json(); })
-        .then(function (data) {
-          var status = document.getElementById('status');
-          status.className = 'status ok';
-          status.lastElementChild.textContent = data.message;
-        })
-        .catch(function () {
-          var status = document.getElementById('status');
-          status.className = 'status bad';
-          status.lastElementChild.textContent = 'The package route is unavailable.';
-        });
+      var setText = function (id, value) {
+        var node = document.getElementById(id);
+        if (node) node.textContent = value;
+      };
+      var checkRoute = function () {
+        var btn = document.getElementById('recheck');
+        if (btn) btn.disabled = true;
+        fetch('/api/hello-oshal/ping')
+          .then(function (response) { if (!response.ok) throw new Error('HTTP ' + response.status); return response.json(); })
+          .then(function (data) {
+            var status = document.getElementById('status');
+            status.className = 'status ok';
+            status.lastElementChild.textContent = data.message;
+            setText('meta-app', String(data.app || 'hello-oshal'));
+            setText('meta-context', data.contextAvailable === true ? 'Received' : 'Not received');
+            setText('meta-greeting', String(data.greeting || '—'));
+            setText('meta-at', String(data.at || '—'));
+          })
+          .catch(function () {
+            var status = document.getElementById('status');
+            status.className = 'status bad';
+            status.lastElementChild.textContent = 'The package route is unavailable.';
+            setText('meta-context', 'Unavailable');
+          })
+          .finally(function () {
+            if (btn) btn.disabled = false;
+          });
+      };
+      var recheckBtn = document.getElementById('recheck');
+      if (recheckBtn) recheckBtn.addEventListener('click', checkRoute);
+      checkRoute();
     }
   </script>
 </body>

@@ -63,12 +63,18 @@
   :root[data-theme="sakura"], :root[data-theme="amber"] { --x:#16181c; --threads:#16181c; }
 
   * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
   html,body { height:100%; }
   body {
     margin:0; background:var(--bg); color:var(--text);
     font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Segoe UI",system-ui,sans-serif;
     -webkit-font-smoothing:antialiased; font-size:14px; line-height:1.45;
   }
+  .skip-link { position:fixed; top:-64px; left:10px; z-index:90; min-height:44px; padding:10px 14px; border-radius:10px; background:var(--surface); color:var(--text); border:2px solid var(--accent); text-decoration:none; font-weight:600; }
+  .skip-link:focus { top:10px; }
+  :is(button,a,input,select,textarea):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .sb-summary-chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+  .sb-summary-chip { display:inline-flex; align-items:center; padding:3px 9px; border-radius:999px; font-size:12px; font-weight:600; background:var(--card); border:1px solid var(--line); color:var(--text2); }
   .tnum { font-variant-numeric:tabular-nums; }
   a { color:var(--accent); text-decoration:none; }
   ::-webkit-scrollbar{width:10px;height:10px}
@@ -157,6 +163,7 @@
   .railsec { font-size:10.5px; font-weight:650; text-transform:uppercase; letter-spacing:.09em; color:var(--muted); margin:16px 2px 8px; }
   .importbar { display:flex; flex-direction:column; gap:7px; }
   .importbar .btn { width:100%; justify-content:flex-start; font-size:12.5px; }
+  .importbar a.sb-export-link { min-height:44px; text-decoration:none; }
 
   /* middle list */
   .plist { display:flex; flex-direction:column; gap:9px; min-width:0; }
@@ -363,12 +370,15 @@
     .importwrap.open .railsec { margin-top:0; }
     .importwrap.open .moreclose { display:inline-flex; width:100%; justify-content:center; margin-top:10px; }
     .importwrap .btn { min-height:44px; }
+    #refreshBtn, .newbtn, #qbox, select.wsfilter, #clearStreamFilters { min-height:44px; }
+    #qbox, select.wsfilter { font-size:16px; }
     .vgrid { grid-template-columns:1fr; }
   }
   @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
 </style>
 </head>
 <body>
+<a class="skip-link" href="#plist">Skip to posts list</a>
 <!-- icon sprite -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <symbol id="i-stream" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
@@ -411,13 +421,20 @@
     <aside class="rail">
       <div class="search"><svg><use href="#i-search"/></svg><input type="search" id="qbox" placeholder="Search posts…" aria-label="Search posts" /></div>
       <div class="railrow"><select class="wsfilter" id="wsfilter" title="Filter by workspace" aria-label="Workspace"><option value="">All workspaces</option></select>
+        <button class="btn" id="clearStreamFilters" type="button" disabled>Clear</button>
         <button class="btn morebtn" id="moreBtn" aria-expanded="false" aria-controls="importWrap">More</button></div>
+      <div class="sb-summary-chips" id="streamSummaryChips" role="status" aria-live="polite"></div>
       <nav class="snav" id="snav" aria-label="Post states"><!-- state buttons injected --></nav>
       <div class="importwrap" id="importWrap">
         <div class="railsec">Import drafts</div>
         <div class="importbar">
           <button class="btn" id="impLi"><svg><use href="#i-import"/></svg> LinkedIn Assistant drafts</button>
           <button class="btn" id="impCs"><svg><use href="#i-import"/></svg> Content Studio drafts</button>
+        </div>
+        <div class="railsec">Export pipeline</div>
+        <div class="importbar">
+          <a class="btn sb-export-link" id="expStreamsCsv" href="/api/switchboard/streams/posts/export?format=csv&amp;state=draft" download="switchboard-streams.csv"><svg><use href="#i-import"/></svg> Export CSV</a>
+          <a class="btn sb-export-link" id="expStreamsJson" href="/api/switchboard/streams/posts/export?format=json&amp;state=draft" download="switchboard-streams.json"><svg><use href="#i-import"/></svg> Export JSON</a>
         </div>
         <button class="btn moreclose" id="moreClose">Done</button>
       </div>
@@ -574,6 +591,33 @@
   }
 
   // ── posts list + counts ────────────────────────────────────────────────────
+  function exportHref(fmt){
+    var qs="?format="+encodeURIComponent(fmt);
+    if(state.state) qs+="&state="+encodeURIComponent(state.state);
+    if(state.workspace) qs+="&workspace="+encodeURIComponent(state.workspace);
+    if(state.q) qs+="&q="+encodeURIComponent(state.q);
+    return API+"/posts/export"+qs;
+  }
+  function syncExportLinks(){
+    var csv=$("expStreamsCsv"), json=$("expStreamsJson");
+    if(csv) csv.setAttribute("href", exportHref("csv"));
+    if(json) json.setAttribute("href", exportHref("json"));
+    var clr=$("clearStreamFilters");
+    if(clr) clr.disabled=!(state.q||state.workspace);
+  }
+  function renderSummaryChips(){
+    var host=$("streamSummaryChips"); if(!host) return;
+    var total=0;
+    Object.keys(state.counts||{}).forEach(function(k){ total+=(Number(state.counts[k])||0); });
+    var shown=Array.isArray(state.posts)?state.posts.length:0;
+    var sched=Number((state.counts||{}).scheduled)||0;
+    var nodes=[];
+    function addChip(text){ var sp=document.createElement("span"); sp.className="sb-summary-chip tnum"; sp.textContent=text; nodes.push(sp); }
+    addChip(shown+" shown");
+    addChip(total+" total");
+    if(sched>0) addChip(sched+" scheduled");
+    host.replaceChildren.apply(host, nodes);
+  }
   function listQs(){
     var qs="?state="+encodeURIComponent(state.state)+"&limit=100";
     if(state.workspace) qs+="&workspace="+encodeURIComponent(state.workspace);
@@ -581,6 +625,7 @@
     return qs;
   }
   function loadPosts(spin){
+    syncExportLinks();
     var btn=$("refreshBtn"); if(spin&&btn) btn.querySelector("svg").classList.add("spin");
     return api("/posts"+listQs())
       .then(parse)
@@ -588,7 +633,7 @@
         if(!res.ok) throw new Error((res.j&&(res.j.message||res.j.error))||("HTTP "+res.status));
         state.preview=false; $("previewpill").classList.remove("show");
         state.posts=res.j.posts||[]; state.counts=res.j.counts||{};
-        renderRail(); renderList();
+        renderRail(); renderSummaryChips(); renderList();
       })
       .catch(function(){ loadSample(); })
       .finally(function(){ if(btn) btn.querySelector("svg").classList.remove("spin"); });
@@ -608,7 +653,7 @@
     ];
     state.counts={ draft:1, in_review:1, approved:1, scheduled:1, published:1, rejected:0, failed:0, archived:0 };
     state.posts=all.filter(function(p){ return p.state===state.state; });
-    renderRail(); renderList();
+    renderRail(); renderSummaryChips(); renderList();
   }
 
   // ── LEFT rail ──────────────────────────────────────────────────────────────
@@ -1107,7 +1152,8 @@
       .then(function(res){
         if(!res.ok){ edErr((res.j&&(res.j.message||res.j.error))||("Delete failed ("+res.status+")")); return; }
         state.selected=null; state.revisions=[];
-        renderEditor(); loadPosts(false);
+        renderEditor();
+  syncExportLinks(); loadPosts(false);
         toast("Post deleted");
       })
       .catch(function(){ edErr("Delete request failed."); })
@@ -1139,7 +1185,8 @@
       .then(function(res){
         if(!res.ok){ edErr((res.j&&(res.j.message||res.j.error))||("Schedule failed ("+res.status+")")); return; }
         state.selected=res.j.post||state.selected;
-        renderEditor(); loadPosts(false);
+        renderEditor();
+  syncExportLinks(); loadPosts(false);
         toast("Scheduled for "+whenAt(state.selected.scheduledAt||d.toISOString()));
       })
       .catch(function(){ edErr("Schedule request failed."); })
@@ -1175,6 +1222,7 @@
         var results=(res.j&&res.j.results)||[];
         state.selected=res.j.post||state.selected;
         renderEditor();
+  syncExportLinks();
         showPubResults(results);
         loadPosts(false);
         toast(state.selected.state==="published"? "Published" : "Publish finished — see per-channel results", state.selected.state==="published");
@@ -1332,11 +1380,24 @@
   }
 
   // ── global wiring ──────────────────────────────────────────────────────────
+  function resetStreamFilters(){
+    state.q=""; state.workspace="";
+    $("qbox").value=""; $("wsfilter").value="";
+    try{ localStorage.removeItem("switchboard.ws"); }catch(e){}
+    syncExportLinks();
+    loadPosts(false);
+  }
   var qTimer=null;
   $("qbox").addEventListener("input", function(){
+    state.q=$("qbox").value.trim();
+    syncExportLinks();
     clearTimeout(qTimer);
     qTimer=setTimeout(function(){ state.q=$("qbox").value.trim(); loadPosts(false); }, 300);
   });
+  $("qbox").addEventListener("keydown", function(e){
+    if(e.key==="Escape" && (state.q || state.workspace)){ e.preventDefault(); resetStreamFilters(); }
+  });
+  if($("clearStreamFilters")) $("clearStreamFilters").addEventListener("click", resetStreamFilters);
   $("wsfilter").addEventListener("change", function(){
     state.workspace=$("wsfilter").value;
     try{ localStorage.setItem("switchboard.ws", state.workspace||""); }catch(e){}
@@ -1371,6 +1432,7 @@
     +'<div class="skelrow"><div class="shimmer" style="width:55%;height:13px"></div><div class="shimmer" style="width:60%;height:10px;margin-top:9px"></div></div>'
     +'<div class="skelrow"><div class="shimmer" style="width:64%;height:13px"></div><div class="shimmer" style="width:38%;height:10px;margin-top:9px"></div></div>';
   renderEditor();
+  syncExportLinks();
   loadWorkspaces().then(async function(){
     var id=new URLSearchParams(window.location.search).get("postId");
     if(id){

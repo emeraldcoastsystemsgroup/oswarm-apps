@@ -10,7 +10,8 @@ rating:
       degrade: disable
 displayName: Brand Graphics
 description: "Edit and save brand briefs with an AI partner, render motion clips in your brand kit or the Open Swarm look, preview and download MP4s, and hand source into document and video editing."
-version: 1.4.6
+version: 1.4.10
+runtime: process
 lastingStorage: true
 authorization:
   version: 1

@@ -327,8 +327,8 @@ async function markApplicationApplied(ctx: AppContext, req: Request, res: Respon
       sourceRoute: 'career-application-applied',
     });
     await updateTicketStatus(ctx, ticketId, 'complete');
-    setSignalStatus(userSub, postingId, 'applied');
     await updateApplicationState(ctx, userSub, postingId, 'applied', undefined, 'manual-mark');
+    setSignalStatus(userSub, postingId, 'applied');
     res.json({ ok: true });
   } catch (error) {
     logger.error({ err: error, userSub, postingId }, 'career application completion failed');
@@ -346,8 +346,8 @@ async function denyApplication(ctx: AppContext, req: Request, res: Response): Pr
   try {
     const ticketId = await ticketIdFor(ctx, userSub, postingId);
     await updateTicketStatus(ctx, ticketId, 'cancelled');
-    setSignalStatus(userSub, postingId, 'dismissed');
     await updateApplicationState(ctx, userSub, postingId, 'denied');
+    setSignalStatus(userSub, postingId, 'dismissed');
     res.json({ ok: true });
   } catch (error) {
     logger.error({ err: error, userSub, postingId }, 'career application denial failed');

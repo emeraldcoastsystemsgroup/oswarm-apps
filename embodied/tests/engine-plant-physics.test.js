@@ -29,7 +29,7 @@ const CERT = { task: 'plant-certify', project: PROJECT, seed: 0, reportFile: `pl
 
 function fakeRouter() {
   const handlers = {};
-  return { handlers, get: (p, h) => { handlers[`GET ${p}`] = h; }, post: (p, h) => { handlers[`POST ${p}`] = h; } };
+  return { handlers, get: (p, h) => { handlers[`GET ${p}`] = h; }, post: (p, h) => { handlers[`POST ${p}`] = h; }, delete: (p, h) => { handlers[`DELETE ${p}`] = h; } };
 }
 function fakeRes() {
   const res = { statusCode: 200, headers: {}, body: undefined };
@@ -42,14 +42,15 @@ function fakeRes() {
 /** Mount with a fake engine: `answer(op, payload)` returns the reply or throws an EngineFailure. */
 function mount(answer, sub = 'operator') {
   const router = fakeRouter();
-  const calls = []; const remembered = [];
+  const calls = []; const remembered = []; const forgotten = [];
   routes.registerPlantPhysicsRoutes(router, {
     withSub: () => sub,
     plantOp: async (op, payload, timeoutMs) => { calls.push({ op, payload, timeoutMs }); return answer(op, payload); },
     rememberCertified: (who, policyFile, certificate) => { remembered.push({ who, policyFile, ok: certificate.ok }); },
+    forgetCertified: (who, project) => { forgotten.push({ who, project }); return 1; },
     physicsFailure: (error) => ({ status: 503, body: { error: 'physics_unavailable', code: error.code, reason: error.reason ?? null, installHint: 'install-engine.sh' } }),
   });
-  return { router, calls, remembered };
+  return { router, calls, remembered, forgotten };
 }
 const refusing = (code) => () => { throw new EngineFailure('engine_error', `physics engine failed`, `because ${code}`, code); };
 const down = () => { throw new EngineFailure('capability_unavailable', 'the physics engine is unavailable', 'connect ECONNREFUSED'); };
@@ -174,4 +175,29 @@ test('the plant ops are serialized: two routes called together reach the engine 
   assert.deepEqual(order, ['start plant.state', 'end plant.state', 'start plant.jobs', 'end plant.jobs', 'start plant.load', 'end plant.load']);
   assert.equal(a.statusCode, 200); assert.equal(b.statusCode, 404, 'the refusal answers its own route'); assert.equal(c.statusCode, 200, 'and the next request still runs');
   const direct = routes.serialized(async (op) => op); assert.equal(await direct('plant.state', {}, 1), 'plant.state');
+});
+
+test('B18: DELETE /physics/plant/reports/:projectId forgets owner certificates, forwards plant.delete-reports, and refuses invalid IDs', async () => {
+  const { router, calls, forgotten } = mount((op) => (op === 'plant.delete-reports' ? { removed: ['plant-a.json', 'plant-a.zip'] } : {}));
+  let res = fakeRes();
+  await router.handlers['DELETE /physics/plant/reports/:projectId']({ params: { projectId: PROJECT } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.deleted, true);
+  assert.equal(res.body.project, PROJECT);
+  assert.equal(res.body.removedCachedCertificates, 1);
+  assert.equal(res.body.engineCleared, true);
+  assert.deepEqual(res.body.removedEngineFiles, ['plant-a.json', 'plant-a.zip']);
+  assert.deepEqual(forgotten, [{ who: 'operator', project: PROJECT }]);
+  assert.equal(calls[0].op, 'plant.delete-reports');
+
+  res = fakeRes();
+  await router.handlers['DELETE /physics/plant/reports/:projectId']({ params: { projectId: '../escape' } }, res);
+  assert.equal(res.statusCode, 400);
+
+  const downMount = mount(down);
+  res = fakeRes();
+  await downMount.router.handlers['DELETE /physics/plant/reports/:projectId']({ params: { projectId: PROJECT } }, res);
+  assert.equal(res.statusCode, 200, 'best-effort cleanup still succeeds when the optional engine is offline');
+  assert.equal(res.body.deleted, true);
+  assert.equal(res.body.engineCleared, false);
 });

@@ -559,3 +559,96 @@ cases:
       timeoutMs: 240000
       maxMemoryMb: 1536
     installation: never
+  - id: page-organize
+    name: Page organization helpers, model round-trip, and UI asset guard
+    purpose: Verify CREATE-TOOL-PDF-WORKBENCH-09 page-range parsing, drag-and-drop reorderPageIds, positional resolveInsertPosition, bi-directional rotation (90/270), routes/model.mjs apply() round-trip (drag page 5 before page 2 + insert pages 2-3 after page 1), and /ui/page-organize.mjs permission enforcement.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/page-organize.test.mjs
+    expected:
+      - Dragging page 5 before page 2, rotating left/right, and inserting pages 2-3 of a second original after page 1 produce exact 7-page lineage through routes/model.mjs apply().
+      - GET /ui/page-organize.mjs serves under document.view and refuses unauthorized callers with 403.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 20000
+    installation: never
+  - id: page-organize-browser
+    name: Pages sheet drag reorder, rotate left/right, and selective positional insert in Chromium (1440x900 & 412x915 touch)
+    purpose: Prove CREATE-TOOL-PDF-WORKBENCH-09 end-to-end in real Chromium at desktop (HTML5 drag-and-drop) and phone (touch Move-to, >=44px tap targets) submitting exact reorder, rotate (270/90), and merge (indices + position) operations with zero console errors and zero overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/browser/page-organize-browser.test.mjs
+    expected:
+      - Desktop 1440x900 drags page 5 before page 2, rotates left/right, inserts pages 2-3 of Source B after page 1, and submits the exact operations batch on Save.
+      - Phone 412x915 completes Move-to reorder, Rotate left, and positional insert with >=44px touch targets, zero console errors, and zero horizontal overflow.
+    prerequisites:
+      - runner:node-test
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Uses an ephemeral loopback server closed in finally.
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: search-and-report
+    name: Full-document search, annotations summary, and CSV/JSON export unit and route proof
+    purpose: >-
+      Verify searchDocumentPages, summarizeDocumentAnnotations, filterAnnotations, formula-safe
+      RFC-4180 buildAnnotationsCsv, credential-free buildAnnotationsJson, manifest/authorization/
+      persona parity for pdf-search-text and pdf-annotations-summary (51/256 HTTP bindings), and
+      mounted HTTP /search, /annotations/summary, and GET/HEAD /annotations.csv & /annotations.json
+      routes with ?kind= filtering under own document permissions.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/search-and-report.test.mjs
+    expected:
+      - "searchDocumentPages, summarizeDocumentAnnotations, buildAnnotationsCsv, and buildAnnotationsJson filter cleanly, omit owner/credential fields, neutralize CSV formulas, and refuse invalid kinds or >128-char queries."
+      - "GET /search, GET /annotations/summary, and GET/HEAD /annotations.csv & /annotations.json enforce own permissions (400/403), private no-store nosniff attachment headers, and exact Content-Length."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Uses an ephemeral loopback server and in-memory fixture pool closed in finally.
+    limits:
+      timeoutMs: 20000
+    installation: never
+  - id: search-and-report-browser
+    name: Interactive PDF Search, Annotations filter chips, CSV/JSON downloads, and skip-link in Chromium (1440x900 & 412x915 touch)
+    purpose: >-
+      Verify keyboard .skip-link focus treatment, Search sheet [hidden] compliance and Prev/Next
+      match stepping with Match case and Whole word toggles, Annotations sheet live >=44px kind
+      filter chips and text search, and native Chromium downloads for both filtered CSV and JSON
+      annotations exports with zero console errors and zero horizontal overflow at desktop and phone.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/browser/search-and-report-browser.test.mjs
+    expected:
+      - Desktop 1440x900 and phone 412x915 verify keyboard .skip-link focus, Search sheet stepping, Annotations kind filter chips + text filter, and real native Chromium downloads of both CSV and JSON annotations reports with >=44px tap targets, zero console errors, and zero horizontal overflow.
+    prerequisites:
+      - runner:node-test
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Uses an ephemeral loopback server closed in finally.
+    limits:
+      timeoutMs: 60000
+    installation: never

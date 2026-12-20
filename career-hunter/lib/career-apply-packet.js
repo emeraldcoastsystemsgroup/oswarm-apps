@@ -42,6 +42,7 @@ function coverText(cover,name){
  */
 function answersFor(material,siteId,name){
  const kept=answers(material.answers),letter=coverText(material.cover,name);
+ for(const item of ownChecks(material.checks))if(!kept.some(saved=>saved.id===item.id))kept.push(item);
  for(const [label,type] of letter?COVER_BOXES[siteId]||[]:[]){const id=answerIds.questionId(label,type);if(!kept.some(item=>item.id===id))kept.push({id,text:label,value:letter});}
  // Answers from the person's record (career-apply-question-bank.js), for questions their runs met that nothing above answers.
  for(const item of answers(material.recordAnswers))if(!kept.some(saved=>saved.id===item.id))kept.push(item);
@@ -240,11 +241,23 @@ const QUESTION=/^question:[a-f0-9]{64}$/;
  */
 function answers(saved){
  const valid=(Array.isArray(saved)?saved:[]).filter(item=>QUESTION.test(item?.id||'')&&text(item.text)&&typeof item.value==='string'&&item.value.trim()
-  &&!check.human(item.text)&&!check.challenge(item.text));
+  &&!check.isCheck(item.text));
  const out=[],seen=new Set(),add=(id,item)=>{if(seen.has(id)||out.length>=500)return;seen.add(id);out.push({id,text:text(item.text),value:item.value.trim().slice(0,MAX_ANSWER)});};
  for(const item of valid)add(item.id,item);
  for(const item of valid)for(const id of Array.isArray(item.also)?item.also:[])if(QUESTION.test(id))add(id,item);
  return out;
+}
+/**
+ * @description The person's own answers to checks on this one job's form (career-answers-own-check.js forJob), by question id,
+ * never a Saved answer and never carried to another posting. @param {object[]} [kept] @returns {object[]}
+ */
+function ownChecks(kept){
+ const out=[],seen=new Set();
+ for(const item of Array.isArray(kept)?kept:[]){
+  if(!QUESTION.test(item?.id||'')||seen.has(item.id)||!text(item.text)||!check.isCheck(item.text)||typeof item.value!=='string'||!item.value.trim())continue;
+  seen.add(item.id);out.push({id:item.id,text:text(item.text),value:item.value.trim().slice(0,MAX_ANSWER)});
+ }
+ return out.slice(0,50);
 }
 
 /**
@@ -345,6 +358,7 @@ function build(material){
  */
 function withAnswers(task,material){
  const kept=answers(material.answers),letters=new Set((COVER_BOXES[task.rules?.id]||[]).map(([label,type])=>answerIds.questionId(label,type)));
+ for(const item of ownChecks(material.checks))if(!kept.some(saved=>saved.id===item.id))kept.push(item);
  for(const item of task.answers||[])if(letters.has(item.id)&&!kept.some(saved=>saved.id===item.id))kept.push(item);
  for(const item of answers(material.recordAnswers))if(!kept.some(saved=>saved.id===item.id))kept.push(item);
  const documents=task.documents.map(({id,name,type,sha256,base64,bytes})=>({id,name,type,sha256,bytes:Buffer.isBuffer(bytes)?bytes:Buffer.from(String(base64||''),'base64')}));

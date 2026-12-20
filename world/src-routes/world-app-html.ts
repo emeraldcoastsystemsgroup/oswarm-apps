@@ -119,6 +119,9 @@ export const WORLD_APP_HTML = String.raw`<!doctype html>
   }
   * { box-sizing:border-box; }
   body { margin:0; font:14px/1.5 Inter,system-ui,sans-serif; background:var(--bg); color:var(--ink); }
+  .skip-link { position:absolute; left:-9999px; top:8px; z-index:200; background:var(--panel); color:var(--ink); border:2px solid var(--accent); border-radius:8px; padding:10px 14px; font:600 13px Inter,system-ui,sans-serif; text-decoration:none; min-height:44px; min-width:44px; display:inline-flex; align-items:center; }
+  .skip-link:focus, .skip-link:focus-visible { left:12px; outline:2px solid var(--accent); outline-offset:2px; }
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   header { padding:14px 18px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:10px; }
   header .dot { width:10px; height:10px; border-radius:50%; background:var(--accent); box-shadow:0 0 12px var(--accent); }
   header h1 { font:600 16px Archivo,Inter,sans-serif; margin:0; letter-spacing:.3px; }
@@ -144,6 +147,14 @@ export const WORLD_APP_HTML = String.raw`<!doctype html>
   .view-tab.active { background:var(--panel); border-color:var(--accent); color:var(--accent); }
   .th-sort { cursor:pointer; background:none; border:0; padding:0; color:inherit; font:inherit; text-transform:inherit; letter-spacing:inherit; display:inline-flex; align-items:center; gap:4px; }
   .th-sort:hover { color:var(--accent); }
+  .src-tools { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:0 0 12px; }
+  .src-filter { background:var(--panel2); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:6px 10px; font:13px Inter,system-ui,sans-serif; min-height:36px; flex:1 1 150px; min-width:0; }
+  .src-export { display:inline-flex; align-items:center; justify-content:center; padding:6px 12px; min-height:36px; border-radius:8px; border:1px solid var(--line); background:var(--panel2); color:var(--accent); font:600 12px Inter,system-ui,sans-serif; text-decoration:none; white-space:nowrap; }
+  .src-export:hover, .src-export:focus-visible { border-color:var(--accent); }
+  .subj-tools { display:flex; flex-direction:column; gap:6px; padding:8px 12px 10px; border-bottom:1px solid var(--line); }
+  .subj-summary { color:var(--muted); font-size:12px; }
+  .subj-export-row { display:flex; flex-wrap:wrap; gap:6px; }
+  .subj-export { flex:1 1 108px; min-height:44px; min-width:44px; }
   .more { margin-top:8px; background:var(--panel2); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:8px 14px; font:600 12px Inter,system-ui,sans-serif; cursor:pointer; min-height:40px; }
   .subj:focus-visible { outline:1px solid var(--accent); outline-offset:-1px; }
   .wrap { display:grid; grid-template-columns:280px 1fr; height:calc(100vh - 52px); }
@@ -186,7 +197,10 @@ export const WORLD_APP_HTML = String.raw`<!doctype html>
     .rail { display:none; border-right:none; border-bottom:1px solid var(--line); max-height:55vh; background:var(--bg); }
     .rail.open { display:block; }
     .subj-picker-btn { display:inline-flex; }
-    .kind-chip, .view-tab, .subj-search { min-height:44px; }
+    .kind-chip, .view-tab, .subj-search, .more { min-height:44px; }
+    .src-filter, .src-export { min-height:44px; }
+    header .ops { min-height:44px; display:inline-flex; align-items:center; padding:0 8px; }
+    .th-sort { min-height:44px; padding:0 6px; }
     header { flex-wrap:wrap; }
     header .sub { display:none; }
     main { padding:14px; overflow:visible; min-width:0; }
@@ -197,6 +211,7 @@ export const WORLD_APP_HTML = String.raw`<!doctype html>
 </style>
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to World Intelligence content</a>
 <header>
   <a id="cockpit-link" class="ops" href="/cockpit/">&larr; Cockpit</a>
   <span class="dot"></span>
@@ -222,6 +237,13 @@ export const WORLD_APP_HTML = String.raw`<!doctype html>
       <button type="button" class="kind-chip" data-kind="topic" onclick="setSubjectKind(this, 'topic')">Topics</button>
       <button type="button" class="kind-chip" data-kind="crypto" onclick="setSubjectKind(this, 'crypto')">Crypto</button>
       <button type="button" class="kind-chip" data-kind="commodity" onclick="setSubjectKind(this, 'commodity')">Commodities</button>
+    </div>
+    <div class="subj-tools" id="subjTools" hidden>
+      <span id="subjSummary" class="subj-summary" aria-live="polite"></span>
+      <div class="subj-export-row">
+        <a id="exportSubjCsv" class="src-export subj-export" href="/api/world/entities/export.csv">Export CSV</a>
+        <a id="exportSubjJson" class="src-export subj-export" href="/api/world/entities/export.json">Export JSON</a>
+      </div>
     </div>
     <div id="subjects"></div>
   </aside>
@@ -298,25 +320,61 @@ async function load() {
   });
   syncWinPills();
   const r = await api('/entities?limit=60');
+  const subjTools = document.getElementById('subjTools');
+  const el = document.getElementById('subjects');
   if (r && r.enabled === false) {
-    const msg = esc(r.message || 'World Intelligence is not configured yet.');
-    document.getElementById('subjects').innerHTML = '<div class="note" style="padding:16px">'+msg+'</div>';
-    document.getElementById('main').innerHTML = '<div class="empty">'+msg+'</div>';
+    if (subjTools) subjTools.hidden = true;
+    const msg = String(r.message || 'World Intelligence is not configured yet.');
+    const note = document.createElement('div');
+    note.className = 'note';
+    note.style.padding = '16px';
+    note.textContent = msg;
+    el.replaceChildren(note);
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    empty.textContent = msg;
+    document.getElementById('main').replaceChildren(empty);
     return;
   }
   subjects = (r && r.entities) || r || [];
-  const el = document.getElementById('subjects');
-  if (!subjects.length) { el.innerHTML = '<div class="note" style="padding:16px">No subjects tracked yet. Ask the World Analyst to ingest one, or run the <code>world_ingest</code> tool.</div>'; return; }
-  el.innerHTML = subjects.map((s,i) =>
-    '<div class="subj" role="button" tabindex="0" data-i="'+i+'"><div class="nm">'+esc(s.label || human(s.entity))+'</div><div class="meta">'+s.items+' items</div></div>'
-  ).join('');
-  el.querySelectorAll('.subj').forEach(n => {
-    const pick = () => select(Number(n.dataset.i));
-    n.onclick = pick;
-    n.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
+  if (!subjects.length) {
+    if (subjTools) subjTools.hidden = true;
+    const note = document.createElement('div');
+    note.className = 'note';
+    note.style.padding = '16px';
+    note.appendChild(document.createTextNode('No subjects tracked yet. Ask the World Analyst to ingest one, or run the '));
+    const code = document.createElement('code');
+    code.textContent = 'world_ingest';
+    note.appendChild(code);
+    note.appendChild(document.createTextNode(' tool.'));
+    el.replaceChildren(note);
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  subjects.forEach((s, i) => {
+    const row = document.createElement('div');
+    row.className = 'subj';
+    row.setAttribute('role', 'button');
+    row.tabIndex = 0;
+    row.dataset.i = String(i);
+    const nm = document.createElement('div');
+    nm.className = 'nm';
+    nm.textContent = s.label || human(s.entity);
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.textContent = String(Number(s.items) || 0) + ' items';
+    row.appendChild(nm);
+    row.appendChild(meta);
+    const pick = () => select(i);
+    row.onclick = pick;
+    row.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
+    frag.appendChild(row);
   });
+  el.replaceChildren(frag);
+  if (subjTools) subjTools.hidden = false;
   const search = document.getElementById('subjSearch');
   if (search) search.oninput = () => filterSubjects(search.value);
+  syncSubjectTools(search ? search.value : '');
   select(0);
 }
 let subjKind = '';
@@ -334,6 +392,34 @@ function setSubjectKind(btn, kind) {
   const search = document.getElementById('subjSearch');
   filterSubjects(search ? search.value : '');
 }
+function syncSubjectTools(text) {
+  const q = String(text || '').trim();
+  const qLower = q.toLowerCase();
+  let shown = 0;
+  let shownItems = 0;
+  subjects.forEach((s) => {
+    const parts = String(s.entity || '').split(':');
+    const kind = parts.length > 2 ? parts[1] : '';
+    const matchKind = !subjKind || kind === subjKind;
+    const matchText = !qLower || String(s.label || human(s.entity)).toLowerCase().indexOf(qLower) >= 0;
+    if (matchKind && matchText) {
+      shown += 1;
+      shownItems += Number(s.items) || 0;
+    }
+  });
+  const summaryEl = document.getElementById('subjSummary');
+  if (summaryEl) {
+    summaryEl.textContent = shown + ' of ' + subjects.length + ' subjects · ' + shownItems + ' items';
+  }
+  const params = [];
+  if (subjKind) params.push('kind=' + encodeURIComponent(subjKind));
+  if (q) params.push('q=' + encodeURIComponent(q));
+  const qs = params.length ? '?' + params.join('&') : '';
+  const csvA = document.getElementById('exportSubjCsv');
+  const jsonA = document.getElementById('exportSubjJson');
+  if (csvA) csvA.href = '/api/world/entities/export.csv' + qs;
+  if (jsonA) jsonA.href = '/api/world/entities/export.json' + qs;
+}
 /** Narrow the subject list to names containing the typed text and matching the active asset kind. */
 function filterSubjects(text) {
   const q = String(text || '').trim().toLowerCase();
@@ -345,6 +431,7 @@ function filterSubjects(text) {
     const matchText = !q || String(s.label || human(s.entity)).toLowerCase().indexOf(q) >= 0;
     n.hidden = !(matchKind && matchText);
   });
+  syncSubjectTools(text);
 }
 /** A stored id in words, never the id itself: "world:ticker:nvda" reads "NVDA", "world:outlet:the-verge" reads "The Verge". */
 function human(id) {
@@ -398,7 +485,7 @@ function select(i) {
     .then(sent => paint('p-sent', sentimentCards(s, sent)))
     .catch(e => paint('p-sent', failCard(s.label, e)));
   api('/neighbors?id='+encodeURIComponent(s.entity)+'&depth=1')
-    .then(nb => paint('p-graph', graphCard(nb)))
+    .then(nb => paint('p-graph', graphCard(nb, s.entity)))
     .catch(e => paint('p-graph', failCard('Entity graph', e)));
 }
 
@@ -451,14 +538,54 @@ function sentimentCards(s, sent) {
     + '<div class="note">' + ratingNote(sent.ratings) + '</div>'
     + '</div>';
   const rows = (sent.bySource || []).slice().sort(byRating);
+  const exportBase = '?entity=' + encodeURIComponent(s.entity || sent.entity || '') + '&days=' + encodeURIComponent(String(win));
+  const srcTools = '<div class="src-tools">'
+    + '<input id="srcFilterInput" class="src-filter" type="search" placeholder="Filter sources" aria-label="Filter sources" oninput="applySourceFilters(this)">'
+    + '<select id="srcRatingFilter" class="src-filter" aria-label="Filter by rating status" onchange="applySourceFilters(this)">'
+    + '<option value="">All sources</option><option value="rated">Rated only</option><option value="insufficient">Insufficient data</option>'
+    + '</select>'
+    + '<a id="exportSentCsv" class="src-export" data-base="' + esc(exportBase) + '" href="/api/world/sentiment/export.csv' + esc(exportBase) + '">Export CSV</a>'
+    + '<a id="exportSentJson" class="src-export" data-base="' + esc(exportBase) + '" href="/api/world/sentiment/export.json' + esc(exportBase) + '">Export JSON</a>'
+    + '<span id="srcFilterCount" class="note"></span>'
+    + '</div>';
   // 15 rows, then Show more (an unpaginated table of 12,000 words buried the entity graph).
-  const srcTable = rows.length ? '<div class="card src-card"><h3>By source</h3><table><thead><tr><th>Source</th><th><button type="button" class="th-sort" onclick="sortSources(this, 1)">Lean &#8597;</button></th><th><button type="button" class="th-sort" onclick="sortSources(this, 2)">Reliability &#8597;</button></th><th>Observed</th><th>n</th><th><button type="button" class="th-sort" onclick="sortSources(this, 5)">Sentiment &#8597;</button></th></tr></thead><tbody>'
+  const srcTable = rows.length ? '<div class="card src-card"><h3>By source</h3>' + srcTools + '<table><thead><tr><th>Source</th><th><button type="button" class="th-sort" onclick="sortSources(this, 1)">Lean &#8597;</button></th><th><button type="button" class="th-sort" onclick="sortSources(this, 2)">Reliability &#8597;</button></th><th>Observed</th><th>n</th><th><button type="button" class="th-sort" onclick="sortSources(this, 5)">Sentiment &#8597;</button></th></tr></thead><tbody>'
     + rows.map((x, i) => i < SOURCE_ROWS ? sourceRow(x) : sourceRow(x).replace('<tr>', '<tr class="extra" hidden>')).join('') + '</tbody></table>'
     + (rows.length > SOURCE_ROWS ? '<button type="button" class="more" onclick="showAllSources(this)">Show ' + (rows.length - SOURCE_ROWS) + ' more</button>' : '') + '</div>' : '';
   return head + axes + srcTable;
 }
 
 const SOURCE_ROWS = 15;
+function applySourceFilters(ctrl) {
+  const card = ctrl && ctrl.closest ? ctrl.closest('.src-card') : document.querySelector('#p-sent .src-card');
+  if (!card) return;
+  const qEl = card.querySelector('#srcFilterInput');
+  const stEl = card.querySelector('#srcRatingFilter');
+  const q = String(qEl ? qEl.value : '').trim().toLowerCase();
+  const status = String(stEl ? stEl.value : '').trim().toLowerCase();
+  const active = Boolean(q || status);
+  const allRows = Array.from(card.querySelectorAll('tbody tr'));
+  const moreBtn = card.querySelector('.more');
+  let shown = 0;
+  allRows.forEach((tr, idx) => {
+    const nameText = String(tr.cells && tr.cells[0] ? tr.cells[0].textContent : '').toLowerCase();
+    const leanText = String(tr.cells && tr.cells[1] ? tr.cells[1].textContent : '').toLowerCase();
+    const isInsuff = leanText.indexOf('insufficient data') >= 0;
+    const okStatus = !status || (status === 'insufficient' ? isInsuff : !isInsuff);
+    const okName = !q || nameText.indexOf(q) >= 0;
+    const match = okStatus && okName;
+    if (match) shown += 1;
+    tr.hidden = active ? !match : (moreBtn ? idx >= SOURCE_ROWS : false);
+  });
+  if (moreBtn) moreBtn.hidden = active;
+  const countEl = card.querySelector('#srcFilterCount');
+  if (countEl) countEl.textContent = active ? ('Showing ' + shown + ' of ' + allRows.length + ' sources') : '';
+  const extra = (status ? '&ratingStatus=' + encodeURIComponent(status) : '') + (q ? '&q=' + encodeURIComponent(q) : '');
+  const csvA = card.querySelector('#exportSentCsv');
+  const jsonA = card.querySelector('#exportSentJson');
+  if (csvA) csvA.href = '/api/world/sentiment/export.csv' + (csvA.dataset.base || '') + extra;
+  if (jsonA) jsonA.href = '/api/world/sentiment/export.json' + (jsonA.dataset.base || '') + extra;
+}
 function cellNum(tr, idx) {
   const txt = tr && tr.cells && tr.cells[idx] ? tr.cells[idx].textContent : '';
   const m = String(txt || '').match(/[+-]?\d+(?:\.\d+)?/);
@@ -490,15 +617,62 @@ function showAllSources(btn) {
   btn.closest('.card').querySelectorAll('tr.extra').forEach((r) => { r.hidden = false; });
   btn.remove();
 }
-function graphCard(nb) {
+function graphCard(nb, entityId) {
   const neighbors = (nb && nb.neighbors) || [];
   const byType = {};
-  neighbors.forEach(n => { const t = (n.id.split(':')[1]) || 'other'; (byType[t] = byType[t] || []).push(n.props && n.props.label || human(n.id)); });
-  return '<div class="card"><h3>Entity graph</h3>'
-    + (Object.keys(byType).length ? Object.entries(byType).map(([t,labels]) =>
-        '<div class="grp"><div class="gt">'+esc(KIND_WORDS[t] || human(t))+'</div><div>'+[...new Set(labels)].slice(0,18).map(l=>'<span class="tag">'+esc(l)+'</span>').join('')+'</div></div>'
-      ).join('') : '<div class="note">No co-mentioned entities yet.</div>')
+  neighbors.forEach(n => { const t = (String(n.id || '').split(':')[1]) || 'other'; (byType[t] = byType[t] || []).push(n.props && n.props.label || human(n.id)); });
+  const types = Object.keys(byType).sort();
+  if (!types.length) return '<div class="card graph-card"><h3>Entity graph</h3><div class="note">No co-mentioned entities yet.</div></div>';
+  const base = '?id=' + encodeURIComponent(entityId || '') + '&depth=1';
+  const tools = '<div class="src-tools">'
+    + '<input id="graphFilterInput" class="src-filter" type="search" placeholder="Filter co-mentions" aria-label="Filter co-mentioned entities" oninput="applyGraphFilters(this)">'
+    + '<select id="graphTypeFilter" class="src-filter" aria-label="Filter co-mentions by type" onchange="applyGraphFilters(this)">'
+    + '<option value="">All types</option>'
+    + types.map(t => '<option value="' + esc(t) + '">' + esc(KIND_WORDS[t] || human(t)) + '</option>').join('')
+    + '</select>'
+    + '<a id="exportGraphCsv" class="src-export" data-base="' + esc(base) + '" href="/api/world/neighbors/export.csv' + esc(base) + '">Export CSV</a>'
+    + '<a id="exportGraphJson" class="src-export" data-base="' + esc(base) + '" href="/api/world/neighbors/export.json' + esc(base) + '">Export JSON</a>'
+    + '<span id="graphFilterCount" class="note"></span>'
     + '</div>';
+  const groups = types.map(t => {
+    const unique = [...new Set(byType[t])];
+    return '<div class="grp" data-gtype="' + esc(t) + '"><div class="gt">' + esc(KIND_WORDS[t] || human(t)) + '</div><div>'
+      + unique.map((l, idx) => '<span class="tag" data-gtype="' + esc(t) + '" data-glabel="' + esc(String(l).toLowerCase()) + '"' + (idx >= 18 ? ' data-extra="1" hidden' : '') + '>' + esc(l) + '</span>').join('')
+      + '</div></div>';
+  }).join('');
+  return '<div class="card graph-card"><h3>Entity graph</h3>' + tools + groups + '<div id="graphEmptyNote" class="note" hidden>No co-mentioned entities match this filter.</div></div>';
+}
+
+function applyGraphFilters(ctrl) {
+  const card = ctrl && ctrl.closest ? ctrl.closest('.graph-card') : document.querySelector('#p-graph .graph-card');
+  if (!card) return;
+  const qEl = card.querySelector('#graphFilterInput');
+  const tEl = card.querySelector('#graphTypeFilter');
+  const q = String(qEl ? qEl.value : '').trim().toLowerCase();
+  const type = String(tEl ? tEl.value : '').trim().toLowerCase();
+  const active = Boolean(q || type);
+  const tags = Array.from(card.querySelectorAll('.tag[data-gtype]'));
+  let shown = 0;
+  tags.forEach(tag => {
+    const okType = !type || tag.dataset.gtype === type;
+    const okText = !q || String(tag.dataset.glabel || '').indexOf(q) >= 0;
+    const match = okType && okText;
+    if (match) shown += 1;
+    tag.hidden = active ? !match : tag.dataset.extra === '1';
+  });
+  card.querySelectorAll('.grp[data-gtype]').forEach(grp => {
+    const anyVisible = Array.from(grp.querySelectorAll('.tag[data-gtype]')).some(t => !t.hidden);
+    grp.hidden = !anyVisible;
+  });
+  const emptyEl = card.querySelector('#graphEmptyNote');
+  if (emptyEl) emptyEl.hidden = shown > 0;
+  const countEl = card.querySelector('#graphFilterCount');
+  if (countEl) countEl.textContent = active ? ('Showing ' + shown + ' of ' + tags.length + ' entities') : '';
+  const extra = (type ? '&type=' + encodeURIComponent(type) : '') + (q ? '&q=' + encodeURIComponent(q) : '');
+  const csvA = card.querySelector('#exportGraphCsv');
+  const jsonA = card.querySelector('#exportGraphJson');
+  if (csvA) csvA.href = '/api/world/neighbors/export.csv' + (csvA.dataset.base || '') + extra;
+  if (jsonA) jsonA.href = '/api/world/neighbors/export.json' + (jsonA.dataset.base || '') + extra;
 }
 
 function pullsCard(pulls) {

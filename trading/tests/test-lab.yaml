@@ -2275,3 +2275,68 @@ cases:
     isolation: { mode: disposable, cleanup: Discard the in-memory SQL doubles. }
     limits: { timeoutMs: 60000 }
     installation: never
+
+  - id: native-quant-desk-adr234-236
+    name: Quant tearsheet, live portfolio risk, execution slippage, point-in-time XBRL, research committee, calibration and algorithmic NYSE calendar
+    purpose: Verify ADR-234, ADR-235 and ADR-236 additive quant and research modules without altering any frozen orderAuthority closure file.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-quant-desk-adr234-236.test.js] }
+    expected:
+      - Algorithmic NYSE market calendar computes accurate holidays beyond 2027 (including Good Friday, Juneteenth and special closures).
+      - QuantStats tearsheet computes excess Sharpe over cached 13-week T-bill rate, Sortino, Calmar, Omega, Profit Factor, Payoff Ratio, top drawdown episodes, monthly heatmap and rolling 63-session stats.
+      - Live Portfolio Risk engine computes Historical/Cornish-Fisher/Student-t VaR, CVaR, SPY Beta, HHI concentration, Risk-Parity drift and stress tests.
+      - Execution slippage computes signed buy/sell implementation shortfall (bps), fill rate and live-vs-backtest cost drift.
+      - SEC EDGAR 3-Statement XBRL parser enforces filed <= asOfDate point-in-time filtering and computes deterministic quality and valuation ratios.
+      - ToolRegistry enforces mandatory asOfDate, runs DCF/ratios/risk/sizing tools, assembles point-in-time bundles and drives the read-only 5-lens Adversarial Research Committee.
+      - Prediction calibration scorecard enforces the 30-sample floor and Brier/BSS/ECE metrics; futures review validates forwardAssessment fingerprints only when forwardEvidence is present.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+
+  - id: native-alpha-tuner
+    name: Causal alpha engine, blind walk-forward tuner, rolling-ticker playback UI and research committee integration
+    purpose: Prove strict zero-lookahead causality, IS-fitted Platt probability calibration, CSCV PBO and DSR overfitting audit, POST /portfolio/alpha-tune and /portfolio/rolling-sim bounds, research committee archive quote/news integration, and desktop/phone Chromium playback UI.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/native-alpha-tuner.test.js] }
+    expected:
+      - Scrambling future bars after bar t produces bit-for-bit identical bar-t alpha scores.
+      - Blind walk-forward tuner computes IS selection, Platt calibration, CSCV PBO, DSR, untouched Blind OOS, Top-3 ensemble and live replay with zero live orders.
+      - POST /portfolio/alpha-tune, /portfolio/rolling-sim and /research/:symbol/committee succeed on valid input and refuse malformed input cleanly.
+      - Reports -> Alpha tuner & rolling ticker runs blind tuning and rolling playback cleanly in Chromium at 1440px and 412px with zero page errors and zero overflow.
+    prerequisites: [runner:node-test, browser:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 90000 }
+    installation: never
+
+  - id: native-watchlist-export
+    name: Read-only owner-scoped watchlist summary and formula-safe CSV/JSON export
+    purpose: Verify GET/HEAD /api/trading/watchlist/summary and /api/trading/watchlist/export enforce caller authentication, owner isolation, filter/sort validation, RFC-4180 formula neutralization, credential-free JSON output, private no-store headers, and leave frozen orderAuthority v1/v2 closures untouched.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/native-watchlist-export.test.js] }
+    expected:
+      - Unauthenticated callers receive 401 with private, no-store and nosniff headers; authenticated callers see only their own watchlist rows.
+      - CSV export neutralizes formula triggers (=, +, -, @, leading spaces) with RFC-4180 quoting and attachment headers; JSON export omits user_sub and credentials.
+      - Frozen orderAuthority v1 (29 files) and v2 (34 files) closures stay byte-for-byte unchanged.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+
+  - id: native-watchlist-export-browser
+    name: Watchlist filter, summary, and export toolbar in desktop and phone Chromium
+    purpose: Render the DOM-only watchlist toolbar at 1440x900 and 412x915 against the real watchlist export routes, verifying live search/note/sort filtering, reset flow, native GET attachment downloads, audience-view export hiding, >= 44px touch targets, zero horizontal overflow, and zero console errors.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/native-watchlist-export-browser.test.js] }
+    expected:
+      - Summary line, search/note/sort controls, and Export CSV/JSON native GET links render with >= 44px targets and zero horizontal overflow at 1440x900 and 412x915.
+      - Typing a search query updates visible rows, summary counts, and export link query strings; downloading the CSV returns formula-safe attachment headers and rows.
+      - Audience-restricted views (?audience=family) hide owner export links cleanly with zero console/page errors.
+    prerequisites: [runner:node-test, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close the loopback Express server and headless Chromium browser cleanly. }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never

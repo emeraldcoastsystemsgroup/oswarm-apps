@@ -8,6 +8,8 @@ import { ARTIFACT_TYPES, artifactPath, isArtifactKey, modelDir, requireUuid, rev
 import { createModel, deleteModel, getModel, getRevision, listModels, listRevisions, updateModel, type ModelRow, type QueryablePool } from './model-store';
 import { buildStatus, cancelRebuild, rebuildModel, storeMeshBase, type BuildOutcome, type RebuildDeps } from './rebuild-service';
 import { fromStl, to3mf, toGlb, toMtl, toObj, toUsdz } from './mesh-formats';
+import { parsePartListQuery, partSummary, selectParts } from './part-list';
+import { buildPartTemplate } from './part-templates';
 
 const logger = createChildLogger({ module: 'cad-studio-model-routes' });
 export const UPLOAD_LIMITS = Object.freeze({ meshBytes: 64 * 1024 * 1024 });
@@ -148,8 +150,15 @@ export function createModelRoutes(deps: ModelRouteDeps): Router {
   });
 
   router.get('/models', async (req: ModelRequest, res) => {
-    try { res.json({ models: (await listModels(deps.pool, req.cadSub as string)).map(publicModel) }); }
-    catch (error) { logger.error({ err: error }, 'List models failed'); res.status(500).json({ error: 'list_failed' }); }
+    try {
+      const query = parsePartListQuery(req.query as Record<string, unknown>);
+      const { page, total, nextOffset } = selectParts(await listModels(deps.pool, req.cadSub as string), query);
+      const more = nextOffset === null ? null : `${total - nextOffset} more part(s): read again with offset ${nextOffset}, or search by name with q.`;
+      res.json({ models: page.map(query.summary ? partSummary : publicModel), total, offset: query.offset, limit: query.limit, nextOffset, q: query.q || null, more });
+    } catch (error) {
+      if (error instanceof RangeError) { res.status(400).json({ error: 'invalid_query', message: error.message }); return; }
+      logger.error({ err: error }, 'List models failed'); res.status(500).json({ error: 'list_failed' });
+    }
   });
 
   /** Remove a part whose creation did not complete: its row (revisions cascade) and its files. */
@@ -165,12 +174,15 @@ export function createModelRoutes(deps: ModelRouteDeps): Router {
     const body = (req.body ?? {}) as Record<string, unknown>;
     let createdId: string | null = null;
     try {
-      const rawBase = body.base ?? { kind: 'box', sizeX: 40, sizeY: 40, sizeZ: 20 };
+      const fromTemplate = body.templateId !== undefined ? buildPartTemplate(body.templateId, body.templateParams ?? body.params, body.title) : null;
+      const rawBase = fromTemplate ? fromTemplate.base : (body.base ?? { kind: 'box', sizeX: 40, sizeY: 40, sizeZ: 20 });
       let base = validateBase(rawBase);
-      const features = body.features === undefined ? [] : validateFeatureList(body.features);
-      const source = body.source && typeof body.source === 'object' && !Array.isArray(body.source) ? (body.source as Record<string, unknown>) : {};
+      const features = fromTemplate ? fromTemplate.features : (body.features === undefined ? [] : validateFeatureList(body.features));
+      const baseSource = body.source && typeof body.source === 'object' && !Array.isArray(body.source) ? (body.source as Record<string, unknown>) : {};
+      const source = fromTemplate ? { ...baseSource, templateId: fromTemplate.templateId, templateParams: fromTemplate.params } : baseSource;
       const settings = body.settings && typeof body.settings === 'object' && !Array.isArray(body.settings) ? (body.settings as Record<string, unknown>) : {};
-      const stored = await createModel(deps.pool, req.cadSub as string, { title: title(body.title, 'Untitled part'), base: base.kind === 'mesh' ? { kind: 'mesh' } : base, features, source, settings });
+      const partTitle = fromTemplate ? fromTemplate.title : title(body.title, 'Untitled part');
+      const stored = await createModel(deps.pool, req.cadSub as string, { title: partTitle, base: base.kind === 'mesh' ? { kind: 'mesh' } : base, features, source, settings });
       createdId = stored.model_id;
       let model = stored;
       if (base.kind === 'mesh') {
@@ -365,7 +377,7 @@ export function createModelRoutes(deps: ModelRouteDeps): Router {
 
   router.get('/models/:modelId/artifacts/:key', (req: ModelRequest, res) => {
     const model = req.cadModel as ModelRow;
-    const key = req.params.key;
+    const key = String(req.params.key ?? '');
     const derived = Object.prototype.hasOwnProperty.call(DERIVED_MESH_TYPES, key);
     if (!isArtifactKey(key) && !derived) { res.status(404).json({ error: 'unknown_artifact' }); return; }
     const revision = req.query.revision === undefined ? model.revision : Number(req.query.revision);

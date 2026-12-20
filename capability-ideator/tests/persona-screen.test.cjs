@@ -15,7 +15,8 @@ test('screen answers speak to "you", give one count from the whole-screen line a
   assert.match(screen, /Do not inventory every control/);
 });
 
-test('the capability-ideation screen names this persona as its concierge', () => {
-  const manifest = fs.readFileSync(path.join(__dirname, '..', '..', 'capability-ideation', 'oshal-app.yaml'), 'utf8');
-  assert.match(manifest, /^chatBot: capability-ideator\b/m);
+test('the capability-ideator manifest binds this persona for its concierge', () => {
+  const manifest = fs.readFileSync(path.join(__dirname, '..', 'oshal-app.yaml'), 'utf8');
+  assert.match(manifest, /^\s+name:\s+capability-ideator\b/m);
+  assert.match(manifest, /^\s+persona:\s+personas\/capability-ideator\.yaml\b/m);
 });

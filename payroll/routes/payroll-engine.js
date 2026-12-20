@@ -29,6 +29,7 @@ exports.computeTaxes = computeTaxes;
 exports.computePaycheck = computePaycheck;
 const payroll_tax_tables_1 = require("./payroll-tax-tables");
 const payroll_state_tax_1 = require("./payroll-state-tax");
+const payroll_local_tax_1 = require("./payroll-local-tax");
 /** Round to whole cents, half-up. */
 function cents(v) {
     return Math.round(v);
@@ -219,7 +220,7 @@ function ccpaCapCents(disposableCents, periodsPerYear) {
  * @param useFlatSupplemental - Withhold the supplemental portion at the flat rate.
  * @returns Every computed tax plus any warnings the caller must surface.
  */
-function computeTaxes(bases, w4, periodsPerYear, ytd, state, employerTax, useFlatSupplemental = false) {
+function computeTaxes(bases, w4, periodsPerYear, ytd, state, employerTax, useFlatSupplemental = false, localOpts) {
     const warnings = [];
     const periods = safe(periodsPerYear, 26) || 26;
     const fitBase = Math.max(0, safe(bases.fitCents));
@@ -240,8 +241,25 @@ function computeTaxes(bases, w4, periodsPerYear, ytd, state, employerTax, useFla
     const overBefore = Math.max(0, ytdWages - payroll_tax_tables_1.ADDL_MEDICARE_THRESHOLD_CENTS);
     const overAfter = Math.max(0, ytdWages + ficaBase - payroll_tax_tables_1.ADDL_MEDICARE_THRESHOLD_CENTS);
     const addlMedicareCents = cents((overAfter - overBefore) * payroll_tax_tables_1.ADDL_MEDICARE_RATE);
-    const st = (0, payroll_state_tax_1.stateWithholding)(state, Math.max(0, safe(bases.stateCents)), w4, periods);
-    warnings.push(...st.warnings);
+    const st = (0, payroll_state_tax_1.stateWithholding)(state, Math.max(0, safe(bases.stateCents)), w4, periods, {
+        fedWithholdingPeriodCents: fitRegular + supplementalFitCents,
+        ficaPeriodCents: ssCents + medicareCents,
+    });
+    const local = (0, payroll_local_tax_1.computeLocalTaxes)(localOpts?.jurisdictions, {
+        ficaPeriodCents: ficaBase,
+        statePeriodCents: Math.max(0, safe(bases.stateCents)),
+        ytdWagesCents: ytdWages,
+        periodsPerYear: periods,
+        filingStatus: w4.filingStatus,
+        allowances: safe(state.allowances),
+        stateWithholdingCents: st.cents,
+        payDate: localOpts?.payDate,
+    });
+    const stCode = String(state.code || '').trim().toUpperCase();
+    const stateWarnings = local.coveredStates.includes(stCode)
+        ? st.warnings.filter((w) => !/county income tax/i.test(w))
+        : st.warnings;
+    warnings.push(...stateWarnings, ...local.warnings);
     const erSsCents = cents(ssTaxableCents * payroll_tax_tables_1.SS_RATE);
     const erMedicareCents = cents(ficaBase * payroll_tax_tables_1.MEDICARE_RATE);
     const futaRate = payroll_tax_tables_1.FUTA_RATE + pct(employerTax.futaCreditReductionPct) / 100;
@@ -257,6 +275,8 @@ function computeTaxes(bases, w4, periodsPerYear, ytd, state, employerTax, useFla
         addlMedicareCents,
         stateCents: st.cents,
         stateSupported: st.supported,
+        localTaxCents: local.totalCents,
+        localTaxes: local.items,
         employer: {
             ssCents: erSsCents, medicareCents: erMedicareCents, futaCents, sutaCents,
             totalCents: erSsCents + erMedicareCents + futaCents + sutaCents,
@@ -326,7 +346,7 @@ function computePaycheck(comp, inputs, periodsPerYear, ytd, employerTax) {
         futaCents: ficaTaxableCents,
         stateCents: fitTaxableCents + supplementalBase,
         supplementalCents: supplementalBase,
-    }, comp.w4, periods, ytd, comp.state, employerTax, useFlat);
+    }, comp.w4, periods, ytd, comp.state, employerTax, useFlat, { jurisdictions: comp.localJurisdictions, payDate: comp.payDate });
     warnings.push(...t.warnings);
     const fitCents = t.fitCents;
     const supplementalFitCents = t.supplementalFitCents;
@@ -335,12 +355,14 @@ function computePaycheck(comp, inputs, periodsPerYear, ytd, employerTax) {
     const medicareCents = t.medicareCents;
     const addlMedicareCents = t.addlMedicareCents;
     const stateCents = t.stateCents;
+    const localTaxCents = t.localTaxCents;
+    const localTaxes = t.localTaxes;
     // ── Post-tax ─────────────────────────────────────────────────────────────
     const otherPostTaxCents = cents(safe(comp.otherPostTaxCents));
     const reimbursementCents = cents(safe(inputs.reimbursementCents));
     // Disposable earnings for the CCPA test = gross less LEGALLY REQUIRED
     // deductions (taxes) only. Voluntary elections never reduce it.
-    const disposableEarningsCents = Math.max(0, grossCents - fitCents - ssCents - medicareCents - addlMedicareCents - stateCents);
+    const disposableEarningsCents = Math.max(0, grossCents - fitCents - ssCents - medicareCents - addlMedicareCents - stateCents - localTaxCents);
     const requestedGarnishment = cents(safe(comp.garnishmentCents));
     // Rounded: the CCPA ceiling is a percentage, and money leaving this engine is
     // always whole cents.
@@ -352,7 +374,7 @@ function computePaycheck(comp, inputs, periodsPerYear, ytd, employerTax) {
     // employer withholds on them but must not hand them over a second time.
     const tipsCreditedCents = tipsCents;
     const netCents = grossCents - tipsCreditedCents - healthCents - k401Cents - fitCents - ssCents - medicareCents -
-        addlMedicareCents - stateCents - rothCents - otherPostTaxCents - garnishmentCents + reimbursementCents;
+        addlMedicareCents - stateCents - localTaxCents - rothCents - otherPostTaxCents - garnishmentCents + reimbursementCents;
     if (netCents < 0) {
         warnings.push(`Net pay is negative (${netCents}) — withholding and deductions exceed the cash portion of this check. With reported tips this usually means taxes could not be collected from cash wages; the uncollected amount must be handled outside this run.`);
     }
@@ -382,6 +404,8 @@ function computePaycheck(comp, inputs, periodsPerYear, ytd, employerTax) {
         medicareCents,
         addlMedicareCents,
         stateCents,
+        localTaxCents,
+        localTaxes,
         rothCents,
         otherPostTaxCents,
         garnishmentCents,
@@ -399,4 +423,3 @@ function computePaycheck(comp, inputs, periodsPerYear, ytd, employerTax) {
         warnings,
     };
 }
-//# sourceMappingURL=payroll-engine.js.map

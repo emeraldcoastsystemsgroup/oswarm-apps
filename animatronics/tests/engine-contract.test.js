@@ -75,4 +75,51 @@ test('poses and scenarios validate against the rig and refuse what is not there'
   const e = refused(() => E.validateScenarios({ A: { steps: [deep] } }, r, poses), 'scenarios.A.steps[0]' + '.steps[0]'.repeat(8));
   assert.match(e.message, /deeper than 8/);
   assert.deepEqual(E.describeBehaviourContract().easings, ['linear', 'in', 'out', 'in-out', 'snap']);
+  assert.match(E.describeBehaviourContract().steps.talk, /envelopeHz/);
+});
+
+test('talk scenario step validates against a jaw rig and refuses invalid envelopes or missing jaw', () => {
+  const noJaw = rig();
+  const withJaw = E.validateRig({
+    channels: [ch(), ch({ id: 'eye-tilt', channel: 1, minDeg: -25, maxDeg: 25 }), ch({ id: 'jaw', channel: 2, minDeg: 0, maxDeg: 35, neutralDeg: 0 })],
+    mechanisms: [{ id: 'eyes', kind: 'eye-gimbal', axes: { pan: 'eye-pan', tilt: 'eye-tilt' } }, { id: 'jaw', kind: 'jaw', axes: { open: 'jaw' } }],
+  });
+  assert.equal(E.jawAxisOf(noJaw), null);
+  assert.equal(E.jawAxisOf(withJaw), 'jaw.open');
+  const ok = E.validateScenario({ steps: [{ kind: 'talk', envelopeHz: 10, envelope: [0, 0.5, 1, 0] }] }, withJaw, { poses: {}, scenarios: {} });
+  assert.deepEqual(ok.steps[0], { kind: 'talk', envelopeHz: 10, envelope: [0, 0.5, 1, 0] });
+  const explicit = E.validateScenario({ steps: [{ kind: 'talk', envelopeHz: 10, envelope: [0, 0.5, 0], axis: 'eyes.pan' }] }, noJaw, { poses: {}, scenarios: {} });
+  assert.equal(explicit.steps[0].axis, 'eyes.pan');
+  refused(() => E.validateScenario({ steps: [{ kind: 'talk', envelopeHz: 10, envelope: [0, 1] }] }, noJaw, { poses: {}, scenarios: {} }), 'scenario.steps[0].axis');
+  refused(() => E.validateScenario({ steps: [{ kind: 'talk', envelopeHz: 0, envelope: [0, 1] }] }, withJaw, { poses: {}, scenarios: {} }), 'scenario.steps[0].envelopeHz');
+  refused(() => E.validateScenario({ steps: [{ kind: 'talk', envelopeHz: 60, envelope: [0, 1] }] }, withJaw, { poses: {}, scenarios: {} }), 'scenario.steps[0].envelopeHz');
+  refused(() => E.validateScenario({ steps: [{ kind: 'talk', envelopeHz: 10, envelope: [] }] }, withJaw, { poses: {}, scenarios: {} }), 'scenario.steps[0].envelope');
+  refused(() => E.validateScenario({ steps: [{ kind: 'talk', envelopeHz: 10, envelope: [0, 1.2] }] }, withJaw, { poses: {}, scenarios: {} }), 'scenario.steps[0].envelope[1]');
+  refused(() => E.validateScenario({ steps: [{ kind: 'talk', envelopeHz: 10, envelope: [-0.1, 0] }] }, withJaw, { poses: {}, scenarios: {} }), 'scenario.steps[0].envelope[0]');
+  refused(() => E.validateScenario({ steps: [{ kind: 'talk', envelopeHz: 10, envelope: [0], axis: 'nope.open' }] }, withJaw, { poses: {}, scenarios: {} }), 'scenario.steps[0].axis');
+  refused(() => E.validateScenario({ steps: [{ kind: 'talk', envelopeHz: 10, envelope: [0], extra: 1 }] }, withJaw, { poses: {}, scenarios: {} }), 'scenario.steps[0].extra');
+});
+
+test('channel load dynamics validate cleanly, refuse invalid fields, and name Circuit Lab servo companion', () => {
+  const loaded = E.validateChannel(ch({ load: { gravityKgCm: 2.4, inertiaKgCm2: 18 } }));
+  assert.deepEqual(loaded.load, { inertiaKgCm2: 18, gravityKgCm: 2.4, gravityPeakDeg: 0, deadbandDeg: 0.5 });
+  const custom = E.validateChannel(ch({ load: { gravityKgCm: 1.2, inertiaKgCm2: 5, gravityPeakDeg: 15, deadbandDeg: 1 } }));
+  assert.deepEqual(custom.load, { inertiaKgCm2: 5, gravityKgCm: 1.2, gravityPeakDeg: 15, deadbandDeg: 1 });
+  assert.equal(E.validateChannel(ch()).load, undefined);
+  refused(() => E.validateChannel(ch({ load: { gravityKgCm: -1 } })), 'channel.load.gravityKgCm');
+  refused(() => E.validateChannel(ch({ load: { inertiaKgCm2: 9999 } })), 'channel.load.inertiaKgCm2');
+  refused(() => E.validateChannel(ch({ load: { deadbandDeg: 8 } })), 'channel.load.deadbandDeg');
+  refused(() => E.validateChannel(ch({ load: { extra: 1 } })), 'channel.load.extra');
+  assert.equal(E.describeRigContract().electricalCompanion.package, 'circuit-lab');
+  assert.equal(E.describeRigContract().electricalCompanion.part, 'servo');
+});
+
+test('dataExports.servos-catalog matches catalog/servos.json and fits within 16 KiB', () => {
+  const fs = require('node:fs');
+  const yaml = fs.readFileSync(path.join(__dirname, '..', 'oshal-app.yaml'), 'utf8');
+  const m = /^dataExports:\r?\n  servos-catalog:\r?\n    consumers: \[circuit-lab\]\r?\n    value: (\{[^\r\n]*\})$/m.exec(yaml);
+  assert.ok(m, 'oshal-app.yaml must declare dataExports.servos-catalog for consumers: [circuit-lab]');
+  assert.ok(Buffer.byteLength(m[1], 'utf8') <= 16 * 1024, 'servos-catalog export fits under 16 KiB kernel cap');
+  const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'catalog', 'servos.json'), 'utf8'));
+  assert.deepEqual(JSON.parse(m[1]), { servos: catalog.servos });
 });

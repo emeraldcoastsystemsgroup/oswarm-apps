@@ -219,7 +219,19 @@
   button.ghost:disabled { color: var(--stp-disabled); opacity: 1; cursor: default; }
   button.link { min-height: 44px; background: none; border: 0; color: var(--stp-accent-ink); text-decoration: underline; cursor: pointer; padding: 0 4px; }
   button.link.danger { color: var(--stp-danger); }
-  input[type=number], input[type=text], input[type=url], input[type=password], select { min-height: 44px; background: var(--stp-panel); border: 1px solid var(--stp-line); border-radius: 10px; padding: 0 12px; }
+  input[type=number], input[type=text], input[type=search], input[type=url], input[type=password], select { min-height: 44px; background: var(--stp-panel); border: 1px solid var(--stp-line); border-radius: 10px; padding: 0 12px; }
+  .job-catalog-bar { display: grid; gap: 6px; margin-bottom: 10px; }
+  .job-catalog-bar input[type=search] { width: 100%; min-width: 0; }
+  .job-catalog-check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; cursor: pointer; }
+  .job-catalog-check input[type=checkbox] { width: 20px; height: 20px; min-height: 20px; accent-color: var(--stp-accent); }
+  .catalog-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .catalog-chip { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--stp-line); background: var(--stp-panel2); font-size: 12px; color: var(--stp-text); }
+  .job-catalog-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .job-catalog-actions a.ghost { flex: 1 1 96px; padding: 0 10px; font-size: 13px; white-space: nowrap; }
+  [hidden] { display: none !important; }
+  .stp-skip-link { position: fixed; top: 8px; left: 8px; z-index: 9999; display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 10px; background: var(--stp-panel); color: var(--stp-text); border: 2px solid var(--stp-accent); font-weight: 600; text-decoration: none; }
+  .stp-skip-link:where(:not(:focus-within, :active)) { clip-path: inset(50%); height: 1px; min-height: 0; overflow: hidden; position: absolute; white-space: nowrap; width: 1px; padding: 0; border: 0; }
+  :where(a:any-link, button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--stp-accent); outline-offset: 2px; }
   label.file { display: inline-flex; align-items: center; min-height: 44px; border: 1px solid var(--stp-line); border-radius: 10px; padding: 0 16px; background: var(--stp-panel2); font-weight: 600; cursor: pointer; margin-right: 8px; }
   label.file input { display: none; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
@@ -267,6 +279,28 @@
   .share-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
   .ar-qr-box { display: grid; justify-items: center; gap: 6px; padding: 12px; border: 1px solid var(--stp-edge); border-radius: 12px; background: var(--stp-panel2); text-align: center; }
   .ar-qr-box code { word-break: break-all; font-size: 12px; color: var(--stp-muted); }
+  .reconcile-card { margin: 12px 0; padding: 12px; border: 1px solid var(--stp-edge); border-radius: 12px; background: var(--stp-panel2); display: grid; gap: 8px; }
+  .reconcile-card.review-needed { border-color: var(--stp-danger); }
+  .reconcile-alert { margin: 0; padding: 8px 12px; border-left: 3px solid var(--stp-danger); border-radius: 6px; background: var(--stp-panel); color: var(--stp-text); font-size: 13px; }
+  .reconcile-alert strong { color: var(--stp-danger); }
+  .reconcile-table-wrap { overflow-x: auto; max-inline-size: 100%; container-type: inline-size; }
+  .reconcile-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; text-align: left; }
+  .reconcile-table caption { text-align: left; font-weight: 600; margin-bottom: 6px; color: var(--stp-text); }
+  .reconcile-table th, .reconcile-table td { padding: 6px 8px; border-bottom: 1px solid var(--stp-hairline); white-space: nowrap; }
+  .reconcile-table thead th { color: var(--stp-muted); font-weight: 600; font-size: 12px; }
+  .reconcile-table tr.mismatch td, .reconcile-table tr.mismatch th { color: var(--stp-danger); font-weight: 600; }
+  .reconcile-table tr.aligned td[data-label="Status"] { color: var(--stp-ok); }
+  #residuals-note { margin: 4px 0 0; }
+  .reconcile-ack { display: flex; align-items: flex-start; gap: 8px; min-height: 44px; padding: 8px 4px; font-size: 13px; cursor: pointer; }
+  .reconcile-ack input[type=checkbox] { width: 20px; height: 20px; flex: none; margin-top: 1px; accent-color: var(--stp-accent); }
+  .reconcile-note { margin: 0; color: var(--stp-danger); font-weight: 600; }
+  @container (max-width: 420px) {
+    .reconcile-table, .reconcile-table thead, .reconcile-table tbody, .reconcile-table tr, .reconcile-table th, .reconcile-table td { display: block; }
+    .reconcile-table thead { display: none; }
+    .reconcile-table tr { padding: 6px 8px; margin-bottom: 6px; border: 1px solid var(--stp-edge); border-radius: 8px; background: var(--stp-panel); }
+    .reconcile-table th, .reconcile-table td { border-bottom: 0; padding: 2px 0; white-space: normal; }
+    .reconcile-table td::before { content: attr(data-label) ": "; font-weight: 600; color: var(--stp-muted); }
+  }
   a.ghost { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; background: var(--stp-panel2); border: 1px solid var(--stp-line); border-radius: 10px; color: var(--stp-text); font-weight: 600; text-decoration: none; cursor: pointer; }
   a.ghost:hover { background: var(--stp-hover); }
   #printer-form input { min-width: 140px; }
@@ -338,10 +372,11 @@
  .toast{top:56px;bottom:auto;left:12px;right:12px;max-width:none}
  dialog.stp-sheet{width:100%;max-width:100%;margin:auto 0 0;border-radius:20px 20px 0 0;max-height:85dvh}
  .ef-editor .ef-navigation,.ef-editor .ef-inspector,.ef-editor .ef-sheet,.ef-editor .ef-concierge{border-radius:20px 20px 0 0}}
-@media(max-width:800px){.ef-editor .downloads a{display:inline-flex;align-items:center;min-height:44px;padding:8px}.ef-editor button,.ef-editor summary,.ef-editor input,.ef-editor select{min-height:44px}.ef-editor input,.ef-editor select{font-size:16px}}
+@media(max-width:800px){.ef-editor .downloads a{display:inline-flex;align-items:center;min-height:44px;padding:8px}.ef-editor button,.ef-editor summary,.ef-editor input,.ef-editor select{min-height:44px}.ef-editor input,.ef-editor select,dialog.stp-sheet input,dialog.stp-sheet select{font-size:16px}}
 </style>
 </head>
 <body>
+<a class="stp-skip-link" href="#scan-workspace">Skip to Scan to Print workspace</a>
 <header>
   <h1 data-ef-phone="brand">Scan to Print</h1>
   <span id="header-title" class="header-title"></span>
@@ -353,6 +388,7 @@
   <div id="object-menu-items" class="stp-menu" popover role="menu" aria-label="Object">
     <button id="new-job" type="button" role="menuitem" data-ef-phone="more">New object</button>
     <button id="open-printers" type="button" role="menuitem" data-ef-phone="more">Printers…</button>
+    <button id="open-catalog-export" type="button" role="menuitem" data-ef-phone="more">Catalog export…</button>
     <button id="open-export" type="button" role="menuitem" data-ef-phone="more" disabled>Export…</button>
     <button id="delete-job" type="button" role="menuitem" class="danger" data-ef-phone="more" disabled>Delete object</button>
   </div>
@@ -361,7 +397,7 @@
   <aside>
     <div id="job-list"></div>
   </aside>
-  <main>
+  <main id="scan-workspace" tabindex="-1">
     <div id="empty-panel">
       <p class="muted">Take a photo of an object from the front, top and right, or import a LiDAR point cloud (.ply).</p>
     </div>
@@ -447,10 +483,11 @@
           </div>
           <div id="depth-panel" class="tool-panel">
             <b>Refine hull with depth map (16-bit PNG or float32)</b>
-            <p class="small muted" style="margin:0">Upload an orthographic range image to carve cavities on the current photo hull.</p>
+            <p class="small muted" style="margin:0">Upload an orthographic or perspective phone/ToF range image to carve cavities on the current photo hull.</p>
             <div class="row">
               <label class="file">Choose depth map <input id="depth-file" type="file" accept=".png,.bin,.raw,.f32" /></label>
               <label>Format <select id="depth-format"><option value="png16">16-bit PNG</option><option value="f32le">Float32 raw</option></select></label>
+              <label>Projection <select id="depth-projection"><option value="orthographic">Orthographic</option><option value="perspective">Perspective (phone / ToF)</option></select></label>
               <label>View <select id="depth-view"><option value="top">top</option><option value="front">front</option><option value="right">right</option><option value="back">back</option><option value="left">left</option><option value="bottom">bottom</option></select></label>
             </div>
             <div class="tool-grid">
@@ -459,6 +496,20 @@
               <label>Depth scale <input id="depth-scale" type="number" min="0.0001" step="0.01" value="1" /></label>
               <label>U centre (px) <input id="depth-u-center" type="number" step="0.5" value="64" /></label>
               <label>V centre (px) <input id="depth-v-center" type="number" step="0.5" value="64" /></label>
+            </div>
+            <div id="depth-perspective-fields" class="tool-grid" hidden>
+              <label>Depth kind <select id="depth-kind"><option value="z">z (optical axis)</option><option value="range">range (ray length)</option></select></label>
+              <label>fx (px) <input id="depth-fx" type="number" min="1" step="1" value="500" /></label>
+              <label>fy (px) <input id="depth-fy" type="number" min="1" step="1" value="500" /></label>
+              <label>Camera X (mm) <input id="depth-pos-x" type="number" step="0.5" value="0" /></label>
+              <label>Camera Y (mm) <input id="depth-pos-y" type="number" step="0.5" value="0" /></label>
+              <label>Camera Z (mm) <input id="depth-pos-z" type="number" step="0.5" value="150" /></label>
+              <label>Pitch (°) <input id="depth-pitch" type="number" step="0.1" value="0" /></label>
+              <label>Yaw (°) <input id="depth-yaw" type="number" step="0.1" value="0" /></label>
+              <label>Roll (°) <input id="depth-roll" type="number" step="0.1" value="0" /></label>
+              <label>Max lean (°) <input id="depth-max-lean" type="number" min="0" max="89" step="1" value="45" /></label>
+              <label>Target W (px) <input id="depth-target-width" type="number" min="1" max="4096" step="1" placeholder="auto" /></label>
+              <label>Target H (px) <input id="depth-target-height" type="number" min="1" max="4096" step="1" placeholder="auto" /></label>
             </div>
             <div id="depth-raw-dims" class="row" hidden>
               <label>Width (px) <input id="depth-width" type="number" min="1" max="4096" step="1" /></label>
@@ -496,6 +547,7 @@
           <button id="reconstruct" class="ghost">Reconstruct</button>
         </div>
         <div id="report"></div>
+        <div id="confidence-panel" class="reconcile-card" aria-label="Measurement confidence and coverage" hidden></div>
         <div class="two" style="margin-top:12px">
           <div id="viewer-wrap" hidden>
             <div class="viewer-bar">
@@ -572,7 +624,27 @@
 
       <section id="print-step" class="step" hidden>
         <h2>4 · Print <small>your own OctoPrint, Klipper/Moonraker, PrusaLink or Bambu Lab printer</small></h2>
+        <p id="print-review-note" class="small reconcile-note" role="status" aria-live="polite" hidden></p>
         <p id="slicer-note" class="small muted"></p>
+        <div id="print-prep-panel" class="reconcile-card" aria-label="Print preparation profile">
+          <div class="row" style="margin:0;justify-content:space-between">
+            <strong>Print preparation &amp; revision binding</strong>
+            <button id="prep-save" type="button" class="ghost">Save profile</button>
+          </div>
+          <div class="tool-grid">
+            <label>Material <select id="prep-material"><option value="pla">PLA (standard)</option><option value="petg">PETG (functional)</option><option value="abs">ABS (enclosure)</option><option value="tpu">TPU 95A (flexible)</option></select></label>
+            <label>Layer (mm) <input id="prep-layer" type="number" min="0.08" max="0.6" step="0.02" value="0.2" /></label>
+            <label>Infill (%) <input id="prep-infill" type="number" min="0" max="100" step="5" value="20" /></label>
+            <label>Wall loops <input id="prep-walls" type="number" min="1" max="10" step="1" value="2" /></label>
+            <label>Nozzle (°C) <input id="prep-nozzle-temp" type="number" min="160" max="320" step="5" value="210" /></label>
+            <label>Bed (°C) <input id="prep-bed-temp" type="number" min="0" max="130" step="5" value="60" /></label>
+          </div>
+          <div class="row" style="margin:0">
+            <label class="small"><input id="prep-supports" type="checkbox" /> Supports</label>
+            <label class="small"><input id="prep-brim" type="checkbox" /> Brim</label>
+          </div>
+          <p id="prep-binding" class="small muted" role="status" style="margin:0">Load a reconstructed object to preview geometry + profile binding.</p>
+        </div>
         <div class="row">
           <select id="printer"></select>
           <select id="file-kind"><option value="gcode">G-code (sliced)</option><option value="stl">STL (host slices)</option></select>
@@ -618,9 +690,44 @@
 <dialog id="export-sheet" class="stp-sheet" aria-labelledby="export-title">
   <div class="stp-sheet-head"><h2 id="export-title">Export</h2><button type="button" class="link" data-stp-close>Done</button></div>
   <div class="stp-sheet-body">
+    <p id="export-review-note" class="small reconcile-alert" role="alert" hidden></p>
+    <div id="handoff-provenance" class="small" style="padding:8px 10px;border:1px solid var(--stp-line,rgba(128,128,128,.25));border-radius:8px" hidden></div>
     <fieldset id="export-list" class="export-list" aria-label="Format"></fieldset>
   </div>
   <div class="stp-sheet-foot"><button id="export-go" type="button" class="primary">Export</button></div>
+</dialog>
+<dialog id="catalog-sheet" class="stp-sheet" aria-labelledby="catalog-title">
+  <div class="stp-sheet-head"><h2 id="catalog-title">Catalog export</h2><button type="button" class="link" data-stp-close>Done</button></div>
+  <div class="stp-sheet-body">
+    <p id="catalog-summary" class="small muted" role="status" style="margin:0">Filter your scan catalog and download a formula-safe CSV or credential-free JSON summary.</p>
+    <div id="catalog-chips" class="catalog-chips" aria-label="Catalog breakdown"></div>
+    <div class="job-catalog-bar">
+      <input id="job-filter-q" type="search" placeholder="Filter objects…" aria-label="Filter objects" autocomplete="off" />
+      <select id="job-filter-state" aria-label="Filter by state">
+        <option value="">All states</option>
+        <option value="reconstructed">Reconstructed</option>
+        <option value="capturing">Capturing</option>
+        <option value="failed">Failed</option>
+      </select>
+      <select id="job-filter-source" aria-label="Filter by capture source">
+        <option value="">All sources</option>
+        <option value="photos">Photos</option>
+        <option value="video">Video</option>
+        <option value="pointcloud">Point cloud</option>
+      </select>
+      <select id="job-filter-sort" aria-label="Sort objects">
+        <option value="updated_desc">Newest updated</option>
+        <option value="updated_asc">Oldest updated</option>
+        <option value="title_asc">Title A–Z</option>
+        <option value="triangles_desc">Most triangles</option>
+      </select>
+      <label class="job-catalog-check"><input id="job-filter-printable" type="checkbox" /> Printable only</label>
+      <div class="job-catalog-actions">
+        <a id="export-jobs-csv" class="ghost" href="/api/scan-to-print/exports/jobs?format=csv" download="scan-to-print-jobs.csv">Export CSV</a>
+        <a id="export-jobs-json" class="ghost" href="/api/scan-to-print/exports/jobs?format=json" download="scan-to-print-jobs.json">Export JSON</a>
+      </div>
+    </div>
+  </div>
 </dialog>
 <dialog id="share-sheet" class="stp-sheet" aria-labelledby="share-title">
   <div class="stp-sheet-head"><h2 id="share-title">Share read-only 3D view</h2><button type="button" class="link" data-stp-close>Done</button></div>

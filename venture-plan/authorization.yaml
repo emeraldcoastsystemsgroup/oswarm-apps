@@ -67,6 +67,12 @@ bindings:
     - { id: document-history, method: GET, path: /ventures/:id/documents/:docKey/history, allOf: [venture.read] }
     - { id: document-regenerate, method: POST, path: /ventures/:id/documents/:docKey/regenerate, allOf: [venture.execute] }
     - { id: document-print, method: GET, path: /ventures/:id/documents/:docKey/print, allOf: [venture.read] }
+    - { id: assumptions-summary, method: GET, path: /ventures/:id/assumptions/summary, allOf: [venture.read] }
+    - { id: assumptions-summary-head, method: HEAD, path: /ventures/:id/assumptions/summary, allOf: [venture.read] }
+    - { id: export-assumptions-csv, method: GET, path: /ventures/:id/assumptions/export.csv, allOf: [venture.export] }
+    - { id: export-assumptions-csv-head, method: HEAD, path: /ventures/:id/assumptions/export.csv, allOf: [venture.export] }
+    - { id: export-assumptions-json, method: GET, path: /ventures/:id/assumptions/export.json, allOf: [venture.export] }
+    - { id: export-assumptions-json-head, method: HEAD, path: /ventures/:id/assumptions/export.json, allOf: [venture.export] }
     - { id: export-plan, method: GET, path: /ventures/:id/export/plan.docx, allOf: [venture.export] }
     - { id: export-model, method: GET, path: /ventures/:id/export/model.xlsx, allOf: [venture.export] }
     - { id: export-deck, method: GET, path: /ventures/:id/export/deck.pptx, allOf: [venture.export] }

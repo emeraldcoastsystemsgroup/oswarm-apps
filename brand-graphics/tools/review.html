@@ -1,4 +1,5 @@
-<!doctype html><html lang="en" data-theme="light-blue" data-ds-category="editor" data-ds-first-action="type"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Brand Graphics</title><link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<!doctype html>
+<html lang="en" data-theme="light-blue" data-ds-category="editor" data-ds-first-action="type" data-ds-skin="pro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Brand Graphics</title><link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
 <script src="/shared/ui/js/surface-theme.js"></script>
 <link rel="stylesheet" href="/shared/ui/css/editor-foundation.css">
 <!-- Audience view (ADR-164 D6). The Home shell (Jarvis) opens this page with ?audience=family: the signed-in account's
@@ -71,11 +72,11 @@
      -->
 <style>
 :root{--accent:var(--ds-accent-ink,var(--accent-primary));--ink:var(--ds-ink,var(--text-primary));--muted:var(--ds-ink-2,var(--text-muted));--border:var(--ds-edge,var(--border-color));--line:var(--ds-line-control,var(--border-color))}
-*{box-sizing:border-box}html,body{overscroll-behavior:contain}body{margin:0;background:var(--ds-page,var(--bg-primary));color:var(--ink);font:400 16px/24px system-ui,sans-serif}
+*{box-sizing:border-box}[hidden]{display:none!important}html,body{overscroll-behavior:contain}body{margin:0;background:var(--ds-page,var(--bg-primary));color:var(--ink);font:400 16px/24px system-ui,sans-serif}
 main{max-width:1180px;margin:auto;padding:24px 16px}h1{font:700 18px/24px system-ui,sans-serif;margin:0}h2{font:600 18px/24px system-ui,sans-serif;margin:0 0 8px}
 .hint{color:var(--muted);font-size:14px;line-height:20px;margin:8px 0}.layout{display:grid;grid-template-columns:1fr 1fr;gap:24px}.panel{min-width:0}
 label{display:block;color:var(--ink);font:600 14px/20px system-ui,sans-serif;margin:16px 0 4px}
-input,textarea,select{font:400 16px/24px system-ui,sans-serif;color:var(--ink);background:var(--ds-surface,var(--bg-secondary));border:1px solid var(--line);border-radius:var(--ds-radius-m,10px);width:100%;padding:10px 12px;display:block;margin-top:4px}
+input,textarea,select{font:400 16px/24px system-ui,sans-serif;color:var(--ink);background:var(--ds-surface,var(--bg-secondary));border:1px solid var(--line);border-radius:var(--ds-radius-m,10px);width:100%;min-height:44px;padding:10px 12px;display:block;margin-top:4px}
 textarea{min-height:240px;resize:vertical}
 button{font:var(--ds-text-body,400 16px/24px system-ui,sans-serif);font-weight:600;min-height:44px;padding:0 16px;margin:0;border-radius:var(--ds-radius-m,10px);border:1px solid var(--line);background:var(--ds-surface-2,var(--bg-tertiary));color:var(--ink);cursor:pointer;transition:background-color 120ms}button:where(:not(.av-btn)){white-space:nowrap}
 button:hover{background:var(--ds-surface-3,var(--bg-card-hover))}button:disabled{opacity:1;color:var(--ds-ink-disabled,var(--text-muted));cursor:default}
@@ -99,6 +100,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .brand-preview-video{width:100%;max-height:240px;border-radius:var(--ds-radius-m,10px);background:var(--ds-surface-2,var(--bg-tertiary))}
 .brand-preview-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
 .brand-preview-actions .brand-download{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
+.render-export-bar{display:grid;gap:8px;margin-bottom:12px;padding:10px 12px;border:1px solid var(--border);border-radius:var(--ds-radius-m,10px);background:var(--ds-surface,var(--bg-secondary))}
+.render-export-summary{margin:0;font-size:13px;line-height:18px;color:var(--muted)}
+.render-export-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.render-export-controls input,.render-export-controls select{width:auto;min-width:0;flex:1 1 110px;margin:0}
+.render-export-links{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.render-export-link{display:inline-flex;align-items:center;justify-content:center;min-height:var(--ds-control-h,44px);padding:0 12px;border-radius:var(--ds-radius-m,10px);border:1px solid var(--line);background:var(--ds-surface-2,var(--bg-tertiary));color:var(--ink);text-decoration:none;font-size:13px;font-weight:600;white-space:nowrap}
+.render-export-link:hover{background:var(--ds-surface-3,var(--bg-card-hover))}
+@media(max-width:800px){.render-export-link{min-height:44px;font-size:14px}}
 .brief-state{margin:4px 0 0;font-size:12px;line-height:16px;color:var(--muted)}
 /* The app row: icons, Comment, Save source, the primary and ⋯ More in one row; Save source and Comment move into More on a phone. */
 .source-project-actions{display:flex;align-items:center;gap:8px;min-width:0}.source-spacer{flex:1}
@@ -141,10 +150,10 @@ main.ef-editor{max-width:none;padding:0;margin:0}.ef-editor .layout{display:cont
 .brand-template strong{display:block;font-weight:600}.brand-template span{display:block;color:var(--muted);font-size:14px;line-height:20px}
 .brand-resize-list{display:grid;gap:8px;margin-top:12px}.brand-resize-list button{height:auto;min-height:44px;padding:8px 12px;text-align:left;white-space:normal;font-weight:400}.brand-resize-list button strong{display:block;font-weight:600}
 .records td .brand-download{display:inline-flex;align-items:center;min-height:44px;margin-left:8px;font-weight:600}
-@media(max-width:800px){.source-comments,.brand-templates,.brand-resize{width:100%;max-width:100%;margin:auto 0 0;border-radius:20px 20px 0 0}}
+@media(max-width:800px){.layout{grid-template-columns:1fr}.source-comments,.brand-templates,.brand-resize{width:100%;max-width:100%;margin:auto 0 0;border-radius:20px 20px 0 0}}
 @media(max-width:800px){.source-menu{left:0;right:0;bottom:0;top:auto;width:100%;min-width:0;max-height:70dvh;overflow:auto;border-radius:20px 20px 0 0;padding:8px 0 calc(8px + env(safe-area-inset-bottom,0px))}
 .ef-editor input,.ef-editor textarea,.ef-editor select{font-size:16px}.source-wide{display:none}.source-phone{display:flex}.source-project-actions{gap:4px}.ef-editor .ef-header-slot>header{padding:2px 8px}.ef-editor .ef-viewport>.panel{padding:8px 16px 16px}}
-</style><script src="/ui/kernel/table.js" defer></script></head><body><main><header><a class="own-tab-all" href="/cockpit/" target="_top" data-ef-phone="brand">All apps</a><h1 data-ef-phone="brand">Brand Graphics</h1></header><div class="layout"><section class="panel" id="libraryPanel"><p id="metrics" class="brief-metrics" aria-label="Saved work"></p><h2>Recorded work</h2><div id="records">Loading saved evidence…</div><div class="library-links"><button id="refresh" type="button">Refresh evidence</button><a href="/cockpit/?app=vids" target="_top">Open Vids Studio</a></div></section><section class="panel" id="briefPanel"><div class="brief-doc" data-ds-work><div class="brief-choices"><div class="brief-kinds" role="radiogroup" aria-label="Build"><button type="button" role="radio" aria-checked="true" data-mode="intro">Brand intro</button><button type="button" role="radio" aria-checked="false" data-mode="graphic">Graphic bumper</button></div><button type="button" id="templates">Templates</button></div><label>Title<input id="title" maxlength="120" placeholder="Name this brief"></label><label>Brief<textarea id="notes" maxlength="2000" placeholder="What should the intro say and show?"></textarea></label><label>Voiceover line<input id="voiceover" data-source-render-setting maxlength="1000" placeholder="Optional spoken line for the clip"></label><div class="brief-settings"><label>Brand look<select id="brandStyle" data-source-render-setting><option value="my-brand">My brand kit</option><option value="oshal">Open Swarm look</option></select></label><label>Music<select id="music" data-source-render-setting><option value="broadcast-sting">Broadcast sting</option><option value="clean-pulse">Clean pulse</option><option value="warm-ambient">Warm ambient</option><option value="none">No music</option></select></label><label>Length (s)<input id="durationSec" data-source-render-setting type="number" min="5" max="60" step="1" value="10" required aria-describedby="durationError"><span id="durationError" aria-live="polite"></span></label><label>Aspect<select id="aspect" data-source-render-setting><option value="16:9">16:9 wide</option><option value="9:16">9:16 vertical</option><option value="1:1">1:1 square</option></select></label><label>Format<select id="format" data-source-render-setting><option value="mp4">MP4</option></select></label></div><div class="brief-kit"><button type="button" id="brandKit" hidden>Brand kit</button></div><p id="briefState" class="brief-state"></p><input id="sourceUrl" type="url" maxlength="2000" hidden><select id="mode" hidden aria-label="Build"><option value="intro">Brand intro</option><option value="graphic">Graphic bumper</option></select><p id="status" role="status" aria-live="polite"></p><p class="hint" id="renderHint">Render uses your Vids render computer and may use provider credits.</p></div></section></div><button id="render" class="primary" type="button">Render this brand brief</button></main><script type="module">
+</style><script src="/ui/kernel/table.js" defer></script><link rel="stylesheet" href="/shared/ui/css/pro-suite.css"></head><body><main><header><a class="own-tab-all" href="/cockpit/" target="_top" data-ef-phone="brand">All apps</a><h1 data-ef-phone="brand">Brand Graphics</h1></header><div class="layout"><section class="panel" id="libraryPanel"><p id="metrics" class="brief-metrics" aria-label="Saved work"></p><h2>Recorded work</h2><div id="records">Loading saved evidence…</div><div class="library-links"><button id="refresh" type="button">Refresh evidence</button><a href="/cockpit/?app=vids" target="_top">Open Vids Studio</a></div></section><section class="panel" id="briefPanel"><div class="brief-doc" data-ds-work><div class="brief-choices"><div class="brief-kinds" role="radiogroup" aria-label="Build"><button type="button" role="radio" aria-checked="true" data-mode="intro">Brand intro</button><button type="button" role="radio" aria-checked="false" data-mode="graphic">Graphic bumper</button></div><button type="button" id="templates">Templates</button></div><label>Title<input id="title" maxlength="120" placeholder="Name this brief"></label><label>Brief<textarea id="notes" maxlength="2000" placeholder="What should the intro say and show?"></textarea></label><label>Voiceover line<input id="voiceover" data-source-render-setting maxlength="1000" placeholder="Optional spoken line for the clip"></label><div class="brief-settings"><label>Brand look<select id="brandStyle" data-source-render-setting><option value="my-brand">My brand kit</option><option value="oshal">Open Swarm look</option></select></label><label>Music<select id="music" data-source-render-setting><option value="broadcast-sting">Broadcast sting</option><option value="clean-pulse">Clean pulse</option><option value="warm-ambient">Warm ambient</option><option value="none">No music</option></select></label><label>Length (s)<input id="durationSec" data-source-render-setting type="number" min="5" max="60" step="1" value="10" required aria-describedby="durationError"><span id="durationError" aria-live="polite"></span></label><label>Aspect<select id="aspect" data-source-render-setting><option value="16:9">16:9 wide</option><option value="9:16">9:16 vertical</option><option value="1:1">1:1 square</option></select></label><label>Format<select id="format" data-source-render-setting><option value="mp4">MP4</option></select></label></div><div class="brief-kit"><button type="button" id="brandKit" hidden>Brand kit</button></div><p id="briefState" class="brief-state"></p><input id="sourceUrl" type="url" maxlength="2000" hidden><select id="mode" hidden aria-label="Build"><option value="intro">Brand intro</option><option value="graphic">Graphic bumper</option></select><p id="status" role="status" aria-live="polite"></p><p class="hint" id="renderHint">Render uses your Vids render computer and may use provider credits.</p></div></section></div><button id="render" class="primary" type="button">Render this brand brief</button></main><script type="module">
 import {receiveHandoff} from '/cockpit/js/app-handoff.js';
 import {requestHandoff} from '/cockpit/js/app-workflows.js';
 // Audience view (ADR-164 D6): under a view this module mounts nothing, binds nothing and reads nothing; without an
@@ -356,12 +365,56 @@ function renderJobCard(job){
  }
  card.append(actions);return card;
 }
+function buildRenderExportUrl(format,filters){
+ const params=new URLSearchParams();params.set('format',format);
+ if(filters.status)params.set('status',filters.status);
+ if(filters.aspect)params.set('aspect',filters.aspect);
+ if(filters.q)params.set('q',filters.q);
+ return '/api/'+app+'/render-export?'+params.toString();
+}
+function matchLocalRender(job,filters){
+ if(filters.status&&job.status!==filters.status)return false;
+ if(filters.aspect&&job.aspect!==filters.aspect)return false;
+ if(!filters.q)return true;
+ const hay=[job.title,job.brief,job.brandKit?.brandName,job.music,job.brandMode,job.aspect,job.status].filter(Boolean).join(' ').toLowerCase();
+ return hay.includes(filters.q.toLowerCase());
+}
+function createRenderExportBar(localJobs,cardWrap){
+ const bar=document.createElement('div');bar.className='render-export-bar';bar.id='renderExportBar';
+ const summaryEl=document.createElement('p');summaryEl.className='render-export-summary';summaryEl.id='renderExportSummary';summaryEl.setAttribute('role','status');summaryEl.setAttribute('aria-live','polite');
+ const controls=document.createElement('div');controls.className='render-export-controls';
+ const qIn=document.createElement('input');qIn.type='search';qIn.id='renderFilterQuery';qIn.maxLength=120;qIn.placeholder='Filter renders…';qIn.setAttribute('aria-label','Filter renders');
+ const aspectSel=document.createElement('select');aspectSel.id='renderFilterAspect';aspectSel.setAttribute('aria-label','Filter renders by aspect');
+ for(const [v,l] of [['','All aspects'],['16:9','16:9'],['9:16','9:16'],['1:1','1:1']]){const o=document.createElement('option');o.value=v;o.textContent=l;aspectSel.append(o);}
+ const statusSel=document.createElement('select');statusSel.id='renderFilterStatus';statusSel.setAttribute('aria-label','Filter renders by status');
+ for(const [v,l] of [['','All statuses'],['done','Done'],['failed','Failed']]){const o=document.createElement('option');o.value=v;o.textContent=l;statusSel.append(o);}
+ controls.append(qIn,aspectSel,statusSel);
+ const links=document.createElement('div');links.className='render-export-links';
+ const csvLink=document.createElement('a');csvLink.id='renderExportCsv';csvLink.className='render-export-link';csvLink.textContent='Export CSV';
+ const jsonLink=document.createElement('a');jsonLink.id='renderExportJson';jsonLink.className='render-export-link';jsonLink.textContent='Export JSON';
+ links.append(csvLink,jsonLink);
+ bar.append(summaryEl,controls,links);
+ const sync=()=>{
+  const filters={status:statusSel.value,aspect:aspectSel.value,q:qIn.value.trim()};
+  const shown=localJobs.filter(job=>matchLocalRender(job,filters));
+  const doneCount=shown.filter(job=>job.status==='done').length;
+  const totalSec=shown.reduce((n,job)=>n+(Number(job.durationSec)||0),0);
+  summaryEl.textContent=shown.length+' of '+localJobs.length+' '+(localJobs.length===1?'render':'renders')+' shown · '+doneCount+' done · '+totalSec+'s total';
+  csvLink.setAttribute('href',buildRenderExportUrl('csv',filters));
+  jsonLink.setAttribute('href',buildRenderExportUrl('json',filters));
+  cardWrap.replaceChildren();
+  if(!shown.length){const p=document.createElement('p');p.className='hint';p.textContent='No renders match these filters.';cardWrap.append(p);return;}
+  for(const job of shown.slice(0,5))cardWrap.append(renderJobCard(job));
+ };
+ qIn.addEventListener('input',sync);aspectSel.addEventListener('change',sync);statusSel.addEventListener('change',sync);
+ sync();return bar;
+}
 async function loadLocalRenders(){
  try{const r=await fetch('/api/'+app+'/renders',{credentials:'same-origin',cache:'no-store'});if(!r.ok)return null;return await r.json();}catch{return null;}
 }
 async function refresh(){const list=document.querySelector('#records'),metrics=document.querySelector('#metrics');try{const [r,localData]=await Promise.all([fetch('/api/'+app+'/home-summary',{cache:'no-store'}),loadLocalRenders()]);const data=await r.json();if(!r.ok)throw Error('Saved evidence cannot be checked right now.');list.replaceChildren();const localJobs=Array.isArray(localData?.jobs)?localData.jobs:[];const metricList=Array.isArray(data.metrics)?data.metrics:[];meta(metrics,localJobs.length&&metricList.every(m=>Number(m.value)===0)?[{id:'local-renders',label:'Rendered clips',value:String(localJobs.length)}]:metricList);const rows=[],notes=[];for(const item of data.items||[]){const context=item.actions?.[0]?.context;if(!item.detail&&!context){notes.push(item.text);continue;}rows.push({item,context});}
  sourceEditor?.showDownload(false);downloadLink.removeAttribute('href');let newest=null,why=null;
- if(localJobs.length){const wrap=document.createElement('div');wrap.className='brand-preview-list';for(const job of localJobs.slice(0,5)){wrap.append(renderJobCard(job));if(!newest&&job.status==='done'&&job.downloadUrl)newest=job.downloadUrl;}list.append(wrap);}
+ if(localJobs.length){const wrap=document.createElement('div');wrap.className='brand-preview-list';for(const job of localJobs){if(!newest&&job.status==='done'&&job.downloadUrl)newest=job.downloadUrl;}list.append(createRenderExportBar(localJobs,wrap),wrap);}
  if(rows.length){const wrap=document.createElement('div');wrap.className='table-scroll';const table=document.createElement('table');table.className='records';table.setAttribute('data-sortable','');const hr=table.createTHead().insertRow();for(const h of ['Item','Detail','']){const th=document.createElement('th');th.textContent=h;if(!h)th.setAttribute('data-sortable','false');hr.append(th);}const tbody=table.createTBody();
   for(const {item,context} of rows){const tr=tbody.insertRow(),c1=tr.insertCell(),detail=tr.insertCell(),c3=tr.insertCell();const name=document.createElement('strong');name.className='item';name.textContent=item.text;c1.append(name);detail.textContent=localInstants(item.detail||'');if(context){const b=document.createElement('button');b.type='button';b.textContent='Use this evidence';b.addEventListener('click',()=>{fill(context);status.textContent='Evidence loaded. Edit the brief before continuing.';});c3.append(b);}
    if(item.status==='done'&&item.jobId){const found=await buildFile(item.jobId);if(found?.file){const a=document.createElement('a');a.className='brand-download';a.href=found.file;a.download='brand-build.mp4';a.textContent='Download';a.setAttribute('aria-label','Download '+item.text);c3.append(a);newest??=found.file;}else if(found?.none)why??=found.none;}}

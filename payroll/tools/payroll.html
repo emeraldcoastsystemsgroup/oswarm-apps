@@ -211,6 +211,11 @@
   .chip { display:inline-block; border-radius:20px; padding:3px 10px; font-size:11px; font-weight:600; }
   .chip.draft { background:color-mix(in srgb, var(--pr-accent) 18%, transparent); color:var(--pr-accent-2); }
   .chip.paid { background:color-mix(in srgb, var(--pr-ok) 18%, transparent); color:var(--pr-ok); }
+  .chip.void { background:color-mix(in srgb, var(--pr-danger) 18%, transparent); color:var(--pr-danger); }
+  .chip.warn { background:color-mix(in srgb, #f59e0b 20%, transparent); color:var(--pr-text); }
+  .table-wrap { width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  .remit-csv { width:100%; min-height:110px; margin-top:8px; padding:10px; border-radius:8px; border:1px solid var(--pr-line);
+               background:var(--pr-control); color:var(--pr-text); font:12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
   .err { color:var(--pr-danger); font-size:13px; }
   .ok { color:var(--pr-ok); font-size:13px; }
   .muted { color:var(--pr-muted); }
@@ -257,16 +262,25 @@
     dialog.emp-dialog .sheet-handle { display:block; }
     .emp-stepper { grid-template-columns:repeat(2, minmax(0, 1fr)); }
   }
+  .ss-tap-btn { min-height:44px; min-width:44px; }
+  .ss-portal-tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+  .ss-portal-tab { min-height:44px; padding:10px 16px; border-radius:8px; border:1px solid var(--pr-border); background:var(--pr-panel); color:var(--pr-text); font-weight:600; cursor:pointer; }
+  .ss-portal-tab[aria-selected="true"] { background:var(--pr-accent); color:#fff; border-color:var(--pr-accent); }
+  .ss-check-row { display:flex; align-items:center; gap:10px; min-height:44px; cursor:pointer; margin-top:10px; }
+  .ss-check-row input[type="checkbox"] { width:20px; height:20px; flex:0 0 auto; }
 </style>
 </head>
 <body>
 <div class="page">
-  <div class="head">
-    <span class="ico"><i class="codicon codicon-organization"></i></span>
-    <div>
-      <h1>Payroll</h1>
-      <div class="muted" style="font-size:12px" id="hdrCompany">&nbsp;</div>
+  <div class="head" style="justify-content:space-between; flex-wrap:wrap; gap:8px">
+    <div style="display:flex; align-items:center; gap:12px">
+      <span class="ico"><i class="codicon codicon-organization"></i></span>
+      <div>
+        <h1>Payroll</h1>
+        <div class="muted" style="font-size:12px" id="hdrCompany">&nbsp;</div>
+      </div>
     </div>
+    <button type="button" class="btn ghost ss-tap-btn" id="toggleMyPortalBtn" hidden onclick="toggleHybridPortal()">My pay stubs &amp; W-2</button>
   </div>
   <p class="sub" id="payrollLede">Open Swarm records payroll from the <span id="taxYear">2026</span> tax engine; it never moves money or files returns.</p>
 
@@ -281,6 +295,38 @@
   </div>
 
   <div id="msg"></div>
+
+  <!-- ── Employee self-service portal (read-only own stubs & W-2) ──────── -->
+  <section id="selfServicePortal" hidden aria-label="Employee self-service portal">
+    <div class="panel">
+      <div class="row" style="justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap">
+        <div>
+          <h2 style="margin:0">My pay stubs &amp; W-2</h2>
+          <div class="muted" style="font-size:12px">Open Swarm employee self-service — read-only access to your own statements only.</div>
+        </div>
+        <button type="button" class="btn ghost ss-tap-btn" id="ssRefreshBtn" onclick="refreshMyPortal()">Refresh</button>
+      </div>
+      <div class="ss-portal-tabs" role="tablist" aria-label="Self-service views" style="margin-top:12px">
+        <button type="button" class="ss-portal-tab" role="tab" id="ssTabStubs" aria-selected="true" onclick="switchSelfServiceTab('stubs')">My pay stubs</button>
+        <button type="button" class="ss-portal-tab" role="tab" id="ssTabW2" aria-selected="false" onclick="switchSelfServiceTab('w2')">My W-2 statements</button>
+      </div>
+      <div id="ssStubsSection">
+        <div class="row" style="justify-content:flex-end; margin-bottom:8px">
+          <button type="button" class="btn ghost ss-tap-btn" id="ssCopyStubsCsvBtn" disabled onclick="copyMyStubsCsv()">Copy stubs CSV</button>
+        </div>
+        <div id="ssStubsList" class="muted">Loading your pay stubs…</div>
+        <div id="ssStubDetail" style="margin-top:12px"></div>
+      </div>
+      <div id="ssW2Section" hidden>
+        <div class="row" style="align-items:flex-end; gap:10px; margin-bottom:10px; flex-wrap:wrap">
+          <label class="field" style="max-width:140px"><span>Tax year</span><input id="ssW2Year" type="number" min="2020" max="2099" placeholder="All years" /></label>
+          <button type="button" class="btn primary ss-tap-btn" id="ssLoadW2Btn" onclick="loadMyW2Statements()">Load W-2</button>
+          <button type="button" class="btn ghost ss-tap-btn" id="ssCopyW2CsvBtn" disabled onclick="copyMyW2Csv()">Copy W-2 CSV</button>
+        </div>
+        <div id="ssW2List" class="muted">Loading your W-2 statements…</div>
+      </div>
+    </div>
+  </section>
 
   <!-- ── Employees ─────────────────────────────────────────────────────── -->
   <div class="view" id="view-employees" role="tabpanel" aria-labelledby="tab-employees">
@@ -341,7 +387,56 @@
         <button type="button" class="btn primary" onclick="saveOrder(this)" id="o_save">Save order</button>
         <button type="button" class="btn tertiary" onclick="resetOrderForm()">Clear</button>
       </div>
+      <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--pr-line)">
+        <h3 style="font-size:14px;margin:0 0 8px">Statutory priority waterfall preview</h3>
+        <div class="grid">
+          <label class="field" for="o_previewDate"><span>Pay date</span><input id="o_previewDate" type="date" /></label>
+          <label class="field" for="o_previewDisposable"><span>Disposable earnings override ($, blank = employee default check)</span><input id="o_previewDisposable" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Auto from employee pay" /></label>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button type="button" class="btn ghost ss-tap-btn" id="o_previewBtn" onclick="previewOrderWaterfall(this)">Preview priority waterfall</button>
+        </div>
+        <div id="orderPreviewOut" style="margin-top:12px"></div>
+      </div>
     </div>
+
+    <div class="panel" id="selfServiceAdminCard">
+      <div class="row" style="justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px">
+        <h2 style="margin:0">Employee self-service</h2>
+        <button type="button" class="btn primary ss-tap-btn" id="openSsInviteBtn" onclick="openSsInviteDialog()">Invite employee</button>
+      </div>
+      <div class="notice" style="margin-top:0">Invite an employee by their Open Swarm account ID so they can view ONLY their own published pay stubs and W-2 statements. Invited employees cannot open your roster, pay runs, or company reports.</div>
+      <div id="ssGrantsOut" class="muted" style="margin-top:10px">Loading self-service grants…</div>
+    </div>
+
+    <dialog class="emp-dialog" id="ssInviteDialog" aria-labelledby="ssInviteTitle">
+      <div class="emp-dialog-head"><h2 id="ssInviteTitle">Invite employee to self-service</h2></div>
+      <div class="grid">
+        <label class="field" for="ss_emp"><span>Employee</span><select id="ss_emp"></select></label>
+        <label class="field" for="ss_sub"><span>Employee Open Swarm user ID</span><input id="ss_sub" maxlength="160" autocomplete="off" placeholder="e.g. employee-oidc-sub" /></label>
+      </div>
+      <label class="ss-check-row" for="ss_confirm">
+        <input id="ss_confirm" type="checkbox" />
+        <span>I confirm publishing this employee's paid stubs and W-2 statements to this account only.</span>
+      </label>
+      <div class="row" style="justify-content:flex-end; gap:8px; margin-top:14px">
+        <button type="button" class="btn ghost ss-tap-btn" onclick="document.getElementById('ssInviteDialog').close()">Cancel</button>
+        <button type="button" class="btn primary ss-tap-btn" id="ss_saveBtn" onclick="submitSsInvite(this)">Send invite &amp; publish</button>
+      </div>
+    </dialog>
+
+    <dialog class="emp-dialog" id="ssRevokeDialog" aria-labelledby="ssRevokeTitle">
+      <div class="emp-dialog-head"><h2 id="ssRevokeTitle">Revoke employee self-service</h2></div>
+      <p id="ssRevokeCopy" class="muted" style="margin-top:0"></p>
+      <label class="ss-check-row" for="ss_revokeConfirm">
+        <input id="ss_revokeConfirm" type="checkbox" />
+        <span>I confirm revoking access and removing this employee's published self-service statements.</span>
+      </label>
+      <div class="row" style="justify-content:flex-end; gap:8px; margin-top:14px">
+        <button type="button" class="btn ghost ss-tap-btn" onclick="document.getElementById('ssRevokeDialog').close()">Cancel</button>
+        <button type="button" class="btn primary ss-tap-btn" id="ss_revokeBtn" onclick="confirmSsRevoke(this)">Revoke access</button>
+      </div>
+    </dialog>
 
     <dialog class="emp-dialog" id="empForm" data-ds-sheet aria-labelledby="empFormTitle">
       <div class="sheet-handle" aria-hidden="true"></div>
@@ -430,23 +525,173 @@
             <select id="e_statecode" required aria-required="true" onchange="stateHint()">
               <option value="">Select work state</option>
               <option value="AK">AK — Alaska</option>
+              <option value="AL">AL — Alabama</option>
+              <option value="AR">AR — Arkansas</option>
+              <option value="AZ">AZ — Arizona</option>
+              <option value="CA">CA — California</option>
+              <option value="CO">CO — Colorado</option>
+              <option value="CT">CT — Connecticut</option>
+              <option value="DC">DC — District of Columbia</option>
+              <option value="DE">DE — Delaware</option>
               <option value="FL">FL — Florida</option>
+              <option value="GA">GA — Georgia</option>
+              <option value="HI">HI — Hawaii</option>
+              <option value="IA">IA — Iowa</option>
+              <option value="ID">ID — Idaho</option>
               <option value="IL">IL — Illinois</option>
+              <option value="IN">IN — Indiana</option>
+              <option value="KS">KS — Kansas</option>
               <option value="KY">KY — Kentucky</option>
+              <option value="LA">LA — Louisiana</option>
+              <option value="MA">MA — Massachusetts</option>
+              <option value="MD">MD — Maryland</option>
+              <option value="ME">ME — Maine</option>
+              <option value="MI">MI — Michigan</option>
+              <option value="MN">MN — Minnesota</option>
               <option value="MO">MO — Missouri</option>
+              <option value="MS">MS — Mississippi</option>
+              <option value="MT">MT — Montana</option>
+              <option value="NC">NC — North Carolina</option>
+              <option value="ND">ND — North Dakota</option>
+              <option value="NE">NE — Nebraska</option>
               <option value="NH">NH — New Hampshire</option>
+              <option value="NJ">NJ — New Jersey</option>
+              <option value="NM">NM — New Mexico</option>
               <option value="NV">NV — Nevada</option>
+              <option value="NY">NY — New York</option>
+              <option value="OH">OH — Ohio</option>
+              <option value="OK">OK — Oklahoma</option>
+              <option value="OR">OR — Oregon</option>
               <option value="PA">PA — Pennsylvania</option>
+              <option value="RI">RI — Rhode Island</option>
+              <option value="SC">SC — South Carolina</option>
               <option value="SD">SD — South Dakota</option>
               <option value="TN">TN — Tennessee</option>
               <option value="TX">TX — Texas</option>
+              <option value="UT">UT — Utah</option>
+              <option value="VA">VA — Virginia</option>
+              <option value="VT">VT — Vermont</option>
               <option value="WA">WA — Washington</option>
+              <option value="WI">WI — Wisconsin</option>
+              <option value="WV">WV — West Virginia</option>
               <option value="WY">WY — Wyoming</option>
             </select>
             <span class="field-err" id="err_statecode" role="alert"></span>
           </label>
           <label class="field" for="e_allow"><span>State allowances (e.g. IL-W-4)</span><input id="e_allow" type="number" min="0" step="1" value="0" /></label>
           <label class="field" id="f_state_manual" for="e_state" hidden style="display:none"><span>State tax rate (%) — used only if unsupported</span><input id="e_state" type="number" min="0" max="100" step="0.01" value="0" /></label>
+          <label class="field" for="e_local_jurisdictions"><span>Local / SDI / PFML codes (comma-separated)</span><input id="e_local_jurisdictions" placeholder="e.g. CA_SDI or NY_NYC, NY_PFL, NY_DBL" /></label>
+          <label class="field" for="e_local_pick"><span>Add verified local / SDI / PFML</span>
+            <select id="e_local_pick" onchange="appendEmpLocalJurisdiction(this)">
+              <option value="">Choose jurisdiction to add…</option>
+              <option value="CA_SDI">CA_SDI — California SDI / PFL (1.30%)</option>
+              <option value="NY_NYC">NY_NYC — New York City Resident</option>
+              <option value="NY_YONKERS_RES">NY_YONKERS_RES — Yonkers Resident (16.75% NYS)</option>
+              <option value="NY_YONKERS_NONRES">NY_YONKERS_NONRES — Yonkers Nonresident (0.50%)</option>
+              <option value="NY_PFL">NY_PFL — New York PFL (0.432%, $411.91 cap)</option>
+              <option value="NY_DBL">NY_DBL — New York DBL (0.50%, $0.60/wk)</option>
+              <option value="NJ_TDI">NJ_TDI — New Jersey TDI (0.19%)</option>
+              <option value="NJ_FLI">NJ_FLI — New Jersey FLI (0.23%)</option>
+              <option value="WA_PFML">WA_PFML — Washington PFML (0.807%)</option>
+              <option value="WA_CARES">WA_CARES — WA Cares LTC (0.58%)</option>
+              <option value="MA_PFML">MA_PFML — Massachusetts PFML (0.46%)</option>
+              <option value="CT_PFML">CT_PFML — Connecticut Paid Leave (0.50%)</option>
+              <option value="OR_PFML">OR_PFML — Paid Leave Oregon (0.60%)</option>
+              <option value="CO_FAMLI">CO_FAMLI — Colorado FAMLI (0.44%)</option>
+              <option value="CO_DENVER">CO_DENVER — Denver OPT, CO ($5.75/mo >= $500)</option>
+              <option value="CO_GREENWOOD_VILLAGE">CO_GREENWOOD_VILLAGE — Greenwood Village OPT, CO ($2.00/mo >= $250)</option>
+              <option value="CO_GLENDALE">CO_GLENDALE — Glendale OPT, CO ($5.00/mo > $750)</option>
+              <option value="CO_SHERIDAN">CO_SHERIDAN — Sheridan OPT, CO ($3.00/mo)</option>
+              <option value="MD_MONTGOMERY">MD_MONTGOMERY — Montgomery County, MD (3.20%)</option>
+              <option value="MD_BALTIMORE_CITY">MD_BALTIMORE_CITY — Baltimore City, MD (3.20%)</option>
+              <option value="MD_BALTIMORE_COUNTY">MD_BALTIMORE_COUNTY — Baltimore County, MD (3.20%)</option>
+              <option value="MD_PRINCE_GEORGES">MD_PRINCE_GEORGES — Prince George’s County, MD (3.20%)</option>
+              <option value="MD_HOWARD">MD_HOWARD — Howard County, MD (3.20%)</option>
+              <option value="MD_ANNE_ARUNDEL">MD_ANNE_ARUNDEL — Anne Arundel County, MD (progressive 2.70%–3.20%)</option>
+              <option value="MD_FREDERICK">MD_FREDERICK — Frederick County, MD (progressive 2.25%–3.20%)</option>
+              <option value="MD_NONRESIDENT">MD_NONRESIDENT — Maryland Special Nonresident (2.25%)</option>
+              <option value="IN_MARION">IN_MARION — Marion County, IN (2.02%)</option>
+              <option value="IN_ALLEN">IN_ALLEN — Allen County, IN (1.59%)</option>
+              <option value="IN_LAKE">IN_LAKE — Lake County, IN (1.50%)</option>
+              <option value="IN_HAMILTON">IN_HAMILTON — Hamilton County, IN (1.10%)</option>
+              <option value="IN_ST_JOSEPH">IN_ST_JOSEPH — St. Joseph County (South Bend), IN (1.75%)</option>
+              <option value="IN_VANDERBURGH">IN_VANDERBURGH — Vanderburgh County (Evansville), IN (1.25%)</option>
+              <option value="IN_MONROE">IN_MONROE — Monroe County (Bloomington), IN (2.14%)</option>
+              <option value="IN_TIPPECANOE">IN_TIPPECANOE — Tippecanoe County (Lafayette), IN (1.28%)</option>
+              <option value="IN_PORTER">IN_PORTER — Porter County, IN (0.50%)</option>
+              <option value="IN_RANDOLPH">IN_RANDOLPH — Randolph County, IN (3.00%)</option>
+              <option value="PA_PHILADELPHIA_RES">PA_PHILADELPHIA_RES — Philadelphia Resident</option>
+              <option value="PA_PHILADELPHIA_NONRES">PA_PHILADELPHIA_NONRES — Philadelphia Nonresident</option>
+              <option value="PA_PITTSBURGH_RES">PA_PITTSBURGH_RES — Pittsburgh Resident (3.00%)</option>
+              <option value="PA_PITTSBURGH_NONRES">PA_PITTSBURGH_NONRES — Pittsburgh Nonresident (1.00%)</option>
+              <option value="PA_ALLENTOWN_RES">PA_ALLENTOWN_RES — Allentown Resident (1.975%)</option>
+              <option value="PA_SCRANTON_RES">PA_SCRANTON_RES — Scranton Resident (3.40%)</option>
+              <option value="PA_READING_RES">PA_READING_RES — Reading Resident, PA (3.60%)</option>
+              <option value="PA_HARRISBURG_RES">PA_HARRISBURG_RES — Harrisburg Resident, PA (2.00%)</option>
+              <option value="PA_ERIE_RES">PA_ERIE_RES — Erie Resident, PA (1.65%)</option>
+              <option value="PA_LST_52">PA_LST_52 — PA Local Services Tax ($52/yr, < $12k exempt)</option>
+              <option value="MI_DETROIT_RES">MI_DETROIT_RES — Detroit Resident (2.40%)</option>
+              <option value="MI_DETROIT_NONRES">MI_DETROIT_NONRES — Detroit Nonresident (1.20%)</option>
+              <option value="MI_GRAND_RAPIDS_RES">MI_GRAND_RAPIDS_RES — Grand Rapids Resident (1.50%)</option>
+              <option value="MI_GRAND_RAPIDS_NONRES">MI_GRAND_RAPIDS_NONRES — Grand Rapids Nonresident (0.75%)</option>
+              <option value="MI_LANSING_RES">MI_LANSING_RES — Lansing Resident (1.00%)</option>
+              <option value="MI_LANSING_NONRES">MI_LANSING_NONRES — Lansing Nonresident (0.50%)</option>
+              <option value="MI_HIGHLAND_PARK_RES">MI_HIGHLAND_PARK_RES — Highland Park Resident (2.00%)</option>
+              <option value="MI_SAGINAW_RES">MI_SAGINAW_RES — Saginaw Resident (1.50%, $750 ex.)</option>
+              <option value="MI_BATTLE_CREEK_RES">MI_BATTLE_CREEK_RES — Battle Creek Resident (1.00%, $750 ex.)</option>
+              <option value="MI_FLINT_RES">MI_FLINT_RES — Flint Resident (1.00%)</option>
+              <option value="MI_EAST_LANSING_RES">MI_EAST_LANSING_RES — East Lansing Resident (1.00%)</option>
+              <option value="MI_GRAYLING_RES">MI_GRAYLING_RES — Grayling Resident (1.00%, $3,000 ex.)</option>
+              <option value="OH_COLUMBUS">OH_COLUMBUS — Columbus, OH (2.50%)</option>
+              <option value="OH_CLEVELAND">OH_CLEVELAND — Cleveland, OH (2.50%)</option>
+              <option value="OH_CINCINNATI">OH_CINCINNATI — Cincinnati, OH (1.80%)</option>
+              <option value="OH_TOLEDO">OH_TOLEDO — Toledo, OH (2.50%)</option>
+              <option value="OH_AKRON">OH_AKRON — Akron, OH (2.50%)</option>
+              <option value="OH_DAYTON">OH_DAYTON — Dayton, OH (2.50%)</option>
+              <option value="KY_LOUISVILLE_RES">KY_LOUISVILLE_RES — Louisville / Jefferson Co. Resident, KY (2.20%)</option>
+              <option value="KY_LOUISVILLE_NONRES">KY_LOUISVILLE_NONRES — Louisville / Jefferson Co. Nonresident, KY (1.45%)</option>
+              <option value="KY_LEXINGTON_RES">KY_LEXINGTON_RES — Lexington-Fayette Resident, KY (2.75%)</option>
+              <option value="KY_LEXINGTON_NONRES">KY_LEXINGTON_NONRES — Lexington-Fayette Nonresident, KY (2.25%)</option>
+              <option value="KY_BOWLING_GREEN">KY_BOWLING_GREEN — Bowling Green, KY (2.00%)</option>
+              <option value="KY_COVINGTON">KY_COVINGTON — Covington, KY (2.45%)</option>
+              <option value="DE_WILMINGTON_RES">DE_WILMINGTON_RES — Wilmington Resident, DE (1.25%)</option>
+              <option value="DE_WILMINGTON_NONRES">DE_WILMINGTON_NONRES — Wilmington Nonresident, DE (1.25%)</option>
+              <option value="MO_KANSAS_CITY_RES">MO_KANSAS_CITY_RES — Kansas City Resident, MO (1.00%)</option>
+              <option value="MO_ST_LOUIS_RES">MO_ST_LOUIS_RES — St. Louis Resident, MO (1.00%)</option>
+              <option value="OR_STT">OR_STT — Oregon Statewide Transit Tax (0.10%)</option>
+              <option value="OR_METRO_SHS">OR_METRO_SHS — Portland Metro SHS, OR (1.00% over $128k/$205k)</option>
+              <option value="OR_MULTNOMAH_PFA">OR_MULTNOMAH_PFA — Multnomah County PFA, OR (1.50%/3.00%)</option>
+              <option value="AL_BIRMINGHAM">AL_BIRMINGHAM — Birmingham Occupational Tax, AL (1.00%)</option>
+              <option value="AL_GADSDEN">AL_GADSDEN — Gadsden Occupational Tax, AL (2.00%)</option>
+              <option value="OH_DUBLIN">OH_DUBLIN — Dublin, OH (2.00%)</option>
+              <option value="OH_MASON">OH_MASON — Mason, OH (1.12%)</option>
+              <option value="OH_BOWLING_GREEN">OH_BOWLING_GREEN — Bowling Green, OH (2.15% eff. 2026)</option>
+              <option value="OH_EUCLID">OH_EUCLID — Euclid, OH (2.85%)</option>
+              <option value="OH_WARREN">OH_WARREN — Warren, OH (2.50%)</option>
+              <option value="WV_CHARLESTON">WV_CHARLESTON — Charleston CSF, WV ($3.00/wk)</option>
+              <option value="WV_HUNTINGTON">WV_HUNTINGTON — Huntington CSF, WV ($5.00/wk)</option>
+              <option value="WV_MORGANTOWN">WV_MORGANTOWN — Morgantown Service Fee, WV ($3.00/wk)</option>
+              <option value="WV_WHEELING">WV_WHEELING — Wheeling CSF, WV ($2.00/wk)</option>
+              <option value="KY_BOONE_COUNTY">KY_BOONE_COUNTY — Boone County, KY (0.80%, $79,494 cap)</option>
+              <option value="KY_KENTON_COUNTY">KY_KENTON_COUNTY — Kenton County, KY (0.6997%, $184.5k cap)</option>
+              <option value="KY_CAMPBELL_COUNTY">KY_CAMPBELL_COUNTY — Campbell County, KY (1.00%, $184.5k cap)</option>
+              <option value="KY_ELSMERE">KY_ELSMERE — Elsmere, KY (1.25% -> 1.75% Jul 1, 2026)</option>
+              <option value="KY_ASHLAND">KY_ASHLAND — Ashland, KY (2.375% eff. 2026)</option>
+              <option value="PA_CHESTER_RES">PA_CHESTER_RES — Chester Resident (Act 47), PA (3.75%)</option>
+              <option value="PA_WILKES_BARRE_RES">PA_WILKES_BARRE_RES — Wilkes-Barre Resident, PA (3.00%)</option>
+              <option value="OH_SIDNEY">OH_SIDNEY — Sidney, OH (1.75% eff. 2026)</option>
+              <option value="OH_MAPLE_HEIGHTS">OH_MAPLE_HEIGHTS — Maple Heights, OH (2.50%)</option>
+              <option value="AL_TUSKEGEE">AL_TUSKEGEE — Tuskegee Occupational Tax, AL (3.00%)</option>
+              <option value="AL_LEEDS">AL_LEEDS — Leeds Occupational Tax, AL (1.00%)</option>
+              <option value="AL_IRONDALE">AL_IRONDALE — Irondale Occupational Tax, AL (0.50%)</option>
+              <option value="OH_YOUNGSTOWN">OH_YOUNGSTOWN — Youngstown, OH (2.75%)</option>
+              <option value="OH_BEDFORD">OH_BEDFORD — Bedford, OH (3.00%)</option>
+              <option value="OH_NORTH_CANTON">OH_NORTH_CANTON — North Canton, OH (2.00% eff. 2026)</option>
+              <option value="OH_WARRENSVILLE_HEIGHTS">OH_WARRENSVILLE_HEIGHTS — Warrensville Heights, OH (2.60%)</option>
+              <option value="KY_SCOTT_COUNTY">KY_SCOTT_COUNTY — Scott County, KY (1.00%)</option>
+              <option value="KY_VERSAILLES">KY_VERSAILLES — Versailles, KY (1.50%)</option>
+            </select>
+          </label>
         </div>
         <div class="notice" id="stateHint">Select a work state to view its verified 2026 withholding rule.</div>
       </div>
@@ -534,10 +779,243 @@
         <label class="field" style="min-width:220px"><span>Employee</span><select id="flsaEmp"></select></label>
         <label class="field"><span>From pay date</span><input id="flsaFrom" type="date" /></label>
         <label class="field"><span>To pay date</span><input id="flsaTo" type="date" /></label>
-        <button class="btn primary" onclick="loadFlsa(this)">Show record</button>
+        <button class="btn primary" id="loadFlsaBtn" onclick="loadFlsa(this)">Show record</button>
+        <button type="button" class="btn ghost" id="copyFlsaCsvBtn" onclick="copyFlsaCsv()" disabled>Copy CSV</button>
         <button class="btn ghost" onclick="window.print()">Print</button>
       </div>
       <div id="flsaOut" style="margin-top:12px"></div>
+    </div>
+    <div class="panel" id="remitPanel">
+      <h2>Garnishment remittance</h2>
+      <div class="notice">Lists each garnishment order's withheld amounts per pay date with its <b>payee</b> and
+        <b>case number</b> so you can remit each payment to the agency. Voided runs are excluded by default and
+        restore their election balances. Open Swarm does not transmit funds to agencies.</div>
+      <div class="row" style="margin-top:10px">
+        <label class="field" for="remitFrom"><span>From pay date</span><input id="remitFrom" type="date" /></label>
+        <label class="field" for="remitTo"><span>To pay date</span><input id="remitTo" type="date" /></label>
+        <label class="field chk" for="remitIncludeVoided"><input id="remitIncludeVoided" type="checkbox" /><span>Include voided runs</span></label>
+        <button type="button" class="btn primary" id="loadRemitBtn" onclick="loadRemittance(this)">Show remittance</button>
+        <button type="button" class="btn ghost" id="copyRemitCsvBtn" onclick="copyRemittanceCsv()" disabled>Copy CSV</button>
+        <button type="button" class="btn ghost" onclick="window.print()">Print</button>
+      </div>
+      <div id="remitOut" style="margin-top:12px"></div>
+    </div>
+    <div class="panel" id="leavePanel">
+      <h2>PTO &amp; sick leave accrual ledger</h2>
+      <div class="notice">Configure per-hour or per-period leave accrual policies with annual accrual and carryover
+        caps for W-2 employees, carry balances forward from paid payroll runs, or record manual usage and adjustments.
+        Open Swarm keeps the leave ledger and synchronizes each employee's running balance.</div>
+      <div class="row" style="margin-top:10px">
+        <button type="button" class="btn primary" id="openLeavePolicyBtn" onclick="openLeavePolicyDialog()">Set leave policy</button>
+        <button type="button" class="btn ghost" id="openLeaveEntryBtn" onclick="openLeaveEntryDialog()" disabled>Record entry</button>
+        <label class="field" style="min-width:200px"><span>Sync paid run</span><select id="syncLeaveRunSel"></select></label>
+        <button type="button" class="btn ghost" id="syncLeaveRunBtn" onclick="syncLeaveFromRun(this)">Sync run</button>
+        <button type="button" class="btn ghost" id="loadLeaveBtn" onclick="loadLeaveLedger(this)">Show ledger</button>
+        <button type="button" class="btn ghost" id="copyLeaveCsvBtn" onclick="copyLeaveCsv()" disabled>Copy CSV</button>
+      </div>
+      <div id="leaveOut" style="margin-top:12px"></div>
+    </div>
+    <div class="panel" id="empBenPanel">
+      <h2>Employer benefits, 401(k) match &amp; workers' comp</h2>
+      <div class="notice">Configure per-employee employer 401(k) matching tiers (26 U.S.C. § 401(k)(12)(B) safe-harbor
+        formula), employer-paid benefit premiums per pay period, and NCCI workers' compensation class rates (excluding
+        overtime half-time premium by default per NCCI Rule 2-C-2). Open Swarm computes this employer cost schedule from
+        paid runs and remits no funds.</div>
+      <div class="row" style="margin-top:10px">
+        <label class="field" style="min-width:110px"><span>Tax year</span><input id="ebYear" type="number" min="2020" max="2099" value="2026" /></label>
+        <button type="button" class="btn primary" id="openEmpBenBtn" onclick="openEmpBenDialog()">Add employer plan</button>
+        <button type="button" class="btn ghost" id="loadEmpBenBtn" onclick="loadEmployerBenefits(this)">Show employer costs</button>
+        <button type="button" class="btn ghost" id="copyEmpBenCsvBtn" onclick="copyEmployerBenefitsCsv()" disabled>Copy CSV</button>
+        <button type="button" class="btn ghost" onclick="window.print()">Print</button>
+      </div>
+      <div id="empBenOut" style="margin-top:12px"></div>
+    </div>
+    <div class="panel" id="stateTaxPanel">
+      <h2>State withholding tables &amp; preview</h2>
+      <div class="notice">Every verified state rule in Open Swarm is transcribed from its official state revenue
+        publication and cites it inline. States without a verified table warn clearly and use the operator-entered
+        manual rate rather than silently withholding zero. Local city/county taxes and state disability/paid-leave
+        programs are outside state-only scope.</div>
+      <div class="row" style="margin-top:10px">
+        <label class="field" style="min-width:190px" for="st_code"><span>State</span>
+          <select id="st_code">
+            <option value="AL">AL — Alabama (verified)</option>
+            <option value="AR">AR — Arkansas (verified)</option>
+            <option value="AZ">AZ — Arizona (verified)</option>
+            <option value="CA">CA — California (verified)</option>
+            <option value="CO">CO — Colorado (verified)</option>
+            <option value="CT">CT — Connecticut (verified)</option>
+            <option value="DC">DC — District of Columbia (verified)</option>
+            <option value="DE">DE — Delaware (verified)</option>
+            <option value="GA">GA — Georgia (verified)</option>
+            <option value="HI">HI — Hawaii (verified)</option>
+            <option value="IA">IA — Iowa (verified)</option>
+            <option value="ID">ID — Idaho (verified)</option>
+            <option value="IL">IL — Illinois (verified)</option>
+            <option value="IN">IN — Indiana (verified state + county warning)</option>
+            <option value="KS">KS — Kansas (verified)</option>
+            <option value="KY">KY — Kentucky (verified)</option>
+            <option value="LA">LA — Louisiana (verified)</option>
+            <option value="MA">MA — Massachusetts (verified)</option>
+            <option value="MD">MD — Maryland (verified state + county warning)</option>
+            <option value="ME">ME — Maine (verified)</option>
+            <option value="MI">MI — Michigan (verified)</option>
+            <option value="MN">MN — Minnesota (verified)</option>
+            <option value="MO">MO — Missouri (verified)</option>
+            <option value="MS">MS — Mississippi (verified)</option>
+            <option value="MT">MT — Montana (verified)</option>
+            <option value="NC">NC — North Carolina (verified)</option>
+            <option value="ND">ND — North Dakota (verified)</option>
+            <option value="NE">NE — Nebraska (verified)</option>
+            <option value="NJ">NJ — New Jersey (verified)</option>
+            <option value="NM">NM — New Mexico (verified)</option>
+            <option value="NY">NY — New York (verified)</option>
+            <option value="OH">OH — Ohio (verified)</option>
+            <option value="OK">OK — Oklahoma (verified)</option>
+            <option value="OR">OR — Oregon (verified)</option>
+            <option value="PA">PA — Pennsylvania (verified)</option>
+            <option value="RI">RI — Rhode Island (verified)</option>
+            <option value="SC">SC — South Carolina (verified)</option>
+            <option value="UT">UT — Utah (verified)</option>
+            <option value="VA">VA — Virginia (verified)</option>
+            <option value="VT">VT — Vermont (verified)</option>
+            <option value="WI">WI — Wisconsin (verified)</option>
+            <option value="WV">WV — West Virginia (verified)</option>
+            <option value="FL">FL — Florida (no wage tax)</option>
+            <option value="TX">TX — Texas (no wage tax)</option>
+            <option value="PR">PR — Puerto Rico (deferred — Title 13 Hacienda)</option>
+          </select>
+        </label>
+        <label class="field" style="min-width:130px" for="st_freq"><span>Pay frequency</span>
+          <select id="st_freq"><option value="weekly">Weekly</option><option value="biweekly" selected>Biweekly</option><option value="semimonthly">Semimonthly</option><option value="monthly">Monthly</option></select>
+        </label>
+        <label class="field" style="min-width:140px" for="st_wages"><span>Period wages ($)</span><input id="st_wages" type="number" min="0" step="0.01" value="2000.00" /></label>
+        <label class="field" style="min-width:135px" for="st_status"><span>Filing status</span>
+          <select id="st_status"><option value="single">Single</option><option value="married">Married</option><option value="hoh">Head of household</option></select>
+        </label>
+        <label class="field" style="min-width:105px" for="st_allow"><span>Allowances</span><input id="st_allow" type="number" min="0" step="1" value="0" /></label>
+        <label class="field" style="min-width:115px" for="st_manual"><span>Manual rate (%)</span><input id="st_manual" type="number" min="0" max="100" step="0.01" value="0" /></label>
+        <label class="field chk" for="st_step2"><input id="st_step2" type="checkbox" /><span>Spouse works</span></label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button type="button" class="btn primary" id="previewStateTaxBtn" onclick="previewStateTax(this)">Preview withholding</button>
+        <button type="button" class="btn ghost" id="loadStateCatalogBtn" onclick="loadStateCatalog(this)">Show state tables</button>
+        <button type="button" class="btn ghost" id="copyStateCatalogCsvBtn" onclick="copyStateCatalogCsv()" disabled>Copy CSV</button>
+      </div>
+      <div id="stateTaxPreviewOut" style="margin-top:12px"></div>
+      <div id="stateCatalogOut" style="margin-top:12px"></div>
+    </div>
+    <div class="panel" id="localTaxPanel">
+      <h2>Local, SDI &amp; PFML tax tables &amp; preview</h2>
+      <div class="notice">Verified 2026 employee withholdings for state disability (SDI/TDI/DBL), paid family &amp; medical leave (PFML/LTC), and county/city local income taxes with YTD wage-base capping. Any unmodelled jurisdiction code emits an explicit warning rather than silently withholding zero.</div>
+      <div class="row" style="margin-top:10px">
+        <label class="field" style="min-width:220px" for="lt_jurisdictions"><span>Jurisdictions (comma-separated)</span><input id="lt_jurisdictions" value="CA_SDI" /></label>
+        <label class="field" style="min-width:190px" for="lt_preset"><span>Quick preset</span>
+          <select id="lt_preset" onchange="applyLocalPreset(this)">
+            <option value="">Choose preset…</option>
+            <option value="CA_SDI|CA">California SDI (CA_SDI)</option>
+            <option value="NY_NYC, NY_PFL, NY_DBL|NY">New York City + PFL + DBL</option>
+            <option value="NY_YONKERS_RES, NY_PFL, NY_DBL|NY">Yonkers Resident + PFL + DBL</option>
+            <option value="WA_PFML, WA_CARES|WA">Washington PFML + WA Cares</option>
+            <option value="NJ_TDI, NJ_FLI|NJ">New Jersey TDI + FLI</option>
+            <option value="MA_PFML|MA">Massachusetts PFML</option>
+            <option value="CT_PFML|CT">Connecticut Paid Leave</option>
+            <option value="OR_PFML|OR">Paid Leave Oregon</option>
+            <option value="CO_FAMLI|CO">Colorado FAMLI</option>
+            <option value="CO_DENVER, CO_FAMLI|CO">Denver OPT ($5.75/mo) + CO FAMLI</option>
+            <option value="CO_GLENDALE|CO">Glendale OPT, CO ($5.00/mo > $750)</option>
+            <option value="PA_READING_RES, PA_LST_52|PA">Reading Resident (3.60%) + PA LST ($52/yr)</option>
+            <option value="OH_UPPER_ARLINGTON|OH">Upper Arlington, OH (2.50%)</option>
+            <option value="OH_BOWLING_GREEN|OH">Bowling Green, OH (2.15% eff. 2026)</option>
+            <option value="WV_MORGANTOWN|WV">Morgantown CSF, WV ($3/wk = $6/biwk)</option>
+            <option value="WV_HUNTINGTON|WV">Huntington CSF, WV ($5/wk = $10/biwk)</option>
+            <option value="KY_BOONE_COUNTY, KY_BOONE_MENTAL_HEALTH|KY">Boone County + Mental Health, KY (capped)</option>
+            <option value="KY_ALEXANDRIA, KY_CAMPBELL_COUNTY, KY_CAMPBELL_SENIOR|KY">Alexandria + Campbell County + Senior, KY</option>
+            <option value="KY_DANVILLE, KY_BOYLE_COUNTY|KY">Danville (1.90%) + Boyle County (1.25%), KY</option>
+            <option value="KY_ELSMERE|KY">Elsmere, KY (1.25% -> 1.75% Jul 1, 2026)</option>
+            <option value="PA_CHESTER_RES|PA">Chester City Resident (Act 47), PA (3.75%)</option>
+            <option value="PA_WILKES_BARRE_RES|PA">Wilkes-Barre Resident, PA (3.00%)</option>
+            <option value="OH_SIDNEY|OH">Sidney, OH (1.75% eff. Jan 1, 2026)</option>
+            <option value="OH_MAPLE_HEIGHTS|OH">Maple Heights, OH (2.50%)</option>
+            <option value="AL_TUSKEGEE, AL_MACON_COUNTY|AL">Tuskegee (3.00%) + Macon County (1.00%), AL</option>
+            <option value="AL_IRONDALE|AL">Irondale, AL (0.50%)</option>
+            <option value="MD_MONTGOMERY|MD">Montgomery County, MD</option>
+            <option value="MD_ANNE_ARUNDEL|MD">Anne Arundel County, MD (progressive)</option>
+            <option value="MD_FREDERICK|MD">Frederick County, MD (progressive)</option>
+            <option value="IN_MARION|IN">Marion County, IN (2.02%)</option>
+            <option value="IN_MONROE|IN">Monroe County, IN (2.14%)</option>
+            <option value="IN_PORTER|IN">Porter County, IN (0.50%)</option>
+            <option value="IN_RANDOLPH|IN">Randolph County, IN (3.00%)</option>
+            <option value="PA_PHILADELPHIA_RES|PA">Philadelphia Resident, PA</option>
+            <option value="PA_PITTSBURGH_RES|PA">Pittsburgh Resident, PA</option>
+            <option value="MI_DETROIT_RES|MI">Detroit Resident, MI</option>
+            <option value="MI_GRAND_RAPIDS_RES|MI">Grand Rapids Resident, MI (1.50%)</option>
+            <option value="MI_SAGINAW_RES|MI">Saginaw Resident, MI (1.50%, $750 ex.)</option>
+            <option value="MI_BATTLE_CREEK_RES|MI">Battle Creek Resident, MI (1.00%, $750 ex.)</option>
+            <option value="MI_GRAYLING_RES|MI">Grayling Resident, MI (1.00%, $3,000 ex.)</option>
+            <option value="OH_COLUMBUS|OH">Columbus, OH</option>
+            <option value="OH_TOLEDO|OH">Toledo, OH (2.50%)</option>
+            <option value="KY_LOUISVILLE_RES|KY">Louisville Resident, KY (2.20%)</option>
+            <option value="KY_BOWLING_GREEN|KY">Bowling Green, KY (2.00%)</option>
+            <option value="DE_WILMINGTON_RES|DE">Wilmington Resident, DE (1.25%)</option>
+            <option value="MO_KANSAS_CITY_RES|MO">Kansas City Resident, MO (1.00%)</option>
+            <option value="MO_ST_LOUIS_RES|MO">St. Louis Resident, MO (1.00%)</option>
+            <option value="OR_STT, OR_PFML|OR">Oregon STT (0.10%) + Paid Leave</option>
+            <option value="OR_METRO_SHS, OR_MULTNOMAH_PFA|OR">Portland Metro SHS + Multnomah PFA</option>
+            <option value="AL_BIRMINGHAM|AL">Birmingham, AL (1.00%)</option>
+            <option value="OH_MASON|OH">Mason, OH (1.12%)</option>
+            <option value="OH_YOUNGSTOWN|OH">Unmodelled test (OH_YOUNGSTOWN)</option>
+          </select>
+        </label>
+        <label class="field" style="min-width:120px" for="lt_freq"><span>Pay frequency</span>
+          <select id="lt_freq"><option value="weekly">Weekly (52)</option><option value="biweekly" selected>Biweekly (26)</option><option value="semimonthly">Semimonthly (24)</option><option value="monthly">Monthly (12)</option></select>
+        </label>
+        <label class="field" style="min-width:120px" for="lt_wages"><span>Period wages ($)</span><input id="lt_wages" type="number" min="0" step="0.01" value="3000.00" /></label>
+        <label class="field" style="min-width:120px" for="lt_ytd"><span>YTD wages ($)</span><input id="lt_ytd" type="number" min="0" step="0.01" value="0.00" /></label>
+        <label class="field" style="min-width:115px" for="lt_status"><span>Filing status</span>
+          <select id="lt_status"><option value="single">Single</option><option value="married">Married</option><option value="hoh">Head of household</option></select>
+        </label>
+        <label class="field" style="min-width:95px" for="lt_allow"><span>Allowances</span><input id="lt_allow" type="number" min="0" step="1" value="0" /></label>
+        <label class="field" style="min-width:85px" for="lt_state"><span>State</span><input id="lt_state" maxlength="2" value="CA" /></label>
+        <label class="field" style="min-width:135px" for="lt_paydate"><span>Pay date</span><input id="lt_paydate" type="date" value="2026-07-15" /></label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button type="button" class="btn primary" id="previewLocalTaxBtn" onclick="previewLocalTax(this)">Preview local/SDI/PFML</button>
+        <button type="button" class="btn ghost" id="loadLocalCatalogBtn" onclick="loadLocalCatalog(this)">Show local &amp; PFML tables</button>
+        <button type="button" class="btn ghost" id="copyLocalCatalogCsvBtn" onclick="copyLocalCatalogCsv()" disabled>Copy CSV</button>
+        <a class="btn ghost" id="downloadLocalCatalogCsvBtn" href="/api/payroll/local-taxes/csv?payDate=2026-07-15" style="text-decoration:none">Download CSV</a>
+      </div>
+      <div class="row" id="localCatalogFilterRow" style="margin-top:10px" hidden>
+        <label class="field" style="min-width:130px" for="lt_filter_state"><span>Filter state</span>
+          <select id="lt_filter_state" onchange="renderLocalCatalogTable()">
+            <option value="">All states</option>
+            <option value="AL">AL</option><option value="CA">CA</option><option value="CO">CO (all 4 OPT + FAMLI)</option>
+            <option value="CT">CT</option><option value="DE">DE (Wilmington + PFML)</option><option value="HI">HI</option>
+            <option value="IN">IN (all 92 counties)</option><option value="KY">KY</option><option value="MA">MA</option>
+            <option value="MD">MD (all 24 + NR)</option><option value="ME">ME</option><option value="MI">MI (all 24 cities)</option>
+            <option value="MN">MN</option><option value="MO">MO (KC &amp; St. Louis)</option><option value="NJ">NJ</option>
+            <option value="NY">NY (NYC, Yonkers + PFL/DBL)</option><option value="OH">OH</option>
+            <option value="OR">OR (STT, Metro, PFA, PFML)</option><option value="PA">PA</option>
+            <option value="RI">RI</option><option value="WA">WA</option><option value="WV">WV (all 8 CSFs)</option>
+          </select>
+        </label>
+        <label class="field" style="min-width:140px" for="lt_filter_category"><span>Filter type</span>
+          <select id="lt_filter_category" onchange="renderLocalCatalogTable()">
+            <option value="">All types</option>
+            <option value="sdi">SDI / TDI / DBL</option>
+            <option value="pfml">PFML</option>
+            <option value="ltc">Long-term care</option>
+            <option value="transit">Transit</option>
+            <option value="county">County</option>
+            <option value="city">City</option>
+          </select>
+        </label>
+        <label class="field" style="min-width:190px;flex:1 1 190px" for="lt_filter_q"><span>Search jurisdiction</span>
+          <input id="lt_filter_q" type="search" placeholder="e.g. Anne Arundel, Pittsburgh, Louisville" oninput="renderLocalCatalogTable()" />
+        </label>
+      </div>
+      <div id="localTaxPreviewOut" style="margin-top:12px"></div>
+      <div id="localCatalogOut" style="margin-top:12px"></div>
     </div>
   </div>
 
@@ -563,20 +1041,83 @@
         <label class="field" style="width:110px"><span>Year</span><input id="fYear" type="number" /></label>
         <label class="field" style="width:110px"><span>Quarter</span>
           <select id="fQtr"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+        <label class="field" style="min-width:150px"><span>RT-6 filed on (optional)</span><input id="rt6FiledOn" type="date" /></label>
+        <label class="field chk" for="rt6Installment"><input id="rt6Installment" type="checkbox" /><span>RT-6 installments ($5 fee)</span></label>
         <button class="btn primary" onclick="loadForm941()">Form 941</button>
         <button class="btn primary" onclick="loadForm940()">Form 940</button>
-        <button class="btn primary" onclick="loadFormRt6()">FL RT-6</button>
+        <button class="btn primary" id="loadRt6Btn" onclick="loadFormRt6()">FL RT-6</button>
+        <button type="button" class="btn primary" id="loadAnnualReconBtn" onclick="loadAnnualReconciliation(this)">Annual reconciliation</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label class="field" style="min-width:210px" for="sqState"><span>State quarterly return</span>
+          <select id="sqState">
+            <option value="CA">CA — EDD Form DE 9 &amp; DE 9C</option>
+            <option value="TX">TX — TWC Form C-3</option>
+            <option value="NY">NY — Form NYS-45</option>
+            <option value="PA">PA — Form UC-2 / REV-1667</option>
+            <option value="IL">IL — IDES UI-3/40 &amp; IL-941</option>
+            <option value="OH">OH — ODJFS JFS-20125 &amp; IT 501</option>
+            <option value="GA">GA — GDOL DOL-4N &amp; Form G-7</option>
+            <option value="NC">NC — DES NCUI 101 &amp; Form NC-5</option>
+            <option value="MI">MI — UIA 1028 &amp; Form 5080</option>
+            <option value="NJ">NJ — Form NJ-927 &amp; WR-30</option>
+            <option value="VA">VA — VEC FC-20 &amp; Form VA-5</option>
+            <option value="WA">WA — ESD EMS 5208A / PFML &amp; Cares</option>
+            <option value="AZ">AZ — DES UC-018 &amp; Form A1-QRT</option>
+            <option value="MA">MA — DUA Quarterly, M-941 &amp; PFML</option>
+            <option value="TN">TN — TDLWD Form LB-0456</option>
+            <option value="IN">IN — DWD UC-1 &amp; Form WH-1 (LIT)</option>
+            <option value="MD">MD — DOL OUI 15 &amp; Form MW506</option>
+            <option value="MO">MO — MODES-4 &amp; Form MO-941</option>
+            <option value="WI">WI — DWD UCT-101 &amp; Form WT-6</option>
+            <option value="CO">CO — CDLE UITR-1, FAMLI &amp; DR 1094</option>
+            <option value="MN">MN — DEED UI, Paid Leave &amp; DOR</option>
+            <option value="SC">SC — DEW UCE-120 (DACA) &amp; WH-1605</option>
+            <option value="AL">AL — ADOL UC-CR-4 &amp; Form A-1</option>
+            <option value="LA">LA — LWC LDOL-ES4 &amp; Form L-1</option>
+            <option value="KY">KY — Form UI-3, Form K-1 &amp; Local</option>
+            <option value="OR">OR — OED Form OQ &amp; Paid Leave OR</option>
+            <option value="OK">OK — OESC OES-3 &amp; WTH-10001</option>
+            <option value="CT">CT — DOL UC-2, CT-941 &amp; Paid Leave</option>
+            <option value="UT">UT — DWS Form 33H &amp; Form TC-941</option>
+            <option value="IA">IA — IWD 65-5300 (SF 607) &amp; 44-095</option>
+            <option value="NV">NV — DETR NUCS-4072 (CEP)</option>
+            <option value="AR">AR — DWS-ARK-209B &amp; AR941M</option>
+            <option value="MS">MS — MDES UI-2/UI-3 &amp; Form 89-105</option>
+            <option value="KS">KS — KDOL K-CNS-100 &amp; Form KW-5</option>
+            <option value="NM">NM — NMDWS ES-903A &amp; TRD-41414</option>
+            <option value="NE">NE — NDOL UI-11T &amp; Form 941N</option>
+            <option value="ID">ID — ID DOL TAX020 &amp; Form 910</option>
+            <option value="WV">WV — WVUC-A-154 &amp; WV/IT-101Q</option>
+            <option value="HI">HI — DLIR UC-B6, HW-14 &amp; HI TDI</option>
+            <option value="NH">NH — NHES Form DES 200</option>
+            <option value="ME">ME — Form ME UC-1, 941ME &amp; PFML</option>
+            <option value="MT">MT — MT DLI UI-5 &amp; Form MW-1</option>
+            <option value="RI">RI — Form TX-17 (TDI/TCI) &amp; RI-941</option>
+            <option value="DE">DE — DOL UC-8, W1Q &amp; Paid Leave</option>
+            <option value="SD">SD — SD DLR Form 21</option>
+            <option value="ND">ND — Job Service SFN 41263 &amp; 306</option>
+            <option value="AK">AK — DOLWD TQ01C (Emp + ER UI)</option>
+            <option value="DC">DC — DOES UC-30, DC PFL &amp; FR-900Q</option>
+            <option value="VT">VT — VT DOL C-101 &amp; WHT-436</option>
+            <option value="WY">WY — WY DWS WYO-056 / WYO-078</option>
+          </select>
+        </label>
+        <label class="field" style="width:130px" for="sqRatePct"><span>UI rate % (opt.)</span><input id="sqRatePct" type="number" min="0" max="20" step="0.001" placeholder="auto" /></label>
+        <button type="button" class="btn primary" id="loadStateQuarterlyBtn" onclick="loadStateQuarterly(this)">Load state return</button>
       </div>
       <div id="formOut" style="margin-top:12px"></div>
     </div>
-    <div class="panel">
+    <div class="panel" id="depPanel">
       <h2>Federal tax deposits</h2>
       <div class="notice">What each deposit period owes and the day it is due, from your paid runs and the
         <b>Depositor status</b> in Settings. Due dates follow the IRS legal-holiday calendar. You make each deposit
-        through EFTPS or your bank; Open Swarm does not send it.</div>
+        through EFTPS or your bank and record your confirmation number here; Open Swarm does not transmit funds.</div>
       <div class="row" style="margin-top:10px">
         <label class="field" style="width:110px"><span>Year</span><input id="depYear" type="number" /></label>
-        <button class="btn primary" onclick="loadDeposits(this)">Show deposits</button>
+        <button type="button" class="btn primary" id="loadDepBtn" onclick="loadDeposits(this)">Show deposits</button>
+        <button type="button" class="btn ghost" id="copyDepCsvBtn" onclick="copyDepositsCsv()" disabled>Copy CSV</button>
+        <button type="button" class="btn ghost" onclick="window.print()">Print</button>
       </div>
       <div id="depOut" style="margin-top:12px"></div>
     </div>
@@ -602,6 +1143,37 @@
         <button class="btn ghost" onclick="window.print()">Print</button>
       </div>
       <div id="w2DocOut" style="margin-top:12px"></div>
+    </div>
+    <div class="panel" id="repayPanel">
+      <h2>Overpayment repayments &amp; Form W-2c</h2>
+      <div class="notice">A wage repayment is <b>not</b> a void (IRS Publication 15, Section 13). For a <b>same-year</b>
+        repayment, the employee repays net wages and current-year Boxes 1–6 decrease directly. For a <b>prior-year</b>
+        repayment, constructive receipt applies: <b>Box 1 and Box 2 are not adjusted</b>; only <b>Boxes 3–6</b> move
+        through Form W-2c and the employee receives a repayment receipt (IRC § 1341 claim-of-right over $3,000).
+        Open Swarm computes the worksheet and does not transmit Form W-2c.</div>
+      <div class="row" style="margin-top:10px">
+        <button type="button" class="btn primary" id="openRepayBtn" onclick="openRepayDialog()">Record repayment</button>
+        <button type="button" class="btn ghost" id="loadRepaysBtn" onclick="loadRepayments(this)">Show repayments</button>
+        <button type="button" class="btn ghost" id="copyRepayCsvBtn" onclick="copyRepaymentsCsv()" disabled>Copy CSV</button>
+        <button type="button" class="btn ghost" onclick="window.print()">Print</button>
+      </div>
+      <div id="repayOut" style="margin-top:12px"></div>
+      <div id="w2cOut" style="margin-top:12px"></div>
+    </div>
+    <div class="panel" id="necPanel">
+      <h2>Contractor 1099-NEC payments &amp; annual worksheet</h2>
+      <div class="notice">Record nonemployee compensation paid to <b>1099</b> contractors (W-2 employees are excluded).
+        Form 1099-NEC is required when annual Box 1 payments reach <b>$600</b> (26 U.S.C. § 6041A) or any federal
+        backup withholding (Box 4, 24%) was withheld. Payment-card disbursements are excluded from Box 1 because the
+        payment settlement entity reports them on Form 1099-K. Open Swarm produces this worksheet and transmits nothing.</div>
+      <div class="row" style="margin-top:10px">
+        <label class="field" style="min-width:110px"><span>Tax year</span><input id="necYear" type="number" min="2020" max="2099" value="2026" /></label>
+        <button type="button" class="btn primary" id="openNecPayBtn" onclick="openNecPayDialog()">Record contractor payment</button>
+        <button type="button" class="btn ghost" id="loadNecBtn" onclick="load1099Nec(this)">Show 1099-NEC</button>
+        <button type="button" class="btn ghost" id="copyNecCsvBtn" onclick="copyNecCsv()" disabled>Copy CSV</button>
+        <button type="button" class="btn ghost" onclick="window.print()">Print</button>
+      </div>
+      <div id="necOut" style="margin-top:12px"></div>
     </div>
   </div>
 
@@ -643,7 +1215,7 @@
       </div>
       <div id="chkOut" style="margin-top:12px"></div>
     </div>
-    <div class="panel">
+    <div class="panel" id="calPanel">
       <h2>Banking calendar</h2>
       <div class="notice">Two calendars, because they disagree. The <b>Federal Reserve</b> decides whether
         payroll funds; the <b>IRS</b> decides when a deposit is due. A holiday on a Saturday costs the Fed
@@ -651,9 +1223,10 @@
         banks stay open.</div>
       <div class="row" style="margin-top:10px">
         <label class="field" style="width:150px"><span>Pay date</span><input id="calDate" type="date" /></label>
-        <button class="btn primary" onclick="checkPayDate(this)">Will it fund?</button>
+        <button type="button" class="btn primary" id="checkPayDateBtn" onclick="checkPayDate(this)">Will it fund?</button>
         <label class="field" style="width:110px"><span>Year</span><input id="calYear" type="number" /></label>
-        <button class="btn ghost" onclick="loadHolidays(this)">Show holidays</button>
+        <button type="button" class="btn ghost" id="loadHolidaysBtn" onclick="loadHolidays(this)">Show holidays</button>
+        <button type="button" class="btn ghost" id="previewPaydaysBtn" onclick="loadPaydaySchedule(this)">Preview year paydays</button>
       </div>
       <div id="calOut" style="margin-top:12px"></div>
     </div>
@@ -724,6 +1297,189 @@
   </div>
 </div>
 
+<!-- Record EFTPS deposit confirmation modal -->
+<dialog class="emp-dialog" id="depositConfirmDialog" aria-labelledby="depConfirmTitle">
+  <div class="emp-dialog-head">
+    <h2 id="depConfirmTitle">Record EFTPS deposit confirmation</h2>
+    <button type="button" class="btn tertiary" onclick="closeDepositConfirm()" aria-label="Close">Close</button>
+  </div>
+  <div class="muted" id="dc_desc" style="font-size:13px;margin-bottom:12px"></div>
+  <div class="grid">
+    <label class="field" for="dc_conf"><span>EFTPS / bank confirmation #</span><input id="dc_conf" maxlength="60" placeholder="e.g. 2026-EFTPS-88412" /></label>
+    <label class="field" for="dc_date"><span>Deposited on</span><input id="dc_date" type="date" /></label>
+    <label class="field" for="dc_amount"><span>Amount deposited ($)</span><input id="dc_amount" type="number" min="0.01" step="0.01" inputmode="decimal" /></label>
+    <label class="field" for="dc_note"><span>Note (optional)</span><input id="dc_note" maxlength="240" /></label>
+  </div>
+  <div id="dc_err" class="err" style="margin-top:8px"></div>
+  <div class="emp-dialog-foot">
+    <button type="button" class="btn tertiary" onclick="closeDepositConfirm()">Cancel</button>
+    <button type="button" class="btn primary" id="dc_saveBtn" onclick="saveDepositConfirm(this)">Save confirmation</button>
+  </div>
+</dialog>
+
+<!-- Record Florida DOR RT-6 filing confirmation modal -->
+<dialog class="emp-dialog" id="rt6RecordDialog" aria-labelledby="rt6RecordTitle">
+  <div class="emp-dialog-head">
+    <h2 id="rt6RecordTitle">Record Florida RT-6 filing confirmation</h2>
+    <button type="button" class="btn tertiary" onclick="closeRt6Record()" aria-label="Close">Close</button>
+  </div>
+  <div class="muted" id="rt6_desc" style="font-size:13px;margin-bottom:12px"></div>
+  <div class="grid">
+    <label class="field" for="rt6_conf"><span>Florida DOR confirmation #</span><input id="rt6_conf" maxlength="80" placeholder="e.g. FL-RT6-2026Q1-0041" /></label>
+    <label class="field" for="rt6_date"><span>Filed on</span><input id="rt6_date" type="date" /></label>
+    <label class="field" for="rt6_amount"><span>Amount remitted ($)</span><input id="rt6_amount" type="number" min="0" step="0.01" inputmode="decimal" /></label>
+    <label class="field" for="rt6_note"><span>Note (optional)</span><input id="rt6_note" maxlength="240" /></label>
+  </div>
+  <div id="rt6_err" class="err" style="margin-top:8px"></div>
+  <div class="emp-dialog-foot">
+    <button type="button" class="btn tertiary" onclick="closeRt6Record()">Cancel</button>
+    <button type="button" class="btn primary" id="rt6_saveBtn" onclick="saveRt6Record(this)">Save filing confirmation</button>
+  </div>
+</dialog>
+
+<!-- Record overpayment repayment across tax years (item 6) -->
+<dialog class="emp-dialog" id="repayDialog" aria-labelledby="repayDialogTitle">
+  <div class="emp-dialog-head">
+    <h2 id="repayDialogTitle">Record employee overpayment repayment</h2>
+    <button type="button" class="btn tertiary" onclick="closeRepayDialog()" aria-label="Close">Close</button>
+  </div>
+  <div class="grid">
+    <label class="field" for="rp_emp"><span>Employee</span><select id="rp_emp"></select></label>
+    <label class="field" for="rp_origYear"><span>Original overpayment tax year</span><input id="rp_origYear" type="number" min="2000" max="2099" /></label>
+    <label class="field" for="rp_date"><span>Repayment date</span><input id="rp_date" type="date" /></label>
+    <label class="field" for="rp_gross"><span>Gross overpayment ($)</span><input id="rp_gross" type="number" min="0.01" step="0.01" inputmode="decimal" /></label>
+    <label class="field" for="rp_fit"><span>FIT withheld on overpayment ($)</span><input id="rp_fit" type="number" min="0" step="0.01" inputmode="decimal" value="0.00" /></label>
+    <label class="field" for="rp_addlMed"><span>Additional Medicare 0.9% withheld ($)</span><input id="rp_addlMed" type="number" min="0" step="0.01" inputmode="decimal" value="0.00" /></label>
+    <label class="field chk" for="rp_ficaStmt" style="grid-column:1/-1"><input id="rp_ficaStmt" type="checkbox" /><span>Written employee FICA non-claim statement on file (26 CFR 31.6413(a)-1)</span></label>
+    <label class="field" for="rp_note" style="grid-column:1/-1"><span>Note (optional)</span><input id="rp_note" maxlength="240" placeholder="e.g. Q4 bonus overpayment returned by check" /></label>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button type="button" class="btn ghost" id="rp_previewBtn" onclick="previewRepayment(this)">Preview W-2 / W-2c impact</button>
+  </div>
+  <div id="rp_previewOut" style="margin-top:8px"></div>
+  <div id="rp_err" class="err" style="margin-top:8px"></div>
+  <div class="emp-dialog-foot">
+    <button type="button" class="btn tertiary" onclick="closeRepayDialog()">Cancel</button>
+    <button type="button" class="btn primary" id="rp_saveBtn" onclick="saveRepayment(this)">Record repayment</button>
+  </div>
+</dialog>
+
+<dialog class="emp-dialog" id="leavePolicyDialog" aria-labelledby="leavePolicyTitle">
+  <div class="emp-dialog-head">
+    <h2 id="leavePolicyTitle">Leave accrual policy</h2>
+    <button type="button" class="btn ghost" style="padding:4px 10px" onclick="closeLeavePolicyDialog()" aria-label="Close">✕</button>
+  </div>
+  <div class="grid2" style="margin-top:10px">
+    <label class="field"><span>W-2 employee</span><select id="lp_emp"></select></label>
+    <label class="field"><span>Leave type</span><select id="lp_type"><option value="pto">PTO</option><option value="sick">Sick</option><option value="vacation">Vacation</option></select></label>
+    <label class="field"><span>Accrual method</span><select id="lp_method"><option value="per_hour">Per hour worked</option><option value="per_period">Fixed per pay period</option></select></label>
+    <label class="field"><span>Rate (hrs/hr or hrs/period)</span><input id="lp_rate" type="number" step="0.0001" min="0" max="80" value="0.05" /></label>
+    <label class="field"><span>Annual accrual cap (hrs, 0=none)</span><input id="lp_annualCap" type="number" step="0.25" min="0" value="80" /></label>
+    <label class="field"><span>Carryover balance cap (hrs, 0=none)</span><input id="lp_carryCap" type="number" step="0.25" min="0" value="120" /></label>
+    <label class="field"><span>Opening balance (hrs)</span><input id="lp_opening" type="number" step="0.25" value="0" /></label>
+  </div>
+  <div id="lp_err" class="err" style="margin-top:8px"></div>
+  <div class="emp-dialog-foot">
+    <button type="button" class="btn tertiary" onclick="closeLeavePolicyDialog()">Cancel</button>
+    <button type="button" class="btn primary" id="lp_saveBtn" onclick="saveLeavePolicy(this)">Save policy</button>
+  </div>
+</dialog>
+
+<dialog class="emp-dialog" id="leaveEntryDialog" aria-labelledby="leaveEntryTitle">
+  <div class="emp-dialog-head">
+    <h2 id="leaveEntryTitle">Record leave entry</h2>
+    <button type="button" class="btn ghost" style="padding:4px 10px" onclick="closeLeaveEntryDialog()" aria-label="Close">✕</button>
+  </div>
+  <div class="grid2" style="margin-top:10px">
+    <label class="field"><span>Leave policy</span><select id="le_policy"></select></label>
+    <label class="field"><span>Entry kind</span><select id="le_kind"><option value="usage">Usage (hours taken)</option><option value="accrual">Accrual (hours earned)</option><option value="adjustment">Adjustment (+/- hours)</option></select></label>
+    <label class="field"><span>Date</span><input id="le_date" type="date" /></label>
+    <label class="field"><span>Hours</span><input id="le_hours" type="number" step="0.25" value="8" /></label>
+    <label class="field" style="grid-column:1/-1"><span>Note</span><input id="le_note" type="text" maxlength="240" placeholder="Optional note" /></label>
+  </div>
+  <div id="le_err" class="err" style="margin-top:8px"></div>
+  <div class="emp-dialog-foot">
+    <button type="button" class="btn tertiary" onclick="closeLeaveEntryDialog()">Cancel</button>
+    <button type="button" class="btn primary" id="le_saveBtn" onclick="saveLeaveEntry(this)">Record entry</button>
+  </div>
+</dialog>
+
+<dialog class="emp-dialog" id="necPayDialog" aria-labelledby="necPayTitle">
+  <div class="emp-dialog-head">
+    <h2 id="necPayTitle">Record 1099-NEC contractor payment</h2>
+    <button type="button" class="btn ghost" style="padding:4px 10px" onclick="closeNecPayDialog()" aria-label="Close">✕</button>
+  </div>
+  <div class="grid2" style="margin-top:10px">
+    <label class="field"><span>1099 contractor</span><select id="np_emp"></select></label>
+    <label class="field"><span>Payment date</span><input id="np_date" type="date" /></label>
+    <label class="field"><span>Gross payment ($)</span><input id="np_gross" type="number" step="0.01" min="0.01" placeholder="750.00" /></label>
+    <label class="field"><span>Federal backup WH ($)</span><input id="np_wh" type="number" step="0.01" min="0" value="0" /></label>
+    <label class="field"><span>Method</span><select id="np_method"><option value="ach">ACH</option><option value="check">Check</option><option value="wire">Wire</option><option value="card">Card (1099-K excluded)</option></select></label>
+    <label class="field"><span>Reference / invoice #</span><input id="np_ref" type="text" maxlength="80" placeholder="INV-1001" /></label>
+    <label class="field" style="grid-column:1/-1"><span>Description</span><input id="np_desc" type="text" maxlength="240" placeholder="Services performed" /></label>
+  </div>
+  <div id="np_err" class="err" style="margin-top:8px"></div>
+  <div class="emp-dialog-foot">
+    <button type="button" class="btn tertiary" onclick="closeNecPayDialog()">Cancel</button>
+    <button type="button" class="btn primary" id="np_saveBtn" onclick="saveContractorPayment(this)">Record payment</button>
+  </div>
+</dialog>
+
+<dialog class="emp-dialog" id="empBenDialog" aria-labelledby="empBenTitle">
+  <div class="emp-dialog-head">
+    <h2 id="empBenTitle">Add employer benefit / workers' comp plan</h2>
+    <button type="button" class="btn ghost" style="padding:4px 10px" onclick="closeEmpBenDialog()" aria-label="Close">✕</button>
+  </div>
+  <div class="grid2" style="margin-top:10px">
+    <label class="field"><span>W-2 employee</span><select id="eb_emp"></select></label>
+    <label class="field"><span>Plan kind</span><select id="eb_kind" onchange="syncEmpBenFields()">
+      <option value="k401_match">Employer 401(k) match</option>
+      <option value="benefit_premium">Employer benefit premium</option>
+      <option value="workers_comp">Workers' compensation</option>
+    </select></label>
+    <label class="field"><span>Plan / benefit name</span><input id="eb_name" type="text" maxlength="120" placeholder="401(k) Safe Harbor Match" /></label>
+    <label class="field"><span>Class / benefit code</span><input id="eb_code" type="text" maxlength="32" placeholder="8810 or MED" /></label>
+  </div>
+  <div class="grid2" id="eb_k401Fields" style="margin-top:8px">
+    <label class="field"><span>Tier 1 match (%)</span><input id="eb_t1pct" type="number" step="0.5" min="0" max="200" value="100" /></label>
+    <label class="field"><span>Tier 1 up to (% gross)</span><input id="eb_t1cap" type="number" step="0.25" min="0" max="100" value="3" /></label>
+    <label class="field"><span>Tier 2 match (%)</span><input id="eb_t2pct" type="number" step="0.5" min="0" max="200" value="50" /></label>
+    <label class="field"><span>Tier 2 next (% gross)</span><input id="eb_t2cap" type="number" step="0.25" min="0" max="100" value="2" /></label>
+  </div>
+  <div class="grid2" id="eb_premFields" style="margin-top:8px;display:none">
+    <label class="field"><span>Employer share per pay period ($)</span><input id="eb_prem" type="number" step="0.01" min="0.01" placeholder="250.00" /></label>
+  </div>
+  <div class="grid2" id="eb_wcFields" style="margin-top:8px;display:none">
+    <label class="field"><span>Rate per $100 payroll ($)</span><input id="eb_wcRate" type="number" step="0.01" min="0.01" max="100" placeholder="1.85" /></label>
+    <label class="field"><span>Experience mod (e.g. 1.000)</span><input id="eb_wcMod" type="number" step="0.001" min="0.2" max="5" value="1.000" /></label>
+    <label class="field chk" style="grid-column:1/-1"><input id="eb_wcExclOt" type="checkbox" checked /><span>Exclude overtime half-time premium (NCCI Basic Manual Rule 2-C-2)</span></label>
+  </div>
+  <div id="eb_err" class="err" style="margin-top:8px"></div>
+  <div class="emp-dialog-foot">
+    <button type="button" class="btn tertiary" onclick="closeEmpBenDialog()">Cancel</button>
+    <button type="button" class="btn primary" id="eb_saveBtn" onclick="saveEmployerPlan(this)">Save plan</button>
+  </div>
+</dialog>
+
+<dialog class="emp-dialog" id="sqRecordDialog" aria-labelledby="sqRecordTitle">
+  <div class="emp-dialog-head">
+    <h2 id="sqRecordTitle">Record state quarterly filing confirmation</h2>
+    <button type="button" class="btn ghost" style="padding:4px 10px" onclick="closeSqRecord()" aria-label="Close">✕</button>
+  </div>
+  <div id="sq_summary" class="notice" style="margin-top:10px"></div>
+  <div class="grid2" style="margin-top:10px">
+    <label class="field"><span>Agency confirmation #</span><input id="sq_conf" type="text" maxlength="80" placeholder="CA-DE9-2026Q1-001" /></label>
+    <label class="field"><span>Filed on</span><input id="sq_date" type="date" /></label>
+    <label class="field"><span>Total reported ($)</span><input id="sq_amount" type="number" step="0.01" min="0" /></label>
+    <label class="field"><span>Note (optional)</span><input id="sq_note" type="text" maxlength="240" placeholder="Filed via state portal" /></label>
+  </div>
+  <div id="sq_err" class="err" style="margin-top:8px"></div>
+  <div class="emp-dialog-foot">
+    <button type="button" class="btn tertiary" onclick="closeSqRecord()">Cancel</button>
+    <button type="button" class="btn primary" id="sq_saveBtn" onclick="saveSqRecord(this)">Save confirmation</button>
+  </div>
+</dialog>
+
 <!-- Phone (<600px) bottom module bar: 4 primary modules + More sheet -->
 <nav class="phone-nav" id="phoneNavBar" aria-label="Payroll modules">
   <button type="button" class="phone-nav-btn active" data-phone-tab="employees"><i class="codicon codicon-account" aria-hidden="true"></i><span>Employees</span></button>
@@ -746,7 +1502,7 @@
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
-const state = { company: null, employees: [], runs: [], runsLoaded: false, editingEmp: null, currentRun: null, empStep: 1, supportedStates: ['AK','FL','IL','KY','MO','NH','NV','PA','SD','TN','TX','WA','WY'] };
+const state = { company: null, employees: [], runs: [], runsLoaded: false, editingEmp: null, currentRun: null, empStep: 1, supportedStates: ['AK','CA','FL','GA','IA','ID','IL','KS','KY','ME','MI','MN','MO','MS','NC','ND','NH','NV','NY','OH','OK','PA','RI','SC','SD','TN','TX','VA','VT','WA','WI','WV','WY'] };
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 const fmt$ = (c) => (Number(c || 0) / 100).toLocaleString('en-US', { style:'currency', currency:'USD' });
@@ -933,9 +1689,18 @@ async function loadEmployees() {
       `</tbody></table><div class="muted" style="font-size:12px;margin-top:8px">${active.length} active</div>`;
 }
 const STATE_LABELS = {
-  AK: 'AK — Alaska', FL: 'FL — Florida', IL: 'IL — Illinois', KY: 'KY — Kentucky',
-  MO: 'MO — Missouri', NH: 'NH — New Hampshire', NV: 'NV — Nevada', PA: 'PA — Pennsylvania',
-  SD: 'SD — South Dakota', TN: 'TN — Tennessee', TX: 'TX — Texas', WA: 'WA — Washington', WY: 'WY — Wyoming',
+  AK: 'AK — Alaska', AL: 'AL — Alabama', AR: 'AR — Arkansas', AZ: 'AZ — Arizona', CA: 'CA — California',
+  CO: 'CO — Colorado', CT: 'CT — Connecticut', DC: 'DC — District of Columbia', DE: 'DE — Delaware',
+  FL: 'FL — Florida', GA: 'GA — Georgia', HI: 'HI — Hawaii', IA: 'IA — Iowa', ID: 'ID — Idaho',
+  IL: 'IL — Illinois', IN: 'IN — Indiana', KS: 'KS — Kansas', KY: 'KY — Kentucky', LA: 'LA — Louisiana',
+  MA: 'MA — Massachusetts', MD: 'MD — Maryland', ME: 'ME — Maine', MI: 'MI — Michigan', MN: 'MN — Minnesota',
+  MO: 'MO — Missouri', MS: 'MS — Mississippi', MT: 'MT — Montana', NC: 'NC — North Carolina',
+  ND: 'ND — North Dakota', NE: 'NE — Nebraska', NH: 'NH — New Hampshire', NJ: 'NJ — New Jersey',
+  NM: 'NM — New Mexico', NV: 'NV — Nevada', NY: 'NY — New York', OH: 'OH — Ohio', OK: 'OK — Oklahoma',
+  OR: 'OR — Oregon', PA: 'PA — Pennsylvania', RI: 'RI — Rhode Island', SC: 'SC — South Carolina',
+  SD: 'SD — South Dakota', TN: 'TN — Tennessee', TX: 'TX — Texas', UT: 'UT — Utah', VA: 'VA — Virginia',
+  VT: 'VT — Vermont', WA: 'WA — Washington', WI: 'WI — Wisconsin', WV: 'WV — West Virginia',
+  WY: 'WY — Wyoming',
 };
 function renderStateOptions(extraCode) {
   const sel = $('e_statecode');
@@ -1060,7 +1825,7 @@ async function stateHint() {
     const r = await api('/states?code=' + encodeURIComponent(code));
     const d = r.detail || {};
     $('stateHint').innerHTML = d.supported
-      ? `<b class="ok">${esc(code)} is supported</b> (${esc(d.kind)}) — ${esc(d.note)}`
+      ? `<b class="ok">${esc(code)} is supported</b> (${esc(d.kind)}) — ${esc(d.note)}${d.source ? `<div class="muted" style="font-size:11px;margin-top:4px">Source: ${esc(d.source)}</div>` : ''}`
       : `<b class="err">${esc(code)} has no verified table.</b> ${esc(d.note)}`;
   } catch (_) { /* hint only */ }
 }
@@ -1084,6 +1849,12 @@ function openEmpForm(id) {
   renderStateOptions(savedState);
   $('e_statecode').value = savedState;
   $('e_allow').value = e ? Number(e.state_allowances || 0) : 0;
+  let savedLocal = [];
+  if (e && e.local_jurisdictions) {
+    try { savedLocal = Array.isArray(e.local_jurisdictions) ? e.local_jurisdictions : JSON.parse(e.local_jurisdictions); } catch { savedLocal = []; }
+  }
+  if ($('e_local_jurisdictions')) $('e_local_jurisdictions').value = Array.isArray(savedLocal) ? savedLocal.join(', ') : '';
+  if ($('e_local_pick')) $('e_local_pick').value = '';
   $('e_exempt').checked = !!(e && e.w4_exempt); $('e_exempt').setAttribute('aria-checked', $('e_exempt').checked ? 'true' : 'false');
   $('e_occ').value = e ? (e.tipped_occupation_code || '') : '';
   $('e_birth').value = e ? fmtD(e.birth_date) : '';
@@ -1131,6 +1902,7 @@ async function saveEmployeeInner() {
     healthPerPeriodCents: toC($('e_health').value), otherPostTaxCents: toC($('e_post').value), garnishmentCents: toC($('e_garn').value),
     stateRatePct: Number($('e_state').value), stateCode: $('e_statecode').value,
     stateAllowances: Number($('e_allow').value), w4Exempt: $('e_exempt').checked,
+    localJurisdictions: $('e_local_jurisdictions') ? $('e_local_jurisdictions').value : '',
     tippedOccupationCode: $('e_occ').value,
     namePrefix: $('e_prefix').value, occupation: $('e_occupation').value.trim(),
     addressLine1: $('e_addr1').value.trim(), city: $('e_city').value.trim(), postalCode: $('e_zip').value.trim(),
@@ -1215,6 +1987,9 @@ async function openOrders(empId) {
   state.ordersFor = empId;
   $('ordersTitle').textContent = 'Garnishment orders' + (e ? ' — ' + e.first_name + ' ' + e.last_name : '');
   $('ordersPanel').hidden = false;
+  if ($('o_previewDate') && !$('o_previewDate').value) $('o_previewDate').value = new Date().toISOString().slice(0, 10);
+  if ($('o_previewDisposable')) $('o_previewDisposable').value = '';
+  if ($('orderPreviewOut')) $('orderPreviewOut').replaceChildren();
   resetOrderForm();
   await loadOrders();
   $('ordersPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1232,8 +2007,16 @@ function orderRow(o) {
   const asks = o.code === 'GARN_LEVY' ? fmt$(o.amount_cents) + ' owed'
     : (Number(o.order_pct) > 0 ? Number(o.order_pct) + '%' : fmt$(o.amount_cents) + '/pay');
   const rank = o.code === 'GARN_SUPPORT' ? 'Support first' + (o.entered_on ? ' (entered ' + esc(fmtD(o.entered_on)) + ')' : '') : (o.priority_rank ? '#' + esc(o.priority_rank) : '—');
+  const balParts = [`YTD ${fmt$(o.ytd_cents || 0)}`];
+  if (o.code === 'GARN_LEVY') {
+    const rem = Math.max(0, Number(o.amount_cents || 0) - Number(o.lifetime_cents || 0));
+    balParts.push(`remaining ${fmt$(rem)}`);
+  } else if (Number(o.arrears_cents || 0) > 0) {
+    balParts.push(`arrears ${fmt$(o.arrears_cents)}`);
+  }
   // The actions sit under the order's name, so the table needs no fifth column on a phone.
   return `<tr><td>${esc(ORDER_NAMES[o.code])}<div class="muted" style="font-size:11px">${esc(o.payee || '')} ${esc(o.case_number || '')}</div>
+      <div class="muted" style="font-size:11px">${balParts.join(' · ')}</div>
       <div style="margin-top:4px"><a class="link" onclick="editOrder('${o.election_id}')">edit</a> · <a class="link" onclick="removeOrder('${o.election_id}')">remove</a></div></td>
     <td class="num">${asks}</td><td>${esc(fmtD(o.served_on) || '—')}</td><td>${rank}</td></tr>`;
 }
@@ -1295,6 +2078,72 @@ async function removeOrder(id) {
   if (!window.confirm('Stop withholding this order? Its history is kept.')) return;
   try { await api(`/employees/${state.ordersFor}/deductions/${id}`, { method: 'DELETE' }); await loadOrders(); msg('Order stopped. Its history is kept.'); }
   catch (e) { msg(e.message, true); }
+}
+
+function renderOrderWaterfallPreview(res) {
+  const out = $('orderPreviewOut');
+  if (!out) return;
+  const w = res && res.waterfall;
+  if (!w) { out.replaceChildren(); return; }
+  const nodes = [];
+  const badgeText = w.readyToApprove ? 'Ready for pay run approval' : `Blocked (${w.refusals.length} refusal${w.refusals.length === 1 ? '' : 's'})`;
+  const kpis = [
+    ['Status', badgeText],
+    ['Disposable earnings', fmt$(w.disposableEarningsCents)],
+    ['25% / 30× min-wage cap', fmt$(w.ordinary25CapCents)],
+    ['Total withheld', fmt$(w.totalWithheldCents)],
+    ['Shortfall / arrears', fmt$(w.totalShortfallCents)],
+  ];
+  if (w.levyExemptCents !== null && w.levyExemptCents !== undefined) kpis.push(['Pub 1494 levy exempt', fmt$(w.levyExemptCents)]);
+  const strip = domEl('div', { className: 'row', style: 'gap:8px;flex-wrap:wrap;margin-bottom:10px' },
+    ...kpis.map(([k, v]) => domEl('div', { className: 'notice', style: 'margin:0;padding:8px 10px;flex:1 1 130px' },
+      domEl('div', { className: 'muted', style: 'font-size:11px', text: k }),
+      domEl('div', { style: 'font-weight:700;font-size:13px', text: v }))));
+  nodes.push(strip);
+  if (w.refusals && w.refusals.length) {
+    nodes.push(domEl('div', { className: 'panel', style: 'border-color:var(--pr-danger);padding:10px 14px;margin-bottom:10px' },
+      domEl('b', { className: 'err', text: 'Pay run approval would be refused (HTTP 409):' }),
+      domEl('ul', { style: 'margin:6px 0 0;padding-left:18px' },
+        ...w.refusals.map((r) => domEl('li', { className: 'err', style: 'font-size:12px', text: r })))));
+  }
+  if (w.warnings && w.warnings.length) {
+    nodes.push(domEl('div', { className: 'notice', style: 'margin:0 0 10px' },
+      ...w.warnings.map((m) => domEl('div', { style: 'font-size:12px', text: m }))));
+  }
+  if (!w.orderCount) {
+    nodes.push(domEl('div', { className: 'muted', text: 'No active garnishment orders on file for this pay date.' }));
+  } else if (w.steps && w.steps.length) {
+    const rows = w.steps.map((s) => {
+      const refText = [s.payee, s.caseNumber].filter(Boolean).join(' · ');
+      const capLabel = s.capped ? `${fmt$(s.shortfallCents)} (${s.reason})` : 'Full amount';
+      return domEl('tr', null,
+        domEl('td', { text: `#${s.step}` }),
+        domEl('td', null,
+          domEl('div', { style: 'font-weight:600', text: s.label }),
+          ...(refText ? [domEl('div', { className: 'muted', style: 'font-size:11px', text: refText })] : []),
+          domEl('div', { className: 'muted', style: 'font-size:11px', text: s.priorityRule })),
+        domEl('td', { text: fmt$(s.ceilingAfterPriorCents) }),
+        domEl('td', { text: fmt$(s.requestedCents) }),
+        domEl('td', { text: fmt$(s.appliedCents) }),
+        domEl('td', { text: capLabel }),
+      );
+    });
+    nodes.push(buildSafeTable('orderWaterfallTable', ['Step', 'Order & priority rule', 'Cap room', 'Asked', 'Withheld', 'Shortfall / cap note'], rows));
+  }
+  out.replaceChildren(...nodes);
+}
+
+async function previewOrderWaterfall(btn) {
+  if (!state.ordersFor) return;
+  await once('order-preview', btn, async () => {
+    try {
+      const dispVal = String($('o_previewDisposable')?.value || '').trim();
+      const body = { payDate: $('o_previewDate')?.value || new Date().toISOString().slice(0, 10) };
+      if (dispVal !== '') body.disposableCents = toC(dispVal);
+      const res = await api(`/employees/${state.ordersFor}/orders/preview`, { method: 'POST', body: JSON.stringify(body) });
+      renderOrderWaterfallPreview(res);
+    } catch (e) { msg(e.message, true); }
+  });
 }
 
 /* ── runs ─────────────────────────────────────────────────────────────── */
@@ -1378,9 +2227,11 @@ async function openRun(id) {
         ? `<input class="cell" aria-label="${labels[f]} for ${employeeName}" inputmode="decimal" data-emp="${l.employee_id}" data-f="${f}" value="${v}" onchange="lineChanged(this)">` : esc(v);
       const hourly = l.comp_type === 'hourly';
       const byDay = l.uses_earning_rows === true;
+      const garnSummary = Array.isArray(l.garnishmentOrders) && l.garnishmentOrders.length
+        ? `<div class="muted" style="font-size:11px">Garnishments: ${l.garnishmentOrders.map((g) => `${esc(g.label)} ${fmt$(g.appliedCents)}${g.capped ? ' (capped)' : ''}`).join(' · ')}</div>` : '';
       return `<tr>
         <td>${esc(l.first_name)} ${esc(l.last_name)}<div class="muted" style="font-size:11px">${l.comp_type}${
-          draft && hourly ? ` · <a class="link" onclick="openDayHours('${l.employee_id}')">Hours by day</a>` : ''}</div></td>
+          draft && hourly ? ` · <a class="link" onclick="openDayHours('${l.employee_id}')">Hours by day</a>` : ''}</div>${garnSummary}</td>
         <td class="num">${byDay ? esc(weekHoursTotal(l.workweek_hours)) + ' <span class="small">by day</span>' : inp('hours', Number(l.hours), !hourly)}</td>
         <td class="num">${byDay ? 'per week' : inp('otHours', Number(l.ot_hours), !hourly)}</td>
         <td class="num">${inp('bonus', fromC(l.bonus_cents))}</td>
@@ -1518,9 +2369,10 @@ async function loadStub() {
         ${dedRow('Social Security', l.ss_cents)}
         ${dedRow('Medicare', Number(l.medicare_cents) + Number(l.addl_medicare_cents))}
         ${dedRow('State income tax', l.state_cents)}
+        ${dedRow('Local / SDI / PFML taxes', s.localTaxCents !== undefined ? s.localTaxCents : l.local_tax_cents)}
         ${dedRow('Roth', l.computed ? l.computed.rothCents : 0)}
         ${dedRow('Other post-tax', l.computed ? l.computed.otherPostTaxCents : 0)}
-      </tbody></table>
+      </tbody><tbody id="stubGarnRows"></tbody></table>
       ${Number(l.reimbursement_cents) ? `<div class="small" style="margin-top:6px">+ Non-taxable reimbursement ${fmt$(l.reimbursement_cents)} (included in net)</div>` : ''}
       <div class="net">Net pay: ${fmt$(l.net_cents)}</div>
       <table style="margin-top:14px"><thead><tr><th>Year to date</th><th class="num">Gross</th><th class="num">Taxes</th>
@@ -1532,6 +2384,22 @@ async function loadStub() {
       <div class="small" style="margin-top:12px">Computed by the Open Swarm payroll engine (deterministic, tax year ${esc(String($('taxYear').textContent))}).
         This document records payroll; it is not proof of funds movement.</div>
     </div>`;
+    const garnBody = $('stubGarnRows');
+    if (garnBody) {
+      const items = Array.isArray(s.garnishments) ? s.garnishments : [];
+      if (items.length) {
+        garnBody.replaceChildren(...items.map((g) => {
+          const meta = [g.payee, g.caseNumber ? `Case ${g.caseNumber}` : '', g.arrearsAddedCents > 0 ? `arrears +${fmt$(g.arrearsAddedCents)}` : (g.capped ? 'CCPA/statutory cap' : '')].filter(Boolean).join(' · ');
+          return domEl('tr', null,
+            domEl('td', null, domEl('div', { text: g.label }), ...(meta ? [domEl('div', { className: 'small', text: meta })] : [])),
+            domEl('td', { className: 'num', text: fmt$(g.appliedCents) }));
+        }));
+      } else if (Number(s.garnishmentTotalCents || (l.computed && l.computed.garnishmentCents) || 0)) {
+        garnBody.replaceChildren(domEl('tr', null,
+          domEl('td', { text: 'Garnishment' }),
+          domEl('td', { className: 'num', text: fmt$(s.garnishmentTotalCents || l.computed.garnishmentCents) })));
+      }
+    }
   } catch (e) { msg(e.message, true); }
 }
 
@@ -1539,28 +2407,158 @@ async function loadStub() {
 function fillReportSelectors() {
   $('w2Emp').innerHTML = state.employees.map((e) => `<option value="${e.employee_id}">${esc(e.first_name)} ${esc(e.last_name)}</option>`).join('');
   $('flsaEmp').innerHTML = $('w2Emp').innerHTML;
+  if ($('rp_emp')) $('rp_emp').innerHTML = $('w2Emp').innerHTML;
   const y = $('repYear').value || $('taxYear').textContent;
   if (!$('flsaFrom').value) $('flsaFrom').value = `${y}-01-01`;
   if (!$('flsaTo').value) $('flsaTo').value = `${y}-12-31`;
+  if ($('remitFrom') && !$('remitFrom').value) $('remitFrom').value = `${y}-01-01`;
+  if ($('remitTo') && !$('remitTo').value) $('remitTo').value = `${y}-12-31`;
+  if ($('syncLeaveRunSel')) {
+    const paid = (state.runs || []).filter((r) => r.status === 'paid' && r.kind !== 'void');
+    $('syncLeaveRunSel').innerHTML = paid.length
+      ? paid.map((r) => `<option value="${r.run_id}">${fmtD(r.pay_date)} — ${fmt$(r.total_net_cents)}</option>`).join('')
+      : '<option value="">(no paid runs yet)</option>';
+  }
+}
+state.lastRemittance = null;
+function csvCell(v) {
+  const raw = String(v === null || v === undefined ? '' : v);
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+function remittanceCsv(rep) {
+  const head = ['pay_date', 'employee', 'order_type', 'payee', 'case_number', 'withheld_usd', 'arrears_usd', 'status'];
+  const lines = [head.join(',')];
+  for (const x of (rep && rep.items) || []) {
+    lines.push([
+      x.payDate, x.employeeName, x.orderLabel, x.payee, x.caseNumber,
+      (Number(x.withheldCents || 0) / 100).toFixed(2), (Number(x.arrearsCents || 0) / 100).toFixed(2),
+      x.voided ? 'voided' : 'remit',
+    ].map(csvCell).join(','));
+  }
+  return lines.join('\n');
+}
+async function loadRemittance(btn) {
+  await once('remittance', btn, async () => {
+    $('remitOut').innerHTML = '';
+    state.lastRemittance = null;
+    if ($('copyRemitCsvBtn')) $('copyRemitCsvBtn').disabled = true;
+    try {
+      const from = encodeURIComponent($('remitFrom').value);
+      const to = encodeURIComponent($('remitTo').value);
+      const inc = $('remitIncludeVoided') && $('remitIncludeVoided').checked ? '&includeVoided=true' : '';
+      const r = await api(`/reports/garnishment-remittance?from=${from}&to=${to}${inc}`);
+      state.lastRemittance = r;
+      if ($('copyRemitCsvBtn')) $('copyRemitCsvBtn').disabled = !(r.items && r.items.length);
+      $('remitOut').innerHTML = renderRemittance(r);
+    } catch (e) { msg(e.message, true); }
+  });
+}
+function renderRemittance(r) {
+  if (!r.items || !r.items.length) {
+    return `<div class="muted" id="remitEmpty">No garnishment withholdings in ${esc(r.from)} to ${esc(r.to)}.</div>`;
+  }
+  const missing = r.items.filter((x) => !x.voided && x.missingRemittanceInfo && x.missingRemittanceInfo.length);
+  const warn = missing.length
+    ? `<div class="notice"><b class="err">Remittance reference missing:</b> ${missing.length} line(s) lack payee or case number. Edit the order under Employees before remitting.</div>`
+    : '';
+  const summary = `<div class="notice" id="remitSummary"><b>Total to remit: ${fmt$(r.totalWithheldCents)}</b> across ${esc(r.totalsByOrder.length)} order(s) and ${esc(r.remittableCount)} payment line(s)${r.voidedCount ? ` · ${esc(r.voidedCount)} voided line(s) excluded from total` : ''}.</div>`;
+  const schedRows = r.items.map((x) => `<tr>
+    <td>${esc(x.payDate)}</td><td>${esc(x.employeeName)}</td><td>${esc(x.orderLabel)}</td>
+    <td>${esc(x.payee || '—')}</td><td>${esc(x.caseNumber || '—')}</td>
+    <td class="num">${fmt$(x.withheldCents)}</td>
+    <td><span class="chip ${x.voided ? 'void' : 'paid'}">${x.voided ? 'voided' : 'remit'}</span></td>
+  </tr>`).join('');
+  const orderRows = r.totalsByOrder.map((o) => `<tr>
+    <td>${esc(o.payee || '—')}</td><td>${esc(o.caseNumber || '—')}</td><td>${esc(o.employeeName)}</td>
+    <td>${esc(o.orderLabel)}</td><td class="num">${esc(o.paymentCount)}</td>
+    <td class="num">${fmt$(o.totalWithheldCents)}</td>
+    <td class="num">${o.levyRemainingCents !== null ? 'levy rem. ' + fmt$(o.levyRemainingCents) : fmt$(o.currentArrearsCents) + ' arrears'}</td>
+  </tr>`).join('');
+  const csvBlock = `<details style="margin-top:10px"><summary class="muted" style="cursor:pointer;font-size:12px">CSV remittance schedule</summary><textarea class="remit-csv" id="remitCsvText" readonly aria-label="Garnishment remittance CSV">${esc(remittanceCsv(r))}</textarea></details>`;
+  return summary + warn
+    + `<h3 style="font-size:13px;margin:12px 0 6px">Per pay date</h3><div class="table-wrap"><table id="remitScheduleTable"><thead><tr><th>Pay date</th><th>Employee</th><th>Order</th><th>Payee</th><th>Case #</th><th class="num">Withheld</th><th>Status</th></tr></thead><tbody>${schedRows}</tbody></table></div>`
+    + `<h3 style="font-size:13px;margin:14px 0 6px">Totals by order</h3><div class="table-wrap"><table id="remitTotalsTable"><thead><tr><th>Payee</th><th>Case #</th><th>Employee</th><th>Order</th><th class="num">Pay dates</th><th class="num">Total withheld</th><th class="num">Balance</th></tr></thead><tbody>${orderRows}</tbody></table></div>`
+    + csvBlock;
+}
+async function copyRemittanceCsv() {
+  if (!state.lastRemittance) return;
+  const text = remittanceCsv(state.lastRemittance);
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      msg('Garnishment remittance CSV copied.');
+      return;
+    }
+  } catch (_) {}
+  const el = $('remitCsvText');
+  if (el) { el.focus(); el.select(); }
+  msg('CSV is ready below to copy.');
+}
+state.lastFlsa = null;
+function buildFlsaCsv(r) {
+  const header = ['employee', 'pay_date', 'period_start', 'period_end', 'kind', 'workweek_start', 'hours', 'straight_time', 'overtime_premium', 'regular_rate', 'total_wages', 'net_paid', 'keep_until'];
+  const rows = [header.join(',')];
+  for (const p of (r.periods || [])) {
+    const weeks = p.workweeks && p.workweeks.length ? p.workweeks : [{ start: 'pay period', hours: 0, straightTimeCents: p.straightTimeCents, premiumCents: p.premiumCents, regularRateCents: null }];
+    for (const w of weeks) {
+      rows.push([
+        r.employee.name, p.payDate, p.periodStart, p.periodEnd, p.kind, w.start, w.hours,
+        fromC(w.straightTimeCents), fromC(w.premiumCents),
+        w.regularRateCents === null ? '' : fromC(w.regularRateCents),
+        fromC(p.totalWagesCents), fromC(p.netPaidCents), p.keepUntil,
+      ].map(csvCell).join(','));
+    }
+  }
+  return rows.join('\n');
+}
+async function copyFlsaCsv() {
+  if (!state.lastFlsa) return;
+  const csv = buildFlsaCsv(state.lastFlsa);
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(csv);
+      msg('FLSA payroll record CSV copied.');
+      return;
+    }
+  } catch { /* fall back to visible textarea */ }
+  const el = $('flsaCsvText');
+  if (el) { el.focus(); el.select(); }
+  msg('FLSA CSV is ready below to copy.');
 }
 async function loadFlsa(btn) {
   await once('flsa', btn, async () => {
     $('flsaOut').innerHTML = '';
+    if ($('copyFlsaCsvBtn')) $('copyFlsaCsvBtn').disabled = true;
     try {
       const r = await api(`/reports/flsa-records/${$('flsaEmp').value}?from=${encodeURIComponent($('flsaFrom').value)}&to=${encodeURIComponent($('flsaTo').value)}`);
+      state.lastFlsa = r;
+      if ($('copyFlsaCsvBtn')) $('copyFlsaCsvBtn').disabled = !r.periods.length;
       $('flsaOut').innerHTML = renderFlsa(r);
     } catch (e) { msg(e.message, true); }
   });
 }
 function renderFlsa(r) {
   const e = r.employee;
+  const s = r.summary || { periodCount: r.periods.length, totalHours: 0, straightTimeCents: 0, premiumCents: 0, totalWagesCents: 0, netPaidCents: 0, gapCount: e.gaps.length, latestKeepUntil: null };
   const gaps = e.gaps.length ? `<div class="notice"><b class="err">Not on file:</b> ${e.gaps.map(esc).join('; ')}</div>` : '';
-  const head = `<table><tbody><tr><td>Name</td><td>${esc(e.name)}</td></tr><tr><td>Employee number</td><td><code>${esc(e.employeeNumber.slice(0, 8))}</code></td></tr>
+  const kpi = `<div class="summary-bar" id="flsaSummary" style="margin-bottom:10px">
+    <div class="stat"><div class="label">Periods</div><div class="val">${esc(s.periodCount)}</div></div>
+    <div class="stat"><div class="label">Total hours</div><div class="val">${esc(s.totalHours)}</div></div>
+    <div class="stat"><div class="label">Straight time</div><div class="val">${fmt$(s.straightTimeCents)}</div></div>
+    <div class="stat"><div class="label">OT premium</div><div class="val">${fmt$(s.premiumCents)}</div></div>
+    <div class="stat"><div class="label">Total wages</div><div class="val">${fmt$(s.totalWagesCents)}</div></div>
+    <div class="stat"><div class="label">Keep until</div><div class="val">${esc(s.latestKeepUntil || '—')}</div></div>
+    <div class="stat"><div class="label">Record gaps</div><div class="val">${esc(s.gapCount)}</div></div>
+  </div>`;
+  const head = `${kpi}<div class="table-wrap"><table><tbody><tr><td>Name</td><td>${esc(e.name)}</td></tr><tr><td>Employee number</td><td><code>${esc(e.employeeNumber.slice(0, 8))}</code></td></tr>
     <tr><td>Home address</td><td>${esc(e.homeAddress || '—')}</td></tr><tr><td>Date of birth (under 19 only)</td><td>${esc(e.dateOfBirthIfUnder19 || '—')}</td></tr>
     <tr><td>Occupation</td><td>${esc(e.occupation || '—')}</td></tr><tr><td>Workweek begins</td><td>${esc(e.workweekBegins)}</td></tr>
-    <tr><td>Basis of pay</td><td>${esc(e.basisOfPay)}</td></tr></tbody></table>${gaps}`;
+    <tr><td>Basis of pay</td><td>${esc(e.basisOfPay)}</td></tr></tbody></table></div>${gaps}`;
   if (!r.periods.length) return head + '<div class="muted" style="margin-top:8px">No approved pay runs for this employee in those dates.</div>';
-  return head + r.periods.map(flsaPeriod).join('');
+  const csv = buildFlsaCsv(r);
+  return head + r.periods.map(flsaPeriod).join('')
+    + `<details style="margin-top:10px"><summary class="muted" style="cursor:pointer;font-size:12px">CSV 29 CFR 516.2 payroll record</summary><textarea class="remit-csv" id="flsaCsvText" readonly aria-label="FLSA payroll record CSV">${esc(csv)}</textarea></details>`;
 }
 function flsaPeriod(p) {
   const daily = p.daily ? `<div style="font-size:12px;margin:6px 0">${p.daily.map((d) => `${esc(d.date)}: <b>${esc(d.hours)}</b> h`).join(' · ')}</div>` : '';
@@ -1624,30 +2622,140 @@ function fillFilingSelectors() {
 }
 
 /* ── federal tax deposits ─────────────────────────────────────────────── */
+state.lastDeposits = null;
+state.confirmTarget = null;
+const DEP_BADGE = {
+  paid: ['paid', 'paid'], partial: ['warn', 'partial'], overdue: ['void', 'overdue'],
+  'due-soon': ['warn', 'due soon'], upcoming: ['draft', 'upcoming'], zero: ['draft', 'none due'],
+};
+function depositsCsv(r) {
+  const head = ['tax_form', 'period', 'quarter', 'due_date', 'owed_usd', 'paid_usd', 'remaining_usd', 'status', 'confirmations'];
+  const lines = [head.join(',')];
+  const push = (form, period, q, due, owed, paid, rem, st, confs) => lines.push([
+    form, period, 'Q' + q, due || '', (Number(owed || 0) / 100).toFixed(2),
+    (Number(paid || 0) / 100).toFixed(2), (Number(rem || 0) / 100).toFixed(2), st || '',
+    (confs || []).map((c) => `${c.confirmationNumber} (${c.depositedOn})`).join('; '),
+  ].map(csvCell).join(','));
+  for (const o of (r && r.obligations) || []) push('941', o.period, o.quarter, o.dueDate, o.amountDueCents, o.paidCents, o.remainingCents, o.status, o.confirmations);
+  for (const f of (r && r.futaObligations) || []) push('940', `Q${f.quarter} ${r.year} FUTA`, f.quarter, f.dueDate, f.amountDueCents, f.paidCents, f.remainingCents, f.status, f.confirmations);
+  return lines.join('\n');
+}
 async function loadDeposits(btn) {
   await once('deposits', btn, async () => {
     $('depOut').innerHTML = '';
-    try { $('depOut').innerHTML = renderDeposits(await api('/reports/deposits?year=' + encodeURIComponent($('depYear').value))); }
-    catch (e) { msg(e.message, true); }
+    state.lastDeposits = null;
+    if ($('copyDepCsvBtn')) $('copyDepCsvBtn').disabled = true;
+    try {
+      const r = await api('/reports/deposits?year=' + encodeURIComponent($('depYear').value));
+      state.lastDeposits = r;
+      if ($('copyDepCsvBtn')) $('copyDepCsvBtn').disabled = !(r.obligations.length || (r.futaObligations && r.futaObligations.length));
+      $('depOut').innerHTML = renderDeposits(r);
+    } catch (e) { msg(e.message, true); }
   });
 }
-function depositRow(o) {
+function depStatusChip(st) {
+  const pair = DEP_BADGE[st] || ['draft', st || 'open'];
+  return `<span class="chip ${pair[0]}">${esc(pair[1])}</span>`;
+}
+function depConfHtml(confs) {
+  if (!confs || !confs.length) return '';
+  return confs.map((c) => `<div class="muted" style="font-size:11px">Conf <code>${esc(c.confirmationNumber)}</code> (${esc(c.depositedOn)}, ${fmt$(c.amountCents)}) <a class="link" onclick="deleteDepositConfirm('${esc(c.filingId)}')">remove</a></div>`).join('');
+}
+function depositRow(o, taxKind) {
   const small = (t, cls) => (t ? `<div class="${cls || 'muted'}" style="font-size:11px">${esc(t)}</div>` : '');
   const extra = o.extraDaysForHolidays ? ` One extra day for ${o.extraDaysForHolidays === 1 ? 'a legal holiday' : o.extraDaysForHolidays + ' legal holidays'} after the period.` : '';
-  return `<tr><td>${esc(o.period)}${small('Paydays ' + o.paydays.join(', '))}</td>
+  const due = o.dueDate ? `<b>${esc(o.dueDate)}</b>${small((o.rule || '') + extra)}` : `<span class="err">No due date</span>${small(o.refusal, 'err')}`;
+  const label = taxKind === '940' ? `Q${o.quarter} FUTA` : o.period;
+  const sub = taxKind === '940' ? `Quarter ${fmt$(o.quarterLiabilityCents)} · cumulative ${fmt$(o.cumulativeUndepositedCents)}` : 'Paydays ' + (o.paydays || []).join(', ');
+  const act = o.amountDueCents > 0 && (o.remainingCents === undefined || o.remainingCents > 0)
+    ? `<div style="margin-top:4px"><button type="button" class="btn ghost" style="min-height:44px;padding:6px 10px;font-size:12px" data-record-key="${esc(o.periodKey)}" onclick="openDepositConfirm('${esc(o.periodKey)}','${taxKind}')">Record EFTPS</button></div>`
+    : '';
+  return `<tr><td>${esc(label)}${small(sub)}${depConfHtml(o.confirmations)}</td>
     <td class="num">${fmt$(o.amountDueCents)}</td>
-    <td>${o.dueDate ? `<b>${esc(o.dueDate)}</b>${small(o.rule + extra)}` : `<span class="err">No due date</span>${small(o.refusal, 'err')}`}
-      ${small(o.calendarNote, 'err')}${small(o.note)}</td></tr>`;
+    <td class="num">${fmt$(o.paidCents || 0)}</td>
+    <td>${due}${small(o.calendarNote, 'err')}${small(o.note)}</td>
+    <td>${depStatusChip(o.status)}${act}</td></tr>`;
 }
 function renderDeposits(r) {
   const head = `<div class="muted" style="font-size:12px">Depositor status in Settings: <b>${esc(r.depositorStatus)}</b>.</div>`;
-  if (!r.obligations.length) return head + '<div class="muted" style="margin-top:6px">No paid runs in that year, so no deposit is owed yet.</div>';
-  const change = r.statusChange ? `<div class="notice"><b class="err">${esc(r.statusChange.reason)}</b></div>` : '';
+  const hasFuta = Array.isArray(r.futaObligations) && r.futaObligations.length > 0;
+  if (!r.obligations.length && !hasFuta) return head + '<div class="muted" id="depEmpty" style="margin-top:6px">No paid runs in that year, so no deposit is owed yet.</div>';
+  const sum = r.summary;
+  const summaryHtml = sum
+    ? `<div class="notice" id="depSummary"><b>Owed: ${fmt$(sum.totalOwedCents)}</b> · Confirmed paid: <b>${fmt$(sum.totalPaidCents)}</b> · Remaining: <b>${fmt$(sum.totalRemainingCents)}</b>${sum.overdueCount ? ` · <span class="err">${sum.overdueCount} overdue</span>` : ''}${sum.paidCount ? ` · <span class="ok">${sum.paidCount} paid</span>` : ''}</div>`
+    : '';
+  const change = r.statusChange ? `<div class="notice" id="depStatusChange"><b class="err">${esc(r.statusChange.reason)}</b></div>` : '';
   const quarters = r.quarters.map((q) => `<li>Q${q.quarter}: ${fmt$(q.totalCents)}. ${esc(q.note)}</li>`).join('');
-  return `${head}${change}<table style="margin-top:8px"><thead><tr><th>Deposit period</th><th class="num">Deposit</th><th>Due</th></tr></thead>
-    <tbody>${r.obligations.map(depositRow).join('')}</tbody></table>
+  const tbl941 = r.obligations.length
+    ? `<div class="table-wrap" style="margin-top:8px"><table id="depTable"><thead><tr><th>Deposit period</th><th class="num">Owed</th><th class="num">Paid</th><th>Due</th><th>Status</th></tr></thead><tbody>${r.obligations.map((o) => depositRow(o, '941')).join('')}</tbody></table></div>`
+    : '';
+  const tblFuta = hasFuta
+    ? `<h3 style="font-size:13px;margin:14px 0 6px">FUTA (Form 940) quarterly deposits ($500 cumulative rule)</h3><div class="table-wrap"><table id="futaTable"><thead><tr><th>Quarter</th><th class="num">Deposit due</th><th class="num">Paid</th><th>Due</th><th>Status</th></tr></thead><tbody>${r.futaObligations.map((f) => depositRow(f, '940')).join('')}</tbody></table></div>`
+    : '';
+  const csvBlock = `<details style="margin-top:10px"><summary class="muted" style="cursor:pointer;font-size:12px">CSV deposit schedule</summary><textarea class="remit-csv" id="depCsvText" readonly aria-label="Federal tax deposit schedule CSV">${esc(depositsCsv(r))}</textarea></details>`;
+  return `${head}${summaryHtml}${change}${tbl941}${tblFuta}
     <div class="notice"><b>Paying with Form 941 instead of depositing (the $2,500 rule)</b>
-      <ul style="margin:6px 0 0 18px;padding:0">${quarters}</ul></div>`;
+      <ul style="margin:6px 0 0 18px;padding:0">${quarters}</ul></div>${csvBlock}`;
+}
+function openDepositConfirm(periodKey, taxKind) {
+  const r = state.lastDeposits;
+  if (!r) return;
+  const list = taxKind === '940' ? (r.futaObligations || []) : (r.obligations || []);
+  const item = list.find((x) => x.periodKey === periodKey);
+  if (!item) return;
+  state.confirmTarget = { periodKey, taxKind, year: r.year, quarter: item.quarter, dueDate: item.dueDate };
+  $('dc_desc').textContent = `${taxKind === '940' ? `Q${item.quarter} FUTA` : item.period} — due ${item.dueDate || 'TBD'}, remaining ${fmt$(item.remainingCents !== undefined ? item.remainingCents : item.amountDueCents)}`;
+  $('dc_conf').value = '';
+  $('dc_date').value = item.dueDate || new Date().toISOString().slice(0, 10);
+  $('dc_amount').value = fromC(item.remainingCents !== undefined ? item.remainingCents : item.amountDueCents);
+  $('dc_note').value = '';
+  $('dc_err').textContent = '';
+  const dlg = $('depositConfirmDialog');
+  if (dlg && dlg.showModal) dlg.showModal();
+  else if (dlg) dlg.setAttribute('open', '');
+}
+function closeDepositConfirm() {
+  state.confirmTarget = null;
+  const dlg = $('depositConfirmDialog');
+  if (dlg && dlg.close) dlg.close();
+  else if (dlg) dlg.removeAttribute('open');
+}
+async function saveDepositConfirm(btn) {
+  if (!state.confirmTarget) return;
+  await once('depconfirm', btn, async () => {
+    $('dc_err').textContent = '';
+    try {
+      const t = state.confirmTarget;
+      await api('/deposits/confirm', {
+        method: 'POST',
+        body: JSON.stringify({
+          confirm: true, periodKey: t.periodKey, taxKind: t.taxKind, year: t.year, quarter: t.quarter,
+          dueDate: t.dueDate, confirmationNumber: $('dc_conf').value.trim(),
+          depositedOn: $('dc_date').value, amountCents: toC($('dc_amount').value), note: $('dc_note').value.trim(),
+        }),
+      });
+      closeDepositConfirm();
+      await loadDeposits($('loadDepBtn'));
+      msg('Deposit confirmation recorded.');
+    } catch (e) { $('dc_err').textContent = e.message; }
+  });
+}
+async function deleteDepositConfirm(filingId) {
+  try {
+    await api('/deposits/confirm/' + encodeURIComponent(filingId), { method: 'DELETE', body: JSON.stringify({ confirm: true }) });
+    await loadDeposits($('loadDepBtn'));
+    msg('Deposit confirmation removed.');
+  } catch (e) { msg(e.message, true); }
+}
+async function copyDepositsCsv() {
+  if (!state.lastDeposits) return;
+  const text = depositsCsv(state.lastDeposits);
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); msg('Deposit schedule CSV copied.'); return; }
+  } catch (_) {}
+  const el = $('depCsvText');
+  if (el) { el.focus(); el.select(); }
+  msg('CSV is ready below to copy.');
 }
 
 /* ── depositor status from the lookback period ────────────────────────── */
@@ -1825,28 +2933,463 @@ async function buildW2(btn) {
   });
 }
 
+state.lastRt6 = null;
+function buildRt6Csv(w) {
+  const header = ['period', 'employee_name', 'ssn_masked', 'ssn_valid', 'gross_wages', 'taxable_wages', 'excess_wages', 'rate_pct', 'due_date', 'penalty_after'];
+  const rows = [header.join(',')];
+  for (const e of (w.employees || [])) {
+    rows.push([
+      w.period, e.name, e.ssnValid ? `***-**-${e.ssnLast4}` : 'MISSING', e.ssnValid ? 'yes' : 'no',
+      fromC(e.grossWagesCents), fromC(e.taxableWagesCents), fromC(e.excessWagesCents),
+      w.ratePct, w.dueDate, w.penaltyAfter,
+    ].map(csvCell).join(','));
+  }
+  return rows.join('\n');
+}
+async function copyRt6Csv() {
+  if (!state.lastRt6) return;
+  const csv = buildRt6Csv(state.lastRt6);
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(csv);
+      msg('RT-6A wage detail CSV copied.');
+      return;
+    }
+  } catch { /* fall back to visible textarea */ }
+  const el = $('rt6CsvText');
+  if (el) { el.focus(); el.select(); }
+  msg('RT-6A CSV is ready below to copy.');
+}
+function openRt6Record() {
+  const w = state.lastRt6;
+  if (!w) return;
+  const line9a = (w.lines || []).find((l) => l.line === '9a');
+  const totalCents = line9a ? line9a.valueCents : 0;
+  $('rt6_desc').textContent = `${w.period} — due ${w.dueDate}, late after ${w.penaltyAfter}, Line 9a total ${fmt$(totalCents)}. Open Swarm does not transmit to the Florida Department of Revenue.`;
+  $('rt6_conf').value = '';
+  $('rt6_date').value = ($('rt6FiledOn') && $('rt6FiledOn').value) || w.dueDate || new Date().toISOString().slice(0, 10);
+  $('rt6_amount').value = fromC(totalCents);
+  $('rt6_note').value = '';
+  $('rt6_err').textContent = '';
+  const dlg = $('rt6RecordDialog');
+  if (dlg && dlg.showModal) dlg.showModal();
+  else if (dlg) dlg.setAttribute('open', '');
+}
+function closeRt6Record() {
+  const dlg = $('rt6RecordDialog');
+  if (dlg && dlg.close) dlg.close();
+  else if (dlg) dlg.removeAttribute('open');
+}
+async function saveRt6Record(btn) {
+  const w = state.lastRt6;
+  if (!w) return;
+  await once('rt6rec', btn, async () => {
+    $('rt6_err').textContent = '';
+    try {
+      await api('/forms/rt6/record', {
+        method: 'POST',
+        body: JSON.stringify({
+          confirm: true, year: w.year, quarter: w.quarter,
+          confirmationNumber: $('rt6_conf').value.trim(),
+          filedOn: $('rt6_date').value,
+          amountCents: toC($('rt6_amount').value),
+          installment: Boolean(w.installment),
+          note: $('rt6_note').value.trim(),
+        }),
+      });
+      closeRt6Record();
+      msg(`Recorded Florida RT-6 confirmation for ${w.year} Q${w.quarter}.`);
+      await loadFormRt6();
+    } catch (e) { $('rt6_err').textContent = e.message; }
+  });
+}
+async function removeRt6Record(filingId, btn) {
+  await once('rt6del:' + filingId, btn, async () => {
+    try {
+      await api(`/forms/rt6/record/${encodeURIComponent(filingId)}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ confirm: true }),
+      });
+      msg('Removed RT-6 filing confirmation.');
+      await loadFormRt6();
+    } catch (e) { msg(e.message, true); }
+  });
+}
+function renderRt6Extras(w) {
+  const line = (n) => ((w.lines || []).find((l) => l.line === n) || { valueCents: 0 }).valueCents;
+  const f = w.filingRecord;
+  const statusChip = f
+    ? `<span class="chip paid">Filed · #${esc(f.confirmationNumber)} (${esc(f.filedOn)})</span> <button type="button" class="btn ghost" id="removeRt6FilingBtn" style="padding:4px 8px;font-size:12px" onclick="removeRt6Record('${esc(f.filingId)}', this)">Remove</button>`
+    : `<span class="chip draft">Not recorded</span> <button type="button" class="btn primary" id="openRt6RecordBtn" style="padding:6px 10px;font-size:12px" onclick="openRt6Record()">Record RT-6 filing</button>`;
+  const kpi = `<div class="summary-bar" id="rt6Summary" style="margin-top:12px">
+    <div class="stat"><div class="label">Gross (Line 2)</div><div class="val">${fmt$(line('2'))}</div></div>
+    <div class="stat"><div class="label">Taxable (Line 4)</div><div class="val">${fmt$(line('4'))}</div></div>
+    <div class="stat"><div class="label">Excess (Line 3)</div><div class="val">${fmt$(line('3'))}</div></div>
+    <div class="stat"><div class="label">Total due (Line 9a)</div><div class="val">${fmt$(line('9a'))}</div></div>
+    <div class="stat"><div class="label">Filing mode</div><div class="val">${w.mustFileElectronically ? 'E-file required' : 'Paper or e-file'}</div></div>
+    <div class="stat"><div class="label">Filing record</div><div class="val" style="font-size:13px">${statusChip}</div></div>
+  </div>`;
+  const monthly = (w.monthlyEmployment && w.monthlyEmployment.length)
+    ? `<div class="panel" style="margin-top:12px"><h2>Line 1 — Monthly employment (12th of each month)</h2>
+        <div class="table-wrap"><table id="rt6MonthlyTable"><thead><tr><th>Month</th><th>12th of month</th><th class="num">Covered workers</th></tr></thead><tbody>${
+          w.monthlyEmployment.map((m) => `<tr><td>${esc(m.month)}</td><td>${esc(m.twelfthDate)}</td><td class="num">${esc(m.count)}</td></tr>`).join('')
+        }</tbody></table></div></div>` : '';
+  const inst = (w.installments && w.installments.length)
+    ? `<div class="panel" style="margin-top:12px"><h2>Quarterly installment schedule (RT-6N Line 8)</h2>
+        <div class="table-wrap"><table id="rt6InstallmentTable"><thead><tr><th>#</th><th>Due date</th><th class="num">Payment</th><th>Notes</th></tr></thead><tbody>${
+          w.installments.map((p) => `<tr><td>Installment ${esc(p.number)}</td><td>${esc(p.dueDate)}</td><td class="num">${fmt$(p.amountCents)}</td><td>${p.includesFeeCents ? 'Includes $5.00 annual installment fee' : 'Quarterly tax installment'}</td></tr>`).join('')
+        }</tbody></table></div></div>` : '';
+  const warns = (w.warnings && w.warnings.length)
+    ? `<div class="notice"><b class="err">Check before filing</b><ul style="margin:6px 0 0;padding-left:18px">${
+        w.warnings.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
+  const csv = buildRt6Csv(w);
+  const empTable = `<div class="panel" style="margin-top:12px">
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <h2>Employee wage detail (RT-6A)</h2>
+      <button type="button" class="btn ghost" id="copyRt6CsvBtn" onclick="copyRt6Csv()"${w.employees && w.employees.length ? '' : ' disabled'}>Copy RT-6A CSV</button>
+    </div>
+    ${w.employees && w.employees.length
+      ? `<div class="table-wrap"><table id="rt6EmployeesTable"><thead><tr><th>Employee</th><th>SSN</th><th class="num">Gross</th><th class="num">Taxable</th><th class="num">Excess</th></tr></thead>
+          <tbody>${w.employees.map((e) => `<tr><td>${esc(e.name)}</td>
+            <td>${e.ssnValid ? '***-**-' + esc(e.ssnLast4) : '<span class="err">missing</span>'}</td>
+            <td class="num">${fmt$(e.grossWagesCents)}</td><td class="num">${fmt$(e.taxableWagesCents)}</td>
+            <td class="num">${fmt$(e.excessWagesCents)}</td></tr>`).join('')}</tbody></table></div>`
+      : '<div class="muted" style="margin-top:6px">No paid employees in this quarter (zero-wage RT-6).</div>'}
+    <div class="small" style="margin-top:8px">Due ${esc(w.dueDate)} · late after ${esc(w.penaltyAfter)} · rate ${esc(String(w.ratePct))}%</div>
+    <details style="margin-top:10px"><summary class="muted" style="cursor:pointer;font-size:12px">CSV RT-6A wage detail</summary><textarea class="remit-csv" id="rt6CsvText" readonly aria-label="RT-6A wage detail CSV">${esc(csv)}</textarea></details>
+  </div>`;
+  return kpi + warns + monthly + inst + empTable;
+}
 async function loadFormRt6() {
   $('formOut').innerHTML = '';
   try {
-    const w = await api(`/forms/rt6?year=${encodeURIComponent($('fYear').value)}&quarter=${$('fQtr').value}`);
+    const params = new URLSearchParams({ year: $('fYear').value, quarter: $('fQtr').value });
+    if ($('rt6FiledOn') && $('rt6FiledOn').value) params.set('filedOn', $('rt6FiledOn').value);
+    if ($('rt6Installment') && $('rt6Installment').checked) params.set('installment', 'true');
+    const w = await api(`/forms/rt6?${params.toString()}`);
+    state.lastRt6 = w;
     renderForm(w);
-    const extra = [];
-    if (w.warnings && w.warnings.length) {
-      extra.push(`<div class="notice"><b class="err">Check before filing</b><ul style="margin:6px 0 0;padding-left:18px">${
-        w.warnings.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`);
-    }
-    if (w.employees && w.employees.length) {
-      extra.push(`<div class="panel" style="margin-top:12px"><h2>Employee wage detail (RT-6A)</h2>
-        <table><thead><tr><th>Employee</th><th>SSN</th><th class="num">Gross</th><th class="num">Taxable</th><th class="num">Excess</th></tr></thead>
-        <tbody>${w.employees.map((e) => `<tr><td>${esc(e.name)}</td>
-          <td>${e.ssnValid ? '***-**-' + esc(e.ssnLast4) : '<span class="err">missing</span>'}</td>
-          <td class="num">${fmt$(e.grossWagesCents)}</td><td class="num">${fmt$(e.taxableWagesCents)}</td>
-          <td class="num">${fmt$(e.excessWagesCents)}</td></tr>`).join('')}</tbody></table>
-        <div class="small" style="margin-top:8px">Due ${esc(w.dueDate)} · late after ${esc(w.penaltyAfter)}
-          · rate ${esc(String(w.ratePct))}%</div></div>`);
-    }
-    $('formOut').insertAdjacentHTML('beforeend', extra.join(''));
+    $('formOut').insertAdjacentHTML('beforeend', renderRt6Extras(w));
   } catch (e) { msg(e.message, true); }
+}
+
+function sqEmpLocalTotalCents(e) {
+  return (e.localSdiWithheldCents || 0) + (e.nycWithheldCents || 0) + (e.yonkersWithheldCents || 0)
+    + (e.localExtraWithheldCents || 0) + (e.njTdiWithheldCents || 0) + (e.njFliWithheldCents || 0)
+    + (e.pfmlWithheldCents || 0) + (e.ltcWithheldCents || 0) + (e.countyLocalWithheldCents || 0);
+}
+function buildStateQuarterlyCsv(w) {
+  const rows = [['State', 'Period', 'Employee', 'SSNLast4', 'Gross', 'TaxableUI', 'ExcessUI', 'StateWithheld', 'LocalOrSDI']];
+  for (const e of (w.employees || [])) {
+    rows.push([
+      w.stateCode, `${w.year}-Q${w.quarter}`, e.name, e.ssnLast4 || '',
+      fromC(e.grossWagesCents), fromC(e.taxableWagesCents), fromC(e.excessWagesCents),
+      fromC(e.stateWithheldCents), fromC(sqEmpLocalTotalCents(e)),
+    ]);
+  }
+  return rows.map((r) => r.map(csvCell).join(',')).join('\n');
+}
+function copyStateQuarterlyCsv() {
+  const ta = $('sqCsvText');
+  if (!ta) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(ta.value).then(() => msg('State quarterly employee CSV copied.')).catch(() => { ta.select(); });
+  } else { ta.select(); }
+}
+function openSqRecord() {
+  const w = state.lastStateQuarterly;
+  if (!w) return;
+  $('sq_summary').textContent = `${w.stateName} (${w.stateCode}) · ${w.year} Q${w.quarter} · ${w.form} · due ${w.dueDate}`;
+  $('sq_conf').value = '';
+  $('sq_date').value = w.dueDate || new Date().toISOString().slice(0, 10);
+  $('sq_amount').value = fromC(w.totalDueCents || 0);
+  $('sq_note').value = '';
+  $('sq_err').textContent = '';
+  const dlg = $('sqRecordDialog');
+  if (dlg && dlg.showModal) dlg.showModal();
+  else if (dlg) dlg.setAttribute('open', '');
+}
+function closeSqRecord() {
+  const dlg = $('sqRecordDialog');
+  if (dlg && dlg.close) dlg.close();
+  else if (dlg) dlg.removeAttribute('open');
+}
+async function saveSqRecord(btn) {
+  const w = state.lastStateQuarterly;
+  if (!w) return;
+  await once('sqrec', btn, async () => {
+    $('sq_err').textContent = '';
+    try {
+      await api('/forms/state-quarterly/record', {
+        method: 'POST',
+        body: JSON.stringify({
+          confirm: true, stateCode: w.stateCode, year: w.year, quarter: w.quarter,
+          confirmationNumber: $('sq_conf').value.trim(),
+          filedOn: $('sq_date').value,
+          amountCents: toC($('sq_amount').value),
+          note: $('sq_note').value.trim(),
+        }),
+      });
+      closeSqRecord();
+      msg(`Recorded ${w.stateCode} quarterly filing confirmation for ${w.year} Q${w.quarter}.`);
+      await loadStateQuarterly();
+    } catch (e) { $('sq_err').textContent = e.message; }
+  });
+}
+async function removeSqRecord(filingId, btn) {
+  await once('sqdel:' + filingId, btn, async () => {
+    try {
+      await api(`/forms/state-quarterly/record/${encodeURIComponent(filingId)}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ confirm: true }),
+      });
+      msg('Removed state quarterly filing confirmation.');
+      await loadStateQuarterly();
+    } catch (e) { msg(e.message, true); }
+  });
+}
+function renderStateQuarterlyExtras(w) {
+  const f = w.filingRecord;
+  const statusChip = f
+    ? `<span class="chip paid">Filed · #${esc(f.confirmationNumber)} (${esc(f.filedOn)})</span> <button type="button" class="btn ghost" id="removeSqFilingBtn" style="padding:4px 8px;font-size:12px" onclick="removeSqRecord('${esc(f.filingId)}', this)">Remove</button>`
+    : `<span class="chip draft">Not recorded</span> <button type="button" class="btn primary" id="openSqRecordBtn" style="padding:6px 10px;font-size:12px" onclick="openSqRecord()">Record filing</button>`;
+  const kpi = `<div class="summary-bar" id="sqSummary" style="margin-top:12px">
+    <div class="stat"><div class="label">State &amp; agency</div><div class="val" style="font-size:13px">${esc(w.stateCode)} · ${esc(w.agency)}</div></div>
+    <div class="stat"><div class="label">2026 UI wage base</div><div class="val">${fmt$(w.wageBaseCents)}</div></div>
+    <div class="stat"><div class="label">UI rate</div><div class="val">${esc(String(w.uiRatePct))}%</div></div>
+    <div class="stat"><div class="label">Total subject / due</div><div class="val">${fmt$(w.totalDueCents)}</div></div>
+    <div class="stat"><div class="label">Due date</div><div class="val">${esc(w.dueDate)}</div></div>
+    <div class="stat"><div class="label">Filing record</div><div class="val" style="font-size:13px">${statusChip}</div></div>
+  </div>`;
+  const cite = `<div class="small" style="margin-top:8px">Primary source: ${esc(w.citation)}</div>`;
+  const warns = (w.warnings && w.warnings.length)
+    ? `<div class="notice" style="margin-top:10px"><b class="err">Check before filing</b><ul style="margin:6px 0 0;padding-left:18px">${
+        w.warnings.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
+  const monthly = (w.monthlyEmployment && w.monthlyEmployment.length)
+    ? `<div class="panel" style="margin-top:12px"><h2>Monthly covered employment (${esc(w.stateCode)}, 12th of each month)</h2>
+        <div class="table-wrap"><table id="sqMonthlyTable"><thead><tr><th>Month</th><th>12th of month</th><th class="num">Covered workers</th></tr></thead><tbody>${
+          w.monthlyEmployment.map((m) => `<tr><td>${esc(m.month)}</td><td>${esc(m.twelfthDate)}</td><td class="num">${esc(m.count)}</td></tr>`).join('')
+        }</tbody></table></div></div>` : '';
+  const csv = buildStateQuarterlyCsv(w);
+  const empTable = `<div class="panel" style="margin-top:12px">
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <h2>${esc(w.stateName)} employee wage &amp; withholding detail</h2>
+      <button type="button" class="btn ghost" id="copySqCsvBtn" onclick="copyStateQuarterlyCsv()"${w.employees && w.employees.length ? '' : ' disabled'}>Copy CSV</button>
+    </div>
+    ${w.employees && w.employees.length
+      ? `<div class="table-wrap"><table id="sqEmployeesTable"><thead><tr><th>Employee</th><th>SSN</th><th class="num">Gross</th><th class="num">UI Taxable</th><th class="num">UI Excess</th><th class="num">State WH</th><th class="num">Local / SDI</th></tr></thead>
+          <tbody>${w.employees.map((e) => `<tr><td>${esc(e.name)}</td>
+            <td>${e.ssnValid ? '***-**-' + esc(e.ssnLast4) : '<span class="err">missing</span>'}</td>
+            <td class="num">${fmt$(e.grossWagesCents)}</td><td class="num">${fmt$(e.taxableWagesCents)}</td>
+            <td class="num">${fmt$(e.excessWagesCents)}</td><td class="num">${fmt$(e.stateWithheldCents)}</td>
+            <td class="num">${fmt$(sqEmpLocalTotalCents(e))}</td></tr>`).join('')}</tbody></table></div>`
+      : `<div class="muted" style="margin-top:6px">No paid ${esc(w.stateName)} employees in this quarter (zero-wage worksheet).</div>`}
+    <details style="margin-top:10px"><summary class="muted" style="cursor:pointer;font-size:12px">CSV employee wage detail</summary><textarea class="remit-csv" id="sqCsvText" readonly aria-label="State quarterly employee CSV">${esc(csv)}</textarea></details>
+  </div>`;
+  return kpi + cite + warns + monthly + empTable;
+}
+async function loadStateQuarterly(btn) {
+  const run = async () => {
+    $('formOut').innerHTML = '';
+    try {
+      const params = new URLSearchParams({
+        state: $('sqState').value, year: $('fYear').value, quarter: $('fQtr').value,
+      });
+      if ($('sqRatePct') && $('sqRatePct').value.trim()) params.set('ratePct', $('sqRatePct').value.trim());
+      const w = await api(`/forms/state-quarterly?${params.toString()}`);
+      state.lastStateQuarterly = w;
+      renderForm(w);
+      $('formOut').insertAdjacentHTML('beforeend', renderStateQuarterlyExtras(w));
+    } catch (e) { msg(e.message, true); }
+  };
+  if (btn) await once('sqload', btn, run);
+  else await run();
+}
+
+function reconEl(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function reconTable(id, headers, rows, numCols) {
+  const wrap = reconEl('div', 'table-wrap');
+  const tbl = reconEl('table');
+  tbl.id = id;
+  const thead = document.createElement('thead');
+  const hr = document.createElement('tr');
+  headers.forEach((h, i) => hr.appendChild(reconEl('th', numCols.has(i) ? 'num' : '', h)));
+  thead.appendChild(hr);
+  tbl.appendChild(thead);
+  const tbody = document.createElement('tbody');
+  rows.forEach((cells) => {
+    const tr = document.createElement('tr');
+    cells.forEach((c, i) => tr.appendChild(reconEl('td', numCols.has(i) ? 'num' : '', c)));
+    tbody.appendChild(tr);
+  });
+  tbl.appendChild(tbody);
+  wrap.appendChild(tbl);
+  return wrap;
+}
+
+function reconStatCard(label, val, chipCls) {
+  const st = reconEl('div', 'stat');
+  st.appendChild(reconEl('div', 'label', label));
+  const v = reconEl('div', 'val');
+  if (chipCls) v.appendChild(reconEl('span', `chip ${chipCls}`, val));
+  else v.textContent = String(val);
+  st.appendChild(v);
+  return st;
+}
+
+function buildAnnualReconSummaryDom(r) {
+  const frag = document.createDocumentFragment();
+  const bar = reconEl('div', 'summary-bar');
+  bar.id = 'annualReconSummary';
+  bar.style.marginTop = '12px';
+  bar.appendChild(reconStatCard('CAWR reconciliation', r.reconciles ? 'Reconciles' : 'Mismatch', r.reconciles ? 'paid' : 'err'));
+  bar.appendChild(reconStatCard(`Form 941 total (${r.year})`, fmt$(r.totals941.totalTaxCents)));
+  bar.appendChild(reconStatCard('Form 940 FUTA due', fmt$(r.form940.totalFutaDueCents)));
+  bar.appendChild(reconStatCard('Active US states', String(r.states.length)));
+  const recCount = (r.filings.efw2Count || 0) + (r.filings.rt6Count || 0) + (r.filings.stateQuarterlyCount || 0);
+  bar.appendChild(reconStatCard('Recorded filings', String(recCount)));
+  frag.appendChild(bar);
+  const note = reconEl('div', 'notice');
+  note.style.marginTop = '10px';
+  note.appendChild(reconEl('b', r.reconciles ? 'ok' : 'err', r.summary));
+  frag.appendChild(note);
+  if (r.warnings && r.warnings.length) {
+    const wb = reconEl('div', 'notice');
+    wb.style.marginTop = '8px';
+    wb.appendChild(reconEl('b', 'err', 'Check before filing'));
+    const ul = document.createElement('ul');
+    ul.style.margin = '6px 0 0';
+    ul.style.paddingLeft = '18px';
+    r.warnings.forEach((w) => ul.appendChild(reconEl('li', '', w)));
+    wb.appendChild(ul);
+    frag.appendChild(wb);
+  }
+  return frag;
+}
+
+function buildAnnualReconExportPanel(r, csvText) {
+  const panel = reconEl('div', 'panel');
+  panel.style.marginTop = '12px';
+  const hdr = reconEl('div', 'row');
+  hdr.style.justifyContent = 'space-between';
+  hdr.style.alignItems = 'center';
+  hdr.appendChild(reconEl('h2', '', `Annual reconciliation export (${r.year})`));
+  const actions = reconEl('div', 'row');
+  const dl = reconEl('a', 'btn primary', 'Download CSV');
+  dl.id = 'downloadAnnualReconCsv';
+  dl.href = `/api/payroll/forms/annual-reconciliation/csv?year=${encodeURIComponent(String(r.year))}`;
+  dl.target = '_blank';
+  dl.rel = 'noopener';
+  dl.style.textDecoration = 'none';
+  const cp = reconEl('button', 'btn ghost', 'Copy CSV');
+  cp.type = 'button';
+  cp.id = 'copyAnnualReconCsvBtn';
+  cp.addEventListener('click', () => {
+    const ta = $('annualReconCsvText');
+    if (!ta) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(ta.value).then(() => msg('Annual reconciliation CSV copied.')).catch(() => { ta.select(); });
+    } else { ta.select(); }
+  });
+  actions.appendChild(dl);
+  actions.appendChild(cp);
+  hdr.appendChild(actions);
+  panel.appendChild(hdr);
+  const det = document.createElement('details');
+  det.style.marginTop = '10px';
+  const sum = reconEl('summary', 'muted', 'CSV annual reconciliation worksheet');
+  sum.style.cursor = 'pointer';
+  sum.style.fontSize = '12px';
+  const ta = reconEl('textarea', 'remit-csv');
+  ta.id = 'annualReconCsvText';
+  ta.readOnly = true;
+  ta.setAttribute('aria-label', 'Annual reconciliation CSV');
+  ta.value = csvText;
+  det.appendChild(sum);
+  det.appendChild(ta);
+  panel.appendChild(det);
+  panel.appendChild(reconEl('div', 'small', r.caveat));
+  return panel;
+}
+
+function buildAnnualReconTablesDom(r, csvText) {
+  const frag = document.createDocumentFragment();
+  const cawrPanel = reconEl('div', 'panel');
+  cawrPanel.style.marginTop = '12px';
+  cawrPanel.appendChild(reconEl('h2', '', 'Federal CAWR tie-out (Form 941 Q1–Q4 vs. Form W-3 & Form 940)'));
+  cawrPanel.appendChild(reconTable(
+    'annualCawrTable',
+    ['Check', 'Form 941 / 940', 'Form W-3 / Ledger', 'Delta', 'Status'],
+    r.cawrChecks.map((c) => [c.label, fmt$(c.form941Cents), fmt$(c.w3Cents), fmt$(c.deltaCents), c.matches ? 'Match' : 'Mismatch']),
+    new Set([1, 2, 3]),
+  ));
+  frag.appendChild(cawrPanel);
+
+  const qPanel = reconEl('div', 'panel');
+  qPanel.style.marginTop = '12px';
+  qPanel.appendChild(reconEl('h2', '', `Quarterly Form 941 & Form 940 FUTA (${r.year})`));
+  qPanel.appendChild(reconTable(
+    'annualQ941Table',
+    ['Quarter', 'Employees', 'FIT Wages', 'FIT Withheld', 'FICA (Line 5e)', 'Total 941 Tax'],
+    r.quarterly941.map((q) => [`Q${q.quarter}`, String(q.employeeCount), fmt$(q.wagesCents), fmt$(q.fitCents), fmt$(q.totalFicaTaxCents), fmt$(q.totalTaxCents)]),
+    new Set([1, 2, 3, 4, 5]),
+  ));
+  const f940Note = reconEl('div', 'small', `Form 940 FUTA: total payments ${fmt$(r.form940.totalPaymentsCents)} · taxable ${fmt$(r.form940.taxableFutaCents)} · base tax ${fmt$(r.form940.baseFutaTaxCents)} · credit reduction (${r.form940.creditReductionPct}%) ${fmt$(r.form940.creditReductionCents)} · total FUTA due ${fmt$(r.form940.totalFutaDueCents)}.`);
+  f940Note.id = 'annualForm940Summary';
+  f940Note.style.marginTop = '8px';
+  qPanel.appendChild(f940Note);
+  frag.appendChild(qPanel);
+
+  const stPanel = reconEl('div', 'panel');
+  stPanel.style.marginTop = '12px';
+  stPanel.appendChild(reconEl('h2', '', '51-jurisdiction US state & DC annual roll-up'));
+  if (r.states && r.states.length) {
+    stPanel.appendChild(reconTable(
+      'annualStatesTable',
+      ['State', 'Form', 'Emps', 'Gross', 'UI Taxable', 'UI + Add-ons', 'State WH', 'Local / SDI', 'Filings'],
+      r.states.map((s) => [
+        `${s.stateCode} — ${s.stateName}`, s.formName, String(s.employeeCount),
+        fmt$(s.grossWagesCents), fmt$(s.uiTaxableWagesCents), fmt$(s.uiTaxCents + s.statutoryAddonsCents),
+        fmt$(s.stateWithheldCents), fmt$(s.localAndSdiWithheldCents), String(s.filingsRecorded),
+      ]),
+      new Set([2, 3, 4, 5, 6, 7, 8]),
+    ));
+  } else {
+    stPanel.appendChild(reconEl('div', 'muted', `No paid state payroll wages recorded for ${r.year}.`));
+  }
+  frag.appendChild(stPanel);
+  frag.appendChild(buildAnnualReconExportPanel(r, csvText));
+  return frag;
+}
+
+async function loadAnnualReconciliation(btn) {
+  const run = async () => {
+    const out = $('formOut');
+    out.replaceChildren();
+    try {
+      const year = ($('fYear') && $('fYear').value) || String(new Date().getUTCFullYear());
+      const qs = new URLSearchParams({ year });
+      const [report, csvRes] = await Promise.all([
+        api(`/forms/annual-reconciliation?${qs.toString()}`),
+        fetch(`/api/payroll/forms/annual-reconciliation/csv?${qs.toString()}`),
+      ]);
+      const csvText = csvRes.ok ? await csvRes.text() : '';
+      state.lastAnnualRecon = report;
+      const root = reconEl('div');
+      root.id = 'annualReconView';
+      root.appendChild(buildAnnualReconSummaryDom(report));
+      root.appendChild(buildAnnualReconTablesDom(report, csvText));
+      out.replaceChildren(root);
+    } catch (e) { msg(e.message, true); }
+  };
+  if (btn) await once('annualrecon', btn, run);
+  else await run();
 }
 
 async function buildEfw2(btn) {
@@ -1889,6 +3432,7 @@ function fillSettleSelectors() {
     : '<option value="">(no paid runs yet)</option>';
   $('setRun').innerHTML = opts;
   $('chkRun').innerHTML = opts;
+  if ($('syncLeaveRunSel')) $('syncLeaveRunSel').innerHTML = opts;
   if (!$('calYear').value) $('calYear').value = $('taxYear').textContent;
 }
 
@@ -2028,11 +3572,969 @@ async function loadHolidays(btn) {
   });
 }
 
+async function loadPaydaySchedule(btn) {
+  const year = Number($('calYear').value) || new Date().getFullYear();
+  await once('paysched:' + year, btn, async () => {
+    try {
+      const r = await api(`/calendar/schedule?year=${year}`);
+      const rowsHtml = r.rows.map((row) => `<tr>
+        <td>${esc(row.scheduledDate)}</td>
+        <td><b>${esc(row.fundedDate)}</b>${row.shifted ? ' <span class="chip warn">shifted</span>' : ''}${row.fedIrsDivergence ? ' <span class="chip draft">Fed open / IRS holiday</span>' : ''}${row.shiftReason ? `<div class="muted" style="font-size:11px">${esc(row.shiftReason)}</div>` : ''}</td>
+        <td>${row.depositDueDate ? `<b>${esc(row.depositDueDate)}</b><div class="muted" style="font-size:11px">${esc(row.depositRule)}${row.extraDaysForHolidays ? ` (+${row.extraDaysForHolidays}d holiday)` : ''}</div>` : `<span class="err">${esc(row.depositRefusal || 'No due date')}</span>`}</td>
+      </tr>`).join('');
+      const csv = ['scheduled_date,funded_date,shifted,fed_irs_divergence,deposit_due_date,note']
+        .concat(r.rows.map((row) => [row.scheduledDate, row.fundedDate, row.shifted ? 'yes' : 'no', row.fedIrsDivergence ? 'yes' : 'no', row.depositDueDate || '', row.shiftReason || row.depositRule].map(csvCell).join(','))).join('\n');
+      $('calOut').innerHTML = `<div class="notice" id="paydaySchedSummary"><b>${esc(r.year)} ${esc(r.frequency)} schedule</b> (${esc(r.depositorStatus)} depositor): ${esc(r.count)} paydays · ${esc(r.shiftedCount)} shifted off weekends/Fed holidays · ${esc(r.divergenceCount)} Fed-open / IRS-holiday divergence(s).</div>
+        <div class="table-wrap" style="margin-top:8px"><table id="paydayScheduleTable"><thead><tr><th>Scheduled</th><th>Funded pay date</th><th>IRS deposit due</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
+        <details style="margin-top:10px"><summary class="muted" style="cursor:pointer;font-size:12px">CSV annual payday calendar</summary><textarea class="remit-csv" id="paydayCsvText" readonly aria-label="Annual payday calendar CSV">${esc(csv)}</textarea></details>`;
+    } catch (e) { msg(e.message, true); }
+  });
+}
+
+/* ── overpayment repayments across tax years (item 6) ────────────────── */
+state.lastRepayments = [];
+function repaymentPayloadFromDialog() {
+  return {
+    employeeId: $('rp_emp').value,
+    originalTaxYear: Number($('rp_origYear').value),
+    repaymentDate: $('rp_date').value,
+    grossRepaidCents: toC($('rp_gross').value),
+    fitWithheldCents: toC($('rp_fit').value),
+    addlMedicareTaxCents: toC($('rp_addlMed').value),
+    ficaStatementObtained: Boolean($('rp_ficaStmt').checked),
+    note: $('rp_note').value.trim(),
+  };
+}
+function openRepayDialog() {
+  if ($('rp_emp')) $('rp_emp').innerHTML = state.employees.map((e) => `<option value="${e.employee_id}">${esc(e.first_name)} ${esc(e.last_name)}</option>`).join('');
+  const nowY = Number($('taxYear').textContent) || new Date().getFullYear();
+  $('rp_origYear').value = String(nowY - 1);
+  $('rp_date').value = `${nowY}-02-15`;
+  $('rp_gross').value = '';
+  $('rp_fit').value = '0.00';
+  $('rp_addlMed').value = '0.00';
+  $('rp_ficaStmt').checked = false;
+  $('rp_note').value = '';
+  $('rp_previewOut').innerHTML = '';
+  $('rp_err').textContent = '';
+  const dlg = $('repayDialog');
+  if (dlg && dlg.showModal) dlg.showModal();
+  else if (dlg) dlg.setAttribute('open', '');
+}
+function closeRepayDialog() {
+  const dlg = $('repayDialog');
+  if (dlg && dlg.close) dlg.close();
+  else if (dlg) dlg.removeAttribute('open');
+}
+async function previewRepayment(btn) {
+  await once('repay-prev', btn, async () => {
+    $('rp_err').textContent = '';
+    $('rp_previewOut').innerHTML = '';
+    try {
+      const r = await api('/repayments/preview', { method: 'POST', body: JSON.stringify(repaymentPayloadFromDialog()) });
+      const p = r.preview;
+      const badge = p.kind === 'prior_year' ? '<span class="chip warn">Prior-year (Form W-2c)</span>' : '<span class="chip paid">Same-year (current W-2)</span>';
+      const warns = (p.warnings || []).map((w) => `<div class="err" style="font-size:12px;margin-top:4px">${esc(w)}</div>`).join('');
+      $('rp_previewOut').innerHTML = `<div class="notice" id="repayPreviewBox">${badge} · Employee repays <b>${fmt$(p.employeeRepaysCents)}</b><br/>
+        Box 1 delta: <b>${fmt$(p.box1DeltaCents)}</b>${p.kind === 'prior_year' ? ' (unchanged — constructive receipt)' : ''} ·
+        Box 2 delta: <b>${fmt$(p.box2DeltaCents)}</b> ·
+        Box 3: <b>${fmt$(p.box3DeltaCents)}</b> · Box 4: <b>${fmt$(p.box4DeltaCents)}</b> ·
+        Box 5: <b>${fmt$(p.box5DeltaCents)}</b> · Box 6: <b>${fmt$(p.box6DeltaCents)}</b>
+        ${p.claimOfRightEligible ? '<div style="margin-top:4px"><b>IRC § 1341 claim-of-right eligible</b> (gross exceeds $3,000).</div>' : ''}
+        ${warns}
+        <div class="muted" style="font-size:11px;margin-top:4px">${esc(p.citation)}</div></div>`;
+    } catch (e) { $('rp_err').textContent = e.message; }
+  });
+}
+async function saveRepayment(btn) {
+  await once('repay-save', btn, async () => {
+    $('rp_err').textContent = '';
+    try {
+      await api('/repayments', { method: 'POST', body: JSON.stringify({ confirm: true, ...repaymentPayloadFromDialog() }) });
+      closeRepayDialog();
+      msg('Overpayment repayment recorded.');
+      await loadRepayments();
+    } catch (e) { $('rp_err').textContent = e.message; }
+  });
+}
+function buildRepaymentsCsv(list) {
+  const hdr = ['employee', 'kind', 'original_tax_year', 'repayment_date', 'gross_repaid', 'employee_repays', 'box1_delta', 'box2_delta', 'box3_delta', 'box4_delta', 'box5_delta', 'box6_delta', 'requires_w2c', 'claim_of_right'];
+  return [hdr.join(',')].concat(list.map((r) => [
+    r.employeeName || r.employeeId, r.kind, r.originalTaxYear, r.repaymentDate,
+    fromC(r.grossRepaidCents), fromC(r.employeeRepaysCents),
+    fromC(r.box1DeltaCents), fromC(r.box2DeltaCents), fromC(r.box3DeltaCents), fromC(r.box4DeltaCents),
+    fromC(r.box5DeltaCents), fromC(r.box6DeltaCents), r.requiresW2c ? 'yes' : 'no', r.claimOfRightEligible ? 'yes' : 'no',
+  ].map(csvCell).join(','))).join('\n');
+}
+async function copyRepaymentsCsv() {
+  if (!state.lastRepayments.length) return;
+  const csv = buildRepaymentsCsv(state.lastRepayments);
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(csv); msg('Repayments CSV copied.'); return; }
+  } catch { /* fall back to visible textarea */ }
+  const el = $('repayCsvText'); if (el) { el.focus(); el.select(); }
+  msg('Repayments CSV is ready below to copy.');
+}
+async function loadRepayments(btn) {
+  await once('repay-list', btn, async () => {
+    $('repayOut').innerHTML = '';
+    $('w2cOut').innerHTML = '';
+    try {
+      const r = await api('/repayments');
+      const list = r.repayments || [];
+      state.lastRepayments = list;
+      if ($('copyRepayCsvBtn')) $('copyRepayCsvBtn').disabled = !list.length;
+      if (!list.length) { $('repayOut').innerHTML = '<div class="muted">No overpayment repayments recorded.</div>'; return; }
+      const rows = list.map((x) => `<tr>
+        <td>${esc(x.employeeName || x.employeeId)}</td>
+        <td>${x.kind === 'prior_year' ? '<span class="chip warn">Prior-year (W-2c)</span>' : '<span class="chip paid">Same-year</span>'}</td>
+        <td>${esc(x.originalTaxYear)} → ${esc(x.repaymentDate)}</td>
+        <td class="num">${fmt$(x.grossRepaidCents)}</td>
+        <td class="num">${fmt$(x.employeeRepaysCents)}</td>
+        <td class="num">${fmt$(x.box1DeltaCents)}</td>
+        <td class="num">${fmt$(x.box3DeltaCents)} / ${fmt$(x.box4DeltaCents)}</td>
+        <td><button type="button" class="btn ghost" data-w2c-id="${esc(x.repaymentId)}" style="padding:4px 8px;font-size:12px" onclick="viewRepaymentW2c('${esc(x.repaymentId)}', this)">W-2c worksheet</button>
+          <button type="button" class="btn ghost" data-repay-del="${esc(x.repaymentId)}" style="padding:4px 8px;font-size:12px" onclick="deleteRepayment('${esc(x.repaymentId)}', this)">Remove</button></td>
+      </tr>`).join('');
+      const csv = buildRepaymentsCsv(list);
+      $('repayOut').innerHTML = `<div class="table-wrap"><table id="repayTable"><thead><tr><th>Employee</th><th>Rule</th><th>Year → Paid</th><th class="num">Gross</th><th class="num">Employee repays</th><th class="num">Box 1 Δ</th><th class="num">Boxes 3/4 Δ</th><th>Actions</th></tr></thead><tbody>${rows}</tbody></table></div>
+        <details style="margin-top:10px"><summary class="muted" style="cursor:pointer;font-size:12px">CSV overpayment repayments</summary><textarea class="remit-csv" id="repayCsvText" readonly aria-label="Overpayment repayments CSV">${esc(csv)}</textarea></details>`;
+    } catch (e) { msg(e.message, true); }
+  });
+}
+async function viewRepaymentW2c(id, btn) {
+  await once('w2c:' + id, btn, async () => {
+    try {
+      const w = await api(`/repayments/${encodeURIComponent(id)}/w2c`);
+      const rows = (w.rows || []).map((r) => `<tr><td>Box ${esc(r.box)} — ${esc(r.label)}</td>
+        <td class="num">${fmt$(r.previouslyReportedCents)}</td>
+        <td class="num"><b>${fmt$(r.correctInformationCents)}</b></td>
+        <td class="num">${fmt$(r.deltaCents)}${r.unchangedByRule ? ' <span class="chip draft">unchanged</span>' : ''}</td></tr>`).join('');
+      const warns = (w.warnings || []).map((x) => `<div class="err" style="font-size:12px;margin-top:4px">${esc(x)}</div>`).join('');
+      $('w2cOut').innerHTML = `<div class="panel" id="w2cWorksheet"><h2 style="font-size:15px">${esc(w.form)} — ${esc(w.employeeName)}</h2>
+        <div class="table-wrap" style="margin-top:8px"><table id="w2cTable"><thead><tr><th>Box</th><th class="num">Previously reported</th><th class="num">Correct information</th><th class="num">Change</th></tr></thead><tbody>${rows}</tbody></table></div>
+        <div class="notice" id="repayReceipt" style="margin-top:10px"><b>Employee repayment receipt:</b> ${esc(w.receipt)}</div>
+        ${warns}
+        <div class="muted" style="font-size:11px;margin-top:6px">${esc(w.citation)} ${esc(w.caveat)}</div></div>`;
+    } catch (e) { msg(e.message, true); }
+  });
+}
+async function deleteRepayment(id, btn) {
+  await once('repay-del:' + id, btn, async () => {
+    try {
+      await api(`/repayments/${encodeURIComponent(id)}`, { method: 'DELETE', body: JSON.stringify({ confirm: true }) });
+      msg('Removed recorded repayment.');
+      await loadRepayments();
+    } catch (e) { msg(e.message, true); }
+  });
+}
+
+/* ── Leave accrual policies & ledger (Backlog Item 9) ──────────────────── */
+state.lastLeave = { policies: [], ledger: [] };
+state.lastNec = null;
+
+function openLeavePolicyDialog() {
+  const w2 = (state.employees || []).filter((e) => (e.worker_type || 'w2') === 'w2');
+  $('lp_emp').innerHTML = w2.length ? w2.map((e) => `<option value="${esc(e.employee_id)}">${esc(e.first_name)} ${esc(e.last_name)}</option>`).join('') : '<option value="">(no W-2 employees)</option>';
+  $('lp_err').textContent = '';
+  const dlg = $('leavePolicyDialog');
+  if (dlg && typeof dlg.showModal === 'function') dlg.showModal(); else if (dlg) dlg.setAttribute('open', '');
+}
+function closeLeavePolicyDialog() {
+  const dlg = $('leavePolicyDialog');
+  if (dlg && typeof dlg.close === 'function' && dlg.open) dlg.close(); else if (dlg) dlg.removeAttribute('open');
+}
+async function saveLeavePolicy(btn) {
+  await once('leave-policy', btn, async () => {
+    $('lp_err').textContent = '';
+    try {
+      await api('/leave/policies', { method: 'POST', body: JSON.stringify({
+        confirm: true, employeeId: $('lp_emp').value, leaveType: $('lp_type').value,
+        accrualMethod: $('lp_method').value, rate: Number($('lp_rate').value),
+        annualCapHours: Number($('lp_annualCap').value || 0), carryoverCapHours: Number($('lp_carryCap').value || 0),
+        openingBalanceHours: Number($('lp_opening').value || 0),
+      }) });
+      closeLeavePolicyDialog(); msg('Leave accrual policy saved.'); await loadLeaveLedger();
+    } catch (e) { $('lp_err').textContent = e.message; }
+  });
+}
+function openLeaveEntryDialog() {
+  const list = state.lastLeave.policies || [];
+  $('le_policy').innerHTML = list.map((p) => `<option value="${esc(p.policyId)}">${esc(p.employeeName)} — ${esc(p.leaveType.toUpperCase())} (${p.balanceHours.toFixed(2)}h)</option>`).join('');
+  $('le_date').value = new Date().toISOString().slice(0, 10);
+  $('le_err').textContent = '';
+  const dlg = $('leaveEntryDialog');
+  if (dlg && typeof dlg.showModal === 'function') dlg.showModal(); else if (dlg) dlg.setAttribute('open', '');
+}
+function closeLeaveEntryDialog() {
+  const dlg = $('leaveEntryDialog');
+  if (dlg && typeof dlg.close === 'function' && dlg.open) dlg.close(); else if (dlg) dlg.removeAttribute('open');
+}
+async function saveLeaveEntry(btn) {
+  await once('leave-entry', btn, async () => {
+    $('le_err').textContent = '';
+    try {
+      await api('/leave/ledger', { method: 'POST', body: JSON.stringify({
+        confirm: true, policyId: $('le_policy').value, entryKind: $('le_kind').value,
+        entryDate: $('le_date').value, hours: Number($('le_hours').value), note: $('le_note').value.trim(),
+      }) });
+      closeLeaveEntryDialog(); msg('Leave entry recorded.'); await loadLeaveLedger();
+    } catch (e) { $('le_err').textContent = e.message; }
+  });
+}
+async function syncLeaveFromRun(btn) {
+  const runId = $('syncLeaveRunSel')?.value;
+  if (!runId) { msg('Choose a paid run to sync leave accruals.', true); return; }
+  await once('leave-sync:' + runId, btn, async () => {
+    try {
+      const r = await api(`/leave/sync-run/${encodeURIComponent(runId)}`, { method: 'POST', body: JSON.stringify({ confirm: true }) });
+      msg(`Leave sync complete: ${r.appliedCount} updated, ${r.skippedCount} already synced.`);
+      await loadLeaveLedger();
+    } catch (e) { msg(e.message, true); }
+  });
+}
+function buildLeaveCsv(data) {
+  const hdr = ['employee', 'leave_type', 'method', 'rate', 'annual_cap_hrs', 'carryover_cap_hrs', 'ytd_accrued_hrs', 'ytd_used_hrs', 'balance_hrs'];
+  return [hdr.join(',')].concat((data.policies || []).map((p) => [
+    p.employeeName, p.leaveType, p.accrualMethod, p.rate, p.annualCapHours, p.carryoverCapHours, p.ytdAccruedHours, p.ytdUsedHours, p.balanceHours,
+  ].map(csvCell).join(','))).join('\n');
+}
+async function copyLeaveCsv() {
+  if (!state.lastLeave.policies.length) return;
+  const csv = buildLeaveCsv(state.lastLeave);
+  try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(csv); msg('Leave ledger CSV copied.'); return; } } catch { /* fallback */ }
+  const el = $('leaveCsvText'); if (el) { el.focus(); el.select(); } msg('Leave ledger CSV is ready below to copy.');
+}
+async function loadLeaveLedger(btn) {
+  await once('leave-load', btn, async () => {
+    try {
+      const d = await api('/leave');
+      state.lastLeave = d;
+      if ($('openLeaveEntryBtn')) $('openLeaveEntryBtn').disabled = !d.policies.length;
+      if ($('copyLeaveCsvBtn')) $('copyLeaveCsvBtn').disabled = !d.policies.length;
+      if (!d.policies.length) { $('leaveOut').innerHTML = '<div class="muted">No leave accrual policies configured yet.</div>'; return; }
+      const pRows = d.policies.map((p) => `<tr><td>${esc(p.employeeName)}</td><td><span class="chip draft">${esc(p.leaveType.toUpperCase())}</span></td>
+        <td>${p.accrualMethod === 'per_hour' ? `${p.rate} / hr` : `${p.rate} / period`}</td>
+        <td class="num">${p.ytdAccruedHours.toFixed(2)} h</td><td class="num">${p.ytdUsedHours.toFixed(2)} h</td>
+        <td class="num"><b>${p.balanceHours.toFixed(2)} h</b></td></tr>`).join('');
+      const lRows = (d.ledger || []).slice(0, 20).map((x) => `<tr><td>${esc(x.entryDate)}</td><td>${esc(x.employeeName)}</td>
+        <td>${esc(x.leaveType.toUpperCase())} · ${esc(x.entryKind)}</td>
+        <td class="num">${x.hours >= 0 ? '+' : ''}${x.hours.toFixed(2)} h</td><td class="num">${x.balanceAfterHours.toFixed(2)} h</td><td>${esc(x.note)}</td></tr>`).join('');
+      const csv = buildLeaveCsv(d);
+      $('leaveOut').innerHTML = `<div class="kpis"><div class="kpi"><div class="l">Active policies</div><div class="v">${d.summary.policyCount}</div></div>
+        <div class="kpi"><div class="l">Total balance</div><div class="v">${d.summary.totalBalanceHours.toFixed(2)} h</div></div>
+        <div class="kpi"><div class="l">YTD accrued</div><div class="v">${d.summary.totalAccruedHours.toFixed(2)} h</div></div>
+        <div class="kpi"><div class="l">YTD used</div><div class="v">${d.summary.totalUsedHours.toFixed(2)} h</div></div></div>
+        <div class="table-wrap" style="margin-top:10px"><table id="leavePolicyTable"><thead><tr><th>Employee</th><th>Type</th><th>Rule</th><th class="num">YTD accrued</th><th class="num">YTD used</th><th class="num">Balance</th></tr></thead><tbody>${pRows}</tbody></table></div>
+        ${lRows ? `<div class="table-wrap" style="margin-top:10px"><table id="leaveLedgerTable"><thead><tr><th>Date</th><th>Employee</th><th>Activity</th><th class="num">Delta</th><th class="num">Balance after</th><th>Note</th></tr></thead><tbody>${lRows}</tbody></table></div>` : ''}
+        <details style="margin-top:10px"><summary class="muted" style="cursor:pointer;font-size:12px">CSV leave balances</summary><textarea class="remit-csv" id="leaveCsvText" readonly aria-label="Leave balances CSV">${esc(csv)}</textarea></details>`;
+    } catch (e) { msg(e.message, true); }
+  });
+}
+
+/* ── Contractor 1099-NEC worksheet & payments (Backlog Item 9) ─────────── */
+function openNecPayDialog() {
+  const contractors = (state.employees || []).filter((e) => (e.worker_type || 'w2') === '1099');
+  $('np_emp').innerHTML = contractors.length
+    ? contractors.map((e) => `<option value="${esc(e.employee_id)}">${esc(e.first_name)} ${esc(e.last_name)}</option>`).join('')
+    : '<option value="">(add a 1099 contractor in Employees first)</option>';
+  $('np_date').value = new Date().toISOString().slice(0, 10);
+  $('np_gross').value = ''; $('np_wh').value = '0'; $('np_ref').value = ''; $('np_desc').value = ''; $('np_err').textContent = '';
+  const dlg = $('necPayDialog');
+  if (dlg && typeof dlg.showModal === 'function') dlg.showModal(); else if (dlg) dlg.setAttribute('open', '');
+}
+function closeNecPayDialog() {
+  const dlg = $('necPayDialog');
+  if (dlg && typeof dlg.close === 'function' && dlg.open) dlg.close(); else if (dlg) dlg.removeAttribute('open');
+}
+async function saveContractorPayment(btn) {
+  await once('nec-save', btn, async () => {
+    $('np_err').textContent = '';
+    try {
+      await api('/contractors/payments', { method: 'POST', body: JSON.stringify({
+        confirm: true, employeeId: $('np_emp').value, paymentDate: $('np_date').value,
+        grossCents: toC($('np_gross').value), fedBackupWhCents: toC($('np_wh').value || 0),
+        method: $('np_method').value, referenceNumber: $('np_ref').value.trim(), description: $('np_desc').value.trim(),
+      }) });
+      closeNecPayDialog(); msg('Contractor payment recorded.'); await load1099Nec();
+    } catch (e) { $('np_err').textContent = e.message; }
+  });
+}
+async function voidContractorPayment(id, btn) {
+  await once('nec-void:' + id, btn, async () => {
+    try {
+      await api(`/contractors/payments/${encodeURIComponent(id)}/void`, { method: 'POST', body: JSON.stringify({ confirm: true }) });
+      msg('Contractor payment voided.'); await load1099Nec();
+    } catch (e) { msg(e.message, true); }
+  });
+}
+function buildNecCsv(w) {
+  const hdr = ['tax_year', 'contractor', 'tin_last4', 'payment_count', 'box1_nonemployee_comp', 'box4_fed_backup_wh', 'card_1099k_excluded', 'filing_required', 'warnings'];
+  return [hdr.join(',')].concat((w.contractors || []).map((c) => [
+    w.year, c.name, c.tinLast4 || 'MISSING', c.paymentCount, fromC(c.box1NonemployeeCompCents),
+    fromC(c.box4FedTaxWithheldCents), fromC(c.cardExcludedCents), c.filingRequired ? 'yes' : 'no', (c.warnings || []).join('; '),
+  ].map(csvCell).join(','))).join('\n');
+}
+async function copyNecCsv() {
+  if (!state.lastNec || !state.lastNec.contractors.length) return;
+  const csv = buildNecCsv(state.lastNec);
+  try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(csv); msg('1099-NEC CSV copied.'); return; } } catch { /* fallback */ }
+  const el = $('necCsvText'); if (el) { el.focus(); el.select(); } msg('1099-NEC CSV is ready below to copy.');
+}
+async function load1099Nec(btn) {
+  await once('nec-load', btn, async () => {
+    try {
+      const year = Number($('necYear')?.value) || Number($('taxYear')?.textContent) || 2026;
+      const w = await api(`/contractors/1099-nec?year=${encodeURIComponent(year)}`);
+      state.lastNec = w;
+      if ($('copyNecCsvBtn')) $('copyNecCsvBtn').disabled = !w.contractors.length;
+      if (!w.contractors.length) { $('necOut').innerHTML = `<div class="muted">No 1099 contractors on file for ${esc(w.year)}.</div>`; return; }
+      const cRows = w.contractors.map((c) => `<tr>
+        <td>${esc(c.name)}<div class="muted" style="font-size:11px">TIN: ${c.tinLast4 ? '•••-••-' + esc(c.tinLast4) : '<span class="err">missing</span>'}${(c.warnings || []).length ? ' · ' + esc(c.warnings.join('; ')) : ''}</div></td>
+        <td>${c.filingRequired ? '<span class="chip warn">1099-NEC required</span>' : '<span class="chip draft">Below $600</span>'}</td>
+        <td class="num">${c.paymentCount}</td><td class="num"><b>${fmt$(c.box1NonemployeeCompCents)}</b></td>
+        <td class="num">${fmt$(c.box4FedTaxWithheldCents)}</td><td class="num">${fmt$(c.cardExcludedCents)}</td></tr>`).join('');
+      const pRows = (w.payments || []).map((p) => `<tr><td>${esc(p.paymentDate)}</td><td>${esc(p.contractorName)}</td>
+        <td>${esc(p.method.toUpperCase())}${p.referenceNumber ? ' · ' + esc(p.referenceNumber) : ''}</td>
+        <td class="num">${fmt$(p.grossCents)}</td><td class="num">${fmt$(p.fedBackupWhCents)}</td>
+        <td>${p.voided ? '<span class="chip draft">Voided</span>' : `<button type="button" class="btn ghost" data-nec-void="${esc(p.paymentId)}" style="padding:4px 8px;font-size:12px" onclick="voidContractorPayment('${esc(p.paymentId)}', this)">Void</button>`}</td></tr>`).join('');
+      const csv = buildNecCsv(w);
+      $('necOut').innerHTML = `<div class="kpis"><div class="kpi"><div class="l">Reportable (&ge;$600 / WH)</div><div class="v">${w.summary.reportableCount} / ${w.summary.totalContractors}</div></div>
+        <div class="kpi"><div class="l">Total Box 1</div><div class="v">${fmt$(w.summary.totalBox1Cents)}</div></div>
+        <div class="kpi"><div class="l">Total Box 4 WH</div><div class="v">${fmt$(w.summary.totalBox4Cents)}</div></div>
+        <div class="kpi"><div class="l">Missing W-9</div><div class="v">${w.summary.missingW9Count}</div></div></div>
+        <div class="table-wrap" style="margin-top:10px"><table id="necSummaryTable"><thead><tr><th>Contractor</th><th>Status</th><th class="num">Pmts</th><th class="num">Box 1 NEC</th><th class="num">Box 4 WH</th><th class="num">Card (1099-K)</th></tr></thead><tbody>${cRows}</tbody></table></div>
+        ${pRows ? `<div class="table-wrap" style="margin-top:10px"><table id="necPaymentsTable"><thead><tr><th>Date</th><th>Contractor</th><th>Method / Ref</th><th class="num">Gross</th><th class="num">Backup WH</th><th>Action</th></tr></thead><tbody>${pRows}</tbody></table></div>` : ''}
+        <div class="muted" style="font-size:11px;margin-top:6px">${esc(w.basis)}</div>
+        <details style="margin-top:10px"><summary class="muted" style="cursor:pointer;font-size:12px">CSV 1099-NEC worksheet</summary><textarea class="remit-csv" id="necCsvText" readonly aria-label="1099-NEC worksheet CSV">${esc(csv)}</textarea></details>`;
+    } catch (e) { msg(e.message, true); }
+  });
+}
+
+/* ── Employer 401(k) match, benefit premiums & workers' comp (Item 9) ──── */
+state.lastEmpBen = null;
+function syncEmpBenFields() {
+  const kind = $('eb_kind')?.value || 'k401_match';
+  $('eb_k401Fields').style.display = kind === 'k401_match' ? '' : 'none';
+  $('eb_premFields').style.display = kind === 'benefit_premium' ? '' : 'none';
+  $('eb_wcFields').style.display = kind === 'workers_comp' ? '' : 'none';
+}
+function openEmpBenDialog() {
+  const w2 = (state.employees || []).filter((e) => (e.worker_type || 'w2') === 'w2');
+  $('eb_emp').innerHTML = w2.length ? w2.map((e) => `<option value="${esc(e.employee_id)}">${esc(e.first_name)} ${esc(e.last_name)}</option>`).join('') : '<option value="">(no W-2 employees)</option>';
+  $('eb_name').value = ''; $('eb_code').value = ''; $('eb_err').textContent = '';
+  syncEmpBenFields();
+  const dlg = $('empBenDialog');
+  if (dlg && typeof dlg.showModal === 'function') dlg.showModal(); else if (dlg) dlg.setAttribute('open', '');
+}
+function closeEmpBenDialog() {
+  const dlg = $('empBenDialog');
+  if (dlg && typeof dlg.close === 'function' && dlg.open) dlg.close(); else if (dlg) dlg.removeAttribute('open');
+}
+async function saveEmployerPlan(btn) {
+  await once('eb-save', btn, async () => {
+    $('eb_err').textContent = '';
+    try {
+      await api('/employer-benefits/plans', { method: 'POST', body: JSON.stringify({
+        confirm: true, employeeId: $('eb_emp').value, planKind: $('eb_kind').value,
+        planName: $('eb_name').value.trim(), classCode: $('eb_code').value.trim(),
+        matchTier1Pct: Number($('eb_t1pct').value || 0), matchTier1CapPct: Number($('eb_t1cap').value || 0),
+        matchTier2Pct: Number($('eb_t2pct').value || 0), matchTier2CapPct: Number($('eb_t2cap').value || 0),
+        employerPremiumCents: toC($('eb_prem').value || 0),
+        wcRatePer100: Number($('eb_wcRate').value || 0), wcExpMod: Number($('eb_wcMod').value || 1),
+        wcExcludeOtPremium: Boolean($('eb_wcExclOt').checked),
+      }) });
+      closeEmpBenDialog(); msg('Employer benefit plan saved.'); await loadEmployerBenefits();
+    } catch (e) { $('eb_err').textContent = e.message; }
+  });
+}
+async function deleteEmployerPlan(planId, btn) {
+  await once('eb-del:' + planId, btn, async () => {
+    try {
+      await api(`/employer-benefits/plans/${encodeURIComponent(planId)}`, { method: 'DELETE', body: JSON.stringify({ confirm: true }) });
+      msg('Employer benefit plan removed.'); await loadEmployerBenefits();
+    } catch (e) { msg(e.message, true); }
+  });
+}
+function buildEmployerBenefitsCsv(r) {
+  const hdr = ['tax_year', 'employee', 'paychecks', 'gross', 'emp_deferral', 'k401_match', 'employer_premiums', 'wc_remuneration', 'workers_comp', 'total_employer_benefits'];
+  return [hdr.join(',')].concat((r.employees || []).map((e) => [
+    r.year, e.employeeName, e.paychecksCount, fromC(e.grossCents), fromC(e.employeeDeferralCents),
+    fromC(e.k401MatchCents), fromC(e.employerPremiumCents), fromC(e.wcRemunerationCents),
+    fromC(e.workersCompCents), fromC(e.totalEmployerBenefitsCents),
+  ].map(csvCell).join(','))).join('\n');
+}
+async function copyEmployerBenefitsCsv() {
+  if (!state.lastEmpBen || !state.lastEmpBen.employees.length) return;
+  const csv = buildEmployerBenefitsCsv(state.lastEmpBen);
+  try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(csv); msg('Employer benefits CSV copied.'); return; } } catch { /* fallback */ }
+  const el = $('empBenCsvText'); if (el) { el.focus(); el.select(); } msg('Employer benefits CSV is ready below to copy.');
+}
+async function loadEmployerBenefits(btn) {
+  await once('eb-load', btn, async () => {
+    try {
+      const year = Number($('ebYear')?.value) || Number($('taxYear')?.textContent) || 2026;
+      const r = await api(`/reports/employer-benefits?year=${encodeURIComponent(year)}`);
+      state.lastEmpBen = r;
+      if ($('copyEmpBenCsvBtn')) $('copyEmpBenCsvBtn').disabled = !r.employees.length;
+      if (!r.plans.length) { $('empBenOut').innerHTML = `<div class="muted">No employer 401(k) match, benefit premium, or workers' comp plans configured for ${esc(r.year)}.</div>`; return; }
+      const pRows = r.plans.map((p) => `<tr><td>${esc(p.employeeName)}</td><td>${esc(p.planName)}</td>
+        <td><span class="chip draft">${esc(p.planKind)}</span>${p.classCode ? ' · ' + esc(p.classCode) : ''}</td>
+        <td>${p.planKind === 'k401_match' ? `${p.matchTier1Pct}% to ${p.matchTier1CapPct}% + ${p.matchTier2Pct}% next ${p.matchTier2CapPct}%` : p.planKind === 'benefit_premium' ? `${fmt$(p.employerPremiumCents)} / period` : `${fmt$(p.wcRatePer100Cents)} / $100 · mod ${(p.wcExpModThousandths / 1000).toFixed(3)}`}</td>
+        <td><button type="button" class="btn ghost" data-eb-del="${esc(p.planId)}" style="padding:4px 8px;font-size:12px" onclick="deleteEmployerPlan('${esc(p.planId)}', this)">Remove</button></td></tr>`).join('');
+      const eRows = (r.employees || []).map((e) => `<tr><td>${esc(e.employeeName)}</td><td class="num">${e.paychecksCount}</td>
+        <td class="num">${fmt$(e.k401MatchCents)}</td><td class="num">${fmt$(e.employerPremiumCents)}</td>
+        <td class="num">${fmt$(e.workersCompCents)}</td><td class="num"><b>${fmt$(e.totalEmployerBenefitsCents)}</b></td></tr>`).join('');
+      const wcRows = (r.workersCompByClass || []).map((w) => `<tr><td>${esc(w.classCode)}</td><td>${esc(w.planName)}</td>
+        <td class="num">${w.employeeCount}</td><td class="num">${fmt$(w.remunerationCents)}</td>
+        <td class="num">${fmt$(w.ratePer100Cents)}</td><td class="num">${w.expMod.toFixed(3)}</td><td class="num"><b>${fmt$(w.premiumCents)}</b></td></tr>`).join('');
+      const csv = buildEmployerBenefitsCsv(r);
+      $('empBenOut').innerHTML = `<div class="kpis"><div class="kpi"><div class="l">401(k) match</div><div class="v">${fmt$(r.summary.totalK401MatchCents)}</div></div>
+        <div class="kpi"><div class="l">Employer premiums</div><div class="v">${fmt$(r.summary.totalEmployerPremiumCents)}</div></div>
+        <div class="kpi"><div class="l">Workers' comp</div><div class="v">${fmt$(r.summary.totalWorkersCompCents)}</div></div>
+        <div class="kpi"><div class="l">Total employer benefits</div><div class="v">${fmt$(r.summary.totalEmployerBenefitsCents)}</div></div></div>
+        <div class="table-wrap" style="margin-top:10px"><table id="empBenPlansTable"><thead><tr><th>Employee</th><th>Plan</th><th>Kind / Code</th><th>Terms</th><th>Action</th></tr></thead><tbody>${pRows}</tbody></table></div>
+        ${eRows ? `<div class="table-wrap" style="margin-top:10px"><table id="empBenTable"><thead><tr><th>Employee</th><th class="num">Checks</th><th class="num">401(k) match</th><th class="num">Benefit premiums</th><th class="num">Workers' comp</th><th class="num">Total</th></tr></thead><tbody>${eRows}</tbody></table></div>` : ''}
+        ${wcRows ? `<div class="table-wrap" style="margin-top:10px"><table id="wcClassTable"><thead><tr><th>WC Class</th><th>Description</th><th class="num">Workers</th><th class="num">Subject payroll</th><th class="num">Rate/$100</th><th class="num">Mod</th><th class="num">Premium</th></tr></thead><tbody>${wcRows}</tbody></table></div>` : ''}
+        <div class="muted" style="font-size:11px;margin-top:6px">${esc(r.basis)}</div>
+        ${eRows ? `<details style="margin-top:10px"><summary class="muted" style="cursor:pointer;font-size:12px">CSV employer benefits</summary><textarea class="remit-csv" id="empBenCsvText" readonly aria-label="Employer benefits CSV">${esc(csv)}</textarea></details>` : ''}`;
+    } catch (e) { msg(e.message, true); }
+  });
+}
+
+/* ── state withholding catalog & live preview ─────────────────────────── */
+state.lastStateCatalog = null;
+function buildStateCatalogCsv(r) {
+  const hdr = ['tax_year', 'state_code', 'state_name', 'method', 'rate_pct', 'allowance_usd', 'round_to_dollar', 'source'];
+  return [hdr.join(',')].concat((r.catalog || []).map((s) => [
+    r.taxYear, s.code, s.name, s.kind, s.ratePct === null ? 'brackets' : s.ratePct,
+    fromC(s.allowanceValueCents || 0), s.roundToDollar ? 'yes' : 'no', s.source,
+  ].map(csvCell).join(','))).join('\n');
+}
+async function copyStateCatalogCsv() {
+  if (!state.lastStateCatalog || !(state.lastStateCatalog.catalog || []).length) return;
+  const csv = buildStateCatalogCsv(state.lastStateCatalog);
+  try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(csv); msg('State withholding table CSV copied.'); return; } } catch { /* fallback */ }
+  const el = $('stateCatalogCsvText'); if (el) { el.focus(); el.select(); } msg('State withholding CSV is ready below to copy.');
+}
+async function previewStateTax(btn) {
+  await once('st-preview', btn, async () => {
+    try {
+      const r = await api('/states/preview', { method: 'POST', body: JSON.stringify({
+        stateCode: $('st_code').value, payFrequency: $('st_freq').value,
+        taxablePeriodCents: toC($('st_wages').value || 0), filingStatus: $('st_status').value,
+        step2: Boolean($('st_step2').checked), allowances: Number($('st_allow').value || 0),
+        manualRatePct: Number($('st_manual').value || 0),
+      }) });
+      const warn = (r.warnings || []).length
+        ? `<div class="notice warn" style="margin-top:8px">${r.warnings.map((w) => `<div><b>Warning:</b> ${esc(w)}</div>`).join('')}</div>` : '';
+      $('stateTaxPreviewOut').innerHTML = `<div class="kpis">
+        <div class="kpi"><div class="l">Per-period (${esc(r.stateCode)})</div><div class="v" id="stPrevPeriod">${fmt$(r.withholdingCents)}</div></div>
+        <div class="kpi"><div class="l">Annualized (${r.periodsPerYear}/yr)</div><div class="v">${fmt$(r.annualizedWithholdingCents)}</div></div>
+        <div class="kpi"><div class="l">Effective rate</div><div class="v">${Number(r.effectiveRatePct || 0).toFixed(2)}%</div></div>
+        <div class="kpi"><div class="l">Coverage</div><div class="v">${r.supported ? `<span class="ok">Verified (${esc(r.kind)})</span>` : '<span class="err">Manual fallback</span>'}</div></div></div>
+        ${warn}<div class="muted" style="font-size:12px;margin-top:8px">${esc(r.note)}</div>
+        <div class="muted" style="font-size:11px;margin-top:4px">Source: ${esc(r.source)}</div>`;
+    } catch (e) { msg(e.message, true); }
+  });
+}
+async function loadStateCatalog(btn) {
+  await once('st-catalog', btn, async () => {
+    try {
+      const r = await api('/states');
+      state.lastStateCatalog = r;
+      const cat = r.catalog || []; const unsup = r.unsupported || [];
+      if ($('copyStateCatalogCsvBtn')) $('copyStateCatalogCsvBtn').disabled = !cat.length;
+      const taxed = cat.filter((s) => s.kind !== 'none').length;
+      const rows = cat.map((s) => {
+        const rate = s.kind === 'none' ? '0% (no wage tax)' : s.kind === 'flat' ? `${s.ratePct}% flat` : 'Progressive brackets';
+        const allow = s.allowanceCreditCents ? `${fmt$(s.allowanceCreditCents)} credit / allowance`
+          : s.allowanceValueCents ? `${fmt$(s.allowanceValueCents)} / allowance` : 'None';
+        return `<tr><td><b>${esc(s.code)}</b></td><td>${esc(s.name)}</td><td><span class="chip paid">${esc(rate)}</span></td>
+          <td>${esc(allow)}${s.roundToDollar ? ' · nearest $1' : ''}</td><td style="font-size:12px">${esc(s.source)}</td></tr>`;
+      }).join('');
+      const deferRows = unsup.map((u) => `<tr><td><b>${esc(u.code)}</b></td><td>${esc(u.reason)}</td><td style="font-size:12px">${esc(u.source)}</td></tr>`).join('');
+      const csv = buildStateCatalogCsv(r);
+      $('stateCatalogOut').innerHTML = `<div class="kpis">
+        <div class="kpi"><div class="l">Verified states (${esc(r.taxYear)})</div><div class="v">${cat.length}</div></div>
+        <div class="kpi"><div class="l">Taxed tables</div><div class="v">${taxed}</div></div>
+        <div class="kpi"><div class="l">No wage tax</div><div class="v">${cat.length - taxed}</div></div>
+        <div class="kpi"><div class="l">Deliberately deferred</div><div class="v">${unsup.length}</div></div></div>
+        <div class="table-wrap" style="margin-top:10px"><table id="stateCatalogTable"><thead><tr><th>Code</th><th>State</th><th>Method</th><th>Allowances &amp; rounding</th><th>Primary source</th></tr></thead><tbody>${rows}</tbody></table></div>
+        ${deferRows ? `<div class="table-wrap" style="margin-top:10px"><table id="stateDeferredTable"><thead><tr><th>Deferred</th><th>Why not shipped</th><th>Source</th></tr></thead><tbody>${deferRows}</tbody></table></div>` : ''}
+        <details style="margin-top:10px"><summary class="muted" style="cursor:pointer;font-size:12px">CSV state withholding tables</summary><textarea class="remit-csv" id="stateCatalogCsvText" readonly aria-label="State withholding tables CSV">${esc(csv)}</textarea></details>`;
+    } catch (e) { msg(e.message, true); }
+  });
+}
+
+function appendEmpLocalJurisdiction(sel) {
+  const code = (sel.value || '').trim().toUpperCase();
+  if (!code) return;
+  const inp = $('e_local_jurisdictions');
+  const cur = (inp.value || '').split(/[,;\s]+/).map((s) => s.trim().toUpperCase()).filter(Boolean);
+  if (!cur.includes(code)) cur.push(code);
+  inp.value = cur.join(', ');
+  sel.value = '';
+}
+function applyLocalPreset(sel) {
+  if (!sel.value) return;
+  const [codes, st] = sel.value.split('|');
+  $('lt_jurisdictions').value = codes || '';
+  if (st) $('lt_state').value = st;
+  sel.value = '';
+}
+function buildLocalCatalogCsv(data) {
+  const header = ['code', 'name', 'state', 'category', 'rate_pct', 'wage_base', 'annual_max', 'primary_source'];
+  return [header.join(',')].concat((data.jurisdictions || []).map((j) => [
+    j.code, j.name, j.state, j.category,
+    j.ratePct == null ? (j.kind === 'flat_weekly' ? 'flat_weekly' : j.kind === 'flat_monthly' ? 'flat_monthly' : j.kind === 'flat_annual' ? 'flat_annual' : 'progressive') : j.ratePct,
+    j.wageBaseCents == null ? 'uncapped' : (j.wageBaseCents / 100).toFixed(2),
+    j.annualMaxCents == null ? '' : (j.annualMaxCents / 100).toFixed(2), j.source || '',
+  ].map(csvCell).join(','))).join('\n');
+}
+async function copyLocalCatalogCsv() {
+  const list = getFilteredLocalJurisdictions();
+  if (!list.length) return;
+  const csv = buildLocalCatalogCsv({ jurisdictions: list });
+  try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(csv); msg('Local/SDI/PFML table CSV copied.'); return; } } catch { /* fallback */ }
+  const el = $('localCatalogCsvText'); if (el) { el.focus(); el.select(); } msg('Local/SDI/PFML CSV is ready below to copy.');
+}
+async function previewLocalTax(btn) {
+  await once('lt-preview', btn, async () => {
+    try {
+      const r = await api('/local-taxes/preview', { method: 'POST', body: JSON.stringify({
+        jurisdictions: $('lt_jurisdictions').value, payFrequency: $('lt_freq').value,
+        taxablePeriodCents: toC($('lt_wages').value || 0), ytdWagesCents: toC($('lt_ytd').value || 0),
+        filingStatus: $('lt_status').value, allowances: Number($('lt_allow').value || 0),
+        stateCode: ($('lt_state').value || '').trim().toUpperCase(), payDate: $('lt_paydate').value || '2026-07-15',
+      }) });
+      const warn = (r.warnings || []).length
+        ? `<div class="notice warn" style="margin-top:8px">${r.warnings.map((w) => `<div><b>Warning:</b> ${esc(w)}</div>`).join('')}</div>` : '';
+      const rows = (r.items || []).map((it) => `<tr><td><b>${esc(it.code)}</b></td><td>${esc(it.name)}</td><td>${esc(it.category)}</td>
+        <td>${fmt$(it.taxableWagesCents)}</td><td><b>${fmt$(it.cents)}</b>${it.capped ? ' <span class="chip">capped</span>' : ''}</td>
+        <td>${it.supported ? '<span class="ok">Verified</span>' : '<span class="err">Unmodelled</span>'}</td><td style="font-size:12px">${esc(it.source || it.note)}</td></tr>`).join('');
+      $('localTaxPreviewOut').innerHTML = `<div class="kpis">
+        <div class="kpi"><div class="l">Total per period</div><div class="v" id="ltPrevPeriod">${fmt$(r.totalCents)}</div></div>
+        <div class="kpi"><div class="l">Annualized (${r.periodsPerYear}/yr)</div><div class="v">${fmt$(r.annualizedTotalCents)}</div></div>
+        <div class="kpi"><div class="l">Effective rate</div><div class="v">${Number(r.effectiveRatePct || 0).toFixed(2)}%</div></div>
+        <div class="kpi"><div class="l">Jurisdictions</div><div class="v">${(r.items || []).length}</div></div></div>
+        ${warn}${rows ? `<div class="table-wrap" style="margin-top:10px"><table id="localPreviewTable"><thead><tr><th>Code</th><th>Jurisdiction</th><th>Type</th><th>Taxable</th><th>Withheld</th><th>Status</th><th>Citation</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}`;
+    } catch (e) { msg(e.message, true); }
+  });
+}
+function getFilteredLocalJurisdictions() {
+  const full = (state.lastLocalCatalog && state.lastLocalCatalog.jurisdictions) || [];
+  const st = ($('lt_filter_state') ? $('lt_filter_state').value : '').trim().toUpperCase();
+  const cat = ($('lt_filter_category') ? $('lt_filter_category').value : '').trim().toLowerCase();
+  const q = ($('lt_filter_q') ? $('lt_filter_q').value : '').trim().toLowerCase();
+  return full.filter((j) => (!st || j.state === st)
+    && (!cat || j.category === cat)
+    && (!q || `${j.code} ${j.name} ${j.state} ${j.source || ''}`.toLowerCase().includes(q)));
+}
+function syncLocalCatalogDownloadLink() {
+  const link = $('downloadLocalCatalogCsvBtn');
+  if (!link) return;
+  const qs = new URLSearchParams();
+  qs.set('payDate', ($('lt_paydate') && $('lt_paydate').value) || '2026-07-15');
+  const st = ($('lt_filter_state') ? $('lt_filter_state').value : '').trim().toUpperCase();
+  const cat = ($('lt_filter_category') ? $('lt_filter_category').value : '').trim().toLowerCase();
+  const q = ($('lt_filter_q') ? $('lt_filter_q').value : '').trim();
+  if (st) qs.set('state', st);
+  if (cat) qs.set('category', cat);
+  if (q) qs.set('q', q);
+  link.href = `/api/payroll/local-taxes/csv?${qs.toString()}`;
+}
+function formatLocalRateLabel(j) {
+  if (j.kind === 'flat_weekly') return 'Flat weekly CSF';
+  if (j.kind === 'flat_monthly') return 'Flat monthly OPT';
+  if (j.kind === 'flat_annual') return 'Flat annual ($52/yr)';
+  if (j.ratePct == null) return j.code === 'NY_NYC' ? 'Progressive (NYS-50-T-NYC)' : 'Progressive (tiered brackets)';
+  return j.kind === 'surcharge_state' ? `${j.ratePct}% of state tax` : `${j.ratePct}%`;
+}
+function applyLocalCoverageFilter(stateCode, category) {
+  if ($('lt_filter_state')) $('lt_filter_state').value = stateCode || '';
+  if ($('lt_filter_category')) $('lt_filter_category').value = category || '';
+  if ($('lt_filter_q')) $('lt_filter_q').value = '';
+  renderLocalCatalogTable();
+}
+function buildLocalCoverageBar(full) {
+  const count = (st) => full.filter((j) => j.state === st).length;
+  const sdiCount = full.filter((j) => ['sdi', 'pfml', 'ltc'].includes(j.category)).length;
+  const activeState = ($('lt_filter_state') ? $('lt_filter_state').value : '').trim().toUpperCase();
+  const activeCat = ($('lt_filter_category') ? $('lt_filter_category').value : '').trim().toLowerCase();
+  const mkChip = (id, text, active, onClick) => domEl('button', {
+    type: 'button', id, className: active ? 'btn primary' : 'btn ghost',
+    style: 'min-height:44px', 'aria-pressed': active ? 'true' : 'false', onClick, text,
+  });
+  return domEl('div', { className: 'row', id: 'localCoverageBar', style: 'margin-top:8px;flex-wrap:wrap;gap:8px' },
+    mkChip('ltCovAllBtn', `All (${full.length})`, !activeState && !activeCat, () => applyLocalCoverageFilter('', '')),
+    mkChip('ltCovCoBtn', `CO · All 4 OPT + FAMLI (${count('CO')})`, activeState === 'CO' && !activeCat, () => applyLocalCoverageFilter('CO', '')),
+    mkChip('ltCovInBtn', `IN · All ${count('IN')} counties`, activeState === 'IN' && !activeCat, () => applyLocalCoverageFilter('IN', '')),
+    mkChip('ltCovMdBtn', `MD · All ${count('MD')} (24 + NR)`, activeState === 'MD' && !activeCat, () => applyLocalCoverageFilter('MD', '')),
+    mkChip('ltCovMiBtn', `MI · All 24 cities (${count('MI')})`, activeState === 'MI' && !activeCat, () => applyLocalCoverageFilter('MI', '')),
+    mkChip('ltCovMoBtn', `MO · All 2 cities (${count('MO')})`, activeState === 'MO' && !activeCat, () => applyLocalCoverageFilter('MO', '')),
+    mkChip('ltCovDeBtn', `DE · Wilmington + PFML (${count('DE')})`, activeState === 'DE' && !activeCat, () => applyLocalCoverageFilter('DE', '')),
+    mkChip('ltCovOrBtn', `OR · STT + Metro (${count('OR')})`, activeState === 'OR' && !activeCat, () => applyLocalCoverageFilter('OR', '')),
+    mkChip('ltCovWvBtn', `WV · All 8 CSFs (${count('WV')})`, activeState === 'WV' && !activeCat, () => applyLocalCoverageFilter('WV', '')),
+    mkChip('ltCovKyBtn', `KY · Cities & counties (${count('KY')})`, activeState === 'KY' && !activeCat, () => applyLocalCoverageFilter('KY', '')),
+    mkChip('ltCovPaBtn', `PA · Act 32 & LST (${count('PA')})`, activeState === 'PA' && !activeCat, () => applyLocalCoverageFilter('PA', '')),
+    mkChip('ltCovOhBtn', `OH · RITA & cities (${count('OH')})`, activeState === 'OH' && !activeCat, () => applyLocalCoverageFilter('OH', '')),
+    mkChip('ltCovAlBtn', `AL · Occupational (${count('AL')})`, activeState === 'AL' && !activeCat, () => applyLocalCoverageFilter('AL', '')),
+    mkChip('ltCovSdiBtn', `SDI / PFML (${sdiCount})`, !activeState && activeCat === 'pfml', () => applyLocalCoverageFilter('', 'pfml')));
+}
+function renderLocalCatalogTable() {
+  syncLocalCatalogDownloadLink();
+  const out = $('localCatalogOut');
+  if (!out || !state.lastLocalCatalog) return;
+  const list = getFilteredLocalJurisdictions();
+  const full = state.lastLocalCatalog.jurisdictions || [];
+  if ($('copyLocalCatalogCsvBtn')) $('copyLocalCatalogCsvBtn').disabled = !list.length;
+  const sdiCount = list.filter((j) => ['sdi', 'pfml', 'ltc'].includes(j.category)).length;
+  const covBar = buildLocalCoverageBar(full);
+  const kpis = domEl('div', { className: 'kpis', style: 'margin-top:10px' },
+    domEl('div', { className: 'kpi' }, domEl('div', { className: 'l', text: `Verified jurisdictions (${state.lastLocalCatalog.taxYear})` }),
+      domEl('div', { className: 'v', id: 'localCatalogCount', text: list.length === full.length ? String(list.length) : `${list.length} / ${full.length}` })),
+    domEl('div', { className: 'kpi' }, domEl('div', { className: 'l', text: 'SDI / PFML / LTC' }), domEl('div', { className: 'v', text: String(sdiCount) })),
+    domEl('div', { className: 'kpi' }, domEl('div', { className: 'l', text: 'City & county' }), domEl('div', { className: 'v', text: String(list.length - sdiCount) })));
+  const rowNodes = list.map((j) => {
+    const cap = j.wageBaseCents ? `Up to ${fmt$(j.wageBaseCents)}` : j.annualMaxCents ? `Max ${fmt$(j.annualMaxCents)}/yr` : 'Uncapped';
+    return domEl('tr', null,
+      domEl('td', null, domEl('b', { text: j.code })),
+      domEl('td', { text: j.name }),
+      domEl('td', null, domEl('span', { className: 'chip paid', text: j.category })),
+      domEl('td', { text: formatLocalRateLabel(j) }),
+      domEl('td', { text: cap }),
+      domEl('td', { style: 'font-size:12px', text: j.source || '' }));
+  });
+  const tableWrap = buildSafeTable('localTaxCatalogTable', ['Code', 'Jurisdiction', 'Type', 'Rate', 'Wage cap / max', 'Primary source'], rowNodes);
+  tableWrap.style.marginTop = '10px';
+  const csv = buildLocalCatalogCsv({ jurisdictions: list });
+  const csvBox = domEl('details', { style: 'margin-top:10px' },
+    domEl('summary', { className: 'muted', style: 'cursor:pointer;font-size:12px', text: 'CSV local/SDI/PFML tables' }),
+    domEl('textarea', { className: 'remit-csv', id: 'localCatalogCsvText', readonly: true, 'aria-label': 'Local and statutory tax tables CSV', text: csv }));
+  out.replaceChildren(covBar, kpis, tableWrap, csvBox);
+}
+async function loadLocalCatalog(btn) {
+  await once('lt-catalog', btn, async () => {
+    try {
+      const r = await api('/local-taxes?payDate=' + encodeURIComponent($('lt_paydate').value || '2026-07-15'));
+      state.lastLocalCatalog = r;
+      if ($('localCatalogFilterRow')) $('localCatalogFilterRow').hidden = false;
+      renderLocalCatalogTable();
+    } catch (e) { msg(e.message, true); }
+  });
+}
+
+/* ── employee self-service (backlog item 5, zero innerHTML) ──────────── */
+const ssState = { profile: null, grants: [], myStubs: [], myW2: [], pendingRevokeGrant: null, showingPortal: false };
+
+function domEl(tag, attrs, ...children) {
+  const node = document.createElement(tag);
+  if (attrs) {
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k === 'className') node.className = v;
+      else if (k === 'text') node.textContent = String(v);
+      else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2).toLowerCase(), v);
+      else node.setAttribute(k, v === true ? '' : String(v));
+    }
+  }
+  for (const ch of children) {
+    if (ch === undefined || ch === null || ch === false) continue;
+    node.append(typeof ch === 'string' || typeof ch === 'number' ? document.createTextNode(String(ch)) : ch);
+  }
+  return node;
+}
+
+function buildSafeTable(id, headers, rowNodes) {
+  const thead = domEl('thead', null, domEl('tr', null, ...headers.map((h) => domEl('th', { text: h }))));
+  const tbody = domEl('tbody', null, ...rowNodes);
+  return domEl('div', { className: 'table-wrap' }, domEl('table', { id }, thead, tbody));
+}
+
+function renderSelfServiceGrants(grants) {
+  const out = $('ssGrantsOut');
+  if (!out) return;
+  if (!grants.length) {
+    out.replaceChildren(domEl('div', { className: 'muted', text: 'No employees invited to self-service yet.' }));
+    return;
+  }
+  const rows = grants.map((g) => {
+    const name = `${g.first_name || ''} ${g.last_name || ''}`.trim() || g.employee_id;
+    const isActive = g.status === 'active';
+    const years = Array.isArray(g.w2_years) && g.w2_years.length ? g.w2_years.join(', ') : 'None';
+    const actions = domEl('div', { className: 'row', style: 'gap:6px;flex-wrap:wrap' });
+    if (isActive) {
+      actions.append(
+        domEl('button', { type: 'button', className: 'btn ghost ss-tap-btn', text: 'Sync', onClick: (ev) => syncSsGrant(g.grant_id, ev.currentTarget) }),
+        domEl('button', { type: 'button', className: 'btn ghost ss-tap-btn', text: 'Revoke', onClick: () => openSsRevokeDialog(g) }),
+      );
+    } else {
+      actions.append(domEl('span', { className: 'muted', text: 'Revoked' }));
+    }
+    return domEl('tr', null,
+      domEl('td', { text: name }),
+      domEl('td', { text: g.employee_sub_preview || '' }),
+      domEl('td', null, domEl('span', { className: `chip ${isActive ? 'paid' : 'void'}`, text: g.status })),
+      domEl('td', { text: String(g.stub_count ?? 0) }),
+      domEl('td', { text: years }),
+      domEl('td', null, actions),
+    );
+  });
+  out.replaceChildren(buildSafeTable('ssGrantsTable', ['Employee', 'Account ID', 'Status', 'Stubs', 'W-2 years', 'Actions'], rows));
+}
+
+async function loadSelfServiceGrants() {
+  const out = $('ssGrantsOut');
+  if (!out) return;
+  try {
+    const r = await api('/self-service/grants');
+    ssState.grants = r.grants || [];
+    renderSelfServiceGrants(ssState.grants);
+  } catch (e) {
+    if (e.status === 404 || e.status === 403) {
+      out.replaceChildren(domEl('div', { className: 'muted', text: 'Self-service grant list is unavailable.' }));
+    } else {
+      out.replaceChildren(domEl('div', { className: 'err', text: e.message }));
+    }
+  }
+}
+
+function openSsInviteDialog() {
+  const sel = $('ss_emp');
+  if (!sel) return;
+  sel.replaceChildren(...(state.employees || []).map((e) => domEl('option', { value: e.employee_id, text: `${e.first_name} ${e.last_name}` })));
+  $('ss_sub').value = '';
+  $('ss_confirm').checked = false;
+  $('ssInviteDialog').showModal();
+}
+
+async function submitSsInvite(btn) {
+  await once('ss-invite', btn, async () => {
+    const employeeId = $('ss_emp').value;
+    const employeeSub = $('ss_sub').value.trim();
+    if (!$('ss_confirm').checked) { msg('Check the confirmation box before inviting an employee.', true); return; }
+    try {
+      const r = await api('/self-service/grants', {
+        method: 'POST',
+        body: JSON.stringify({ employeeId, employeeSub, confirm: true }),
+      });
+      $('ssInviteDialog').close();
+      msg(`Self-service invite active: ${r.stubsPublished} stub(s) published.`);
+      await loadSelfServiceGrants();
+    } catch (e) { msg(e.message, true); }
+  });
+}
+
+async function syncSsGrant(grantId, btn) {
+  await once(`ss-sync-${grantId}`, btn, async () => {
+    try {
+      const r = await api(`/self-service/grants/${encodeURIComponent(grantId)}/sync`, { method: 'POST', body: '{}' });
+      msg(`Synced ${r.stubsPublished} pay stub(s) and ${(r.w2YearsPublished || []).length} W-2 year(s).`);
+      await loadSelfServiceGrants();
+    } catch (e) { msg(e.message, true); }
+  });
+}
+
+function openSsRevokeDialog(grant) {
+  ssState.pendingRevokeGrant = grant;
+  const name = `${grant.first_name || ''} ${grant.last_name || ''}`.trim() || grant.employee_id;
+  $('ssRevokeCopy').textContent = `Revoke self-service access for ${name} (${grant.employee_sub_preview || ''})? Their published pay stubs and W-2 statements will be removed immediately.`;
+  $('ss_revokeConfirm').checked = false;
+  $('ssRevokeDialog').showModal();
+}
+
+async function confirmSsRevoke(btn) {
+  const grant = ssState.pendingRevokeGrant;
+  if (!grant) return;
+  if (!$('ss_revokeConfirm').checked) { msg('Check the confirmation box before revoking access.', true); return; }
+  await once('ss-revoke', btn, async () => {
+    try {
+      await api(`/self-service/grants/${encodeURIComponent(grant.grant_id)}`, { method: 'DELETE', body: JSON.stringify({ confirm: true }) });
+      $('ssRevokeDialog').close();
+      ssState.pendingRevokeGrant = null;
+      msg('Employee self-service access revoked and published statements removed.');
+      await loadSelfServiceGrants();
+    } catch (e) { msg(e.message, true); }
+  });
+}
+
+function switchSelfServiceTab(which) {
+  const isStubs = which === 'stubs';
+  $('ssTabStubs').setAttribute('aria-selected', isStubs ? 'true' : 'false');
+  $('ssTabW2').setAttribute('aria-selected', isStubs ? 'false' : 'true');
+  $('ssStubsSection').hidden = !isStubs;
+  $('ssW2Section').hidden = isStubs;
+}
+
+function renderMyStubDetail(stub) {
+  const out = $('ssStubDetail');
+  const d = stub.stub_json || {};
+  const line = d.line || {};
+  const ytd = d.ytd || {};
+  const rows = [
+    ['Gross pay', fmt$(line.grossCents), fmt$(ytd.gross)],
+    ['Pre-tax deductions', fmt$(line.pretaxCents), fmt$(ytd.pretax)],
+    ['Federal income tax', fmt$(line.fitCents), fmt$(ytd.fit)],
+    ['Social Security', fmt$(line.ssCents), fmt$(ytd.ss)],
+    ['Medicare', fmt$((line.medicareCents || 0) + (line.addlMedicareCents || 0)), fmt$(ytd.medicare)],
+    ['State income tax', fmt$(line.stateCents), fmt$(ytd.state)],
+    ['Local / statutory taxes', fmt$(line.localTaxCents), '—'],
+    ...(Array.isArray(line.garnishments) && line.garnishments.length
+      ? line.garnishments.map((g) => [
+        `${g.label}${g.caseNumber ? ` (${g.caseNumber})` : ''}${g.capped ? ' · capped' : ''}`,
+        fmt$(g.appliedCents),
+        g.arrearsAddedCents > 0 ? `Arrears +${fmt$(g.arrearsAddedCents)}` : '—',
+      ])
+      : []),
+    ['Post-tax / garnishments', fmt$((line.posttaxCents || 0) + (line.garnishmentCents || 0)), fmt$(ytd.posttax)],
+    ['Net pay', fmt$(line.netCents), fmt$(ytd.net)],
+  ].map(([label, cur, y]) => domEl('tr', null, domEl('td', { text: label }), domEl('td', { text: cur }), domEl('td', { text: y })));
+  const card = domEl('div', { className: 'panel', id: 'ssStubDetailCard' },
+    domEl('h3', { style: 'margin:0 0 4px', text: `${d.company?.legalName || stub.company_name || ''} — Pay stub` }),
+    domEl('div', { className: 'muted', style: 'font-size:12px;margin-bottom:8px', text: `${stub.employee_name || ''} · Pay date ${fmtD(stub.pay_date)} · Period ${fmtD(stub.period_start)} to ${fmtD(stub.period_end)}` }),
+    buildSafeTable('ssStubDetailTable', ['Item', 'This period', 'Year to date'], rows),
+  );
+  out.replaceChildren(card);
+}
+
+async function viewMyStubDetail(stubId, btn) {
+  await once(`ss-stub-${stubId}`, btn, async () => {
+    try {
+      const r = await api(`/my/stubs/${encodeURIComponent(stubId)}`);
+      renderMyStubDetail(r.stub);
+    } catch (e) { msg(e.message, true); }
+  });
+}
+
+async function loadMyPayStubs() {
+  const out = $('ssStubsList');
+  try {
+    const r = await api('/my/stubs');
+    ssState.myStubs = r.stubs || [];
+    $('ssCopyStubsCsvBtn').disabled = !ssState.myStubs.length;
+    if (!ssState.myStubs.length) {
+      out.replaceChildren(domEl('div', { className: 'muted', text: 'No pay stubs published for your account yet.' }));
+      $('ssStubDetail').replaceChildren();
+      return;
+    }
+    const rows = ssState.myStubs.map((s) => domEl('tr', null,
+      domEl('td', { text: fmtD(s.pay_date) }),
+      domEl('td', { text: `${fmtD(s.period_start)} to ${fmtD(s.period_end)}` }),
+      domEl('td', { text: s.company_name || '' }),
+      domEl('td', { text: fmt$(s.gross_cents) }),
+      domEl('td', { text: fmt$(s.net_cents) }),
+      domEl('td', null, domEl('button', { type: 'button', className: 'btn ghost ss-tap-btn', text: 'View stub', onClick: (ev) => viewMyStubDetail(s.stub_id, ev.currentTarget) })),
+    ));
+    out.replaceChildren(buildSafeTable('ssStubsTable', ['Pay date', 'Period', 'Employer', 'Gross', 'Net', 'Detail'], rows));
+  } catch (e) {
+    out.replaceChildren(domEl('div', { className: 'err', text: e.message }));
+  }
+}
+
+async function loadMyW2Statements() {
+  const out = $('ssW2List');
+  const yr = ($('ssW2Year')?.value || '').replace(/\D/g, '').slice(0, 4);
+  try {
+    const r = await api('/my/w2' + (yr.length === 4 ? `?year=${encodeURIComponent(yr)}` : ''));
+    ssState.myW2 = r.statements || [];
+    $('ssCopyW2CsvBtn').disabled = !ssState.myW2.length;
+    if (!ssState.myW2.length) {
+      out.replaceChildren(domEl('div', { className: 'muted', text: 'No W-2 statements published for your account yet.' }));
+      return;
+    }
+    const cards = ssState.myW2.map((w) => {
+      const d = w.w2_json || {};
+      const b = d.boxes || {};
+      const b12 = d.box12 || {};
+      const rows = [
+        ['Box 1 Wages, tips, other comp', fmt$(b.box1)],
+        ['Box 2 Federal income tax withheld', fmt$(b.box2)],
+        ['Box 3 Social Security wages', fmt$(b.box3)],
+        ['Box 4 Social Security tax withheld', fmt$(b.box4)],
+        ['Box 5 Medicare wages and tips', fmt$(b.box5)],
+        ['Box 6 Medicare tax withheld', fmt$(b.box6)],
+        ['Box 12 D (401k) / TT (OT) / TP (Tips)', `${fmt$(b12.D)} / ${fmt$(b12.TT)} / ${fmt$(b12.TP)}`],
+        ['Box 17 State income tax withheld', fmt$(b.box17)],
+      ].map(([k, v]) => domEl('tr', null, domEl('td', { text: k }), domEl('td', { text: v })));
+      return domEl('div', { className: 'panel', style: 'margin-bottom:10px' },
+        domEl('h3', { style: 'margin:0 0 4px', text: `${w.tax_year} Form W-2 Statement — ${w.company_name || ''}` }),
+        domEl('div', { className: 'muted', style: 'font-size:12px;margin-bottom:8px', text: `${w.employee_name || ''} · SSN ${d.employee?.ssnMasked || 'On file'}` }),
+        buildSafeTable(`ssW2Table_${w.tax_year}`, ['W-2 Box', 'Amount'], rows),
+        domEl('div', { className: 'muted', style: 'font-size:12px;margin-top:8px', text: d.caveat || '' }),
+      );
+    });
+    out.replaceChildren(...cards);
+  } catch (e) {
+    out.replaceChildren(domEl('div', { className: 'err', text: e.message }));
+  }
+}
+
+async function copyMyStubsCsv() {
+  const header = 'PayDate,PeriodStart,PeriodEnd,Employer,Gross,Net';
+  const lines = ssState.myStubs.map((s) => [fmtD(s.pay_date), fmtD(s.period_start), fmtD(s.period_end), s.company_name || '', (Number(s.gross_cents || 0) / 100).toFixed(2), (Number(s.net_cents || 0) / 100).toFixed(2)].map(csvCell).join(','));
+  await copyText([header, ...lines].join('\n'), 'My pay stubs CSV copied.');
+}
+
+async function copyMyW2Csv() {
+  const header = 'TaxYear,Employer,Employee,SSNMasked,Box1Wages,Box2FIT,Box3SSWages,Box4SSTax,Box5MedWages,Box6MedTax,Box17State';
+  const lines = ssState.myW2.map((w) => {
+    const b = w.w2_json?.boxes || {};
+    return [w.tax_year, w.company_name || '', w.employee_name || '', w.w2_json?.employee?.ssnMasked || '',
+      ...[b.box1, b.box2, b.box3, b.box4, b.box5, b.box6, b.box17].map((c) => (Number(c || 0) / 100).toFixed(2)),
+    ].map(csvCell).join(',');
+  });
+  await copyText([header, ...lines].join('\n'), 'My W-2 CSV copied.');
+}
+
+async function refreshMyPortal() {
+  await Promise.all([loadMyPayStubs(), loadMyW2Statements()]);
+}
+
+function setSelfServicePortalVisible(show, selfServiceOnly) {
+  ssState.showingPortal = show;
+  $('selfServicePortal').hidden = !show;
+  const tabs = $('moduleTabs');
+  const phoneBar = $('phoneNavBar');
+  if (tabs) { tabs.hidden = show; tabs.style.display = show ? 'none' : ''; }
+  if (phoneBar) { phoneBar.hidden = show; phoneBar.style.display = show ? 'none' : ''; }
+  document.querySelectorAll('.view').forEach((v) => { v.style.display = show ? 'none' : ''; });
+  if (!show && typeof switchTab === 'function') {
+    const activeTab = document.querySelector('.tab.active')?.dataset?.tab || 'employees';
+    switchTab(activeTab);
+  }
+  const toggleBtn = $('toggleMyPortalBtn');
+  if (toggleBtn && !selfServiceOnly) {
+    toggleBtn.textContent = show ? 'Employer view' : 'My pay stubs & W-2';
+  }
+  if (selfServiceOnly && $('hdrCompany')) $('hdrCompany').textContent = 'Employee self-service';
+}
+
+async function toggleHybridPortal() {
+  const next = !ssState.showingPortal;
+  setSelfServicePortalVisible(next, false);
+  if (next) await refreshMyPortal();
+}
+
+async function checkSelfServiceProfile() {
+  try { return await api('/my/profile'); }
+  catch { return null; }
+}
+
 /* ── boot ─────────────────────────────────────────────────────────────── */
 // The full page only: under an audience view the shared kit paints instead (see the head script).
 if (!window.AppView || !AppView.active()) (async () => {
-  try { await syncSupportedStates(); await loadCompany(); await loadEmployees(); await loadRuns(); openPayrollExportRequest(); }
-  catch (e) { msg(e.status === 401 ? 'Sign in to use Payroll.' : e.message, true); }
+  try {
+    const profile = await checkSelfServiceProfile();
+    ssState.profile = profile;
+    if (profile && profile.selfServiceOnly) {
+      setSelfServicePortalVisible(true, true);
+      await refreshMyPortal();
+      return;
+    }
+    if (profile && profile.mode === 'hybrid' && $('toggleMyPortalBtn')) $('toggleMyPortalBtn').hidden = false;
+    await syncSupportedStates(); await loadCompany(); await loadEmployees(); await loadRuns(); await loadSelfServiceGrants(); openPayrollExportRequest();
+  } catch (e) { msg(e.status === 401 ? 'Sign in to use Payroll.' : e.message, true); }
 })();
 </script>
 <script>

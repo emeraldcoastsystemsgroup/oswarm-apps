@@ -9,6 +9,44 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  z-index: 120;
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 2px solid var(--pm-accent);
+  background: var(--bg-primary, #f8fafc);
+  color: var(--text-primary, #0f172a);
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  left: 12px;
+  outline: 2px solid var(--pm-accent);
+  outline-offset: 2px;
+}
+
+.tabs button:focus-visible,
+.subtabs button:focus-visible,
+.ask input:focus-visible,
+.ask button:focus-visible,
+.row input:focus-visible,
+.row select:focus-visible,
+.btn:focus-visible,
+a.btn:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: 2px;
+}
+
 body {
   margin: 0;
   font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -132,6 +170,29 @@ h3 {
   background: transparent;
   border: 1px solid var(--pm-accent);
   color: inherit;
+}
+
+a.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  box-sizing: border-box;
+}
+
+.cards-filter-row {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.cards-filter-row input {
+  flex: 2 1 180px;
+  min-width: 0;
+}
+
+.cards-filter-row select {
+  flex: 1 1 140px;
+  min-width: 0;
 }
 
 .btn.small {
@@ -350,6 +411,29 @@ h3 {
   gap: 12px;
 }
 
+.cards-summary-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.cards-summary-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid var(--pm-line);
+  border-radius: 999px;
+  background: var(--pm-soft);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.cards-summary-chip strong {
+  color: var(--text-primary, #0f172a);
+}
+
 .biz-card {
   border: 1px solid var(--pm-line);
   border-radius: 12px;
@@ -551,5 +635,17 @@ td {
     flex: 1 1 0;
     min-width: 0;
     font-size: 16px;
+  }
+
+  .ask input,
+  .ask button,
+  .row input,
+  .row select,
+  .teach-bar input,
+  .teach-bar select,
+  .btn,
+  .btn.small,
+  .playbtn {
+    min-height: 44px;
   }
 }

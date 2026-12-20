@@ -152,6 +152,48 @@ bindings:
     allOf:
     - app.open
     - intake.read
+  - id: documents-summary
+    method: GET
+    path: /api/print-ingest/documents/summary
+    allOf:
+    - app.open
+    - intake.read
+  - id: documents-summary-head
+    method: HEAD
+    path: /api/print-ingest/documents/summary
+    allOf:
+    - app.open
+    - intake.read
+  - id: documents-export-csv
+    method: GET
+    path: /api/print-ingest/documents/export.csv
+    allOf:
+    - app.open
+    - intake.read
+  - id: documents-export-csv-head
+    method: HEAD
+    path: /api/print-ingest/documents/export.csv
+    allOf:
+    - app.open
+    - intake.read
+  - id: documents-export-json
+    method: GET
+    path: /api/print-ingest/documents/export.json
+    allOf:
+    - app.open
+    - intake.read
+  - id: documents-export-json-head
+    method: HEAD
+    path: /api/print-ingest/documents/export.json
+    allOf:
+    - app.open
+    - intake.read
+  - id: inbox-export-script
+    method: GET
+    path: /api/print-ingest/ui/inbox-export.mjs
+    allOf:
+    - app.open
+    - intake.read
   - id: app
     method: GET
     path: /api/print-ingest/app

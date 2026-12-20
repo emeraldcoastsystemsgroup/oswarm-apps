@@ -78,6 +78,27 @@ function sqlWithinActiveAge(alias = 'p', maxAgeDays = MAX_ACTIVE_AGE_DAYS) {
   return `(${eff} IS NULL OR ${eff} >= date('now', '-${days} days'))`;
 }
 
+/**
+ * @description SQLite subquery of the ids of `<schema>.postings_corpus` rows inside the active window, read from the
+ *   posted-date and first-seen indexes alone (never a posting's row), for counts over many signals: testing
+ *   sqlWithinActiveAge on each joined posting fetches its whole row, which over 3M signals and a 10.5 GB corpus is a
+ *   random read of most of the file (119 s cold). Dated postings come from idx_corpus_posted's range; postings with no
+ *   posted date (NULL or '') from idx_corpus_seen's range or a NULL first-seen time, as sqlWithinActiveAge counts
+ *   them. The first-seen range compares the engine's date-time text with the cutoff day, which equals
+ *   date(first_seen_at) >= cutoff for every engine-written value (all 3,217,394 on production).
+ * @param {string} schema The attached corpus schema name.
+ * @param {number} maxAgeDays The window in calendar days.
+ * @returns {string} A SELECT of ids, for use inside IN (...).
+ */
+function sqlActivePostingIds(schema = 'corpus', maxAgeDays = MAX_ACTIVE_AGE_DAYS) {
+  if (!/^[a-z_][a-z0-9_]*$/i.test(schema)) throw new Error('invalid corpus schema name');
+  const days = Math.max(1, Math.trunc(Number(maxAgeDays) || MAX_ACTIVE_AGE_DAYS));
+  const cut = `date('now', '-${days} days')`, table = `${schema}.postings_corpus`;
+  return `SELECT id FROM ${table} INDEXED BY idx_corpus_posted WHERE posted_date >= ${cut}
+    UNION ALL SELECT id FROM ${table} INDEXED BY idx_corpus_seen WHERE (first_seen_at >= ${cut} OR first_seen_at IS NULL)
+      AND id IN (SELECT id FROM ${table} INDEXED BY idx_corpus_posted WHERE posted_date IS NULL OR posted_date = '')`;
+}
+
 /** @description PostgreSQL predicate requiring a posting's effective posted date to be within maxAgeDays (or unknown). */
 function sqlWithinActiveAgePg(alias = 'p', maxAgeDays = MAX_ACTIVE_AGE_DAYS) {
   const prefix = alias ? `${alias}.` : '';
@@ -98,5 +119,6 @@ module.exports = {
   isArchivedByAge,
   postedAgeLabel,
   sqlWithinActiveAge,
+  sqlActivePostingIds,
   sqlWithinActiveAgePg,
 };

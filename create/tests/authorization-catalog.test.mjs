@@ -3,7 +3,7 @@
  * Reads the actual package files; js-yaml from the store's pinned gate toolchain. No network, no database.
  */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 
@@ -53,7 +53,7 @@ test('each route-backed tool carries exactly the permissions of the route it cal
   for (const tool of tools) {
     const [method, endpoint] = tool.executor.apiEndpoint.split(' ');
     assert.ok(endpoint.startsWith(MOUNT + '/'), tool.name);
-    const route = httpBinding(method, endpoint.slice(MOUNT.length).replaceAll('{input.id}', 'x'));
+    const route = httpBinding(method, endpoint.slice(MOUNT.length).replace(/\{input\.[^}]+\}/g, 'x'));
     const bound = (catalog.bindings.tools || []).find((b) => b.id === tool.name);
     assert.ok(route && bound, `${tool.name} has a route binding and a tools binding`);
     assert.deepEqual(bound.allOf, route.allOf, `${tool.name} matches ${route.id}`);
@@ -72,5 +72,62 @@ test('an owner deletes their own projects; nothing grants a reach beyond their o
   assert.deepEqual(catalog.resources.projects.scopes, ['own']);
   for (const [name, role] of Object.entries(catalog.roles)) {
     for (const grant of role.grants) assert.equal(grant.scope, 'own', `${name} ${grant.permission} stays own-scoped`);
+  }
+});
+
+test('every concrete HTTP route in create/routes/*.js resolves unambiguously to an authorization.yaml binding', () => {
+  const routesDir = new URL('../routes/', import.meta.url);
+  const literalRe = /router\.(get|post|put|patch|delete)\(\s*['"]([^'"]+)['"]\s*,/g;
+  for (const file of readdirSync(routesDir).filter((f) => f.endsWith('.js'))) {
+    const src = readFileSync(new URL(file, routesDir), 'utf8');
+    let match;
+    while ((match = literalRe.exec(src))) {
+      const method = match[1].toUpperCase();
+      const sample = match[2].replaceAll(/:[a-zA-Z0-9_]+/g, 'sample');
+      const matches = catalog.bindings.http.filter((b) => {
+        const parts = b.path.split('/');
+        const actual = sample.split('/');
+        return b.method === method && parts.length === actual.length
+          && parts.every((part, i) => part === actual[i] || (part.startsWith(':') && actual[i] !== ''));
+      });
+      assert.equal(matches.length, 1, `${file}: ${method} ${match[2]} must have exactly 1 HTTP binding (got ${matches.length})`);
+    }
+  }
+  for (const [method, sample, toolName, viewerAllowed] of [
+    ['GET', '/templates', 'create-list-templates', true],
+    ['POST', '/templates/social-square/projects', 'create-from-template', false],
+    ['POST', '/projects/sample/resize-formats', 'create-resize-formats', false],
+    ['GET', '/project-assets', 'create-list-images', false],
+    ['POST', '/projects/sample/place-image', 'create-place-image', false],
+    ['POST', '/projects/sample/copy', 'create-save-copy', false],
+    ['DELETE', '/projects/sample', 'create-delete-project', false],
+    ['POST', '/projects/import', 'create-import-project', false],
+    ['GET', '/projects/sample/export-svg', 'create-export-svg', false],
+    ['POST', '/projects/sample/remove-background', 'create-remove-background', false],
+    ['POST', '/projects/sample/select-region', 'create-select-region', false],
+    ['POST', '/projects/sample/export-image', 'create-export-image', false],
+    ['GET', '/projects/sample/export-image', 'create-export-image', false],
+    ['POST', '/projects/sample/retouch', 'create-retouch-image', false],
+    ['POST', '/projects/sample/transform-layer', 'create-transform-layer', false],
+    ['GET', '/projects/sample/active-region', 'create-read-region', false],
+    ['POST', '/projects/sample/mask-region', 'create-mask-region', false],
+    ['GET', '/fonts', 'create-list-fonts', false],
+    ['GET', '/region-edit-provider', 'create-region-edit-provider', false],
+    ['POST', '/projects/sample/region-edits', 'create-propose-region-edit', false],
+    ['GET', '/projects/sample/region-edits/sample', 'create-read-region-edit', false],
+    ['POST', '/projects/sample/region-edits/sample/accept', 'create-accept-region-edit', false],
+    ['POST', '/projects/sample/region-edits/sample/reject', 'create-reject-region-edit', false],
+    ['POST', '/projects/sample/region-edits/sample/cancel', 'create-cancel-region-edit', false],
+    ['POST', '/projects/sample/expand-canvas', 'create-expand-canvas', false],
+    ['GET', '/stock', 'create-search-stock', true],
+    ['POST', '/projects/sample/place-stock', 'create-place-stock', false],
+    ['POST', '/projects/sample/visual-inspect', 'create-inspect-visual', false],
+  ]) {
+    const route = httpBinding(method, sample);
+    const tool = catalog.bindings.tools.find((t) => t.id === toolName);
+    assert.ok(route && tool, `${method} ${sample} and ${toolName} are bound`);
+    assert.deepEqual(tool.allOf, route.allOf);
+    assert.ok(admitted(MEMBER_ROLES, route.allOf), `member admitted for ${method} ${sample}`);
+    assert.equal(admitted(['viewer'], route.allOf), viewerAllowed, `viewer admission for ${method} ${sample}`);
   }
 });

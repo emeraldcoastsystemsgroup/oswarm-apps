@@ -25,6 +25,14 @@
  */
 
 import { createIdentitySummaryRoutes } from './identity-summary';
+import {
+  buildInventoryJsonExport,
+  buildInventorySummary,
+  filterInventoryItems,
+  findCallerOverrideHeader,
+  inventoryToCsv,
+  parseInventoryExportQuery,
+} from './identity-inventory-export';
 import { Router, type Request, type Response, type RequestHandler } from 'express';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -230,6 +238,79 @@ export function createIdentityRoutes(ctx: AppContext): Router {
       res.status(502).json({ error: (err as Error).message });
     }
   });
+
+  function guardInventoryRead(req: Request, res: Response): string | null {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    const sub = callerSub(req);
+    if (!sub) { res.status(401).json({ error: 'not_authenticated' }); return null; }
+    const override = findCallerOverrideHeader(req.headers as Record<string, unknown>);
+    if (override) { res.status(400).json({ error: 'caller_override_header_rejected', header: override }); return null; }
+    return sub;
+  }
+
+  const serveInventorySummary = (headOnly: boolean) => async (req: Request, res: Response): Promise<void> => {
+    const sub = guardInventoryRead(req, res);
+    if (!sub) return;
+    const parsed = parseInventoryExportQuery(req.query as Record<string, unknown>);
+    if ('error' in parsed) { res.status(400).json({ error: parsed.error }); return; }
+    try {
+      const inventory = await buildCallerInventory(ctx, sub);
+      if (!inventory) {
+        res.status(503).json({ error: 'connections_unavailable', message: 'Connection details are not available right now — try again.' });
+        return;
+      }
+      const summary = buildInventorySummary(inventory, parsed.filter);
+      const body = JSON.stringify(summary);
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('X-Export-Count', String(summary.matched));
+      res.setHeader('Content-Length', String(Buffer.byteLength(body, 'utf8')));
+      if (headOnly) { res.status(200).end(); return; }
+      res.status(200).send(body);
+    } catch (err) {
+      logger.error({ err }, 'identity inventory summary failed');
+      res.status(503).json({ error: 'connections_unavailable' });
+    }
+  };
+
+  const serveInventoryExport = (kind: 'csv' | 'json', headOnly: boolean) => async (req: Request, res: Response): Promise<void> => {
+    const sub = guardInventoryRead(req, res);
+    if (!sub) return;
+    const parsed = parseInventoryExportQuery(req.query as Record<string, unknown>);
+    if ('error' in parsed) { res.status(400).json({ error: parsed.error }); return; }
+    try {
+      const inventory = await buildCallerInventory(ctx, sub);
+      if (!inventory) {
+        res.status(503).json({
+          error: 'connections_unavailable',
+          message: 'Connection details are not available right now — try again.',
+        });
+        return;
+      }
+      const matched = filterInventoryItems(inventory, parsed.filter).length;
+      const body = kind === 'csv'
+        ? inventoryToCsv(inventory, parsed.filter)
+        : JSON.stringify(buildInventoryJsonExport(inventory, parsed.filter), null, 2);
+      res.setHeader('Content-Disposition', `attachment; filename="identity-connections.${kind}"`);
+      res.setHeader('Content-Type', kind === 'csv' ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8');
+      res.setHeader('X-Export-Count', String(matched));
+      res.setHeader('Content-Length', String(Buffer.byteLength(body, 'utf8')));
+      if (headOnly) { res.status(200).end(); return; }
+      res.status(200).send(body);
+    } catch (err) {
+      logger.error({ err, kind }, 'identity inventory export failed');
+      res.status(503).json({ error: 'connections_unavailable' });
+    }
+  };
+
+  if (typeof router.head === 'function') {
+    router.head('/inventory/summary', serveInventorySummary(true));
+    router.head('/inventory/export.csv', serveInventoryExport('csv', true));
+    router.head('/inventory/export.json', serveInventoryExport('json', true));
+  }
+  router.get('/inventory/summary', serveInventorySummary(false));
+  router.get('/inventory/export.csv', serveInventoryExport('csv', false));
+  router.get('/inventory/export.json', serveInventoryExport('json', false));
 
   return router;
 }

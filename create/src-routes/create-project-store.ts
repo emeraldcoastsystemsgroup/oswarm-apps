@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { documentAssets } from './create-project-validation';
 import { acquireProjectWrite } from './create-project-write-gate';
 import { ProjectError, PROJECT_LIMITS, PROJECT_ASSET_PREFIX, type ConfirmProjectAccess, type ProjectContext,
-  type ProjectOwner, type ProjectInput, type ProjectMetadata, type ProjectSnapshot, type RevisionMetadata, type ProjectAsset } from './create-project-types';
+  type ProjectOwner, type ProjectInput, type ProjectMetadata, type ProjectSnapshot, type RevisionMetadata, type ProjectAsset, type ListedProjectAsset } from './create-project-types';
 
 interface ProjectRow { project_id: string; title: string; current_revision: number; created_at: Date | string; updated_at: Date | string; document?: ProjectInput['document'] }
 interface AssetRow { asset_id: string; width: number; height: number; byte_length: number; sha256: string }
@@ -223,6 +223,16 @@ export class CreateProjectStore {
       await this.lockProject(client, owner, id, expected);
       await client.query('DELETE FROM create_projects WHERE owner_issuer=$1 AND owner_sub=$2 AND project_id=$3 AND current_revision=$4', [owner.issuer, owner.sub, id, expected]);
     }, confirm);
+  }
+
+  async listAssets(owner: ProjectOwner): Promise<ListedProjectAsset[]> {
+    return this.transaction(owner, false, async client => {
+      const result = await client.query<AssetRow & { created_at: Date | string }>(
+        'SELECT asset_id,width,height,byte_length,sha256,created_at FROM create_project_assets WHERE owner_issuer=$1 AND owner_sub=$2 ORDER BY created_at DESC,asset_id DESC LIMIT 64',
+        [owner.issuer, owner.sub],
+      );
+      return result.rows.map(row => ({ ...asset(row), createdAt: new Date(row.created_at).toISOString() }));
+    });
   }
 
   async getAsset(owner: ProjectOwner, id: string): Promise<ProjectAsset> {

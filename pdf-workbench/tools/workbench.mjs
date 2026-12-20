@@ -1,5 +1,7 @@
 import {createPdfEditor} from './editor.mjs';
 import {applyContent,pdfErrorMessage} from './content-model.mjs';
+import {buildInsertSourceOperation,buildRotateOperations,resolveInsertPosition} from './page-organize.mjs';
+import {searchDocumentPages} from './search-and-report.mjs';
 let editor=null,renderedFormIdentity=null;
 const base='/api/pdf-workbench',$=id=>document.getElementById(id);
 let imageAssets=[],saved=null,model=null,ops=[],undo=[],redo=[],permissions={},job=null,timer=null,sourceIndex=[],intent=null,uploadIntent=null,createIntent=null;
@@ -11,7 +13,7 @@ const post=(path,input)=>api(path,{method:'POST',body:JSON.stringify(input)});
 const put=(path,input)=>api(path,{method:'PUT',body:JSON.stringify(input)});
 const del=path=>api(path,{method:'DELETE'});
 const action=fn=>async()=>{try{await fn();}catch(error){status(pdfErrorMessage(error.code??error.message));}};
-function controls(){for(const[name,allowed]of Object.entries({create:permissions.create,save:permissions.change,rotate:permissions.change,remove:permissions.change,extract:permissions.change,merge:permissions.change,annotate:permissions.change,fill:permissions.change,restore:permissions.change,split:permissions.create,ocr:permissions.ocr,'delete-document':permissions.delete,'delete-source':permissions.delete,'cancel-job':!!job&&permissions['job.manage']}))$(name).disabled=!allowed||(['save','restore','rotate','remove','extract','merge','annotate','fill','ocr'].includes(name)&&(!saved||!!job));$('upload').querySelector('button').disabled=!permissions.create;$('download').hidden=true;editor?.controls();}
+function controls(){for(const[name,allowed]of Object.entries({create:permissions.create,save:permissions.change,rotate:permissions.change,'rotate-left':permissions.change,remove:permissions.change,extract:permissions.change,merge:permissions.change,'merge-pages':permissions.change,'merge-position':permissions.change,annotate:permissions.change,fill:permissions.change,restore:permissions.change,split:permissions.create,ocr:permissions.ocr,'delete-document':permissions.delete,'delete-source':permissions.delete,'cancel-job':!!job&&permissions['job.manage']})){const node=$(name);if(node)node.disabled=!allowed||(['save','restore','rotate','rotate-left','remove','extract','merge','merge-pages','merge-position','annotate','fill','ocr'].includes(name)&&(!saved||!!job));}$('upload').querySelector('button').disabled=!permissions.create;$('download').hidden=true;editor?.controls();}
 function options(node,items){node.replaceChildren(...items.map(item=>{const option=document.createElement('option');option.value=item.id;option.textContent=item.title;return option;}));}
 async function refresh(){const[result,sources,images]=await Promise.all([api('/documents'),api('/sources'),api('/image-assets')]);documents=result.documents;sourceIndex=sources.sources;imageAssets=images.assets;options($('sources'),sourceIndex);$('documents').replaceChildren(...(result.documents.length?result.documents.map(documentRow):[emptyRow('No documents yet. Upload an original, then create a document from it.')]));controls();}
 function documentRow(item){const tr=document.createElement('tr'),title=document.createElement('td'),revision=document.createElement('td'),button=document.createElement('button');button.type='button';button.className='link';button.textContent=item.title;button.onclick=action(()=>open(item.id));title.append(button);revision.className='num';revision.textContent=String(item.revision);tr.append(title,revision);return tr;}
@@ -44,8 +46,16 @@ function edit(operation){
  undo.push(before);redo=[];model=next;ops.push(structuredClone(operation));
  status(`${ops.length} unsaved operation(s). Save creates a new revision.`);void render();
 }
+function syncMergePositions(){
+ const sel=$('merge-position');if(!sel)return;
+ const prev=sel.value||'end',count=model?.pages?.length??0;
+ const items=[{id:'end',title:'At end'},{id:'start',title:'At start'},{id:'after-selected',title:'After selected'},{id:'before-selected',title:'Before selected'}];
+ for(let i=1;i<=count;i++)items.push({id:`after:${i}`,title:`After page ${i}`});
+ options(sel,items);
+ sel.value=items.some(it=>it.id===prev)?prev:'end';
+}
 async function render({resetForms=false}={}){
- if(!saved){$('pages').replaceChildren();$('forms').replaceChildren();renderedFormIdentity=null;controls();editor?.render();return;}
+ if(!saved){$('pages').replaceChildren();$('forms').replaceChildren();renderedFormIdentity=null;syncMergePositions();controls();editor?.render();return;}
  const formIdentity=JSON.stringify([saved.id,saved.revision]),chosen=selected(),fields=!resetForms&&renderedFormIdentity===formIdentity?formDraft():[];renderedFormIdentity=formIdentity;const host=$('pages'),cards=[...host.children];
  for(const[ordinal,page]of model.pages.entries()){
   let card=cards.find(node=>node.dataset.page===page.id);
@@ -72,7 +82,7 @@ async function render({resetForms=false}={}){
   const pending=fields.find(item=>item.name===field.name);input.value=pending?.value??model.fields[field.name]??field.value;input.disabled=!field.supported||!permissions.change;
  }
  for(const label of existing)if(!saved.inspection.fields.some(field=>field.name===label.querySelector('[data-field]')?.dataset.field))label.remove();
- controls();editor?.render();
+ syncMergePositions();controls();editor?.render();
 }
 function poll(){polling??=pollNow().finally(()=>{polling=null;});return polling;}
 async function pollNow(){
@@ -132,10 +142,22 @@ function blankPdf(){
  return new File([body],'Blank page.pdf',{type:'application/pdf'});
 }
 $('create').onclick=action(async()=>{const source=$('sources').value,title=$('title').value||sourceIndex.find(s=>s.id===source)?.title,signature=JSON.stringify([source,title]);if(createIntent?.signature!==signature)createIntent={signature,key:uuid()};const result=await post('/documents',{source,title,requestKey:createIntent.key});createIntent=null;await refresh();await open(result.document.id);});
-$('rotate').onclick=action(()=>{const pages=selected();if(!pages.length)throw new Error('Select a page.');for(const page of pages)edit({op:'rotate',page,degrees:90});});
+$('rotate-left').onclick=action(()=>{for(const op of buildRotateOperations(selected(),'left'))edit(op);});
+$('rotate').onclick=action(()=>{for(const op of buildRotateOperations(selected(),'right'))edit(op);});
 for(const name of ['remove','extract'])$(name).onclick=action(()=>{const pageIds=selected();if(!pageIds.length)throw new Error('Select pages.');edit({op:name,pageIds});});
 $('split').onclick=action(async()=>{if(ops.length)throw new Error('Save or undo the draft first.');const pages=saved.model.pages.filter(p=>selected().includes(p.id));if(!pages.length)throw new Error('Select saved pages.');if(new Set(pages.map(p=>p.source)).size!==1||pages.some(p=>p.rotation!==0)||saved.model.annotations.length||Object.keys(saved.model.fields).length)throw new Error('Selected-page copy currently accepts unedited pages from one original; use keep-selected and save for edited pages.');const result=await post('/documents',{source:pages[0].source,indices:pages.map(p=>p.index),title:saved.title+' selected',requestKey:uuid()});await refresh();await open(result.document.id);});
-$('merge').onclick=action(async()=>{if(!saved||saved.revision!==saved.currentRevision)throw new Error('Open the latest document.');undo.push({model:structuredClone(model),ops:structuredClone(ops)});redo=[];ops.push({op:'merge',source:$('sources').value,position:model.pages.length});status('Source append queued in draft. Save to inspect its real page instances.');});
+$('merge').onclick=action(async()=>{
+ if(!saved||saved.revision!==saved.currentRevision)throw new Error('Open the latest document.');
+ const sourceId=$('sources').value,srcMeta=sourceIndex.find(s=>s.id===sourceId);
+ const chosen=selected(),selectedIndices=model.pages.map((p,i)=>chosen.includes(p.id)?i:-1).filter(i=>i>=0);
+ const mode=$('merge-position')?.value||'end',position=resolveInsertPosition(mode,model.pages.length,selectedIndices);
+ const pageSpec=$('merge-pages')?.value??'';
+ const op=buildInsertSourceOperation({sourceId,sourcePageCount:srcMeta?.pages?.length??srcMeta?.pages??32,pageSpec,position,currentPageCount:model.pages.length});
+ undo.push({model:structuredClone(model),ops:structuredClone(ops)});redo=[];ops.push(op);
+ const rangeLabel=op.indices?`pages ${op.indices.map(i=>i+1).join(', ')}`:'all pages';
+ status(`Queued insert of ${rangeLabel} at position ${position+1} (${ops.length} unsaved operation(s)). Save to render its real page instances.`);
+ controls();editor?.draftChanged?.();
+});
 $('annotate').onclick=action(()=>{const page=selected()[0];if(!page)throw new Error('Select a page.');const kind=$('annotation-kind').value,annotation={id:uuid(),page,kind,rect:$('annotation-rect').value.split(',').map(Number),color:$('annotation-color').value.slice(1)};if(kind==='text')annotation.text=$('annotation-text').value;if(kind==='ink')annotation.points=$('annotation-points').value.split(';').map(pair=>pair.split(',').map(Number));edit({op:'annotate',annotation});});
 $('fill').onclick=action(()=>{for(const input of $('forms').querySelectorAll('[data-field]:not(:disabled)'))if(input.value!==(model.fields[input.dataset.field]??saved.inspection.fields.find(f=>f.name===input.dataset.field).value))edit({op:'fill',name:input.dataset.field,value:input.value});});
 $('undo').onclick=action(()=>{const prior=undo.pop();if(!prior)return;redo.push({model:structuredClone(model),ops:structuredClone(ops)});model=prior.model;ops=prior.ops;void render();status('Draft undo applied.');});
@@ -143,7 +165,61 @@ $('redo').onclick=action(()=>{const next=redo.pop();if(!next)return;undo.push({m
 $('save').onclick=action(()=>saveDraft());
 $('cancel-job').onclick=action(async()=>{if(job){await post('/jobs/'+job.id+'/cancel',{});await poll();}});
 $('ocr').onclick=action(()=>{if(ops.length)throw new Error('OCR uses the saved revision. Save or undo the draft first.');return start('ocr',{revision:saved.revision,pageIds:selected(),language:$('language').value});});
-$('search-button').onclick=action(async()=>{if(!saved)return;const result=await api(`/documents/${saved.id}/text?revision=${saved.revision}`),term=$('search').value.toLowerCase();$('search-results').textContent=result.pages.filter(p=>p.text.toLowerCase().includes(term)).map(p=>`Page ${p.page+1}${p.truncated?' (truncated)':''}:\n${p.text}`).join('\n\n')||'No selectable-text match. OCR scanned pages explicitly.';});
+let searchState={matches:[],activeIndex:-1,totalMatches:0,matchedPages:0,truncated:false};
+function renderSearchState(){
+ const nav=$('search-nav'),countEl=$('search-count'),list=$('search-match-list'),{matches,activeIndex,totalMatches,matchedPages,truncated}=searchState;
+ if(!matches.length){
+  if(nav)nav.hidden=true;
+  if(list){list.hidden=true;list.replaceChildren();}
+  return;
+ }
+ if(nav)nav.hidden=false;
+ if(countEl)countEl.textContent=`Match ${activeIndex+1} of ${totalMatches}${truncated?' (showing first '+matches.length+')':''} across ${matchedPages} page(s)`;
+ if(list){
+  list.hidden=false;
+  list.replaceChildren(...matches.map((m,i)=>{
+   const li=document.createElement('li'),btn=document.createElement('button');
+   btn.type='button';btn.className='pdf-search-match';btn.dataset.searchMatchIndex=String(i);
+   btn.setAttribute('aria-current',String(i===activeIndex));
+   const badge=document.createElement('strong');badge.textContent=`Page ${m.page}`;
+   const excerpt=document.createElement('span');excerpt.textContent=m.excerpt;
+   btn.append(badge,excerpt);
+   btn.onclick=()=>selectSearchMatch(i);
+   li.append(btn);return li;
+  }));
+ }
+}
+function selectSearchMatch(index){
+ if(!searchState.matches.length)return;
+ const next=((index%searchState.matches.length)+searchState.matches.length)%searchState.matches.length;
+ searchState.activeIndex=next;renderSearchState();
+ const chosen=searchState.matches[next];
+ editor?.goToPage?.(chosen.page,{scroll:true});
+ status(`Match ${next+1} of ${searchState.totalMatches} on page ${chosen.page}.`);
+}
+async function runDocumentSearch(){
+ if(!saved)return;
+ const term=($('search')?.value||'').trim();
+ if(!term){searchState={matches:[],activeIndex:-1,totalMatches:0,matchedPages:0,truncated:false};renderSearchState();$('search-results').textContent='Enter a search term.';return;}
+ const caseSensitive=Boolean($('search-case')?.checked),wholeWord=Boolean($('search-word')?.checked);
+ let res;
+ try{
+  const qs=new URLSearchParams({q:term,revision:String(saved.revision),caseSensitive:caseSensitive?'1':'0',wholeWord:wholeWord?'1':'0'});
+  res=await api(`/documents/${saved.id}/search?${qs.toString()}`);
+ }catch{
+  const raw=await api(`/documents/${saved.id}/text?revision=${saved.revision}`);
+  res=searchDocumentPages(raw.pages,term,{caseSensitive,wholeWord,maxMatches:50});
+ }
+ searchState={matches:res.matches??[],activeIndex:res.matches?.length?0:-1,totalMatches:res.totalMatches??0,matchedPages:res.matchedPages??0,truncated:Boolean(res.truncated)};
+ renderSearchState();
+ if(!searchState.matches.length){$('search-results').textContent='No selectable-text match. OCR scanned pages explicitly.';return;}
+ $('search-results').textContent=searchState.matches.map(m=>`Page ${m.page}: ${m.excerpt}`).join('\n');
+ selectSearchMatch(0);
+}
+$('search-button').onclick=action(runDocumentSearch);
+$('search-prev')?.addEventListener('click',()=>selectSearchMatch(searchState.activeIndex-1));
+$('search-next')?.addEventListener('click',()=>selectSearchMatch(searchState.activeIndex+1));
+$('search')?.addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();if(ev.shiftKey&&searchState.matches.length)selectSearchMatch(searchState.activeIndex-1);else void action(runDocumentSearch)();}});
 $('open-history').onclick=action(()=>open(saved.id,Number($('history').value)));
 $('restore').onclick=action(()=>{if(ops.length)throw new Error('Save or undo the draft first.');return start('revision',{baseRevision:saved.currentRevision,restoreRevision:Number($('history').value)});});
 $('delete-document').onclick=action(async()=>{if(!saved||!await ask('Delete this document and all derivative history? Original source PDFs remain.','Delete history'))return;await api('/documents/'+saved.id,{method:'DELETE'});saved=null;model=null;ops=[];$('pages').replaceChildren();await refresh();status('Document history deleted; original sources remain.');});

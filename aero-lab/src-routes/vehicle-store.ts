@@ -88,6 +88,23 @@ export async function insertEvaluation(
   return r.rows[0] as EvaluationRow;
 }
 
+/** @description Record the next evaluation against a vehicle atomically (sequence = MAX + 1), owner-scoped. */
+export async function insertNextEvaluation(
+  pool: Pool,
+  sub: string,
+  vehicleId: string,
+  draft: { mediumId: string; vectorFingerprint: string; engineFingerprints: Record<string, unknown>; result: Record<string, unknown> },
+): Promise<EvaluationRow> {
+  const r = await pool.query(
+    `INSERT INTO aero_lab_vehicle_evaluation (vehicle_id, owner_sub, sequence, medium_id, vector_fingerprint, engine_fingerprints, result)
+       SELECT $1, $2, COALESCE(MAX(sequence), 0) + 1, $3, $4, $5::jsonb, $6::jsonb
+         FROM aero_lab_vehicle_evaluation WHERE vehicle_id = $1
+     RETURNING ${EVALUATION_COLUMNS}`,
+    [vehicleId, sub, draft.mediumId, draft.vectorFingerprint, JSON.stringify(draft.engineFingerprints), JSON.stringify(draft.result)],
+  );
+  return r.rows[0] as EvaluationRow;
+}
+
 /** @description Every evaluation of a vehicle, in sequence, owner-scoped. @param pool - The pool. @param sub - Owner. @param vehicleId - The vehicle. @returns The rows. */
 export async function listEvaluations(pool: Pool, sub: string, vehicleId: string): Promise<EvaluationRow[]> {
   const r = await pool.query(`SELECT ${EVALUATION_COLUMNS} FROM aero_lab_vehicle_evaluation WHERE owner_sub = $1 AND vehicle_id = $2 ORDER BY sequence ASC`, [sub, vehicleId]);

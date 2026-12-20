@@ -90,12 +90,13 @@ class FakeConciergeStore {
  * @returns {{ handlers: object, pool: object, provider: object, prompts: string[], router: object }}
  */
 function loadRoutes(opts = {}) {
-  const handlers = { get: new Map(), post: new Map() };
+  const handlers = { get: new Map(), head: new Map(), post: new Map() };
   const pool = opts.pool || fakePool();
   const provider = opts.provider || fakeProvider();
   const prompts = [];
   const router = {
     get(p, h) { handlers.get.set(p, h); return this; },
+    head(p, h) { handlers.head.set(p, h); return this; },
     post(p, h) { handlers.post.set(p, h); return this; },
     use() { return this; },
   };
@@ -120,6 +121,7 @@ function loadRoutes(opts = {}) {
     },
     // The package's own keyless rail is real code, loaded as the route loads it.
     './rides-keyless': require(path.join(__dirname, '..', 'routes', 'rides-keyless.js')),
+    './rides-export': require(path.join(__dirname, '..', 'routes', 'rides-export.js')),
   };
   const shimRequire = (request) => {
     if (Object.prototype.hasOwnProperty.call(stubs, request)) return stubs[request];
@@ -135,11 +137,15 @@ function loadRoutes(opts = {}) {
 /** A recording response. */
 function fakeRes() {
   return {
-    statusCode: 200, body: undefined,
+    statusCode: 200, body: undefined, headers: {}, ended: false,
     status(c) { this.statusCode = c; return this; },
-    json(b) { this.body = b; return this; },
-    send(b) { this.body = b; return this; },
-    sendFile(b) { this.body = b; return this; },
+    setHeader(k, v) { this.headers[String(k).toLowerCase()] = v; return this; },
+    set(k, v) { this.headers[String(k).toLowerCase()] = v; return this; },
+    type(v) { this.headers['content-type'] = v; return this; },
+    json(b) { this.body = b; this.ended = true; return this; },
+    send(b) { this.body = b; this.ended = true; return this; },
+    end(b) { if (b !== undefined) this.body = b; this.ended = true; return this; },
+    sendFile(b) { this.body = b; this.ended = true; return this; },
   };
 }
 
@@ -153,7 +159,7 @@ async function call(handlers, method, route, req) {
   const handler = handlers[method].get(route);
   if (!handler) throw new Error(`no ${method.toUpperCase()} ${route} registered`);
   const res = fakeRes();
-  await handler(req, res);
+  await handler({ method: method.toUpperCase(), ...req }, res);
   return res;
 }
 

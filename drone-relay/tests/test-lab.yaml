@@ -400,3 +400,285 @@ cases:
     limits:
       timeoutMs: 15000
     installation: never
+  - id: phone-taps
+    name: Drone Relay phone touch targets and font size
+    purpose: Verify Drone Relay phone controls (#new-plan, inputs, selects, view tabs) meet >= 44px height with 16px input font-size and zero horizontal overflow at 412x915 and 1440x900.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-taps.test.cjs
+    expected:
+      - At 412x915 touch phone, #new-plan and all chain form inputs/selects measure >= 44px tall with >= 16px input font-size and zero horizontal overflow.
+      - At 1440x900 desktop, Drone Relay renders cleanly with zero horizontal overflow and zero page errors.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: engine-loss-model
+    name: Logistic per-hop frame-loss model below the modelled edge (B3)
+    purpose: Verify omitting lossModel keeps simulation bytes identical, invalid lossModel parameters are refused naming the field, a marginal mid-chain-loss run triggers heartbeat staleness before any drone fails, and outage stays within pinned tolerance across 25 seeds.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-loss-model.test.js
+    expected:
+      - Omitting lossModel produces byte-for-byte identical output with no metrics.loss property.
+      - Invalid lossModel kind/widthDb/midpointDb/seed throws SpecError naming the field and HTTP 400 on POST /plans/:planId/simulate.
+      - Lossy marginal mid-chain-loss triggers staleness before failure and stays within 131 +/- 25 s across 25 seeds.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: loss-model-browser
+    name: Drone Relay Simulate logistic frame-loss E2E at 1440x900 and 412x915 (B3)
+    purpose: Verify Simulate hides logistic loss inputs by default, reveals >= 44px / 16px phone controls when checked, runs the real engine simulate() with lossModel, and renders frame-delivery and pre-failure staleness telemetry with zero overflow or console errors.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/loss-model-browser.test.cjs
+    expected:
+      - Unchecked Simulate run omits lossModel and keeps #s-loss-fields 0x0 hidden.
+      - Checked Simulate run sends logistic lossModel, meets >= 44px touch target & 16px font on 412x915 phone, and displays frame-delivery and pre-failure staleness metrics.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: engine-per-leg-exponents
+    name: Per-leg path-loss exponents across planner, simulator, design.md, and fleet draft (B4)
+    purpose: Verify optional legExponents preserves byte-identical scalar plans, refuses mismatched/out-of-range values naming the field, places denser relays in high-exponent cluttered legs keeping every hop >= requiredMarginDb, holds weighted elastic slots in simulate(), and emits lat/lon fleet drafts.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-per-leg-exponents.test.js
+    expected:
+      - Omitting legExponents keeps scalar plan output unchanged; bad legExponents throws SpecError naming the field.
+      - Mixed open+cluttered corridor packs denser relays in the cluttered leg while every hop meets requiredMarginDb.
+      - simulate(), designMarkdown(), and formationDraft() work cleanly on bent per-leg corridors.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: per-leg-corridor-browser
+    name: Drone Relay multi-leg corridor & ?corridor= handoff E2E at 1440x900 and 412x915 (B4)
+    purpose: Verify ?corridor=&legExponents= handoff intake and interactive Corridor legs editor size with the real engine, render per-leg facts, and meet >= 44px / 16px phone controls with zero overflow or console errors.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/per-leg-corridor-browser.test.cjs
+    expected:
+      - Handoff query pre-fills multi-leg path + exponents and renders per-leg facts from real planChain().
+      - Add leg button and numeric inputs meet >= 44px height and >= 16px font on 412x915 phone with zero horizontal overflow.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: b6-drone-ops-handoff-browser
+    name: Drone Relay <-> Drone Ops B4/B6 handoff E2E at 1440x900 and 412x915
+    purpose: Verify Draft in Drone Ops builds a real formationDraft via POST /plans/:id/fleet-mission, maps fleet IDs, sends send-fleet-draft (<= 2000 bytes, executes false) via cockpit postMessage, receives cockpit plan-corridor handoffs, and meets >= 44px / 16px phone controls with zero overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/b6-drone-ops-handoff-browser.test.cjs
+    expected:
+      - Draft in Drone Ops renders assignments, hold time, and safety notes from real formationDraft() and sends send-fleet-draft <= 2000 bytes with executes false.
+      - Cockpit oshal:app-context plan-corridor handoff from Drone Ops populates multi-leg corridor legs and sizes live with planChain().
+      - Phone 412x915 controls meet >= 44px height and >= 16px input font with zero horizontal overflow or console errors.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: engine-dual-radio
+    name: Dual-radio relay planning with unmeasured bench provenance (B10)
+    purpose: Verify omitting radiosPerRelay or passing 1 stays byte-identical, invalid values throw SpecError naming radiosPerRelay, radiosPerRelay 2 models alternating-channel throughput gain on corridors/trees/lattices with measured false and explicit bench warning, and designMarkdown includes the provenance note.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-dual-radio.test.js
+    expected:
+      - Omitting radiosPerRelay or passing 1 matches default spec/plan byte for byte with no dualRadio field.
+      - radiosPerRelay 2 raises default ESP-NOW 5-hop throughput from 50 to 212.5 kbps with measured false and bench warning.
+      - Tree branch division, lattice scaling, single-hop cap, and designMarkdown dual-radio provenance hold.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: dual-radio-browser
+    name: Drone Relay dual-radio selector E2E at 1440x900 and 412x915 (B10)
+    purpose: Verify #f-radios toggles between single-radio (50.0 kbps) and modeled dual-radio (212.5 kbps, unmeasured warning) over the real compiled engine, updates #plan-facts and #plan-notes live, and meets >= 44px / >= 16px on 412x915 phone with zero overflow or console errors.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/dual-radio-browser.test.cjs
+    expected:
+      - Selecting 2 radios/relay updates Preview facts to 212.5 kbps with unmeasured provenance and bench warning.
+      - Phone 412x915 #f-radios measures >= 44px tall and >= 16px font with zero horizontal overflow or console errors.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: engine-link-transport
+    name: LinkTransport interface, ESP-NOW 250 B fragmentation/reassembly, and bench probe comparison (B2)
+    purpose: Verify CRC-8 ESP-NOW <= 250 B fragmentation and out-of-order/duplicate/corrupted reassembly over signed RelayEnvelopes, back-to-back EspNowSerialAdapter send/receive/probe RSSI/loss/RTT, GET /capabilities linkTransport limits, and POST /probe-compare vs catalog link budget.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-link-transport.test.js
+    expected:
+      - Signed envelopes exceeding 250 B split into <= 250 B CRC-8 fragments and reassemble cleanly despite reversed order, duplicates, and corrupted frames with intact HMAC verification.
+      - Back-to-back EspNowSerialAdapter instances exchange fragmented signed envelopes and measure probe RSSI, lossRate, and RTT.
+      - POST /probe-compare compares measured RSSI against the datasheet model, computes implied path-loss exponent, keeps datasheet provenance honest, and rejects out-of-range inputs with HTTP 400.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: link-transport-browser
+    name: Drone Relay bench link probe comparison E2E at 1440x900 and 412x915 (B2)
+    purpose: Verify #probe-compare-panel displays ESP-NOW 250 B LinkTransport metadata, posts bench readings to POST /probe-compare, renders expected vs measured RSSI, delta dB, implied exponent, and datasheet provenance with >= 44px phone controls, zero overflow, and zero console errors.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/link-transport-browser.test.cjs
+    expected:
+      - Clicking Compare bench probe renders measured vs model RSSI, effective margin, implied exponent, and datasheet provenance note.
+      - Phone 412x915 probe inputs and Compare bench probe button measure >= 44px tall with zero horizontal overflow and zero page/console errors.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: plan-export
+    name: Owner-scoped saved relay-plan summary and CSV/JSON export routes
+    purpose: '0.5.10: verify formula-safe RFC 4180 csvCell escaping, allowlisted topology/feasibility/search validation, owner-free plan projection, route ordering ahead of GET /plans/:planId, fail-closed 401/400 guards, and private no-store attachment headers.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/plan-export.test.js
+    expected:
+      - csvCell neutralizes leading formula prefixes (including leading whitespace/tabs) and escapes RFC 4180 delimiters.
+      - GET /plans/summary, /plans/export.csv, and /plans/export.json register ahead of /plans/:planId, refuse unauthenticated (401) and invalid filters (400) before SQL, omit owner_sub, and emit Cache-Control private no-store plus X-Content-Type-Options nosniff and attachment disposition.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: plan-export-browser
+    name: Saved relay-plan filter and native CSV/JSON export E2E in Chromium
+    purpose: '0.5.10: verify live Express GET/HEAD attachment exports and the sidebar #plans-tools topology/search filter and export links in headless Chromium at 1440x900 desktop and 412x915 phone with >= 44px phone targets, zero overflow, and zero page errors.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/plan-export-browser.test.cjs
+    expected:
+      - Live Express GET and HEAD requests to /api/drone-relay/plans/export.csv and export.json return 200 with attachment disposition, private no-store, nosniff, formula-safe CSV, zero owner_sub leakage, and fail-closed 401/400 responses.
+      - Filtering by topology and search in Chromium updates #plan-list, #plans-filter-summary, and native export link hrefs with >= 44px phone controls, zero horizontal overflow, and zero page errors at 1440x900 and 412x915.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: plan-brief-export-browser
+    name: Saved relay-plan Markdown brief export, feasibility chips, and skip-link E2E
+    purpose: '0.5.11: verify GET/HEAD /plans/export.md, strict unknown-query and caller-override guards, bearer/PSK scrubbing, clickable #plans-feasibility-chips, Brief export link, and keyboard skip-link focus at 1440x900 and 412x915.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/plan-brief-export-browser.test.cjs
+    expected:
+      - Unauthenticated callers receive 401, unknown query params and caller-override headers receive 400, and exported briefs strip owner_sub and bearer/PSK tokens.
+      - Clicking #plans-feasibility-chips filters #plan-list, syncs #plans-export-md, focuses .skip-link on Tab, keeps >= 44px phone controls, and produces zero overflow or console/page errors at 1440x900 and 412x915.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never

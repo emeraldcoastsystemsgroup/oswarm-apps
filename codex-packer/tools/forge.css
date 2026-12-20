@@ -7,6 +7,74 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
+.forge-skip-link {
+  position: absolute;
+  left: -9999px;
+  top: auto;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.forge-skip-link:focus {
+  position: fixed;
+  left: 8px;
+  top: 8px;
+  width: auto;
+  height: auto;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--accent-primary, #2563eb);
+  color: #ffffff;
+  font-weight: 700;
+  text-decoration: none;
+  z-index: 999;
+  display: inline-flex;
+  align-items: center;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent-primary, #2563eb);
+  outline-offset: 2px;
+}
+
+.forge-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.forge-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color, #cbd5e1);
+  background: var(--bg-primary, #f8fafc);
+  color: var(--text-primary, #0f172a);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.forge-chip[aria-pressed="true"] {
+  background: var(--accent-primary, #2563eb);
+  border-color: var(--accent-primary, #2563eb);
+  color: #ffffff;
+}
+
 body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -83,6 +151,37 @@ body {
   background: var(--accent-primary, #2563eb);
   border-color: var(--accent-primary, #2563eb);
   color: #ffffff;
+}
+
+a.forge-btn-link {
+  text-decoration: none;
+}
+
+.forge-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.forge-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.forge-filter-bar .forge-input,
+.forge-filter-bar .forge-select {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+
+.forge-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
 }
 
 .forge-grid {
@@ -286,8 +385,17 @@ body {
 }
 
 @media (max-width: 860px) {
+  .forge-shell {
+    padding: 12px 12px 28px;
+  }
   .forge-grid,
   .forge-row-2 {
     grid-template-columns: 1fr;
+  }
+  .forge-toolbar-title {
+    flex-wrap: wrap;
+  }
+  .forge-draft-row {
+    flex-wrap: wrap;
   }
 }

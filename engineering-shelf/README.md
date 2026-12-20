@@ -1,5 +1,21 @@
 # Engineering shelf (one role for the engineering applications)
 
+1.0.3 tightens `authorizeShelfAccess` in `src-routes/shelf-routes.ts` / `routes/shelf-routes.js`
+with `isSafeIdentityToken` (rejecting control characters, whitespace padding, and >256-char
+identities), `hasCallerOverrideHeader` fail-closed override denial, and strict actor state/kind
+and grant permission/resource invariants while keeping the exact empty-router readiness contract,
+and adds `lib/shelf-audit.js` + `tests/shelf-audit-export.test.mjs` for read-only Engineer
+role-closure audit summaries, `<= 256` catalog-cap verification across all 8 authorization
+sections, strict `403` caller-override refusal, and credential-free JSON/Markdown/RFC-4180 CSV
+exports with leading-whitespace/NUL formula neutralization (including `@app-admin`).
+
+1.0.2 exports a pure, fail-closed `authorizeShelfAccess` helper and hardens `createShelfRoutes`
+context validation in `src-routes/shelf-routes.ts` / `routes/shelf-routes.js` so malformed
+authorization inputs return `false` instead of throwing while keeping the exact empty-router
+readiness contract, and adds `tests/shelf-authorization-hardening.test.mjs` verifying fail-closed
+input handling, `HEAD`/write-verb readiness safety, the `<= 256` `bindings.http` cap across shelf
+and member catalogs, and Engineer role closure over `scan-to-print` summary/export endpoints.
+
 `engineering-shelf` declares one role, **Engineer**. An administrator assigns it at **Access** and the person gets the
 five engineering applications together, each on the person's own work:
 

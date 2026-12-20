@@ -76,7 +76,9 @@ perspective: |
   reuses the original requestKey. The browser saves focused manual edits before
   your read and refreshes your real changes into its editable history. Do not ask
   the person to press Save or reload before reading. Office export uses the
-  document's own kind, pdf, txt or json through office-export-document and returns a guarded link.
+  document's own kind, pdf, txt or json (plus rtf for Word, md for Word and PowerPoint, and csv for Excel workbooks) through office-export-document and returns a guarded link.
+  Excel workbooks evaluate 52 functions (SUM, AVERAGE, AVERAGEIF, MIN, MAX, MEDIAN, COUNT, COUNTA, COUNTIF, COUNTIFS, SUMIF, SUMIFS, VLOOKUP, HLOOKUP, INDEX, MATCH, XLOOKUP, IF, IFERROR, IFNA, IFS, SWITCH, AND, OR, NOT, ABS, ROUND, ROUNDUP, ROUNDDOWN, INT, MOD, SQRT, POWER, PMT, PV, FV, NPV, DAYS, DATEDIF, EDATE, EOMONTH, LEN, LEFT, RIGHT, MID, TRIM, UPPER, LOWER, CONCAT, SUBSTITUTE, FIND and TEXTJOIN) and accept reviewed RFC-4180 CSV imports alongside PPTX, DOCX, XLSX and Markdown (.md).
+  When the person asks to present or rehearse a saved PowerPoint deck, call office-present-deck with the document id and optional starting slide number, then offer the returned presentUrl ("Open Presenter Mode").
   Text highlighting uses text-range with style:{"highlight":"#fef08a"} (or "transparent" to clear).
   Presentation speaker notes use {"op":"page","id":"actual page ID","patch":{"notes":"Speaker talking points"}} ("" clears notes).
   Anchored comments use add-comment, reply-comment, resolve-comment and remove-comment; Word tracked changes

@@ -119,3 +119,42 @@ cases:
       cleanup: Close the browser and retire the fixture accounts, settings, private journal and database.
     limits: {timeoutMs: 120000}
     installation: never
+  - id: report-export
+    name: Calling reports summary and formula-safe CSV export
+    purpose: Verify GET /api/calling-assistant/reports/summary and GET /api/calling-assistant/reports/export.csv enforce signed-in owner+issuer scoping, status/search validation, RFC-4180 formula neutralization, attachment headers, and explicit authorization.yaml calling.read bindings.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/report-export.test.cjs] }
+    expected:
+      - Unauthenticated actors receive 401, invalid status filters receive 400, and SQL queries scope strictly by owner_sub and owner_issuer.
+      - Exported CSV neutralizes spreadsheet formula prefixes and authorization.yaml binds GET/HEAD report endpoints to calling.read.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: report-export-browser
+    name: Calling reports filter bar and direct CSV export browser E2E
+    purpose: Verify Calling Assistant filters Call reports by status and search, synchronizes live count and direct CSV export href, serves formula-safe CSV attachments, views detailed call reports, and maintains >= 44px controls with zero overflow and zero console/page errors at 1440x900 desktop and 412x915 phone.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/report-export-browser.test.cjs] }
+    expected:
+      - Call reports filter cleanly, update live counts and direct CSV href, and serve formula-safe attachment CSV.
+      - All visible interactive controls measure >= 44px tall with zero horizontal overflow and zero console or page errors at 1440x900 and 412x915.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: report-json-export-browser
+    name: Calling reports redacted JSON export, status chips, and responsive browser E2E
+    purpose: Verify GET and HEAD /api/calling-assistant/reports/export.json enforce auth, strict query and caller-override guards, owner scoping, phone/Bearer/Twilio-SID redaction, and private no-store attachment headers while UI status chips, Export JSON link, skip-link, and 390px/412px/1440px layouts pass with >= 44px controls and zero console/page/overflow errors.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/report-json-export-browser.test.cjs] }
+    expected:
+      - Unauthenticated requests receive 401, unknown query params and caller-override headers receive 400, and cross-owner runs or raw phone/token strings never leak.
+      - Clickable status chips filter Call reports, sync Export JSON href, keep >= 44px controls, and produce zero overflow or console/page errors at 1440x900, 412x915, and 390x844.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never

@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Business Ledger</title>
+  <link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
+  <script src="/shared/ui/js/surface-theme.js"></script>
+  <link rel="stylesheet" href="ui/ledger.css">
+  <script type="module" src="ui/ledger.js"></script>
+</head>
+<body>
+  <main class="wrap">
+    <header class="top">
+      <div>
+        <h1>Business Ledger</h1>
+        <p class="sub">Double-entry books, immutable reversals, monthly close and bank-to-GL reconciliation.</p>
+      </div>
+      <div class="controls" id="controls" hidden>
+        <label for="bookSelect">Book</label>
+        <select id="bookSelect" name="book"></select>
+        <label for="line">Ledger</label>
+        <select id="line" name="line"><option value="">Whole company</option></select>
+        <label for="to">As of</label>
+        <input type="date" id="to" name="to">
+        <a id="exportCsv" class="btn secondary" href="#">Journal CSV</a>
+        <a id="exportTbCsv" class="btn secondary" href="#">Trial Balance CSV</a>
+        <a id="exportPnlCsv" class="btn secondary" href="#">P&amp;L CSV</a>
+        <a id="exportBsCsv" class="btn secondary" href="#">Balance Sheet CSV</a>
+      </div>
+    </header>
+
+    <nav id="tabs" class="tabs" hidden aria-label="Ledger sections">
+      <button type="button" class="tab active" data-tab="reports">Reports &amp; entries</button>
+      <button type="button" class="tab" data-tab="entry">New entry</button>
+      <button type="button" class="tab" data-tab="periods">Periods &amp; close</button>
+      <button type="button" class="tab" data-tab="reconcile">Bank GL import</button>
+    </nav>
+
+    <section id="setup" class="card" hidden aria-labelledby="setup-title">
+      <h2 id="setup-title">Set up your books</h2>
+      <p>One book for the company, with a separate ledger for each business line inside it.</p>
+      <form id="setup-form">
+        <div class="field"><label for="legal_name">Company legal name</label><input id="legal_name" name="legal_name" required maxlength="160" placeholder="Example Services LLC"></div>
+        <div class="field"><label for="lines">Business lines, one per line</label><textarea id="lines" name="lines" rows="3" required placeholder="Main Operations&#10;Consulting"></textarea></div>
+        <button type="submit" class="btn">Create the book</button>
+      </form>
+    </section>
+
+    <p id="status" role="status" class="status"></p>
+
+    <section id="panel-reports" hidden aria-label="Reports">
+      <div class="tiles" id="tiles"></div>
+      <div class="grid">
+        <article class="card"><h2>Profit and loss (year to date)</h2><div id="pnl"></div></article>
+        <article class="card"><h2>Balance sheet</h2><div id="bs"></div></article>
+        <article class="card"><h2>Trial balance</h2><div id="tb"></div></article>
+        <article class="card" id="arCard">
+          <h2>Sales tax &amp; AR aging</h2>
+          <div class="gl-controls">
+            <label for="ar-bucket">Bucket</label>
+            <select id="ar-bucket" name="ar-bucket">
+              <option value="all">All open</option>
+              <option value="overdue">Overdue (&gt;0d)</option>
+              <option value="current">Current</option>
+              <option value="d1_30">1–30 days</option>
+              <option value="d31_60">31–60 days</option>
+              <option value="d61_90">61–90 days</option>
+              <option value="d90_plus">90+ days</option>
+            </select>
+            <label for="ar-search">Filter</label>
+            <input type="search" id="ar-search" name="ar-search" placeholder="Customer or invoice" maxlength="80">
+            <a id="exportArCsv" class="btn secondary" href="#">AR Aging CSV</a>
+            <a id="exportArJson" class="btn secondary" href="#">AR Aging JSON</a>
+          </div>
+          <div id="taxAr"></div>
+        </article>
+        <article class="card wide" id="scheduleCCard">
+          <h2>Schedule C &amp; quarterly tax set-aside</h2>
+          <div class="gl-controls">
+            <label for="tax-reserve-pct">Reserve rate (%)</label>
+            <input type="number" id="tax-reserve-pct" name="tax-reserve-pct" min="0" max="60" step="1" value="25" class="pct-input">
+            <a id="exportSchedCCsv" class="btn secondary" href="#">Schedule C CSV</a>
+            <button type="button" id="stageReserveTransfer" class="btn secondary" hidden>Stage reserve transfer</button>
+          </div>
+          <div id="scheduleC"></div>
+        </article>
+        <article class="card wide" id="form1099Card">
+          <h2>1099-NEC subcontractor worksheet</h2>
+          <div class="gl-controls">
+            <label for="nec-year">Tax year</label>
+            <input type="number" id="nec-year" name="nec-year" min="2025" max="2035" step="1" class="pct-input">
+            <a id="export1099Csv" class="btn secondary" href="#">1099-NEC CSV</a>
+          </div>
+          <div id="form1099"></div>
+        </article>
+        <article class="card wide" id="glCard">
+          <h2>Account register (General Ledger)</h2>
+          <div class="gl-controls">
+            <label for="gl-account">Account</label>
+            <select id="gl-account" name="gl-account"></select>
+            <label for="gl-from">From</label>
+            <input type="date" id="gl-from" name="gl-from">
+            <a id="exportGlCsv" class="btn secondary" href="#">Ledger CSV</a>
+          </div>
+          <div id="gl"></div>
+        </article>
+        <article class="card wide"><h2>Recent entries</h2><div id="entries"></div></article>
+      </div>
+    </section>
+
+    <section id="panel-entry" class="card" hidden aria-label="New journal entry">
+      <h2>Post a balanced journal entry</h2>
+      <p class="sub">Debits must equal credits in total and per business line. Posted entries are never edited; use Reverse to correct one.</p>
+      <form id="entry-form">
+        <div class="row">
+          <div class="field"><label for="je-date">Entry date</label><input type="date" id="je-date" required></div>
+          <div class="field grow"><label for="je-memo">Memo</label><input id="je-memo" required maxlength="300" placeholder="Monthly software subscription or owner contribution"></div>
+        </div>
+        <div id="je-lines" class="je-lines"></div>
+        <div class="row actions">
+          <button type="button" id="je-add" class="btn secondary">+ Add line</button>
+          <span id="je-balance" class="badge">Balanced ($0.00)</span>
+          <label class="chk"><input type="checkbox" id="je-confirm" required> Confirm immutable posting</label>
+          <button type="submit" class="btn">Post entry</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="panel-periods" class="card" hidden aria-label="Monthly periods">
+      <h2>Monthly periods &amp; close controls</h2>
+      <p class="sub">Soft-locking blocks bookkeeper entries while letting owners/accountants adjust; closing locks the month completely.</p>
+      <form id="period-form" class="row">
+        <div class="field"><label for="per-key">Month (YYYY-MM)</label><input id="per-key" pattern="\d{4}-\d{2}" required placeholder="2026-12"></div>
+        <div class="field"><label for="per-status">Status</label><select id="per-status"><option value="open">Open</option><option value="soft_locked">Soft-locked</option><option value="closed">Closed</option></select></div>
+        <div class="field grow"><label for="per-reason">Audit reason</label><input id="per-reason" required maxlength="300" placeholder="Month-end bank statement reconciled"></div>
+        <button type="submit" class="btn">Update period</button>
+      </form>
+      <div id="periods-list"></div>
+    </section>
+
+    <section id="panel-reconcile" class="card" hidden aria-label="Bank to GL reconciliation">
+      <h2>Import categorized bank rows to GL</h2>
+      <p class="sub">Paste CSV lines as <code>YYYY-MM-DD, amount (positive=inflow, negative=outflow), account_code, memo</code>. Posts idempotently against operating cash (1000).</p>
+      <form id="reconcile-form">
+        <div class="field"><label for="rec-line">Business line</label><select id="rec-line"></select></div>
+        <div class="field"><label for="rec-csv">Categorized bank rows</label><textarea id="rec-csv" rows="5" required placeholder="2026-12-01, -49.99, 6300, Cloud hosting&#10;2026-12-05, 1250.00, 4000, Client invoice payment"></textarea></div>
+        <div class="row actions">
+          <label class="chk"><input type="checkbox" id="rec-confirm" required> Confirm double-entry posting to GL</label>
+          <button type="submit" class="btn">Reconcile &amp; post</button>
+        </div>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

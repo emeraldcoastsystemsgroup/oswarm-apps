@@ -174,3 +174,14 @@ export function listing(dir: string): Record<string, unknown> | null {
   if (!done) return { ...base, finished: false, manifest: null, manifestSha256: null, pending: state.parts.filter((p) => !state.results[p.id]).map((p) => p.id) };
   return { ...base, finished: true, finishedAt: done.manifest.finishedAt, manifest: done.manifest, manifestSha256: done.manifestSha256, pending: [] };
 }
+
+/**
+ * @description Remove one product's print-set directory when the product is deleted (BACKLOG B18).
+ * @param dir - The validated set directory from setDir(root, sub, projectId).
+ * @returns True when a directory existed and was removed; false when none existed.
+ */
+export function removeSet(dir: string): boolean {
+  if (!fs.existsSync(dir)) return false;
+  fs.rmSync(dir, { recursive: true, force: true });
+  return true;
+}

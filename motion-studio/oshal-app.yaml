@@ -2,7 +2,7 @@ name: motion-studio
 suite: ai-creative
 displayName: Motion Studio
 description: "Edit saved motion compositions with selectable layers, video and audio clips, motion blur, native properties, inline captions, keyframes, masks and photos."
-version: 0.4.18
+version: 0.4.25
 runtime: process
 lastingStorage: true
 status: active

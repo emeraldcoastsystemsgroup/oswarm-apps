@@ -148,6 +148,7 @@
           --dr-text: var(--text, var(--text-primary, #e6e9ef)); --dr-muted: var(--muted, var(--text-muted, #9aa3b2)); --dr-line: var(--line, var(--border-color, #2f3646));
           --dr-accent: var(--accent, #4f8cff); --dr-danger: var(--danger, #e5534b); --dr-ok: var(--ok, #3fb950); --dr-warn: var(--warn, #d29922); }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--dr-text); background: var(--dr-bg); }
   header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--dr-line); background: var(--dr-panel); }
   header h1 { font-size: 16px; margin: 0; }
@@ -171,7 +172,21 @@
   button.ghost { background: transparent; border: 1px solid var(--dr-line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
   button.link { background: none; border: 0; color: var(--dr-accent); cursor: pointer; padding: 0 4px; }
   button.link.danger { color: var(--dr-danger); }
-  input[type=number], input[type=text], select { background: var(--dr-panel2); border: 1px solid var(--dr-line); border-radius: 6px; padding: 6px 8px; }
+  input[type=number], input[type=text], input[type=search], select { background: var(--dr-panel2); border: 1px solid var(--dr-line); border-radius: 6px; padding: 6px 8px; }
+  .plans-tools { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 8px; }
+  .plans-tools-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .plans-tools-row select { flex: 0 0 auto; }
+  .plans-tools-row input[type=search] { flex: 1 1 110px; min-width: 0; }
+  .plans-tools-row .spacer { flex: 1; }
+  a.export-btn { display: inline-flex; align-items: center; justify-content: center; padding: 4px 10px; border: 1px solid var(--dr-line); border-radius: 8px; color: var(--dr-text); text-decoration: none; font-size: 12px; white-space: nowrap; min-height: 32px; }
+  a.export-btn:hover { border-color: var(--dr-accent); color: var(--dr-accent); }
+  .plans-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .plans-chips[hidden] { display: none !important; }
+  .plans-chip { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--dr-line); background: var(--dr-panel2); color: var(--dr-text); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .plans-chip[aria-pressed="true"] { background: var(--dr-accent); border-color: var(--dr-accent); color: var(--text-on-accent, #0b1220); }
+  .skip-link { position: fixed; left: -9999px; top: 8px; z-index: 2000; min-height: 44px; display: inline-flex; align-items: center; padding: 8px 14px; border-radius: 8px; background: var(--dr-accent); color: var(--text-on-accent, #0b1220); font-weight: 700; text-decoration: none; }
+  .skip-link:focus { left: 8px; }
+  :is(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid var(--dr-accent); outline-offset: 2px; }
   input[type=number] { width: 100%; box-sizing: border-box; }
   .row > .field { flex: 1 1 120px; min-width: 0; }
   input[type=range] { width: 100%; }
@@ -213,12 +228,14 @@
     table { display: block; max-width: 100%; overflow-x: auto; }
     .legend { flex-wrap: wrap; }
     .toast { left: 12px; right: 12px; max-width: none; }
+    button.primary, button.ghost, button.link, .view-tabs button, input[type=number], input[type=text], input[type=search], select, a.export-btn, .plans-chip { min-height: 44px; }
+    input[type=number], input[type=text], input[type=search], select { font-size: 16px; }
   }
 
   /* UX audit 2026-11-06: grouped editor, sticky Preview / Save, Plan | Simulate, a corridor as tall as its track, 44px rows, legible advisories. */
   fieldset.group { border: 1px solid var(--dr-line); border-radius: 8px; padding: 8px 10px; margin: 8px 0; min-width: 0; }
   fieldset.group legend { font-weight: 600; font-size: 13px; padding: 0 4px; }
-  details.advanced { margin: 8px 0; } details.advanced > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+  details.advanced, details.legs-disclosure { margin: 8px 0; } details.advanced > summary, details.legs-disclosure > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
   .edit-actions { position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: flex-end; gap: 8px; padding: 10px 0 4px; background: var(--dr-panel); border-top: 1px solid var(--dr-line); margin-top: 8px; }
   .edit-actions button { min-height: 44px; padding: 0 16px; }
   .delete-confirm { border: 1px solid var(--dr-danger); border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
@@ -231,8 +248,9 @@
   .view-tabs button[aria-selected="true"] { background: var(--dr-text); color: var(--dr-panel); }
   svg#map { height: auto; }
   #plan-panel .view-off { display: none !important; }
-  .check-row { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
-  .check-row input { width: 20px; height: 20px; }
+  .check-row, .loss-check-row { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+  .check-row input, .loss-check-row input { width: 20px; height: 20px; }
+  a.btn-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--dr-accent); text-decoration: underline; }
   #run-why { color: var(--dr-muted); }
   ul.notes li.warn { color: color-mix(in srgb, var(--dr-warn) 55%, var(--dr-text)); }
   @media (min-width: 761px) { .layout { height: calc(100vh - 49px); min-height: 0; } aside, main { overflow: auto; } .edit-actions { bottom: -12px; padding-bottom: 16px; } }
@@ -240,6 +258,7 @@
 </style>
 </head>
 <body>
+<a class="skip-link" href="#plan-main">Skip to chain workspace</a>
 <header>
   <h1>Drone Relay</h1>
   <span class="muted small">size the hop from a link budget · place the chain · break a relay · read the outage</span>
@@ -249,12 +268,32 @@
 <div class="layout">
   <aside>
     <div class="row"><strong>Chains</strong><span class="spacer"></span><button class="ghost" id="new-plan">New</button></div>
+    <div id="plans-tools" class="plans-tools" role="region" aria-label="Filter and export saved chains">
+      <div class="plans-tools-row">
+        <select id="plans-topology-filter" aria-label="Filter saved chains by topology">
+          <option value="all">All shapes</option>
+          <option value="corridor">Corridor</option>
+          <option value="tree">Tree</option>
+          <option value="lattice">Lattice</option>
+        </select>
+        <input id="plans-search" type="search" maxlength="100" placeholder="Filter chains…" aria-label="Search saved chains" />
+      </div>
+      <div class="plans-tools-row">
+        <span id="plans-filter-summary" class="small muted" role="status" aria-live="polite"></span>
+        <span class="spacer"></span>
+        <a id="plans-export-csv" class="export-btn" href="/api/drone-relay/plans/export.csv">CSV</a>
+        <a id="plans-export-json" class="export-btn" href="/api/drone-relay/plans/export.json">JSON</a>
+        <a id="plans-export-md" class="export-btn" href="/api/drone-relay/plans/export.md">Brief</a>
+      </div>
+      <div id="plans-feasibility-chips" class="plans-chips" role="group" aria-label="Filter saved chains by feasibility" hidden></div>
+    </div>
     <div id="plan-list"></div>
     <section class="step" id="plan-form">
       <h2 id="form-title">New chain</h2>
       <div class="field">Title <input type="text" id="f-title" value="Data run east" /></div>
       <div class="field">Corridor east (m) <input type="number" id="f-length" value="1000" min="2" step="50" /></div>
-      <fieldset class="group"><legend>Radio</legend><div class="field">Transport <select id="f-transport"></select></div><div class="row"><div class="field">Spacing × design range <input type="number" id="f-spacing" value="0.6" min="0.2" max="1" step="0.05" /></div><div class="field">Path-loss exponent <input type="number" id="f-exponent" value="2.2" min="1.8" max="4" step="0.1" /></div></div><div class="row"><div class="field">Design margin (dB) <input type="number" id="f-margin" value="10" min="0" max="30" step="1" /></div><div class="field">Degraded margin (dB) <input type="number" id="f-degraded" value="5" min="0" max="30" step="1" /></div></div><div class="field">Tip data (kbps) <input type="number" id="f-kbps" value="20" min="0" step="1" /></div></fieldset>
+      <details class="legs-disclosure" id="corridor-legs-box"><summary>Corridor legs &amp; per-leg path-loss</summary><p class="small muted">Optional multi-leg corridor: each leg ends at (x east, y north) metres with its own path-loss exponent (1.8–4.0).</p><div id="f-legs"></div><div class="row"><button type="button" class="ghost" id="f-leg-add">Add leg</button><button type="button" class="ghost" id="f-leg-clear">Straight line</button></div></details>
+      <fieldset class="group"><legend>Radio</legend><div class="field">Transport <select id="f-transport"></select></div><div class="field">Radios per relay <select id="f-radios"><option value="1">1 — Single radio (shared channel)</option><option value="2">2 — Dual radio (alternating channels, modeled)</option></select></div><div class="row"><div class="field">Spacing × design range <input type="number" id="f-spacing" value="0.6" min="0.2" max="1" step="0.05" /></div><div class="field">Path-loss exponent <input type="number" id="f-exponent" value="2.2" min="1.8" max="4" step="0.1" /></div></div><div class="row"><div class="field">Design margin (dB) <input type="number" id="f-margin" value="10" min="0" max="30" step="1" /></div><div class="field">Degraded margin (dB) <input type="number" id="f-degraded" value="5" min="0" max="30" step="1" /></div></div><div class="field">Tip data (kbps) <input type="number" id="f-kbps" value="20" min="0" step="1" /></div></fieldset>
       <fieldset class="group"><legend>Fleet</legend><div class="row"><div class="field">Relays in the fleet <input type="number" id="f-fleet" value="6" min="0" max="64" step="1" /></div><div class="field">Gap policy <select id="f-policy"><option value="retreat">retreat</option><option value="hold-degraded">hold-degraded</option></select></div></div><div class="row"><div class="field">Endurance (s) <input type="number" id="f-endurance" value="480" min="60" step="30" /></div><div class="field">Reserve (s) <input type="number" id="f-reserve" value="90" min="0" step="10" /></div></div></fieldset>
       <fieldset class="group"><legend>Flight</legend><div class="row"><div class="field">Posture <select id="f-posture"><option value="hover">hover</option><option value="perch">perch</option></select></div><div class="field">Perched draw (× hover) <input type="number" id="f-perch" value="0.03" min="0.005" max="0.5" step="0.005" /></div></div></fieldset>
       <details class="advanced"><summary>Advanced: control plane and courier</summary><div class="row"><div class="field">Control channel <select id="f-control"></select></div><div class="field">Heartbeat (s) <input type="number" id="f-heartbeat" value="2" min="0.5" max="60" step="0.5" /></div></div><div class="row"><div class="field">Courier (MB per trip) <input type="number" id="f-courier" value="0" min="0" step="10" /></div><div class="field">Courier radio <select id="f-courier-transport"></select></div></div></details>
@@ -262,7 +301,7 @@
       <div id="delete-confirm" class="delete-confirm" role="alertdialog" aria-labelledby="delete-confirm-text" hidden><p id="delete-confirm-text"></p><div class="row"><button class="danger-solid" id="delete-plan">Delete</button><button class="ghost" id="delete-cancel">Cancel</button></div></div>
     </section>
   </aside>
-  <main>
+  <main id="plan-main" tabindex="-1">
     <section class="step" id="empty-panel"><p class="muted">Pick a chain from the list, or set the numbers and press <em>Preview</em> to size one without saving.</p></section>
     <div id="plan-panel" hidden>
       <div class="view-tabs" role="tablist" aria-label="Chain views"><button id="tab-plan" role="tab" type="button" aria-selected="true">Plan</button><button id="tab-sim" role="tab" type="button" aria-selected="false">Simulate</button></div>
@@ -270,8 +309,25 @@
         <h2 id="plan-heading">Chain</h2>
         <div class="two">
           <dl id="plan-facts"></dl>
-          <div><ul class="notes" id="plan-notes"></ul><div class="row"><button class="ghost" id="open-design">Design write-up</button><button class="ghost" id="trace-cmd">Trace a command to the tip</button></div></div>
+          <div><ul class="notes" id="plan-notes"></ul><div class="row"><button class="ghost" id="open-design">Design write-up</button><button class="ghost" id="trace-cmd">Trace a command to the tip</button><button class="ghost" id="draft-drone-ops" disabled>Draft in Drone Ops</button></div></div>
         </div>
+      </section>
+      <section class="step" id="fleet-draft-panel" data-view="plan" hidden>
+        <h2>Fleet-mission draft for Drone Ops <small>draft only — Drone Ops re-validates and a human approves every flight</small></h2>
+        <div class="row">
+          <div class="field">Base latitude (°) <input type="number" id="fd-lat" value="30.40000" min="-80" max="80" step="0.0001" /></div>
+          <div class="field">Base longitude (°) <input type="number" id="fd-lon" value="-86.60000" min="-180" max="180" step="0.0001" /></div>
+          <div class="field">Fleet id map (optional) <input type="text" id="fd-drones" value="" placeholder="r1=alpha, tip=bravo" /></div>
+        </div>
+        <div class="row">
+          <button type="button" class="primary" id="fd-build">Build draft</button>
+          <button type="button" class="ghost" id="fd-send" disabled>Send draft to Drone Ops</button>
+          <button type="button" class="ghost" id="fd-close">Close</button>
+        </div>
+        <p class="small muted" id="fd-summary"></p>
+        <table id="fd-table" hidden><thead><tr><th>drone</th><th class="num">lat</th><th class="num">lon</th><th class="num">alt (m)</th><th class="num">hold (s)</th></tr></thead><tbody id="fd-body"></tbody></table>
+        <ul class="notes small" id="fd-notes"></ul>
+        <div class="small muted" id="fd-handoff-status"></div>
       </section>
       <section class="step" data-view="sim">
         <h2>Corridor <small id="frame-note"></small></h2>
@@ -288,6 +344,12 @@
           <div class="field">at (s) <input type="number" id="s-at" value="60" min="0" step="5" /></div>
           <button class="ghost" id="s-add">Add failure</button>
           <label class="small muted check-row"><input type="checkbox" id="s-deployed" checked /> chain on station at t = 0</label>
+          <label class="small muted loss-check-row"><input type="checkbox" id="s-loss-enabled" /> logistic frame loss below edge</label>
+        </div>
+        <div class="row" id="s-loss-fields" hidden>
+          <div class="field">Logistic width (dB) <input type="number" id="s-loss-width" value="2.5" min="0.25" max="20" step="0.25" /></div>
+          <div class="field">50% margin midpoint (dB) <input type="number" id="s-loss-midpoint" value="0" min="-10" max="20" step="0.5" /></div>
+          <div class="field">Seed <input type="number" id="s-loss-seed" value="1" min="0" max="4294967295" step="1" /></div>
         </div>
         <ul class="notes small" id="s-events"></ul>
         <div class="row"><button class="primary" id="run-sim" aria-describedby="run-why">Run</button><span class="small" id="run-why"></span><span class="small muted" id="run-note"></span></div>
@@ -308,6 +370,17 @@
         <h2>Transports at one hop <small>margin at the distance below, all catalog entries</small></h2>
         <div class="row"><div class="field">Distance (m) <input type="number" id="c-distance" value="200" min="1" step="10" /></div><button class="ghost" id="compare">Compare</button></div>
         <table><thead><tr><th>transport</th><th class="num">design range</th><th class="num">margin here</th><th class="num">kbps / hop</th><th>multi-hop</th><th>module</th></tr></thead><tbody id="compare-body"></tbody></table>
+      </section>
+      <section class="step" id="probe-compare-panel" data-view="plan">
+        <h2>Bench link probe vs model <small id="probe-adapter-note">ESP-NOW serial LinkTransport · 250 B max frame</small></h2>
+        <div class="row">
+          <div class="field">Probe distance (m) <input type="number" id="p-distance" value="150" min="1" max="100000" step="10" /></div>
+          <div class="field">Measured RSSI (dBm) <input type="number" id="p-rssi" value="-72" min="-150" max="10" step="1" /></div>
+          <div class="field">Measured loss (%) <input type="number" id="p-loss" value="0" min="0" max="100" step="1" /></div>
+          <button type="button" class="ghost" id="probe-compare">Compare bench probe</button>
+        </div>
+        <dl id="probe-result" hidden></dl>
+        <p class="small muted" id="probe-note">Enter bench probe readings from the ESP-NOW serial bridge to compare against the datasheet link budget; catalog defaults stay datasheet-based until physical bench sweeps replace them.</p>
       </section>
       <!-- The declared hand-off (integrations.offers prepare-document "Prepare a design brief" -> AI Office
            prepare-brief). Inside the chain panel, so it is only on screen when a chain is open; the brief is the

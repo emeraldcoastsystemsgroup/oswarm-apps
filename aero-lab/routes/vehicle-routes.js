@@ -41,12 +41,48 @@ const express_1 = require("express");
 const logger_1 = require("@/shared/logger");
 const engine_build_hash_1 = require("./engine-build-hash");
 const floater_record_1 = require("./floater-record");
+const floater_parts_1 = require("./floater-parts");
+const floater_design_markdown_1 = require("./floater-design-markdown");
 const force_model_envelopes_1 = require("./force-model-envelopes");
 const vehicle_store_1 = require("./vehicle-store");
 const logger = (0, logger_1.createChildLogger)({ module: 'aero-lab-vehicle-routes' });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 /** The largest design vector a person may post, bytes of JSON. */
 const MAX_VECTOR_BYTES = 64 * 1024;
+/** The largest export-evaluation payload a caller may post, bytes of JSON. */
+const MAX_EVALUATION_BYTES = 512 * 1024;
+const EXPORT_ID_RE = /^[A-Za-z0-9._-]{1,128}$/;
+function parseExportEvaluationBody(raw, fallbackVector) {
+    const b = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    const exportId = typeof b.exportId === 'string' ? b.exportId.trim() : '';
+    if (!EXPORT_ID_RE.test(exportId))
+        return { error: 'exportId (1..128 safe characters) is required' };
+    const vector = b.designVector === undefined ? fallbackVector : b.designVector;
+    if (!vector || typeof vector !== 'object' || Array.isArray(vector) || Object.keys(vector).length === 0) {
+        return { error: 'designVector must be a non-empty object' };
+    }
+    if (!Array.isArray(b.artifacts) || b.artifacts.length === 0 || b.artifacts.length > 256) {
+        return { error: 'artifacts must be a non-empty array (1..256 hashed files)' };
+    }
+    const artifacts = [];
+    for (let i = 0; i < b.artifacts.length; i += 1) {
+        const a = b.artifacts[i] && typeof b.artifacts[i] === 'object' ? b.artifacts[i] : {};
+        const name = typeof a.name === 'string' ? a.name : '';
+        const bytes = Number(a.bytes);
+        const sha256 = typeof a.sha256 === 'string' ? a.sha256 : '';
+        if (!name || path.basename(name) !== name || name.length > 160)
+            return { error: `artifacts[${i}].name must be a valid basename` };
+        if (!Number.isInteger(bytes) || bytes < 0)
+            return { error: `artifacts[${i}].bytes must be a non-negative integer` };
+        if (!SHA256_HEX.test(sha256))
+            return { error: `artifacts[${i}].sha256 must be a 64-hex sha256 digest` };
+        artifacts.push({ name, bytes, sha256 });
+    }
+    const snapshot = b.snapshot && typeof b.snapshot === 'object' && !Array.isArray(b.snapshot) ? b.snapshot : null;
+    const validators = b.validators && typeof b.validators === 'object' && !Array.isArray(b.validators) ? b.validators : {};
+    const figures = b.figures && typeof b.figures === 'object' && !Array.isArray(b.figures) ? b.figures : undefined;
+    return { input: { exportId, designVector: vector, artifacts, snapshot, validators, ...(figures ? { figures } : {}) } };
+}
 /** @description The signed-in caller, the way the framework stamps a request (oidc sub or oid, or the trusted service sub). @param req - The request. @returns The sub, or null. */
 function callerSub(req) {
     const r = req;
@@ -294,5 +330,182 @@ function createAeroVehicleRoutes(arg) {
             }
         })();
     });
+    /** POST /:id/evaluations — record an export run as evaluation N with verified hashes and ADR-160 D5 engine fingerprints (BACKLOG F). */
+    router.post('/:id/evaluations', (req, res) => {
+        const sub = withSub(req, res);
+        if (!sub)
+            return;
+        const id = String(req.params.id);
+        if (!UUID.test(id)) {
+            res.status(404).json({ error: 'vehicle_not_found' });
+            return;
+        }
+        if (Buffer.byteLength(JSON.stringify(req.body ?? {}), 'utf8') > MAX_EVALUATION_BYTES) {
+            res.status(413).json({ error: `evaluation payload exceeds ${MAX_EVALUATION_BYTES} bytes` });
+            return;
+        }
+        const engine = engineSnapshot(packageDir);
+        if (!engine.snapshot) {
+            res.status(503).json({ error: 'run_unfingerprinted', missing: engine.missing, message: 'this package cannot name its own version or engine tree, so no evaluation may be recorded (ADR-160 D5)' });
+            return;
+        }
+        const snap = engine.snapshot;
+        void (async () => {
+            try {
+                const row = await (0, vehicle_store_1.getVehicle)(pool, sub, id);
+                if (!row) {
+                    res.status(404).json({ error: 'vehicle_not_found' });
+                    return;
+                }
+                const parsed = parseExportEvaluationBody(req.body, row.design_vector);
+                if ('error' in parsed) {
+                    res.status(400).json({ error: parsed.error });
+                    return;
+                }
+                const draft = (0, floater_record_1.exportEvaluation)(parsed.input, snap);
+                const inserted = await (0, vehicle_store_1.insertNextEvaluation)(pool, sub, id, { ...draft, engineFingerprints: { ...draft.engineFingerprints } });
+                const evaluations = await (0, vehicle_store_1.listEvaluations)(pool, sub, id);
+                const published = evaluations.map(publishEvaluation);
+                const latest = publishEvaluation(inserted);
+                logger.info({ vehicleId: id, sequence: inserted.sequence, exportId: parsed.input.exportId, files: parsed.input.artifacts.length }, 'POST /vehicles/:id/evaluations done');
+                res.status(201).json({
+                    ...publishVehicle(row, evaluations),
+                    evaluation: latest.displayable ? latest.evaluation : null,
+                    evaluations: published.filter((e) => e.displayable).map((e) => e.evaluation),
+                    withheld: published.filter((e) => !e.displayable).map((e) => e.withheld),
+                });
+            }
+            catch (err) {
+                logger.error({ err, stack: err.stack, id }, 'POST /vehicles/:id/evaluations failed');
+                res.status(500).json({ error: 'evaluation not recorded' });
+            }
+        })();
+    });
+    registerPartsRoutes(router, pool, packageDir, withSub);
+    registerDesignDocRoute(router, pool, packageDir, withSub);
     return router;
+}
+function printedPartSummary(p) {
+    const { geometry, portableObject, ...rest } = p;
+    return {
+        ...rest,
+        program: { baseKind: String(geometry.program.base.kind || ''), features: geometry.program.features.length },
+        attachmentPoints: portableObject.attachmentFrame.points.map((pt) => pt.name),
+        forceModel: portableObject.forceModel,
+        opensInCadStudio: true,
+    };
+}
+function cadStudioBody(row, part) {
+    return {
+        title: `${part.name} — ${row.name}`,
+        base: part.geometry.program.base,
+        features: part.geometry.program.features,
+        settings: { densityGcm3: part.densityGcm3 },
+        source: { package: 'aero-lab', kind: floater_record_1.FLOATER_KIND.id, vehicleId: row.vehicle_id, partId: part.id, qty: part.qty, material: part.material, portableObject: part.portableObject },
+    };
+}
+function registerPartsRoutes(router, pool, packageDir, withSub) {
+    router.get('/:id/parts', (req, res) => {
+        const sub = withSub(req, res);
+        if (!sub)
+            return;
+        const id = String(req.params.id);
+        if (!UUID.test(id)) {
+            res.status(404).json({ error: 'vehicle_not_found' });
+            return;
+        }
+        void (async () => {
+            try {
+                const row = await (0, vehicle_store_1.getVehicle)(pool, sub, id);
+                if (!row) {
+                    res.status(404).json({ error: 'vehicle_not_found' });
+                    return;
+                }
+                const evaluations = await (0, vehicle_store_1.listEvaluations)(pool, sub, id);
+                const version = manifestVersion(packageDir) || '1.4.12';
+                const parts = (0, floater_parts_1.floaterPartsModel)(packageDir, row.design_vector, version);
+                const published = publishVehicle(row, evaluations);
+                const budget = evaluations.map((e) => e.result.budget).find(Boolean) ?? null;
+                res.json({
+                    vehicleId: row.vehicle_id, stage: published.stage, fabricable: floater_record_1.FABRICABLE_SENTENCE,
+                    schema: parts.schema, engine: parts.engine, vectorFingerprint: parts.vectorFingerprint,
+                    printed: parts.printed.map(printedPartSummary), bought: parts.bought,
+                    totals: parts.totals, fabrication: parts.fabrication, budget, notes: parts.notes,
+                });
+            }
+            catch (err) {
+                logger.error({ err, stack: err.stack, id }, 'GET /vehicles/:id/parts failed');
+                res.status(500).json({ error: 'parts model unavailable' });
+            }
+        })();
+    });
+    router.get('/:id/parts/:partId', (req, res) => {
+        const sub = withSub(req, res);
+        if (!sub)
+            return;
+        const id = String(req.params.id);
+        if (!UUID.test(id)) {
+            res.status(404).json({ error: 'vehicle_not_found' });
+            return;
+        }
+        void (async () => {
+            try {
+                const row = await (0, vehicle_store_1.getVehicle)(pool, sub, id);
+                if (!row) {
+                    res.status(404).json({ error: 'vehicle_not_found' });
+                    return;
+                }
+                const version = manifestVersion(packageDir) || '1.4.12';
+                const parts = (0, floater_parts_1.floaterPartsModel)(packageDir, row.design_vector, version);
+                const partId = String(req.params.partId);
+                const printed = parts.printed.find((p) => p.id === partId);
+                if (printed) {
+                    res.json({ vehicleId: row.vehicle_id, part: { ...printedPartSummary(printed), portableObject: printed.portableObject }, fabricable: floater_record_1.FABRICABLE_SENTENCE, cadStudio: cadStudioBody(row, printed) });
+                    return;
+                }
+                const bought = parts.bought.find((b) => b.id === partId);
+                if (bought) {
+                    res.json({ vehicleId: row.vehicle_id, part: bought, fabricable: floater_record_1.FABRICABLE_SENTENCE, cadStudio: null });
+                    return;
+                }
+                res.status(404).json({ error: 'unknown_part', parts: [...parts.printed.map((p) => p.id), ...parts.bought.map((b) => b.id)] });
+            }
+            catch (err) {
+                logger.error({ err, stack: err.stack, id }, 'GET /vehicles/:id/parts/:partId failed');
+                res.status(500).json({ error: 'part unavailable' });
+            }
+        })();
+    });
+}
+function registerDesignDocRoute(router, pool, packageDir, withSub) {
+    router.get('/:id/design.md', (req, res) => {
+        const sub = withSub(req, res);
+        if (!sub)
+            return;
+        const id = String(req.params.id);
+        if (!UUID.test(id)) {
+            res.status(404).json({ error: 'vehicle_not_found' });
+            return;
+        }
+        void (async () => {
+            try {
+                const row = await (0, vehicle_store_1.getVehicle)(pool, sub, id);
+                if (!row) {
+                    res.status(404).json({ error: 'vehicle_not_found' });
+                    return;
+                }
+                const evaluations = await (0, vehicle_store_1.listEvaluations)(pool, sub, id);
+                const version = manifestVersion(packageDir) || '1.4.12';
+                const parts = (0, floater_parts_1.floaterPartsModel)(packageDir, row.design_vector, version);
+                const published = publishVehicle(row, evaluations);
+                const budget = (evaluations.map((e) => e.result.budget).find(Boolean) ?? null);
+                res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+                res.send((0, floater_design_markdown_1.floaterDesignMarkdown)({ name: row.name, vehicleId: row.vehicle_id, stage: published.stage, parts, budget, evaluationsCount: evaluations.length }));
+            }
+            catch (err) {
+                logger.error({ err, stack: err.stack, id }, 'GET /vehicles/:id/design.md failed');
+                res.status(500).json({ error: 'design document unavailable' });
+            }
+        })();
+    });
 }

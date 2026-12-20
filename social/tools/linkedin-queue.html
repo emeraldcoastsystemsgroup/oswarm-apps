@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LinkedIn Assistant · Open Swarm</title>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
+<script src="/shared/ui/js/surface-theme.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg-primary); color: var(--text-primary); font: 1rem var(--ds-font, system-ui, sans-serif); }
+  main { width: min(100%, 76rem); margin: auto; padding: clamp(1rem, 3vw, 2rem); }
+  h1 { margin: 0 0 1.2rem; font-size: 1.65rem; }
+  h2 { margin: 0.4rem 0; font-size: 1.15rem; }
+  .layout { display: grid; grid-template-columns: minmax(16rem, 1fr) minmax(0, 1.5fr); gap: 1.5rem; }
+  section { min-width: 0; }
+  form, .detail { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: .75rem; padding: 1rem; }
+  label { display: block; margin: .8rem 0; }
+  input, textarea, select { display: block; width: 100%; margin-top: .3rem; padding: .6rem; color: inherit; background: var(--bg-primary);
+    border: 1px solid var(--border-color); border-radius: .35rem; font: inherit; }
+  input, select { min-height: 44px; }
+  textarea { resize: vertical; }
+  button { cursor: pointer; min-height: 44px; padding: .5rem .8rem; color: inherit; border: 1px solid var(--border-color);
+    border-radius: .4rem; background: var(--bg-tertiary); font: inherit; }
+  button.primary { color: var(--text-on-accent, #fff); background: var(--accent-primary); }
+  button:disabled { opacity: .6; cursor: default; }
+  #requests { padding: 0; list-style: none; }
+  #requests li { margin-bottom: .4rem; }
+  #requests button { width: 100%; text-align: left; overflow-wrap: anywhere; }
+  #requests button[aria-current="true"] { outline: 2px solid var(--accent-primary); }
+  #citations, #brief-description { overflow-wrap: anywhere; }
+  #brief-description { white-space: pre-wrap; }
+  #notice { min-height: 1.4em; color: var(--text-secondary); }
+  .actions { display: flex; flex-wrap: wrap; gap: .55rem; }
+  dialog { width: min(calc(100% - 2rem), 36rem); color: inherit; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: .75rem; }
+  dialog::backdrop { background: rgb(0 0 0 / 65%); }
+  #publish-preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; }
+  @media (max-width: 700px) { .layout { grid-template-columns: 1fr; gap: 1rem; } input, textarea, select { font-size: 16px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>LinkedIn Assistant</h1>
+  <p id="notice" role="status" aria-live="polite"></p>
+  <div class="layout">
+    <section aria-labelledby="new-heading">
+      <form id="request-form">
+        <h2 id="new-heading">Request a post</h2>
+        <label>Topic<input name="topic" maxlength="500" required></label>
+        <label>Brief<textarea name="description" rows="4" maxlength="4000"></textarea></label>
+        <label>Source links, one per line<textarea name="citations" rows="3"></textarea></label>
+        <button class="primary" type="submit">Queue request</button>
+      </form>
+      <h2>My requests</h2>
+      <ul id="requests"></ul>
+    </section>
+    <section id="detail" class="detail" hidden aria-labelledby="request-topic">
+      <h2 id="request-topic" tabindex="-1"></h2>
+      <p id="request-state"></p>
+      <p id="brief-description"></p>
+      <ul id="citations" aria-label="Source links"></ul>
+      <div class="actions">
+        <button id="generate">Generate draft</button>
+        <button id="refresh">Refresh status</button>
+      </div>
+      <div id="draft-editor" hidden>
+        <label>Draft<textarea id="draft" rows="12" spellcheck="true"></textarea></label>
+        <div class="actions">
+          <button id="save" class="primary">Save draft</button>
+          <button id="approve">Approve saved draft</button>
+        </div>
+      </div>
+      <div id="publication" hidden>
+        <h2>Publish to LinkedIn</h2>
+        <label id="account-label" hidden>LinkedIn account <select id="publish-account"></select></label>
+        <p id="publish-status" role="status"></p>
+        <div class="actions">
+          <button id="publish" class="primary" type="button" disabled>Review public post</button>
+          <a id="connect-linkedin" href="/utilities?connector=linkedin" target="_top" hidden>Connect LinkedIn</a>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+<dialog id="publish-dialog" aria-labelledby="publish-heading">
+  <h2 id="publish-heading">Publish this public post?</h2>
+  <p id="publish-destination"></p>
+  <pre id="publish-preview"></pre>
+  <div class="actions">
+    <button id="cancel-publish" type="button" autofocus>Cancel</button>
+    <button id="confirm-publish" type="button" class="primary">Confirm public post</button>
+  </div>
+</dialog>
+<script>
+'use strict';
+const base = '/api/social/linkedin-content-queue';
+const el = id => document.getElementById(id);
+let selected = null;
+let result = null;
+let busy = false;
+let publishReview = null;
+const publicationReceipts = new Map();
+const notice = text => { el('notice').textContent = text; };
+
+async function request(path = '', body) {
+  const post = body !== undefined;
+  const response = await fetch(base + path, {
+    method: post ? 'POST' : 'GET', credentials: 'same-origin',
+    headers: post ? { 'Content-Type': 'application/json', Accept: 'application/json' } : { Accept: 'application/json' },
+    body: post ? JSON.stringify(body) : undefined,
+  });
+  const answer = await response.json();
+  if (!response.ok) throw new Error(answer.message || 'Unable to read the queue.');
+  return answer;
+}
+
+function syncActions() {
+  el('generate').disabled = busy || selected?.ticketStatus !== 'queued';
+  el('refresh').disabled = busy;
+  el('save').disabled = busy || !result || !el('draft').value.trim();
+  el('approve').disabled = busy || !selected?.draft || selected.draft.text !== el('draft').value || !!selected.approvedAt;
+  el('publish').disabled = busy || !el('publish-account').value || !selected?.approvedAt ||
+    selected.draft?.text !== el('draft').value || publicationReceipts.has(selected.draft?.id);
+}
+
+async function nativeRequest(path, body, confirmation) {
+  const options = { method: 'GET', credentials: 'same-origin', cache: 'no-store' };
+  if (body !== undefined) {
+    options.method = 'POST';
+    options.body = JSON.stringify(body);
+    options.headers = { 'Content-Type': 'application/json' };
+    if (confirmation) options.headers['x-oshal-confirm'] = confirmation;
+  }
+  const response = await fetch(path, options);
+  const answer = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(answer.detail || 'The installation could not complete the LinkedIn request.');
+  return answer;
+}
+
+async function loadPublishAccounts(row) {
+  el('publication').hidden = !row.approvedAt || !row.draft;
+  el('publish-account').replaceChildren();
+  el('account-label').hidden = true;
+  el('connect-linkedin').hidden = true;
+  if (el('publication').hidden) return;
+  if (publicationReceipts.has(row.draft.id)) {
+    el('publish-status').textContent = 'Published to LinkedIn · ' + publicationReceipts.get(row.draft.id);
+    return;
+  }
+  try {
+    const catalog = await nativeRequest('/connectors');
+    const service = catalog.httpServices?.find(service => service.connector === 'linkedin' && service.configured);
+    const declared = catalog.connectors?.some(connector => connector.id === 'linkedin' &&
+      connector.operations?.some(operation => operation.intent === 'create-post' && operation.writes));
+    if (!declared || !service) {
+      el('publish-status').textContent = 'LinkedIn publishing is unavailable on this installation.';
+      return;
+    }
+    const accounts = (catalog.connections || []).filter(account => account.connector === 'linkedin' &&
+      account.status === 'connected' && account.shared === false && typeof account.account === 'string' && account.account);
+    if (!accounts.length || !service.capabilityLinked) {
+      el('connect-linkedin').hidden = false;
+      el('publish-status').textContent = 'Connect your LinkedIn member account to publish.';
+      return;
+    }
+    if (accounts.length > 1) el('publish-account').append(new Option('Choose an account', ''));
+    for (const account of accounts) el('publish-account').append(new Option(account.account, account.account));
+    el('account-label').hidden = false;
+    el('publish-status').textContent = '';
+  } catch {
+    el('publish-status').textContent = 'LinkedIn connections could not be checked. Refresh status to try again.';
+  }
+}
+
+async function confirmPublication(review) {
+  const approved = await request('/requests/' + review.id + '/publish-review', { draftId: review.draftId, sha256: review.sha256 });
+  if (approved.requestId !== review.draftId || approved.text !== review.text) throw new Error('The approved draft changed. Reopen it to review.');
+  const token = await nativeRequest('/confirmations', {});
+  if (typeof token.confirmation !== 'string' || !token.confirmation) throw new Error('Publication could not be confirmed.');
+  const result = await nativeRequest('/connectors/linkedin/actions/create-post?account=' + encodeURIComponent(review.account),
+    approved, token.confirmation);
+  if (result.status !== 201 || result.transport !== 'native_connector_http' || result.operation !== 'create-post' ||
+      !/^urn:li:(?:ugcPost|share):\d{1,24}$/.test(result.data?.postId)) {
+    throw new Error('LinkedIn did not return a verified receipt. Check your LinkedIn feed before trying again.');
+  }
+  publicationReceipts.set(review.draftId, result.data.postId);
+  await loadPublishAccounts(selected);
+  notice('Published to LinkedIn.');
+}
+
+async function task(action) {
+  if (busy) return;
+  busy = true;
+  el('request-form').querySelector('button').disabled = true;
+  syncActions();
+  notice('');
+  try { await action(); }
+  catch (error) { notice(error.message); }
+  finally {
+    busy = false;
+    el('request-form').querySelector('button').disabled = false;
+    syncActions();
+  }
+}
+
+async function list() {
+  const { requests } = await request();
+  el('requests').replaceChildren(...requests.map(row => {
+    const item = document.createElement('li'), button = document.createElement('button');
+    button.textContent = row.brief.topic;
+    if (row.id === selected?.id) button.setAttribute('aria-current', 'true');
+    button.addEventListener('click', () => task(() => open(row.id, true)));
+    item.append(button);
+    return item;
+  }));
+  if (!requests.length) {
+    const empty = document.createElement('li');
+    empty.textContent = 'No requests yet.';
+    el('requests').append(empty);
+  }
+}
+
+async function open(id, focus = false) {
+  const old = selected;
+  const unfinished = old?.id === id && result && el('draft').value !== (old.draft?.text ?? result.text);
+  const row = await request('/requests/' + id);
+  let output = { result: null };
+  if (row.ticketId) {
+    try { output = await request('/requests/' + id + '/result'); }
+    catch (error) {
+      if (!row.draft) throw error;
+      notice('The saved draft reopened. The generated result could not be refreshed.');
+    }
+  }
+  selected = row;
+  result = output.result;
+  el('detail').hidden = false;
+  el('request-topic').textContent = row.brief.topic;
+  el('request-state').textContent = row.approvedAt ? 'Saved draft approved.' :
+    row.ticketStatus ? 'Ticket status: ' + row.ticketStatus : 'Brief saved. Ticket status could not be confirmed.';
+  el('brief-description').textContent = row.brief.description;
+  el('citations').replaceChildren(...row.brief.sourceCitations.map(citation => {
+    const item = document.createElement('li');
+    item.textContent = citation;
+    return item;
+  }));
+  el('draft-editor').hidden = !result && !row.draft;
+  if (!unfinished) el('draft').value = row.draft?.text ?? result?.text ?? '';
+  await loadPublishAccounts(row);
+  await list();
+  if (focus) el('request-topic').focus();
+}
+
+el('request-form').addEventListener('submit', event => {
+  event.preventDefault();
+  task(async () => {
+    const form = new FormData(event.target);
+    const body = { topic: form.get('topic'), description: form.get('description'),
+      sourceCitations: form.get('citations').split(/\r?\n/).map(link => link.trim()).filter(Boolean) };
+    try {
+      const queued = await request('', body);
+      event.target.reset();
+      await open(queued.request.id, true);
+      notice('Request queued.');
+    } catch (error) {
+      await list();
+      throw error;
+    }
+  });
+});
+el('generate').addEventListener('click', () => task(async () => {
+  await request('/requests/' + selected.id + '/start', { confirm: true });
+  await open(selected.id);
+  notice('Writer started. Refresh status to check for the draft.');
+}));
+el('refresh').addEventListener('click', () => task(() => open(selected.id)));
+el('draft').addEventListener('input', syncActions);
+el('save').addEventListener('click', () => task(async () => {
+  await request('/requests/' + selected.id + '/draft', {
+    draft: el('draft').value, expectedDraftId: selected.draft?.id || null, workId: result.workId, sourceSha256: result.sha256,
+  });
+  result = null;
+  await open(selected.id);
+  notice('Draft saved.');
+}));
+el('approve').addEventListener('click', () => task(async () => {
+  await request('/requests/' + selected.id + '/approve', { draftId: selected.draft.id, sha256: selected.draft.sha256 });
+  await open(selected.id);
+  notice('Saved draft approved.');
+}));
+el('publish-account').addEventListener('change', syncActions);
+el('publish').addEventListener('click', () => {
+  if (el('publish').disabled) return;
+  publishReview = { id: selected.id, draftId: selected.draft.id, sha256: selected.draft.sha256,
+    text: selected.draft.text, account: el('publish-account').value };
+  el('publish-destination').textContent = 'LinkedIn account: ' + publishReview.account;
+  el('publish-preview').textContent = publishReview.text;
+  el('publish-dialog').showModal();
+});
+el('cancel-publish').addEventListener('click', () => el('publish-dialog').close());
+el('publish-dialog').addEventListener('close', () => { publishReview = null; });
+el('confirm-publish').addEventListener('click', () => {
+  const review = publishReview;
+  if (!review) return;
+  el('publish-dialog').close();
+  task(() => confirmPublication(review));
+});
+task(list);
+</script>
+</body>
+</html>

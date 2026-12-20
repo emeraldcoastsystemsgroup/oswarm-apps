@@ -33,7 +33,13 @@ function loadStreams() {
       confirmationRequiredPayload: (guard, action) => ({ error: 'confirmation_required', guard, message: `${action} requires confirm: true.` }),
     },
     './switchboard-compose-routes': { publishTo: async () => { throw new Error('this suite never publishes'); } },
+    './switchboard-publish-policy': {
+      evaluateScheduledPublishGate: () => ({ allowed: false, reason: 'deployment_executor_disabled' }),
+      isDeploymentExecutorArmed: () => false,
+      readOptedInOwners: async () => new Set(),
+    },
     './switchboard-streams-model': require(path.join(PKG, 'routes', 'switchboard-streams-model.js')),
+    './switchboard-streams-export': require(path.join(PKG, 'routes', 'switchboard-streams-export.js')),
   };
   const m = { exports: {} };
   new Function('require', 'module', 'exports', '__filename', '__dirname', fs.readFileSync(file, 'utf8'))((name) => {

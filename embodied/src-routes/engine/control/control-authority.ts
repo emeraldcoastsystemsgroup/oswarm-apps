@@ -128,6 +128,7 @@ export class ControlAuthority {
       case 'grasp': return { ok: true, objectId: this.sim.grasp() };
       case 'release': return { ok: true, ...this.sim.release() };
       case 'scan': { const s = p.sensor === 'wrist' ? this.sim.scanWrist().sweep : this.sim.scanRover(); return { ok: true, returns: s.hits.length, ...this.sim.world.stats() }; }
+      case 'recover': { const s = this.sim.scanRover({ wide: true }); return { ok: true, returns: s.hits.length, status: this.sim.roverLocalization.status, correctionM: this.sim.roverLocalization.correctionM }; }
       case 'abort': this.sim.abortUnit(); return { ok: true };
       default: throw new Error(`refused: unknown command ${cmd.command}`);
     }

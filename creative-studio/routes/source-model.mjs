@@ -1,5 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { exact, uuid, integer, text, fail } from './vendor/source-project-store.mjs';
+import {
+  DEFAULT_PRODUCTION_OPTIONS,
+  STORY_CAPTIONS,
+  STORY_LANGUAGES,
+  STORY_MUSIC,
+  STORY_VOICES,
+  normalizeProductionOptions,
+} from './story-library.mjs';
 
 export const KIND = 'story';
 export const ASPECT_RATIOS = Object.freeze(['16:9', '9:16', '1:1', '4:5']);
@@ -103,6 +111,12 @@ function normalizeBrandKit(value) {
   return out;
 }
 
+function normalizeProduction(value) {
+  if (value === null) return undefined;
+  exact(value, ['voice', 'captions', 'music', 'language']);
+  return normalizeProductionOptions(value);
+}
+
 function scene(value) {
   exact(value, ['id', 'title', 'text', 'duration'], ['trimIn', 'trimOut']);
   const duration = integer(value.duration, 1, 120);
@@ -116,7 +130,7 @@ function scene(value) {
 }
 
 export function validate(model) {
-  exact(model, ['version', 'kind', 'title', 'notes', 'sourceUrl', 'mode', 'scenes'], ['aspectRatio', 'brandKit']);
+  exact(model, ['version', 'kind', 'title', 'notes', 'sourceUrl', 'mode', 'scenes'], ['aspectRatio', 'brandKit', 'productionOptions']);
   if (model.version !== 1 || model.kind !== KIND || !MODES.includes(model.mode) || !Array.isArray(model.scenes) || model.scenes.length > 32) {
     fail(400, 'source_invalid_model');
   }
@@ -128,6 +142,7 @@ export function validate(model) {
   };
   if (model.aspectRatio !== undefined) out.aspectRatio = normalizeAspect(model.aspectRatio);
   if (model.brandKit !== undefined && model.brandKit !== null) out.brandKit = normalizeBrandKit(model.brandKit);
+  if (model.productionOptions !== undefined && model.productionOptions !== null) out.productionOptions = normalizeProduction(model.productionOptions);
   return out;
 }
 
@@ -141,6 +156,12 @@ function applyEnhancementOp(next, op) {
       exact(op, ['op', 'brandKit']);
       if (op.brandKit === null) delete next.brandKit;
       else next.brandKit = normalizeBrandKit(op.brandKit);
+      return;
+    case 'set-production-options':
+      exact(op, ['op', 'values']);
+      exact(op.values, [], ['voice', 'captions', 'music', 'language']);
+      if (!Object.keys(op.values).length) fail(400, 'source_empty_operation');
+      next.productionOptions = normalizeProductionOptions(op.values, next.productionOptions ?? DEFAULT_PRODUCTION_OPTIONS);
       return;
     case 'trim-scene': {
       exact(op, ['op', 'id', 'trimIn', 'trimOut']);
@@ -174,10 +195,11 @@ function applyOne(next, op) {
   switch (op.op) {
     case 'set-brief':
       exact(op, ['op', 'values']);
-      exact(op.values, [], ['title', 'notes', 'sourceUrl', 'mode', 'aspectRatio', 'brandKit']);
+      exact(op.values, [], ['title', 'notes', 'sourceUrl', 'mode', 'aspectRatio', 'brandKit', 'productionOptions']);
       if (!Object.keys(op.values).length) fail(400, 'source_empty_operation');
       Object.assign(next, op.values);
       if (op.values.brandKit === null) delete next.brandKit;
+      if (op.values.productionOptions === null) delete next.productionOptions;
       return;
     case 'replace-scenes':
       exact(op, ['op', 'scenes']);
@@ -240,16 +262,17 @@ export const CONTRACT = {
     rule: 'Each operations item is an object with op exactly as shown and only the listed fields. values is an object containing only changed fields, never an array. Do not use type or invent operation names.',
     request: { id: 'actual source-read project UUID', baseRevision: 'actual source-read revision', requestKey: 'copy the top-level requestKey unchanged for this exact intent', operations: '1..16 operation objects' },
   },
-  limits: { scenes: 32, operations: 16, title: 120, notes: 2000, sceneText: 2000, duration: [1, 120], aspectRatios: ASPECT_RATIOS },
+  limits: { scenes: 32, operations: 16, title: 120, notes: 2000, sceneText: 2000, duration: [1, 120], aspectRatios: ASPECT_RATIOS, voices: STORY_VOICES, captions: STORY_CAPTIONS, music: STORY_MUSIC, languages: STORY_LANGUAGES },
   operations: {
     'replace-scenes': { op: 'replace-scenes', scenes: 'complete ordered array of at most 32 typed scenes with stable IDs' },
-    'set-brief': { op: 'set-brief', values: { title: 'optional text <=120 characters', notes: 'optional text <=2000 characters', sourceUrl: 'optional http(s) link or relative path <=2000 characters', mode: MODES, aspectRatio: 'optional 16:9|9:16|1:1|4:5', brandKit: 'optional brandKit object or null' } },
+    'set-brief': { op: 'set-brief', values: { title: 'optional text <=120 characters', notes: 'optional text <=2000 characters', sourceUrl: 'optional http(s) link or relative path <=2000 characters', mode: MODES, aspectRatio: 'optional 16:9|9:16|1:1|4:5', brandKit: 'optional brandKit object or null', productionOptions: 'optional {voice,captions,music,language} or null' } },
     'add-scene': { op: 'add-scene', scene: { id: 'new UUID v4', title: 'text <=120 characters', text: 'text <=2000 characters', duration: 'integer seconds 1..120' }, after: 'optional existing scene UUID; omit to append' },
     'set-scene': { op: 'set-scene', id: 'existing scene UUID', values: { title: 'optional text <=120 characters', text: 'optional text <=2000 characters', duration: 'optional integer seconds 1..120', trimIn: 'optional integer seconds', trimOut: 'optional integer seconds' } },
     'remove-scene': { op: 'remove-scene', id: 'existing scene UUID' },
     'move-scene': { op: 'move-scene', id: 'existing scene UUID', index: 'zero-based index' },
     'resize-brief': { op: 'resize-brief', aspectRatio: '16:9|9:16|1:1|4:5' },
     'set-brand-kit': { op: 'set-brand-kit', brandKit: 'brandKit object or null' },
+    'set-production-options': { op: 'set-production-options', values: { voice: 'optional voice', captions: 'optional captions', music: 'optional music', language: 'optional language' } },
     'trim-scene': { op: 'trim-scene', id: 'existing scene UUID', trimIn: 'integer seconds >=0', trimOut: 'integer seconds <=duration' },
     'split-scene': { op: 'split-scene', id: 'existing scene UUID', atSecond: 'integer seconds 1..duration-1', newId: 'new UUID v4' },
   },

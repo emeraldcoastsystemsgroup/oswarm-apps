@@ -1,5 +1,6 @@
 
 import { clamp, distance2, wrapAngle } from '../math/vec';
+import { DEFAULT_ROVER_ODOMETRY, type RoverOdometryModel } from './rover-localization';
 
 /** @description The base's kinematic state. Heading in radians from +X. */
 export interface BaseState {
@@ -24,6 +25,8 @@ export interface BaseLimits {
   liftMin: number;
   liftMax: number;
   liftSpeed: number;
+  /** Deterministic wheel-odometry drift model; `null` disables drift (exact kinematics). */
+  odometry?: RoverOdometryModel | null;
 }
 
 /** @description The hardware design's limits. */
@@ -36,6 +39,7 @@ export const DEFAULT_BASE_LIMITS: BaseLimits = {
   liftMin: 0.30,
   liftMax: 1.00,
   liftSpeed: 0.04,
+  odometry: DEFAULT_ROVER_ODOMETRY,
 };
 
 /** @description A goal pose for the drive controller. */

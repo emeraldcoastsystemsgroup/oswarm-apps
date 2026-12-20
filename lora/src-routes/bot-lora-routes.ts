@@ -41,6 +41,7 @@ import { isValidIssuer, registerLoraAuthorization, verifiedIssuer } from './lora
 import type { AppContext } from '@/app/composition/app-context';
 import { createLoraCharacter } from './lora-character-create';
 import { listOwnerCharacters, listOwnerModels } from './lora-read-queries';
+import { registerLoraModelsExportRoutes } from './lora-models-export';
 import { runWithSystemIdentity } from '@/shared/services/database/request-identity';
 
 const logger = createChildLogger({ module: 'bot-lora-routes' });
@@ -390,6 +391,14 @@ export function createBotLoraRoutes(ctx: AppContext): Router {
     });
   });
 
+  /** GET /ui/models-export.mjs — client-side Step 3 version filter, summary, and CSV export toolbar. */
+  router.get('/ui/models-export.mjs', (_req: Request, res: Response) => {
+    res.type('application/javascript');
+    res.sendFile(path.join(surfaceDir, 'lora-models-export.mjs'), (err) => {
+      if (err) { logger.error({ err }, 'serve lora models-export module failed'); res.status(404).send('Module not found'); }
+    });
+  });
+
   /**
    * GET /characters — every one of the caller's characters with its latest version + latest overall
    * score. A pure read: the native host admits a GET read-only, so this never creates the starter
@@ -463,6 +472,12 @@ export function createBotLoraRoutes(ctx: AppContext): Router {
       logger.error({ err }, 'list models failed');
       res.status(502).json({ error: (err as Error).message });
     }
+  });
+
+  registerLoraModelsExportRoutes(router, {
+    callerSub,
+    listOwnerModels: (ownerSub, subject) => listOwnerModels(ctx, ownerSub, subject),
+    logger,
   });
 
   /** GET /scorecard?subject=&version= — the per-cell scores for one version (drives the gallery). */

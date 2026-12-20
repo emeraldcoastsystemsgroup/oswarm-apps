@@ -10,6 +10,7 @@ const marine_1 = require("./engine/marine");
 const ground_1 = require("./engine/ground");
 const energy_1 = require("./engine/energy");
 const logger_1 = require("@/shared/logger");
+const physics_export_csv_1 = require("./physics-export-csv");
 const surface_files_1 = require("./surface-files");
 const logger = (0, logger_1.createChildLogger)({ module: 'harvest-routes' });
 /** @description Integration step, in seconds, when the caller does not name one. Mirrors the core. */
@@ -508,6 +509,44 @@ function handleSimulate(req, res) {
     });
 }
 /**
+ * @description POST /export.csv { domain, config, options } — run the same bounded harvest
+ * simulation and stream the downsampled energy-budget time series as an RFC 4180 CSV attachment.
+ * @param req - Express request carrying the posted design.
+ * @param res - Express response.
+ * @returns Nothing; responds with `text/csv; charset=utf-8` or throws HarvestInputError.
+ */
+function sendHarvestCsv(req, res, body) {
+    const domain = body.domain;
+    if (domain !== 'marine' && domain !== 'ground')
+        bad("body.domain must be 'marine' or 'ground'");
+    const options = parseHarvestOptions(body.options, domain);
+    const result = runSimulation(domain, body.config, options);
+    const samples = downsampleSamples(result.samples, exports.HARVEST_LIMITS.maxResponseSamples);
+    const csv = (0, physics_export_csv_1.harvestSeriesToCsv)(samples);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="ocean-harvest-${domain}.csv"`);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Ocean-Lab-Rows', String(samples.length));
+    if (req.method === 'HEAD')
+        res.status(200).end();
+    else
+        res.status(200).send(csv);
+}
+function handleExportCsv(req, res) {
+    sendHarvestCsv(req, res, asRecord(req.body, 'body'));
+}
+function handleExportCsvGet(req, res) {
+    let body;
+    try {
+        body = (0, physics_export_csv_1.parseHarvestCsvQuery)((req.query || {}));
+    }
+    catch (err) {
+        bad(err.message);
+    }
+    sendHarvestCsv(req, res, body);
+}
+/**
  * @description Builds the harvest half of the ocean-lab API: the illustrative site/soil catalogue
  * and the bounded simulate call.
  *
@@ -526,5 +565,7 @@ function createHarvestRoutes(opts = {}) {
     router.get('/assets/harvest-console.js', guard, (0, surface_files_1.serveSurfaceFile)(engineScript, 'application/javascript'));
     router.get('/sites', guard, harvestRoute('sites', handleSites));
     router.post('/simulate', guard, harvestRoute('simulate', handleSimulate));
+    router.get('/export.csv', guard, harvestRoute('export-csv', handleExportCsvGet));
+    router.post('/export.csv', guard, harvestRoute('export-csv', handleExportCsv));
     return router;
 }

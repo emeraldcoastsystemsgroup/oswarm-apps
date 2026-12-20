@@ -18,3 +18,29 @@ cases:
       cleanup: Close the browser and retire the fixture people, grants, credential journal and database.
     limits: { timeoutMs: 120000 }
     installation: never
+  - id: toolbar-contract
+    name: Intelligent Sports ADR-141 group toolbar, connector, and routing description contract
+    purpose: Verify Intelligent Sports stays code-free, borrows unique valid surfaces from fantasy-football and sports-edge, limits optional connectors to the members' union, binds chatBot to fantasy-quant, and keeps its catalog description member-attributed.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/toolbar.test.cjs] }
+    expected:
+      - Intelligent Sports declares zero bots, routes, tools, migrations, uses, ui, workflow, or smoke entries of its own, carries zero executable directories on disk, and matches audits/intelligent-sports.json and marketplace.json versions.
+      - Every borrowed tile resolves uniquely on active fantasy-football or sports-edge with a safe same-origin iframeUrl, any member authorization.yaml stays <= 256 HTTP bindings without ambiguous collisions, and optional connectors equal espn-fantasy.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: sports-ribbon-browser
+    name: Intelligent Sports ribbon and grant-boundary browser E2E
+    purpose: Synthesize the Intelligent Sports ADR-141 front-door ribbon from intelligent-sports/oshal-app.yaml and both member manifests and verify default Fantasy Football open, Odds -> Sports Edge switching, fail-closed ungranted toolbar withholding, inert XSS handling, >= 44px controls, and zero overflow at 1440x900 desktop and 412x915 phone.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/sports-ribbon-browser.test.cjs] }
+    expected:
+      - Under a group grant, skip-link targets focusable main landmark, Fantasy Football opens first, Odds band chips and filtered-empty Clear filters work cleanly, Escape closes mobile drawer restoring focus and aria-expanded, and Odds switches cleanly to Sports Edge and back with >= 44px controls, >= 16px mobile filter input, and zero overflow at 1440x900 and 412x915.
+      - Under member-only and ungranted states, borrowed group tiles are withheld (and standalone Sports Edge link appears only for member-only), hostile denial/filter payloads render strictly as inert literal text, and responses carry private no-store and nosniff headers with zero console or page errors.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never

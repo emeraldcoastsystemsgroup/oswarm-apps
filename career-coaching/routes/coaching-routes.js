@@ -7,6 +7,7 @@ const projection = require('../lib/projection');
 const consent = require('../lib/consent');
 const approval = require('../lib/approval');
 const participants = require('../lib/participant-status');
+const exportCsv = require('../lib/export');
 const {createSqlRepository} = require('./coaching-store');
 const {createLogger} = require('../lib/log');
 
@@ -240,6 +241,41 @@ function getShares(deps) {
 }
 
 /**
+ * @description Send a formula-safe CSV attachment (or HEAD metadata only) with strict no-store/nosniff headers.
+ * @param {object} res - Express response.
+ * @param {string} filename - Safe ASCII attachment filename.
+ * @param {string} csv - Serialized CSV body.
+ * @param {boolean} headOnly - True for HEAD requests.
+ * @returns {void}
+ */
+function sendCsvAttachment(res, filename, csv, headOnly) {
+  const bytes = Buffer.byteLength(csv, 'utf8');
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Content-Length', String(bytes));
+  if (headOnly) { res.status(200).end(); return; }
+  res.status(200).send(csv);
+}
+
+/**
+ * @description GET/HEAD /shares/export.csv: strictly read-only formula-safe CSV export of the seeker's own share audit log.
+ * @param {object} deps - Route dependencies.
+ * @param {boolean} headOnly - True for HEAD requests.
+ * @returns {Function} Handler.
+ */
+function exportSharesCsv(deps, headOnly) {
+  return handle(headOnly ? 'shares-export-csv-head' : 'shares-export-csv', async (req, res) => {
+    const caller = callerOf(deps, req), now = deps.now();
+    const filter = exportCsv.parseShareFilter(req.query);
+    const {row} = await personOf(deps.repo, caller);
+    const shares = row ? exportCsv.filterShares(await sharesOf(deps.repo, caller, now), filter) : [];
+    sendCsvAttachment(res, 'career-coaching-shares.csv', exportCsv.sharesToCsv(shares), headOnly);
+  });
+}
+
+/**
  * @description What the seeker's confirmation shows: the resolved coach, the exact payload and the deadlines.
  * @param {object} row - Preview row.
  * @returns {object} Preview for the page.
@@ -422,6 +458,23 @@ async function clientsOf(deps, caller, now) {
 }
 
 /**
+ * @description Confirm this installation can verify active participants before reading any coaching row; returns null after answering 503 if unavailable.
+ * @param {object} deps - Route dependencies.
+ * @param {object} caller - verifiedCaller().
+ * @param {object} res - Express response.
+ * @returns {Promise<object[]|null>} Authorized client views, or null if 503 was answered.
+ */
+async function readAuthorizedClients(deps, caller, res) {
+  if (!await participants.ready(deps.status, caller)) {
+    const closedReader = participants.UNAVAILABLE;
+    res.status(503).json({error: closedReader.code, message: closedReader.message, clients: []});
+    return null;
+  }
+  const {row} = await personOf(deps.repo, caller);
+  return row ? await clientsOf(deps, caller, deps.now()) : [];
+}
+
+/**
  * @description GET /shared-with-me: the snapshots shared with this coach by people whose accounts the kernel confirms
  * are still active. Refused, before any coaching row is read, on an installation that cannot confirm people. Writes nothing.
  * @param {object} deps - Route dependencies.
@@ -429,14 +482,28 @@ async function clientsOf(deps, caller, now) {
  */
 function getSharedWithMe(deps) {
   return handle('shared-read', async (req, res) => {
+    const caller = callerOf(deps, req);
+    const clients = await readAuthorizedClients(deps, caller, res);
+    if (clients === null) return;
+    res.status(200).json({clients});
+  });
+}
+
+/**
+ * @description GET/HEAD /shared-with-me/export.csv: read-only CSV export of authorized summary-v1 client snapshots.
+ * Refuses 503 before reading any coaching row when participant status confirmation is unavailable. Writes nothing.
+ * @param {object} deps - Route dependencies.
+ * @param {boolean} headOnly - True for HEAD requests.
+ * @returns {Function} Handler.
+ */
+function exportSharedWithMeCsv(deps, headOnly) {
+  return handle(headOnly ? 'shared-export-csv-head' : 'shared-export-csv', async (req, res) => {
     const caller = callerOf(deps, req), now = deps.now();
-    if (!await participants.ready(deps.status, caller)) {
-      const closedReader = participants.UNAVAILABLE;
-      res.status(503).json({error: closedReader.code, message: closedReader.message, clients: []});
-      return;
-    }
-    const {row} = await personOf(deps.repo, caller);
-    res.status(200).json({clients: row ? await clientsOf(deps, caller, now) : []});
+    const filter = exportCsv.parseClientFilter(req.query);
+    const all = await readAuthorizedClients(deps, caller, res);
+    if (all === null) return;
+    const clients = exportCsv.filterClients(all, filter, now);
+    sendCsvAttachment(res, 'career-coaching-clients.csv', exportCsv.clientsToCsv(clients), headOnly);
   });
 }
 
@@ -494,11 +561,15 @@ function createCareerCoachingRoutes(ctx, options = {}) {
   router.post('/card', postCard(deps));
   router.delete('/card', deleteCard(deps));
   router.get('/shares', getShares(deps));
+  router.get('/shares/export.csv', exportSharesCsv(deps, false));
+  router.head('/shares/export.csv', exportSharesCsv(deps, true));
   router.post('/previews', postPreview(deps));
   router.post('/previews/:previewId/prepare', postPrepare(deps));
   router.post('/previews/:previewId/activate', postActivate(deps));
   router.post('/shares/:linkId/revoke', postRevoke(deps));
   router.get('/shared-with-me', getSharedWithMe(deps));
+  router.get('/shared-with-me/export.csv', exportSharedWithMeCsv(deps, false));
+  router.head('/shared-with-me/export.csv', exportSharedWithMeCsv(deps, true));
   router.post('/shared-with-me/:linkId/stop', postStop(deps));
   return router;
 }

@@ -47,7 +47,7 @@ function buildFrameTools(){
 }
 export async function bindSceneFoundation(adapter){
  const{createEditorFoundation}=await import('/shared/ui/js/editor-foundation.js'),$=id=>document.getElementById(id),root=document.body,main=document.querySelector('main'),navigation=document.querySelector('.layout > aside'),inspector=node('aside'),viewport=node('section');
- inspector.className='scene-native-tools';viewport.className='scene-viewport';main.append(inspector,viewport);
+ inspector.className='scene-native-tools';viewport.className='scene-viewport';viewport.id='scene-workspace';viewport.tabIndex=-1;main.append(inspector,viewport);
  const heading=node('h2','Scene objects'),tree=node('div'),objectState=node('p'),reload=node('button','Refresh objects'),paging=node('div'),previous=node('button','Previous objects'),next=node('button','Next objects'),objectsBox=node('div'),navHint=node('p','Open a project to see its scene objects.');tree.className='scene-object-tree';reload.type=previous.type=next.type='button';reload.className=previous.className=next.className='scene-secondary';navHint.className='muted small';paging.append(previous,next);objectsBox.append(heading,reload,objectState,tree,paging);navigation.append(navHint,objectsBox);
  const views=buildViews($,viewport),{projectMenu,history}=buildHeader($,adapter),{frameTools,frameInput,channel,addKey}=buildFrameTools();
  inspector.append(frameTools);

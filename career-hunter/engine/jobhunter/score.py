@@ -457,13 +457,14 @@ def _batch_sql(title_any, company_any, scope, remote_only, min_keyword, new_only
     return sql, params
 
 
-def settled_sql(title_any, scope, remote_only, undecided_prefix, undecided_nights):
+def settled_sql(title_any, scope, remote_only, undecided_prefix, undecided_nights, arrived_since=None):
     """The settled nightly selection: the same pending, readable, in-lane jobs, the best candidates first.
 
-    Ordered by what is known without a model call: how many of the person's saved titles the job's title contains,
-    then Career's keyword match (fit_score, set by match.rescore_new before scoring), then the newest, so the jobs a
-    night's time does not reach are the least promising. A close call asked on `undecided_nights` nights already is
-    left to the person's own Check my fit (settle.py).
+    The jobs the latest pull brought in (first seen at or after `arrived_since`, an ISO instant) come before the older
+    backlog, so a night's new jobs are scored that night. Within each, ordered by what is known without a model call:
+    how many of the person's saved titles the job's title contains, then Career's keyword match (fit_score, set by
+    match.rescore_new before scoring), then the newest, so the jobs a night's time does not reach are the least
+    promising. A close call asked on `undecided_nights` nights already is left to the person's own Check my fit.
     @returns (selection SQL, its parameters, the count SQL of every candidate, its parameters).
     """
     prefix, source, where, params = _batch_where(title_any, None, scope, remote_only, 0, True,
@@ -472,10 +473,15 @@ def settled_sql(title_any, scope, remote_only, undecided_prefix, undecided_night
     terms = [str(term).strip().lower() for term in (title_any or []) if str(term).strip()]
     strength = ' + '.join('CASE WHEN LOWER(title) LIKE ? THEN 1 ELSE 0 END' for _ in terms) or '0'
     posted = 'posted_date DESC NULLS LAST' if config.POSTGRES else 'posted_date DESC'
-    order = f"({strength}) DESC, COALESCE(fit_score,0) DESC, {posted}, first_seen_at DESC, id"
+    arrived, arrival = '', []
+    if arrived_since:
+        seen = ("CAST(first_seen_at AS timestamptz) >= CAST(? AS timestamptz)" if config.POSTGRES
+                else "datetime(first_seen_at) >= datetime(?)")
+        arrived, arrival = f"CASE WHEN {seen} THEN 0 ELSE 1 END, ", [arrived_since]
+    order = f"{arrived}({strength}) DESC, COALESCE(fit_score,0) DESC, {posted}, first_seen_at DESC, id"
     select = f"{prefix}SELECT postings.* FROM {source} WHERE {where} ORDER BY {order}"
     count = f"{prefix}SELECT COUNT(*) FROM {source} WHERE {where}"
-    return select, params + [f"%{term}%" for term in terms], count, list(params)
+    return select, params + arrival + [f"%{term}%" for term in terms], count, list(params)
 
 
 def unread_sql(title_any, scope, remote_only, limit=UNREAD_NIGHTLY_LIMIT):

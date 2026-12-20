@@ -104,6 +104,33 @@ function musicFilterExpr(music, hasVoiceover) {
             return '0';
     }
 }
+function singleSceneSplit(durationSec) {
+    return Number(Math.max(1.2, Math.min(durationSec - 0.8, durationSec * 0.45)).toFixed(2));
+}
+function progressBarFilters(input, width, height, accent, primary, accentH) {
+    const barY = Math.round(height * 0.24);
+    const fullW = Math.max(140, width - 96);
+    const filters = [`drawbox=x=48:y=${barY}:w=${fullW}:h=${accentH}:color=${primary}@0.55:t=fill`];
+    if (input.scenes.length >= 2) {
+        let start = 0;
+        input.scenes.forEach((scene, index) => {
+            const end = start + scene.duration;
+            const segW = Math.max(120, Math.round(fullW * ((index + 1) / input.scenes.length)));
+            filters.push(`drawbox=x=48:y=${barY}:w=${segW}:h=${accentH}:color=${accent}:t=fill:enable='gte(t,${start})*lt(t,${end})'`);
+            start = end;
+        });
+        return filters;
+    }
+    if (input.durationSec >= 2) {
+        const split = singleSceneSplit(input.durationSec);
+        const openW = Math.max(120, Math.round(fullW * 0.45));
+        filters.push(`drawbox=x=48:y=${barY}:w=${openW}:h=${accentH}:color=${accent}:t=fill:enable='lt(t,${split})'`);
+        filters.push(`drawbox=x=48:y=${barY}:w=${fullW}:h=${accentH}:color=${accent}:t=fill:enable='gte(t,${split})'`);
+        return filters;
+    }
+    filters.push(`drawbox=x=48:y=${barY}:w=${Math.max(120, Math.round(width * 0.28))}:h=${accentH}:color=${accent}:t=fill`);
+    return filters;
+}
 function buildVideoFilter(input, kit, width, height, workDir) {
     const bg = hexToFfmpeg(kit.backgroundColor);
     const primary = hexToFfmpeg(kit.primaryColor);
@@ -114,7 +141,7 @@ function buildVideoFilter(input, kit, width, height, workDir) {
         `drawbox=x=0:y=0:w=${width}:h=${height}:color=${bg}:t=fill`,
         `drawbox=x=0:y=0:w=${width}:h=${bandH}:color=${primary}:t=fill`,
         `drawbox=x=0:y=${height - bandH}:w=${width}:h=${bandH}:color=${primary}:t=fill`,
-        `drawbox=x=48:y=${Math.round(height * 0.24)}:w=${Math.max(120, Math.round(width * 0.28))}:h=${accentH}:color=${accent}:t=fill`,
+        ...progressBarFilters(input, width, height, accent, primary, accentH),
     ];
     const hasBold = fs.existsSync(FONT_BOLD);
     const hasReg = fs.existsSync(FONT_REG);
@@ -128,7 +155,9 @@ function buildVideoFilter(input, kit, width, height, workDir) {
         const maxChars = width >= height ? 44 : 26;
         const brandFile = writeTextFile(workDir, 'brand.txt', wrapSnippet(kit.brandName, 36));
         filters.push(`drawtext=fontfile=${bold}:textfile=${brandFile}:expansion=none:fontsize=${brandSize}:fontcolor=${accent}:x=48:y=${Math.round(height * 0.14)}`);
-        filters.push(...storyboardFilters(input, { height, maxChars, workDir, bold, reg, titleSize, bodySize }));
+        filters.push(...storyboardFilters(input, {
+            width, height, maxChars, workDir, bold, reg, titleSize, bodySize, accent, primary, accentH, brandName: kit.brandName,
+        }));
         if (input.sourceLink) {
             const linkFile = writeTextFile(workDir, 'source.txt', wrapSnippet(input.sourceLink, maxChars + 18));
             filters.push(`drawtext=fontfile=${reg}:textfile=${linkFile}:expansion=none:fontsize=${footSize}:fontcolor=0x94a3b8:x=48:y=${Math.round(height * 0.84)}`);
@@ -137,21 +166,44 @@ function buildVideoFilter(input, kit, width, height, workDir) {
     filters.push('format=yuv420p');
     return filters.join(',');
 }
+function closingCalloutFilters(input, style) {
+    if (input.scenes.length >= 2 || input.durationSec < 2)
+        return [];
+    const { width, height, maxChars, workDir, bold, bodySize, accent, primary, brandName } = style;
+    const split = singleSceneSplit(input.durationSec);
+    const boxY = Math.round(height * 0.67);
+    const boxH = Math.max(44, Math.round(height * 0.11));
+    const textY = boxY + Math.round((boxH - bodySize) * 0.5);
+    const slide = Math.max(12, Math.round(height * 0.03));
+    const callout = writeTextFile(workDir, 'closing.txt', wrapSnippet(`${brandName} — ${input.title}`, maxChars + 10));
+    const prog = `clip((t-${split})/0.6,0,1)`;
+    return [
+        `drawbox=x=48:y=${boxY}:w=${Math.max(140, width - 96)}:h=${boxH}:color=${primary}@0.92:t=fill:enable='gte(t,${split})'`,
+        `drawbox=x=48:y=${boxY}:w=8:h=${boxH}:color=${accent}:t=fill:enable='gte(t,${split})'`,
+        `drawtext=fontfile=${bold}:textfile=${callout}:expansion=none:fontsize=${bodySize}:fontcolor=white:x=72:y='${textY}+${slide}*pow(1-${prog},2)':enable='gte(t,${split})':alpha='${prog}'`,
+    ];
+}
 function storyboardFilters(input, style) {
     const { height, maxChars, workDir, bold, reg, titleSize, bodySize } = style;
     const scenes = input.scenes.length ? input.scenes : [{ title: input.title, text: input.brief, duration: input.durationSec }];
+    const titleY = Math.round(height * 0.34);
+    const bodyY = Math.round(height * 0.50);
+    const slide = Math.max(16, Math.round(height * 0.045));
     let start = 0;
-    return scenes.flatMap((scene, index) => {
+    const cards = scenes.flatMap((scene, index) => {
         const end = start + scene.duration;
+        const enter = Number(Math.min(0.75, Math.max(0.25, scene.duration * 0.4)).toFixed(2));
         const title = writeTextFile(workDir, `title-${index}.txt`, wrapSnippet(scene.title, maxChars));
         const body = writeTextFile(workDir, `body-${index}.txt`, wrapSnippet(scene.text, maxChars + 14));
-        const timing = `enable='gte(t,${start})*lt(t,${end})':alpha='clip((t-${start})/0.75,0,1)'`;
+        const prog = `clip((t-${start})/${enter},0,1)`;
+        const timing = `enable='gte(t,${start})*lt(t,${end})':alpha='${prog}'`;
         start = end;
         return [
-            `drawtext=fontfile=${bold}:textfile=${title}:expansion=none:fontsize=${titleSize}:fontcolor=white:x=48:y=${Math.round(height * 0.34)}:${timing}`,
-            `drawtext=fontfile=${reg}:textfile=${body}:expansion=none:fontsize=${bodySize}:fontcolor=0xe2e8f0:x=48:y=${Math.round(height * 0.50)}:${timing}`,
+            `drawtext=fontfile=${bold}:textfile=${title}:expansion=none:fontsize=${titleSize}:fontcolor=white:x=48:y='${titleY}+${slide}*pow(1-${prog},2)':${timing}`,
+            `drawtext=fontfile=${reg}:textfile=${body}:expansion=none:fontsize=${bodySize}:fontcolor=0xe2e8f0:x=48:y='${bodyY}+${Math.round(slide * 0.75)}*pow(1-${prog},2)':${timing}`,
         ];
     });
+    return [...cards, ...closingCalloutFilters(input, style)];
 }
 function speechPcm(length, cwd, bin) {
     const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-f', 'lavfi',

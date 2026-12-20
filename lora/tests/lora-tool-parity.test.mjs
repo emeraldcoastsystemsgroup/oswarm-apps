@@ -499,6 +499,7 @@ test('Chromium (1440x900 & 412x915): studio displays datasetCount & trainingStat
   app.use(express.json());
   app.get('/api/lora/ui', (_req, res) => res.sendFile(path.join(ROOT, 'tools', 'lora.html')));
   app.get('/api/lora/ui/photo-upload.mjs', (_req, res) => res.type('application/javascript').sendFile(path.join(ROOT, 'tools', 'lora-photo-upload.mjs')));
+  app.get('/api/lora/ui/models-export.mjs', (_req, res) => res.type('application/javascript').sendFile(path.join(ROOT, 'tools', 'lora-models-export.mjs')));
   app.use('/shared/ui', express.static(path.join(platformRoot, 'src/shared/ui')));
   app.use('/cockpit', express.static(path.join(platformRoot, 'src/pages/cockpit')));
   app.get('/api/lora/worker', (_req, res) => res.json({ gpuWorker: true }));

@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 import os
+import pathlib
 import sys
+import tempfile
 
 import numpy as np
-import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ENGINE = os.path.dirname(HERE)
@@ -54,32 +55,40 @@ def test_baseline_evaluation_reports_the_flight_path() -> None:
     assert np.linalg.norm(end - (HOME + LEG)) < 0.05
 
 
-def test_a_trained_policy_flies_the_plant(tmp_path) -> None:
-    pytest.importorskip("stable_baselines3")
+def _assert_raises(exc_type: type[BaseException], fn, *args, **kwargs) -> None:
+    try:
+        fn(*args, **kwargs)
+    except exc_type:
+        return
+    raise AssertionError(f"expected {exc_type.__name__}")
+
+
+def test_a_trained_policy_flies_the_plant(tmp_path: pathlib.Path | None = None) -> None:
     from stable_baselines3 import PPO
-    env = HoverLegEnv(seed=0, residual=True)
-    model = PPO("MlpPolicy", env, seed=0, n_steps=256, batch_size=64, verbose=0, device="cpu")
-    model.learn(total_timesteps=512)
-    file = "hover-leg-ppo-residual-test.zip"
-    model.save(str(tmp_path / file))
-    with open(FIXTURE, encoding="utf-8") as fh:
-        plant = Plant(fh.read(), seed=4)
-    assert plant.set_controller({"kind": "pid"}, str(tmp_path)) == {"kind": "pid"}
-    with pytest.raises(FileNotFoundError):
-        plant.set_controller({"kind": "policy", "file": "../nope.zip"}, str(tmp_path))
-    set_ = plant.set_controller({"kind": "policy", "file": file, "residual": True}, str(tmp_path))
-    assert set_ == {"kind": "policy", "file": file, "residual": True, "interface": "motors"}
-    r = None
-    for _ in range(120):
-        r = plant.step({"x": 0.6, "y": 0.6, "z": 2.075, "yaw": 0.0}, "takeoff", 0.05)
-    assert r["controller"] == f"policy:{file}"
-    assert r["contact"] is None and abs(r["z"] - 2.075) < 0.3, "a barely trained residual policy still flies near the PID's hover"
-    snap = plant.snapshot()
-    assert snap["policy"]["count"] > 0
-    after = plant.step({"x": 0.6, "y": 0.6, "z": 2.075, "yaw": 0.0}, "hover", 0.05)
-    plant.restore(snap)
-    again = plant.step({"x": 0.6, "y": 0.6, "z": 2.075, "yaw": 0.0}, "hover", 0.05)
-    assert json.dumps(after) == json.dumps(again), "restore replays the policy's state too"
+    with tempfile.TemporaryDirectory() as td:
+        work_dir = tmp_path if tmp_path is not None else pathlib.Path(td)
+        env = HoverLegEnv(seed=0, residual=True)
+        model = PPO("MlpPolicy", env, seed=0, n_steps=256, batch_size=64, verbose=0, device="cpu")
+        model.learn(total_timesteps=512)
+        file = "hover-leg-ppo-residual-test.zip"
+        model.save(str(work_dir / file))
+        with open(FIXTURE, encoding="utf-8") as fh:
+            plant = Plant(fh.read(), seed=4)
+        assert plant.set_controller({"kind": "pid"}, str(work_dir)) == {"kind": "pid"}
+        _assert_raises(FileNotFoundError, plant.set_controller, {"kind": "policy", "file": "../nope.zip"}, str(work_dir))
+        set_ = plant.set_controller({"kind": "policy", "file": file, "residual": True}, str(work_dir))
+        assert set_ == {"kind": "policy", "file": file, "residual": True, "interface": "motors"}
+        r = None
+        for _ in range(120):
+            r = plant.step({"x": 0.6, "y": 0.6, "z": 2.075, "yaw": 0.0}, "takeoff", 0.05)
+        assert r["controller"] == f"policy:{file}"
+        assert r["contact"] is None and abs(r["z"] - 2.075) < 0.3, "a barely trained residual policy still flies near the PID's hover"
+        snap = plant.snapshot()
+        assert snap["policy"]["count"] > 0
+        after = plant.step({"x": 0.6, "y": 0.6, "z": 2.075, "yaw": 0.0}, "hover", 0.05)
+        plant.restore(snap)
+        again = plant.step({"x": 0.6, "y": 0.6, "z": 2.075, "yaw": 0.0}, "hover", 0.05)
+        assert json.dumps(after) == json.dumps(again), "restore replays the policy's state too"
 
 
 def test_verdict_needs_every_facet() -> None:
@@ -93,16 +102,20 @@ def test_verdict_needs_every_facet() -> None:
     assert not verdict(base, crashy)["beats"]
 
 
-def test_the_residual_bound_can_be_overridden_for_an_experiment(monkeypatch):
+def test_the_residual_bound_can_be_overridden_for_an_experiment() -> None:
     import importlib
     import tasks.hover_leg as hl
-    monkeypatch.setenv("EMBODIED_RESIDUAL_SCALE", "0.1")
+    prior = os.environ.get("EMBODIED_RESIDUAL_SCALE")
+    os.environ["EMBODIED_RESIDUAL_SCALE"] = "0.1"
     importlib.reload(hl)
     try:
         assert hl.RESIDUAL_SCALE == 0.1
         assert hl.motor_fractions(np.full(4, 0.5), np.ones(4), residual=True).tolist() == [0.6] * 4
     finally:
-        monkeypatch.delenv("EMBODIED_RESIDUAL_SCALE")
+        if prior is None:
+            os.environ.pop("EMBODIED_RESIDUAL_SCALE", None)
+        else:
+            os.environ["EMBODIED_RESIDUAL_SCALE"] = prior
         importlib.reload(hl)
         assert hl.RESIDUAL_SCALE == 0.25
 
@@ -141,26 +154,47 @@ def test_ctbr_baseline_tracks_the_ramp_under_thrust_jitter() -> None:
     assert gains[0].thrust_gain != gains[1].thrust_gain and all(abs(g.thrust_gain - 1.0) <= THRUST_JITTER for g in gains), "every episode draws its own thrust gain from its seed"
 
 
-def test_a_ctbr_policy_flies_the_plant_through_its_rate_loop(tmp_path) -> None:
-    pytest.importorskip("stable_baselines3")
+def test_a_ctbr_policy_flies_the_plant_through_its_rate_loop(tmp_path: pathlib.Path | None = None) -> None:
     from stable_baselines3 import PPO
-    env = HoverLegEnv(seed=5, interface="ctbr")
-    model = PPO("MlpPolicy", env, n_steps=64, batch_size=32, seed=5, verbose=0, device="cpu")
-    model.learn(total_timesteps=128)
-    model.save(str(tmp_path / "tiny-ctbr.zip"))
-    with open(FIXTURE, encoding="utf-8") as fh:
-        mjcf = fh.read()
-    plant = Plant(mjcf, seed=5)
-    assert plant.set_controller({"kind": "policy", "file": "tiny-ctbr.zip", "interface": "ctbr"}, str(tmp_path)) == {"kind": "policy", "file": "tiny-ctbr.zip", "residual": False, "interface": "ctbr"}
-    assert plant.policy is not None and plant.policy.interface == "ctbr"
-    for _ in range(5):
-        r = plant.step({"x": 0.6, "y": 0.6, "z": 2.075, "yaw": 0.0}, "takeoff", 0.2)
-    assert r["controller"] == "policy:tiny-ctbr.zip"
-    assert plant.policy.held_cmd is not None and plant.policy.count > 0, "the policy was asked for a command and the rate loop ran"
-    snap = plant.snapshot()
-    a = plant.step({"x": 0.6, "y": 0.6, "z": 2.075, "yaw": 0.0}, "hover", 0.2)
-    plant.restore(snap)
-    b = plant.step({"x": 0.6, "y": 0.6, "z": 2.075, "yaw": 0.0}, "hover", 0.2)
-    assert a == b, "snapshot/restore replays a ctbr policy exactly"
-    with pytest.raises(ValueError):
-        plant.set_controller({"kind": "policy", "file": "tiny-ctbr.zip", "interface": "teleport"}, str(tmp_path))
+    with tempfile.TemporaryDirectory() as td:
+        work_dir = tmp_path if tmp_path is not None else pathlib.Path(td)
+        env = HoverLegEnv(seed=5, interface="ctbr")
+        model = PPO("MlpPolicy", env, n_steps=64, batch_size=32, seed=5, verbose=0, device="cpu")
+        model.learn(total_timesteps=128)
+        model.save(str(work_dir / "tiny-ctbr.zip"))
+        with open(FIXTURE, encoding="utf-8") as fh:
+            mjcf = fh.read()
+        plant = Plant(mjcf, seed=5)
+        assert plant.set_controller({"kind": "policy", "file": "tiny-ctbr.zip", "interface": "ctbr"}, str(work_dir)) == {"kind": "policy", "file": "tiny-ctbr.zip", "residual": False, "interface": "ctbr"}
+        assert plant.policy is not None and plant.policy.interface == "ctbr"
+        for _ in range(5):
+            r = plant.step({"x": 0.6, "y": 0.6, "z": 2.075, "yaw": 0.0}, "takeoff", 0.2)
+        assert r["controller"] == "policy:tiny-ctbr.zip"
+        assert plant.policy.held_cmd is not None and plant.policy.count > 0, "the policy was asked for a command and the rate loop ran"
+        snap = plant.snapshot()
+        a = plant.step({"x": 0.6, "y": 0.6, "z": 2.075, "yaw": 0.0}, "hover", 0.2)
+        plant.restore(snap)
+        b = plant.step({"x": 0.6, "y": 0.6, "z": 2.075, "yaw": 0.0}, "hover", 0.2)
+        assert a == b, "snapshot/restore replays a ctbr policy exactly"
+        _assert_raises(ValueError, plant.set_controller, {"kind": "policy", "file": "tiny-ctbr.zip", "interface": "teleport"}, str(work_dir))
+
+
+if __name__ == "__main__":
+    import traceback
+
+    names = sorted(name for name, val in list(globals().items()) if name.startswith("test_") and callable(val))
+    if not names:
+        print("FAIL: no test_* function was discovered in this module", file=sys.stderr)
+        raise SystemExit(2)
+    failures = 0
+    for name in names:
+        try:
+            globals()[name]()
+        except BaseException:
+            failures += 1
+            print(f"FAIL {name}")
+            traceback.print_exc()
+        else:
+            print(f"PASS {name}")
+    print(f"{len(names) - failures} passed, {failures} failed")
+    raise SystemExit(1 if failures else 0)

@@ -197,16 +197,41 @@ function weekHandlers(t) {
       if (found && found.graded) return { rows: [], rowCount: 0 };
       t.weeks.set(key, { user_sub: p[0], season: p[1], league_key: p[2], week: p[3], source: p[4], advised: JSON.parse(p[5]),
         mean_lineup: JSON.parse(p[6]), started: JSON.parse(p[7]), swaps: JSON.parse(p[8]), win_probability: p[9],
-        mean_win_probability: p[10], projected_advised: p[11], projected_started: p[12], graded: false });
+        mean_win_probability: p[10], projected_advised: p[11], projected_started: p[12],
+        opponent_team_id: p[13] ?? null, opponent_name: p[14] ?? null, opponent_started: p[15] ? JSON.parse(p[15]) : [],
+        actual_opponent: null, advised_outcome: null, started_outcome: null, graded: false });
       return { rows: [], rowCount: 1 };
     }],
     [/FROM ff_weeks\s+WHERE user_sub = \$1 AND season = \$2 AND week < \$3 AND graded = FALSE/, (p) => ({
       rows: [...t.weeks.values()].filter((w) => w.user_sub === p[0] && w.season === p[1] && w.week < p[2] && !w.graded).sort((a, b) => a.week - b.week),
     })],
+    [/SELECT actual_advised, actual_started FROM ff_weeks/, (p) => {
+      const w = t.weeks.get(`${p[0]}:${p[1]}:${p[2]}:${p[3]}`);
+      return { rows: w && w.graded ? [{ actual_advised: w.actual_advised, actual_started: w.actual_started }] : [] };
+    }],
     [/UPDATE ff_weeks SET graded = TRUE/, (p) => {
       const w = t.weeks.get(`${p[0]}:${p[1]}:${p[2]}:${p[3]}`);
-      if (w && !w.graded) Object.assign(w, { graded: true, started: JSON.parse(p[4]), actual_advised: p[5], actual_started: p[6], actual_gain: p[5] - p[6] });
+      if (w && !w.graded) {
+        Object.assign(w, {
+          graded: true, started: JSON.parse(p[4]), actual_advised: p[5], actual_started: p[6], actual_gain: p[5] - p[6],
+          opponent_team_id: p[7] ?? w.opponent_team_id ?? null,
+          opponent_name: p[8] ?? w.opponent_name ?? null,
+          opponent_started: p[9] ? JSON.parse(p[9]) : (w.opponent_started ?? []),
+          actual_opponent: p[10] ?? null, advised_outcome: p[11] ?? null, started_outcome: p[12] ?? null,
+        });
+      }
       return { rows: [], rowCount: w ? 1 : 0 };
+    }],
+    [/UPDATE ff_weeks SET actual_opponent = \$5/, (p) => {
+      const w = t.weeks.get(`${p[0]}:${p[1]}:${p[2]}:${p[3]}`);
+      if (w && w.graded) {
+        Object.assign(w, {
+          actual_opponent: p[4], advised_outcome: p[5], started_outcome: p[6],
+          opponent_name: p[7] ?? w.opponent_name ?? null,
+        });
+        return { rows: [], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
     }],
     [/FROM ff_weeks WHERE user_sub = \$1 AND league_key = \$2 ORDER BY/, (p) => ({
       rows: [...t.weeks.values()].filter((w) => w.user_sub === p[0] && w.league_key === p[1]).sort((a, b) => b.week - a.week),

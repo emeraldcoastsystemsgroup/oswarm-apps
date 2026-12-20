@@ -24,6 +24,7 @@
 <link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
 <link rel="stylesheet" href="/api/sports-edge/concierge.css" />
 <script src="/api/sports-edge/concierge.js" defer></script>
+<script src="/api/sports-edge/slate-export-ui.js" defer></script>
 <style>
   /* Short aliases DERIVED from the framework theme, never literal hex — so all themes work. */
   :root {
@@ -105,6 +106,8 @@
     background: var(--bg); cursor: pointer;
   }
   .gamerow:hover { border-color: var(--blue); }
+  .gamerow[hidden] { display: none !important; }
+  .slate-summary-chips { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .gamerow .matchup { font-weight: 600; }
   .lines { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
   .linebox { background: var(--bg); border: 1px solid var(--border); border-radius: 7px; padding: 10px 12px; }
@@ -119,10 +122,23 @@
   ul.wire li { padding: 5px 0; border-bottom: 1px solid var(--border); }
   ul.wire a { color: var(--blue); text-decoration: none; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .table-scroll { overflow-x: auto; max-width: 100%; }
   @media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
   /* UX audit 2026-11-06: league chips, team search, the refresh bar, a bottom bar on a phone. */
   .leaguechips .chip { min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: inherit; font: inherit; cursor: pointer; }
   .leaguechips .chip[aria-selected="true"] { background: var(--text-primary, #fff); color: var(--bg-primary, #000); }
+  .link-chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border); color: var(--blue); text-decoration: none; font-weight: 600; }
+  .ledger-controls select { min-height: 44px; font-size: max(13px, 1rem); }
+  [hidden] { display: none !important; }
+  .slate-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .slate-tools input[type="search"], .slate-tools select {
+    min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border);
+    background: transparent; color: inherit; font: inherit; font-size: max(13px, 1rem);
+  }
+  .slate-tools input[type="search"] { flex: 2 1 180px; min-width: 0; }
+  .slate-tools select { flex: 1 1 130px; min-width: 0; }
+  .slate-count { color: var(--dim); font-size: 12px; margin-right: auto; white-space: nowrap; }
+  .diag-title { margin: 12px 0 6px; font-size: 12px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: .3px; }
   #teamSearch { width: 100%; min-height: 44px; margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border); background: transparent; color: inherit; font: inherit; }
   .refreshbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
   .refreshbar .toggle { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; }
@@ -133,6 +149,8 @@
       gap: 0; margin: 0; padding: 0 0 env(safe-area-inset-bottom, 0); background: var(--bg-primary, #111); border-top: 1px solid var(--border); }
     nav[role="tablist"] button { min-height: 56px; border-radius: 0; font-size: 13px; padding: 0 2px; }
     main { padding-bottom: 76px; }
+    header { height: auto; min-height: var(--hdr-h); padding: 8px 12px; gap: 8px; flex-wrap: wrap; }
+    header .sub { flex: 1 1 160px; min-width: 0; line-height: 1.35; }
   }
 </style>
 </head>
@@ -158,6 +176,18 @@
   <section id="tab-teams">
     <div class="card">
       <h2>Following</h2>
+      <div class="slate-tools" id="followTools" hidden aria-label="Filter and export followed teams">
+        <select id="followLeagueFilter" aria-label="Followed teams league">
+          <option value="all">All leagues</option>
+          <option value="nfl">NFL</option>
+          <option value="ncaaf">NCAA Football</option>
+          <option value="nba">NBA</option>
+        </select>
+        <input type="search" id="followSearch" placeholder="Filter followed teams…" aria-label="Filter followed teams" autocomplete="off">
+        <span id="followFilterCount" class="slate-count" role="status"></span>
+        <a id="followExportCsv" class="chip link-chip" href="/api/sports-edge/follow/export.csv">CSV</a>
+        <a id="followExportJson" class="chip link-chip" href="/api/sports-edge/follow/export.json">JSON</a>
+      </div>
       <div id="followed" class="muted">nothing yet</div>
     </div>
     <div class="card">
@@ -183,6 +213,16 @@
     </div>
     <div class="card">
       <h2>Next up</h2>
+      <div class="slate-tools" id="gamesTools" hidden aria-label="Filter upcoming games">
+        <select id="gamesLeagueFilter" aria-label="Upcoming games league">
+          <option value="all">All leagues</option>
+          <option value="nfl">NFL</option>
+          <option value="ncaaf">NCAA Football</option>
+          <option value="nba">NBA</option>
+        </select>
+        <input type="search" id="gamesSearch" placeholder="Filter matchups…" aria-label="Filter upcoming games" autocomplete="off">
+        <span id="gamesFilterCount" class="slate-count" role="status"></span>
+      </div>
       <div id="gamelist" class="muted">loading…</div>
     </div>
   </section>
@@ -202,10 +242,40 @@
     </div>
     <div class="card">
       <h2>Strategy scorecard</h2>
+      <div class="row leaguechips" id="scorecardLeagues" role="tablist" aria-label="Scorecard league" style="margin-bottom:10px">
+        <button type="button" role="tab" class="chip" data-sc-league="all" aria-selected="true">All leagues</button>
+        <button type="button" role="tab" class="chip" data-sc-league="nfl" aria-selected="false">NFL</button>
+        <button type="button" role="tab" class="chip" data-sc-league="ncaaf" aria-selected="false">NCAA Football</button>
+        <button type="button" role="tab" class="chip" data-sc-league="nba" aria-selected="false">NBA</button>
+        <a id="scorecardCsvLink" class="chip link-chip" href="/api/sports-edge/scorecard.csv">Scorecard CSV</a>
+        <a id="scorecardJsonLink" class="chip link-chip" href="/api/sports-edge/scorecard.json">Scorecard JSON</a>
+      </div>
+      <div id="scorecardLeaguesSummary" class="muted" style="margin-bottom:8px"></div>
       <div id="scorecard" class="muted">loading…</div>
+      <div id="calibrationDiagnostics" style="margin-top:14px"></div>
     </div>
     <div class="card">
       <h2>Ledger</h2>
+      <div class="row ledger-controls" id="ledgerControls" style="margin-bottom:10px">
+        <select id="ledgerLeague" aria-label="Ledger league">
+          <option value="all">All leagues</option>
+          <option value="nfl">NFL</option>
+          <option value="ncaaf">NCAA Football</option>
+          <option value="nba">NBA</option>
+        </select>
+        <select id="ledgerMarket" aria-label="Ledger market">
+          <option value="all">All markets</option>
+          <option value="moneyline">Moneyline</option>
+          <option value="spread">Spread</option>
+        </select>
+        <select id="ledgerStatus" aria-label="Ledger status">
+          <option value="all">All calls</option>
+          <option value="settled">Settled</option>
+          <option value="pending">Pending</option>
+        </select>
+        <a id="ledgerCsvLink" class="chip link-chip" href="/api/sports-edge/ledger.csv">Ledger CSV</a>
+        <a id="ledgerJsonLink" class="chip link-chip" href="/api/sports-edge/ledger.json">Ledger JSON</a>
+      </div>
       <div id="ledger" class="muted">loading…</div>
     </div>
   </section>
@@ -218,7 +288,10 @@
 <script>
 // Classic script, no modules — the surface convention across this codebase.
 var API = '/api/sports-edge';
-var state = { followed: [], games: [], currentEvent: null };
+var state = {
+  followed: [], games: [], gamesUpstreamOk: true, currentEvent: null, scorecardLeague: 'all',
+  followFilter: { league: 'all', q: '' }, gamesFilter: { league: 'all', q: '' },
+};
 
 function el(id) { return document.getElementById(id); }
 function esc(s) {
@@ -306,10 +379,50 @@ function loadTeams() {
   }).catch(function (e) { el('teamgrid').innerHTML = '<span class="muted">' + esc(e.message) + '</span>'; });
 }
 
+function buildFollowExportHref(kind) {
+  var params = [];
+  if (state.followFilter.league && state.followFilter.league !== 'all') {
+    params.push('league=' + encodeURIComponent(state.followFilter.league));
+  }
+  if (state.followFilter.q) params.push('q=' + encodeURIComponent(state.followFilter.q));
+  return API + '/follow/export.' + kind + (params.length ? '?' + params.join('&') : '');
+}
+
+function filteredFollowed() {
+  var lg = state.followFilter.league || 'all';
+  var q = (state.followFilter.q || '').toLowerCase();
+  return state.followed.filter(function (f) {
+    if (lg !== 'all' && String(f.league || '').toLowerCase() !== lg) return false;
+    if (!q) return true;
+    return [f.league, f.team, f.displayName].filter(Boolean).join(' ').toLowerCase().indexOf(q) >= 0;
+  });
+}
+
 function renderFollowed() {
-  if (!state.followed.length) { el('followed').innerHTML = '<span class="muted">nothing yet</span>'; return; }
+  var tools = el('followTools');
+  var csvLink = el('followExportCsv');
+  var jsonLink = el('followExportJson');
+  var countEl = el('followFilterCount');
+  if (!state.followed.length) {
+    if (tools) tools.hidden = true;
+    el('followed').innerHTML = '<span class="muted">nothing yet</span>';
+    return;
+  }
+  if (tools) tools.hidden = false;
+  if (csvLink) csvLink.href = buildFollowExportHref('csv');
+  if (jsonLink) jsonLink.href = buildFollowExportHref('json');
+  var rows = filteredFollowed();
+  if (countEl) {
+    countEl.textContent = rows.length === state.followed.length
+      ? (state.followed.length + ' team' + (state.followed.length === 1 ? '' : 's'))
+      : ('Showing ' + rows.length + ' of ' + state.followed.length + ' teams');
+  }
+  if (!rows.length) {
+    el('followed').replaceChildren(makeEl('span', 'muted', 'No followed teams match this filter.'));
+    return;
+  }
   el('followed').innerHTML = '<table><tr><th>League</th><th>Team</th><th></th></tr>' +
-    state.followed.map(function (f) {
+    rows.map(function (f) {
       return '<tr><td>' + esc(f.league.toUpperCase()) + '</td><td>' +
         esc(f.displayName || f.team) + '</td><td class="num"><button class="ghost" data-un="' +
         esc(f.league) + '/' + esc(f.team) + '">Unfollow</button></td></tr>';
@@ -320,6 +433,19 @@ function renderFollowed() {
         .then(function (r) { return r.json(); })
         .then(function (d) { state.followed = d.teams || []; renderFollowed(); loadTeams(); });
     });
+  });
+}
+
+if (el('followLeagueFilter')) {
+  el('followLeagueFilter').addEventListener('change', function () {
+    state.followFilter.league = el('followLeagueFilter').value || 'all';
+    renderFollowed();
+  });
+}
+if (el('followSearch')) {
+  el('followSearch').addEventListener('input', function () {
+    state.followFilter.q = el('followSearch').value.trim();
+    renderFollowed();
   });
 }
 
@@ -340,15 +466,76 @@ function emptyGamesText(d) {
   var ahead = Number(d && d.nextGameLookaheadDays) || 0;
   return head + (ahead ? ' None is scheduled in the next ' + ahead + ' days either.' : '');
 }
+function renderGamesList() {
+  var tools = el('gamesTools');
+  var countEl = el('gamesFilterCount');
+  if (tools) tools.hidden = !state.games.length;
+  var lg = state.gamesFilter.league || 'all';
+  var q = (state.gamesFilter.q || '').toLowerCase();
+  var indexed = state.games.map(function (row, idx) { return { row: row, idx: idx }; }).filter(function (entry) {
+    var g = entry.row && entry.row.game ? entry.row.game : {};
+    if (lg !== 'all' && String(g.league || '').toLowerCase() !== lg) return false;
+    if (!q) return true;
+    return [g.awayTeam, g.homeTeam, g.league, g.venue].filter(Boolean).join(' ').toLowerCase().indexOf(q) >= 0;
+  });
+  if (countEl) {
+    countEl.textContent = indexed.length === state.games.length
+      ? (state.games.length + ' game' + (state.games.length === 1 ? '' : 's'))
+      : ('Showing ' + indexed.length + ' of ' + state.games.length + ' games');
+  }
+  if (!indexed.length) {
+    el('gamelist').replaceChildren(makeEl('span', 'muted', 'No upcoming games match this filter.'));
+    return;
+  }
+  var banner = state.gamesUpstreamOk === false
+    ? '<div class="banner hard">Some schedule reads failed, so this list may be incomplete.</div>'
+    : '';
+  el('gamelist').innerHTML = banner + indexed.map(function (entry) {
+    var row = entry.row, i = entry.idx, g = row.game, h = row.headline;
+    var when = new Date(g.date).toLocaleString();
+    var mid = h
+      ? '<div>our line <strong>' + esc(g.homeTeam) + ' ' + signed(-h.projectedMargin) + '</strong>' +
+        ' &middot; ' + pct(h.homeWinProbability) + ' ' + esc(g.homeTeam) + '</div>'
+      : '<div class="muted">preview not built yet</div>';
+    var right = (h && h.topEdge)
+      ? '<span class="pill proven">' + esc(h.topEdge.selection) + ' &middot; ' +
+        (h.topEdge.edge * 100).toFixed(1) + ' pts</span>'
+      : '<span class="pill muted">no call</span>';
+    return '<div class="gamerow" data-i="' + i + '">' +
+      '<div><div class="matchup">' + esc(g.awayTeam) + ' @ ' + esc(g.homeTeam) + '</div>' +
+      '<div class="muted">' + esc(when) + (g.venue ? ' &middot; ' + esc(g.venue) : '') + '</div></div>' +
+      mid + right + '</div>';
+  }).join('');
+  Array.prototype.forEach.call(el('gamelist').querySelectorAll('.gamerow'), function (r) {
+    r.addEventListener('click', function () { openPreview(state.games[Number(r.getAttribute('data-i'))]); });
+  });
+}
+
+if (el('gamesLeagueFilter')) {
+  el('gamesLeagueFilter').addEventListener('change', function () {
+    state.gamesFilter.league = el('gamesLeagueFilter').value || 'all';
+    renderGamesList();
+  });
+}
+if (el('gamesSearch')) {
+  el('gamesSearch').addEventListener('input', function () {
+    state.gamesFilter.q = el('gamesSearch').value.trim();
+    renderGamesList();
+  });
+}
+
 function loadGames() {
   el('gamelist').innerHTML = '<span class="muted">loading…</span>';
   jget(API + '/games').then(function (d) {
     state.games = d.games || [];
+    state.gamesUpstreamOk = d.upstreamOk !== false;
     if (d.awaitingFollow) {
+      if (el('gamesTools')) el('gamesTools').hidden = true;
       el('gamelist').innerHTML = '<span class="muted">Follow a team first — this app only looks at games your teams play.</span>';
       return;
     }
     if (!state.games.length) {
+      if (el('gamesTools')) el('gamesTools').hidden = true;
       // An empty list is only an ANSWER when the read succeeded. Saying "no games" after a failed
       // upstream read is a lie the reader will act on.
       el('gamelist').innerHTML = (d.upstreamOk === false)
@@ -357,32 +544,7 @@ function loadGames() {
         : '<span class="muted">' + esc(emptyGamesText(d)) + '</span>';
       return;
     }
-    if (d.upstreamOk === false) {
-      el('gamelist').innerHTML = '<div class="banner hard">Some schedule reads failed, so this list ' +
-        'may be incomplete.</div>';
-    } else {
-      el('gamelist').innerHTML = '';
-    }
-    el('gamelist').innerHTML += state.games.map(function (row, i) {
-      var g = row.game;
-      var h = row.headline;
-      var when = new Date(g.date).toLocaleString();
-      var mid = h
-        ? '<div>our line <strong>' + esc(g.homeTeam) + ' ' + signed(-h.projectedMargin) + '</strong>' +
-          ' &middot; ' + pct(h.homeWinProbability) + ' ' + esc(g.homeTeam) + '</div>'
-        : '<div class="muted">preview not built yet</div>';
-      var right = (h && h.topEdge)
-        ? '<span class="pill proven">' + esc(h.topEdge.selection) + ' &middot; ' +
-          (h.topEdge.edge * 100).toFixed(1) + ' pts</span>'
-        : '<span class="pill muted">no call</span>';
-      return '<div class="gamerow" data-i="' + i + '">' +
-        '<div><div class="matchup">' + esc(g.awayTeam) + ' @ ' + esc(g.homeTeam) + '</div>' +
-        '<div class="muted">' + esc(when) + (g.venue ? ' &middot; ' + esc(g.venue) : '') + '</div></div>' +
-        mid + right + '</div>';
-    }).join('');
-    Array.prototype.forEach.call(el('gamelist').querySelectorAll('.gamerow'), function (r) {
-      r.addEventListener('click', function () { openPreview(state.games[Number(r.getAttribute('data-i'))]); });
-    });
+    renderGamesList();
   }).catch(function (e) { el('gamelist').innerHTML = '<span class="muted">' + esc(e.message) + '</span>'; });
 }
 
@@ -595,16 +757,118 @@ function injuryCard(p, side) {
 }
 
 // ---- record -----------------------------------------------------------------
-function loadRecord() {
-  jget(API + '/scorecard').then(function (d) {
-    if (!d.verdicts.length) {
-      el('scorecard').innerHTML = '<span class="muted">Nothing graded yet. Verdicts appear once ' +
-        'games finish and the grader has run.</span>';
+function formatMedianClv(r) {
+  var n = Number(r.clvSamples) || 0;
+  if (n <= 0 || r.medianClv === null || r.medianClv === undefined || !Number.isFinite(Number(r.medianClv))) {
+    return '<td class="num muted">&mdash; (n=0)</td>';
+  }
+  var m = Number(r.medianClv);
+  return '<td class="num ' + cls(m) + '">' + signed(m * 100, 2) + ' (n=' + n + ')</td>';
+}
+
+function renderLeagueSummary(byLeague) {
+  var box = el('scorecardLeaguesSummary');
+  if (!box) return;
+  if (!byLeague || typeof byLeague !== 'object') { box.textContent = ''; return; }
+  var keys = Object.keys(byLeague);
+  if (!keys.length) { box.textContent = ''; return; }
+  box.textContent = 'Per-league settled calls: ' + keys.map(function (lg) {
+    var entry = byLeague[lg];
+    var ens = (entry.verdicts || []).find(function (v) { return v.strategy === 'ensemble'; }) || (entry.verdicts || [])[0];
+    var med = ens && ens.rollup && ens.rollup.clvSamples > 0 && Number.isFinite(Number(ens.rollup.medianClv))
+      ? ' · median CLV ' + signed(Number(ens.rollup.medianClv) * 100, 2) + ' pts (n=' + ens.rollup.clvSamples + ') · ' + ens.verdict
+      : '';
+    return lg.toUpperCase() + ' ' + entry.settledCalls + med;
+  }).join(' | ');
+}
+
+function makeEl(tag, clsName, text) {
+  var n = document.createElement(tag);
+  if (clsName) n.className = clsName;
+  if (text !== undefined && text !== null) n.textContent = String(text);
+  return n;
+}
+
+function buildDiagTable(headers, rows) {
+  var wrap = makeEl('div', 'table-scroll');
+  var tbl = document.createElement('table');
+  var trH = document.createElement('tr');
+  headers.forEach(function (h) { trH.appendChild(makeEl('th', h[1] ? 'num' : '', h[0])); });
+  tbl.appendChild(trH);
+  rows.forEach(function (cells) {
+    var tr = document.createElement('tr');
+    cells.forEach(function (c) { tr.appendChild(makeEl('td', c[1] || '', c[0])); });
+    tbl.appendChild(tr);
+  });
+  wrap.appendChild(tbl);
+  return wrap;
+}
+
+function renderCalibrationDiagnostics(cal) {
+  var host = el('calibrationDiagnostics');
+  if (!host) return;
+  host.replaceChildren();
+  if (!cal || !cal.graded) return;
+  var head = makeEl('div', 'row', '');
+  head.style.marginBottom = '8px';
+  var bssTxt = cal.brierSkillScore === null || cal.brierSkillScore === undefined
+    ? 'Brier skill vs market: —' : 'Brier skill vs market: ' + signed(cal.brierSkillScore * 100, 2) + '%';
+  var beatTxt = cal.clvBeatRate === null || cal.clvBeatRate === undefined
+    ? 'CLV beat rate: — (n=0)' : 'CLV beat rate: ' + (cal.clvBeatRate * 100).toFixed(1) + '% (n=' + cal.clvSamples + ')';
+  head.appendChild(makeEl('span', 'pill', bssTxt));
+  head.appendChild(makeEl('span', 'pill', beatTxt));
+  host.appendChild(head);
+  if (cal.byMarket && cal.byMarket.length) {
+    host.appendChild(makeEl('h3', 'diag-title', 'Market split (moneyline vs spread)'));
+    host.appendChild(buildDiagTable(
+      [['Market', false], ['Graded', true], ['W-L', true], ['Brier', true], ['Mkt Brier', true], ['BSS', true], ['Median CLV', true], ['P&L (u)', true]],
+      cal.byMarket.map(function (m) {
+        return [
+          [m.market, ''], [m.graded, 'num'], [m.wins + '-' + (m.graded - m.wins), 'num'],
+          [m.brier.toFixed(4), 'num'], [m.marketBrier.toFixed(4), 'num'],
+          [m.brierSkillScore === null ? '—' : signed(m.brierSkillScore * 100, 1) + '%', 'num ' + cls(m.brierSkillScore)],
+          [m.medianClv === null ? '— (n=0)' : signed(m.medianClv * 100, 2) + ' (n=' + m.clvSamples + ')', 'num ' + cls(m.medianClv)],
+          [m.pnlUnits.toFixed(2), 'num ' + cls(m.pnlUnits)],
+        ];
+      })
+    ));
+  }
+  if (cal.buckets && cal.buckets.length) {
+    host.appendChild(makeEl('h3', 'diag-title', 'Probability calibration buckets'));
+    host.appendChild(buildDiagTable(
+      [['Bucket', false], ['Calls', true], ['Model %', true], ['Realised %', true], ['Gap', true], ['Brier', true], ['Mkt Brier', true]],
+      cal.buckets.map(function (b) {
+        return [
+          [b.bucket, ''], [b.count, 'num'], [(b.meanPredicted * 100).toFixed(1) + '%', 'num'],
+          [(b.realisedWinRate * 100).toFixed(1) + '%', 'num'],
+          [signed(b.calibrationGap * 100, 1) + ' pts', 'num ' + cls(b.calibrationGap)],
+          [b.brier.toFixed(4), 'num'], [b.marketBrier.toFixed(4), 'num'],
+        ];
+      })
+    ));
+  }
+}
+
+function loadScorecard(league) {
+  state.scorecardLeague = league || 'all';
+  document.querySelectorAll('#scorecardLeagues [data-sc-league]').forEach(function (b) {
+    b.setAttribute('aria-selected', b.dataset.scLeague === state.scorecardLeague ? 'true' : 'false');
+  });
+  var qs = state.scorecardLeague !== 'all' ? '?league=' + encodeURIComponent(state.scorecardLeague) : '';
+  var scLink = el('scorecardCsvLink');
+  if (scLink) scLink.href = API + '/scorecard.csv' + qs;
+  jget(API + '/scorecard' + qs).then(function (d) {
+    renderLeagueSummary(d.byLeague);
+    renderCalibrationDiagnostics(d.calibration);
+    if (!d.verdicts || !d.verdicts.length) {
+      el('scorecard').innerHTML = '<span class="muted">Nothing graded yet' +
+        (state.scorecardLeague !== 'all' ? ' for ' + esc(state.scorecardLeague.toUpperCase()) : '') +
+        '. Verdicts appear once games finish and the grader has run.</span>';
       return;
     }
-    el('scorecard').innerHTML = '<table><tr><th>Strategy</th><th>Verdict</th><th class="num">Graded</th>' +
+    el('scorecard').innerHTML = '<div class="table-scroll"><table><tr><th>Strategy</th><th>Verdict</th><th class="num">Graded</th>' +
       '<th class="num">W-L</th><th class="num">Brier</th><th class="num">Market Brier</th>' +
-      '<th class="num">Mean CLV</th><th class="num">P&amp;L (u)</th></tr>' +
+      '<th class="num">Median CLV (n)</th><th class="num">Mean CLV</th><th class="num">P&amp;L (u)</th></tr>' +
       d.verdicts.map(function (v) {
         var r = v.rollup;
         return '<tr><td><strong>' + esc(v.strategy) + '</strong><div class="muted">' + esc(v.reason) + '</div></td>' +
@@ -613,25 +877,65 @@ function loadRecord() {
           '<td class="num">' + r.wins + '-' + (r.graded - r.wins) + '</td>' +
           '<td class="num">' + r.brier.toFixed(4) + '</td>' +
           '<td class="num">' + r.marketBrier.toFixed(4) + '</td>' +
-          '<td class="num ' + cls(r.meanClv) + '">' + (r.meanClv * 100).toFixed(2) + '</td>' +
+          formatMedianClv(r) +
+          '<td class="num ' + cls(r.meanClv) + '">' + (r.clvSamples > 0 ? (r.meanClv * 100).toFixed(2) : '&mdash;') + '</td>' +
           '<td class="num ' + cls(r.pnlUnits) + '">' + r.pnlUnits.toFixed(2) + '</td></tr>';
-      }).join('') + '</table>';
+      }).join('') + '</table></div>';
   }).catch(function (e) { el('scorecard').innerHTML = '<span class="muted">' + esc(e.message) + '</span>'; });
+}
 
-  jget(API + '/ledger?limit=100').then(function (d) {
-    if (!d.rows.length) { el('ledger').innerHTML = '<span class="muted">no calls registered yet</span>'; return; }
-    el('ledger').innerHTML = '<table><tr><th>When</th><th>Game</th><th>Strategy</th><th>Selection</th>' +
-      '<th class="num">Our %</th><th class="num">Edge</th><th>Result</th></tr>' +
-      d.rows.map(function (r) {
-        var res = r.settled ? (r.won ? '<span class="pos">won</span>' : '<span class="neg">lost</span>')
-                            : '<span class="muted">pending</span>';
-        return '<tr><td class="muted">' + esc(new Date(r.created_at).toLocaleDateString()) + '</td>' +
-          '<td>' + esc(r.away_team) + ' @ ' + esc(r.home_team) + '</td>' +
-          '<td>' + esc(r.strategy) + '</td><td>' + esc(r.selection) + '</td>' +
-          '<td class="num">' + pct(r.model_prob) + '</td>' +
-          '<td class="num">' + (Number(r.edge) * 100).toFixed(1) + '</td><td>' + res + '</td></tr>';
-      }).join('') + '</table>';
-  }).catch(function (e) { el('ledger').innerHTML = '<span class="muted">' + esc(e.message) + '</span>'; });
+document.querySelectorAll('#scorecardLeagues [data-sc-league]').forEach(function (b) {
+  b.addEventListener('click', function () { loadScorecard(b.dataset.scLeague); });
+});
+
+function buildLedgerQuery() {
+  var params = new URLSearchParams({ limit: '100' });
+  var lg = el('ledgerLeague') ? el('ledgerLeague').value : 'all';
+  var mk = el('ledgerMarket') ? el('ledgerMarket').value : 'all';
+  var st = el('ledgerStatus') ? el('ledgerStatus').value : 'all';
+  if (lg && lg !== 'all') params.set('league', lg);
+  if (mk && mk !== 'all') params.set('market', mk);
+  if (st && st !== 'all') params.set('status', st);
+  return '?' + params.toString();
+}
+
+function loadLedger() {
+  var qs = buildLedgerQuery();
+  var csvLink = el('ledgerCsvLink');
+  var jsonLink = el('ledgerJsonLink');
+  if (csvLink) csvLink.href = API + '/ledger.csv' + qs;
+  if (jsonLink) jsonLink.href = API + '/ledger.json' + qs;
+  jget(API + '/ledger' + qs).then(function (d) {
+    var host = el('ledger');
+    if (!d.rows || !d.rows.length) { host.replaceChildren(makeEl('span', 'muted', 'no matching calls registered yet')); return; }
+    var rows = d.rows.map(function (r) {
+      var resText = r.settled ? (r.won ? 'won' : 'lost') : 'pending';
+      var resCls = r.settled ? (r.won ? 'pos' : 'neg') : 'muted';
+      return [
+        [new Date(r.created_at).toLocaleDateString(), 'muted'],
+        [String(r.away_team || '') + ' @ ' + String(r.home_team || ''), ''],
+        [String(r.strategy || ''), ''],
+        [String(r.selection || ''), ''],
+        [pct(r.model_prob), 'num'],
+        [(Number(r.edge) * 100).toFixed(1), 'num'],
+        [resText, resCls],
+      ];
+    });
+    host.replaceChildren(buildDiagTable(
+      [['When', false], ['Game', false], ['Strategy', false], ['Selection', false], ['Our %', true], ['Edge', true], ['Result', false]],
+      rows
+    ));
+  }).catch(function (e) { el('ledger').replaceChildren(makeEl('span', 'muted', e.message)); });
+}
+
+['ledgerLeague', 'ledgerMarket', 'ledgerStatus'].forEach(function (id) {
+  var node = el(id);
+  if (node) node.addEventListener('change', loadLedger);
+});
+
+function loadRecord() {
+  loadScorecard(state.scorecardLeague);
+  loadLedger();
 }
 
 

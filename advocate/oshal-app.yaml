@@ -1,0 +1,144 @@
+name: advocate
+suite: ai-productivity
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features: []
+displayName: Business Advocate
+description: >-
+  Keep your Swarm grinding on a real goal without drifting or spending money without you. Holds one charter and
+  stage gates, shares a workspace across agents, wakes on a cycle to check progress and stuck/drift limits, queues
+  unbiased spend and decision briefs in Cockpit Approvals ($0 autonomous spend), and writes grounded executive reports.
+version: 1.1.2
+status: active
+scope: person
+guestTier: blocked
+chatBot: oshal-assistant
+theme: light-blue
+
+uses:
+  - application-authorization
+  - app-dependencies
+  - notify.send
+  - package-tools
+  - test-catalog
+
+authorization:
+  version: 1
+  catalog: authorization.yaml
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: advocate
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/advocate/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+migrations:
+  - migrations/001-advocate.sql
+
+schedules:
+  - id: advocate-heartbeat
+    cron: "*/30 * * * *"
+    timezone: America/Chicago
+    runsAs: user
+    requires: [advocate.run]
+    target: service-route
+    route: /api/advocate/heartbeat
+    method: POST
+    timeoutSeconds: 30
+    description: Wake active Advocate charters on schedule to check gate exit criteria, detect stuck or drifting work, and alert the owner when a gate or brief is ready for review.
+
+approvals:
+  path: /api/advocate/approvals
+  itemsPointer: /approvals
+  approve:
+    method: POST
+    path: /api/advocate/approvals/{id}/decide
+  decline:
+    method: POST
+    path: /api/advocate/approvals/{id}/decide
+
+tools:
+  - name: advocate_charters
+    displayName: List Advocate Charters
+    type: api
+    category: productivity
+    description: List active goal charters managed by the Business Advocate.
+    executor: { executorType: api, apiEndpoint: "GET /api/advocate/charters" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties: {}
+  - name: advocate_approvals
+    displayName: Pending Spend and Decision Briefs
+    type: api
+    category: productivity
+    description: List pending unbiased spend and decision briefs awaiting owner approval.
+    executor: { executorType: api, apiEndpoint: "GET /api/advocate/approvals" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties: {}
+  - name: advocate_run_cycle
+    displayName: Run Advocate Wake Cycle
+    type: api
+    category: productivity
+    description: Run one deterministic goal-keeping wake cycle for a charter (checks gate progress, stuck/drift limits and next task).
+    executor: { executorType: api, apiEndpoint: "POST /api/advocate/heartbeat" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties: {}
+
+ui:
+  static:
+    - toolName: advocate
+      label: Business Advocate
+      icon: codicon codicon-compass
+      iframeUrl: /api/advocate/
+      section: top
+
+routes:
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/advocate/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/advocate-routes.js
+    factory: createAdvocateRoutes
+    mountPath: /api/advocate
+    auth: oidc
+    requiresContext: true
+    requiresAi: false

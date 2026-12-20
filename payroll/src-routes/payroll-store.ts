@@ -34,6 +34,7 @@ export {
   ensurePayrollSchema,
 };
 import { computePaycheck, type CompProfile, type PayInputs, type Paycheck, type YtdBefore } from './payroll-engine';
+import { parseJurisdictionList } from './payroll-local-tax';
 import {
   applyOrdersToHoursCheck, electionFromRow, isGarnishmentCode, type GarnishmentApplied,
 } from './payroll-garnish';
@@ -72,6 +73,12 @@ export interface ApprovalHooks {
   settleBalances?: (q: Queryable, runId: string) => Promise<void>;
 }
 
+/** What voiding needs from the ledger side, passed in so this module never imports it. */
+export interface VoidHooks {
+  /** Roll back deduction election balances and write negated deduction rows inside the void transaction. */
+  rollbackBalances?: (q: Queryable, originalRunId: string, voidRunId: string) => Promise<number | void>;
+}
+
 /** A database row. Values are driver-typed; callers coerce. */
 export type Row = Record<string, unknown>;
 
@@ -87,7 +94,7 @@ const FILING_STATUSES: FilingStatus[] = ['single', 'married', 'hoh'];
 export const VOID_NEGATED_COLUMNS = Object.freeze([
   'bonus_cents', 'tips_cents', 'reimbursement_cents', 'gross_cents', 'qualified_ot_cents',
   'fit_taxable_cents', 'fica_taxable_cents', 'ss_taxable_cents', 'fit_cents', 'supplemental_fit_cents',
-  'supplemental_taxable_cents', 'ss_cents', 'medicare_cents', 'addl_medicare_cents', 'state_cents',
+  'supplemental_taxable_cents', 'ss_cents', 'medicare_cents', 'addl_medicare_cents', 'state_cents', 'local_tax_cents',
   'k401_cents', 'deferral_cents', 'health_cents', 'roth_cents', 'pretax_cents', 'posttax_cents',
   'net_cents', 'er_ss_cents', 'er_medicare_cents', 'futa_cents', 'suta_cents', 'garnishment_cents',
   'disposable_cents',
@@ -106,7 +113,7 @@ const EMPLOYEE_COLUMNS = Object.freeze([
   'prior_ytd_year', 'prior_ytd_taxable_wages_cents', 'prior_ytd_ss_taxable_cents', 'prior_ytd_deferral_cents',
   'prior_ytd_supplemental_cents', 'prior_ytd_gross_cents', 'prior_ytd_fit_cents', 'prior_ytd_ss_cents',
   'prior_ytd_medicare_cents', 'prior_ytd_state_cents', 'status',
-  'occupation', 'name_prefix', 'address_line1', 'address_line2', 'city', 'postal_code',
+  'occupation', 'name_prefix', 'address_line1', 'address_line2', 'city', 'postal_code', 'local_jurisdictions',
 ] as const);
 
 /** Company columns writable through the API. FROZEN — same rule. */
@@ -339,7 +346,7 @@ const EMPLOYEE_FIELD_OF_COLUMN: Record<string, string> = {
   prior_ytd_fit_cents: 'priorYtdFitCents', prior_ytd_ss_cents: 'priorYtdSsCents',
   prior_ytd_medicare_cents: 'priorYtdMedicareCents', prior_ytd_state_cents: 'priorYtdStateCents',
   status: 'status', occupation: 'occupation', name_prefix: 'namePrefix', address_line1: 'addressLine1',
-  address_line2: 'addressLine2', city: 'city', postal_code: 'postalCode',
+  address_line2: 'addressLine2', city: 'city', postal_code: 'postalCode', local_jurisdictions: 'localJurisdictions',
 };
 
 /** 29 CFR 516.2(a)(4): "sex may be indicated by use of the prefixes Mr., Mrs., Miss., or Ms." */
@@ -391,6 +398,7 @@ function employeeColsFull(b: Record<string, unknown>): Record<string, unknown> {
     address_line2: String(b.addressLine2 || '').trim().slice(0, 200),
     city: String(b.city || '').trim().slice(0, 100),
     postal_code: String(b.postalCode || '').trim().slice(0, 20),
+    local_jurisdictions: JSON.stringify(parseJurisdictionList(b.localJurisdictions)),
   };
 }
 
@@ -443,6 +451,7 @@ export function rowToComp(e: Row, year: number): CompProfile {
       manualRatePct: num(e.state_rate_pct),
       allowances: num(e.state_allowances),
     },
+    localJurisdictions: parseJurisdictionList(e.local_jurisdictions),
     w4: {
       filingStatus: FILING_STATUSES.includes(e.filing_status as FilingStatus) ? (e.filing_status as FilingStatus) : 'single',
       step2: e.w4_step2 === true,
@@ -501,7 +510,7 @@ export const LINE_COLUMNS = Object.freeze([
   'hours', 'ot_hours', 'bonus_cents', 'tips_cents', 'reimbursement_cents', 'prorate_pct', 'bonus_method',
   'ot_flsa_qualified', 'bonus_is_discretionary', 'gross_cents', 'qualified_ot_cents', 'fit_taxable_cents', 'fica_taxable_cents',
   'ss_taxable_cents', 'fit_cents', 'supplemental_fit_cents', 'supplemental_taxable_cents', 'ss_cents', 'medicare_cents',
-  'addl_medicare_cents', 'state_cents', 'k401_cents', 'deferral_cents', 'health_cents', 'roth_cents',
+  'addl_medicare_cents', 'state_cents', 'local_tax_cents', 'local_tax_breakdown', 'k401_cents', 'deferral_cents', 'health_cents', 'roth_cents',
   'pretax_cents', 'posttax_cents', 'net_cents', 'er_ss_cents', 'er_medicare_cents', 'futa_cents',
   'suta_cents', 'garnishment_cents', 'disposable_cents', 'computed', 'warnings',
 ] as const);
@@ -515,7 +524,7 @@ function lineValues(inputs: PayInputs, c: Paycheck): unknown[] {
     inputs.bonusIsDiscretionary === true,
     c.grossCents, c.qualifiedOvertimeCents, c.fitTaxableCents, c.ficaTaxableCents,
     c.ssTaxableCents, c.fitCents, c.supplementalFitCents, c.supplementalTaxableCents, c.ssCents, c.medicareCents,
-    c.addlMedicareCents, c.stateCents, c.k401Cents, c.k401Cents + c.rothCents, c.healthCents, c.rothCents,
+    c.addlMedicareCents, c.stateCents, c.localTaxCents, JSON.stringify(c.localTaxes || []), c.k401Cents, c.k401Cents + c.rothCents, c.healthCents, c.rothCents,
     c.healthCents + c.k401Cents, c.rothCents + c.otherPostTaxCents + c.garnishmentCents, c.netCents,
     c.employer.ssCents, c.employer.medicareCents, c.employer.futaCents, c.employer.sutaCents,
     c.garnishmentCents, c.disposableEarningsCents,
@@ -634,7 +643,7 @@ async function recomputeLineOn(
   }
   const ytd = await ytdBefore(pool, sub, emp, payDate, String(run.run_id));
   const stateCode = String(emp.state_code || company.state_code || '');
-  const check = computePaycheck(rowToComp(emp, year), inputs, periods, ytd, {
+  const check = computePaycheck({ ...rowToComp(emp, year), payDate }, inputs, periods, ytd, {
     sutaRatePct: num(company.suta_rate_pct, DEFAULT_SUTA_RATE_PCT),
     sutaWageBaseCents: money(company.suta_wage_base_cents, DEFAULT_SUTA_WAGE_BASE_CENTS),
     futaCreditReductionPct: num(company.futa_credit_reduction_pct),
@@ -704,9 +713,9 @@ async function storeGarnishmentRows(q: Queryable, sub: string, run: Row, employe
  * @returns The created void run row.
  */
 export async function createVoidRun(
-  pool: Pool, sub: string, original: Row, payDate: string, approvedBy: string, note: string,
+  pool: Pool, sub: string, original: Row, payDate: string, approvedBy: string, note: string, hooks: VoidHooks = {},
 ): Promise<Row> {
-  return withTransaction(pool, (q) => insertVoid(q, sub, original, payDate, approvedBy, note));
+  return withTransaction(pool, (q) => insertVoid(q, sub, original, payDate, approvedBy, note, hooks));
 }
 
 /**
@@ -736,7 +745,7 @@ async function withTransaction<T>(pool: Pool, fn: (q: Queryable) => Promise<T>):
 
 /** Insert the void run and its negated lines. Must run inside one transaction. */
 async function insertVoid(
-  q: Queryable, sub: string, original: Row, payDate: string, approvedBy: string, note: string,
+  q: Queryable, sub: string, original: Row, payDate: string, approvedBy: string, note: string, hooks: VoidHooks = {},
 ): Promise<Row> {
   const runId = crypto.randomUUID();
   const inserted = await q.query(
@@ -757,5 +766,6 @@ async function insertVoid(
        FROM payroll_run_lines WHERE run_id = $2 AND user_sub = $3`,
     [runId, original.run_id, sub],
   );
+  if (hooks.rollbackBalances) await hooks.rollbackBalances(q, String(original.run_id), runId);
   return inserted.rows[0];
 }

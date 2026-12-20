@@ -22,8 +22,12 @@
  */
 
 import type { AppContext } from '@/app/composition/app-context';
-import { buildDepositSchedule, type DepositSchedule } from './payroll-deposits';
-import { isoDate, type Row } from './payroll-store';
+import { deductionCode } from './payroll-codes';
+import {
+  buildDepositSchedule, buildFutaSchedule, reconcileDepositConfirmations,
+  type DepositConfirmation, type DepositSchedule,
+} from './payroll-deposits';
+import { isoDate, money, type Row } from './payroll-store';
 
 type Pool = AppContext['pool'];
 
@@ -139,13 +143,38 @@ export async function depositSchedule(
   const rows = (await pool.query(
     `SELECT r.pay_date,
             COALESCE(SUM(l.fit_cents + l.ss_cents + l.medicare_cents + l.addl_medicare_cents
-                       + l.er_ss_cents + l.er_medicare_cents),0) AS liability
+                       + l.er_ss_cents + l.er_medicare_cents),0) AS liability,
+            COALESCE(SUM(l.futa_cents),0) AS futa
        FROM payroll_run_lines l
        JOIN payroll_runs r ON r.run_id = l.run_id AND r.user_sub = l.user_sub
       WHERE l.user_sub = $1 AND r.status = 'paid' AND date_part('year', r.pay_date) = $2
       GROUP BY r.pay_date ORDER BY r.pay_date`, [sub, year])).rows;
   const paydays = rows.map((r: Row) => ({ payDate: isoDate(r.pay_date), liabilityCents: Number(r.liability || 0) }));
-  return buildDepositSchedule(paydays, depositorStatus === 'semiweekly' ? 'semiweekly' : 'monthly', year, today);
+  const quarterFuta: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
+  for (const r of rows) {
+    const q = Math.floor((Number(isoDate(r.pay_date).slice(5, 7)) - 1) / 3) + 1;
+    quarterFuta[q] = (quarterFuta[q] || 0) + Number(r.futa || 0);
+  }
+  const filingRows = (await pool.query(
+    `SELECT filing_id, period, totals, note, produced_at
+       FROM payroll_filings
+      WHERE user_sub = $1 AND kind = 'eftps_deposit'
+      ORDER BY produced_at ASC`, [sub])).rows;
+  const confirmations: DepositConfirmation[] = [];
+  for (const f of filingRows) {
+    const t = (typeof f.totals === 'string' ? JSON.parse(f.totals) : f.totals || {}) as Row;
+    if (Number(t.year) !== year) continue;
+    confirmations.push({
+      filingId: String(f.filing_id || ''), periodKey: String(f.period || ''),
+      taxKind: t.taxKind === '940' ? '940' : '941', year: Number(t.year), quarter: Number(t.quarter) || 1,
+      dueDate: t.dueDate ? String(t.dueDate) : null,
+      confirmationNumber: String(t.confirmationNumber || ''),
+      depositedOn: String(t.depositedOn || ''), amountCents: money(t.amountCents),
+      note: String(f.note || ''), recordedAt: f.produced_at ? new Date(String(f.produced_at)).toISOString() : '',
+    });
+  }
+  const base = buildDepositSchedule(paydays, depositorStatus === 'semiweekly' ? 'semiweekly' : 'monthly', year, today);
+  return reconcileDepositConfirmations(base, buildFutaSchedule(quarterFuta, year), confirmations, today);
 }
 
 /** Every deduction taken in a period, by code — what each payee is owed. */
@@ -173,4 +202,182 @@ export async function laborDistribution(pool: Pool, sub: string, from: string, t
        JOIN payroll_employees e ON e.employee_id = l.employee_id AND e.user_sub = l.user_sub
       WHERE l.user_sub = $1 AND r.status = 'paid' AND r.pay_date BETWEEN $2 AND $3
       GROUP BY 1, 2 ORDER BY 1, 2`, [sub, from, to])).rows;
+}
+
+/** One withheld garnishment line to remit to an agency for a single pay date. */
+export interface GarnishmentRemittanceItem {
+  payDate: string;
+  periodStart: string;
+  periodEnd: string;
+  runId: string;
+  voided: boolean;
+  voidedByRunId: string | null;
+  employeeId: string;
+  employeeName: string;
+  electionId: string;
+  code: string;
+  orderLabel: string;
+  payee: string;
+  caseNumber: string;
+  requestedCents: number;
+  withheldCents: number;
+  arrearsCents: number;
+  remittableCents: number;
+  orderYtdCents: number;
+  orderLifetimeCents: number;
+  orderArrearsCents: number;
+  levyRemainingCents: number | null;
+  missingRemittanceInfo: string[];
+}
+
+/** Per-order remittance rollup across pay dates in the requested window. */
+export interface GarnishmentOrderRemittanceTotal {
+  electionId: string;
+  code: string;
+  orderLabel: string;
+  employeeId: string;
+  employeeName: string;
+  payee: string;
+  caseNumber: string;
+  payDates: string[];
+  paymentCount: number;
+  totalWithheldCents: number;
+  currentArrearsCents: number;
+  levyRemainingCents: number | null;
+  missingRemittanceInfo: string[];
+}
+
+/** Full per-order garnishment remittance report for a pay-date range. */
+export interface GarnishmentRemittanceReport {
+  from: string;
+  to: string;
+  includeVoided: boolean;
+  items: GarnishmentRemittanceItem[];
+  totalsByOrder: GarnishmentOrderRemittanceTotal[];
+  totalWithheldCents: number;
+  totalArrearsCents: number;
+  remittableCount: number;
+  voidedCount: number;
+  note: string;
+}
+
+const REMITTANCE_NOTE = 'Open Swarm lists what was withheld per order and pay date so you can remit each payment '
+  + 'with its payee and case number. Open Swarm does not transmit funds to agencies.';
+
+/** Map one joined SQL row into a structured remittance item. */
+function mapRemittanceRow(r: Row): GarnishmentRemittanceItem {
+  const code = String(r.code || '');
+  const def = deductionCode(code);
+  const payee = String(r.payee || '').trim();
+  const caseNumber = String(r.case_number || '').trim();
+  const voided = Boolean(r.voided_by_run_id);
+  const withheldCents = money(r.applied_cents);
+  const orderLifetimeCents = money(r.order_lifetime_cents);
+  const levyRemainingCents = code === 'GARN_LEVY' && r.order_amount_cents !== null && r.order_amount_cents !== undefined
+    ? Math.max(0, money(r.order_amount_cents) - orderLifetimeCents)
+    : null;
+  const missingRemittanceInfo: string[] = [];
+  if (!payee) missingRemittanceInfo.push('payee');
+  if (!caseNumber) missingRemittanceInfo.push('case number');
+  return {
+    payDate: isoDate(r.pay_date), periodStart: isoDate(r.period_start), periodEnd: isoDate(r.period_end),
+    runId: String(r.run_id || ''), voided, voidedByRunId: voided ? String(r.voided_by_run_id) : null,
+    employeeId: String(r.employee_id || ''),
+    employeeName: `${String(r.first_name || '')} ${String(r.last_name || '')}`.trim(),
+    electionId: String(r.election_id || ''), code, orderLabel: def ? def.label : code,
+    payee, caseNumber, requestedCents: money(r.requested_cents), withheldCents,
+    arrearsCents: money(r.arrears_added_cents), remittableCents: voided ? 0 : withheldCents,
+    orderYtdCents: money(r.order_ytd_cents), orderLifetimeCents,
+    orderArrearsCents: money(r.order_arrears_cents), levyRemainingCents, missingRemittanceInfo,
+  };
+}
+
+/**
+ * @description Assemble the per-order garnishment remittance schedule from joined rows.
+ * @param rows - Joined deduction, run, employee, and election rows.
+ * @param opts - Window bounds and void-inclusion toggle.
+ * @returns Per-pay-date items, per-order totals, and clean-tenant empty summaries.
+ */
+export function buildGarnishmentRemittance(
+  rows: Row[], opts: { from: string; to: string; includeVoided?: boolean },
+): GarnishmentRemittanceReport {
+  const includeVoided = opts.includeVoided === true;
+  const mapped = rows.map(mapRemittanceRow).filter((item) => includeVoided || !item.voided);
+  const byOrder = new Map<string, GarnishmentOrderRemittanceTotal>();
+  let totalWithheldCents = 0;
+  let totalArrearsCents = 0;
+  let remittableCount = 0;
+  let voidedCount = 0;
+  for (const item of mapped) {
+    if (item.voided) { voidedCount += 1; continue; }
+    remittableCount += 1;
+    totalWithheldCents += item.remittableCents;
+    totalArrearsCents += item.arrearsCents;
+    const key = item.electionId || `${item.employeeId}:${item.code}`;
+    let agg = byOrder.get(key);
+    if (!agg) {
+      agg = {
+        electionId: item.electionId, code: item.code, orderLabel: item.orderLabel,
+        employeeId: item.employeeId, employeeName: item.employeeName,
+        payee: item.payee, caseNumber: item.caseNumber, payDates: [], paymentCount: 0,
+        totalWithheldCents: 0, currentArrearsCents: item.orderArrearsCents,
+        levyRemainingCents: item.levyRemainingCents, missingRemittanceInfo: [...item.missingRemittanceInfo],
+      };
+      byOrder.set(key, agg);
+    }
+    if (!agg.payDates.includes(item.payDate)) agg.payDates.push(item.payDate);
+    agg.paymentCount += 1;
+    agg.totalWithheldCents += item.remittableCents;
+  }
+  const totalsByOrder = [...byOrder.values()].sort((a, b) =>
+    `${a.payee}|${a.caseNumber}|${a.employeeName}`.localeCompare(`${b.payee}|${b.caseNumber}|${b.employeeName}`));
+  return {
+    from: opts.from, to: opts.to, includeVoided, items: mapped, totalsByOrder,
+    totalWithheldCents, totalArrearsCents, remittableCount, voidedCount, note: REMITTANCE_NOTE,
+  };
+}
+
+/**
+ * @description Query every garnishment order's withheld amounts per pay date with
+ * its payee and case number for agency remittance. Excludes voided runs unless
+ * `includeVoided` is explicitly requested.
+ * @param pool - Postgres pool.
+ * @param sub - Owning OIDC sub.
+ * @param opts - Date range and optional run/employee filters.
+ * @returns Per-order garnishment remittance report.
+ */
+export async function garnishmentRemittance(
+  pool: Pool, sub: string,
+  opts: { from: string; to: string; runId?: string; employeeId?: string; includeVoided?: boolean },
+): Promise<GarnishmentRemittanceReport> {
+  const runId = String(opts.runId || '');
+  const employeeId = String(opts.employeeId || '');
+  const rows = (await pool.query(
+    `SELECT d.deduction_id, d.run_id, d.employee_id, d.code, d.requested_cents, d.applied_cents,
+            d.arrears_added_cents, d.election_id,
+            r.pay_date, r.period_start, r.period_end,
+            e.first_name, e.last_name,
+            COALESCE(el.payee, '') AS payee, COALESCE(el.case_number, '') AS case_number,
+            el.amount_cents AS order_amount_cents,
+            COALESCE(el.ytd_cents, 0) AS order_ytd_cents,
+            COALESCE(el.lifetime_cents, 0) AS order_lifetime_cents,
+            COALESCE(el.arrears_cents, 0) AS order_arrears_cents,
+            v.run_id AS voided_by_run_id
+       FROM payroll_line_deductions d
+       JOIN payroll_runs r ON r.run_id = d.run_id AND r.user_sub = d.user_sub
+       JOIN payroll_employees e ON e.employee_id = d.employee_id AND e.user_sub = d.user_sub
+       LEFT JOIN payroll_deduction_elections el
+              ON el.election_id = d.election_id AND el.user_sub = d.user_sub
+       LEFT JOIN payroll_runs v
+              ON v.corrects_run_id = r.run_id AND v.user_sub = r.user_sub AND v.kind = 'void'
+      WHERE d.user_sub = $1
+        AND r.status = 'paid'
+        AND r.kind <> 'void'
+        AND r.pay_date BETWEEN $2 AND $3
+        AND d.code IN ('GARN_SUPPORT', 'GARN_LEVY', 'GARN_STUDENT', 'GARN_CREDITOR')
+        AND ($4 = '' OR d.run_id = $4)
+        AND ($5 = '' OR d.employee_id = $5)
+      ORDER BY r.pay_date DESC, COALESCE(el.payee, ''), COALESCE(el.case_number, ''), e.last_name, e.first_name`,
+    [sub, opts.from, opts.to, runId, employeeId])).rows;
+  return buildGarnishmentRemittance(rows, opts);
 }

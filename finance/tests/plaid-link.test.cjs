@@ -550,3 +550,29 @@ test('POST /sync returns 409 plaid_reconnect_needed on reauthentication failure 
   assert.match(res.body.message, /unchanged/i);
   assert.equal(pool.statements.some((s) => /INSERT INTO oshal_finance_data|UPDATE oshal_finance_data/i.test(s.text)), false, 'saved snapshot must not be overwritten');
 });
+
+test('1.9.1: foldTransactions preserves valid ISO-3 currency and institution without fabricating USD', async () => {
+  const txns = [
+    { transaction_id: 'tx-usd', date: '2026-11-06', name: 'FUN', amount: 89.4, iso_currency_code: 'USD', personal_finance_category: { primary: 'GENERAL_MERCHANDISE' } },
+    { transaction_id: 'tx-eur', date: '2026-11-05', name: 'Paris Bistro', amount: -4.22, iso_currency_code: 'EUR', personal_finance_category: { primary: 'FOOD_AND_DRINK' } },
+    { transaction_id: 'tx-unoff-valid', date: '2026-11-04', name: 'London Rail', amount: 18.5, iso_currency_code: null, unofficial_currency_code: 'GBP' },
+    { transaction_id: 'tx-unoff-bad', date: '2026-11-03', name: 'Token Fee', amount: 5, iso_currency_code: null, unofficial_currency_code: 'USDT' },
+    { transaction_id: 'tx-missing', date: '2026-11-02', name: 'Mystery Charge', amount: 12.0, iso_currency_code: null },
+    { transaction_id: 'tx-lower', date: '2026-11-01', name: 'Bad Case', amount: 7.5, iso_currency_code: 'usd' },
+  ];
+  const current = transactionFixture(() => [200, { transactions: txns, total_transactions: txns.length }]);
+  try {
+    const agg = await current.plaid.fetchFinanceAggregate([{ accessToken: 'access-sandbox-currency', institution: 'First Platypus Bank' }], 90);
+    const byName = Object.fromEntries(agg.recentTransactions.map((r) => [r.name, r]));
+    assert.equal(byName['FUN'].currency, 'USD');
+    assert.equal(byName['FUN'].institution, 'First Platypus Bank');
+    assert.equal(byName['Paris Bistro'].currency, 'EUR');
+    assert.equal(byName['Paris Bistro'].institution, 'First Platypus Bank');
+    assert.equal(byName['London Rail'].currency, 'GBP');
+    assert.equal(byName['London Rail'].institution, 'First Platypus Bank');
+    for (const omitted of ['Token Fee', 'Mystery Charge', 'Bad Case']) {
+      assert.equal(Object.prototype.hasOwnProperty.call(byName[omitted], 'currency'), false, `${omitted} must omit currency rather than fabricating USD`);
+      assert.equal(byName[omitted].institution, 'First Platypus Bank');
+    }
+  } finally { current.restore(); }
+});

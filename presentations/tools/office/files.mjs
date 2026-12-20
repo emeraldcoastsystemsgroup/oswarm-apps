@@ -1,7 +1,7 @@
 /** Owned document saves, import review, exact originals and real native Office downloads.
  */
 import{blank,uid,validate,clone}from'./model.mjs';
-import{state,identity,dirty,pristine,adopt,api,save,status,notify,flush}from'./state.mjs';
+import{state,identity,dirty,pristine,adopt,api,save,status,notify,flush,currentSheet}from'./state.mjs';
 const $=id=>document.getElementById(id);let inspection=null,importFile=null,importIntent=null;
 export const guard=work=>async event=>{event?.preventDefault();try{await work(event);}catch(error){status(error.message||'The action could not finish. Your draft is retained.',true);}};
 export async function mayReplace(){if(state.busy)throw new Error('Wait for the current action to finish.');if(!dirty()||pristine())return true;if(!state.confirm)return false;return state.confirm({title:'Discard your changes?',message:'This document has unsaved changes. They are lost if you continue.',action:'Discard changes',danger:true});}
@@ -29,9 +29,11 @@ export async function exportDocument(format=state.model.kind){
  if(!state.id||dirty())await save();
  const origin=identity(),revision=state.revision,id=state.id;
  const encodedFormat=encodeURIComponent(format);
- const suffix=format==='txt'?'&download=1':'';
+ const sheet=format==='csv'&&state.model.kind==='xlsx'?currentSheet()?.id:undefined;
+ const sheetQuery=sheet?'&sheet='+encodeURIComponent(sheet):'';
+ const suffix=(format==='txt'?'&download=1':'')+sheetQuery;
  const url='/api/presentations/editor/documents/'+id+'/revisions/'+revision+'/content?format='+encodedFormat+suffix;
- const receipt=await api('/documents/'+id+'/export?revision='+revision+'&format='+encodedFormat);
+ const receipt=await api('/documents/'+id+'/export?revision='+revision+'&format='+encodedFormat+sheetQuery);
  if(identity()!==origin||state.revision!==revision||dirty()){
   throw new Error('The document changed during export. Export again from its saved revision.');
  }
@@ -43,7 +45,7 @@ export async function exportDocument(format=state.model.kind){
  download(receipt.downloadUrl,name);
  status('Download requested for '+format.toUpperCase()+' · saved revision '+revision);
 }
-export async function readFile(file,{initial=false}={}){if(state.busy&&!initial)throw new Error('Wait for the current action to finish.');if(file.size>10485760)throw new Error('Office imports accept up to 10 MiB.');if(/\.json$/i.test(file.name)){const model=validate(JSON.parse(await file.text()));if(!initial&&!await mayReplace())return;adopt({model,id:null,revision:0,currentRevision:0});status('Opened editable JSON. Save to keep a private document.');return;}state.busy=true;notify();try{const result=await api('/import/inspect',{method:'POST',body:file});inspection=result;importFile=file;importIntent=uid();$('import-summary').textContent=file.name+' · '+result.kind.toUpperCase()+' · original SHA256 '+result.sha256;$('import-findings').replaceChildren(...result.findings.map(finding=>{const item=document.createElement('li');item.textContent=finding.message;return item;}));$('conversion-choice').hidden=!result.requiresConversion;$('accept-conversion').checked=false;$('confirm-import').disabled=result.requiresConversion;$('import-review').showModal();}finally{state.busy=false;notify();}}
+export async function readFile(file,{initial=false}={}){if(state.busy&&!initial)throw new Error('Wait for the current action to finish.');if(file.size>10485760)throw new Error('Office imports accept up to 10 MiB.');if(/\.json$/i.test(file.name)){const model=validate(JSON.parse(await file.text()));if(!initial&&!await mayReplace())return;adopt({model,id:null,revision:0,currentRevision:0});status('Opened editable JSON. Save to keep a private document.');return;}state.busy=true;notify();try{const inspectUrl='/import/inspect'+(file.name?'?name='+encodeURIComponent(file.name):'');const result=await api(inspectUrl,{method:'POST',body:file});inspection=result;importFile=file;importIntent=uid();$('import-summary').textContent=file.name+' · '+result.kind.toUpperCase()+' · original SHA256 '+result.sha256;$('import-findings').replaceChildren(...result.findings.map(finding=>{const item=document.createElement('li');item.textContent=finding.message;return item;}));$('conversion-choice').hidden=!result.requiresConversion;$('accept-conversion').checked=false;$('confirm-import').disabled=result.requiresConversion;$('import-review').showModal();}finally{state.busy=false;notify();}}
 async function importAccepted(){if(!inspection||!importFile)return;if(inspection.requiresConversion&&!$('accept-conversion').checked)throw new Error('Accept the conversion findings first.');if(!await mayReplace())return;const bytes=new Uint8Array(await importFile.arrayBuffer());let binary='';for(let offset=0;offset<bytes.length;offset+=32768)binary+=String.fromCharCode(...bytes.subarray(offset,offset+32768));state.busy=true;notify();try{const result=await api('/import',{method:'POST',body:{data:btoa(binary),name:importFile.name,sha256:inspection.sha256,acceptConversion:$('accept-conversion').checked,requestKey:importIntent}});adopt(result.document);state.historyRows=[{revision:1}];paintHistory();$('import-review').close();inspection=null;importFile=null;await refreshDocuments();status('Imported editable copy. The exact original is retained separately.');}finally{state.busy=false;notify();}}
 export async function imageSource(file){if(!['image/png','image/jpeg'].includes(file.type)||file.size>8388608)throw new Error('Choose a PNG or JPEG image up to 8 MiB.');const bitmap=await createImageBitmap(file);try{if(bitmap.width*bitmap.height>16000000)throw new Error('This image exceeds 16 million pixels.');const scale=Math.min(1,2048/bitmap.width,2048/bitmap.height),canvas=document.createElement('canvas');canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);const src=canvas.toDataURL('image/png');if(src.length>2800000)throw new Error('The normalized image exceeds 2 MiB. Use a smaller image.');return{src,width:canvas.width,height:canvas.height};}finally{bitmap.close();}}
 export function bindFiles(){

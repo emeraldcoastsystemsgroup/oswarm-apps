@@ -1,5 +1,7 @@
 # Phone & Device Control (`phone-control`)
 
+Version 1.21.1 expands **Your devices** with live **Fleet summary chips** (`#deviceSummaryChips`), native JSON export links (`Export devices JSON`, `Export history JSON`), Escape-to-clear keyboard filter reset, leading-whitespace spreadsheet formula neutralization, and read-only owner-scoped `GET`/`HEAD /api/phone-control/exports/summary` plus `HEAD` parity (`X-Export-Count`, `Content-Length`) across `/api/phone-control/exports/devices.{csv,json}` and `/api/phone-control/exports/history.{csv,json}` — all bound exclusively to existing `execution.view` and `execution.read` permissions (`55/256` bindings) with strict owner isolation and zero owner/path leaks. Proven by `tests/phone-control-export-browser.test.cjs` (Test Lab case `phone-control-export-browser`).
+
 Control your **Android phone**, your **TV (Fire TV / Android TV)**, your **iPhone** and your **computers** through Orbit. Every person adds, manages and controls their own devices on their own computers, and every record stays private to the person who configured it.
 
 ## Connect a device

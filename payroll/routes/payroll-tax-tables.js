@@ -196,4 +196,3 @@ function minimumWageCents(stateCode, isoDate) {
             rate = Math.max(rate, s.cents);
     return rate;
 }
-//# sourceMappingURL=payroll-tax-tables.js.map

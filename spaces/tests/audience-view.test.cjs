@@ -276,7 +276,7 @@ test('the main script is gated: under the view it binds, reads and starts nothin
   assert.ok(firstStatement(MAIN).startsWith(GATE), 'the script\x27s one statement carries the gate');
   assert.equal(MAIN.trimEnd().split('\n').pop(), '})();', 'the gated statement runs to the end of the script');
   assert.deepEqual(runMain('family'), { listeners: [], reads: [], timers: 0 });
-  const full = { listeners: ['submit', 'submit', 'click', 'click', 'click'], reads: ['GET /api/spaces/scans'], timers: 1 };
+  const full = { listeners: ['submit', 'submit', 'keydown', 'click', 'click', 'input', 'change', 'click', 'click'], reads: ['GET /api/spaces/scans'], timers: 1 };
   assert.deepEqual(runMain(null), full, 'the full page wires its forms and buttons, reads the scan list and starts the refresh');
   assert.deepEqual(runMain(undefined), full, 'a core without the shared kit runs the full page');
 });
@@ -300,5 +300,5 @@ async function runEvidence(activeView) {
 test('the connected-actions script is gated: under the view nothing is imported or mounted and no listener binds; the full page mounts it', async () => {
   assert.ok(firstStatement(EVIDENCE).startsWith(GATE), 'the script\x27s one statement carries the gate');
   assert.deepEqual(await runEvidence('family'), { imports: [], mounted: [], listeners: [] });
-  assert.deepEqual(await runEvidence(null), { imports: ['/cockpit/js/app-workflows.js'], mounted: ['spaces'], listeners: ['change', 'toggle'] });
+  assert.deepEqual(await runEvidence(null), { imports: ['/cockpit/js/app-workflows.js'], mounted: ['spaces'], listeners: ['change', 'toggle', 'keydown'] });
 });

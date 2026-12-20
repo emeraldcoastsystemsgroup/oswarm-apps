@@ -33,6 +33,7 @@ import { allergyCheckLine, dinerRestrictions, holdConflicting, restrictionPrompt
 import { CONNECTOR, PHOTO_NAME, PLACE_ID, PlacesError, SOURCE, geocode, photoUri, placeDetails, reverseGeocode, searchRestaurants, type FetchLike, type Geocoded, type Restaurant } from './places';
 import { feedLink, searchLink } from './uber-link';
 import { FRESH_MS, MAX_AGE_MS, isFresh, lookupKey, readLookup, readPlace, readSearch, searchKey, writeLookup, writePlaces, writeSearch } from './place-cache';
+import { registerEatsHistoryExportRoutes } from './eats-history-export';
 import { BotNodeClient, createRegistryEndpointResolver } from '@/features/agent-management';
 import { executeBotOrInline } from '@/app/routes/inline-bot-execution';
 
@@ -715,6 +716,7 @@ export function createEatsRoutes(ctx: AppContext): Router {
     );
     res.json({ orders: r.rows });
   }));
+  registerEatsHistoryExportRoutes(router, pool, diner);
 
   // ── Profile ────────────────────────────────────────────────────────────────
   router.get('/profile', diner(async (_req, res, sub) => {

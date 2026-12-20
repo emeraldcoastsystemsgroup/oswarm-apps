@@ -169,3 +169,112 @@ cases:
       cleanup: Close the browser and retire the synthetic users, credential journal and disposable Native database. No provider credential is used.
     limits: { timeoutMs: 120000 }
     installation: never
+  - id: payments-phone-ux
+    name: Phone media query keeps Payments buttons, inputs and selects at 44px
+    purpose: Verify tools/payments.html enforces 44px minimum height on .btn, a.btn, .field input and .field select at <=640px.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payments-phone-ux.test.cjs
+    expected:
+      - The <=640px media query sets min-height 44px on .btn, a.btn, .field input and .field select.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: payments-phone-ux-browser
+    name: Payments Connect Stripe CTA and payment-link fields meet 44px phone targets in Chromium
+    purpose: >-
+      In Chromium at 412x915 (touch) and 1440x900 prove Connect Stripe link, payment-link inputs, currency select and submit button are at least 44px tall on phones with zero overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payments-phone-ux-browser.test.mjs
+    expected:
+      - At 412x915 a.btn.primary, fieldset.preview inputs, select and submit button are each at least 44px tall.
+      - Neither 412x915 nor 1440x900 overflows horizontally.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: history-export
+    name: Payments owner-scoped ledger summary and formula-safe CSV export
+    purpose: Verify GET /api/payments/history/summary and GET /api/payments/history/export.csv enforce caller auth, owner SQL scoping, provider/mode/status/search filter validation, live completed totals, RFC-4180 formula neutralization, and no-store attachment headers.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/history-export.test.cjs
+    expected:
+      - Unauthenticated requests receive 401, invalid provider or mode values receive 400, and queries scope strictly by user_sub.
+      - Exported CSV neutralizes spreadsheet formula prefixes and honors active provider, mode, status, and search filters.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: history-export-browser
+    name: Payments Recent payments ledger filters and direct CSV export browser E2E
+    purpose: Verify Recent payments renders the live ledger summary, filters by provider, mode, status, and keyword, synchronizes the direct CSV export URL and serves formula-safe CSV with >= 44px controls, zero overflow, and zero console/page errors at 1440x900 desktop and 412x915 phone.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/history-export-browser.test.cjs
+    expected:
+      - Provider, mode, status, and search filters narrow payment rows, update live summary totals and direct CSV export href, and serve formula-safe attachment CSV.
+      - All visible ledger controls measure >= 44px tall with zero horizontal overflow and zero console or page errors at 1440x900 and 412x915.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: history-json-export-browser
+    name: Payments redacted JSON history export, mode pills, and keyboard a11y browser E2E
+    purpose: Verify GET and HEAD /api/payments/history/export.json enforce auth, strict query and caller-override guards, owner SQL scoping, Stripe/Bearer/nonce/PAN redaction, and private no-store attachment headers while clickable mode pills, Export JSON link, skip-link, and >= 44px controls pass with zero console/page/overflow errors at 1440x900 and 412x915.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/history-json-export-browser.test.cjs
+    expected:
+      - Unauthenticated callers receive 401, unknown query params and caller-override headers receive 400, and cross-owner charges or raw keys/PANs never leak.
+      - Clickable mode pills filter Recent payments, sync Export JSON href, keep >= 44px controls, and produce zero overflow or console/page errors at 1440x900 and 412x915.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never

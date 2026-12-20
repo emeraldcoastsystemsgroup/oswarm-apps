@@ -77,6 +77,10 @@ These tests do not contact accounts, providers or live business records. Surface
 
 Identity Hub 1.2.1 loads the shared theme bootstrap (`/shared/ui/css/surface-themes.css` + `/shared/ui/js/surface-theme.js`) in `tools/identity.html` and derives its palette from the framework tokens with the previous colors as fallbacks, so the surface follows the operator's chosen cockpit or experience skin whether embedded or opened standalone. No route, data or permission change.
 
+Identity Hub 1.2.14 extends the **Your accounts** filter/export workflow with `GET`/`HEAD /api/identity/inventory/summary`, `HEAD /api/identity/inventory/export.{csv,json}` parity, strict rejection (`400`) of all 6 caller-override headers, leading-whitespace spreadsheet formula neutralization, `X-Export-Count` + `Content-Length` headers, schema-tagged JSON (`oshal.identity.connections.v1`, `oshal.identity.summary.v1`), and pure-DOM summary chips, `.skip-link`, `Clear filters`, and `Escape`-to-clear keyboard controls.
+
+Identity Hub 1.2.13 adds a live filter/status toolbar (`#accountsTools`: `#accountsSearch`, `#accountsStatus`, `#accountsCount`) and native metadata-only attachment downloads (`GET /api/identity/inventory/export.csv`, `GET /api/identity/inventory/export.json`) over **Your accounts**. Exports strictly redact email local parts (`***@domain`), omit all credential/token fields, neutralize spreadsheet formula prefixes, set `Cache-Control: private, no-store` + `X-Content-Type-Options: nosniff`, and fail closed (`401`/`400`/`503`).
+
 <!-- oshal-rating:start -->
 ## Models and requirements
 

@@ -1,6 +1,7 @@
 
 import { ContractError, FRAME_MS, LIMITS, axisMap, pulseFor, type RigSpec, type ServoChannel } from './rig-contract';
-import { ease, type Ease, type Library, type Pose, type Step } from './scenario';
+import { positionsForPulses } from './protocol';
+import { ease, jawAxisOf, type Ease, type Library, type Pose, type Step } from './scenario';
 
 /** @description One eased move of one axis. */
 export interface Segment { axis: string; t0: number; t1: number; from: number; to: number; ease: Ease }
@@ -15,6 +16,8 @@ export interface Compiled {
   angles: number[][];
   /** Pulse microseconds per frame, per channel. */
   pulses: number[][];
+  /** 12-bit bus position words (0…4095) per frame, present for `serial-bus` boards. */
+  busPositions?: number[][];
   /** Axis key → channel index, for readers that think in axes. */
   axisIndex: Record<string, number>;
   /** The final pose (axis key → degrees). */
@@ -27,6 +30,26 @@ interface Ctx { rig: RigSpec; lib: Library; axes: Map<string, ServoChannel>; seg
 
 function targetsOf(step: Extract<Step, { kind: 'move' }>, lib: Library): Pose {
   return { ...(step.pose ? lib.poses[step.pose] : {}), ...(step.axes ?? {}) };
+}
+
+function expandTalk(step: Extract<Step, { kind: 'talk' }>, now: number, cur: Pose, ctx: Ctx, here: string, touched?: Set<string>): number {
+  const axis = step.axis ?? jawAxisOf(ctx.rig);
+  if (!axis) throw new ContractError(`${here}.axis is required because this rig has no jaw mechanism`, `${here}.axis`);
+  const ch = ctx.axes.get(axis);
+  if (!ch) throw new ContractError(`${here} moves unknown axis ${axis}`, `${here}.axis`);
+  const openDeg = Math.abs(ch.maxDeg - ch.neutralDeg) >= Math.abs(ch.minDeg - ch.neutralDeg) ? ch.maxDeg : ch.minDeg;
+  const stepMs = 1000 / step.envelopeHz;
+  touched?.add(axis);
+  let t = now;
+  for (const raw of step.envelope) {
+    const amp = Math.min(1, Math.max(0, Number(raw)));
+    const target = Math.min(ch.maxDeg, Math.max(ch.minDeg, ch.neutralDeg + amp * (openDeg - ch.neutralDeg)));
+    const nextT = t + stepMs;
+    ctx.segments.push({ axis, t0: t, t1: nextT, from: cur[axis], to: target, ease: 'linear' });
+    cur[axis] = target;
+    t = nextT;
+  }
+  return Math.round(t);
 }
 
 /** Expand steps from time t with the running pose `cur`; returns the end time. Mutates cur. */
@@ -46,6 +69,8 @@ function expand(steps: Step[], t: number, cur: Pose, ctx: Ctx, field: string, to
       now += step.ms;
     } else if (step.kind === 'hold') {
       now += step.ms;
+    } else if (step.kind === 'talk') {
+      now = expandTalk(step, now, cur, ctx, here, touched);
     } else if (step.kind === 'run') {
       now = expand(ctx.lib.scenarios[step.scenario].steps, now, cur, ctx, `${here}(${step.scenario})`, touched);
     } else if (step.kind === 'repeat') {
@@ -136,5 +161,6 @@ export function compileSteps(rig: RigSpec, lib: Library, steps: Step[], start: P
     pulses.push(row.map((deg, i) => pulseFor(rig.channels[i], deg)));
     previous = row;
   }
-  return { frameMs: FRAME_MS, durationMs, channelIds, outputs: rig.channels.map((c) => c.channel), angles, pulses, axisIndex, end: cur, demandDegPerS: demand.map((d) => Math.round(d)) };
+  const busPositions = rig.controller.board === 'serial-bus' ? positionsForPulses(pulses, rig.channels) : undefined;
+  return { frameMs: FRAME_MS, durationMs, channelIds, outputs: rig.channels.map((c) => c.channel), angles, pulses, ...(busPositions ? { busPositions } : {}), axisIndex, end: cur, demandDegPerS: demand.map((d) => Math.round(d)) };
 }

@@ -40,6 +40,11 @@ import {
 import { extractEnvelopeJson, sayOr } from '@/app/routes/concierge-envelope';
 import { BotNodeClient, createRegistryEndpointResolver } from '@/features/agent-management';
 import { executeBotOrInline } from '@/app/routes/inline-bot-execution';
+import {
+  auditToCsv, buildAuditJsonExport, buildCapturesJsonExport, capturesToCsv, filterAuditRows, filterCaptures,
+  formatIsoTimestamp, parseAuditFilter, parseCapturesFilter, rejectClientOverrideHeaders, summarizeAudit, summarizeFleet,
+  type AuditFilter, type CameraAuditRecord, type FleetSummaryRecord,
+} from './camera-export';
 
 const logger = createChildLogger({ module: 'camera-routes' });
 
@@ -176,6 +181,7 @@ export function createCameraRoutes(ctx: AppContext): Router {
   const pool = ctx.pool;
   const camera = new CameraService();
   const appHtml = surfaceHtml(ctx.appPackageDir, 'camera-ops.html');
+  const opsToolsJs = surfaceHtml(ctx.appPackageDir, 'camera-ops-tools.js');
 
   ensureCameraSchema(pool).catch((err) => logger.warn({ err }, 'Camera schema bootstrap deferred — tables may not exist yet'));
 
@@ -226,6 +232,13 @@ export function createCameraRoutes(ctx: AppContext): Router {
       if (err) { logger.error({ err, appHtml }, 'Failed to serve camera-ops.html'); res.status(404).send('Page not found: camera-ops.html'); }
     });
   });
+  router.get('/ops-tools.js', (_req: Request, res: Response) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    res.sendFile(opsToolsJs, (err: unknown) => {
+      if (err) { logger.error({ err, opsToolsJs }, 'Failed to serve camera-ops-tools.js'); res.status(404).send('Script not found: camera-ops-tools.js'); }
+    });
+  });
   router.get('/fleet', viewer(async (_req, res) => { res.json({ fleet: camera.list(), ...runtimeAvailability(camera) }); }));
   router.get('/state', viewer(async (req, res) => {
     res.json({ telemetry: camera.getTelemetry(String(req.query.cameraId || DEFAULT_CAMERA_ID)) });
@@ -236,6 +249,11 @@ export function createCameraRoutes(ctx: AppContext): Router {
   router.get('/captures', viewer(async (req, res) => {
     res.json({ captures: camera.getCaptures(String(req.query.cameraId || DEFAULT_CAMERA_ID), Number(req.query.since) || 0) });
   }));
+
+  // ── Read-only filtered captures, operator audit & fleet summary (1.3.0–1.3.1) ──
+  registerCaptureExportRoutes(router, viewer, camera);
+  registerFleetSummaryRoute(router, viewer, pool, camera);
+  registerAuditRoutes(router, viewer, pool);
 
   // ── Control (deterministic; validated in CameraService) ────────────────────
   router.post('/control', control);
@@ -277,6 +295,107 @@ export function createCameraRoutes(ctx: AppContext): Router {
 
 type Viewer = (fn: (req: Request, res: Response, sub: string) => Promise<void>) => RequestHandler;
 type Audit = (sub: string, cameraId: string, op: string, detail: unknown, outcome: 'ok' | 'rejected') => Promise<void>;
+
+async function loadOperatorAudit(pool: Pool, sub: string, filter: AuditFilter): Promise<CameraAuditRecord[]> {
+  const r = await pool.query(
+    `SELECT log_id, camera_id, op, outcome, created_at FROM camera_command_log WHERE user_sub = $1 ORDER BY created_at DESC LIMIT $2`,
+    [sub, filter.limit],
+  );
+  return filterAuditRows((r.rows || []) as CameraAuditRecord[], filter);
+}
+
+function registerCaptureExportRoutes(router: Router, viewer: Viewer, camera: CameraService): void {
+  router.get('/captures/export.csv', viewer(async (req, res) => {
+    const overrideErr = rejectClientOverrideHeaders(req, getTrustedServiceUserSub(req));
+    if (overrideErr) { res.status(400).json({ error: overrideErr.error, message: overrideErr.message }); return; }
+    const parsed = parseCapturesFilter(req.query as Record<string, unknown>, DEFAULT_CAMERA_ID);
+    if (!parsed.ok) { res.status(400).json({ error: parsed.error, message: parsed.message }); return; }
+    const list = filterCaptures(camera.getCaptures(parsed.cameraId, parsed.since) || [], parsed);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="camera-captures.csv"');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(capturesToCsv(parsed.cameraId, list));
+  }));
+
+  router.get('/captures/export.json', viewer(async (req, res) => {
+    const overrideErr = rejectClientOverrideHeaders(req, getTrustedServiceUserSub(req));
+    if (overrideErr) { res.status(400).json({ error: overrideErr.error, message: overrideErr.message }); return; }
+    const parsed = parseCapturesFilter(req.query as Record<string, unknown>, DEFAULT_CAMERA_ID);
+    if (!parsed.ok) { res.status(400).json({ error: parsed.error, message: parsed.message }); return; }
+    const list = filterCaptures(camera.getCaptures(parsed.cameraId, parsed.since) || [], parsed);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="camera-captures.json"');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(JSON.stringify(buildCapturesJsonExport(parsed.cameraId, list, parsed), null, 2));
+  }));
+}
+
+function registerFleetSummaryRoute(router: Router, viewer: Viewer, pool: Pool, camera: CameraService): void {
+  router.get('/fleet/summary', viewer(async (req, res, sub) => {
+    const overrideErr = rejectClientOverrideHeaders(req, getTrustedServiceUserSub(req));
+    if (overrideErr) { res.status(400).json({ error: overrideErr.error, message: overrideErr.message }); return; }
+    if (Object.keys(req.query || {}).length > 0) {
+      res.status(400).json({ error: 'invalid_camera_filter', message: 'GET /fleet/summary does not accept query parameters.' });
+      return;
+    }
+    const r = await pool.query(
+      `SELECT log_id, camera_id, op, outcome, created_at FROM camera_command_log WHERE user_sub = $1 ORDER BY created_at DESC LIMIT 200`,
+      [sub],
+    );
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.json({ ...summarizeFleet(camera.list() as FleetSummaryRecord[], (r.rows || []) as CameraAuditRecord[]), ...runtimeAvailability(camera) });
+  }));
+}
+
+function registerAuditRoutes(router: Router, viewer: Viewer, pool: Pool): void {
+
+  router.get('/audit', viewer(async (req, res, sub) => {
+    const overrideErr = rejectClientOverrideHeaders(req, getTrustedServiceUserSub(req));
+    if (overrideErr) { res.status(400).json({ error: overrideErr.error, message: overrideErr.message }); return; }
+    const parsed = parseAuditFilter(req.query as Record<string, unknown>);
+    if (!parsed.ok) { res.status(400).json({ error: parsed.error, message: parsed.message }); return; }
+    const filtered = await loadOperatorAudit(pool, sub, parsed);
+    res.json({
+      entries: filtered.map((row) => ({
+        logId: row.log_id ? String(row.log_id) : null,
+        cameraId: String(row.camera_id || ''),
+        op: String(row.op || ''),
+        outcome: String(row.outcome || ''),
+        createdAt: formatIsoTimestamp(row.created_at) || null,
+      })),
+      summary: summarizeAudit(filtered),
+    });
+  }));
+
+  router.get('/audit/export.csv', viewer(async (req, res, sub) => {
+    const overrideErr = rejectClientOverrideHeaders(req, getTrustedServiceUserSub(req));
+    if (overrideErr) { res.status(400).json({ error: overrideErr.error, message: overrideErr.message }); return; }
+    const parsed = parseAuditFilter(req.query as Record<string, unknown>);
+    if (!parsed.ok) { res.status(400).json({ error: parsed.error, message: parsed.message }); return; }
+    const filtered = await loadOperatorAudit(pool, sub, parsed);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="camera-audit.csv"');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(auditToCsv(filtered));
+  }));
+
+  router.get('/audit/export.json', viewer(async (req, res, sub) => {
+    const overrideErr = rejectClientOverrideHeaders(req, getTrustedServiceUserSub(req));
+    if (overrideErr) { res.status(400).json({ error: overrideErr.error, message: overrideErr.message }); return; }
+    const parsed = parseAuditFilter(req.query as Record<string, unknown>);
+    if (!parsed.ok) { res.status(400).json({ error: parsed.error, message: parsed.message }); return; }
+    const filtered = await loadOperatorAudit(pool, sub, parsed);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="camera-audit.json"');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(`${JSON.stringify(buildAuditJsonExport(filtered, parsed), null, 2)}\n`);
+  }));
+}
 
 /** The selected camera's telemetry, else the default camera's, else null when the runtime has no camera. */
 function chatTelemetry(camera: CameraService, cameraId: string): CameraTelemetry | null {

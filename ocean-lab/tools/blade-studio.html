@@ -151,7 +151,10 @@
   }
   .callout.warn { border-color: rgba(251, 191, 36, .5); }
   #boot-error { border-color: rgba(248, 113, 113, .5); }
-  #lowre[hidden], #gl-unsupported[hidden] { display: none; }
+  #lowre[hidden], #gl-unsupported[hidden], #bladeCsvStatus[hidden] { display: none; }
+  .section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 3px; }
+  .section-head h2 { font-size: 14.5px; margin: 0; }
+  .csv-status { font-size: 12px; color: var(--dim); margin: 4px 0 8px; }
 
   /* Tooltips enhance, never gate — every value is also in the table view below. */
   #tooltip {
@@ -210,6 +213,7 @@
     .page { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
     .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); flex-basis: 100%; }
     .verdict .word { font-size: 30px; }
+    .ctl .row input.num, .ctl select { min-height: 44px; font-size: 16px; }
   }
   .studio-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
   @media (min-width: 1100px) {
@@ -233,7 +237,7 @@
      sheet, menu and dialog this page added is that tone laid over the opaque page colour: nothing shows through (R3, R5). */
   .controls.params, dialog#help, dialog#brief, dialog#export, .gl-wrap .fit { background: linear-gradient(var(--panel), var(--panel)), var(--bg); }
   dialog .sheet-head, .params .sheet-head { background: linear-gradient(var(--panel), var(--panel)), var(--bg); }
-  @media (max-width: 760px) { .view-bar { background: linear-gradient(var(--panel), var(--panel)), var(--bg) !important; } }
+  @media (max-width: 760px) { .view-bar { background: linear-gradient(var(--panel), var(--panel)), var(--bg) !important; } .link.inline { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; } }
 </style>
 </head>
 <body>
@@ -421,8 +425,12 @@
     </div>
   </section>
 <section class="section-card">
-    <h2>Spanwise table</h2>
+    <div class="section-head">
+      <h2>Spanwise table</h2>
+      <button type="button" class="btn" id="bladeExportCsv">Export stations CSV</button>
+    </div>
     <p class="cap">The text twin of the six small multiples, sampled across the span.</p>
+    <p id="bladeCsvStatus" class="csv-status" role="status" aria-live="polite" hidden></p>
     <div class="scroller">
       <table>
         <thead>
@@ -623,6 +631,56 @@
   // Reset blade also puts the NACA section back.
   var naca = $('c-naca'), nacaDefault = naca ? naca.value : null;
   $('reset-blade').addEventListener('click', function () { if (naca && naca.value !== nacaDefault) { naca.value = nacaDefault; naca.dispatchEvent(new Event('input', { bubbles: true })); naca.dispatchEvent(new Event('change', { bubbles: true })); } });
+  function triggerBladeCsvLink(url, filename) {
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.hidden = true;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+  function buildBladeCsvUrl() {
+    var GL = window.BladeStudioGL;
+    if (!GL || typeof GL.buildBlade !== 'function') return null;
+    var num = function (id, fb) { var el = $(id); var v = el ? parseFloat(el.value) : NaN; return Number.isFinite(v) ? v : fb; };
+    var params = new URLSearchParams({
+      tipRadiusM: String(num('c-tipr', 150) / 1000),
+      hubFrac: String(num('c-hub', 0.25)),
+      bladeCount: String(Math.round(num('c-blades', 3))),
+      rootChordM: String(num('c-rootc', 42) / 1000),
+      tipChordM: String(num('c-tipc', 17) / 1000),
+      rootTwistDeg: String(num('c-roott', 26)),
+      tipTwistDeg: String(num('c-tipt', 2.5)),
+      twistLaw: ($('c-law') && $('c-law').value) || 'hyperbolic',
+      pitchDeg: String(num('c-pitch', 0)),
+      naca: String(($('c-naca') && $('c-naca').value) || '4412').replace(/[^0-9]/g, '').slice(0, 4) || '0012',
+      rootThickness: String(num('c-thick', 0.2)),
+      speed: String(num('c-speed', 1.2)),
+      lambda: String(num('c-lambda', 5.0)),
+    });
+    return '/api/ocean-lab/rotor/export-csv?' + params.toString();
+  }
+  $('bladeExportCsv').addEventListener('click', function () {
+    var btn = $('bladeExportCsv'), status = $('bladeCsvStatus'), url = buildBladeCsvUrl();
+    status.hidden = false;
+    if (!url) { status.textContent = 'Blade model is not ready yet.'; return; }
+    btn.disabled = true; status.textContent = 'Preparing stations CSV…';
+    fetch(url, { method: 'HEAD', credentials: 'same-origin', redirect: 'error' }).then(function (r) {
+      var ct = (r.headers.get('Content-Type') || '').toLowerCase();
+      if (!r.ok || ct.indexOf('text/csv') !== 0) throw new Error('HTTP ' + r.status);
+      var cd = r.headers.get('Content-Disposition') || '';
+      var m = /filename="([^"]+)"/.exec(cd);
+      var filename = (m && m[1]) || 'ocean-blade-stations.csv';
+      var rows = Number(r.headers.get('X-Ocean-Lab-Rows') || '0');
+      triggerBladeCsvLink(url, filename);
+      status.textContent = rows > 0
+        ? 'Download requested for ' + rows + ' spanwise stations (' + filename + ').'
+        : 'Download requested (' + filename + ').';
+    }).catch(function (err) {
+      status.textContent = 'Stations CSV export unavailable (' + (err && err.message ? err.message : 'offline') + ').';
+    }).finally(function () { btn.disabled = false; });
+  });
   setView(/(^|[#&])view=analysis\b/.test(location.hash) ? 'analysis' : 'studio');
 })();
 </script>

@@ -2,7 +2,7 @@ name: home-experience
 displayName: Home
 description: Your schedule, shopping list, household updates and explicitly connected applications in the established
   Home layout.
-version: 1.0.8
+version: 1.0.9
 status: active
 suite: ai-home
 rating:

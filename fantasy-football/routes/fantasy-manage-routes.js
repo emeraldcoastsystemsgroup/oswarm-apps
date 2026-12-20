@@ -72,13 +72,17 @@ async function simulatorFor(pool, sub, ctx, built, currentPool, fetchedWeeks) {
  * @returns The plan, the current week's pool, its cache age, feed state, and playoff simulator.
  */
 async function planFor(pool, sub, ctx, q) {
-    const { feeds, generatedAt, feed, weeks } = await (0, fantasy_feed_1.seasonFeeds)(pool, sub, ctx.season, ctx.week, ctx.lastWeek);
+    const { feeds, generatedAt, feed, weeks, byes: feedByes } = await (0, fantasy_feed_1.seasonFeeds)(pool, sub, ctx.season, ctx.week, ctx.lastWeek);
     const weight = Number(q.playoffWeight);
+    const mergedByes = { ...feedByes, ...ctx.byes };
     const built = (0, fantasy_plan_1.buildSeasonPlan)({
         currentWeek: ctx.week, lastWeek: ctx.lastWeek, playoffStart: ctx.playoffStart,
         playoffWeight: Number.isFinite(weight) && weight > 0 && weight <= 5 ? weight : undefined,
-        feeds, byes: ctx.byes, slots: ctx.settings.slots, scoring: ctx.settings.scoring,
+        feeds, byes: mergedByes, slots: ctx.settings.slots, scoring: ctx.settings.scoring,
     });
+    const byeSource = Object.keys(ctx.byes).length > 0
+        ? ctx.source
+        : (Object.keys(feedByes).length > 0 || built.byesKnown ? 'feeds' : 'none');
     const currentPool = feeds.get(ctx.week) || {};
     const rankBy = String(q.rankBy || '').toLowerCase() === 'sv' ? 'sv' : 'playoffs';
     const playoffSim = feed.ok
@@ -87,7 +91,7 @@ async function planFor(pool, sub, ctx, q) {
             plan: built.plan, teams: [], targetTeamId: ctx.own.teamId, standings: [], fixtures: [],
             currentWeek: ctx.week, playoffStart: ctx.playoffStart, playoffTeams: ctx.playoffTeams,
         });
-    return { built, pool: currentPool, generatedAt, feed, playoffSim, rankBy };
+    return { built, pool: currentPool, feeds, byeSource, generatedAt, feed, playoffSim, rankBy };
 }
 /**
  * @description What every management response says about its league and its numbers' provenance.
@@ -101,7 +105,7 @@ function header(ctx, p) {
         league: { name: ctx.settings.name, leagueId: ctx.key, season: ctx.season, week: ctx.week },
         team: { teamId: ctx.own.teamId, name: ctx.own.name },
         weeks: { fromFeed: p.built.fromFeed, fromRate: p.built.fromRate, lastWeek: ctx.lastWeek, playoffStart: ctx.playoffStart },
-        byesKnown: Object.keys(ctx.byes).length > 0,
+        byesKnown: p.built.byesKnown,
         projectionsGeneratedAt: p.generatedAt,
         projectionFeed: p.feed,
     };
@@ -196,6 +200,29 @@ function registerManageRoutes(router, pool) {
     router.get('/trades', leagueRoute(pool, 'trade finder', tradesBody));
     registerManualRoutes(router, pool);
 }
+/** Resolve a player's display name and NFL proTeamId from current/other feeds or roster entries. */
+function playerInfoOf(id, p, ctx) {
+    const fromPool = p.pool[id];
+    if (fromPool) {
+        const tid = Number(fromPool.proTeamId);
+        return { name: fromPool.name || nameOf(id, p, ctx), proTeamId: Number.isInteger(tid) && tid > 0 ? tid : null };
+    }
+    for (const feed of p.feeds.values()) {
+        const found = feed[id];
+        if (found) {
+            const tid = Number(found.proTeamId);
+            return { name: found.name || nameOf(id, p, ctx), proTeamId: Number.isInteger(tid) && tid > 0 ? tid : null };
+        }
+    }
+    for (const t of ctx.teams) {
+        const e = t.entries.find((x) => x.playerId === id);
+        if (e?.player) {
+            const tid = Number(e.player.proTeamId);
+            return { name: String(e.player.fullName || `Player ${id}`), proTeamId: Number.isInteger(tid) && tid > 0 ? tid : null };
+        }
+    }
+    return { name: `Player ${id}`, proTeamId: null };
+}
 /**
  * @description SV for the caller's roster, its weeks, the drop candidate and the league's
  * replacement levels.
@@ -206,12 +233,17 @@ function registerManageRoutes(router, pool) {
 function seasonBody(ctx, p) {
     const sv = (0, fantasy_season_1.seasonValue)(ctx.own.rosterPlayerIds, p.built.plan);
     const drop = (0, fantasy_season_1.dropCandidate)(ctx.own.rosterPlayerIds, p.built.plan, sv);
+    const byeSchedule = {
+        source: p.byeSource,
+        ...(0, fantasy_plan_1.analyzeRosterByes)(ctx.own.rosterPlayerIds, p.built, (id) => playerInfoOf(id, p, ctx)),
+    };
     return {
         total: sv.total,
         byWeek: sv.weeks.map((w) => ({ week: w.week, weight: w.weight, value: w.value })),
         drop: drop ? { playerId: drop.playerId, name: nameOf(drop.playerId, p, ctx), cost: drop.cost } : null,
         replacement: (0, fantasy_season_1.replacementLevel)(Object.values(p.pool), ctx.settings.slots, ctx.settings.scoring, ctx.teams.length).byPosition,
         playoffs: p.playoffSim.info,
+        byeSchedule,
     };
 }
 /**

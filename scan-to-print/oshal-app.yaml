@@ -16,7 +16,7 @@ description: >-
   turned auto-start on. The geometry is deterministic — silhouettes carve a voxel
   grid, the grid becomes the mesh and the drawing — and the same occupancy grid
   accepts depth and LiDAR input, so it is the building block a scanner plugs into.
-version: 0.10.14
+version: 0.10.23
 status: active
 scope: person
 
@@ -44,7 +44,7 @@ smoke:
 artifacts:
   provides:
     - label: Scan to Print
-      types: [model/stl, image/svg+xml, model/obj]
+      types: [model/stl, image/svg+xml, model/obj, application/json]
       list: /api/scan-to-print/artifacts
   accepts:
     - id: photo
@@ -217,7 +217,7 @@ tools:
   - name: print-to-3d-printer
     displayName: Print to 3D Printer
     category: engineering
-    description: Send a scan job's current model to one of the person's 3D printers through the print service. A Bambu Lab printer gets it sliced for that printer and uploaded over the home network; the print STARTS only when the owner turned auto-start on for that printer and the printer accepts it — otherwise the file waits on the printer for a person to start it.
+    description: Send a scan job's current model (`jobId`), a posted model (`modelBase64` + `modelName`), or an ADR-139 artifact reference (`artifactRef`, such as a Design Studio print-set STL) to one of the person's 3D printers through the print service. A Bambu Lab or configured HTTP printer slices `.stl` for that printer and uploads it over the home network; the print STARTS only when the owner turned auto-start on for that printer and the printer accepts it — posted raw G-code and sliced `.gcode.3mf` never auto-start, and otherwise the file waits on the printer for a person to start it.
     executor: { executorType: builtin, builtinKey: package }
     authGroup: scan-to-print
     defaultAuthMode: ask
@@ -226,17 +226,20 @@ tools:
     inputSchema:
       type: object
       properties:
-        jobId: { type: string, description: "A printable scan job from print-service-jobs." }
+        jobId: { type: string, description: "A printable scan job from print-service-jobs (mutually exclusive with modelBase64 and artifactRef)." }
+        modelBase64: { type: string, description: "Base64-encoded .stl, .gcode.3mf, or .gcode bytes (requires modelName; mutually exclusive with jobId and artifactRef)." }
+        modelName: { type: string, description: "Filename with .stl, .gcode.3mf, or .gcode extension when sending modelBase64 (optional override for artifactRef)." }
+        artifactRef: { type: string, description: "An ADR-139 artifact handle (for example a Design Studio print-set STL) redeemed as the caller (mutually exclusive with jobId and modelBase64)." }
         printerId: { type: string, description: "Optional when the person has exactly one printer." }
-      required: [jobId]
     usageInstructions: >-
-      Physical action. Before calling, ask the person to confirm the build plate is clear.
+      Physical action. Provide exactly one of jobId, modelBase64 (with modelName), or artifactRef.
+      Before calling, ask the person to confirm the build plate is clear.
       Report exactly what the reply says: ok false means nothing was sent and error/message say
       why; outcome.started true means the printer began; false means the file is on the printer
-      and outcome.message says why it did not start (auto-start off for that printer, the printer
-      requires its vendor's signed commands, it is busy, or no loaded AMS slot holds the sliced
-      material). Never tell the person a print started unless outcome.started is true, and never
-      call this to retry a refused start.
+      and outcome.message says why it did not start (auto-start off for that printer, posted raw
+      G-code or .gcode.3mf, the printer requires its vendor's signed commands, it is busy, or no
+      loaded AMS slot holds the sliced material). Never tell the person a print started unless
+      outcome.started is true, and never call this to retry a refused start.
     routingTags: [print, 3d-print, bambu, printer]
     tags: [scan-to-print, package-tool, print-service, approval-required]
 

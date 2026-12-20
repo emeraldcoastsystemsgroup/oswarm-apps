@@ -14,6 +14,9 @@ const { createDmService, parseDirectives } = require('../lib/dnd-dm-service');
 const { createExplorationService } = require('../lib/dnd-exploration-service');
 const { createMediaService } = require('../lib/dnd-media-service');
 const { exportReplayDocument } = require('../lib/dnd-replay-export');
+const {
+  buildRosterJsonExport, filterSavedCharacters, parseRosterExportQuery, rosterToCsv,
+} = require('../lib/dnd-roster-export');
 const { isRollPayload, normalizeRollPayload } = require('../lib/dnd-roll-payload');
 const { DND_GAME_ID, createDndRulesetPack } = require('../lib/dnd-ruleset-pack');
 const { createStoryMotionService } = require('../lib/dnd-story-motion');
@@ -349,6 +352,22 @@ async function getReplayExport(env, sub, res, parsed) {
   res.end(download ? Buffer.from(doc.body, 'utf8') : doc.body);
 }
 
+/** @description Export the caller's saved character roster as formula-safe CSV or allowlisted JSON. */
+async function getCharacterRosterExport(env, sub, res, parsed, format) {
+  const query = parseRosterExportQuery(parsed.searchParams);
+  if (!query.ok) { sendJson(res, 400, query); return; }
+  const listed = await env.campaign.listSavedCharacters(sub);
+  const filtered = filterSavedCharacters((listed && listed.characters) || [], query);
+  const isCsv = format === 'csv';
+  const body = isCsv ? rosterToCsv(filtered) : JSON.stringify(buildRosterJsonExport(filtered, query), null, 2);
+  res.statusCode = 200;
+  res.setHeader('content-type', isCsv ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8');
+  res.setHeader('content-disposition', `attachment; filename="dnd-characters.${isCsv ? 'csv' : 'json'}"`);
+  res.setHeader('cache-control', 'private, no-store');
+  res.setHeader('x-content-type-options', 'nosniff');
+  res.end(body);
+}
+
 /** @description Dispatch authenticated read endpoints. */
 async function dispatchGet(env, sub, res, parsed) {
   const pathname = parsed.pathname, campaignId = parsed.searchParams.get('campaignId');
@@ -381,6 +400,8 @@ async function dispatchGet(env, sub, res, parsed) {
     sendJson(res, result.code === 'NO_ACCESS' ? 403 : result.code === 'CAMPAIGN_REQUIRED' ? 400 : 200, result); return true;
   }
   if (pathname === '/replay-export') { await getReplayExport(env, sub, res, parsed); return true; }
+  if (pathname === '/characters/export.csv') { await getCharacterRosterExport(env, sub, res, parsed, 'csv'); return true; }
+  if (pathname === '/characters/export.json') { await getCharacterRosterExport(env, sub, res, parsed, 'json'); return true; }
   if (pathname === '/archive') {
     const result = await getArchive(env, sub, campaignId);
     sendJson(res, result.status, result.value); return true;

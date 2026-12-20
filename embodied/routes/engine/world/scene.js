@@ -86,7 +86,8 @@ function doorAngleFromPoint(door, x, y) {
     while (polar > Math.PI)
         polar -= 2 * Math.PI;
     const a = door.swing * polar - lead;
-    return Math.min(door.maxOpen, Math.max(0, a));
+    const maxAngle = door.maxWideOpen ?? door.maxOpen;
+    return Math.min(maxAngle, Math.max(0, a));
 }
 /** @description An object's centroid height when resting on a surface. */
 const restingZ = (cls, surfaceZ) => surfaceZ + exports.OBJECT_CLASSES[cls].size.h / 2;
@@ -110,7 +111,7 @@ function kitchenScene() {
     // Hinged on its WEST edge with the handle east, so a machine parked east of the handle pulls the
     // door open toward itself and the panel swings away to the west — the human habit of standing
     // beside the swing, never in it. Clockwise swing: the free end turns from east toward south.
-    const fridgeDoor = { hinge: { x: 3.7, y: 3.2 }, width: 0.75, thickness: 0.05, height: 1.8, closedHeading: 0, swing: -1, maxOpen: 0.87, openThreshold: 0.7, handleOffset: 0.7, handleZ: 1.1, sealForceN: 60, swingForceN: 20 };
+    const fridgeDoor = { hinge: { x: 3.7, y: 3.2 }, width: 0.75, thickness: 0.05, height: 1.8, closedHeading: 0, swing: -1, maxOpen: 0.87, maxWideOpen: Math.PI / 2, openThreshold: 0.7, handleOffset: 0.7, handleZ: 1.1, sealForceN: 60, swingForceN: 20 };
     return {
         name: 'kitchen',
         room: { minX: 0, maxX: 5, minY: 0, maxY: 4, ceiling: 2.3 },

@@ -64,6 +64,7 @@ const caller_sub_1 = require("@/app/routes/caller-sub");
 const bake_off_scoring_1 = require("./bake-off-scoring");
 const bake_off_engine_1 = require("./bake-off-engine");
 const bake_off_store_1 = require("./bake-off-store");
+const bake_off_export_1 = require("./bake-off-export");
 const log = (0, logger_1.createChildLogger)({ module: 'bake-off-routes' });
 const botClient = new agent_management_1.BotNodeClient((0, agent_management_1.createRegistryEndpointResolver)());
 /** Load-time-only fallback for frameworks predating ctx.appPackageDir (ADR-085 D10). */
@@ -85,10 +86,23 @@ function surfaceDir(appPackageDir) {
     ].filter(Boolean);
     return candidates.find((d) => fs.existsSync(path.join(d, 'bake-off.html'))) || candidates[candidates.length - 1];
 }
-/** Resolve the caller or answer 401. Returns null when it has already replied. */
+function setPrivateNoStore(res) {
+    if (typeof res?.setHeader === 'function') {
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+    }
+}
+/** Resolve the caller or answer 403/401. Returns null when it has already replied. */
 function requireSub(req, res) {
+    const overrideHeader = (0, bake_off_export_1.findCallerOverrideHeader)(req?.headers);
+    if (overrideHeader) {
+        setPrivateNoStore(res);
+        res.status(403).json({ error: 'caller_override_refused', detail: `caller identity header ${overrideHeader} is not accepted` });
+        return null;
+    }
     const sub = (0, caller_sub_1.callerSub)(req);
     if (!sub) {
+        setPrivateNoStore(res);
         res.status(401).json({ error: 'authentication required' });
         return null;
     }
@@ -259,12 +273,18 @@ function handleReport(pool) {
         const sub = requireSub(req, res);
         if (!sub)
             return;
+        const valid = (0, bake_off_export_1.validateStrictQuery)(req.query, ['runId']);
+        if (!valid.ok) {
+            setPrivateNoStore(res);
+            res.status(400).json({ error: 'invalid_query', detail: valid.detail });
+            return;
+        }
         const job = await (0, bake_off_store_1.getJob)(pool, sub, String(req.params.id));
         if (!job) {
             res.status(404).json({ error: 'not found' });
             return;
         }
-        const run = await (0, bake_off_store_1.getRun)(pool, sub, job.id, req.query.runId ? String(req.query.runId) : null);
+        const run = await (0, bake_off_store_1.getRun)(pool, sub, job.id, valid.values.runId || null);
         if (!run) {
             res.json({ job, run: null, stale: null, report: null });
             return;
@@ -364,6 +384,120 @@ function handleVerdict(ctx, pool) {
         }
     });
 }
+/** Send a private no-store native file attachment response for GET or HEAD export routes. */
+function sendAttachment(res, format, baseName, body, headOnly) {
+    const mime = format === 'csv'
+        ? 'text/csv; charset=utf-8'
+        : format === 'md'
+            ? 'text/markdown; charset=utf-8'
+            : 'application/json; charset=utf-8';
+    setPrivateNoStore(res);
+    res.setHeader('Content-Type', mime);
+    res.setHeader('Content-Disposition', `attachment; filename="${baseName}.${format}"`);
+    res.setHeader('Content-Length', String(Buffer.byteLength(body, 'utf8')));
+    if (headOnly) {
+        res.status(200).end();
+        return;
+    }
+    res.status(200).send(body);
+}
+/** GET/HEAD /summary — owner-scoped summary of saved bake-off jobs. */
+function handleSummary(pool, forceHead) {
+    return guarded('GET /summary', async (req, res) => {
+        setPrivateNoStore(res);
+        const sub = requireSub(req, res);
+        if (!sub)
+            return;
+        const valid = (0, bake_off_export_1.validateStrictQuery)(req.query, ['q', 'laneScope'], { laneScope: bake_off_export_1.VALID_LANE_SCOPES });
+        if (!valid.ok) {
+            res.status(400).json({ error: 'invalid_query', detail: valid.detail });
+            return;
+        }
+        const filtered = (0, bake_off_export_1.filterJobs)(await (0, bake_off_store_1.listJobs)(pool, sub), valid.values.q || '', valid.values.laneScope || 'all');
+        const payload = { generatedAt: new Date().toISOString(), ...(0, bake_off_export_1.summarizeJobsPortfolio)(filtered) };
+        const body = JSON.stringify(payload);
+        if (typeof res?.setHeader === 'function') {
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.setHeader('Content-Length', String(Buffer.byteLength(body, 'utf8')));
+        }
+        if (forceHead || req.method === 'HEAD') {
+            res.status(200).end();
+            return;
+        }
+        res.json(payload);
+    });
+}
+/** GET/HEAD /jobs/export — export caller-owned saved jobs as formula-safe CSV, JSON, or Markdown. */
+function handleJobsExport(pool, forceHead) {
+    return guarded('GET /jobs/export', async (req, res) => {
+        setPrivateNoStore(res);
+        const sub = requireSub(req, res);
+        if (!sub)
+            return;
+        const valid = (0, bake_off_export_1.validateStrictQuery)(req.query, ['format', 'q', 'laneScope'], { format: bake_off_export_1.VALID_EXPORT_FORMATS, laneScope: bake_off_export_1.VALID_LANE_SCOPES });
+        if (!valid.ok) {
+            res.status(400).json({ error: 'invalid_query', detail: valid.detail });
+            return;
+        }
+        const format = (valid.values.format ? valid.values.format.toLowerCase() : 'csv');
+        const q = (valid.values.q || '').slice(0, 120);
+        const laneScope = valid.values.laneScope || 'all';
+        const jobs = (0, bake_off_export_1.filterJobs)(await (0, bake_off_store_1.listJobs)(pool, sub), q, laneScope);
+        const body = format === 'csv'
+            ? (0, bake_off_export_1.jobsToCsv)(jobs)
+            : format === 'md'
+                ? (0, bake_off_export_1.jobsToMarkdown)(jobs)
+                : JSON.stringify({
+                    generatedAt: new Date().toISOString(),
+                    query: q,
+                    laneScope,
+                    exported: jobs.length,
+                    summary: (0, bake_off_export_1.summarizeJobsPortfolio)(jobs),
+                    jobs: jobs.map(bake_off_export_1.sanitizeExportJob),
+                }, null, 2);
+        sendAttachment(res, format, 'bake-off-jobs', body, forceHead || req.method === 'HEAD');
+    });
+}
+/** GET/HEAD /jobs/:id/report/export — export one computed owner-scoped report as CSV, JSON, or Markdown. */
+function handleReportExport(pool, forceHead) {
+    return guarded('GET /jobs/:id/report/export', async (req, res) => {
+        setPrivateNoStore(res);
+        const sub = requireSub(req, res);
+        if (!sub)
+            return;
+        const valid = (0, bake_off_export_1.validateStrictQuery)(req.query, ['format', 'runId'], { format: bake_off_export_1.VALID_EXPORT_FORMATS });
+        if (!valid.ok) {
+            res.status(400).json({ error: 'invalid_query', detail: valid.detail });
+            return;
+        }
+        const format = (valid.values.format ? valid.values.format.toLowerCase() : 'csv');
+        const job = await (0, bake_off_store_1.getJob)(pool, sub, String(req.params.id));
+        if (!job) {
+            res.status(404).json({ error: 'not found' });
+            return;
+        }
+        const run = await (0, bake_off_store_1.getRun)(pool, sub, job.id, valid.values.runId || null);
+        if (!run) {
+            res.status(409).json({ error: 'no run to export — start a run first' });
+            return;
+        }
+        const rows = await (0, bake_off_store_1.listResults)(pool, sub, run.id, false);
+        const stale = staleRun(job, run);
+        const report = (0, bake_off_scoring_1.buildReport)(rows, { qualityBar: job.qualityBar, monthlyVolume: job.monthlyVolume });
+        const body = format === 'csv'
+            ? (0, bake_off_export_1.reportToCsv)(job, run, report, Boolean(stale))
+            : format === 'md'
+                ? (0, bake_off_export_1.reportToMarkdown)(job, run, report, Boolean(stale))
+                : JSON.stringify({
+                    generatedAt: new Date().toISOString(),
+                    job: { id: job.id, name: (0, bake_off_export_1.scrubBakeOffText)(job.name), qualityBar: job.qualityBar, monthlyVolume: job.monthlyVolume },
+                    run,
+                    stale,
+                    report,
+                }, null, 2);
+        sendAttachment(res, format, 'bake-off-report', body, forceHead || req.method === 'HEAD');
+    });
+}
 /**
  * @description Build the /api/bake-off router.
  *
@@ -384,16 +518,24 @@ function createBakeOffRoutes(ctx) {
     const history = handleHistory(pool);
     router.get(['/', '/app'], (_req, res) => res.sendFile(path.join(dir, 'bake-off.html')));
     router.get('/lanes', handleLanes());
+    if (typeof router.head === 'function')
+        router.head('/summary', handleSummary(pool, true));
+    router.get('/summary', handleSummary(pool, false));
     router.get('/jobs', jobs.list);
+    if (typeof router.head === 'function')
+        router.head('/jobs/export', handleJobsExport(pool, true));
+    router.get('/jobs/export', handleJobsExport(pool, false));
     router.post('/jobs', jobs.create);
     router.patch('/jobs/:id', handleUpdate(pool));
     router.delete('/jobs/:id', jobs.remove);
     router.post('/jobs/:id/run', handleRun(ctx, pool));
     router.get('/jobs/:id/report', handleReport(pool));
+    if (typeof router.head === 'function')
+        router.head('/jobs/:id/report/export', handleReportExport(pool, true));
+    router.get('/jobs/:id/report/export', handleReportExport(pool, false));
     router.get('/jobs/:id/runs', history.runs);
     router.get('/runs/:runId/output/:agentId', history.output);
     router.post('/jobs/:id/verdict', handleVerdict(ctx, pool));
     log.info({ surfaceDir: dir }, 'bake-off routes mounted');
     return router;
 }
-//# sourceMappingURL=bake-off-routes.js.map

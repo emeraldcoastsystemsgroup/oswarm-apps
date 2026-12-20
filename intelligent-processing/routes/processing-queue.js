@@ -1,6 +1,16 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.CALLER_OVERRIDE_HEADERS = exports.VALID_QUEUE_STATUSES = exports.VALID_QUEUE_FILTERS = void 0;
+exports.hasCallerOverrideHeader = hasCallerOverrideHeader;
+exports.scrubSecretText = scrubSecretText;
 exports.queueSummary = queueSummary;
+exports.parseQueueExportFilters = parseQueueExportFilters;
+exports.filterQueueRows = filterQueueRows;
+exports.csvCell = csvCell;
+exports.mdCell = mdCell;
+exports.queueRowsToCsv = queueRowsToCsv;
+exports.queueRowsToMarkdown = queueRowsToMarkdown;
+exports.filteredQueuePayload = filteredQueuePayload;
 exports.createProcessingQueueRoutes = createProcessingQueueRoutes;
 const express_1 = require("express");
 /** The ticket type this package registers; the kernel's port lists no other. */
@@ -13,6 +23,43 @@ const SHOWN = 25;
 const CLOSED = new Set(['done', 'failed', 'cancelled']);
 /** Statuses that wait on someone outside the workflow: the queue screen's "Waiting on a person". */
 const WAITING = new Set(['awaiting_approval', 'blocked']);
+exports.VALID_QUEUE_FILTERS = ['open', 'attention', 'closed', 'all'];
+exports.VALID_QUEUE_STATUSES = ['draft', 'queued', 'running', 'awaiting_approval', 'blocked', 'done', 'failed', 'cancelled'];
+exports.CALLER_OVERRIDE_HEADERS = [
+    'x-caller-id',
+    'x-tenant-id',
+    'x-oshal-user',
+    'x-oshal-subject',
+    'x-user-id',
+    'x-forwarded-user',
+    'x-remote-user',
+    'x-impersonate-user',
+    'x-act-as',
+];
+const ALLOWED_QUERY_KEYS = new Set(['filter', 'status', 'phase', 'q']);
+const PHASE_RE = /^[a-z0-9_-]{1,40}$/;
+const CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+const FORMULA_LEAD_RE = /^[\u0000-\u0020\u00A0\u1680\u2000-\u200D\u2028\u2029\u202F\u205F\u3000\uFEFF]*[=+\-@\t\r\n]/;
+const SECRET_RE = /\b(bearer\s+[a-z0-9._~+/=-]{8,}|(?:api[_-]?key|token|secret|password)\s*[:=]\s*[^\s,;]+)/gi;
+const CSV_COLUMNS = ['ticket_id', 'status', 'phase', 'state', 'filed_at', 'last_moved_at'];
+/** @description Detect any non-empty caller-identity override header. */
+function hasCallerOverrideHeader(headers) {
+    if (!headers || typeof headers !== 'object')
+        return false;
+    for (const [key, raw] of Object.entries(headers)) {
+        if (!exports.CALLER_OVERRIDE_HEADERS.includes(key.toLowerCase()))
+            continue;
+        const value = Array.isArray(raw) ? raw.join(',') : String(raw ?? '');
+        if (value.trim().length > 0)
+            return true;
+    }
+    return false;
+}
+/** @description Strip C0 control characters and redact accidental credential fragments. */
+function scrubSecretText(value) {
+    const raw = value === null || value === undefined ? '' : String(value);
+    return raw.replace(CONTROL_RE, '').replace(SECRET_RE, '[REDACTED]');
+}
 /** Milliseconds since the epoch, or null when the port gave no usable time. */
 function millis(value) {
     const parsed = typeof value === 'number' ? value : typeof value === 'string' ? Date.parse(value) : NaN;
@@ -35,7 +82,7 @@ function ago(at, now) {
 /** The workflow phase a ticket has reached, or null before its first dispatch and after its last. */
 function phaseOf(position) {
     const name = position && typeof position === 'object' ? position.name : null;
-    return typeof name === 'string' && name.trim() ? name.trim() : null;
+    return typeof name === 'string' && name.trim() ? scrubSecretText(name.trim()) : null;
 }
 /** What a ticket's status and phase mean, in words a person reads. */
 function stateOf(status, phase) {
@@ -56,47 +103,45 @@ function stateOf(status, phase) {
 function counted(count, noun) {
     return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
+function projectTicketRow(ticket, now) {
+    const status = typeof ticket.status === 'string' ? ticket.status : 'unknown';
+    const phase = phaseOf(ticket.position);
+    const filed = millis(ticket.createdAt);
+    const moved = millis(ticket.updatedAt);
+    return {
+        ticketId: scrubSecretText(ticket.ticketId || ticket.id || ''),
+        status,
+        phase,
+        state: stateOf(status, phase),
+        filedAt: filed === null ? null : new Date(filed).toISOString(),
+        filed: ago(filed, now),
+        lastMovedAt: moved === null ? null : new Date(moved).toISOString(),
+        lastMoved: ago(moved, now),
+        sortKey: moved ?? filed ?? 0,
+        filedKey: filed ?? 0,
+    };
+}
 /**
  * @description The concierge's answer about the caller's tickets on this queue: counts, the newest tickets and one
  *   summary sentence. Pure, so the route and its tests share it.
- * @param tickets - The tickets the kernel's ticket port returned, newest first.
- * @param now - Milliseconds since the epoch.
- * @returns The answer the route serves.
  */
 function queueSummary(tickets, now) {
     const mine = (Array.isArray(tickets) ? tickets : []).filter((ticket) => ticket && ticket.ticketType === QUEUE);
-    const status = (ticket) => (typeof ticket.status === 'string' ? ticket.status : 'unknown');
     const byStatus = {};
-    for (const ticket of mine)
-        byStatus[status(ticket)] = (byStatus[status(ticket)] || 0) + 1;
+    const rows = mine.map((ticket) => projectTicketRow(ticket, now)).sort((a, b) => b.sortKey - a.sortKey);
+    for (const row of rows)
+        byStatus[row.status] = (byStatus[row.status] || 0) + 1;
     const counts = {
-        total: mine.length,
-        open: mine.filter((ticket) => !CLOSED.has(status(ticket))).length,
-        waitingOnPerson: mine.filter((ticket) => WAITING.has(status(ticket))).length,
+        total: rows.length,
+        open: rows.filter((row) => !CLOSED.has(row.status)).length,
+        waitingOnPerson: rows.filter((row) => WAITING.has(row.status)).length,
         failed: byStatus.failed || 0,
         done: byStatus.done || 0,
         cancelled: byStatus.cancelled || 0,
     };
-    const rows = mine.map((ticket) => {
-        const phase = phaseOf(ticket.position);
-        const filed = millis(ticket.createdAt);
-        const moved = millis(ticket.updatedAt);
-        return {
-            ticketId: String(ticket.ticketId || ticket.id || ''),
-            status: status(ticket),
-            phase,
-            state: stateOf(status(ticket), phase),
-            filedAt: filed === null ? null : new Date(filed).toISOString(),
-            filed: ago(filed, now),
-            lastMovedAt: moved === null ? null : new Date(moved).toISOString(),
-            lastMoved: ago(moved, now),
-            sortKey: moved ?? filed ?? 0,
-            filedKey: filed ?? 0,
-        };
-    }).sort((a, b) => b.sortKey - a.sortKey);
-    const truncated = mine.length >= LIMIT;
+    const truncated = rows.length >= LIMIT;
     let summary = 'No tickets on this queue yet. An alert filed on the Intelligent Processing screen opens one.';
-    if (mine.length) {
+    if (rows.length) {
         const newest = rows.reduce((best, row) => (row.filedKey > best.filedKey ? row : best), rows[0]);
         summary = `${counted(counts.total, 'ticket')} on this queue: ${counts.open} open (${counts.waitingOnPerson} waiting on a person), `
             + `${counts.failed} failed, ${counts.done} done${counts.cancelled ? `, ${counts.cancelled} cancelled` : ''}. `
@@ -117,33 +162,241 @@ function queueSummary(tickets, now) {
         executionAuthorized: false,
     };
 }
+function scalarQuery(raw, field) {
+    if (raw === undefined || raw === null)
+        return { ok: true, value: '' };
+    if (typeof raw !== 'string')
+        return { ok: false, error: `${field} must be a single string` };
+    return { ok: true, value: raw.trim() };
+}
+/** @description Parse and validate queue export filter query parameters strictly. */
+function parseQueueExportFilters(query) {
+    const src = query && typeof query === 'object' && !Array.isArray(query) ? query : {};
+    for (const key of Object.keys(src)) {
+        if (!ALLOWED_QUERY_KEYS.has(key))
+            return { ok: false, error: `unsupported parameter: ${key}` };
+    }
+    const f = scalarQuery(src.filter, 'filter');
+    const s = scalarQuery(src.status, 'status');
+    const p = scalarQuery(src.phase, 'phase');
+    const q = scalarQuery(src.q, 'q');
+    for (const res of [f, s, p, q])
+        if (!res.ok)
+            return res;
+    const rawFilter = f.value.toLowerCase() || 'all';
+    const rawStatus = s.value.toLowerCase();
+    const rawPhase = p.value.toLowerCase();
+    if (q.value.length > 120)
+        return { ok: false, error: 'q must be 120 characters or fewer' };
+    if (!exports.VALID_QUEUE_FILTERS.includes(rawFilter)) {
+        return { ok: false, error: `filter must be one of: ${exports.VALID_QUEUE_FILTERS.join(', ')}` };
+    }
+    let status = null;
+    if (rawStatus && rawStatus !== 'all') {
+        if (!exports.VALID_QUEUE_STATUSES.includes(rawStatus)) {
+            return { ok: false, error: `status must be one of: ${exports.VALID_QUEUE_STATUSES.join(', ')}` };
+        }
+        status = rawStatus;
+    }
+    let phase = null;
+    if (rawPhase && rawPhase !== 'all') {
+        if (!PHASE_RE.test(rawPhase))
+            return { ok: false, error: 'phase must be a valid phase slug' };
+        phase = rawPhase;
+    }
+    return { ok: true, filters: { filter: rawFilter, status, phase, q: q.value } };
+}
+function projectAllQueueRows(tickets, now) {
+    const mine = (Array.isArray(tickets) ? tickets : []).filter((ticket) => ticket && ticket.ticketType === QUEUE);
+    return mine
+        .map((ticket) => projectTicketRow(ticket, now))
+        .sort((a, b) => b.sortKey - a.sortKey)
+        .map(({ sortKey: _s, filedKey: _f, ...row }) => row);
+}
+/** @description Filter projected queue tickets by bucket, status, phase, and search query. */
+function filterQueueRows(rows, filters) {
+    const needle = filters.q.toLowerCase();
+    return rows.filter((row) => {
+        if (filters.filter === 'open' && CLOSED.has(row.status))
+            return false;
+        if (filters.filter === 'attention' && !WAITING.has(row.status) && row.status !== 'failed')
+            return false;
+        if (filters.filter === 'closed' && !CLOSED.has(row.status))
+            return false;
+        if (filters.status && row.status !== filters.status)
+            return false;
+        if (filters.phase && (row.phase || '').toLowerCase() !== filters.phase)
+            return false;
+        if (!needle)
+            return true;
+        const hay = `${row.ticketId} ${row.status} ${row.phase || ''} ${row.state}`.toLowerCase();
+        return hay.includes(needle);
+    });
+}
+/** @description Escape one RFC-4180 CSV cell with leading-whitespace/NUL/NBSP/ZWSP/BOM formula neutralization. */
+function csvCell(value) {
+    const cleaned = scrubSecretText(value).replace(/\r\n|\r|\n/g, ' ');
+    const safe = FORMULA_LEAD_RE.test(cleaned) ? `'${cleaned}` : cleaned;
+    return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+/** @description Escape one Markdown table cell cleanly. */
+function mdCell(value) {
+    return scrubSecretText(value)
+        .replace(/\r\n|\r|\n/g, ' ')
+        .replace(/\\/g, '\\\\')
+        .replace(/\|/g, '\\|')
+        .replace(/`/g, '\\`')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .trim();
+}
+/** @description Serialize filtered queue tickets into formula-safe CRLF RFC-4180 CSV. */
+function queueRowsToCsv(rows) {
+    const lines = [CSV_COLUMNS.join(',')];
+    for (const row of rows) {
+        lines.push([row.ticketId, row.status, row.phase ?? '', row.state, row.filedAt ?? '', row.lastMovedAt ?? ''].map(csvCell).join(','));
+    }
+    return `${lines.join('\r\n')}\r\n`;
+}
+/** @description Serialize filtered queue summary and tickets into Markdown. */
+function queueRowsToMarkdown(payload) {
+    const f = payload.filters;
+    const c = payload.counts;
+    const lines = [
+        '# Intelligent Processing Queue Export',
+        '',
+        `- Filter: filter=${mdCell(f.filter)}, status=${mdCell(f.status || 'all')}, phase=${mdCell(f.phase || 'all')}, q=${mdCell(f.q || '(none)')}`,
+        `- Counts: ${c.total} total (${c.open} open, ${c.waitingOnPerson} waiting, ${c.failed} failed, ${c.done} done, ${c.cancelled} cancelled), matched ${payload.filteredCount}`,
+        '',
+        '| Ticket ID | Status | Phase | State | Filed At | Last Moved At |',
+        '|---|---|---|---|---|---|',
+    ];
+    if (!payload.tickets.length) {
+        lines.push('| (none) | - | - | - | - | - |');
+    }
+    else {
+        for (const row of payload.tickets) {
+            lines.push(`| ${mdCell(row.ticketId)} | ${mdCell(row.status)} | ${mdCell(row.phase ?? '—')} | ${mdCell(row.state)} | ${mdCell(row.filedAt ?? '—')} | ${mdCell(row.lastMovedAt ?? '—')} |`);
+        }
+    }
+    return `${lines.join('\n')}\n`;
+}
+/** @description Build filtered queue summary payload (shared by /summary, /export.json, and /export.md). */
+function filteredQueuePayload(tickets, filters, now) {
+    const base = queueSummary(tickets, now);
+    const allRows = projectAllQueueRows(tickets, now);
+    const filtered = filterQueueRows(allRows, filters);
+    const byPhase = {};
+    for (const row of allRows) {
+        const key = row.phase || 'none';
+        byPhase[key] = (byPhase[key] || 0) + 1;
+    }
+    return {
+        asOf: base.asOf,
+        queue: base.queue,
+        summary: base.summary,
+        counts: base.counts,
+        byStatus: base.byStatus,
+        byPhase,
+        filteredCount: filtered.length,
+        filters,
+        tickets: filtered,
+        truncated: base.truncated,
+        executionAuthorized: false,
+    };
+}
+function sendSerialized(res, opts) {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Type', opts.contentType);
+    if (opts.filename)
+        res.setHeader('Content-Disposition', `attachment; filename="${opts.filename}"`);
+    res.setHeader('Content-Length', String(Buffer.byteLength(opts.body, 'utf8')));
+    if (opts.headOnly) {
+        res.status(200).end();
+        return;
+    }
+    res.status(200).send(opts.body);
+}
+async function readCallerTickets(ctx, req, res) {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (hasCallerOverrideHeader(req.headers)) {
+        res.status(403).json({ error: 'caller_override_refused' });
+        return null;
+    }
+    const sub = req.oidc?.user?.sub;
+    if (typeof sub !== 'string' || !sub.trim()) {
+        res.status(401).json({ error: 'not_authenticated' });
+        return null;
+    }
+    if (!ctx.ticketService || typeof ctx.ticketService.listTickets !== 'function') {
+        res.status(503).json({ error: 'queue_unavailable', summary: 'The queue cannot be read here: the kernel ticket port is not available.' });
+        return null;
+    }
+    try {
+        return await ctx.ticketService.listTickets({ ticketType: QUEUE, limit: LIMIT });
+    }
+    catch (error) {
+        const detail = scrubSecretText(error instanceof Error ? error.message : String(error));
+        res.status(502).json({ error: 'queue_unavailable', summary: 'The queue could not be read just now.', detail: detail.slice(0, 200) });
+        return null;
+    }
+}
+async function handleRootRead(ctx, req, res, headOnly) {
+    const tickets = await readCallerTickets(ctx, req, res);
+    if (!tickets)
+        return;
+    const body = JSON.stringify(queueSummary(tickets, Date.now()));
+    sendSerialized(res, { contentType: 'application/json; charset=utf-8', body, headOnly });
+}
+async function handleFilteredExport(ctx, req, res, format, headOnly) {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (hasCallerOverrideHeader(req.headers)) {
+        res.status(403).json({ error: 'caller_override_refused' });
+        return;
+    }
+    const parsed = parseQueueExportFilters((req.query || {}));
+    if (!parsed.ok) {
+        res.status(400).json({ error: parsed.error });
+        return;
+    }
+    const tickets = await readCallerTickets(ctx, req, res);
+    if (!tickets)
+        return;
+    const payload = filteredQueuePayload(tickets, parsed.filters, Date.now());
+    if (format === 'summary') {
+        sendSerialized(res, { contentType: 'application/json; charset=utf-8', body: JSON.stringify(payload), headOnly });
+        return;
+    }
+    if (format === 'csv') {
+        sendSerialized(res, { contentType: 'text/csv; charset=utf-8', filename: 'intelligent-processing-queue.csv', body: queueRowsToCsv(payload.tickets), headOnly });
+        return;
+    }
+    if (format === 'md') {
+        sendSerialized(res, { contentType: 'text/markdown; charset=utf-8', filename: 'intelligent-processing-queue.md', body: queueRowsToMarkdown(payload), headOnly });
+        return;
+    }
+    sendSerialized(res, { contentType: 'application/json; charset=utf-8', filename: 'intelligent-processing-queue.json', body: `${JSON.stringify(payload, null, 2)}\n`, headOnly });
+}
 /**
  * @description The queue read the concierge's processing-queue tool calls. It reads the caller's own tickets of this
  *   package's ticket type through the kernel's ticket port and nothing else.
- * @param ctx - The package context the kernel hands a route factory.
- * @returns The router mounted at /api/intelligent-processing/queue.
  */
 function createProcessingQueueRoutes(ctx) {
     const router = (0, express_1.Router)();
-    router.get('/', async (req, res) => {
-        const sub = req.oidc?.user?.sub;
-        if (typeof sub !== 'string' || !sub.trim()) {
-            res.status(401).json({ error: 'not_authenticated' });
-            return;
-        }
-        if (!ctx.ticketService || typeof ctx.ticketService.listTickets !== 'function') {
-            res.status(503).json({ error: 'queue_unavailable', summary: 'The queue cannot be read here: the kernel ticket port is not available.' });
-            return;
-        }
-        try {
-            const tickets = await ctx.ticketService.listTickets({ ticketType: QUEUE, limit: LIMIT });
-            res.json(queueSummary(tickets, Date.now()));
-        }
-        catch (error) {
-            const detail = error instanceof Error ? error.message : String(error);
-            res.status(502).json({ error: 'queue_unavailable', summary: 'The queue could not be read just now.', detail: detail.slice(0, 200) });
-        }
-    });
+    router.get('/', (req, res) => { void handleRootRead(ctx, req, res, false); });
+    router.head('/', (req, res) => { void handleRootRead(ctx, req, res, true); });
+    for (const [routePath, fmt] of [
+        ['/summary', 'summary'],
+        ['/export.csv', 'csv'],
+        ['/export.json', 'json'],
+        ['/export.md', 'md'],
+    ]) {
+        router.get(routePath, (req, res) => { void handleFilteredExport(ctx, req, res, fmt, false); });
+        router.head(routePath, (req, res) => { void handleFilteredExport(ctx, req, res, fmt, true); });
+    }
     return router;
 }
 //# sourceMappingURL=processing-queue.js.map

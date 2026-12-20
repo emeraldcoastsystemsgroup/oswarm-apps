@@ -80,9 +80,13 @@ Two access controls worth naming:
 ## What this package is
 
 - `routes/bake-off-routes.js` (from `src-routes/bake-off-routes.ts`) — mounted at `/api/bake-off`:
-  `GET /` (surface), `GET /lanes`, `GET`/`POST /jobs`, `DELETE /jobs/:id`,
-  `POST /jobs/:id/run` (202, single-flighted), `GET /jobs/:id/report`, `GET /jobs/:id/runs`,
-  `GET /runs/:runId/output/:agentId`, `POST /jobs/:id/verdict`.
+  `GET /` (surface), `GET /lanes`, `GET`/`HEAD /summary`, `GET`/`POST /jobs`, `PATCH`/`DELETE /jobs/:id`,
+  `GET`/`HEAD /jobs/export` (`csv|json|md`), `POST /jobs/:id/run` (202, single-flighted), `GET /jobs/:id/report`,
+  `GET`/`HEAD /jobs/:id/report/export` (`csv|json|md`), `GET /jobs/:id/runs`, `GET /runs/:runId/output/:agentId`,
+  `POST /jobs/:id/verdict`. All authenticated routes refuse caller-identity override headers with `403`, validate query parameters against strict allowlists rejecting array/object pollution, and emit `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff` on summaries and attachments.
+- `routes/bake-off-export.js` (from `src-routes/bake-off-export.ts`) — pure owner-scoped portfolio
+  summary, job name & lane-scope filtering, credential scrubbing, formula-safe RFC-4180 CSV builders,
+  and Markdown brief builders for jobs and computed reports.
 - `routes/bake-off-engine.js` — lane discovery, sequential racing, grading, single-flight, the
   completion notification.
 - `routes/bake-off-store.js` — the three owner-scoped tables and their CRUD.

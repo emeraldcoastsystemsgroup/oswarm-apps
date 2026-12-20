@@ -536,6 +536,7 @@ cases:
       - A turn reaches aero-designer with context.app aero-lab, the picked model and the screen (CURRENT DESIGN field by field, exactly the sliders); the page sent its sliders to POST /draft/design first.
       - A draft offered during the turn shows under the window with Apply to sliders once the answer is done; Apply puts it on the sliders, clears it and runs nothing.
       - No POST /api/aero-lab/chat and no message box of the page's own; the window and its message box are on the screen; nothing scrolls sideways.
+      - At 412x915 the header #engineBadge, run-bar actions (#btnEval, #btnPolar, #btnScreen, #btnMission), #missionDays input and #captureLabEvidence button are each at least 44px tall.
     prerequisites:
       - runner:node-test
       - dependency:playwright
@@ -634,4 +635,137 @@ cases:
       mode: none
     limits:
       timeoutMs: 15000
+    installation: never
+  - id: aero-export-evaluation
+    name: Export run evaluation N recording and ADR-160 S5b cross-lab shape guard (BACKLOG F)
+    purpose: Verify POST /export hashes generated artifacts on disk, POST /vehicles/:id/evaluations records evaluation N atomically with ADR-160 D5 engine fingerprints and refusals, and aero-lab <-> ocean-lab share vehicle columns, stage enum, and fabricable sentence without cross-imports.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/aero-export-evaluation.test.cjs
+    expected:
+      - POST /export returns exact SHA-256 artifact digests and parsed snapshot/validators.
+      - POST /vehicles/:id/evaluations assigns sequence N, enforces owner scope (404 foreign), digest validation (400), and ADR-160 D5 engine fingerprints (503 run_unfingerprinted).
+      - aero-lab and ocean-lab agree on vehicle SQL columns, stage ladder, and fabricable sentence with zero cross-imports.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: aero-export-evaluation-browser
+    name: Export Build Files records evaluation #2 in Aero Lab UI at 1440x900 and 412x915 (BACKLOG F)
+    purpose: Prove in headless Chromium at 1440x900 and 412x915 that clicking Export Build Files posts hashed artifacts to POST /vehicles/:id/evaluations, shows evaluation #2 confirmation, and refreshes the Floater record panel cleanly.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/aero-export-evaluation-browser.test.cjs
+    expected:
+      - Clicking #btnExport posts hashed artifacts to POST /api/aero-lab/vehicles/:id/evaluations and updates #exportCard and #vehicleCard with evaluation #2.
+      - Zero console errors, zero page errors, zero horizontal overflow, and >= 44px phone tap targets.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: aero-parts-model
+    name: Floater structured ADR-160 D8 parts model & BOM_v2.csv parity (BACKLOG F)
+    purpose: Verify floaterPartsModel(), GET /vehicles/:id/parts, and GET /vehicles/:id/parts/:partId parse BOM_v2.csv ($518.11 core / $738.11 helium build), derive CAD Studio printed parts from designVector, match committed tests/fixtures/floater-portable-objects.json, enforce owner isolation, and preserve the red +274.3 g mass budget.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/aero-parts-model.test.cjs
+    expected:
+      - parseBoughtParts parses all 13 baseline and 4 alternative BOM_v2.csv items matching TOTAL rows to the cent.
+      - Printed parts emit valid ADR-160 D8 portable objects matching tests/fixtures/floater-portable-objects.json and scaling with chord_m.
+      - GET /:id/parts and /:partId enforce 401/404 ownership and keep parts-complete blocked while +274.3 g red.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: aero-parts-model-browser
+    name: Floater parts panel UI E2E at 1440x900 and 412x915 (BACKLOG F)
+    purpose: Verify #btnLoadParts fetches GET /api/aero-lab/vehicles/:id/parts, renders printed CAD Studio parts and bought BOM_v2.csv tables in #partsPanel, hides cleanly on toggle, and meets >= 44px phone touch targets with zero overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/aero-parts-model-browser.test.cjs
+    expected:
+      - At 1440x900 and 412x915, #btnLoadParts opens #partsPanel showing printed and bought tables backed by real floaterPartsModel().
+      - Phone #btnLoadParts meets >= 44px height with zero horizontal overflow, clean [hidden] hiding, and zero page errors.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: aero-certification-gate
+    name: Real-chain certification route & physical build-certification gate parity (BACKLOG A & C)
+    purpose: Verify exact numeric constant parity between routes/build-certification.js and engine/build_certification.py, buoyancy.py, and hull.py; pure reconciliation refusals (missing evidence, party helium 0.80, unvented/under-rated relief, wrong film, +274g mass overrun) and pass criteria; plus POST /certify, GET /build-certification/spec, and POST /build-certification/reconcile over compiled routes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/aero-certification-gate.test.cjs
+    expected:
+      - All physical thresholds match engine/build_certification.py, buoyancy.py, and hull.py verbatim.
+      - Default export evidence is not certified; party helium, unvented relief, wrong film, and +274g mass overrun return exact mismatch codes; full reconciliation certifies hybrid and fixed-wing snapshots.
+      - POST /certify forwards to the engine certify command without changing ideal /evaluate.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: aero-certification-gate-browser
+    name: Real-chain certification & physical build gate UI E2E at 1440x900 and 412x915 (BACKLOG A & C)
+    purpose: Verify Vehicle view #certSection runs POST /api/aero-lab/certify displaying structured preset failure codes verbatim, tests physical build evidence via POST /build-certification/reconcile (party helium fails, welding-grade 0.99995 certifies), and meets >= 44px phone tap targets and >= 16px inputs with zero overflow or console errors.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/aero-certification-gate-browser.test.cjs
+    expected:
+      - Clicking Certify presets (real chain) renders preset failure reasons verbatim.
+      - Party helium 0.80 yields NOT CERTIFIED (helium_purity_below_minimum) and welding-grade 0.99995 yields CERTIFIED.
+      - Phone 412x915 controls measure >= 44px height and >= 16px input font with zero horizontal overflow and zero console errors.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
     installation: never

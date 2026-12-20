@@ -1,3 +1,4 @@
+import { ANNOTATION_KINDS, filterAnnotations, summarizeDocumentAnnotations } from './search-and-report.mjs';
 const el=(tag,attrs={})=>Object.assign(document.createElement(tag),attrs);
 const uuid=()=>crypto.randomUUID();
 
@@ -269,38 +270,77 @@ function buildMovePanel(ann,pageBox,onMove,feedback){
  return box;
 }
 
+function buildAnnotationRow({ann,idx,pageIdx,info,editable,adapter,onSelect,feedback,renderList}){
+ const row=el('div',{className:'pdf-ann-row'});row.dataset.annotationId=ann.id;
+ const head=el('div',{className:'pdf-ann-head'}),swatch=el('span',{className:'pdf-ann-swatch'});
+ swatch.style.background='#'+(ann.color??'ffcc00');
+ const summary=el('button',{type:'button',className:'link pdf-ann-summary',textContent:`Page ${pageIdx+1} · ${ann.kind}${ann.text?`: ${ann.text.slice(0,80)}`:''}`});
+ summary.onclick=()=>{try{onSelect?.(ann.page,ann.id);}catch(err){feedback(err);}};
+ const controls=el('div',{className:'row'});
+ const editBtn=el('button',{type:'button',className:'pdf-tool',textContent:'Edit',disabled:!editable});
+ editBtn.setAttribute('aria-label',`Edit annotation ${idx+1}`);
+ const moveBtn=el('button',{type:'button',className:'pdf-tool',textContent:'Move',disabled:!editable||!info?.box});
+ moveBtn.setAttribute('aria-label',`Move annotation ${idx+1}`);
+ const delBtn=el('button',{type:'button',className:'pdf-tool danger',textContent:'Delete',disabled:!editable});
+ delBtn.setAttribute('aria-label',`Delete annotation ${idx+1}`);
+ const editPanel=buildEditPanel(ann,properties=>{adapter.edit({op:'update-annotation',id:ann.id,properties});renderList();},feedback);
+ const movePanel=info?.box?buildMovePanel(ann,info.box,properties=>{adapter.edit({op:'update-annotation',id:ann.id,properties});renderList();},feedback):null;
+ editBtn.onclick=()=>{editPanel.hidden=!editPanel.hidden;if(movePanel)movePanel.hidden=true;};
+ moveBtn.onclick=()=>{if(movePanel){movePanel.hidden=!movePanel.hidden;editPanel.hidden=true;}};
+ delBtn.onclick=()=>{try{adapter.edit({op:'remove-annotation',id:ann.id});renderList();}catch(err){feedback(err);}};
+ controls.append(editBtn,moveBtn,delBtn);head.append(swatch,summary,controls);
+ row.append(head,editPanel,...(movePanel?[movePanel]:[]));
+ return row;
+}
+
+function buildAnnotationExportHref(saved,ext,kind){
+ const base=`/api/pdf-workbench/documents/${encodeURIComponent(saved.id)}/annotations.${ext}?revision=${saved.revision}`;
+ return kind?`${base}&kind=${encodeURIComponent(kind)}`:base;
+}
+
 export async function openAnnotationsSheet({layers,adapter,pageInfo,canEdit,onSelect,feedback}){
  const layer=layers.create('Annotations','ds-sheet'),body=layer.body;
  layer.dialog.dataset.pdfSheet='annotations';
+ const filterState={kind:'',q:''};
+ const summaryBar=el('div',{className:'pdf-ann-summary-bar'});
+ const summaryMeta=el('p',{className:'pdf-ann-summary-meta'});summaryMeta.setAttribute('role','status');
+ const chipRow=el('div',{className:'pdf-ann-chips'});
+ const searchIn=el('input',{type:'search',id:'ann-filter-q',className:'pdf-ann-filter-input',placeholder:'Filter notes or page…'});
+ searchIn.setAttribute('aria-label','Filter annotations');
+ summaryBar.append(summaryMeta,chipRow,searchIn);
+ const exportBar=el('div',{className:'row pdf-ann-export-row'});
+ const snap=adapter.snapshot();
+ let csvLink=null,jsonLink=null;
+ if(snap.saved&&snap.permissions?.export){
+  csvLink=el('a',{className:'btn pdf-ann-export',textContent:'Export annotations (.csv)'});csvLink.dataset.exportAnnotationsCsv='';
+  jsonLink=el('a',{className:'btn pdf-ann-export',textContent:'Export annotations (.json)'});jsonLink.dataset.exportAnnotationsJson='';
+  exportBar.append(csvLink,jsonLink);
+ }
  const list=el('div',{className:'pdf-ann-list'});
+ function syncExportLinks(saved){
+  if(!saved)return;
+  if(csvLink)csvLink.href=buildAnnotationExportHref(saved,'csv',filterState.kind);
+  if(jsonLink)jsonLink.href=buildAnnotationExportHref(saved,'json',filterState.kind);
+ }
  function renderList(){
   list.replaceChildren();
   const s=adapter.snapshot(),pages=s.model?.pages??[],anns=s.model?.annotations??[],editable=canEdit();
-  if(!anns.length){list.append(el('p',{className:'help',textContent:'No annotations on this document yet.'}));return;}
-  anns.forEach((ann,idx)=>{
+  syncExportLinks(s.saved);
+  const stats=summarizeDocumentAnnotations({id:s.saved?.id??null,title:s.saved?.title??'',revision:s.saved?.revision??null,model:s.model},filterState);
+  summaryMeta.textContent=`Showing ${stats.filteredCount} of ${stats.totalAnnotations} annotation(s) across ${stats.countsByPage.length} page(s).`;
+  chipRow.replaceChildren();
+  const mkChip=(kind,label)=>{const b=el('button',{type:'button',className:'pdf-ann-chip',textContent:label});b.dataset.annKindChip=kind||'all';b.setAttribute('aria-pressed',String(filterState.kind===kind));b.onclick=()=>{filterState.kind=kind;renderList();};return b;};
+  chipRow.append(mkChip('',`All (${stats.totalAnnotations})`));
+  for(const k of ANNOTATION_KINDS){if(stats.countsByKind[k]>0||filterState.kind===k)chipRow.append(mkChip(k,`${k[0].toUpperCase()+k.slice(1)} (${stats.countsByKind[k]})`));}
+  const filtered=filterAnnotations(anns,pages,filterState);
+  if(!filtered.length){list.append(el('p',{className:'help',textContent:anns.length?'No annotations match the active filter.':'No annotations on this document yet.'}));return;}
+  filtered.forEach((ann,idx)=>{
    const pageIdx=pages.findIndex(p=>p.id===ann.page),page=pages[pageIdx],info=page?pageInfo(page):null;
-   const row=el('div',{className:'pdf-ann-row'});row.dataset.annotationId=ann.id;
-   const head=el('div',{className:'pdf-ann-head'}),swatch=el('span',{className:'pdf-ann-swatch'});
-   swatch.style.background='#'+(ann.color??'ffcc00');
-   const summary=el('button',{type:'button',className:'link pdf-ann-summary',textContent:`Page ${pageIdx+1} · ${ann.kind}${ann.text?`: ${ann.text.slice(0,80)}`:''}`});
-   summary.onclick=()=>{try{onSelect?.(ann.page,ann.id);}catch(err){feedback(err);}};
-   const controls=el('div',{className:'row'});
-   const editBtn=el('button',{type:'button',className:'pdf-tool',textContent:'Edit',disabled:!editable});
-   editBtn.setAttribute('aria-label',`Edit annotation ${idx+1}`);
-   const moveBtn=el('button',{type:'button',className:'pdf-tool',textContent:'Move',disabled:!editable||!info?.box});
-   moveBtn.setAttribute('aria-label',`Move annotation ${idx+1}`);
-   const delBtn=el('button',{type:'button',className:'pdf-tool danger',textContent:'Delete',disabled:!editable});
-   delBtn.setAttribute('aria-label',`Delete annotation ${idx+1}`);
-   const editPanel=buildEditPanel(ann,properties=>{adapter.edit({op:'update-annotation',id:ann.id,properties});renderList();},feedback);
-   const movePanel=info?.box?buildMovePanel(ann,info.box,properties=>{adapter.edit({op:'update-annotation',id:ann.id,properties});renderList();},feedback):null;
-   editBtn.onclick=()=>{editPanel.hidden=!editPanel.hidden;if(movePanel)movePanel.hidden=true;};
-   moveBtn.onclick=()=>{if(movePanel){movePanel.hidden=!movePanel.hidden;editPanel.hidden=true;}};
-   delBtn.onclick=()=>{try{adapter.edit({op:'remove-annotation',id:ann.id});renderList();}catch(err){feedback(err);}};
-   controls.append(editBtn,moveBtn,delBtn);head.append(swatch,summary,controls);
-   row.append(head,editPanel,...(movePanel?[movePanel]:[]));list.append(row);
+   list.append(buildAnnotationRow({ann,idx,pageIdx,info,editable,adapter,onSelect,feedback,renderList}));
   });
  }
- body.append(el('p',{className:'help',textContent:'Edit, move or delete annotations on this document. Save revision commits your changes; Undo restores before saving.'}),list);
+ searchIn.oninput=()=>{filterState.q=searchIn.value;renderList();};
+ body.append(el('p',{className:'help',textContent:'Edit, move or delete annotations on this document. Save revision commits your changes; Undo restores before saving.'}),summaryBar,...(exportBar.childNodes.length?[exportBar]:[]),list);
  renderList();
  await layers.open(layer);
 }

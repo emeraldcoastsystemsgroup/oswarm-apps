@@ -46,7 +46,7 @@ export function validatePlan(sim: WorldSim, plan: SkillPlan): PlanValidation {
   else if (executor.state !== 'done') issues.push(`the rehearsal did not finish within ${REHEARSAL_LIMIT_S} simulated seconds`);
   const dropped = world.scene.objects.filter((o) => o.location.kind === 'floor').map((o) => o.id);
   if (dropped.length) issues.push(`objects ended on the floor: ${dropped.join(', ')}`);
-  const completed = records.filter((r) => r.outcome === 'completed' && r.command !== 'drone.register').length;
+  const completed = records.filter((r) => r.outcome === 'completed' && r.command !== 'drone.register' && r.command !== 'rover.register').length;
   const finalLocations: Record<string, string> = {};
   for (const o of world.scene.objects) finalLocations[o.id] = o.location.kind === 'surface' ? o.location.surfaceId : o.location.kind;
   return { ok: issues.length === 0, issues, durationS: (world.timeMs - start) / 1000, stepsCompleted: completed, stepsTotal: plan.steps.length, finalLocations, minFrontFactor };

@@ -84,4 +84,18 @@ test('concise descriptions expose saved layer reads and the live contract before
  assert.match(editingContract().conventions.flip,/flipX.*flipY/);
  assert.match(persona.replace(/\s+/g,' '),/Style text layers with italic, underline, lineHeight/);
  assert.match(editingContract().conventions.textStyling,/italic.*underline.*lineHeight.*letterSpacing/);
+ assert.match(persona.replace(/\s+/g,' '),/Set layer blendMode \(normal, multiply, screen, overlay/);
+ assert.match(editingContract().conventions.blendEffects,/multiply.*screen.*glow/);
+ assert.match(persona.replace(/\s+/g,' '),/hue \(-180\.\.180\), vibrance \(-100\.\.100\), temperature \(-100\.\.100\), and sharpen \(0\.\.100\)/);
+ assert.match(editingContract().conventions.colorControls,/hue.*vibrance.*temperature.*sharpen/);
+ assert.match(persona.replace(/\s+/g,' '),/Add ready-made shapes as type rect with shape set to rounded-rectangle/);
+ assert.match(editingContract().conventions.shapes,/rounded-rectangle.*line.*arrow.*polygon.*star/);
+ assert.match(persona.replace(/\s+/g,' '),/create-region-edit-provider.*create-propose-region-edit.*maxCostClass.*create-read-region-edit.*create-accept-region-edit.*create-reject-region-edit/);
+ assert.match(editingContract().conventions.regionEdit,/create-region-edit-provider.*create-propose-region-edit.*maxCostClass.*create-accept-region-edit/);
+ assert.match(persona.replace(/\s+/g,' '),/create-expand-canvas.*maxCostClass/);
+ assert.match(editingContract().conventions.expandCanvas,/create-expand-canvas.*maxCostClass/);
+ assert.match(persona.replace(/\s+/g,' '),/create-search-stock.*create-place-stock.*CC0/);
+ assert.match(editingContract().conventions.stockImages,/create-search-stock.*create-place-stock/);
+ assert.match(persona.replace(/\s+/g,' '),/create-inspect-visual.*consent: true/);
+ assert.match(editingContract().conventions.visualInspect,/create-inspect-visual.*consent: true/);
 });

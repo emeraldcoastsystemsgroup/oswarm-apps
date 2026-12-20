@@ -89,6 +89,12 @@ const DDL = [
      actual_advised NUMERIC(7,2), actual_started NUMERIC(7,2), actual_gain NUMERIC(7,2),
      recorded_at TIMESTAMPTZ NOT NULL DEFAULT now(), graded_at TIMESTAMPTZ,
      PRIMARY KEY (user_sub, season, league_key, week))`,
+    'ALTER TABLE ff_weeks ADD COLUMN IF NOT EXISTS opponent_team_id INTEGER',
+    'ALTER TABLE ff_weeks ADD COLUMN IF NOT EXISTS opponent_name TEXT',
+    'ALTER TABLE ff_weeks ADD COLUMN IF NOT EXISTS opponent_started JSONB',
+    'ALTER TABLE ff_weeks ADD COLUMN IF NOT EXISTS actual_opponent NUMERIC(7,2)',
+    'ALTER TABLE ff_weeks ADD COLUMN IF NOT EXISTS advised_outcome TEXT',
+    'ALTER TABLE ff_weeks ADD COLUMN IF NOT EXISTS started_outcome TEXT',
 ];
 /**
  * @description The row-security statements for one owned table: enable, FORCE (the api owns the
@@ -387,4 +393,3 @@ async function readProjectionWeeks(pool, userSub, season, fromWeek, toWeek) {
      WHERE user_sub = $1 AND season = $2 AND scoring_period BETWEEN $3 AND $4 ORDER BY scoring_period`, [userSub, season, fromWeek, toWeek]);
     return new Map(r.rows.map((x) => [Number(x.scoring_period), x.payload]));
 }
-//# sourceMappingURL=fantasy-store.js.map

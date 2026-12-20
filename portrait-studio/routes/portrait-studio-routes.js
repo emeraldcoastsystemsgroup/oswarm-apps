@@ -52,6 +52,7 @@ const video_generation_1 = require("@/features/video-generation");
 const portrait_catalog_1 = require("./portrait-catalog");
 const portrait_ops_1 = require("./portrait-ops");
 const portrait_parity_1 = require("./portrait-parity");
+const portrait_export_1 = require("./portrait-export");
 const logger = (0, logger_1.createChildLogger)({ module: 'portrait-studio-routes' });
 /** D10 discipline: package dir captured at load time, re-affirmed from ctx.appPackageDir at factory time. */
 let packageDir = process.env.OSHAL_APP_PACKAGE_DIR || '';
@@ -386,6 +387,17 @@ function createPortraitStudioRoutes(ctx) {
             }
         });
     });
+    router.get('/gallery-tools-module', (_req, res) => {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'no-store');
+        res.type('application/javascript');
+        res.sendFile(path.join(surfaceDir, 'portrait-gallery-tools.js'), (err) => {
+            if (err) {
+                logger.error({ err }, 'failed to serve portrait gallery tools module');
+                res.status(404).send('// portrait gallery tools module not found');
+            }
+        });
+    });
     /** GET /catalog — style/theme cards for the picker. */
     router.get('/catalog', (_req, res) => {
         res.json((0, portrait_catalog_1.clientCatalog)());
@@ -530,6 +542,69 @@ function createPortraitStudioRoutes(ctx) {
             res.status(errorStatus(err, 500)).json({ error: 'portrait list failed' });
         }
     });
+    /** GET/HEAD /gallery/summary, /gallery/export.csv & /gallery/export.json — read-only caller-scoped gallery catalog summary and exports (1.18.2). */
+    const exportGallery = (format, forceHead) => async (req, res) => {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'private, no-store');
+        try {
+            const sub = callerSub(ctx);
+            if (!sub) {
+                res.status(401).json({ error: 'sign in to export your portraits' });
+                return;
+            }
+            await (0, portrait_authorization_1.requirePortraitPermission)(ctx, 'read');
+            const parsed = (0, portrait_export_1.parsePortraitExportFilter)(req.query);
+            if (!parsed.ok) {
+                res.status(400).json({ error: parsed.error, message: parsed.message });
+                return;
+            }
+            const r = await ctx.pool.query(`SELECT portrait_id, title, mode, style, status, model, cost_usd, created_at, updated_at,
+                (options->>'subjects')::int AS subjects, (source_path IS NOT NULL) AS has_source
+         FROM ps_portraits WHERE user_sub = $1 AND owner_issuer = $2 ORDER BY created_at DESC LIMIT 60`, [sub, callerIssuer(ctx)]);
+            await (0, portrait_authorization_1.requirePortraitPermission)(ctx, 'read');
+            const allRows = r.rows || [];
+            const filtered = (0, portrait_export_1.sortPortraits)((0, portrait_export_1.filterPortraits)(allRows, parsed), parsed.sort);
+            const isHead = forceHead || String(req.method || 'GET').toUpperCase() === 'HEAD';
+            let mime = 'application/json; charset=utf-8';
+            let body;
+            if (format === 'summary') {
+                body = JSON.stringify({
+                    filter: { mode: parsed.mode, status: parsed.status, sort: parsed.sort, q: parsed.q },
+                    summary: (0, portrait_export_1.summarizePortraits)(filtered),
+                    allSummary: (0, portrait_export_1.summarizePortraits)(allRows),
+                    count: filtered.length,
+                });
+            }
+            else if (format === 'csv') {
+                mime = 'text/csv; charset=utf-8';
+                res.setHeader('Content-Disposition', 'attachment; filename="portrait-gallery.csv"');
+                body = (0, portrait_export_1.portraitsToCsv)(filtered);
+            }
+            else {
+                res.setHeader('Content-Disposition', 'attachment; filename="portrait-gallery.json"');
+                body = JSON.stringify((0, portrait_export_1.buildPortraitsJsonExport)(filtered, parsed), null, 2);
+            }
+            res.setHeader('Content-Type', mime);
+            res.setHeader('Content-Length', String(Buffer.byteLength(body, 'utf8')));
+            if (isHead) {
+                res.status(200).end();
+                return;
+            }
+            res.status(200).send(body);
+        }
+        catch (err) {
+            logger.error({ err, format }, 'portrait gallery export failed');
+            res.status(errorStatus(err, 500)).json({ error: 'portrait gallery export failed' });
+        }
+    };
+    const bindGallery = (route, format) => {
+        router.get(route, exportGallery(format, false));
+        if (typeof router.head === 'function')
+            router.head(route, exportGallery(format, true));
+    };
+    bindGallery('/gallery/summary', 'summary');
+    bindGallery('/gallery/export.csv', 'csv');
+    bindGallery('/gallery/export.json', 'json');
     /** GET /readiness — ADR-141 per-user readiness for the Intelligent Career group's "profile
      *  picture" step: done when the caller has at least one finished portrait. Reads only the
      *  caller's own rows; asked in the signed-in user's session by the kernel setup dashboard. */

@@ -974,3 +974,133 @@ cases:
       timeoutMs: 180000
       maxMemoryMb: 1536
     installation: never
+  - id: phone-taps
+    name: Video Studio phone input and select touch targets
+    purpose: Verify Video Studio phone inputs and selects (#style, #tone, #aspect, #voice, #music, #seriesStyle, #seriesCount, #seriesScenes) meet >= 44px with 16px font-size and zero overflow at 412x915 and 1440x900.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-taps.test.cjs
+    expected:
+      - At 412x915 phone, all non-checkbox inputs and selects measure >= 44px tall with >= 16px font-size and zero horizontal overflow.
+      - At 1440x900 desktop, Video Studio renders cleanly with zero horizontal overflow and zero page errors.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: text-style-edit
+    name: In-place title and caption editing and styling (CREATE-TOOL-VIDEO-07)
+    purpose: >-
+      Prove CREATE-TOOL-VIDEO-07 end to end: editing existing titles and captions in place (words, font sans/serif/mono, hex colour and background box) across timeline validation/model, concierge updateText over forced-RLS PostgreSQL, real FFmpeg decoded pixel exports (v1 & v2), and Playwright Chromium at 1440x900 and 412x915.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/text-style-edit.test.mjs
+    expected:
+      - In-place title updates via updateTitle (v1) and updateText (v2 / concierge) preserve the exact title id and validate font, hex colour and background box while refusing unsafe values.
+      - Real FFmpeg exports render distinct serif/mono fonts, hex fontcolour and background box pixels matching the edited style in both v1 and v2 timelines.
+      - Playwright Chromium at 1440x900 and 412x915 edits an existing title's words, font, colour and background in place without deleting it, matches live preview styling, meets >= 44px phone tap targets and produces zero overflow or page errors.
+    prerequisites:
+      - runner:node-test
+      - runner:playwright
+      - browser:chromium
+      - engine:ffmpeg
+      - harness:oshal-core-root
+      - service:docker
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/video-editor.fixture.mjs
+        - tests/video-editor-browser.fixture.mjs
+        - tests/video-editor-postgres.fixture.mjs
+      cleanup: "Close browsers, loopback servers and temporary media directories; remove only the run's uniquely owned fixture PostgreSQL database and role."
+    limits:
+      timeoutMs: 180000
+      maxMemoryMb: 1024
+    installation: never
+  - id: srt-captions
+    name: SubRip (.srt) caption parser, formatter, and compiled route proof (CREATE-TOOL-VIDEO-18)
+    purpose: >-
+      Verify pure 30fps SubRip (.srt) parsing, formatting, inline tag scrubbing, timeline-tail
+      clamping/skipping, replace/append merging, filename sanitization, and compiled HTTP routes for
+      video-export-captions-srt (GET /editor/projects/:id/captions), native GET/HEAD
+      /editor/projects/:id/captions.srt attachment headers, and video-import-captions-srt
+      (POST /editor/projects/:id/captions/import-srt) with zero external dependencies.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/srt-captions.test.js
+    expected:
+      - SubRip timestamps, inline tags, timeline clamping/skipping, replace/append merging, and safe filenames round-trip deterministically while rejecting empty, oversized, malformed, and >50-cue SRT inputs.
+      - "Compiled routes enforce own-scoped editor permissions (401/403/404), 409 stale-revision conflicts, 413 payload limits, and exact private no-store attachment headers on GET and HEAD /editor/projects/:id/captions.srt."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: All fixtures live in memory and are discarded when the plain-Node process exits.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: srt-captions-browser
+    name: SubRip (.srt) caption import and native download in Chromium and forced-RLS PostgreSQL (CREATE-TOOL-VIDEO-18)
+    purpose: >-
+      Prove CREATE-TOOL-VIDEO-18 end to end over forced-RLS PostgreSQL and Playwright Chromium at
+      1440x900 desktop and 412x915 touch phone: verify video-export-captions-srt,
+      video-import-captions-srt, cross-owner 404 isolation, .srt file upload, pasted SRT append,
+      live caption overlay preview, >=44px tap targets, and native Chromium .srt attachment download.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/srt-captions-browser.test.mjs
+    expected:
+      - "Forced-RLS PostgreSQL routes round-trip replace/append SRT imports (video-import-captions-srt), JSON caption reads (video-export-captions-srt), and native GET/HEAD .srt attachments while refusing foreign owners with 404 and stale revisions with 409."
+      - "Playwright Chromium at 1440x900 and 412x915 imports a .srt file, appends pasted SRT cues, previews the active cue in #captionOverlay, meets >=44px tap targets, triggers a native .srt browser download that round-trips all 3 cues, and emits zero console errors, page errors, external requests, or horizontal overflow."
+    prerequisites:
+      - runner:node-test
+      - runner:playwright
+      - browser:chromium
+      - harness:oshal-core-root
+      - service:docker
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/video-editor.fixture.mjs
+        - tests/video-editor-browser.fixture.mjs
+        - tests/video-editor-postgres.fixture.mjs
+      cleanup: "Close browsers, loopback servers and temporary media directories; remove only the run's uniquely owned fixture PostgreSQL database and role."
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: video-catalog-brief-browser
+    name: Video editor project catalog summary, JSON/Markdown exports, and Your projects controls E2E
+    purpose: Verify scrubVideoText, strict allowlisted query validation, 7-header caller-override refusal, GET/HEAD /editor/catalog/summary, /export.json, and /export.md attachment headers, authorization.yaml bindings (<= 256 cap, 17 API tools preserved), plus Playwright Chromium 1440x900 and 412x915 E2E for #skipTimeline and Your projects filter/sort/export controls.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/video-catalog-brief-browser.test.mjs] }
+    expected:
+      - Unauthenticated/denied callers receive 401/403; all 7 caller-override headers return 400 video_edit_caller_override_refused; unknown query keys return 400.
+      - GET and HEAD /editor/catalog/summary, /export.json, and /export.md scrub tokens, preserve owner isolation, emit private no-store + nosniff + Content-Length headers, and bind under editor.view + editor.read within 256 bindings while keeping 17 API tools.
+      - At 1440x900 desktop and 412x915 phone, Tab focuses #skipTimeline with zero top band, Your projects filter/sort chips sync JSON and Brief (.md) export links, and all controls measure >= 44px with zero overflow or errors.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Close loopback Express server and headless Chromium contexts; synthetic in-memory project store only." }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never

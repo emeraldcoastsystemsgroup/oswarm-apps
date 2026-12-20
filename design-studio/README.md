@@ -1,5 +1,28 @@
 # Design Studio
 
+0.4.24 adds caller-scoped project summary, filtering, and native attachment export:
+`GET`/`HEAD /api/design-studio/projects-summary` computes per-owner progress counts (`open`,
+`in_progress`, `complete`, total/closed phases, per-phase breakdown; `state`, `phase`, `q` filters;
+`Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`), and
+`GET`/`HEAD /api/design-studio/projects-export?format=csv|json` streams formula-neutralized RFC-4180
+CSV or credential-free JSON attachments (`Content-Disposition: attachment`). The Products screen
+(`tools/design-studio-screens.js`) renders a DOM-only filter, summary, and export toolbar
+(`#products-toolbar`) with `>= 44px` phone controls while keeping **New product** as the sole
+primary button. Proven by `tests/project-export.test.js` and `tests/project-export-browser.test.mjs`
+(`1440x900` & `412x915` Chromium; Test Lab cases `project-export` and `project-export-browser`).
+
+0.4.23 ships the package-side contract guidance and deterministic normalization for BACKLOG B17:
+`personas/design-partner.yaml` carries CAD Studio's exact `base` / `feature.type` / `params`
+contract with a one-shot two-feature example, `src-routes/cad-program-normalize.ts` and
+`tools/design-studio-orders.js` normalize unambiguous local-model `cad-create` / `cad-edit` shapes
+without inventing missing dimensions, and `400`/`422` CAD Studio refusals return an actionable
+`contractHint`. Proven by `tests/cad-program-b17.test.js` and `tests/cad-program-b17-browser.test.mjs`
+(`1440x900` & `412x915` Chromium).
+
+0.4.22 completes BACKLOG B18 (with `embodied` 0.20.19): deleting a product from Settings removes
+both its print-set directory (`DELETE /projects/:id`) and its owner-scoped embodied plant reports
+and cached certificates (`DELETE /api/embodied/physics/plant/reports/:id`, best-effort).
+
 ## What this package needs on a swarm
 
 Everything ships in the packages. Design Studio has no engine of its own; each phase reads the package that owns it, with the signed-in person's session.
@@ -72,9 +95,11 @@ Open `/cockpit/?app=design-studio`. Four screens (ADR-203 D4):
    set* makes it (below); the Fabricate poster carries a second, plain button, **Send to printer**, only
    when a set exists and a printer is chosen in Settings.
 4. **Mechanism** (from the Design poster of a CAD-bound product) — the part that is ground, a row per joint
-   (parent, child, hinge / slide / fixed, axis, range, the child's origin in the parent, the motor row that
-   drives it, the stated gear ratio), the payload, and the task read from the brief's line. The spider's
-   design is embodied's own, so its screen is read-only (its joints are the plant's). Details below.
+   (parent, child, hinge / slide / fixed, axis, range, the child's origin picked from the parent's faces or
+   active CAD holes or typed in mm, the motor row that drives it, the stated gear ratio), the payload, and
+   the task (read from the brief or chosen directly as **Lift**, **Reach** to a world X/Y/Z target, or
+   **Swing** to a hinge angle). The spider's design is embodied's own, so its screen is read-only (its
+   joints are the plant's). Details below.
 5. **Settings** — the engine per phase (an engine that did not answer this session is marked absent), the printer the print set goes to (from the print service), and the bound artifacts (CAD Studio parts
    and a Circuit Lab design can be bound here).
 
@@ -83,10 +108,11 @@ Open `/cockpit/?app=design-studio`. Four screens (ADR-203 D4):
 bound **by name** to what ADR-202 built — embodied's `spider-18` fit, Circuit Lab's `hexapod-power`
 example, the hexapod node, the certified gait `hexapod-walk-ppo-shape-seed1` and its certificate, the
 print set `scripts/hexapod-prints.mjs` writes. Not one of the design's numbers is in this package: on a
-swarm with embodied the posters read parts-complete, sized, specified, on-the-rail and certified from the
-engine's own replies; **Open in Circuit Lab** makes your copy of the power example, solves it on the
-circuit engine and binds it, after which Electrical reads *holds*; on a swarm without embodied those
-posters say the engine is absent.
+swarm with embodied and Circuit Lab the posters read parts-complete, sized, holds (from Circuit Lab's
+published example solve, stating explicitly it is the example's solve and not yours), specified,
+on-the-rail and certified from the engines' own replies; **Open in Circuit Lab** makes your own copy of
+the power example, solves it on the circuit engine and binds it so you can close the Electrical phase on
+your own run; on a swarm without those engines the posters say the engine is absent.
 
 ## The print set (ADR-203 D7)
 
@@ -108,9 +134,10 @@ not a valid solid, or exported with an open mesh is recorded **unprintable with 
 in the sheet, the BOM and the manifest, never skipped. When every part has a file or a reason the set
 is finished: `PRINT-SHEET.md` (file, count, material, orientation, layer height, supports, extents, the
 kernel's mass at the report's density beside the design's estimate, notes; each column from the part's
-own field, "not stated" where the design says nothing), `bom.csv` (printed, unprintable and bought
+own field — including the spider-18 design's stated print settings — and "not stated" where the design
+says nothing), `bom.csv` (printed, unprintable and bought
 rows), `manifest.json` (every part with its source, report and sha256; the unprintable list; the sheet
-and BOM digests). The poster then reads *fabricated* (or *unprintable* naming the parts, or *printable*
+and BOM digests), plus a collapsible **Print settings** preview directly on the Fabricate poster. The poster then reads *fabricated* (or *unprintable* naming the parts, or *printable*
 when the set was made at an older design revision), the files are linked on it, and **Close the phase**
 records the manifest's sha256 as the revision.
 
@@ -127,8 +154,9 @@ pinned for the calling package; the sandbox has no network - circuit-lab B17), s
 CAD Studio from the browser with the person's own session and this package's routes only check, write
 and serve. The set lives under this package's **lasting directory** (`lastingStorage: true`,
 `OSHAL_PACKAGE_DATA_DIR/print-sets/<sha(sub)>/<project>/`; elsewhere `DESIGN_STUDIO_DATA_DIR` or the
-shared workspace root), one set per product; one STL is at most 8 MiB and a set at most 64 printed
-parts (the kernel's body bounds). See BACKLOG.md B5, B6, B7.
+shared workspace root), one set per product (removed cleanly when `DELETE /projects/{id}` deletes the
+product); one STL is at most 8 MiB and a set at most 64 printed
+parts (the kernel's body bounds). See BACKLOG.md B5, B6, B7, B18.
 
 **Send to printer** sends one file of the finished set to the printer chosen in Settings through the
 print service's posted-model route (`POST /api/scan-to-print/service/print`, the path the
@@ -146,10 +174,13 @@ train and gate a brain for any machine. Three things make it:
 - **The mechanism** (`PUT /api/design-studio/projects/{id}/mechanism`, the tool `design-set-mechanism`, the
   Mechanism screen): `parts` (the Design phase's bound CAD Studio parts by id), `base` (the part that is
   ground), `joints` (`{id, parent, child, type: hinge | slide | fixed, axis, rangeRad | rangeM, originMm,
-  drivenBy: <motor row id> | null, gearRatio}`), `motors` (`{rowId, source: embodied | circuit-lab}`, references
+  drivenBy: <motor row id> | null, gearRatio}` — with parent face, center, and active CAD hole origins
+  offered on the Mechanism screen), `motors` (`{rowId, source: embodied | circuit-lab}`, references
   only: the numbers are read when the plant is built), `payload` (`{massKg, attachedTo}`) and `task`. The task
-  is read from the brief's requirement line when the body states none: "lifts 2 kg to 300 mm in 5 s" (raise,
-  hoist; g or kg; mm, cm or m; s or min) becomes a displacement of the payload, the load and the time. Stored
+  supports `lift` (payload displacement), `reach` (world `[x, y, z]` mm target), and `swing` (hinge angle in
+  degrees with optional hinge `jointId`), chosen directly on the Mechanism screen or read from the brief's
+  requirement line when the body states none ("lifts 2 kg to 300 mm in 5 s", "reaches (150, 0, 200) mm in
+  3 s", or "swings 90 deg in 2 s"). Stored
   as one row per product (migration 002, `revision` counts the saves). Refused by name: `part_not_bound` (a
   joint names a part not among the Design phase's bound parts), `unknown_motor` (a row the mechanism does not
   declare), `cycle` (a loop, a part hung from two joints, parts hanging from each other), `bad_mechanism`
@@ -283,9 +314,18 @@ OUT=<dir> OSHALD=<kernel binary> ... bash tests/live/nonadmin-disposable.sh run 
   network) and then the real routes: the engine's bytes kept watertight with their sha256, the kernel's mass,
   volume and extents; skips loudly naming the missing prerequisite when docker or the image is absent.
 - `mechanism-model.test.js` — the mechanism refused by name (part_not_bound, unknown_motor, cycle,
-  bad_mechanism with the field); the task from the brief's line in its units; the plant spec composed from the
-  reads with every number traced (part_not_read, motor_not_read); the lift example against its own binding and
-  CAD Studio's compiled contract; the body contract of a generated plant.
+  bad_mechanism with the field); lift, reach, and swing tasks from brief lines and explicit validation;
+  parent face/center/active-hole origin extraction; the plant spec composed from the reads with every number
+  traced (part_not_read, motor_not_read); the lift example against its own binding and CAD Studio's compiled
+  contract; the body contract of a generated plant.
+- `mechanism-b8-browser.test.mjs` — self-contained Playwright Chromium proof at `1440x900` and `412x915`
+  mounting the compiled routes: CAD face/hole origin picking, reach and swing tasks through Save -> Simulate
+  poster -> `plant-spec`, mobile touch targets & zero overflow, and `DELETE /projects/{id}` print-set folder
+  cleanup.
+- `send-printer-b7-browser.test.mjs` — Playwright Chromium proof at `1440x900` and `412x915` spanning the
+  compiled `design-studio` routes (`GET /api/design-studio/artifacts` ADR-139 print-set STL listing, clear-plate
+  gated `#send-dialog` on the Fabricate poster) and the compiled `scan-to-print` `print-to-3d-printer` package
+  tool redeeming and slicing a Design Studio print-set STL artifact under owner `autoStart` (BACKLOG B7).
 - `plant.engine.spec.mjs` — the lift end to end on the real engines: the three programs through the CAD
   kernel image, embodied's real compiled routes dialling a container from the embodied engine image
   (`OSHAL_EMBODIED_ENGINE_IMAGE`, whose build hash must be this tree's), the page in Chromium through Create the

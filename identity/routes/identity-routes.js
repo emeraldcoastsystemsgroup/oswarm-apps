@@ -61,6 +61,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.nativeInventory = nativeInventory;
 exports.createIdentityRoutes = createIdentityRoutes;
 const identity_summary_1 = require("./identity-summary");
+const identity_inventory_export_1 = require("./identity-inventory-export");
 const express_1 = require("express");
 const path = __importStar(require("path"));
 const fs = __importStar(require("fs"));
@@ -245,6 +246,97 @@ function createIdentityRoutes(ctx) {
             res.status(502).json({ error: err.message });
         }
     });
+    function guardInventoryRead(req, res) {
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        const sub = callerSub(req);
+        if (!sub) {
+            res.status(401).json({ error: 'not_authenticated' });
+            return null;
+        }
+        const override = (0, identity_inventory_export_1.findCallerOverrideHeader)(req.headers);
+        if (override) {
+            res.status(400).json({ error: 'caller_override_header_rejected', header: override });
+            return null;
+        }
+        return sub;
+    }
+    const serveInventorySummary = (headOnly) => async (req, res) => {
+        const sub = guardInventoryRead(req, res);
+        if (!sub)
+            return;
+        const parsed = (0, identity_inventory_export_1.parseInventoryExportQuery)(req.query);
+        if ('error' in parsed) {
+            res.status(400).json({ error: parsed.error });
+            return;
+        }
+        try {
+            const inventory = await buildCallerInventory(ctx, sub);
+            if (!inventory) {
+                res.status(503).json({ error: 'connections_unavailable', message: 'Connection details are not available right now — try again.' });
+                return;
+            }
+            const summary = (0, identity_inventory_export_1.buildInventorySummary)(inventory, parsed.filter);
+            const body = JSON.stringify(summary);
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.setHeader('X-Export-Count', String(summary.matched));
+            res.setHeader('Content-Length', String(Buffer.byteLength(body, 'utf8')));
+            if (headOnly) {
+                res.status(200).end();
+                return;
+            }
+            res.status(200).send(body);
+        }
+        catch (err) {
+            logger.error({ err }, 'identity inventory summary failed');
+            res.status(503).json({ error: 'connections_unavailable' });
+        }
+    };
+    const serveInventoryExport = (kind, headOnly) => async (req, res) => {
+        const sub = guardInventoryRead(req, res);
+        if (!sub)
+            return;
+        const parsed = (0, identity_inventory_export_1.parseInventoryExportQuery)(req.query);
+        if ('error' in parsed) {
+            res.status(400).json({ error: parsed.error });
+            return;
+        }
+        try {
+            const inventory = await buildCallerInventory(ctx, sub);
+            if (!inventory) {
+                res.status(503).json({
+                    error: 'connections_unavailable',
+                    message: 'Connection details are not available right now — try again.',
+                });
+                return;
+            }
+            const matched = (0, identity_inventory_export_1.filterInventoryItems)(inventory, parsed.filter).length;
+            const body = kind === 'csv'
+                ? (0, identity_inventory_export_1.inventoryToCsv)(inventory, parsed.filter)
+                : JSON.stringify((0, identity_inventory_export_1.buildInventoryJsonExport)(inventory, parsed.filter), null, 2);
+            res.setHeader('Content-Disposition', `attachment; filename="identity-connections.${kind}"`);
+            res.setHeader('Content-Type', kind === 'csv' ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8');
+            res.setHeader('X-Export-Count', String(matched));
+            res.setHeader('Content-Length', String(Buffer.byteLength(body, 'utf8')));
+            if (headOnly) {
+                res.status(200).end();
+                return;
+            }
+            res.status(200).send(body);
+        }
+        catch (err) {
+            logger.error({ err, kind }, 'identity inventory export failed');
+            res.status(503).json({ error: 'connections_unavailable' });
+        }
+    };
+    if (typeof router.head === 'function') {
+        router.head('/inventory/summary', serveInventorySummary(true));
+        router.head('/inventory/export.csv', serveInventoryExport('csv', true));
+        router.head('/inventory/export.json', serveInventoryExport('json', true));
+    }
+    router.get('/inventory/summary', serveInventorySummary(false));
+    router.get('/inventory/export.csv', serveInventoryExport('csv', false));
+    router.get('/inventory/export.json', serveInventoryExport('json', false));
     return router;
 }
 //# sourceMappingURL=identity-routes.js.map

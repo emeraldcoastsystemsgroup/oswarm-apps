@@ -1,5 +1,11 @@
 # youtube-kids ("Kid Lens") — an OSHAL app package
 
+1.4.4 adds a read-only owner-scoped per-child top-channel explorer (`GET /api/youtube-kids/channels`), formula-safe
+channel CSV export (`GET /api/youtube-kids/channels/export.csv`), Markdown parent-brief export
+(`GET /api/youtube-kids/brief/export.md`), and a DOM-only **Top channels & exports** panel below the parent brief in
+`tools/youtube-kids-dashboard.html`. Proven by `tests/kid-lens-export.test.cjs` and
+`tests/kid-lens-export-browser.test.cjs`.
+
 Upload a Google Takeout YouTube watch history and get a parent-friendly brief on what a
 child is into: top interests, unfamiliar channels, gift ideas, and conversation openers.
 The application is read-only; it does not post or send anything.
@@ -83,6 +89,16 @@ A raw Takeout export stored under the earlier platform's `SESSION_SECRET` envelo
 readable on the native kernel, which never holds that secret. The app never reads the raw blob
 back; upload the original `watch-history.json` again to replace it under the kernel-held key.
 
+
+### 1.4.5 Per-Child JSON Report Export, Monthly Trends & Privacy/A11y Hardening
+
+- Added credential-free owner-scoped `GET`/`HEAD /channels/export.json` (`kid-lens-report.json`), strict child-privacy headers (`Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow`) on all export endpoints, and fail-closed array query rejection.
+- Added native `Export JSON` (`#exportReportJson`), a pure-DOM monthly watch trend strip (`#monthlyTrendBox`), global `[hidden]` safety, a skip-to-brief link (`#skipBrief`), and `:focus-visible` outlines.
+
+### 1.4.6 Per-Child Channel Summary Endpoint, Strict Privacy/Header Guards & Min-Watch Filter Chips
+
+- Added read-only owner-scoped `GET`/`HEAD /channels/summary` preserving all four strict child-privacy headers (`private, no-store`, `nosniff`, `no-referrer`, `noindex, nofollow`), strict query allowlist enforcement (`400 unsupported_query_param`), 7-header caller-override refusal (`400 caller_override_refused`), and token/key scrubbing across all channel, summary, and brief exports.
+- Added pure-DOM summary pills (`#channelsSummaryStrip`) and clickable minimum-watch filter chips (`#channelMinChips`, `>= 44px`) synced with `#channelMinCount` and native CSV/JSON export links without extra initial fetches. Proven by `tests/kid-lens-summary-browser.test.cjs`.
 
 <!-- oshal-rating:start -->
 ## Models and requirements

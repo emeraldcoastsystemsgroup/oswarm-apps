@@ -48,6 +48,7 @@ function load({ status, reply }) {
     },
     './travel-handoff': require(path.join(__dirname, '..', 'routes', 'travel-handoff.js')),
     './duffel-egress': require(path.join(__dirname, '..', 'routes', 'duffel-egress.js')),
+    './travel-export': require(path.join(__dirname, '..', 'routes', 'travel-export.js')),
     '@/app/routes/travel-farewatch': { ensureTravelSchema: async () => {}, routeKeyFor: () => 'flight:TPA-DCA', recordObservations: async () => {}, priceRead: async () => ({ verdict: 'unknown' }) },
   };
   const mod = { exports: {} };

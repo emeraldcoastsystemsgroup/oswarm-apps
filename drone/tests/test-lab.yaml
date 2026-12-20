@@ -222,3 +222,94 @@ cases:
     limits:
       timeoutMs: 15000
     installation: never
+
+  - id: drone-phone-taps
+    name: Phone 412x915 and desktop 1440x900 Drone Ops touch targets
+    purpose: Verify Drone Ops phone flight controls (#takeoffAlt, #yawDeg, #ledColor, #camPan, buttons, selects) meet >= 44px touch targets at 412x915 with zero horizontal overflow and zero page errors.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/drone-phone-taps.test.cjs
+    expected:
+      - At 412x915 phone, #takeoffAlt, #yawDeg, #ledColor, #camPan, and every visible interactive control measure >= 44px tall with zero horizontal overflow and zero page errors.
+      - At 1440x900 desktop, Drone Ops renders cleanly with zero horizontal overflow and zero page errors.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: "Close headless Chromium contexts; all requests intercepted in memory."
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+
+  - id: relay-handoff
+    name: Drone Relay B4 corridor offer & B6 fleet-mission draft receiver contract
+    purpose: Verify compiled POST /missions saves Drone Relay fleet formations with status draft and source drone-relay without executing, preserves default ready/manual metadata, rejects unseparated drafts, declares symmetric manifest integrations, and converts map waypoints into local metres.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/relay-handoff.test.cjs
+    expected:
+      - POST /missions persists valid Drone Relay fleet formations as status draft and source drone-relay with zero flight execution.
+      - Untrusted status/source values coerce safely; separation violations return 422 with zero SQL writes.
+      - buildRelayCorridor and parseIncomingFleetDraft match flat-earth metre math and refuse invalid drafts.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+
+  - id: relay-handoff-browser
+    name: Drone Ops <-> Drone Relay B4/B6 handoff E2E at 1440x900 and 412x915
+    purpose: Verify incoming cockpit oshal:app-context and ?fleetDraft= formations open #relayDraftCard, save as draft with zero /execute calls, and drawn map waypoints send send-corridor-to-relay with >= 44px phone touch targets and zero overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/relay-handoff-browser.test.cjs
+    expected:
+      - Cockpit receive-fleet-draft opens #relayDraftCard, remaps drone IDs, and saves as status draft + source drone-relay with zero /execute calls.
+      - Drawn map waypoints enable #btnSendCorridorRelay and post send-corridor-to-relay local-metre corridors to the cockpit.
+      - At 412x915 phone, ?fleetDraft= controls meet >= 44px height and >= 16px input font with zero overflow and clean Dismiss.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: "Close headless Chromium contexts and local loopback fixture server."
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+
+  - id: missions-export
+    name: Owner-scoped mission summary, filtering, and formula-safe CSV/JSON exports
+    purpose: Verify compiled GET/HEAD /missions/{summary,export.csv,export.json} routes, strict query allowlisting, owner isolation and owner_sub scrubbing, RFC-4180 formula neutralization, credential-free JSON snapshots, and Plan-rail filter/summary/export UX with .skip-link and keyboard reset in desktop (1440x900) and phone (412x915) Chromium.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/missions-export.test.cjs
+        - tests/missions-export-browser.test.cjs
+    expected:
+      - Unauthenticated callers receive 401 and unknown/array query params or invalid status/source filters receive 400.
+      - GET/HEAD /missions/summary returns owner-scoped, owner_sub-scrubbed single/fleet/show counts, total waypoints, and status/source breakdowns with private no-store, nosniff, X-Export-Count, and Content-Length headers.
+      - GET/HEAD /missions/export.csv and /missions/export.json stream formula-neutralized RFC-4180 CSV and schema-versioned credential-free JSON attachments with Content-Disposition attachment, private no-store, nosniff, X-Export-Count, Content-Length, and empty HEAD bodies.
+      - Plan rail Missions panel at 1440x900 and 412x915 displays summary chips, filters mission cards live, syncs native CSV and JSON links, supports Clear and Escape reset plus .skip-link keyboard navigation, meets >= 44px phone touch targets with zero overflow, and logs zero console errors.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: "Close headless Chromium contexts and local loopback fixture server."
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never

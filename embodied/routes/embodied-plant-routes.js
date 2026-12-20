@@ -220,6 +220,33 @@ function serialized(op) {
         return run;
     };
 }
+/** DELETE /physics/plant/reports/:projectId — clear cached certificates and engine plant reports for one deleted product (Design Studio B18). */
+function registerDeleteReports(router, deps) {
+    router.delete('/physics/plant/reports/:projectId', async (req, res) => {
+        const sub = deps.withSub(req, res);
+        if (!sub)
+            return;
+        const project = projectOf(req.params.projectId);
+        if (!project) {
+            res.status(400).json({ error: 'bad_project', message: 'projectId must be a valid product id, never pathed' });
+            return;
+        }
+        const removedCachedCertificates = deps.forgetCertified ? deps.forgetCertified(sub, project) : 0;
+        let engineCleared = false;
+        let removedEngineFiles = [];
+        try {
+            const out = await deps.plantOp('plant.delete-reports', { session: plantSession(sub, project), project }, exports.PLANT_LOAD_TIMEOUT_MS);
+            engineCleared = true;
+            if (Array.isArray(out.removed))
+                removedEngineFiles = out.removed.map(String);
+        }
+        catch {
+            // Engine offline or older container without plant.delete-reports: local owner cache is still cleared.
+        }
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({ deleted: true, project, removedCachedCertificates, engineCleared, removedEngineFiles });
+    });
+}
 /**
  * @description Mount the generic plant's routes and the drive catalog on the embodied router.
  * @param router - The package's router. @param deps - Identity, the engine op and the failure shape.
@@ -235,5 +262,6 @@ function registerPlantPhysicsRoutes(router, deps) {
     registerLoadAndState(router, queued);
     registerTrain(router, queued);
     registerCertify(router, queued);
+    registerDeleteReports(router, queued);
 }
 //# sourceMappingURL=embodied-plant-routes.js.map

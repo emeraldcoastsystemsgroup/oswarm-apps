@@ -1300,3 +1300,349 @@ cases:
       timeoutMs: 30000
       maxMemoryMb: 256
     installation: never
+  - id: engine-reconciliation
+    name: Measurement reconciliation for requested vs actual exported mesh bounds (B3 / CAD-07)
+    purpose: Prove deterministic measurement reconciliation separates requested/nominal drawing dimensions from actual exported mesh bounds, retains conflicting-view warnings, never claims manufacturing accuracy, flags contradictory multi-axis fixtures (60x40x30 views with 80x40x30 ruler entries) for explicit review, and updates the A3 engineering drawing SVG accordingly.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-reconciliation.test.js
+    expected:
+      - A consistent 60x40x30 box reports requested/nominal and actual mesh bounds within voxel tolerance with requiresReview false and manufacturingAccuracyClaimed false.
+      - Contradictory 60x40x30 views with entered 80x40x30 ruler dimensions report ~70x40x30 actual mesh vs 80x40x30 requested, retain 25% front/top proportion warnings, set requiresReview true, keep manufacturingAccuracyClaimed false, and annotate the A3 SVG with a review banner and separate mesh/requested labels.
+      - Exported binary STL bounds match report.reconciliation.actualMeshMm within rounding tolerance.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: reconciliation-browser
+    name: Measurement reconciliation table and review gate in Chromium (1440x900 and 412x915)
+    purpose: Prove B3 / CAD-07 measurement reconciliation end-to-end in real Chromium against compiled routes — upload contradictory 60x40x30 views with 80x40x30 ruler measurements, verify the Requested vs actual exported mesh table, conflicting-view warnings, disabled Send to printer gate until review acknowledgement is checked, SVG review banner, and zero horizontal overflow at 1440x900 desktop and 412x915 phone.
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/reconciliation-browser.test.mjs
+    expected:
+      - Contradictory 60x40x30 views with 80x40x30 ruler entries render the reconciliation alert and table showing requested 80.0 mm vs ~70 mm actual mesh and retain front/top proportion warnings without claiming manufacturing accuracy.
+      - Send to printer stays disabled until the user checks the explicit review acknowledgement checkbox, and modifying scale resets acknowledgement.
+      - Both 1440x900 desktop and 412x915 phone viewports render with zero page errors, zero console errors and zero horizontal overflow.
+    prerequisites:
+      - runner:playwright
+      - browser:chromium
+      - fixture:core-checkout
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/routes-core.fixture.js
+      cleanup: Close the loopback fixture server, remove temporary storage and close the owned Chromium browser.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: engine-depth-perspective-upload
+    name: Perspective depth upload header parser, Euler camera rotations, and decoders (B2)
+    purpose: 'Prove parsePerspectiveDepthHeader, cameraRotationFromEulerDeg, perspectiveImageFromFloat32, and perspectiveImageFromUint16 validate pinhole intrinsics and camera poses fail-closed and decode float32/16-bit range images into PerspectiveRangeImage cleanly.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-depth-perspective-upload.test.js
+    expected:
+      - cameraRotationFromEulerDeg produces proper orthonormal camera-to-world matrices for all six canonical views and small Euler tilts.
+      - parsePerspectiveDepthHeader supports explicit 3x3 poseRotation, Euler tilt angles, auto canonical view selection, and both f32le and png16 decoding.
+      - Malformed formats, non-positive focal lengths, bad depthKind, malformed poseRotation, missing view/rotation, and byte/sample mismatches throw RangeError naming the field.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: depth-perspective-browser
+    name: Perspective depth-map upload and re-projection E2E in Chromium (1440x900 and 412x915)
+    purpose: 'Prove BACKLOG B2 end-to-end in headless Chromium over compiled scan-to-print Express routes — switch #depth-projection to perspective, validate invalid focal length client-side, upload a tilted 16-bit PNG perspective cup range image, verify cup-cavity refinement and re-projection summary at 1440x900, and verify >= 44px phone controls and zero overflow at 412x915.'
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/depth-perspective-browser.test.mjs
+    expected:
+      - Selecting perspective reveals #depth-perspective-fields; invalid focal length is refused client-side before upload.
+      - Uploading a real tilted 16-bit PNG perspective range image refines the cylinder hull over POST /jobs/:id/depth, carves the cup cavity, and displays reprojected view and landed counts in #depth-note.
+      - Both 1440x900 desktop and 412x915 phone render with >= 44px touch targets, zero console/page errors, and zero horizontal overflow.
+    prerequisites:
+      - runner:playwright
+      - browser:chromium
+      - fixture:core-checkout
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/routes-core.fixture.js
+      cleanup: Close the loopback fixture server, remove temporary storage and close the owned Chromium browser.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: registration-residuals-browser
+    name: Per-view registration residuals and worst-first skew diagnostics in Chromium (1440x900 and 412x915)
+    purpose: 'Prove BACKLOG B10 completion end-to-end in headless Chromium over compiled scan-to-print Express routes — verify consistent 3-view scans render Aligned 0.0% rows in #residuals-table, 4-view skewed scans rank right first as Skewed (worst) with #residuals-note explaining worst-first attribution and gate Send to printer behind #reconciliation-ack, and 412x915 phone stacks cleanly with >= 44px targets and zero overflow.'
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/registration-residuals-browser.test.mjs
+    expected:
+      - Consistent 3-view box renders all three views as Aligned 0.0% in #residuals-table with Send to printer enabled.
+      - Skewed 4-view box ranks right first with Skewed (worst), names right in #residuals-note, disables Send to printer until #reconciliation-ack is checked, and unlocks after checking.
+      - Both 1440x900 desktop and 412x915 phone render with >= 44px touch targets, zero console/page errors, and zero horizontal overflow.
+    prerequisites:
+      - runner:playwright
+      - browser:chromium
+      - fixture:core-checkout
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/routes-core.fixture.js
+      cleanup: Close the loopback fixture server, remove temporary storage and close the owned Chromium browser.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never
+  - id: print-tool-posted-model
+    name: Print tool posted model and ADR-139 artifact reference (Design Studio B7)
+    purpose: 'Prove print-to-3d-printer accepts a posted model (modelBase64 + modelName) and a caller-owned ADR-139 artifact handle (artifactRef, e.g. a Design Studio print-set STL) alongside jobId through the shared printPostedModel service path, honouring owner autoStart re-read at start time, refusing auto-start on raw G-code, recording requested_by service, and failing closed on malformed or foreign handles.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/print-tool-posted-model.test.js
+    expected:
+      - Posted STL via modelBase64 + modelName slices through slice_gcode, honours autoStart off/on (including mid-slice toggle off), and records requested_by service with job_id null.
+      - Posted raw .gcode uploads and never auto-starts even when autoStart is true.
+      - artifactRef redeems caller-owned Design Studio STLs and fails closed (404/415, zero uploads) on foreign or wrong-MIME handles; zero/multiple sources and malformed inputs are refused.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: cad01-artifact-provenance
+    name: CAD-01 scan artifact provenance and current-output refusal boundaries
+    purpose: 'Prove CAD-01 end-to-end over compiled scan-to-print routes: GET /artifacts lists only current owner-authorized STL/SVG/OBJ/report outputs with deterministic revisionTag, mm units, and nominal vs actual mesh measurement provenance, and GET /jobs/:jobId/artifacts/:key enforces 409 artifact_revision_changed, 410 artifact_handoff_expired, 400 invalid_expiry, 404 foreign owner, and 401 unauthenticated refusals.'
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/cad01-artifact-provenance.test.js
+    expected:
+      - Unbuilt draft jobs are omitted from GET /artifacts; built jobs emit STL, SVG, OBJ, and JSON report with ?rev= and mm provenance (manufacturingAccuracyClaimed false).
+      - Valid current-revision reads return 200 with X-Oshal-Units, X-Oshal-Revision, and X-Oshal-Manufacturing-Accuracy-Claimed headers.
+      - Changed revision returns 409 artifact_revision_changed, expired link returns 410 artifact_handoff_expired, foreign owner returns 404, and unauthenticated caller returns 401.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/routes-core.fixture.js
+      cleanup: Close the loopback fixture server and remove temporary storage.
+    limits:
+      timeoutMs: 45000
+      maxMemoryMb: 512
+    installation: never
+  - id: cad01-artifact-provenance-browser
+    name: CAD-01 Export sheet provenance panel in Chromium (1440x900 and 412x915)
+    purpose: 'Prove CAD-01 UI visibility in headless Chromium at 1440x900 desktop and 412x915 phone: opening the Export sheet for a reconstructed object populates #handoff-provenance from GET /artifacts with revisionTag, mm units, STL/SVG/OBJ/REPORT.JSON outputs, and the non-manufacturing-accuracy-claim notice with >= 44px phone tap targets, zero horizontal overflow, and zero console errors.'
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/cad01-artifact-provenance-browser.test.mjs
+    expected:
+      - Opening Export shows #handoff-provenance with 16-hex revision tag, mm units, REPORT.JSON output, and non-manufacturing accuracy notice.
+      - Both 1440x900 desktop and 412x915 phone render with >= 44px touch targets, zero horizontal overflow, and zero console/page errors.
+    prerequisites:
+      - runner:playwright
+      - browser:chromium
+      - fixture:core-checkout
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/routes-core.fixture.js
+      cleanup: Close the loopback fixture server, remove temporary storage and close the owned Chromium browser.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: cad08-print-prep
+    name: CAD-08 print preparation profiles, G-code geometry+profile binding, and stale-binding refusal
+    purpose: 'Prove CAD-08 end-to-end over compiled scan-to-print routes: GET/PUT /jobs/:jobId/print-prep validates PLA/PETG/ABS/TPU material/printer profiles, computes deterministic sliceBindingTag over geometry revision + profile hash, flags cached G-code stale on profile change, refuses stale expectedSliceBinding on POST /print with 409 print_binding_stale and zero upload, re-slices fresh G-code on confirmed print, and enforces owner isolation.'
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/cad08-print-prep.test.js
+    expected:
+      - Profile validation accepts bounded PLA/PETG/ABS/TPU settings and refuses impossible material, nozzle/layer, or temperature inputs.
+      - Changing the print profile changes sliceBindingTag and marks previously sliced G-code stale; printing with the old binding returns 409 print_binding_stale with zero upload.
+      - Confirmed printing with the current sliceBindingTag re-slices fresh G-code and attaches binding metadata; foreign owners get 404.
+    prerequisites:
+      - runner:node-test
+      - fixture:core-checkout
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/routes-core.fixture.js
+      cleanup: Close the loopback fixture server and remove temporary storage.
+    limits:
+      timeoutMs: 45000
+      maxMemoryMb: 512
+    installation: never
+  - id: cad08-print-prep-browser
+    name: CAD-08 Print preparation profile panel in Chromium (1440x900 and 412x915)
+    purpose: 'Prove CAD-08 UI in headless Chromium at 1440x900 desktop and 412x915 phone: #print-prep-panel loads PLA geometry+profile binding from GET /jobs/:id/print-prep, switches to PETG preset (240C / 80C), saves via PUT /jobs/:id/print-prep updating sliceBindingTag, and meets >= 44px phone tap targets with zero console errors or horizontal overflow.'
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/cad08-print-prep-browser.test.mjs
+    expected:
+      - Selecting PETG updates nozzle/bed temperatures to 240/80 and clicking Save profile updates #prep-binding to a new 16-hex sliceBindingTag.
+      - Both 1440x900 desktop and 412x915 phone render with >= 44px touch targets, zero horizontal overflow, and zero console/page errors.
+    prerequisites:
+      - runner:playwright
+      - browser:chromium
+      - fixture:core-checkout
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/routes-core.fixture.js
+      cleanup: Close the loopback fixture server, remove temporary storage and close the owned Chromium browser.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: cad07-measurement-confidence
+    name: CAD-07 measurement confidence, coverage, scale error, and explicit unseen details
+    purpose: 'Prove CAD-07 deterministic report.confidence across synthetic silhouette and point-cloud fixtures: 3-view partial coverage naming unseen views, 6-view full coverage, 1-view assumed-depth review-required, conflicting 80x40x30 ruler vs 60x40x30 silhouettes reporting worst residual % and axis mismatch with requiresReview true, and sealed-base underside disclosure without claiming manufacturing accuracy.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/cad07-measurement-confidence.test.js
+    expected:
+      - 3-view and 6-view consistent fixtures compute 50% and 100% coverage respectively, list exact unseen views and unseen details, and set voxelSpacingIsNotAccuracy true and manufacturingAccuracyClaimed false.
+      - 1-view assumed depth and conflicting 80x40x30 vs 60x40x30 fixtures flag level review-required, worstResidualPct >= 10, maxAxisMismatchMm > 5, and requiresReview true.
+      - Point-cloud sealed-base reports moderate confidence with bottom listed as unseen and explicit flat-plane underside disclosure.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 45000
+      maxMemoryMb: 512
+    installation: never
+  - id: cad07-measurement-confidence-browser
+    name: CAD-07 measurement confidence panel in Chromium (1440x900 and 412x915)
+    purpose: 'Prove CAD-07 #confidence-panel in headless Chromium at 1440x900 desktop and 412x915 phone over compiled scan-to-print routes: conflicting 80x40x30 vs 60x40x30 3-view scan surfaces review-required badge, 50% coverage, unseen views (back, left, bottom), quantization band note, and non-manufacturing disclaimer with zero console errors or horizontal overflow.'
+    level: browser
+    runner:
+      kind: playwright
+      scope: package
+      files:
+        - tests/cad07-measurement-confidence-browser.test.mjs
+    expected:
+      - Selecting a reconstructed conflicting scan reveals #confidence-panel with data-confidence-level="review-required", coverage 50%, unseen views, and explicit voxel-spacing-is-not-accuracy note.
+      - Both 1440x900 desktop and 412x915 phone render with zero horizontal overflow and zero console/page errors.
+    prerequisites:
+      - runner:playwright
+      - browser:chromium
+      - fixture:core-checkout
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/routes-core.fixture.js
+      cleanup: Close the loopback fixture server, remove temporary storage and close the owned Chromium browser.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: job-export
+    name: Scan catalog summary and formula-safe CSV/JSON native export routes
+    purpose: "Verify GET /summary and GET/HEAD /exports/jobs enforce 401 anonymous refusal, 400 invalid filter/format refusal, owner isolation, Cache-Control private no-store, Content-Disposition attachment, HEAD empty body with Content-Length, and spreadsheet formula neutralization."
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/job-export.test.js
+    expected:
+      - Anonymous callers receive 401 and invalid, unknown, or array query parameters receive 400.
+      - Summary metrics and CSV/JSON exports isolate strictly by caller sub, support printableOnly and deterministic sorting, and never expose owner_sub or printer credentials.
+      - Leading =, +, -, @, tab, and CR cells are neutralized and RFC-4180 delimiters are quoted.
+      - HEAD /summary and HEAD /exports/jobs return 200 with private no-store, nosniff, Content-Length, and empty bodies.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: job-export-browser
+    name: Scan object filter, sort, chips, a11y, and Export CSV/JSON E2E in Chromium (1440x900 and 412x915)
+    purpose: "Drive tools/scan-to-print.html against compiled registerJobSummaryAndExport in headless Chromium at 1440x900 desktop and 412x915 phone to verify #job-filter-q/#job-filter-source/#job-filter-sort/#job-filter-printable filtering, pure-DOM #catalog-chips, synced #export-jobs-csv/#export-jobs-json links, HEAD /summary parity, keyboard skip link, native browser CSV download with formula neutralization, >= 44px phone taps, >= 16px mobile inputs, zero overflow, and zero errors."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/job-export-browser.test.mjs
+    expected:
+      - Desktop 1440x900 filters objects via #job-filter-q, updates #export-jobs-csv href, and completes a native scan-to-print-jobs.csv download with formula neutralization and zero console errors.
+      - Phone 412x915 measures >= 44px height on #job-filter-q, #export-jobs-csv, and #export-jobs-json with zero horizontal overflow and completes a native CSV download.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the loopback Express server and headless Chromium contexts.
+    limits:
+      timeoutMs: 90000
+      maxMemoryMb: 1024
+    installation: never

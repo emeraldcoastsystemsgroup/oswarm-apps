@@ -36,7 +36,7 @@ description: >-
   which one is in front (on a Roku a title too, by the application's own id for
   it). It cannot see a Roku's or a Samsung TV's screen: no screenshot and no
   on-screen text.
-version: 1.9.5
+version: 1.9.8
 testing:
   version: 1
   catalog: tests/test-lab.yaml

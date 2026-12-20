@@ -34,17 +34,89 @@ window.DesignStudioOrders = (function orders() {
     return r.ok ? { bound: true, partId, modelIds: next.modelIds } : { bound: false, why: (r.body && r.body.message) || `HTTP ${r.status}` };
   }
 
+  const CAD_FEATURE_TYPES = ['hole', 'boss', 'box-add', 'box-cut', 'sketch-extrude', 'revolve', 'sweep', 'loft', 'fillet', 'chamfer', 'shell', 'cut-plane', 'scale', 'mirror', 'rotate', 'translate', 'thread', 'text'];
+  const CAD_FEATURE_ALIASES = {
+    square_cut: 'box-cut', 'square-cut': 'box-cut', rect_cut: 'box-cut', 'rect-cut': 'box-cut',
+    rectangular_cut: 'box-cut', 'rectangular-cut': 'box-cut', box_cut: 'box-cut', pocket: 'box-cut',
+    cutout: 'box-cut', slot_cut: 'box-cut', box_add: 'box-add', cube_add: 'box-add', block_add: 'box-add',
+    sketch_extrude: 'sketch-extrude', extrude: 'sketch-extrude', cut_plane: 'cut-plane',
+    drill: 'hole', bore: 'hole', cylinder_add: 'boss', pin: 'boss',
+  };
+  const CAD_TOP_KEYS = new Set(['id', 'type', 'params', 'enabled', 'label']);
+  const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  const num3 = (a, b, c) => ([a, b, c].every((n) => typeof n === 'number' && Number.isFinite(n)) ? [a, b, c] : null);
+
+  function normalizeCadBase(raw) {
+    if (!isObj(raw)) return {};
+    const src = isObj(raw.params) ? { ...raw.params, ...raw } : { ...raw };
+    delete src.params;
+    const kind = typeof src.kind === 'string' ? src.kind.trim().toLowerCase() : '';
+    if (kind === 'box') {
+      if (num3(src.sizeX, src.sizeY, src.sizeZ)) return { kind: 'box', sizeX: src.sizeX, sizeY: src.sizeY, sizeZ: src.sizeZ };
+      const d = (Array.isArray(src.size) && src.size.length === 3 ? num3(src.size[0], src.size[1], src.size[2]) : null)
+        || num3(src.width, src.depth, src.height) || num3(src.length, src.width, src.height) || num3(src.x, src.y, src.z);
+      return d ? { kind: 'box', sizeX: d[0], sizeY: d[1], sizeZ: d[2] } : { ...src, kind: 'box' };
+    }
+    if (kind === 'cylinder') {
+      const out = { ...src, kind: 'cylinder' };
+      if (out.diameter === undefined && typeof out.radius === 'number' && Number.isFinite(out.radius)) { out.diameter = out.radius * 2; delete out.radius; }
+      return out;
+    }
+    return kind ? { ...src, kind } : src;
+  }
+
+  function normalizeCadFeature(raw) {
+    if (!isObj(raw)) return {};
+    const rawType = typeof raw.type === 'string' ? raw.type.trim() : '';
+    const type = CAD_FEATURE_ALIASES[rawType.toLowerCase()] || rawType;
+    const params = isObj(raw.params) ? { ...raw.params } : {};
+    Object.keys(raw).forEach((k) => { if (!CAD_TOP_KEYS.has(k) && params[k] === undefined) params[k] = raw[k]; });
+    if (type === 'box-cut' || type === 'box-add') {
+      const d = params.size === undefined ? (num3(params.width, params.depth, params.height) || num3(params.sizeX, params.sizeY, params.sizeZ) || num3(params.dx, params.dy, params.dz)) : null;
+      if (d) { params.size = d; ['width', 'depth', 'height', 'sizeX', 'sizeY', 'sizeZ', 'dx', 'dy', 'dz'].forEach((k) => { delete params[k]; }); }
+      const c = params.center === undefined ? (num3(params.x, params.y, params.z) || num3(params.centerX, params.centerY, params.centerZ) || num3(params.cx, params.cy, params.cz)) : null;
+      if (c) { params.center = c; ['x', 'y', 'z', 'centerX', 'centerY', 'centerZ', 'cx', 'cy', 'cz'].forEach((k) => { delete params[k]; }); }
+    }
+    if ((type === 'hole' || type === 'boss') && params.diameter === undefined && typeof params.radius === 'number' && Number.isFinite(params.radius)) {
+      params.diameter = params.radius * 2; delete params.radius;
+    }
+    const out = { type, params };
+    if (raw.id !== undefined) out.id = raw.id;
+    if (raw.enabled !== undefined) out.enabled = raw.enabled;
+    if (raw.label !== undefined) out.label = raw.label;
+    return out;
+  }
+
+  function cadContractHint(body) {
+    return {
+      rule: 'Put every feature measurement inside feature.params (never flat on the feature). Use exact CAD Studio base kinds and feature.type values.',
+      bases: { box: { kind: 'box', sizeX: 60, sizeY: 40, sizeZ: 20 }, cylinder: { kind: 'cylinder', diameter: 40, height: 20 } },
+      featureTypes: CAD_FEATURE_TYPES,
+      example: { name: 'Bracket box', base: { kind: 'box', sizeX: 60, sizeY: 40, sizeZ: 20 }, features: [{ type: 'box-cut', params: { size: [20, 20, 10], center: [0, 0, 15] } }, { type: 'hole', params: { diameter: 6, x: 18, y: 0, through: true } }] },
+      engineError: body,
+    };
+  }
+
+  function cadRefused(route, r) {
+    const out = refused(route, r);
+    if (r.status === 400 || r.status === 422) out.result.contractHint = cadContractHint(r.body);
+    return out;
+  }
+
   async function cadCreate(host, i) {
     const project = host.project();
     const route = `${CAD}/models`;
-    const r = await call('POST', route, { title: `${project.name} · ${i.name}`.slice(0, 200), base: i.base, features: i.features, source: { designStudio: { project: project.id, part: slug(i.name) } } });
-    if (!r.ok) return refused(route, r);
+    const base = normalizeCadBase(i.base);
+    const features = Array.isArray(i.features) ? i.features.map(normalizeCadFeature) : [];
+    const r = await call('POST', route, { title: `${project.name} · ${i.name}`.slice(0, 200), base, features, source: { designStudio: { project: project.id, part: slug(i.name) } } });
+    if (!r.ok) return cadRefused(route, r);
     const model = r.body.model; const built = !!(r.body.build && r.body.build.ok);
     return { ok: built, result: { ...modelSummary(model, r.body.build), design: built ? await bindPart(host, model, slug(i.name)) : { bound: false, why: 'the kernel did not build it' } } };
   }
   async function cadEditOne(base, step) {
-    const r = step.op === 'add' ? await call('POST', base, step.feature) : step.op === 'update' ? await call('PATCH', `${base}/${seg(step.featureId)}`, step.feature) : await call('DELETE', `${base}/${seg(step.featureId)}`);
-    if (!r.ok) return refused(base, r);
+    const feat = step.op === 'remove' ? undefined : normalizeCadFeature(step.feature);
+    const r = step.op === 'add' ? await call('POST', base, feat) : step.op === 'update' ? await call('PATCH', `${base}/${seg(step.featureId)}`, feat) : await call('DELETE', `${base}/${seg(step.featureId)}`);
+    if (!r.ok) return cadRefused(base, r);
     return { ok: !(r.body.build && r.body.build.ok === false), result: modelSummary(r.body.model || {}, r.body.build) };
   }
   async function cadEdit(i) {
@@ -130,5 +202,5 @@ window.DesignStudioOrders = (function orders() {
     setInterval(() => { void pass(); }, POLL_MS);
     return pass;
   }
-  return { start, READS };
+  return { start, READS, normalizeCadBase, normalizeCadFeature, cadContractHint };
 }());

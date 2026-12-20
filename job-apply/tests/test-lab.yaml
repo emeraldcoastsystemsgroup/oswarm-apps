@@ -55,3 +55,56 @@ cases:
       timeoutMs: 120000
       maxMemoryMb: 1024
     installation: never
+  - id: job-apply-diagnostics
+    name: Job Apply native read-only diagnostics export and config contract
+    purpose: >-
+      Verify GET and HEAD /api/job-apply/diagnostics.json return a credential-free attachment with strict headers
+      (Content-Disposition, X-Content-Type-Options, Cache-Control, Content-Length), owner-scoped aggregate ledger
+      counts with zero private paths, 401 unauth refusal, and 400 override-header and query-parameter refusal.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/job-apply-diagnostics.test.cjs
+    expected:
+      - GET /config returns the manifest version and diagnosticsEndpoint (/api/job-apply/diagnostics.json).
+      - GET and HEAD /diagnostics.json return 200 attachment headers, owner-scoped aggregate ledger counts, zero private paths, and refuse 401 unauthenticated or 400 override-header/query requests.
+    prerequisites:
+      - runner:node-test
+      - fixture:store-toolchain
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close loopback Express server.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: job-apply-readiness-browser
+    name: Job Apply capability readiness badges, filter pills, and diagnostics link at 412x915 and 1440x900
+    purpose: >-
+      Drive tools/review.html in headless Chromium at 412x915 touch and 1440x900 desktop to verify browser-apply
+      capability badges (Connected, Add-on needed, Control off), friendly OS names, selected_apply_device_gone recovery
+      guidance, readiness filter pills, native diagnostics export link, >= 44px controls, zero tables, and zero overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/job-apply-readiness-browser.test.cjs
+    expected:
+      - Connected, Add-on needed, and Control off badges render with friendly OS names and selected_apply_device_gone guidance.
+      - Ready and Needs attention filter pills filter device cards accurately with >= 44px controls, zero tables, zero horizontal overflow, and zero page errors.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+      - fixture:store-toolchain
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close Chromium contexts.
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 1024
+    installation: never

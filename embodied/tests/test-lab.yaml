@@ -112,6 +112,7 @@ cases:
       files:
         - tests/engine-manifest.test.js
     expected:
+      - MEDIA-ANIMATRONICS-NATIVE-VOCABULARY-001 pins the single-recipient export to the validator vocabulary and confirmation exemptions.
       - Nine malformed manifests are refused, each naming its issue.
       - Class-2 grasp and goto require confirm; e-stop, abort, stop, land and observe never do.
       - A prop validates at class 1 on micro servos and at class 2 on torque servos.
@@ -479,6 +480,7 @@ cases:
       kind: external
       scope: package
       files:
+        - engine/tests/run_all.py
         - engine/tests/test_worker.py
         - engine/tests/test_hover_leg.py
         - engine/tests/test_node.py
@@ -487,14 +489,13 @@ cases:
         - engine/tests/test_hull_fall.py
         - engine/tests/test_px4_crosscheck.py
     expected:
-      - Six worker cases pass under `python -m pytest -q engine/tests` in oshal-embodied-engine (or a venv with the requirements pins); the resting height is 0.03 m; the hover holds within 8 cm; two plants with one seed replay one trajectory.
-      - Five task cases pass; a zero residual flies exactly the controller's trajectory; a tiny trained policy loaded through set_controller flies the plant with snapshot/restore exact; the verdict needs every facet.
-      - Four node-rail cases pass; the rail is off without the secret; commands without or with the wrong secret are 401; envelopes fly the plant over HTTP; heartbeats reach a loopback controller and the ack trims the events.
+      - Seven worker cases pass under `python engine/tests/run_all.py` (stdlib, no pytest) in oshal-embodied-engine; resting height is 0.03 m, hover holds within 8 cm, two plants with one seed replay one trajectory, and off-grid zenith rays carry the reported pose.
+      - Nine hover-and-leg task cases pass; a zero residual flies the controller trajectory, tiny residual and ctbr policies load via set_controller with exact snapshot/restore, and the verdict requires every facet.
+      - Seven node-rail cases pass; the rail stays off without a device credential, commands require the heartbeat-issued command key (401 without or with machine secret), envelopes fly the plant over HTTP, and heartbeat acks trim events.
       - Six PX4-node cases pass - the room frame comes from the vehicle at rest; against a link double takeoff arms and engages OFFBOARD, hover settles, LAND settles, a pose inside the island is a contact, clone and a second load are refused; over a real UDP seam the node's fixed-port socket hears the vehicle, learns its system, records the ack and version, and the setpoint commands position and yaw.
       - Seven printed-arm cases pass - the model is the arm the design describes; inverse kinematics reaches over the bench and refuses a pose through it; a servo holding the payload in the worst pose carries what the design said within 15 percent; a move trims the servos' sag to 8 mm at the tool; the taught pick-and-place places the block inside every servo's continuous torque; the check returns four verdicts and calls a wrong design figure a disagreement; the environment steps the same way twice.
-      - The ctbr task cases pass - collective thrust and body rates through the plant's own rate loop, the look-ahead observation, the smoothness penalty and thrust jitter in the reward.
-      - "Three hull cases pass under `python engine/tests/test_hull_fall.py` in oshal-embodied-engine, which ships no pytest - that file drives its own test functions and exits non-zero on any failure. The scene carries the air row's gravity and no fluid model; the hull is one 300 mm solid of 24.7 kg; and it falls at g - qvel is -g*t exactly, cvel trails it by one step of g*dt, the height leads h - g t^2/2 by g*dt*t/2, and it rests 5.7e-5 m into the floor."
-      - Fourteen cross-check cases pass under `python engine/tests/test_px4_crosscheck.py` (standard library only, its own runner) - the vehicle file follows from its declared inputs and maps to PARAM_SET per backend, and a non-SITL airframe and an unconfirmed parameter stop the run before anything is armed.
+      - Three hull cases pass under `python engine/tests/run_all.py` (or `python engine/tests/test_hull_fall.py`) in oshal-embodied-engine. The scene carries the air row's gravity and no fluid model; the hull is one 300 mm solid of 24.7 kg; and it falls at g (qvel=-g*t, cvel trails by g*dt, height leads by g*dt*t/2) and rests 5.7e-5 m into the floor.
+      - Fourteen cross-check cases pass under `python engine/tests/run_all.py` (or `python engine/tests/test_px4_crosscheck.py`) - the vehicle file follows from its declared inputs and maps to PARAM_SET per backend, and a non-SITL airframe and an unconfirmed parameter stop the run before anything is armed.
       - In those cross-check cases segments are timed on the vehicle's clock, alignment removes a boot-time offset, a command sent a tick late is not a model difference, a known 0.5 m offset is measured exactly and goes red, step metrics match a closed form, every refusal is named, and the CLI exits by verdict.
     prerequisites:
       - engine-container:oshal-embodied-engine
@@ -1086,7 +1087,7 @@ cases:
     installation: never
   - id: embodied-bot-tools-contract
     name: Inline concierge posture, tool schemas, tool_call fence, and route principal execution
-    purpose: 'Verify embodied-operator declares explicit inline posture, chatBot binding, object inputSchemas on all nine tools, plain-prose + ```tool_call {"tool": ...} syntax, and route execution under caller principal.'
+    purpose: 'Verify embodied-operator declares explicit inline posture, chatBot binding, object inputSchemas on all ten tools (including approval-gated embodied-propose-draft), plain-prose + ```tool_call {"tool": ...} syntax, and route execution under caller principal.'
     level: unit
     runner:
       kind: node-test
@@ -1094,9 +1095,9 @@ cases:
       files:
         - tests/engine-bot-tools-contract.test.js
     expected:
-      - embodied-operator declares posture inline and chatBot embodied-operator with object inputSchemas on all nine tools.
-      - personas/embodied-operator.yaml teaches plain prose and ```tool_call with "tool" naming all nine tools.
-      - GET /capabilities and GET /tasks execute cleanly under caller principal.
+      - embodied-operator declares posture inline and chatBot embodied-operator with object inputSchemas on all ten tools including approval-gated embodied-propose-draft (defaultAuthMode ask, requiresApproval true).
+      - personas/embodied-operator.yaml teaches plain prose and ```tool_call with "tool" naming all ten tools.
+      - GET /capabilities, GET /tasks, and POST /tasks/draft proposal metadata execute cleanly under caller principal without starting any motion.
       - GET /physics/status nodes[], GET /capabilities, and GET /build/hexapod publish node tickHz and sensor rateHz cleanly without breaking existing fields.
     prerequisites:
       - runner:node-test
@@ -1105,4 +1106,453 @@ cases:
       mode: none
     limits:
       timeoutMs: 15000
+    installation: never
+  - id: phone-header-browser
+    name: Phone header Setup button vertical alignment in Chromium
+    purpose: Render tools/embodied.html in headless Chromium at 412x915 and verify the phone-only Setup button vertically centers its label alongside Take command and E-STOP with zero horizontal overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-header-browser.test.cjs
+    expected:
+      - Setup renders with inline-flex center alignment and height at least 44px on a 412x915 viewport.
+      - Setup label midpoint sits within 2.5px of its button center and aligns with Take command and E-STOP with zero horizontal overflow.
+      - Cameras (#cams-toggle) and Explore the room (#explore) buttons render at least 44px tall at 412x915 with zero horizontal overflow at 412x915 and 1440x900.
+    prerequisites:
+      - runner:node-test
+      - runner:playwright
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: engine-more-tasks
+    name: Discovered-world fetch-object and tidy-floor planners
+    purpose: 'Prove planFetchObject moves one discovered object onto a discovered surface while leaving siblings in place, planTidyFloor gathers reachable floor objects (including dropped location.kind === floor items) onto an elevated surface at low pick lift height, and invalid targets are refused fail-closed.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-more-tasks.test.js
+    expected:
+      - planFetchObject rehearses deterministically and moves exactly one discovered plate from the sink onto the counter while leaving sibling dishes in the sink.
+      - planTidyFloor discovers floor objects from exploration alone, lowers the lift for floor picks, lifts clear before carrying, places them onto an elevated surface, and clears the floor in the map.
+      - Dropped objects with location.kind === floor are grasped and rescued onto an elevated surface; invalid object ids, floor destinations, and tidy floors are refused cleanly.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: more-tasks-browser
+    name: Task panel fetch-object and tidy-floor E2E in Chromium
+    purpose: 'Render tools/embodied.html and tools/embodied.js over the compiled engine in headless Chromium at 1440x900 desktop and 412x915 phone to prove fetch-object and tidy-floor draft, rehearse, and render step lists with >= 44px phone buttons and zero console errors or overflow.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/more-tasks-browser.test.mjs
+    expected:
+      - Selecting fetch-object shows #fetch-object and #to populated from discovered world state, drafts via POST /tasks/draft, and renders Rehearsal OK on a clone with steps and an unlocked Execute button.
+      - Selecting tidy-floor auto-shifts #to away from a floor surface onto an elevated surface and drafts a passing clone rehearsal at both 1440x900 desktop and 412x915 phone (inside #task-panel sheet with #draft >= 44px tall).
+      - Both viewports complete with zero console/page errors and zero horizontal overflow.
+    prerequisites:
+      - runner:node-test
+      - runner:playwright
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 90000
+    installation: never
+  - id: concierge-proposal-browser
+    name: Concierge draft proposal card and confirm-gated Execute in Chromium
+    purpose: 'Render tools/embodied.html and tools/embodied.js over the compiled engine in headless Chromium at 1440x900 desktop and 412x915 phone to prove out-of-band concierge draft proposals appear automatically in #proposal-card with rehearsal verdicts, require explicit confirm to execute, lock Execute on refused rehearsals, and preserve >= 44px phone buttons with zero errors or overflow.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/concierge-proposal-browser.test.mjs
+    expected:
+      - Out-of-band concierge draft proposals surface automatically via control.latestDraftId into #proposal-card showing proposer, rationale, Rehearsal OK, and steps.
+      - Review & Execute triggers explicit confirmation and sends POST /tasks/:id/execute with confirm true; refused proposals render Rehearsal REFUSED with Review & Execute disabled and Dismiss executes nothing.
+      - Phone 412x915 renders #proposal-card inside #task-panel with >= 44px buttons, zero console/page errors, and zero horizontal overflow on both viewports.
+    prerequisites:
+      - runner:node-test
+      - runner:playwright
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 90000
+    installation: never
+  - id: engine-rover-localization
+    name: Rover wheel odometry, base-LiDAR scan-to-map registration, and dual-estimating clear-surface
+    purpose: 'BACKLOG B12: verify rover wheel-slip and heading-bias odometry drift, planar base-LiDAR scan-to-map registration, fail-closed drive/jog refusal and non-integration when lost, manual wide relocalisation recovery, and end-to-end clear-surface completion with both drone and rover estimating poses.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-rover-localization.test.js
+    expected:
+      - Wheel odometry accumulates deterministic drift on drives while odometry null disables drift cleanly.
+      - Base LiDAR scan-to-map registration pulls drifted or injected rover pose errors under 1.5 cm and 0.5 deg.
+      - A lost rover refuses driveTo and jog, skips map integration for unplaced sweeps, and recovers via wide planar relocalisation.
+      - The full clear-surface loop completes with both drone and rover estimating pose and lands every plate on the destination counter.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: rover-localization-browser
+    name: Rover localisation HUD, lost-drive refusal, and manual Recover E2E in Chromium
+    purpose: 'BACKLOG B12: drive tools/embodied.html and tools/embodied.js over compiled WorldSim and ControlAuthority in headless Chromium at 1440x900 desktop and 412x915 phone to prove rover localisation status, Base LiDAR registration, lost-rover jog refusal toast, manual Recover wide relocalisation, >= 44px phone controls, zero overflow, and zero errors.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/rover-localization-browser.test.mjs
+    expected:
+      - '#unit displays believed pose, rover localisation status/registrations/correction, and sim-only truth error.'
+      - Clicking Base LiDAR registers drifted belief back to tracking; injecting a large error marks the rover lost and rejects jog with a visible refusal toast; clicking Recover restores tracking via wide relocalisation.
+      - Phone 412x915 renders the manual Recover button >= 44px tall with zero horizontal overflow and zero unexpected console/page errors on both viewports.
+    prerequisites:
+      - runner:node-test
+      - runner:playwright
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 90000
+    installation: never
+  - id: engine-corner-survey
+    name: Wall-adjacent surface detection and two-standoff low close look
+    purpose: 'BACKLOG B10: verify map-derived wall-adjacency detection within 15 cm (excluding freestanding islands and floor), automatic two-standoff low close wrist-camera inspection on uninspected wall-adjacent clear-surface plans, deduplication once closeLookDone is true, and HTTP capabilities/draft contract for survey-surface.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-corner-survey.test.js
+    expected:
+      - surfaceWallAdjacency flags wall-adjacent elevated surfaces within 15 cm from the voxel map alone and leaves island and floor unflagged.
+      - planClearSurface automatically prepends two laterally separated close-look standoffs when nearWall is true and closeLookDone is false, and skips repeating once closeLookDone is true.
+      - GET /capabilities exposes survey-surface and POST /tasks/draft validates and refuses unknown surface ids cleanly with 422.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: corner-survey-browser
+    name: Wall-adjacent badge and two-standoff close look E2E in Chromium
+    purpose: 'BACKLOG B10: render tools/embodied.html and tools/embodied.js over compiled WorldSim and ControlAuthority in headless Chromium at 1440x900 desktop and 412x915 phone to prove near-wall surface badges, survey-surface drafting and rehearsal with two close-look standoffs, confirm-gated execution updating the badge to close look ok, >= 44px phone buttons, zero overflow, and zero errors.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/corner-survey-browser.test.mjs
+    expected:
+      - Discovered wall-adjacent surfaces display the near wall badge in #surfaces before inspection.
+      - Selecting survey-surface drafts and rehearses a passing two-standoff close-look plan with wrist depth picture steps, and executing flips the badge to close look ok.
+      - Phone 412x915 opens the Task sheet with #draft >= 44px tall, zero horizontal overflow, and zero console/page errors on both viewports.
+    prerequisites:
+      - runner:node-test
+      - runner:playwright
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 90000
+    installation: never
+  - id: engine-grasp-geometry
+    name: Gripper stroke and tool approach direction checks on grasp and planning
+    purpose: 'BACKLOG B2: verify approach classification (top-down, level, oblique, upward), 85 mm jaw stroke checks against discovered extents, WorldSim.grasp() and graspCheck() refusals on wide side-level and oblique approaches, and planner-side stroke checks in planFetchObject and planClearSurface.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-grasp-geometry.test.js
+    expected:
+      - classifyApproach and evaluateGraspGeometry accept top-down rim grasps and forward narrow side grasps within 85 mm stroke while refusing wide side spans, oversized unknown extents, backward level alignment, oblique tilt, and upward approaches with explicit reasons.
+      - WorldSim.grasp refuses side-level and oblique grasps on a wide plate without attaching it and succeeds on a top-down grasp with closed jaw width <= 85 mm.
+      - planFetchObject refuses an oversized discovered object naming the 85 mm stroke limit, and planClearSurface skips it with the stroke reason while rehearsing and executing remaining graspable dishes.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: grasp-geometry-browser
+    name: Grasp geometry readiness HUD and stroke refusal toast E2E in Chromium
+    purpose: 'BACKLOG B2: render tools/embodied.html and tools/embodied.js over compiled WorldSim and ControlAuthority in headless Chromium at 1440x900 desktop and 412x915 phone to prove live grasp check readiness in #unit, manual Grasp refusal toast and log row on a side-level approach over a wide plate, top-down Grasp success, >= 44px phone Grasp target, zero overflow, and zero unexpected errors.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/grasp-geometry-browser.test.mjs
+    expected:
+      - '#unit shows live believed-world grasp check status, displaying the 85 mm stroke refusal when approaching a wide plate level from the side.'
+      - Clicking manual Grasp in side-level posture triggers a refusal toast naming the 85 mm stroke limit and logs a refused row while leaving the gripper open; re-orienting top-down flips grasp check to ready and manual Grasp attaches the plate.
+      - Phone 412x915 opens the Manual sheet with the Grasp button >= 44px tall, zero horizontal overflow, and zero unexpected console/page errors on both viewports.
+    prerequisites:
+      - runner:node-test
+      - runner:playwright
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 90000
+    installation: never
+  - id: engine-discover-door
+    name: Map-only vertical door discovery with handle protrusion and hinge inference
+    purpose: 'BACKLOG B9: verify discoverDoors detects vertical panels with handle-sized protrusions and infers the hinge line on the opposite edge purely from VoxelMap (0 false positives on bare panels and the studio scene), kitchen exploration discovers door-1, and planFetchFromAppliance rehearses and executes live using discovered door id door-1.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-discover-door.test.js
+    expected:
+      - discoverDoors infers width, swing, handle point, and opposite-edge hinge line from VoxelMap alone and returns 0 doors on bare vertical panels and the explored studio scene.
+      - Exploring the kitchen discovers door-1 with hinge near (3.70, 3.20) and width ~0.75 m.
+      - planFetchFromAppliance accepts door-1 (and a discovered destination surface), rehearses OK, delivers milk-1 live, and closes the door while refusing undiscovered door ids cleanly.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: discover-door-browser
+    name: Discovered door table, label, and fetch-from-appliance draft via door-1 E2E in Chromium
+    purpose: 'BACKLOG B9: render tools/embodied.html and tools/embodied.js over compiled WorldSim and ControlAuthority in headless Chromium at 1440x900 desktop and 412x915 phone to prove #doors displays door-1 with estimated hinge and handle coordinates, labelling door-1 persists, selecting fetch-from-appliance drafts and rehearses via door-1, >= 44px phone buttons, zero overflow, and zero errors.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/discover-door-browser.test.mjs
+    expected:
+      - '#doors displays door-1 with estimated hinge (3.70, 3.20) and handle coordinates, and #world-stats counts 1 door(s).'
+      - Labelling door-1 persists via POST /world/label; selecting fetch-from-appliance offers door-1 in #door and Draft rehearses OK naming the discovered door.
+      - Phone 412x915 opens the Task sheet with #door visible and #draft >= 44px tall, zero horizontal overflow, and zero console/page errors on both viewports.
+    prerequisites:
+      - runner:node-test
+      - runner:playwright
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 90000
+    installation: never
+  - id: engine-external-scan
+    name: External sweep, depth image, and ASCII PLY map seeding through VoxelMap.integrateSweep
+    purpose: 'BACKLOG B5: verify parseExternalSweep, parseExternalDepthImage, and parsePlyPointCloud validate coordinates/headers fail-closed, integrate through WorldSim.ingestExternalSweep and VoxelMap.integrateSweep, and discover surfaces and objects purely from external real-sensor inputs.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-external-scan.test.js
+    expected:
+      - External world-frame sweeps, pinhole depth images, and ASCII .ply point clouds each integrate into VoxelMap and trigger WorldModel discovery of a table surface and resting object.
+      - Malformed origins, binary .ply headers, wrong depthM array lengths, and out-of-bounds payloads fail closed with ExternalScanError naming the exact field.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: external-scan-browser
+    name: ASCII PLY scan upload seeding the 3-D map and discovered tables E2E in Chromium
+    purpose: 'BACKLOG B5: drive tools/embodied.html and tools/embodied.js over compiled WorldSim in headless Chromium at 1440x900 desktop and 412x915 phone to prove uploading an ASCII .ply room scan via #ply-file posts to POST /scan, populates #external-scan-status, discovers the table surface and mug in #surfaces and #objects, keeps #ply-seed-btn >= 44px on phone, zero overflow, and zero errors.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/external-scan-browser.test.mjs
+    expected:
+      - Uploading a synthetic ASCII .ply room capture via #ply-file triggers POST /scan mode ply, reports integrated point count in #external-scan-status, and renders discovered surface and object rows.
+      - Phone 412x915 opens the Manual sheet with #ply-seed-btn >= 44px tall, zero horizontal overflow, and zero console/page errors on both viewports.
+    prerequisites:
+      - runner:node-test
+      - runner:playwright
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 90000
+    installation: never
+  - id: engine-wide-door
+    name: Coordinated two-stage wide door swing up to 90 degrees
+    purpose: 'BACKLOG B8: verify parseDoorOpenAngle bounds, 50-degree default single-standoff preservation, 75-degree and 90-degree two-stage base repositioning rehearsal, and full live 90-degree execution delivering milk-1 and closing the door.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-wide-door.test.js
+    expected:
+      - parseDoorOpenAngle defaults to maxOpen and refuses angles outside 40..90 degrees or non-finite values.
+      - Default 50-degree fetch stays single-standoff while 75-degree and 90-degree plans include Stage 2 base repositioning and pass validatePlan rehearsal.
+      - Live 90-degree execution opens the fridge door to >= 87 degrees, delivers milk-1 to island-top, and pushes the door shut to <= 1 degree.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: wide-door-browser
+    name: Wide 90-degree door swing UI drafting and plant-report delete route E2E in Chromium
+    purpose: 'BACKLOG B8 & Design Studio B18: verify tools/embodied.html #door-angle 90-degree draft passes clone rehearsal in headless Chromium at 1440x900 desktop and 412x915 phone with >= 44px phone controls, zero overflow, zero errors, and verify owner-scoped DELETE /physics/plant/reports/:projectId.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/wide-door-browser.test.mjs
+    expected:
+      - GET /capabilities advertises maxOpenDeg 50 and maxWideOpenDeg 90 for the fridge; DELETE /physics/plant/reports/:projectId enforces 401 unauthenticated, 400 invalid projectId, and 200 owner-scoped delete.
+      - Selecting fetch-from-appliance and #door-angle 90 in Chromium drafts a two-stage wide swing plan passing clone rehearsal with zero console/page errors and zero overflow at 1440x900 and 412x915.
+    prerequisites:
+      - runner:node-test
+      - runner:playwright
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: engine-semantic-labels
+    name: Simulated PNG camera pictures, believed-world entity projection, and guess-marked semantic labels
+    purpose: 'BACKLOG B11: verify zero-dep encodeRgbPng scanline integrity, believed-world-only visibleEntitiesInPicture (zero hidden-scene leakage), GET /picture PNG JSON and ?format=png binary responses, and POST /world/label guess/source/confidence provenance and human confirmation.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-semantic-labels.test.js
+    expected:
+      - encodeRgbPng emits valid PNG signature, IHDR, CRC32 chunks, and lossless RGB scanlines.
+      - visibleEntitiesInPicture returns [] on an unexplored room and projects discovered surfaces/objects/doors after scanning.
+      - POST /world/label stores labelGuess=true for concierge picture guesses, refuses guess=false with a guess source (400), flips to labelGuess=false on human confirmation, and resets guess metadata when cleared.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: semantic-labels-browser
+    name: Simulated PNG picture decoding and concierge guess-badge confirmation E2E in Chromium
+    purpose: 'BACKLOG B11: verify GET /picture PNG imageDataUrl decodes cleanly in real Chromium <img>, guessed discovered entities render explicit guess badges and >= 44px phone Confirm buttons, and confirming flips labelGuess to false with zero overflow and zero page errors at 1440x900 and 412x915.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/semantic-labels-browser.test.mjs
+    expected:
+      - Chromium <img> decodes GET /picture imageDataUrl to 160x120 and marks #pic-drone PNG ready.
+      - Guessed entities display .label-guess-badge and Confirm buttons (>= 44px on 412x915 phone); clicking/tapping Confirm removes the guess badge and persists labelGuess=false with zero overflow and zero page errors.
+    prerequisites:
+      - runner:node-test
+      - runner:playwright
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: engine-python-runner
+    name: Pytest-free Python engine runner and runtime build-hash preservation
+    purpose: 'BACKLOG B25: guard that every engine/tests/test_*.py suite is pytest-free and self-runnable under stdlib __main__, engine/tests/run_all.py compiles and discovers all 15 suites, engine-plant-python names run_all.py instead of pytest, and ENGINE_RUNTIME_FILES buildHash stays identical to the shipped certified gait certificate.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-python-runner.test.js
+    expected:
+      - Zero engine/tests/test_*.py files import pytest and every file carries a stdlib __main__ runner.
+      - engine/tests/run_all.py syntax-compiles cleanly and discovers every Python engine suite; committed certified gait buildHash matches computeEngineBuildHash unchanged.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: embodied-task-export
+    name: Owner-scoped saved task summary and CSV/JSON export routes
+    purpose: '0.20.23: verify formula-safe RFC 4180 csvCell escaping, strict query key allowlist, deterministic sortTaskRows modes, owner-free task projection, explicit GET/HEAD route ordering ahead of GET /tasks/:id, fail-closed 401/400 guards, and private no-store attachment headers.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/embodied-task-export.test.js
+    expected:
+      - csvCell neutralizes leading formula prefixes (including leading whitespace/tabs) and escapes RFC 4180 delimiters; sortTaskRows orders deterministically across all four allowlisted sort modes.
+      - GET and HEAD /tasks/summary, /tasks/export.csv, and /tasks/export.json register ahead of /tasks/:id, refuse unauthenticated (401) and unknown/invalid query params (400) before SQL, omit owner_sub, and emit Cache-Control private no-store, X-Content-Type-Options nosniff, Content-Length, and attachment disposition.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: embodied-task-export-browser
+    name: Saved task filter and native CSV/JSON export E2E in Chromium
+    purpose: '0.20.23: verify live Express GET/HEAD summary and attachment exports, strict allowlists, and Mission console #task-history-tools filter/sort/chips/export toolbar and .em-skip-link a11y in headless Chromium at 1440x900 desktop and 412x915 phone with >= 44px phone targets, >= 16px mobile inputs, zero overflow, and zero page errors.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/embodied-task-export-browser.test.cjs
+    expected:
+      - Live Express GET and HEAD requests to /api/embodied/tasks/summary, export.csv, and export.json return 200 with private no-store, nosniff, Content-Length, attachment disposition, formula-safe CSV, deterministic sort, zero owner_sub leakage, and fail-closed 401/400 responses.
+      - Filtering and sorting in Chromium updates #task-history-list, #task-history-chips, #task-history-summary, and native export hrefs with collapsed .em-skip-link, >= 44px phone controls, >= 16px mobile inputs, zero horizontal overflow, and zero page errors at 1440x900 and 412x915.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
     installation: never

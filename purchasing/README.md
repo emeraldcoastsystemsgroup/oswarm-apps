@@ -1,5 +1,27 @@
 # Shopping — OSHAL app package
 
+1.6.4: **price-watch summary/filter API, native CSV/JSON & snapshot exports, and Price watches UI.** Added caller-scoped read-only `GET /api/purchasing/price-watches/summary`, `GET`/`HEAD /api/purchasing/price-watches/export.csv`, `GET`/`HEAD /api/purchasing/price-watches/export.json`, and `GET`/`HEAD /api/purchasing/export/snapshot.json` (plus `HEAD` + `Cache-Control: private, no-store` and scope-spoof `400` rejection across existing Shopping exports), backed by a collapsible DOM-only **Price watches** disclosure (`#price-watches`) on List with live search, status (`Active`/`Stopped`/`All`), **At target** filter, direct server CSV/JSON download links, and in-page **Stop** action (`>= 44px` phone tap targets). Proven by `tests/shopping-price-watch-export.test.js` and `tests/shopping-price-watch-export-browser.test.js` at `1440×900` desktop and `412×915` phone (Test Lab cases `shopping-price-watch-export`, `shopping-price-watch-export-browser`).
+
+1.6.3: **list filtering, monthly budget & handoff history, and formula-safe CSV exports.** The List screen now filters items in place by search text and status (**All / To buy / Got**), adds a collapsible **Budget & recent handoffs** disclosure backed by pure read-only `GET /api/purchasing/budget` (integer-cent monthly budget vs tracked store handoffs and priced cart lines, explicitly labeled as tracked handoffs rather than confirmed store charges), and provides direct server **List CSV** (`GET /api/purchasing/export/list.csv?status=...`) and **Handoffs CSV** (`GET /api/purchasing/export/history.csv`) downloads with spreadsheet formula neutralization (`X-Content-Type-Options: nosniff`). Proven by `tests/shopping-export-budget.test.cjs` and `tests/shopping-export-browser.test.cjs` at `1440×900` desktop and `412×915` phone (Test Lab cases `shopping-export-budget`, `shopping-export-browser`).
+
+1.6.0: **the price watch.** "Keep an eye on the price of this and tell me daily where to buy it in stock": the
+shopper picks one exact item and variant from a Shopping result, and `create-price-watch` (one approval card,
+`POST /api/purchasing/price-watches`) keeps a watch on it, with a target price when they gave one. The item must be one
+the price source confirms; a repeat returns the watch already kept; a person keeps at most 32. `list-price-watches`
+(`GET`) reads the caller's own active watches and `stop-price-watch` (one approval card, `POST .../{watchId}/stop`)
+stops one. Each morning the person's own job `purchasing-price-watch-daily` (off until they accept "Check my watched
+product prices once each morning"; 08:00 in their time zone) calls `POST /api/purchasing/price-watches/check` as them,
+and its `report` (at most 32 lines: item, seller, price in cents, currency, stock, location, check time and the page
+that sells it, or "the current quote is unavailable" with the last verified quote's time) reaches only them as the
+Jarvis briefing **Shopping price watch**, off until they turn it on. No active watch sends nothing. The watches live in
+`shop_price_watches` (migration 039, forced owner row security). Prices come through the price-source seam in
+`src-routes/price-watch-sources.ts`: the Walmart source asks the provider's status first and answers unavailable where
+the installation runs no Walmart operations (the native release has none), never quotes a demo-catalog row, reports
+no stock or seller the catalog does not state, and prices no store or ZIP code, so a watch takes no location yet. Until
+Walmart access is registered and bound, saving a watch answers 503 in those words and keeps nothing. Proven by
+`tests/shopping-price-watch.test.js` (the test price source in `tests/price-watch-test-source.js`) and
+`tests/price-watch-postgres.test.cjs` (Test Lab cases `shopping-price-watch`, `price-watch-postgres`).
+
 1.5.1: **Shopping's concierge surface mounts the kernel's one chat window.** `tools/shopping-chat.html` mounts `/shared/ui/js/jarvis-chat-frame.js` as `purchasing` / `shopping-concierge` (carrying `screen_state` on each turn and refreshing the Cart panel when an approval card runs) instead of shipping a bespoke chat box over `POST /api/purchasing/chat`. Proven by `tests/shopping-one-chat-window.test.js` across both `shopping-chat.html` and Today (`/cockpit/?app=purchasing&screen=shop-lists`).
 
 1.5.0: **the grocery and shopping list, and the order made from it.** A shopper has one list here. "Add eggs, bread
@@ -128,6 +150,9 @@ Registered in `tests/test-lab.yaml`.
 - `node --test "tests/*-*.test.js"` from this directory (the store-CI `purchasing` job): the
   assistant-rail contract, the cart-total known values, and the compiled-route money and
   hand-off boundary (`tests/shopping-routes-harness.js` is its in-memory pool and provider).
+- `OSHAL_TEST_POSTGRES=<disposable PostgreSQL 16 on 127.0.0.1> node --test tests/price-watch-postgres.test.cjs`:
+  migration 039 under a NOSUPERUSER NOBYPASSRLS role and the compiled price watch routes over loopback HTTP. It refuses
+  any host but loopback and the installations' database ports, and drops its database and role even after a failed start.
 - `tests/walmart-catalog-policy.spec.ts` runs under the framework-coupled Vitest config
   (`node scripts/security/run-framework-coupled-tests.mjs --store . --framework <core checkout>`).
 - `OSHAL_CORE_DIR=<core checkout> node --test tests/surface.core.spec.mjs` is the 390 x 844

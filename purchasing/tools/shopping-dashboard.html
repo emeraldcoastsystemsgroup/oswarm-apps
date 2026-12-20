@@ -102,11 +102,50 @@
     </form>
     <div id="alert" class="alert hidden" role="alert"></div>
     <p id="status" class="status-line" role="status"></p>
+    <div id="list-toolbar" class="list-toolbar hidden" role="region" aria-label="Filter shopping list">
+      <input id="list-filter" type="search" maxlength="120" placeholder="Filter list…" aria-label="Filter shopping list" />
+      <div class="filter-chips" id="list-status-filter" role="group" aria-label="Filter by status">
+        <button type="button" class="chip" data-status="all" aria-pressed="true">All</button>
+        <button type="button" class="chip" data-status="pending" aria-pressed="false">To buy</button>
+        <button type="button" class="chip" data-status="done" aria-pressed="false">Got</button>
+      </div>
+      <span id="list-counts" class="list-counts"></span>
+    </div>
     <div id="list-items"></div>
     <div class="list-foot">
+      <a id="export-list-csv" class="secondary" href="/api/purchasing/export/list.csv">List CSV</a>
       <button id="order" class="secondary" type="button" disabled>Order</button>
     </div>
     <section id="order-result" class="order-result hidden" aria-live="polite"></section>
+
+    <details id="budget-history" class="prefs">
+      <summary>Budget &amp; recent handoffs</summary>
+      <div id="budget-summary" class="budget-summary"></div>
+      <div class="budget-actions">
+        <a id="export-history-csv" class="secondary" href="/api/purchasing/export/history.csv">Handoffs CSV</a>
+        <a id="export-snapshot-json" class="secondary" href="/api/purchasing/export/snapshot.json">Snapshot JSON</a>
+      </div>
+      <div id="handoff-history"></div>
+    </details>
+
+    <details id="price-watches" class="prefs">
+      <summary>Price watches</summary>
+      <div id="watch-summary" class="budget-summary"></div>
+      <div id="watch-toolbar" class="list-toolbar" role="region" aria-label="Filter price watches">
+        <input id="watch-filter" type="search" maxlength="120" placeholder="Filter watched items…" aria-label="Filter price watches" />
+        <div class="filter-chips" id="watch-status-filter" role="group" aria-label="Filter price watches by status">
+          <button type="button" class="chip" data-watch-status="active" aria-pressed="true">Active</button>
+          <button type="button" class="chip" data-watch-status="stopped" aria-pressed="false">Stopped</button>
+          <button type="button" class="chip" data-watch-status="all" aria-pressed="false">All</button>
+        </div>
+        <button type="button" class="chip" id="watch-target-chip" aria-pressed="false">At target</button>
+      </div>
+      <div class="budget-actions">
+        <a id="export-watches-csv" class="secondary" href="/api/purchasing/price-watches/export.csv?status=active">Watches CSV</a>
+        <a id="export-watches-json" class="secondary" href="/api/purchasing/price-watches/export.json?status=active">Watches JSON</a>
+      </div>
+      <div id="watch-list"></div>
+    </details>
 
     <details id="prefs" class="prefs">
       <summary>Shopping preferences</summary>
@@ -135,7 +174,7 @@
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
     .add-item { display: flex; gap: 8px; margin-bottom: 12px; }
     .add-item input { flex: 1; min-width: 0; min-height: 44px; padding: 10px 14px; border: 1px solid var(--ds-line-control, var(--line)); border-radius: 10px; font-size: 16px; background: var(--ds-surface, var(--card)); color: var(--ink); }
-    .add-item .primary { min-height: 44px; }
+    .add-item .primary { min-height: 44px; width: auto; flex: 0 0 auto; }
     .alert { color: var(--status-error, #b91c1c); border: 1px solid var(--status-error, #b91c1c); background: var(--card); border-radius: 10px; padding: 10px 12px; margin: 8px 0; font-size: 14px; line-height: 20px; }
     .status-line { color: var(--muted); font-size: 14px; line-height: 20px; min-height: 0; margin: 4px 2px; }
     .status-line:empty { display: none; }
@@ -151,7 +190,27 @@
     .row-more summary::-webkit-details-marker { display: none; }
     .row-more .menu { position: absolute; right: 0; top: 46px; z-index: 5; background: var(--ds-surface, var(--bg-card-solid, var(--card))); border: 1px solid var(--line); border-radius: 10px; padding: 4px; min-width: 140px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
     .row-more .menu button { width: 100%; min-height: 44px; text-align: left; background: none; border: 0; color: var(--status-error, #b91c1c); font: inherit; font-size: 14px; cursor: pointer; padding: 0 12px; }
-    .list-foot { display: flex; justify-content: flex-end; margin-top: 12px; }
+    .list-foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .list-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 10px; }
+    .list-toolbar input { flex: 1 1 160px; min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid var(--ds-line-control, var(--line)); border-radius: 10px; font-size: 16px; background: var(--ds-surface, var(--card)); color: var(--ink); }
+    .filter-chips { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+    .chip { min-height: 44px; padding: 0 14px; border: 1px solid var(--ds-line-control, var(--line)); background: var(--ds-surface, var(--card)); color: var(--ink); border-radius: 999px; font-weight: 600; font-size: 14px; cursor: pointer; }
+    .chip[aria-pressed="true"] { border-color: var(--emerald, #0f766e); color: var(--emerald, #0f766e); }
+    .list-counts { color: var(--muted); font-size: 13px; margin-left: auto; }
+    .budget-summary { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; font-size: 14px; }
+    .budget-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .budget-pill { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); font-weight: 600; font-size: 13px; }
+    .budget-pill.over { border-color: var(--status-error, #b91c1c); color: var(--status-error, #b91c1c); }
+    .budget-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; padding: 6px 0; }
+    .watch-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+    .watch-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+    .watch-title { font-weight: 600; overflow-wrap: anywhere; }
+    .watch-meta { color: var(--muted); font-size: 12px; }
+    .watch-actions { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+    .watch-badge { padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); font-size: 12px; font-weight: 600; white-space: nowrap; }
+    .watch-badge.hit { border-color: var(--emerald, #0f766e); color: var(--emerald, #0f766e); }
+    .history-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; border-bottom: 1px solid var(--line); font-size: 13px; }
+    a.secondary { display: inline-flex; align-items: center; text-decoration: none; }
     .order-result { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
     .order-result h2 { font-size: 16px; line-height: 24px; margin: 0 0 2px; }
     .order-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--line); font-size: 14px; }
@@ -177,7 +236,11 @@
     // Products, deals and checkout come from a retailer; where the installation has no retail rail the server refuses them (HTTP 503).
     const NOT_CONNECTED = 'Shopping at a store is not connected on this installation. Ask your administrator to connect a retailer.';
     const providerRefused = (r) => Boolean(r && (r.httpStatus === 503 || r.error === 'native_executor_unavailable'));
-    let listId = null, RAIL = false, ITEMS = [];
+    let listId = null, RAIL = false, ITEMS = [], LIST_FILTER = '', LIST_STATUS = 'all';
+    let WATCH_STATUS = 'active', WATCH_FILTER = '', WATCH_BELOW_TARGET = false;
+    const $$ = (s) => (typeof document.querySelectorAll === 'function' ? [...document.querySelectorAll(s)] : []);
+    const usd = (cents) => '$' + (Math.abs(Number(cents) || 0) / 100).toFixed(2);
+    const signedUsd = (cents) => (Number(cents) < 0 ? '-' : '') + usd(cents);
 
     function setStatus(msg) { $('#status').textContent = msg || ''; }
     function showAlert(msg) { const box = $('#alert'); box.textContent = msg || ''; box.classList.toggle('hidden', !msg); }
@@ -310,21 +373,183 @@
       return row;
     }
 
+    function updateExportListHref() {
+      const link = $('#export-list-csv');
+      if (!link) return;
+      link.href = LIST_STATUS === 'all' ? '/api/purchasing/export/list.csv' : '/api/purchasing/export/list.csv?status=' + encodeURIComponent(LIST_STATUS);
+    }
+
+    function renderFilteredList() {
+      const wrap = $('#list-items');
+      wrap.replaceChildren();
+      const pending = ITEMS.filter((i) => i.status !== 'done'), done = ITEMS.filter((i) => i.status === 'done');
+      const tb = $('#list-toolbar');
+      if (tb) tb.classList.toggle('hidden', !ITEMS.length);
+      const counts = $('#list-counts');
+      if (counts) counts.textContent = ITEMS.length ? pending.length + ' to buy · ' + done.length + ' got' : '';
+      const q = LIST_FILTER.toLowerCase();
+      const visible = [...pending, ...done].filter((i) => {
+        const st = i.status === 'done' ? 'done' : 'pending';
+        if (LIST_STATUS !== 'all' && st !== LIST_STATUS) return false;
+        return !q || String(i.title || '').toLowerCase().includes(q);
+      });
+      if (!ITEMS.length) {
+        const p = document.createElement('p'); p.className = 'empty'; p.textContent = 'Your list is empty. Add the first thing above.'; wrap.append(p);
+      } else if (!visible.length) {
+        const p = document.createElement('p'); p.className = 'empty'; p.textContent = 'No list items match this filter.'; wrap.append(p);
+      } else {
+        visible.forEach((i) => wrap.appendChild(rowFor(i)));
+      }
+      // Order needs no retail rail; solid-disabled while nothing is left to buy.
+      $('#order').disabled = !pending.length;
+      updateExportListHref();
+    }
+
+    function renderBudgetData(data) {
+      const box = $('#budget-summary'), histBox = $('#handoff-history');
+      if (!box || !histBox || !data || data.httpStatus >= 400) return;
+      const pills = document.createElement('div'); pills.className = 'budget-pills';
+      const addPill = (text, over) => { const s = document.createElement('span'); s.className = 'budget-pill' + (over ? ' over' : ''); s.textContent = text; pills.append(s); };
+      addPill('Priced cart: ' + usd(data.pendingPricedCents), false);
+      addPill('Month handoffs (' + (data.monthHandoffCount || 0) + '): ' + usd(data.monthHandoffCents), false);
+      if (data.monthlyBudgetCents !== null && data.monthlyBudgetCents !== undefined) {
+        addPill('Monthly budget: ' + usd(data.monthlyBudgetCents), false);
+        const rem = Number(data.remainingAfterPendingCents || 0);
+        addPill(rem < 0 ? 'Over budget: ' + usd(rem) : 'Remaining: ' + signedUsd(rem), rem < 0);
+      } else {
+        addPill('Monthly budget: not set', false);
+      }
+      const note = document.createElement('p'); note.className = 'status-line'; note.textContent = data.note || '';
+      box.replaceChildren(pills, note);
+      histBox.replaceChildren();
+      const rows = Array.isArray(data.history) ? data.history : [];
+      if (!rows.length) { const e = document.createElement('p'); e.className = 'status-line'; e.textContent = 'No tracked order handoffs yet.'; histBox.append(e); return; }
+      rows.slice(0, 10).forEach((h) => {
+        const row = document.createElement('div'); row.className = 'history-row';
+        const left = document.createElement('span'); left.textContent = (h.retailer || 'Walmart') + ' · ' + h.itemCount + ' item' + (h.itemCount === 1 ? '' : 's') + (h.createdAt ? ' · ' + h.createdAt.slice(0, 10) : '');
+        const right = document.createElement('strong'); right.textContent = '$' + (h.totalFormatted || '0.00');
+        row.append(left, right);
+        histBox.append(row);
+      });
+    }
+
+    async function loadBudget() {
+      const data = await api('/budget');
+      renderBudgetData(data);
+    }
+
+    function watchFilterQuery() {
+      const qs = new URLSearchParams();
+      qs.set('status', WATCH_STATUS);
+      if (WATCH_FILTER) qs.set('q', WATCH_FILTER);
+      if (WATCH_BELOW_TARGET) qs.set('belowTarget', 'true');
+      return '?' + qs.toString();
+    }
+
+    function updateWatchExportHrefs() {
+      const qs = watchFilterQuery();
+      const csv = $('#export-watches-csv'), json = $('#export-watches-json');
+      if (csv) csv.href = '/api/purchasing/price-watches/export.csv' + qs;
+      if (json) json.href = '/api/purchasing/price-watches/export.json' + qs;
+    }
+
+    function watchRowElement(w) {
+      const row = document.createElement('div'); row.className = 'watch-row';
+      const main = document.createElement('div'); main.className = 'watch-main';
+      const title = document.createElement('span'); title.className = 'watch-title';
+      title.textContent = (w.title || w.productId || 'Watched item') + (w.variant ? ' · ' + w.variant : '');
+      const meta = document.createElement('span'); meta.className = 'watch-meta';
+      const cur = w.lastAmountFormatted ? '$' + w.lastAmountFormatted : 'Unquoted';
+      const tgt = w.targetFormatted ? 'Target $' + w.targetFormatted : 'No target';
+      meta.textContent = cur + ' · ' + tgt + (w.status === 'stopped' ? ' · Stopped' : '');
+      main.append(title, meta);
+      const actions = document.createElement('div'); actions.className = 'watch-actions';
+      const badge = document.createElement('span');
+      badge.className = 'watch-badge' + (w.atOrBelowTarget === true ? ' hit' : '');
+      badge.textContent = w.atOrBelowTarget === true ? 'At target' : (w.lastAmountFormatted ? 'Watching' : 'Unquoted');
+      actions.append(badge);
+      if (w.status === 'active') {
+        const stop = document.createElement('button'); stop.type = 'button'; stop.className = 'secondary'; stop.textContent = 'Stop';
+        stop.setAttribute('aria-label', 'Stop watching ' + (w.title || w.productId || 'item'));
+        stop.addEventListener('click', async () => {
+          const r = await api('/price-watches/' + encodeURIComponent(w.watchId) + '/stop', { method: 'POST', body: '{}' });
+          if (r.httpStatus >= 400) showAlert(r.message || 'Could not stop price watch.');
+          await loadPriceWatches();
+        });
+        actions.append(stop);
+      }
+      row.append(main, actions);
+      return row;
+    }
+
+    function renderPriceWatches(data) {
+      const sumBox = $('#watch-summary'), listBox = $('#watch-list');
+      updateWatchExportHrefs();
+      if (!sumBox || !listBox) return;
+      if (!data || data.httpStatus >= 400 || !data.summary) {
+        const msg = document.createElement('p'); msg.className = 'status-line'; msg.textContent = 'No price watches loaded yet.';
+        sumBox.replaceChildren(msg); listBox.replaceChildren(); return;
+      }
+      const s = data.summary;
+      const pills = document.createElement('div'); pills.className = 'budget-pills';
+      const pill = (text) => { const p = document.createElement('span'); p.className = 'budget-pill'; p.textContent = text; pills.append(p); };
+      pill('Shown: ' + (s.filteredCount || 0) + ' of ' + (s.totalWatches || 0));
+      pill('Active: ' + (s.activeCount || 0));
+      pill('At target: ' + (s.atOrBelowTargetCount || 0));
+      if (s.unquotedCount) pill('Unquoted: ' + s.unquotedCount);
+      const note = document.createElement('p'); note.className = 'status-line'; note.textContent = s.note || '';
+      sumBox.replaceChildren(pills, note);
+      listBox.replaceChildren();
+      const rows = Array.isArray(data.watches) ? data.watches : [];
+      if (!rows.length) {
+        const empty = document.createElement('p'); empty.className = 'status-line'; empty.textContent = 'No price watches match this filter.';
+        listBox.append(empty); return;
+      }
+      rows.forEach((w) => listBox.append(watchRowElement(w)));
+    }
+
+    async function loadPriceWatches() {
+      updateWatchExportHrefs();
+      const data = await api('/price-watches/summary' + watchFilterQuery());
+      renderPriceWatches(data);
+    }
+
     async function loadList() {
       if (!await ensureList()) {
-        $('#list-items').innerHTML = '<p class="empty">Sign in to keep a shopping list.</p>';
+        const p = document.createElement('p'); p.className = 'empty'; p.textContent = 'Sign in to keep a shopping list.';
+        $('#list-items').replaceChildren(p);
         return;
       }
       const { items } = await api('/lists/' + listId + '/items');
       ITEMS = items || [];
-      const wrap = $('#list-items');
-      wrap.replaceChildren();
-      const pending = ITEMS.filter((i) => i.status !== 'done'), done = ITEMS.filter((i) => i.status === 'done');
-      if (!ITEMS.length) { const p = document.createElement('p'); p.className = 'empty'; p.textContent = 'Your list is empty. Add the first thing above.'; wrap.append(p); }
-      [...pending, ...done].forEach((i) => wrap.appendChild(rowFor(i)));
-      // Order needs no retail rail; solid-disabled while nothing is left to buy.
-      $('#order').disabled = !pending.length;
+      renderFilteredList();
     }
+
+    $('#list-filter')?.addEventListener('input', () => { LIST_FILTER = $('#list-filter').value.trim(); renderFilteredList(); });
+    $$('#list-status-filter .chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        LIST_STATUS = btn.dataset.status || 'all';
+        $$('#list-status-filter .chip').forEach((c) => c.setAttribute('aria-pressed', c === btn ? 'true' : 'false'));
+        renderFilteredList();
+      });
+    });
+    $('#watch-filter')?.addEventListener('input', () => { WATCH_FILTER = $('#watch-filter').value.trim(); loadPriceWatches().catch(() => {}); });
+    $$('#watch-status-filter .chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        WATCH_STATUS = btn.dataset.watchStatus || 'active';
+        $$('#watch-status-filter .chip').forEach((c) => c.setAttribute('aria-pressed', c === btn ? 'true' : 'false'));
+        loadPriceWatches().catch(() => {});
+      });
+    });
+    $('#watch-target-chip')?.addEventListener('click', () => {
+      WATCH_BELOW_TARGET = !WATCH_BELOW_TARGET;
+      const chip = $('#watch-target-chip');
+      if (chip) chip.setAttribute('aria-pressed', WATCH_BELOW_TARGET ? 'true' : 'false');
+      loadPriceWatches().catch(() => {});
+    });
+    $('#price-watches')?.addEventListener('toggle', () => {
+      if ($('#price-watches')?.open) loadPriceWatches().catch(() => {});
+    });
 
     /** A link that leaves for the store in a new tab. */
     function storeLink(href, text) {
@@ -360,6 +585,7 @@
       setStatus('');
       if (r.httpStatus >= 400 || !Array.isArray(r.items)) { showAlert(r.httpStatus === 409 ? (r.message || 'Your list has nothing left to buy.') : 'The order was not made: ' + (r.message || r.error || 'HTTP ' + r.httpStatus) + '.'); return; }
       showOrder(r);
+      loadBudget().catch(() => {});
     });
 
     function showDeals(found) {
@@ -384,18 +610,26 @@
       const r = await api('/profile', { method: 'POST', body: JSON.stringify(body) });
       $('#pref-saved').textContent = r.httpStatus >= 400 || !r.profile ? '' : 'Saved';
       if (r.httpStatus >= 400 || !r.profile) showAlert('Your preference was not saved: ' + (r.error || 'HTTP ' + r.httpStatus) + '.');
+      else loadBudget().catch(() => {});
     }
     $('#pref-diet').addEventListener('change', () => savePref({ dietary: $('#pref-diet').value.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 20) }));
     $('#pref-budget').addEventListener('change', () => { const n = Math.round(Number($('#pref-budget').value)); if (Number.isFinite(n) && n >= 0) savePref({ budgetMonthly: n }); });
 
-    /** One readiness read on load: GET /deals answers 503 (native_executor_unavailable) when there is no retail rail. */
+    /** Check GET /config first so an absent Walmart rail hides the storefront cleanly without triggering a 503 on GET /deals. */
     async function start() {
-      const deals = await api('/deals?feed=rollback').catch(() => ({ httpStatus: 503 }));
-      RAIL = !providerRefused(deals) && deals.httpStatus < 400;
-      $('#storefront').classList.toggle('hidden', !RAIL);
-      if (RAIL) showDeals(deals);
+      const cfg = await api('/config').catch(() => ({ httpStatus: 503 }));
+      if (cfg && cfg.httpStatus < 400 && cfg.rail === 'absent') {
+        RAIL = false;
+        $('#storefront').classList.add('hidden');
+      } else {
+        const deals = await api('/deals?feed=rollback').catch(() => ({ httpStatus: 503 }));
+        RAIL = !providerRefused(deals) && deals.httpStatus < 400;
+        $('#storefront').classList.toggle('hidden', !RAIL);
+        if (RAIL) showDeals(deals);
+      }
       await loadList();
       loadPrefs().catch(() => {});
+      loadBudget().catch(() => {});
       if (new URLSearchParams(location.search).get('view') === 'shop' && RAIL) $('#q').focus();
     }
 

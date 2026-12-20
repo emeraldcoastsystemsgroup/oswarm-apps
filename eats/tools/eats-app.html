@@ -136,6 +136,9 @@
   }
   button, input { font: inherit; }
   button { cursor: pointer; }
+  :is(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .skip-link { position: fixed; left: -9999px; top: 8px; z-index: 2000; min-height: 44px; display: inline-flex; align-items: center; padding: 8px 14px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-weight: 800; text-decoration: none; }
+  .skip-link:focus { left: 8px; }
   .app {
     height: 100vh;
     display: grid;
@@ -327,12 +330,19 @@
     font-size: 12px;
   }
   .remembered { grid-column: 1 / -1; min-width: 0; font-size: 13px; }
-  .remembered summary { cursor: pointer; font-weight: 800; min-height: 32px; display: flex; align-items: center; }
+  .remembered summary { cursor: pointer; font-weight: 800; min-height: 44px; display: flex; align-items: center; }
   .remembered-hint { margin: 4px 0 8px; color: var(--muted); font-size: 12px; }
   .remembered ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
   .remembered li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
   .remembered li span { min-width: 0; overflow-wrap: anywhere; }
-  .remembered li .btn { min-height: 32px; flex: none; }
+  .remembered li .btn { min-height: 44px; flex: none; }
+  .profile-edit { grid-column: 1 / -1; min-width: 0; font-size: 13px; border-top: 1px solid var(--line); padding-top: 8px; }
+  .profile-edit summary { cursor: pointer; font-weight: 800; min-height: 44px; display: flex; align-items: center; }
+  .profile-edit-grid { display: grid; gap: 8px; margin-top: 8px; }
+  .profile-edit-grid label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 700; }
+  .profile-edit-grid input { min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--eats-control, var(--surface-2)); color: var(--text); font: inherit; font-size: 16px; width: 100%; min-width: 0; }
+  .profile-edit-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .profile-edit-actions .btn { min-height: 44px; padding: 0 14px; }
   .results {
     min-height: 0;
     overflow: auto;
@@ -503,7 +513,88 @@
     font-weight: 800;
     font-size: 12px;
     text-decoration: none;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
   }
+  .handoff-tools {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line);
+    display: grid;
+    gap: 8px;
+  }
+  .handoff-tools[hidden] { display: none; }
+  .handoff-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .handoff-stat {
+    padding: 6px 8px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--eats-control, var(--surface-2));
+    min-width: 0;
+  }
+  .handoff-stat b {
+    display: block;
+    font-size: 13px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .handoff-stat span {
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .handoff-filter-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  .handoff-filter-row input,
+  .handoff-filter-row select {
+    min-height: 44px;
+    padding: 6px 10px;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--eats-control, var(--surface-2));
+    color: var(--text);
+    font: inherit;
+  }
+  .handoff-action-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .handoff-action-row .btn,
+  .handoff-export {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--eats-control, var(--surface-2));
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 800;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .handoff-action-row .btn[aria-pressed="true"] {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .handoff-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .handoff-chip { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--eats-control, var(--surface-2)); color: var(--text); font-size: 12px; font-weight: 750; }
+  .handoff-chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   .note {
     color: var(--muted);
     font-size: 11px;
@@ -578,7 +669,8 @@
     .assistant { border-top: 0; border-left: 1px solid var(--line); }
   }
   @media (max-width: 760px) {
-    body { height: auto; overflow: auto; padding-bottom: 72px; }
+    body { height: auto; overflow: auto; padding-bottom: 84px; }
+    .handoff-filter-row input, .handoff-filter-row select { font-size: 16px; }
     .app { height: auto; min-height: 100vh; display: block; }
     .layout { display: block; padding: 8px; }
     .main, .side { margin-bottom: 8px; }
@@ -784,6 +876,7 @@
   <link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
 </head>
 <body>
+<a class="skip-link" href="#eats-main">Skip to restaurants</a>
 <div class="app">
   <header class="topbar">
     <div class="brand-mark">E</div>
@@ -793,7 +886,7 @@
   </header>
 
   <div class="layout">
-    <main class="main">
+    <main class="main" id="eats-main" tabindex="-1">
       <section class="hero">
         <div class="location-card">
           <h1 class="location-title">Food delivered where you are.</h1>
@@ -845,6 +938,7 @@
           <h2>Opened in Uber Eats</h2>
           <p>Restaurants you opened in Uber Eats.</p>
         </div>
+        <div class="handoff-tools" id="handoffTools" hidden></div>
         <div class="handoff-list" id="handoffList"></div>
       </section>
     </aside>
@@ -865,6 +959,18 @@
       <summary id="rememberedSummary">What the concierge remembers</summary>
       <p class="remembered-hint">Saved from your conversations. Forget anything that is wrong and the concierge stops using it.</p>
       <ul id="rememberedList"></ul>
+    </details>
+    <details class="profile-edit" id="profileEditBox">
+      <summary>Edit dining preferences</summary>
+      <form class="profile-edit-grid" id="profileEditForm">
+        <label>Favorite cuisines (comma-separated)<input id="editCuisines" type="text" placeholder="Thai, Tacos, Sushi" maxlength="200" /></label>
+        <label>Dietary &amp; allergies (comma-separated)<input id="editDietary" type="text" placeholder="peanut allergy, vegetarian" maxlength="200" /></label>
+        <label>Per-order budget (USD, optional)<input id="editBudget" type="number" min="0" max="500" step="1" inputmode="decimal" placeholder="35" /></label>
+        <div class="profile-edit-actions">
+          <button class="btn primary" id="saveProfilePrefsBtn" type="submit">Save preferences</button>
+          <span class="field-hint" id="profileEditStatus" role="status"></span>
+        </div>
+      </form>
     </details>
   </section>
 </dialog>
@@ -1399,9 +1505,58 @@ async function loadProfile() {
     const spending = remembered.filter((r) => r.budget).map((r) => r.note.replace(/^budget\s*:\s*/i, ''));
     $('#prefBudget').textContent = profile.budget_per_order ? `$${Number(profile.budget_per_order).toFixed(0)}`
       : spending.length ? `${spending.join(', ')} (remembered)` : 'Budget open';
+    syncProfileEditor(profile);
     showHero();
   } catch {}
 }
+
+function parseCsvTags(raw) {
+  return String(raw || '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 20);
+}
+
+function syncProfileEditor(profile) {
+  const c = $('#editCuisines'), d = $('#editDietary'), b = $('#editBudget');
+  if (c && document.activeElement !== c) c.value = Array.isArray(profile.favorite_cuisines) ? profile.favorite_cuisines.join(', ') : '';
+  if (d && document.activeElement !== d) d.value = Array.isArray(profile.dietary) ? profile.dietary.join(', ') : '';
+  if (b && document.activeElement !== b) b.value = profile.budget_per_order ? String(Number(profile.budget_per_order)) : '';
+}
+
+async function saveProfilePreferences(event) {
+  event.preventDefault();
+  const btn = $('#saveProfilePrefsBtn'), status = $('#profileEditStatus');
+  const rawBudget = String($('#editBudget')?.value ?? '').trim();
+  let budgetPerOrder;
+  if (rawBudget !== '') {
+    const num = Number(rawBudget);
+    if (!Number.isFinite(num) || num < 0 || num > 500) {
+      if (status) status.textContent = 'Enter a budget between 0 and 500.';
+      return;
+    }
+    budgetPerOrder = num;
+  }
+  const payload = {
+    favoriteCuisines: parseCsvTags($('#editCuisines')?.value),
+    dietary: parseCsvTags($('#editDietary')?.value),
+    onboarded: true,
+  };
+  if (budgetPerOrder !== undefined) payload.budgetPerOrder = budgetPerOrder;
+  if (btn) btn.disabled = true;
+  if (status) status.textContent = 'Saving…';
+  try {
+    const res = await postJson(`${API}/profile`, payload);
+    if (res.httpStatus >= 400) {
+      if (status) status.textContent = res.error || `Could not save (HTTP ${res.httpStatus}).`;
+      return;
+    }
+    if (status) status.textContent = 'Saved.';
+    toast('Saved dining preferences.');
+    await loadProfile();
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+const profileEditForm = $('#profileEditForm');
+if (profileEditForm) profileEditForm.addEventListener('submit', saveProfilePreferences);
 
 // What the concierge remembers, each with Forget. Forget asks first and removes every saved copy of that note.
 function showRemembered(remembered) {
@@ -1435,28 +1590,205 @@ function whenOpened(value) {
   return Number.isFinite(at.getTime()) ? at.toLocaleString() : 'time not saved';
 }
 
-async function loadHistory() {
+const handoffFilter = { q: '', days: '', repeatOnly: false };
+
+function filteredHistoryRows() {
+  const needle = handoffFilter.q.trim().toLowerCase();
+  const daysNum = handoffFilter.days ? Number(handoffFilter.days) : null;
+  const cutoffMs = daysNum && Number.isFinite(daysNum) ? Date.now() - daysNum * 86_400_000 : null;
+  const base = state.history.filter((row) => {
+    if (cutoffMs !== null) {
+      const ms = Date.parse(String(row.created_at || ''));
+      if (!Number.isFinite(ms) || ms < cutoffMs) return false;
+    }
+    if (!needle) return true;
+    const name = String(row.store_name || '').toLowerCase();
+    const id = String(row.store_id || '').toLowerCase();
+    return name.includes(needle) || id.includes(needle);
+  });
+  if (!handoffFilter.repeatOnly) return base;
+  const counts = new Map();
+  for (const row of base) {
+    const key = String(row.store_name || row.store_id || 'unknown').trim().toLowerCase();
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  return base.filter((row) => (counts.get(String(row.store_name || row.store_id || 'unknown').trim().toLowerCase()) || 0) >= 2);
+}
+
+function historyExportHref(ext) {
+  const qs = new URLSearchParams();
+  if (handoffFilter.days) qs.set('days', handoffFilter.days);
+  if (handoffFilter.q.trim()) qs.set('q', handoffFilter.q.trim());
+  if (handoffFilter.repeatOnly) qs.set('repeatOnly', 'true');
+  const text = qs.toString();
+  return `${API}/orders/export.${ext || 'csv'}${text ? `?${text}` : ''}`;
+}
+
+function ensureHandoffTools(host) {
+  if (!host || host.dataset.wired === '1') return;
+  host.dataset.wired = '1';
+  const stats = document.createElement('div');
+  stats.className = 'handoff-stats';
+  stats.id = 'handoffStats';
+  const filterRow = document.createElement('div');
+  filterRow.className = 'handoff-filter-row';
+  const input = document.createElement('input');
+  input.type = 'search';
+  input.id = 'handoffSearch';
+  input.placeholder = 'Filter opened places';
+  input.maxLength = 120;
+  input.setAttribute('aria-label', 'Filter opened places');
+  input.addEventListener('input', () => { handoffFilter.q = input.value; renderHandoffList(); });
+  const daysSel = document.createElement('select');
+  daysSel.id = 'handoffDays';
+  daysSel.setAttribute('aria-label', 'Time window');
+  for (const [val, label] of [['', 'All time'], ['7', '7 days'], ['30', '30 days'], ['90', '90 days']]) {
+    const opt = document.createElement('option');
+    opt.value = val;
+    opt.textContent = label;
+    daysSel.append(opt);
+  }
+  daysSel.addEventListener('change', () => { handoffFilter.days = daysSel.value; renderHandoffList(); });
+  filterRow.append(input, daysSel);
+  const actions = document.createElement('div');
+  actions.className = 'handoff-action-row';
+  const repeatBtn = document.createElement('button');
+  repeatBtn.type = 'button';
+  repeatBtn.className = 'btn';
+  repeatBtn.id = 'handoffRepeatBtn';
+  repeatBtn.textContent = 'Repeats only';
+  repeatBtn.setAttribute('aria-pressed', 'false');
+  repeatBtn.addEventListener('click', () => {
+    handoffFilter.repeatOnly = !handoffFilter.repeatOnly;
+    repeatBtn.setAttribute('aria-pressed', String(handoffFilter.repeatOnly));
+    renderHandoffList();
+  });
+  const csv = document.createElement('a');
+  csv.id = 'exportEatsCsv';
+  csv.className = 'handoff-export';
+  csv.textContent = 'Export CSV';
+  csv.href = `${API}/orders/export.csv`;
+  const json = document.createElement('a');
+  json.id = 'exportEatsJson';
+  json.className = 'handoff-export';
+  json.textContent = 'Export JSON';
+  json.href = `${API}/orders/export.json`;
+  const md = document.createElement('a');
+  md.id = 'exportEatsMd';
+  md.className = 'handoff-export';
+  md.textContent = 'Brief (.md)';
+  md.href = `${API}/orders/export.md`;
+  actions.append(repeatBtn, csv, json, md);
+  const windowChips = document.createElement('div');
+  windowChips.className = 'handoff-chips';
+  windowChips.id = 'handoffWindowChips';
+  windowChips.setAttribute('role', 'group');
+  windowChips.setAttribute('aria-label', 'Quick time window');
+  host.replaceChildren(stats, windowChips, filterRow, actions);
+}
+
+function renderHandoffWindowChips() {
+  const host = $('#handoffWindowChips');
+  if (!host) return;
+  const defs = [['', 'All time'], ['7', '7d'], ['30', '30d'], ['90', '90d']];
+  host.replaceChildren(...defs.map(([val, label]) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'handoff-chip';
+    btn.dataset.handoffDays = val;
+    btn.setAttribute('aria-pressed', String(handoffFilter.days === val));
+    btn.textContent = label;
+    btn.addEventListener('click', () => {
+      handoffFilter.days = val;
+      const sel = $('#handoffDays');
+      if (sel) sel.value = val;
+      renderHandoffList();
+    });
+    return btn;
+  }));
+}
+
+function renderHandoffStats(rows) {
+  const stats = $('#handoffStats');
+  if (!stats) return;
+  const counts = new Map();
+  for (const row of rows) {
+    const label = String(row.store_name || 'A restaurant').trim();
+    const key = label.toLowerCase();
+    const prev = counts.get(key);
+    counts.set(key, { label: prev ? prev.label : label, count: (prev ? prev.count : 0) + 1 });
+  }
+  const ranked = [...counts.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  const top = ranked.length ? `${ranked[0].label} (${ranked[0].count}x)` : '—';
+  const cards = [['Opened', String(rows.length)], ['Places', String(counts.size)], ['Top spot', top]];
+  stats.replaceChildren();
+  for (const [label, value] of cards) {
+    const box = document.createElement('div');
+    box.className = 'handoff-stat';
+    const b = document.createElement('b');
+    const span = document.createElement('span');
+    b.textContent = value;
+    span.textContent = label;
+    box.append(b, span);
+    stats.append(box);
+  }
+}
+
+function renderHandoffList() {
   const list = $('#handoffList');
+  const tools = $('#handoffTools');
+  const rows = filteredHistoryRows();
+  if (tools) {
+    tools.hidden = !state.history.length;
+    if (state.history.length) {
+      ensureHandoffTools(tools);
+      renderHandoffStats(rows);
+      renderHandoffWindowChips();
+      const csv = $('#exportEatsCsv');
+      if (csv) csv.href = historyExportHref('csv');
+      const json = $('#exportEatsJson');
+      if (json) json.href = historyExportHref('json');
+      const md = $('#exportEatsMd');
+      if (md) md.href = historyExportHref('md');
+    }
+  }
+  list.replaceChildren();
+  if (!state.history.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    empty.textContent = 'Nothing opened yet. Pick a restaurant and press Order on Uber Eats.';
+    list.append(empty);
+    return;
+  }
+  if (!rows.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    empty.textContent = 'No opened places match that filter.';
+    list.append(empty);
+    return;
+  }
+  for (const row of rows) {
+    const item = document.createElement('div'), text = document.createElement('div'), name = document.createElement('b'), when = document.createElement('span');
+    item.className = 'handoff-row';
+    name.textContent = row.store_name || 'A restaurant';
+    when.textContent = whenOpened(row.created_at);
+    text.append(name, when);
+    item.append(text);
+    if (row.handoff_url) {
+      const again = document.createElement('a');
+      again.href = row.handoff_url; again.target = '_blank'; again.rel = 'noopener'; again.textContent = 'Open again';
+      item.append(again);
+    }
+    list.append(item);
+  }
+}
+
+async function loadHistory() {
   try {
     const result = await getJson(`${API}/orders/history`);
     state.history = result.orders || [];
     $('#orderHistory').textContent = state.history.length ? `${state.history.length} opened` : 'Nothing opened yet';
-    list.replaceChildren();
-    if (!state.history.length) { list.innerHTML = '<div class="empty">Nothing opened yet. Pick a restaurant and press Order on Uber Eats.</div>'; return; }
-    for (const row of state.history) {
-      const item = document.createElement('div'), text = document.createElement('div'), name = document.createElement('b'), when = document.createElement('span');
-      item.className = 'handoff-row';
-      name.textContent = row.store_name || 'A restaurant';
-      when.textContent = whenOpened(row.created_at);
-      text.append(name, when);
-      item.append(text);
-      if (row.handoff_url) {
-        const again = document.createElement('a');
-        again.href = row.handoff_url; again.target = '_blank'; again.rel = 'noopener'; again.textContent = 'Open again';
-        item.append(again);
-      }
-      list.append(item);
-    }
+    renderHandoffList();
   } catch {
     $('#orderHistory').textContent = 'Nothing opened yet';
   }

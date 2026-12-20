@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Router, json, type Request, type Response } from 'express';
 import { requireRenderOwner } from './render-auth';
+import { handleRenderExport, handleRenderSummary } from './render-export';
 import { detectRendererCapabilities, renderBrandClipToFile } from './render-ffmpeg';
 import {
   assertJobId,
@@ -186,6 +187,8 @@ export function createReviewRoutes(ctx: any): Router {
   router.get('/brand-kit', wrap((req, res) => handleGetBrandKit(ctx, req, res)));
   router.put('/brand-kit', parseJson, wrap((req, res) => handleSaveBrandKit(ctx, req, res)));
   router.get('/renders', wrap((req, res) => handleListRenders(ctx, req, res)));
+  router.get('/render-summary', wrap((req, res) => handleRenderSummary(ctx, req, res)));
+  router.get('/render-export', wrap((req, res) => handleRenderExport(ctx, req, res)));
   router.post('/renders', parseJson, wrap((req, res) => handleCreateRender(ctx, req, res)));
   router.get('/renders/:id', wrap((req, res) => handleGetRender(ctx, req, res)));
   router.get('/renders/:id/download', wrap((req, res) => handleDownloadRender(ctx, req, res)));

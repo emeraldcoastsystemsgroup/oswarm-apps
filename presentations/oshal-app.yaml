@@ -20,7 +20,8 @@ rating:
       degrade: template
 displayName: AI Office
 description: "Edit PowerPoint slides, Word documents and Excel workbooks in place, with selectable content, typed properties, revision history, real Office exports and a pinned Concierge."
-version: 2.20.23
+version: 2.20.29
+runtime: process
 chatBot: deck-builder
 lastingStorage: true
 testing:
@@ -561,7 +562,7 @@ tools:
     displayName: Export saved Office document
     type: api
     category: productivity
-    description: Render a real Office artifact from an exact owned saved revision and return its guarded download URL. RTF is available for Word documents only.
+    description: Render a real Office artifact from an exact owned saved revision and return its guarded download URL. RTF is available for Word documents only; CSV is available for Excel workbooks only; Markdown (md) is available for Word documents and PowerPoint decks.
     executor:
       executorType: api
       apiEndpoint: >-
@@ -591,12 +592,14 @@ tools:
             - txt
             - json
             - rtf
+            - csv
+            - md
       required:
         - id
         - revision
         - format
     usageInstructions: >-
-      Use the document’s own Office kind, pdf, txt or json; rtf is available for Word documents only. The actual renderer must return ready; then offer the
+      Use the document’s own Office kind, pdf, txt or json; rtf is available for Word documents only, csv is available for Excel workbooks only, and md (Markdown) is available for Word documents and PowerPoint decks. The actual renderer must return ready; then offer the
       guarded download URL. Do not claim a provider upload or delivery.
     routingTags:
       - office
@@ -745,6 +748,35 @@ tools:
         - shareId
     usageInstructions: Read office-list-shares first to obtain the exact shareId, then request approval to revoke access.
     routingTags: [office, sharing]
+    skills: [office-editing]
+    tags: [route-backed]
+  - name: office-present-deck
+    displayName: Present saved slide deck
+    type: api
+    category: productivity
+    description: Return a validated full-screen Presenter Mode link (with slide count, speaker-notes flags and starting slide) for a saved PowerPoint presentation.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/presentations/editor/documents/{input.id}/present?slide={input.slide}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 80
+        slide:
+          type: integer
+          minimum: 1
+          maximum: 200
+      required:
+        - id
+    usageInstructions: >-
+      Use when the person asks to present or rehearse a saved PowerPoint (.pptx) deck. Pass the exact document id and optional 1-based slide number (default 1), then offer the returned presentUrl ("Open Presenter Mode"). Refuses Word documents and Excel workbooks.
+    routingTags: [office, presentation, present, slideshow]
     skills: [office-editing]
     tags: [route-backed]
 

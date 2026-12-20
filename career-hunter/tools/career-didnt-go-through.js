@@ -142,8 +142,9 @@
   * hears the count after each read. @returns {{refresh:Function}}
   */
  function mount(host,options){
-  const status=options.status,say=options.say||(()=>{});let items=[],pressing=false,review=null,lastData={unread:[]};
+  const status=options.status,say=options.say||(()=>{});let items=[],pressing=false,review=null,lastData={unread:[]},rowsHost=null;
   const submittedInSession=new Map(),archivedInSession=new Map();
+  const toolbar=window.CareerDidntGoThroughBar?window.CareerDidntGoThroughBar.create(()=>draw()):null;
   const activeCount=()=>items.filter(one=>!one.sessionSubmitted&&!one.sessionArchived).length;
   const line=text=>{if(status)status.textContent=text;};
   function failed(error){
@@ -155,9 +156,18 @@
    ensurePinStyles();
    const unread=(lastData.unread||[]).map(name=>SOURCES[name]).filter(Boolean);
    const note=unread.length?`<p class="dg-unread" role="note">Career could not read ${esc(unread.join(' or '))} just now, so a job may be missing from this list. Try again in a moment.</p>`:'';
-   host.innerHTML=note+reviewEntry(review)+(items.length?items.map(item=>row(item,askedOf(review,Number(item.postingId)))).join(''):EMPTY);
-   const rem=activeCount();
-   line(items.length?`${rem} shown · newest first`:'');
+   const filtered=toolbar&&toolbar.isFiltered()?items.filter(one=>window.CareerDidntGoThroughBar.matches(one,toolbar.state,isCaptchaItem)):items;
+   if(toolbar&&items.length){
+    toolbar.updateCounts(items,isCaptchaItem);
+    if(!rowsHost||!host.contains(rowsHost)){rowsHost=document.createElement('div');rowsHost.className='dg-rows-host';host.replaceChildren(toolbar.el,rowsHost);}
+    const noneMatch='<div class="ck-empty dg-empty"><h2>No matching failed applications</h2><p>Clear your filters to see every job that did not go through.</p></div>';
+    rowsHost.innerHTML=note+reviewEntry(review)+(filtered.length?filtered.map(item=>row(item,askedOf(review,Number(item.postingId)))).join(''):noneMatch);
+   }else{
+    rowsHost=null;
+    host.innerHTML=note+reviewEntry(review)+(items.length?items.map(item=>row(item,askedOf(review,Number(item.postingId)))).join(''):EMPTY);
+   }
+   const rem=activeCount(),vis=filtered.filter(one=>!one.sessionSubmitted&&!one.sessionArchived).length;
+   line(items.length?(toolbar&&toolbar.isFiltered()?`${vis} of ${rem} shown · filtered`:`${rem} shown · newest first`):'');
   }
   /** @description Read the list again and draw it, retaining any cards marked submitted during this session as grayed-out rows. @param {boolean} [fresh] @returns {Promise<void>} */
   async function refresh(fresh=false){

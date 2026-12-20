@@ -1,5 +1,76 @@
 # Embodied Swarm
 
+0.20.23 hardens saved-task summary and attachment export routes with a strict query key allowlist,
+deterministic sorting (`updated_desc`, `updated_asc`, `title_asc`, `steps_desc`), and explicit
+`HEAD` handlers with `Content-Length` on `/api/embodied/tasks/summary`,
+`/api/embodied/tasks/export.csv`, and `/api/embodied/tasks/export.json`, adds pure-DOM `#task-sort`
+and `#task-history-chips` breakdown plus keyboard a11y polish (`.em-skip-link` to `#view-console`,
+`:focus-visible`, global `[hidden]`), and derives boot/mutation task-history refreshes from
+`GET /tasks` so partial harnesses emit zero `404` console noise. Proven by
+`tests/embodied-task-export.test.js` and `tests/embodied-task-export-browser.test.cjs` (Chromium
+`1440x900` & `412x915`) alongside all ten shipped Embodied Playwright suites.
+
+0.20.22 adds owner-scoped saved-task summary, allowlisted filtering (`status`, `q`), formula-safe
+RFC 4180 CSV export, and owner-free JSON export routes (`GET /api/embodied/tasks/summary`,
+`GET /api/embodied/tasks/export.csv`, `GET /api/embodied/tasks/export.json` with `HEAD` support,
+fail-closed `401`/`400`, `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, and
+`Content-Disposition: attachment`), wired to a zero-`innerHTML` `#task-history-tools` filter and
+native download toolbar in the Task panel (`>= 44px` phone touch targets, zero `URL.createObjectURL`,
+preserving audience-view isolation). Proven by `tests/embodied-task-export.test.js` and
+`tests/embodied-task-export-browser.test.cjs` (Chromium `1440x900` & `412x915`).
+
+0.20.21 closes BACKLOG B25 completely: converts the five remaining pytest-dependent Python engine
+suites (`test_worker.py`, `test_hover_leg.py`, `test_node.py`, `test_px4_node.py`, `test_arm.py`)
+to zero-dependency standard-library runners and adds `engine/tests/run_all.py` so every Python
+engine suite runs directly inside the shipped `oshal-embodied-engine` image without `pytest` and
+without touching `ENGINE_RUNTIME_FILES` (preserving the committed certified gait `buildHash`).
+Measured live in `oshal-embodied-engine:local`: **15/15 suites passed (113 passed, 0 failed)**,
+including `test_shipped_policies.py` (3/3). Guarded by `tests/engine-python-runner.test.js`.
+
+0.20.20 completes BACKLOG B11 (semantic labels from pictures): `engine/sense/picture-png.ts`
+encodes simulated camera pictures into standard `image/png` (`mimeType`, `imageBase64`,
+`imageDataUrl`, and optional `?format=png` binary) on `GET /picture` alongside believed-world-only
+`visibleEntities` pixel projections; adds the read-only `embodied-picture` concierge tool and
+explicit `guess`/`source`/`confidence` provenance on `POST /world/label` and `WorldModel`
+(`labelGuess`, `labelSource`, `labelConfidence`); teaches `embodied-operator` to inspect simulated
+PNG pictures and always mark its semantic labels as guesses; and renders explicit `guess` badges
+with one-click `Confirm` buttons (`>= 44px` on phone) on the surface. Proven by
+`tests/engine-semantic-labels.test.js`, `tests/engine-bot-tools-contract.test.js`, and
+`tests/semantic-labels-browser.test.mjs` (Chromium `1440x900` & `412x915`).
+
+0.20.19 completes BACKLOG B8 (wider door swing up to 90° via coordinated two-stage base
+repositioning in `engine/plan/wide-door.ts`, `POST /tasks/draft` `openAngleDeg`, `#door-angle`
+selector on the surface), exports `dataExports.parts-catalog` in `oshal-app.yaml` so Circuit Lab
+resolves embodied's owned parts via native `package.data.read` (Circuit Lab B17), and adds
+owner-scoped `DELETE /physics/plant/reports/:projectId` to clean up cached certificates and engine
+plant reports when Design Studio deletes a product (Design Studio B18). Proven by
+`tests/engine-wide-door.test.js`, `tests/engine-plant-physics.test.js`, `tests/engine-manifest.test.js`,
+and `tests/wide-door-browser.test.mjs` (Chromium `1440x900` & `412x915`).
+
+0.20.18 completes BACKLOG B5 (real perception lane): `engine/sense/external-scan.ts` validates
+external world-frame sweeps (`{origin, hits[], misses[]}`), calibrated pinhole depth images
+(`{camera, width, height, depthM[]}`), and ASCII `.ply` point clouds (Spaces format) on `POST /scan`,
+integrating them through `VoxelMap.integrateSweep` and `WorldModel.refresh` (`WorldSim.ingestExternalSweep`),
+with `#ply-seed-btn` on the surface to seed the map from a `.ply` capture. Proven by
+`tests/engine-external-scan.test.js` and `tests/external-scan-browser.test.mjs` (Chromium
+`1440x900` & `412x915`).
+
+0.20.17 completes BACKLOG B9 (discover the door): `engine/world/discover-doors.ts` infers vertical
+hinged door panels with handle-sized protrusions and their estimated hinge line purely from
+`VoxelMap` (`WorldModel.doors`, stable `door-N` ids, labelable via `POST /world/label`),
+`planFetchFromAppliance` accepts discovered door ids (`door-1`) and discovered destination surfaces,
+and `tools/embodied.html` / `embodied.js` surface `#doors` and the `#door` task selector. Proven by
+`tests/engine-discover-door.test.js` and `tests/discover-door-browser.test.mjs` (Chromium
+`1440x900` & `412x915`).
+
+0.20.16 completes BACKLOG B2 (grasp geometry): `engine/arm/grasp-geometry.ts` checks the `85 mm`
+gripper stroke against discovered object extents and the tool approach axis (`top-down` vs
+`level`, refusing `oblique`, `upward`, backward, or over-stroke grasps with explicit reasons)
+inside `WorldSim.grasp()`, `planClearSurface`, `planFetchObject`, and `planTidyFloor`. Believed-world
+grasp readiness surfaces on `snapshot().unit.graspCheck` and the `#unit` HUD, proven by
+`tests/engine-grasp-geometry.test.js` and `tests/grasp-geometry-browser.test.mjs` (Chromium
+`1440x900` & `412x915`).
+
 0.20.1 makes the engine self-contained. The certified spider gait ships inside the engine image (`engine/policies/`: the policy, its certificate, its report and the exported weights); `container/start-engine.sh` puts them beside the reports at every start, so a fresh install or an engine restart reads certified with nothing placed by hand. Reports, trained policies and certificates now live on a named volume (`EMBODIED_REPORT_DIR=/var/lib/embodied/reports`), so a training run survives the container. No engine runtime file changed: the build hash and the certificates stay as they were. `engine/tests/test_shipped_policies.py` goes red if a runtime file moves without re-certifying. After updating, run `engine/install-engine.sh`.
 
 0.19.8 retires the Spider Design Studio tile (ADR-203 D5): `tools/spider-studio.*`, `createSpiderStudioRoutes` and its mount `/api/embodied/spider-studio` are gone, with the two Test Lab cases that drove them. The spider is one product of the `design-studio` package, whose Product screen reads this package's routes through the person's session (`/build/hexapod`, `/physics/status`, `/physics/reports`, `/physics/hexapod/mjcf`, the check and the gate); every one of those routes, the plant, the node and `scripts/hexapod-prints.mjs` are unchanged, and no file the engine hashes (`RUNTIME_FILES`) moved, so the committed certificates stay valid.
@@ -95,8 +166,9 @@ voxels, the discovered surfaces and objects, the rover with its arm model and th
 simulated depth pictures from the drone and wrist cameras. The hidden scene is never shown.
 
 Everything is **deterministic**: no model, no seed. Same room, same scans, same map, same plan. The
-one inline concierge (`embodied-operator`) reads the discovered world, labels what is obvious, and
-explains plans, rehearsals and refusals; it never moves a node.
+one inline concierge (`embodied-operator`) reads the discovered world, labels what is obvious,
+proposes approval-gated drafted plans (`embodied-propose-draft`, surfaced with their rehearsal
+verdict for explicit human confirmation), and explains rehearsals and refusals; it never moves a node.
 
 Kept from earlier: **fetch from the fridge**, where the fridge door is a *taught fixture* (hinge,
 handle, 60 N seal — the hardware design's tipping case). Its drives run on the discovered map and
@@ -114,8 +186,15 @@ Open the cockpit tile **Embodied Swarm** (`/cockpit/?app=embodied`).
 - **Pictures**: what the drone and wrist cameras see right now, rendered from the same rays the map
   integrates, watermarked SIMULATED.
 - **Discovered surfaces & objects**: ids, heights, areas, guesses; type a label to name one.
-- **Task**: *Explore*, *Clear a discovered surface* (from/to are discovered ids), or *Fetch from the
-  fridge*. **Draft plan**, read the rehearsal verdict, **Execute** (confirm), **Abort**.
+- **Task**: *Explore*, *Close look (wall-adjacent surface)* (`survey-surface` — low, close
+  wrist-camera sweep from two laterally separated standoffs over any surface within 15 cm of a
+  mapped wall before drafting against it), *Clear a discovered surface* (from/to are discovered
+  ids; automatically prepends the two-standoff close look when the source surface is near a wall
+  and not yet inspected), *Fetch a discovered object* (one discovered object to a discovered
+  surface, leaving siblings in place), *Tidy floor onto a surface* (gathers discovered floor
+  objects at low lift height back onto an
+  elevated surface), or *Fetch from the fridge*. **Draft plan**, read the rehearsal verdict,
+  **Execute** (confirm), **Abort**.
 - **Manual control**: **Take command** first; scan with the base LiDAR, the wrist camera or the drone
   LiDAR; jog the base, lift, arm and gripper; **Recover** runs one global-search sweep for a drone that
   reports itself lost; every button goes through the same guards a plan does.
@@ -178,7 +257,7 @@ kit in headless Chromium. The first is registered as the `audience-view` case of
 | `src-routes/engine/physics/` | the physics lane's TypeScript half: MJCF from the parts model, the `PhysicsPlant` / `DroneNode` seam, the synchronous bridge client (a worker thread owns the socket, or POSTs command envelopes to a node on the rail) |
 | `src-routes/engine/node/` | the node rail's api half: the fleet (nodes minted by heartbeat, liveness by staleness) and `RailDroneNode`, the sim's drone when a node on the rail flies it |
 | `src-routes/embodied-node-routes.ts` | the `/api/embodied/nodes` mount (`auth: service`): heartbeat ingest and the machine listing |
-| `engine/` | the physics engine container: `embodied_worker.py` (MuJoCo plant, cascaded controller, gust, ray sensors), `embodied_arm.py` (the printed arm's plant: inverse kinematics, the hold test, the taught pick-and-place), `tasks/reach_grasp.py` (task 3's baseline and environment), `embodied_plant.py` + `tasks/plant_reach.py` (ADR-203 D9: the plant generated from a design-studio spec for any machine, the reach task from the brief, the PD baseline, PPO residuals, the gate reusing `hexapod_certify.py`'s functions; both runtime files in the build hash), `container/` (the JSON-lines bridge, the node-rail front `embodied_engine_node.py`, the PX4 node `embodied_px4_node.py`, Dockerfile, compose), `crosscheck/` (B28: the PX4 cross-check harness, its divergence, the declared F450 and `run-leg.sh`), `tasks/` (the hover-and-leg Gymnasium task, PPO training and the PID baseline evaluation), `tests/` (pytest + the generated MJCF fixture), `install-engine.sh` |
+| `engine/` | the physics engine container: `embodied_worker.py` (MuJoCo plant, cascaded controller, gust, ray sensors), `embodied_arm.py` (the printed arm's plant: inverse kinematics, the hold test, the taught pick-and-place), `tasks/reach_grasp.py` (task 3's baseline and environment), `embodied_plant.py` + `tasks/plant_reach.py` (ADR-203 D9: the plant generated from a design-studio spec for any machine, the reach task from the brief, the PD baseline, PPO residuals, the gate reusing `hexapod_certify.py`'s functions; both runtime files in the build hash), `container/` (the JSON-lines bridge, the node-rail front `embodied_engine_node.py`, the PX4 node `embodied_px4_node.py`, Dockerfile, compose), `crosscheck/` (B28: the PX4 cross-check harness, its divergence, the declared F450 and `run-leg.sh`), `tasks/` (the hover-and-leg Gymnasium task, PPO training and the PID baseline evaluation), `tests/` (stdlib self-running `run_all.py` + 15 suites + the generated MJCF fixtures, zero pytest), `install-engine.sh` |
 | `routes/` | compiled JS the loader mounts |
 | `tools/embodied.html`, `tools/embodied.js` | the cockpit surface (3-D view, pictures, world, tasks, manual control) |
 | `migrations/001-embodied.sql` | two owner-RLS tables: `embodied_task`, `embodied_command_log` |
@@ -211,7 +290,8 @@ OSHAL_CORE_DIR=/path/to/oshal node --test tests/routes.core.test.js
 OSHAL_CORE_DIR=/path/to/oshal node --test tests/surface.core.spec.mjs
 # the physics engine: its own tests, the bridge on loopback, the live suite against it
 python -m venv .venv && .venv/Scripts/pip install -r engine/requirements.txt -c engine/requirements-lock.txt --extra-index-url https://download.pytorch.org/whl/cpu
-.venv/Scripts/python -m pytest -q engine/tests/test_worker.py
+# run all 15 Python engine suites inside the shipped engine image (zero pytest):
+docker run --rm -v "$PWD/engine:/work:ro" oshal-embodied-engine:local python /work/tests/run_all.py
 # ADR-160 S1 on the REAL plant: the hull falls at g. NO pytest -- the engine image ships none, so the file
 # drives its own three cases and exits non-zero on any failure. This is the run that proved it (3 passed,
 # MuJoCo 3.3.5); stream the file and its fixture in, because docker cp cannot write to that container's tmpfs.
@@ -308,12 +388,15 @@ docker exec oshal-local-api sh /app/workspace-shared/deployed-apps/embodied/engi
 
 ## What is real and what is not
 
-Real: the sensing geometry, the map, the discovery, the drone's pose estimation and registration,
+Real: the sensing geometry, the map, the discovery, the drone's and rover's pose estimation and
+scan-to-map registration (including wheel slip / heading bias odometry, lost-rover drive refusal,
+and manual wide relocalisation),
 the kinematics, the stability budget, the guards, the plan shape, the command log, the rails, and —
 on the physics truth model — rigid-body flight of the parts model's mass and estimated inertia,
 a cascaded position and attitude controller, a seeded gust, contacts with the room; and — on the physics ARM — force-limited position servos whose measured angles (not their commands) are what every guard reads, the torque each servo exerts, and the arm's contacts with the room's solids. Not real: any
-hardware; the sensors are exact (no noise); on the kinematic truth model the drone's drift is a
-fixed bias per metre rather than a measured IMU and nothing has inertia; the rover's pose is exact;
+hardware; the sensors are exact (no noise); on the kinematic truth model the drone's and rover's
+drifts are fixed deterministic biases per metre rather than measured IMU/encoder logs and nothing
+has inertia;
 the inertia is an estimate from where the parts sit (weigh and swing-test at assembly); the motor
 curves are momentum theory until aero-lab's propeller work lands; the room is a hidden box scene the
 rays bounce off; and on the physics arm the room has no free bodies — a grasped object still follows the tool in the simulation, so the physics carries the joints, not the object's own contact dynamics (BACKLOG B22). The world is in memory per signed-in

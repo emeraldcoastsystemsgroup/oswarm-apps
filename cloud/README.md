@@ -1,5 +1,9 @@
 # Cloud (cloud) — OSHAL app package
 
+1.3.4 adds strict allowlisted filtering (`status`, `q`, `account`) and read-only `GET`/`HEAD` billing summary & credential-free JSON/CSV attachment endpoints (`GET`/`HEAD /api/cloud/gcp/projects/summary`, `/export.csv`, `/export.json` with `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `X-Export-Count`, and `Content-Length`), plus a billing-account selector, live billing-status summary chips, `Export JSON` link, `Clear filters` reset, and Escape-to-clear keyboard polish on `ui/index.html`, proven by `tests/gcp-projects-export.test.cjs` and `tests/cloud-accounts-browser.test.cjs` (`1440x900` & `412x915`).
+
+1.3.3 adds an interactive Billing accounts overview, project billing-status and keyword filters, live Refresh, and a read-only formula-safe CSV export (`GET /api/cloud/gcp/projects/export.csv`) on the Cloud Accounts screen (`ui/index.html`), backed by `tests/gcp-projects-export.test.cjs` and Playwright Chromium E2E `tests/cloud-accounts-browser.test.cjs` (`1440x900` & `412x915`).
+
 Inspect and operate your Google Cloud by chat. Connect GCP at `/utilities` (web
 OAuth, cloud-platform scope); the **cloud-ops-bot** runs `scripts/oshal-gcp.js` (and
 the private cost/health diagnostics CLI) with YOUR connector token and reasons over

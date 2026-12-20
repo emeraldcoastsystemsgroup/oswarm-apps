@@ -130,3 +130,22 @@ for (const [width, height] of [[1440, 900], [412, 915]]) {
     } finally { await context.close(); }
   });
 }
+
+test('412x915: phone header, run-bar and review controls meet 44px touch targets with zero overflow', async () => {
+  const context = await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true });
+  const page = await context.newPage(), errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await context.route('**/*', (route) => (new URL(route.request().url()).origin === fixture.origin ? route.continue() : route.abort()));
+  try {
+    await page.goto(`${fixture.origin}/api/aero-lab/app`);
+    await page.locator('#btnEval').waitFor({ state: 'visible', timeout: 15000 });
+    await page.locator('#labReview > summary').tap();
+    await page.locator('#captureLabEvidence').waitFor({ state: 'visible', timeout: 5000 });
+    for (const sel of ['#engineBadge', '#btnEval', '#btnPolar', '#btnScreen', '#btnMission', '#missionDays', '#captureLabEvidence']) {
+      const box = await page.locator(sel).boundingBox();
+      assert.ok(box && box.height >= 44, `phone ${sel} height >= 44px (got ${box ? Math.round(box.height) : 'null'})`);
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'nothing runs sideways');
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});

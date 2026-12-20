@@ -125,3 +125,62 @@ test('the data root resolves from the explicit variable, the native lasting dire
   assert.equal(Store.resolveDataRoot({}, (p) => p === '/app/workspace-shared'), '/app/workspace-shared/design-studio');
   assert.equal(Store.resolveDataRoot({}, () => false), path.join(path.resolve(process.cwd(), 'workspace-shared'), 'design-studio'));
 });
+
+test('B18: removeSet removes only the deleted project print-set directory and leaves sibling sets untouched', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'design-studio-remove-set-'));
+  const SIBLING = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
+  try {
+    const dirA = Store.setDir(root, 'alex-test', PROJECT);
+    const dirB = Store.setDir(root, 'alex-test', SIBLING);
+    const dirOther = Store.setDir(root, 'other-owner', PROJECT);
+    assert.equal(Store.removeSet(dirA), false, 'returns false when no print-set directory exists');
+    const input = Model.validateSetInput({ engine: 'embodied', designRevision: 'r1', designRoute: '/api/embodied/build/hexapod', parts: [partRow('plate')], bought: [] });
+    Store.beginSet(dirA, { id: PROJECT, name: 'project A' }, input);
+    Store.beginSet(dirB, { id: SIBLING, name: 'project B' }, input);
+    Store.beginSet(dirOther, { id: PROJECT, name: 'other owner' }, input);
+    assert.equal(fs.existsSync(dirA), true);
+    assert.equal(Store.removeSet(dirA), true, 'returns true when directory is deleted');
+    assert.equal(fs.existsSync(dirA), false, 'deleted project directory is gone');
+    assert.equal(fs.existsSync(dirB), true, 'sibling project directory stays intact');
+    assert.equal(fs.existsSync(dirOther), true, 'other owner directory stays intact');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('B6: spider-18 print sheet prints embodied orientation, layerHeightMm, and supports without "not stated"', () => {
+  const { buildHexapod } = require(path.join(__dirname, '..', '..', 'embodied', 'routes', 'engine', 'design', 'hexapod-design.js'));
+  const d = buildHexapod('spider-18');
+  const input = Model.validateSetInput({
+    engine: 'embodied', designRevision: 'spider-b6', designRoute: '/api/embodied/build/hexapod?fit=spider-18',
+    parts: d.printed.map((p) => ({
+      id: p.id, name: p.name, qty: p.qty, material: p.material, printNotes: p.printNotes,
+      option: p.option ?? null, link: p.link, massEachG: p.massEachG,
+      orientation: p.orientation, layerHeightMm: p.layerHeightMm, supports: p.supports, program: true,
+    })),
+    bought: [],
+  });
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'design-studio-b6-'));
+  try {
+    const dir = Store.setDir(root, 'alex-b6', PROJECT);
+    Store.beginSet(dir, { id: PROJECT, name: 'spider-18' }, input);
+    const box = STL.boxStl();
+    for (const p of input.parts) {
+      const m = meta();
+      Store.addPart(dir, p.id, box, m.source, m.report);
+    }
+    Store.finishSet(dir);
+    const sheet = fs.readFileSync(path.join(dir, Model.SET_FILES.sheet), 'utf8');
+    const partLines = sheet.split('\n').filter((l) => l.startsWith('| `'));
+    assert.equal(partLines.length, d.printed.length);
+    for (const line of partLines) {
+      const cols = line.split('|').slice(1, -1).map((s) => s.trim());
+      assert.notEqual(cols[3], 'not stated', `orientation stated on ${line}`);
+      assert.notEqual(cols[4], 'not stated', `layer height stated on ${line}`);
+      assert.notEqual(cols[5], 'not stated', `supports stated on ${line}`);
+    }
+    assert.ok(sheet.includes('| `plate.stl` | 2 | PETG | collars up | 0.2 mm | no |'));
+    assert.ok(sheet.includes('| `coxa-bracket.stl` | 6 | PETG | arms down on one face | 0.2 mm | yes |'));
+    assert.ok(sheet.includes('| `femur.stl` | 6 | PETG | on its side (a cheek on the bed) | 0.2 mm | yes |'));
+    assert.ok(sheet.includes('| `foot.stl` | 6 | TPU 95A | bore up | 0.2 mm | no |'));
+    assert.ok(sheet.includes('| `cam.stl` | 1 | PETG | flange down | 0.16 mm | no |'));
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

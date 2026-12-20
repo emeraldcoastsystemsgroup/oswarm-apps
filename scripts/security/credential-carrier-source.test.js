@@ -151,7 +151,7 @@ test('deterministic provider routes pass one explicit credential to the typed in
 
 test('Little Monsters model paths have no raw OAuth or subprocess credential path', () => {
   const expectedWrapCounts = new Map([
-    ['little-monsters/src-routes/education-tutor-routes.ts', 3],
+    ['little-monsters/src-routes/education-tutor-routes.ts', 4],
     ['little-monsters/src-routes/education-lecture-transcript-routes.ts', 2],
     ['little-monsters/src-routes/education-study-model.ts', 2],
   ]);

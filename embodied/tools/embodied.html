@@ -37,8 +37,8 @@
 (function () {
   var A = window.AppView; if (!A) return;
   var FULL = '/cockpit/?app=embodied', KICKER = 'Robot practice', SHOWN = 6, LISTED = 20;
-  // The three tasks the planner knows (TASKS in routes/embodied-routes.js), in plain words.
-  var KINDS = { explore: { icon: '🧭', text: 'Map the room' }, 'clear-surface': { icon: '🧽', text: 'Clear a surface' }, 'fetch-from-appliance': { icon: '🥛', text: 'Fetch from the fridge' } };
+  // The tasks the planner knows (TASKS in routes/embodied-routes.js), in plain words.
+  var KINDS = { explore: { icon: '🧭', text: 'Map the room' }, 'clear-surface': { icon: '🧽', text: 'Clear a surface' }, 'fetch-from-appliance': { icon: '🥛', text: 'Fetch from the fridge' }, 'fetch-object': { icon: '📦', text: 'Fetch an object' }, 'tidy-floor': { icon: '🧹', text: 'Tidy the floor' } };
   var BADGES = { draft: 'Planned', executing: 'Started', done: 'Finished', failed: 'Stopped', aborted: 'Called off' };
   var TONES = { done: 'ok', failed: 'warn', aborted: 'warn' };
   var HEADLINES = { done: 'The last robot job finished', failed: 'The last robot job stopped early', aborted: 'The last robot job was called off',
@@ -145,6 +145,16 @@
   .badge.manual { border-color: var(--em-warn); color: var(--em-warn); }
   .badge.estop { border-color: var(--em-danger); color: var(--em-danger); background: rgba(229,83,75,.12); }
   .badge.sim { border-color: var(--em-warn); color: var(--em-warn); }
+  .badge.ok { border-color: var(--em-ok); color: var(--em-ok); }
+  .badge.warn { border-color: var(--em-warn); color: var(--em-warn); }
+  .badge.bad { border-color: var(--em-danger); color: var(--em-danger); }
+  table.world .badge { margin-left: 6px; font-size: 10px; padding: 1px 6px; }
+  .label-wrap { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  button.label-confirm { font-size: 11px; padding: 2px 8px; border-radius: 6px; }
+  .proposal-card { margin: 8px 0; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--em-accent); background: var(--em-panel2); display: flex; flex-direction: column; gap: 6px; }
+  .proposal-card[hidden] { display: none !important; }
+  .proposal-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .proposal-title { font-weight: 600; font-size: 13px; }
   button, select, input { font: inherit; color: var(--em-text); }
   select, input[type=number], input[type=text] { background: var(--em-panel2); border: 1px solid var(--em-line); border-radius: 6px; padding: 4px 6px; }
   button.primary { background: var(--em-accent); color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
@@ -172,6 +182,14 @@
   table.world input { width: 90px; padding: 2px 4px; font-size: 12px; }
   ol#steps { margin: 6px 0 0; padding-left: 20px; max-height: 220px; overflow: auto; font-size: 13px; }
   ol#steps li.done { color: var(--em-muted); } ol#steps li.current { color: var(--em-accent); font-weight: 600; } ol#steps li.failed { color: var(--em-danger); }
+  .task-history-tools { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--em-line); }
+  .task-history-tools select, .task-history-tools input[type=search] { min-height: 44px; background: var(--em-panel2); border: 1px solid var(--em-line); border-radius: 6px; padding: 6px 8px; color: var(--em-text); font: inherit; }
+  .task-history-tools input[type=search] { flex: 1 1 150px; min-width: 0; }
+  a.btn-link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 6px 12px; border: 1px solid var(--em-line); border-radius: 8px; color: var(--em-text); text-decoration: none; white-space: nowrap; }
+  a.btn-link:hover { border-color: var(--em-accent); color: var(--em-accent); }
+  .task-history-list { list-style: none; margin: 6px 0 0; padding: 0; max-height: 180px; overflow: auto; font-size: 12px; }
+  .task-history-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px dotted var(--em-line); }
+  .task-history-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .gauge { height: 8px; border-radius: 4px; background: var(--em-panel2); border: 1px solid var(--em-line); overflow: hidden; }
   .gauge > div { height: 100%; background: var(--em-ok); }
   .gauge.warn > div { background: var(--em-warn); } .gauge.bad > div { background: var(--em-danger); }
@@ -233,7 +251,7 @@
   .sheet-head .link { min-height: 44px; font-weight: 600; }
   dl.help { grid-template-columns: 1fr; } dl.help dt { color: var(--em-text); font-weight: 600; margin-top: 8px; } dl.help dd { color: var(--em-muted); }
   @media (max-width: 640px) {
-    .phone-only { display: inline-flex !important; } .desk-only { display: none !important; }
+    .phone-only { display: inline-flex !important; align-items: center; justify-content: center; } .desk-only { display: none !important; }
     header { flex-wrap: nowrap; gap: 8px; padding: 8px 10px; }
     header h1, header .badge.sim, header #holder { display: none; }
     header button { min-height: 44px; white-space: nowrap; padding: 0 10px; font-size: 13px; }
@@ -252,15 +270,23 @@
     .setup.open > button { min-height: 44px; margin: 6px 8px 0 0; }
     .cams { width: 62%; }
     .toast { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); left: 12px; right: 84px; z-index: 45; }
-    button.jog { min-height: 44px; }
+    button.jog, #cams-toggle, #explore, .view button.primary, .view button.ghost, button.label-confirm, a.btn-link { min-height: 44px; }
+    .task-history-tools select, .task-history-tools input[type=search] { font-size: 16px; }
   }
   /* UX audit 2026-11-06 follow-up: the theme's card tone is translucent (light-blue --bg-card is 62% white), so every bar,
      sheet, menu and dialog this page added is that tone laid over the opaque page colour: nothing shows through (R3, R5). */
   .view-bar, .setup, .cams, .menu[popover], dialog#help, .toast { background: linear-gradient(var(--em-panel), var(--em-panel)), var(--em-bg); }
   @media (max-width: 640px) { .sheet.open { background: linear-gradient(var(--em-panel), var(--em-panel)), var(--em-bg); } }
+  .task-history-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .task-history-chip { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--em-line); background: var(--em-panel2); font-size: 12px; color: var(--em-text); }
+  [hidden] { display: none !important; }
+  .em-skip-link { position: fixed; top: 8px; left: 8px; z-index: 9999; display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 8px; background: var(--em-panel); color: var(--em-text); border: 2px solid var(--em-accent); font-weight: 600; text-decoration: none; }
+  .em-skip-link:where(:not(:focus-within, :active)) { clip-path: inset(50%); height: 1px; min-height: 0; overflow: hidden; position: absolute; white-space: nowrap; width: 1px; padding: 0; border: 0; }
+  :where(a:any-link, button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--em-accent); outline-offset: 2px; }
 </style>
 </head>
 <body>
+<a class="em-skip-link" href="#view-console">Skip to Embodied workspace</a>
 <header>
   <h1>Embodied Swarm</h1>
   <span class="badge sim">simulation</span>
@@ -293,7 +319,7 @@
   <button type="button" class="view-tab" role="tab" id="tab-sizing" data-view="sizing" aria-controls="view-sizing" aria-selected="false"><span class="long">Hardware sizing</span><span class="short">Sizing</span></button>
   <button type="button" class="view-tab" role="tab" id="tab-lab" data-view="lab" aria-controls="view-lab" aria-selected="false"><span class="long">Physics &amp; medium lab</span><span class="short">Lab</span></button>
 </nav>
-<div class="layout view" id="view-console" role="tabpanel" aria-labelledby="tab-console">
+<div class="layout view" id="view-console" role="tabpanel" aria-labelledby="tab-console" tabindex="-1">
   <div class="stack">
     <section class="panel rel" id="map-panel">
       <div class="panel-head"><h2>Discovered world — 3-D</h2><span class="spacer"></span><button id="cams-toggle" class="ghost" type="button" aria-controls="cams" aria-pressed="true">Cameras</button><button id="explore" class="primary">Explore the room</button></div>
@@ -312,19 +338,58 @@
       <div class="sheet-head phone-only"><strong>Task</strong><button type="button" class="link" data-close-sheet="task-panel">Done</button></div>
       <h2>Task</h2>
       <div class="row">
-        <label class="small">Task <select id="task"><option value="explore">Explore the room</option><option value="clear-surface">Clear a discovered surface</option><option value="fetch-from-appliance">Fetch from the fridge (taught door)</option></select></label>
+        <label class="small">Task <select id="task"><option value="explore">Explore the room</option><option value="survey-surface">Close look (wall-adjacent surface)</option><option value="clear-surface">Clear a discovered surface</option><option value="fetch-object">Fetch a discovered object</option><option value="tidy-floor">Tidy floor onto a surface</option><option value="fetch-from-appliance">Fetch from a door (discovered or fridge)</option></select></label>
         <label class="small" data-task="explore">Scans <input id="max-scans" type="number" min="1" max="30" value="12" style="width:64px" /></label>
         <label class="small" data-task="explore" title="The rover stays parked. The drone's upward ranger clears its climb and every sweep is registered against the map it has built."><input id="drone-first" type="checkbox" /> drone first (rover parked)</label>
-        <label class="small" data-task="clear-surface" hidden>From <select id="from"></select></label>
-        <label class="small" data-task="clear-surface" hidden>To <select id="to"></select></label>
+        <label class="small" data-task="clear-surface survey-surface" hidden>From <select id="from"></select></label>
+        <label class="small" data-task="fetch-object" hidden>Discovered object <select id="fetch-object"></select></label>
+        <label class="small" data-task="clear-surface fetch-object tidy-floor" hidden>To <select id="to"></select></label>
+        <label class="small" data-task="fetch-from-appliance" hidden>Door <select id="door"></select></label>
+        <label class="small" data-task="fetch-from-appliance" hidden>Open <select id="door-angle"><option value="50">50° (single standoff)</option><option value="75">75° (wide two-stage)</option><option value="90">90° (full wide)</option></select></label>
         <label class="small" data-task="fetch-from-appliance" hidden>Object <select id="object"><option value="milk-1">milk-1 (carton)</option></select></label>
         <button id="draft" class="primary">Draft plan</button>
         <button id="execute" class="primary" disabled>Execute</button>
         <button id="abort" class="ghost" disabled>Abort</button>
       </div>
+      <div id="proposal-card" class="proposal-card" hidden role="region" aria-label="Concierge draft proposal">
+        <div class="proposal-head">
+          <span id="proposal-by" class="badge auto">Proposed draft</span>
+          <span id="proposal-verdict" class="badge">Rehearsed</span>
+        </div>
+        <div id="proposal-title" class="proposal-title"></div>
+        <div id="proposal-rationale" class="small muted"></div>
+        <div class="row">
+          <button id="proposal-execute" type="button" class="primary" disabled>Review &amp; Execute</button>
+          <button id="proposal-dismiss" type="button" class="ghost">Dismiss</button>
+        </div>
+      </div>
       <div id="task-summary" class="small muted">No plan drafted.</div>
       <div id="rehearsal" class="small"></div>
       <ol id="steps"></ol>
+      <div id="task-history-tools" class="task-history-tools" role="region" aria-label="Saved task history and export">
+        <div class="row">
+          <select id="task-status-filter" aria-label="Filter saved tasks by status">
+            <option value="all">All statuses</option>
+            <option value="draft">Draft</option>
+            <option value="executing">Executing</option>
+            <option value="done">Done</option>
+            <option value="failed">Failed</option>
+            <option value="aborted">Aborted</option>
+          </select>
+          <select id="task-sort" aria-label="Sort saved tasks">
+            <option value="updated_desc">Newest updated</option>
+            <option value="updated_asc">Oldest updated</option>
+            <option value="title_asc">Title A–Z</option>
+            <option value="steps_desc">Most steps</option>
+          </select>
+          <input id="task-search" type="search" maxlength="100" placeholder="Filter saved tasks…" aria-label="Search saved tasks" />
+          <a id="task-export-csv" class="btn-link" href="/api/embodied/tasks/export.csv">Export CSV</a>
+          <a id="task-export-json" class="btn-link" href="/api/embodied/tasks/export.json">Export JSON</a>
+        </div>
+        <div id="task-history-chips" class="task-history-chips" aria-label="Saved task breakdown"></div>
+        <div id="task-history-summary" class="small muted" role="status" aria-live="polite">Saved tasks: loading…</div>
+        <ul id="task-history-list" class="task-history-list"></ul>
+      </div>
     </section>
     <section class="panel">
       <h2>Command log</h2>
@@ -339,13 +404,15 @@
         <div>
           <h3>Sensors</h3>
           <div class="row"><button class="jog" data-cmd="scan" data-sensor="rover">Base LiDAR</button><button class="jog" data-cmd="scan" data-sensor="wrist">Wrist camera</button><button class="jog" data-cmd="scan" data-sensor="drone">Drone LiDAR</button></div>
+          <div class="row"><button type="button" id="ply-seed-btn" class="jog build">Seed map from .ply…</button><input id="ply-file" type="file" accept=".ply" hidden aria-label="Choose ASCII PLY scan to seed map" /></div>
+          <div id="external-scan-status" class="small muted" role="status" aria-live="polite"></div>
           <h3 style="margin-top:8px">Base</h3>
           <div class="grid3">
             <span></span><button class="jog" data-cmd="jog" data-v="0.3" data-w="0">▲</button><span></span>
             <button class="jog" data-cmd="jog" data-v="0" data-w="0.6">↶</button><button class="jog" data-cmd="stop">■</button><button class="jog" data-cmd="jog" data-v="0" data-w="-0.6">↷</button>
             <span></span><button class="jog" data-cmd="jog" data-v="-0.3" data-w="0">▼</button><span></span>
           </div>
-          <div class="row"><button class="jog" data-cmd="lift" data-dz="0.1">Lift +</button><button class="jog" data-cmd="lift" data-dz="-0.1">Lift −</button></div>
+          <div class="row"><button class="jog" data-cmd="lift" data-dz="0.1">Lift +</button><button class="jog" data-cmd="lift" data-dz="-0.1">Lift −</button><button class="jog" data-cmd="rover-recover" title="One wide planar registration sweep (60 cm search) for a rover that reports itself lost.">Recover</button></div>
         </div>
         <div>
           <h3>Arm (tool, 5 cm)</h3>
@@ -365,9 +432,10 @@
       <svg id="map" viewBox="0 0 500 400" preserveAspectRatio="xMidYMid meet"></svg>
     </section>
     <section class="panel">
-      <h2>Discovered surfaces &amp; objects</h2>
+      <h2>Discovered surfaces, objects &amp; doors</h2>
       <table class="world" id="surfaces"><thead><tr><th>surface</th><th>height</th><th>area</th><th>label</th></tr></thead><tbody></tbody></table>
       <table class="world" id="objects" style="margin-top:8px"><thead><tr><th>object</th><th>guess</th><th>at</th><th>on</th><th>label</th></tr></thead><tbody></tbody></table>
+      <table class="world" id="doors" style="margin-top:8px"><thead><tr><th>door</th><th>size</th><th>est. hinge</th><th>handle</th><th>label</th></tr></thead><tbody></tbody></table>
     </section>
     <section class="panel">
       <h2>Nodes</h2>

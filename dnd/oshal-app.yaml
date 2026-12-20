@@ -24,7 +24,7 @@ description: >-
   companions follow an explicit move, action, target, dice, result, and advance loop with
   natural narration, saved characters, multiplayer join codes, playback, and rewind. Open SRD
   5.1 (CC-BY).
-version: 0.22.14
+version: 0.23.0
 
 artifacts:
   accepts:

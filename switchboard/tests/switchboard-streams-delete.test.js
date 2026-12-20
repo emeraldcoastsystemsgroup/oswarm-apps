@@ -64,7 +64,13 @@ function loadDelete(pool) {
       confirmationRequiredPayload: (guard, action) => ({ error: 'confirmation_required', guard, message: `${action} requires confirm: true.` }),
     },
     './switchboard-compose-routes': { publishTo: async () => ({ ok: false }) },
+    './switchboard-publish-policy': {
+      evaluateScheduledPublishGate: () => ({ allowed: false, reason: 'deployment_executor_disabled' }),
+      isDeploymentExecutorArmed: () => false,
+      readOptedInOwners: async () => new Set(),
+    },
     './switchboard-streams-model': require(path.join(PKG, 'routes', 'switchboard-streams-model.js')),
+    './switchboard-streams-export': require(path.join(PKG, 'routes', 'switchboard-streams-export.js')),
   };
   const shimRequire = (id) => {
     if (Object.prototype.hasOwnProperty.call(stubs, id)) return stubs[id];

@@ -44,6 +44,8 @@ const express_1 = require("express");
 const logger_1 = require("@/shared/logger");
 const authz_1 = require("@/shared/middleware/authz");
 const sat_ops_1 = require("@/features/sat-ops");
+const pass_export_1 = require("./pass-export");
+const catalog_export_1 = require("./catalog-export");
 const logger = (0, logger_1.createChildLogger)({ module: 'sat-routes' });
 /** Load-time-only fallback for frameworks predating ctx.appPackageDir (D10). */
 const LOAD_TIME_PACKAGE_DIR = process.env.OSHAL_APP_PACKAGE_DIR || '';
@@ -346,47 +348,132 @@ function createSatRoutes(arg = {}) {
     router.post('/nodes/:satId/mode', (req, res) => {
         void dial(res, String(req.params.satId), 'setMode', (req.body || {}));
     });
+    /** Shared stateless SGP4 pass computation + error mapping for /passes and /passes/export.{csv,ics}. */
+    const runPassPrediction = async (b, res) => {
+        const tleRaw = String(b.tle ?? '');
+        if (tleRaw.length === 0 || tleRaw.length > sat_ops_1.TLE_MAX_CHARS) {
+            res.status(400).json({ error: `tle is required and must be ≤ ${sat_ops_1.TLE_MAX_CHARS} characters` });
+            return null;
+        }
+        const st = (b.station || {});
+        const station = { latDeg: Number(st.latDeg), lonDeg: Number(st.lonDeg), altKm: Number(st.altKm) };
+        const start = resolveStartUtc(b.startUtc);
+        if ('error' in start) {
+            res.status(400).json({ error: start.error });
+            return null;
+        }
+        const prediction = await (0, sat_ops_1.computePassWindows)((0, sat_ops_1.parseTle)(tleRaw), station, {
+            startUtcMs: start.ms,
+            horizonHours: b.horizonHours === undefined ? undefined : Number(b.horizonHours),
+            elevationMaskDeg: b.elevationMaskDeg === undefined ? undefined : Number(b.elevationMaskDeg),
+            stepSeconds: b.stepSeconds === undefined ? undefined : Number(b.stepSeconds),
+        });
+        return { station, prediction };
+    };
+    const passError = (res, err, label) => {
+        if (err instanceof sat_ops_1.TleParseError) {
+            res.status(400).json({ error: err.message });
+            return;
+        }
+        if (err instanceof sat_ops_1.PropagationError) {
+            res.status(422).json({ error: err.message });
+            return;
+        }
+        if (err instanceof Error && /out of range|must be in/.test(err.message)) {
+            res.status(400).json({ error: err.message });
+            return;
+        }
+        logger.error({ err, stack: err.stack }, `${label} failed`);
+        res.status(500).json({ error: 'pass prediction failed' });
+    };
     /** POST /passes — stateless SGP4 ground-contact prediction. The one impure time boundary. */
     router.post('/passes', async (req, res) => {
         const started = Date.now();
-        const b = (req.body || {});
         try {
-            const tleRaw = String(b.tle ?? '');
-            if (tleRaw.length === 0 || tleRaw.length > sat_ops_1.TLE_MAX_CHARS) {
-                res.status(400).json({ error: `tle is required and must be ≤ ${sat_ops_1.TLE_MAX_CHARS} characters` });
+            const out = await runPassPrediction((req.body || {}), res);
+            if (!out)
                 return;
-            }
-            const st = (b.station || {});
-            const station = { latDeg: Number(st.latDeg), lonDeg: Number(st.lonDeg), altKm: Number(st.altKm) };
-            const start = resolveStartUtc(b.startUtc);
-            if ('error' in start) {
-                res.status(400).json({ error: start.error });
-                return;
-            }
-            const prediction = await (0, sat_ops_1.computePassWindows)((0, sat_ops_1.parseTle)(tleRaw), station, {
-                startUtcMs: start.ms,
-                horizonHours: b.horizonHours === undefined ? undefined : Number(b.horizonHours),
-                elevationMaskDeg: b.elevationMaskDeg === undefined ? undefined : Number(b.elevationMaskDeg),
-                stepSeconds: b.stepSeconds === undefined ? undefined : Number(b.stepSeconds),
-            });
+            const { prediction } = out;
             logger.info({ satnum: prediction.satnum, passes: prediction.passes.length, durationMs: Date.now() - started }, 'POST /passes done');
             res.json({ ...withIsoTimes(prediction), engine: 'sgp4/satellite.js' });
         }
         catch (err) {
-            if (err instanceof sat_ops_1.TleParseError) {
-                res.status(400).json({ error: err.message });
-                return;
-            }
-            if (err instanceof sat_ops_1.PropagationError) {
-                res.status(422).json({ error: err.message });
-                return;
-            }
-            if (err instanceof Error && /out of range|must be in/.test(err.message)) {
-                res.status(400).json({ error: err.message });
-                return;
-            }
-            logger.error({ err, stack: err.stack }, 'POST /passes failed');
-            res.status(500).json({ error: 'pass prediction failed' });
+            passError(res, err, 'POST /passes');
+        }
+    });
+    /** Build a pass-export request body from GET/HEAD query parameters (resolving catalog TLE if inline tle is omitted). */
+    const passQueryBody = async (q) => {
+        const satId = typeof q.satId === 'string' && q.satId.trim() ? q.satId.trim().slice(0, 64) : undefined;
+        let tle = typeof q.tle === 'string' ? q.tle : '';
+        if (!tle && satId) {
+            const entry = (await catalog.list()).find((c) => c.satId === satId);
+            if (entry?.tleRaw)
+                tle = entry.tleRaw;
+        }
+        return {
+            satId,
+            tle,
+            station: { latDeg: Number(q.latDeg), lonDeg: Number(q.lonDeg), altKm: Number(q.altKm) },
+            startUtc: typeof q.startUtc === 'string' && q.startUtc.trim() ? q.startUtc.trim() : undefined,
+            horizonHours: q.horizonHours === undefined || q.horizonHours === '' ? undefined : Number(q.horizonHours),
+            elevationMaskDeg: q.elevationMaskDeg === undefined || q.elevationMaskDeg === '' ? undefined : Number(q.elevationMaskDeg),
+            stepSeconds: q.stepSeconds === undefined || q.stepSeconds === '' ? undefined : Number(q.stepSeconds),
+        };
+    };
+    /** Shared CSV / iCalendar attachment sender for POST, GET and HEAD pass-export routes. */
+    const sendPassExport = async (req, res, kind, b) => {
+        const out = await runPassPrediction(b, res);
+        if (!out)
+            return;
+        const isoPred = withIsoTimes(out.prediction);
+        const satId = typeof b.satId === 'string' && b.satId.trim() ? b.satId.trim().slice(0, 64) : undefined;
+        const slug = String(satId || isoPred.satnum || 'sat').replace(/[^A-Za-z0-9._-]/g, '-');
+        const mask = b.elevationMaskDeg === undefined ? undefined : Number(b.elevationMaskDeg);
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Type', kind === 'csv' ? 'text/csv; charset=utf-8' : 'text/calendar; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="sat-passes-${slug}.${kind}"`);
+        res.setHeader('X-Sat-Ops-Passes', String(isoPred.passes.length));
+        if (req.method === 'HEAD') {
+            res.status(200).end();
+            return;
+        }
+        res.send(kind === 'csv'
+            ? (0, pass_export_1.passesToCsv)(isoPred, { satId, station: out.station, elevationMaskDeg: mask })
+            : (0, pass_export_1.passesToIcs)(isoPred, { satId, station: out.station, elevationMaskDeg: mask }));
+    };
+    /** POST/GET/HEAD /passes/export.csv — RFC 4180 formula-safe CSV download of SGP4 pass windows. */
+    router.post('/passes/export.csv', async (req, res) => {
+        try {
+            await sendPassExport(req, res, 'csv', (req.body || {}));
+        }
+        catch (err) {
+            passError(res, err, 'POST /passes/export.csv');
+        }
+    });
+    router.get('/passes/export.csv', async (req, res) => {
+        try {
+            await sendPassExport(req, res, 'csv', await passQueryBody((req.query || {})));
+        }
+        catch (err) {
+            passError(res, err, 'GET /passes/export.csv');
+        }
+    });
+    /** POST/GET/HEAD /passes/export.ics — RFC 5545 iCalendar (.ics) contact schedule of SGP4 pass windows. */
+    router.post('/passes/export.ics', async (req, res) => {
+        try {
+            await sendPassExport(req, res, 'ics', (req.body || {}));
+        }
+        catch (err) {
+            passError(res, err, 'POST /passes/export.ics');
+        }
+    });
+    router.get('/passes/export.ics', async (req, res) => {
+        try {
+            await sendPassExport(req, res, 'ics', await passQueryBody((req.query || {})));
+        }
+        catch (err) {
+            passError(res, err, 'GET /passes/export.ics');
         }
     });
     /** Map service errors to status codes for the W3 orbit endpoints. */
@@ -422,6 +509,11 @@ function createSatRoutes(arg = {}) {
     /** GET /catalog — every registered element set. */
     router.get('/catalog', async (_req, res) => {
         res.json({ catalog: await catalog.list() });
+    });
+    (0, catalog_export_1.registerSatCatalogExportRoutes)(router, {
+        listCatalog: () => catalog.list(),
+        listFleet: () => fleet.list(),
+        resolveToolFile: (filename) => surfaceHtml(appPackageDir, filename),
     });
     /** DELETE /catalog/:satId. */
     router.delete('/catalog/:satId', async (req, res) => {
@@ -545,4 +637,3 @@ function createSatRoutes(arg = {}) {
     });
     return router;
 }
-//# sourceMappingURL=sat-routes.js.map

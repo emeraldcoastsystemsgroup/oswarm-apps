@@ -5,15 +5,18 @@ import { Router, type Request, type RequestHandler, type Response } from 'expres
 import { createChildLogger } from '@/shared/logger';
 import type { AppContext } from '@/app/composition/app-context';
 import { describeContract, DRIVER_TYPES } from './circuit-contract';
-import { listDrivers, loadDriverCatalog } from './driver-catalog';
+import { BOUGHT_CATEGORIES, listBoughtParts, loadBoughtCatalog } from './bought-catalog';
+import { listDrivers, loadDriverCatalog, loadDriverCatalogAsync, nativePackageDataReader, type PackageDataReader } from './driver-catalog';
 import { engineBuildHash } from './engine-build-hash';
 import { DEFAULT_ENGINE_ADDR, EngineClient, parseEngineAddr, type NativeExchange } from './engine-client';
 import { resolveDataRoot } from './data-dir';
+import { createDesignExportRoutes } from './design-export';
 import { createDesignRoutes } from './design-routes';
-import { listExamples } from './examples';
+import { findExample, listExamples } from './examples';
+import { findExampleEvaluation } from './example-evaluations';
 
 const logger = createChildLogger({ module: 'circuit-lab-routes' });
-const SURFACE_SCRIPTS = ['circuit-lab.js', 'circuit-lab-canvas.js', 'circuit-lab-geometry.js', 'circuit-lab-plot.js', 'circuit-lab-board-model.js', 'circuit-lab-board.js'] as const;
+const SURFACE_SCRIPTS = ['circuit-lab.js', 'circuit-lab-canvas.js', 'circuit-lab-geometry.js', 'circuit-lab-plot.js', 'circuit-lab-board-model.js', 'circuit-lab-board.js', 'circuit-lab-export.mjs'] as const;
 const LOAD_TIME_PACKAGE_DIR = process.env.OSHAL_APP_PACKAGE_DIR || '';
 
 /** @description Resolve the authenticated caller's sub (oidc session, or the mounter's service-rail sub). */
@@ -32,6 +35,7 @@ function serveFile(filePath: string, contentType: 'html' | 'application/javascri
     try {
       const source = fs.readFileSync(filePath, 'utf8');
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
       res.type(contentType).send(source);
     } catch (error) {
       logger.error({ err: error, filePath }, 'Bundled surface file is not readable');
@@ -73,6 +77,8 @@ export interface CircuitLabRouteOpts {
   engine?: EngineClient;
   engineBuild?: string | null;
   runTimeoutMs?: number;
+  /** Optional native package-data reader override (defaults to `ctx.intent` when present). */
+  readPackageData?: PackageDataReader;
 }
 
 /**
@@ -110,15 +116,18 @@ export function createCircuitLabRoutes(ctx: AppContext, opts: CircuitLabRouteOpt
 
   const catalogFile = packageFile(appPackageDir, 'catalog', 'drivers.json');
   const booted = loadDriverCatalog(catalogFile);
-  logger.info({ drivers: booted.drivers.length, unresolved: booted.unresolved.length, catalogFile }, 'Loaded the shaft-driver catalog');
+  const boughtCatalogFile = packageFile(appPackageDir, 'catalog', 'bought-parts.json');
+  const boughtCatalog = loadBoughtCatalog(boughtCatalogFile);
+  const readPackageData = opts.readPackageData ?? nativePackageDataReader(ctx as unknown as Record<string, unknown>);
+  logger.info({ drivers: booted.drivers.length, unresolved: booted.unresolved.length, boughtParts: boughtCatalog.parts.length, nativeCatalog: Boolean(readPackageData), catalogFile }, 'Loaded the shaft-driver and bought-parts catalogs');
 
-  // A shared row's owner is a sibling package that may be installed or uninstalled while this
-  // process runs, so the answer is re-read per call. A catalog this package itself got wrong
-  // already failed the mount above; if the file becomes unreadable afterwards the boot answer is
-  // served rather than a 500, and the reason is logged.
-  const currentCatalog = (): ReturnType<typeof loadDriverCatalog> => {
+  // A shared row's owner is a sibling package (or native dataExport provider) that may be installed
+  // or uninstalled while this process runs, so the answer is re-read per call. A catalog this
+  // package itself got wrong already failed the mount above; if the file becomes unreadable
+  // afterwards the boot answer is served rather than a 500, and the reason is logged.
+  const currentCatalog = async (): Promise<ReturnType<typeof loadDriverCatalog>> => {
     try {
-      return loadDriverCatalog(catalogFile);
+      return await loadDriverCatalogAsync(catalogFile, { readPackageData });
     } catch (err) {
       logger.error({ err, catalogFile }, 'Re-reading the shaft-driver catalog failed; serving the catalog loaded at mount');
       return booted;
@@ -128,19 +137,52 @@ export function createCircuitLabRoutes(ctx: AppContext, opts: CircuitLabRouteOpt
   router.get('/capabilities', async (_req: Request, res: Response) => {
     try {
       const readiness = await engine.refreshStatus();
-      const catalog = currentCatalog();
-      res.json({ app: 'circuit-lab', solver: 'ngspice (engine container)', contract: describeContract(), examples: listExamples(), engine: readiness, catalog: { drivers: catalog.drivers.length, unresolved: catalog.unresolved, path: '/api/circuit-lab/catalog/drivers' } });
+      const catalog = await currentCatalog();
+      res.json({ app: 'circuit-lab', solver: 'ngspice (engine container)', contract: describeContract(), examples: listExamples(), engine: readiness, catalog: { drivers: catalog.drivers.length, unresolved: catalog.unresolved, path: '/api/circuit-lab/catalog/drivers', boughtParts: boughtCatalog.parts.length, boughtPartsPath: '/api/circuit-lab/catalog/bought-parts', automatedRetrieval: boughtCatalog.automatedRetrieval } });
     } catch (_error) { res.status(503).json({ error: 'engine_status_unavailable', message: 'Engine readiness is unavailable. Try again shortly.' }); }
   });
-  router.get('/examples', (_req: Request, res: Response) => { res.json({ examples: listExamples() }); });
-  router.get('/catalog/drivers', (req: Request, res: Response) => {
+  router.get('/examples', (_req: Request, res: Response) => {
+    const examples = listExamples().map((ex) => {
+      const evaluation = findExampleEvaluation(ex.id);
+      return evaluation ? { ...ex, hasEvaluation: true, evaluation } : { ...ex, hasEvaluation: false };
+    });
+    res.json({ examples });
+  });
+  router.get('/examples/:id/evaluation', (req: Request, res: Response) => {
+    const id = String(req.params.id || '');
+    const example = findExample(id);
+    if (!example) {
+      res.status(404).json({ error: 'example_not_found', exampleId: id, message: `Unknown starter example: ${id}.` });
+      return;
+    }
+    const evaluation = findExampleEvaluation(example.id);
+    if (!evaluation) {
+      res.status(404).json({ error: 'evaluation_not_published', exampleId: example.id, message: `No engine evaluation is published for ${example.title}.` });
+      return;
+    }
+    res.json({ exampleId: example.id, title: example.title, evaluation });
+  });
+  router.get('/catalog/drivers', async (req: Request, res: Response) => {
     const type = typeof req.query.type === 'string' ? req.query.type : undefined;
     if (type && !DRIVER_TYPES.includes(type)) { res.status(400).json({ error: 'invalid_input', field: 'type', message: `type must be one of ${DRIVER_TYPES.join(', ')}` }); return; }
-    const catalog = currentCatalog();
+    const catalog = await currentCatalog();
     res.json({ drivers: listDrivers(catalog.drivers, type), unresolved: catalog.unresolved.filter((u) => !type || u.type === type) });
+  });
+  router.get('/catalog/bought-parts', (req: Request, res: Response) => {
+    const category = typeof req.query.category === 'string' ? req.query.category : undefined;
+    if (category && !(BOUGHT_CATEGORIES as readonly string[]).includes(category)) {
+      res.status(400).json({ error: 'invalid_input', field: 'category', message: `category must be one of ${BOUGHT_CATEGORIES.join(', ')}` });
+      return;
+    }
+    res.json({
+      schemaVersion: boughtCatalog.schemaVersion,
+      automatedRetrieval: boughtCatalog.automatedRetrieval,
+      parts: listBoughtParts(boughtCatalog.parts, category),
+    });
   });
 
   // Natively the build a run records is the one the engine reported, since the sandbox holds no engine sources.
+  router.use(createDesignExportRoutes({ pool: ctx.pool, callerSub }));
   router.use(createDesignRoutes({ pool: ctx.pool, engine, dataRoot, get engineBuild() { return packageBuild ?? engine.status().buildHash; }, callerSub, timeoutMs: opts.runTimeoutMs }));
   return router;
 }

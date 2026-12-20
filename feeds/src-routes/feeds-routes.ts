@@ -18,12 +18,76 @@ import type { AppContext } from '@/app/composition/app-context';
 import { getValidAccessToken } from '@/app/routes/connectors-routes';
 import { getFeedSettings, updateFeedSettings, indexUserFeed, maybeSyncOnView } from '@/app/routes/feeds-indexing';
 import { hasNativeSlack, indexNativeSlack, nativeSlack, slackFailure } from './kernel-slack';
+import {
+  buildChannelsJsonExport,
+  buildFeedDigestPayload,
+  channelSummaryToCsv,
+  filterFeedMessages,
+  messagesToCsv,
+  parseFeedFilter,
+  summarizeFeedChannels,
+  summarizeFeedVoices,
+  voicesSummaryToCsv,
+  type FeedFilter,
+} from './feeds-export';
 
 const logger = createChildLogger({ module: 'feeds-routes' });
 const MSG_DEFAULT = 200;
 const MSG_MAX = 500;
 /** What Sync now says when this account has no Slack connection. */
 const SLACK_NOT_CONNECTED = 'Slack is not connected for this account: connect Slack, then sync again.';
+
+const CALLER_OVERRIDE_HEADERS = [
+  'x-user-id',
+  'x-user-sub',
+  'x-tenant-id',
+  'x-forwarded-user',
+  'x-remote-user',
+  'x-auth-user',
+  'x-oshal-tenant-id',
+  'x-oshal-owner',
+  'x-oshal-principal-id',
+] as const;
+
+function hasOverrideHeader(headers: Record<string, unknown> | undefined): boolean {
+  if (!headers || typeof headers !== 'object') return false;
+  return CALLER_OVERRIDE_HEADERS.some((k) => {
+    const raw = headers[k];
+    if (raw === undefined || raw === null) return false;
+    return Array.isArray(raw)
+      ? raw.some((v) => String(v ?? '').trim().length > 0)
+      : String(raw).trim().length > 0;
+  });
+}
+
+function registerGetAndHead(
+  router: Router,
+  routePath: string,
+  handler: (req: Request, res: Response) => unknown,
+): void {
+  router.get(routePath, handler as any);
+  if (typeof (router as unknown as { head?: unknown }).head === 'function') {
+    router.head(routePath, handler as any);
+  }
+}
+
+function sendReadOnlyPayload(
+  req: Request,
+  res: Response,
+  opts: { contentType: string; body: string; disposition?: string },
+): void {
+  const bytes = Buffer.byteLength(opts.body, 'utf8');
+  res.setHeader('Content-Type', opts.contentType);
+  if (opts.disposition) res.setHeader('Content-Disposition', opts.disposition);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Content-Length', String(bytes));
+  if (req.method === 'HEAD') {
+    res.status(200).end();
+    return;
+  }
+  res.status(200).send(opts.body);
+}
 
 /** Load-time-only fallback for frameworks predating ctx.appPackageDir (D10). */
 const LOAD_TIME_PACKAGE_DIR = process.env.OSHAL_APP_PACKAGE_DIR || '';
@@ -111,9 +175,16 @@ export function createFeedsRoutes(ctx: AppContext): Router {
       }
 
       let rows = await readMessages(ctx, sub, limit);
+      const hasFilter = Boolean(req.query?.channel || req.query?.type || req.query?.mood || req.query?.q);
+      let filter: FeedFilter | null = null;
+      if (hasFilter) {
+        try { filter = parseFeedFilter((req.query || {}) as Record<string, unknown>, { defaultLimit: limit, maxLimit: MSG_MAX, strictKeys: false }); }
+        catch { res.status(400).json({ error: 'invalid_feed_filter' }); return; }
+      }
       if (nativeSlack()) {
         const settings = await getFeedSettings(ctx.pool, sub);
-        res.json({ count: rows.length, messages: rows, lastSyncedAt: settings.lastSyncedAt,
+        const out = filter ? filterFeedMessages(rows, filter) : rows;
+        res.json({ count: out.length, messages: out, lastSyncedAt: settings.lastSyncedAt,
           sentimentEnabled: settings.sentimentEnabled, syncViaPost: true });
         return;
       }
@@ -125,12 +196,76 @@ export function createFeedsRoutes(ctx: AppContext): Router {
         maybeSyncOnView(ctx, sub); // warm in the background if stale
       }
       const synced = await getFeedSettings(ctx.pool, sub);
-      res.json({ count: rows.length, messages: rows, lastSyncedAt: synced.lastSyncedAt, sentimentEnabled: synced.sentimentEnabled });
+      const out = filter ? filterFeedMessages(rows, filter) : rows;
+      res.json({ count: out.length, messages: out, lastSyncedAt: synced.lastSyncedAt, sentimentEnabled: synced.sentimentEnabled });
     } catch (err: any) {
       logger.error({ err }, 'feeds messages failed');
       res.status(500).json({ error: err.message });
     }
   });
+
+  const guardExport = (req: Request, res: Response): { sub: string; filter: FeedFilter } | null => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    const sub = callerSub(req);
+    if (!sub) { res.status(401).json({ error: 'not authenticated' }); return null; }
+    if (hasOverrideHeader(req.headers as Record<string, unknown>)) {
+      res.status(400).json({ error: 'caller_override_refused' });
+      return null;
+    }
+    try {
+      return { sub, filter: parseFeedFilter((req.query || {}) as Record<string, unknown>, { defaultLimit: MSG_MAX, maxLimit: MSG_MAX, strictKeys: true }) };
+    } catch {
+      res.status(400).json({ error: 'invalid_feed_filter' });
+      return null;
+    }
+  };
+
+  /** GET/HEAD /api/feeds/export.csv — read-only formula-safe CSV attachment of the caller's filtered messages. */
+  registerGetAndHead(router, '/export.csv', async (req: Request, res: Response) => {
+    const g = guardExport(req, res);
+    if (!g) return;
+    try {
+      if (!(await slackConnected(ctx, g.sub))) {
+        res.status(409).json({ error: 'not connected', detail: SLACK_NOT_CONNECTED, connectUrl: '/api/connect/slack/start' });
+        return;
+      }
+      const rows = filterFeedMessages(await readMessages(ctx, g.sub, g.filter.limit), g.filter);
+      sendReadOnlyPayload(req, res, {
+        contentType: 'text/csv; charset=utf-8',
+        disposition: 'attachment; filename="feeds-messages.csv"',
+        body: messagesToCsv(rows),
+      });
+    } catch (err: any) {
+      logger.error({ err }, 'feeds CSV export failed');
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  /** GET/HEAD /api/feeds/export.json — read-only structured JSON digest attachment of the caller's filtered messages. */
+  registerGetAndHead(router, '/export.json', async (req: Request, res: Response) => {
+    const g = guardExport(req, res);
+    if (!g) return;
+    try {
+      if (!(await slackConnected(ctx, g.sub))) {
+        res.status(409).json({ error: 'not connected', detail: SLACK_NOT_CONNECTED, connectUrl: '/api/connect/slack/start' });
+        return;
+      }
+      const rows = filterFeedMessages(await readMessages(ctx, g.sub, g.filter.limit), g.filter);
+      const settings = await getFeedSettings(ctx.pool, g.sub);
+      const payload = buildFeedDigestPayload(rows, { filter: g.filter, lastSyncedAt: settings.lastSyncedAt || null });
+      sendReadOnlyPayload(req, res, {
+        contentType: 'application/json; charset=utf-8',
+        disposition: 'attachment; filename="feeds-digest.json"',
+        body: `${JSON.stringify(payload, null, 2)}\n`,
+      });
+    } catch (err: any) {
+      logger.error({ err }, 'feeds JSON export failed');
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  registerFeedsSummaryRoutes(router, ctx, guardExport);
 
   /** GET /api/feeds/settings — the caller's feed settings. */
   router.get('/settings', async (req: Request, res: Response) => {
@@ -182,6 +317,119 @@ export function createFeedsRoutes(ctx: AppContext): Router {
   });
 
   return router;
+}
+
+/** Register read-only channel and top-voices summary/attachment routes with GET and HEAD parity. */
+function registerFeedsSummaryRoutes(
+  router: Router,
+  ctx: AppContext,
+  guardExport: (req: Request, res: Response) => { sub: string; filter: FeedFilter } | null,
+): void {
+  const loadFiltered = async (req: Request, res: Response) => {
+    const g = guardExport(req, res);
+    if (!g) return null;
+    if (!(await slackConnected(ctx, g.sub))) {
+      res.status(409).json({ error: 'not connected', detail: SLACK_NOT_CONNECTED, connectUrl: '/api/connect/slack/start' });
+      return null;
+    }
+    const rows = filterFeedMessages(await readMessages(ctx, g.sub, g.filter.limit), g.filter);
+    const settings = await getFeedSettings(ctx.pool, g.sub);
+    return { rows, filter: g.filter, lastSyncedAt: settings.lastSyncedAt || null };
+  };
+
+  registerGetAndHead(router, '/summary', async (req: Request, res: Response) => {
+    try {
+      const data = await loadFiltered(req, res);
+      if (!data) return;
+      const payload = summarizeFeedChannels(data.rows, { filter: data.filter, lastSyncedAt: data.lastSyncedAt });
+      sendReadOnlyPayload(req, res, {
+        contentType: 'application/json; charset=utf-8',
+        body: JSON.stringify(payload),
+      });
+    } catch (err: any) {
+      logger.error({ err }, 'feeds summary failed');
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  registerGetAndHead(router, '/channels/export.csv', async (req: Request, res: Response) => {
+    try {
+      const data = await loadFiltered(req, res);
+      if (!data) return;
+      const payload = summarizeFeedChannels(data.rows, { filter: data.filter, lastSyncedAt: data.lastSyncedAt });
+      sendReadOnlyPayload(req, res, {
+        contentType: 'text/csv; charset=utf-8',
+        disposition: 'attachment; filename="feeds-channels.csv"',
+        body: channelSummaryToCsv(payload),
+      });
+    } catch (err: any) {
+      logger.error({ err }, 'feeds channels CSV export failed');
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  registerGetAndHead(router, '/channels/export.json', async (req: Request, res: Response) => {
+    try {
+      const data = await loadFiltered(req, res);
+      if (!data) return;
+      const payload = summarizeFeedChannels(data.rows, { filter: data.filter, lastSyncedAt: data.lastSyncedAt });
+      sendReadOnlyPayload(req, res, {
+        contentType: 'application/json; charset=utf-8',
+        disposition: 'attachment; filename="feeds-channels.json"',
+        body: `${JSON.stringify(buildChannelsJsonExport(payload), null, 2)}\n`,
+      });
+    } catch (err: any) {
+      logger.error({ err }, 'feeds channels JSON export failed');
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  registerGetAndHead(router, '/voices/summary', async (req: Request, res: Response) => {
+    try {
+      const data = await loadFiltered(req, res);
+      if (!data) return;
+      const payload = summarizeFeedVoices(data.rows, { filter: data.filter, lastSyncedAt: data.lastSyncedAt });
+      sendReadOnlyPayload(req, res, {
+        contentType: 'application/json; charset=utf-8',
+        body: JSON.stringify(payload),
+      });
+    } catch (err: any) {
+      logger.error({ err }, 'feeds voices summary failed');
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  registerGetAndHead(router, '/voices/export.csv', async (req: Request, res: Response) => {
+    try {
+      const data = await loadFiltered(req, res);
+      if (!data) return;
+      const payload = summarizeFeedVoices(data.rows, { filter: data.filter, lastSyncedAt: data.lastSyncedAt });
+      sendReadOnlyPayload(req, res, {
+        contentType: 'text/csv; charset=utf-8',
+        disposition: 'attachment; filename="feeds-voices.csv"',
+        body: voicesSummaryToCsv(payload),
+      });
+    } catch (err: any) {
+      logger.error({ err }, 'feeds voices CSV export failed');
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  registerGetAndHead(router, '/voices/export.json', async (req: Request, res: Response) => {
+    try {
+      const data = await loadFiltered(req, res);
+      if (!data) return;
+      const payload = summarizeFeedVoices(data.rows, { filter: data.filter, lastSyncedAt: data.lastSyncedAt });
+      sendReadOnlyPayload(req, res, {
+        contentType: 'application/json; charset=utf-8',
+        disposition: 'attachment; filename="feeds-voices.json"',
+        body: `${JSON.stringify(payload, null, 2)}\n`,
+      });
+    } catch (err: any) {
+      logger.error({ err }, 'feeds voices JSON export failed');
+      res.status(500).json({ error: err.message });
+    }
+  });
 }
 
 /** Read the indexed feed for a user, newest-first, in the shape the surface expects. */

@@ -21,7 +21,7 @@ function comments(list){if(!Array.isArray(list)||list.length>COMMENT_LIMITS.thre
 function renderSettings(value) {
  const {MUSIC_CHOICES, ASPECT_CHOICES, FORMAT_CHOICES} = renderTypes;
  exact(value, ['voiceover','music','brandStyle','durationSec','aspect','format']);
- if (!MUSIC_CHOICES.includes(value.music) || !['my-brand','oshal'].includes(value.brandStyle)
+ if (!MUSIC_CHOICES.includes(value.music) || (value.brandStyle !== 'my-brand' && value.brandStyle !== 'oshal')
      || !ASPECT_CHOICES.includes(value.aspect) || !FORMAT_CHOICES.includes(value.format)) {
   fail(400, 'source_invalid_render_settings');
  }

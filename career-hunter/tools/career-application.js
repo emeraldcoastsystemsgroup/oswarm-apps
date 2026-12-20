@@ -61,7 +61,7 @@
   return String(av?.selectedDeviceName||'').trim();
  }
  let interviewEditing=false,wantDocs=params.get('documents')==='1';
- let job,bank={entries:[]},resumeState={},draft,revision=0,dirty=false,edits=0,pasted='',queuedBehindRun=false,genStartedMs=null,genClockTimer=null,pendingWaitTimer=null,step=params.get('step'),kind='resume',suggested=false,saveTimer,saveChain=Promise.resolve(),pollTimer,genStop,leaving=false,reviewPacket=null,availability=null,preparing=false,acting=false,reviewingHeld=false,previewEpoch=0,approving=false,canConnect=false,assistRun=null,assistCards=[],assistPacket=null,assisting=false,assistOther=false,assistTimer,assistShown='',rewrite=null,rewriteTimer,renewed=false,postingNote=null,changing=false,batchPanel=null,hold=null,ask=null,wantFill=params.get('fill')==='1';
+ let job,bank={entries:[]},resumeState={},draft,revision=0,dirty=false,edits=0,pasted='',queuedBehindRun=false,genStartedMs=null,genClockTimer=null,pendingWaitTimer=null,step=params.get('step'),kind='resume',suggested=false,saveTimer,saveChain=Promise.resolve(),pollTimer,genStop,leaving=false,reviewPacket=null,availability=null,preparing=false,acting=false,reviewingHeld=false,previewEpoch=0,approving=false,canConnect=false,assistRun=null,assistCards=[],assistPacket=null,assisting=false,assistOther=false,assistTimer,assistShown='',assistSeenSig='',rewrite=null,rewriteTimer,renewed=false,postingNote=null,changing=false,batchPanel=null,hold=null,ask=null,wantFill=params.get('fill')==='1';
  function resolveGenStartMs(item){
   const active=CareerJobActions.activeGeneration?.(id,item),iso=item?.generation_status?.startedAt||item?.board?.generationDraft?.requestedAt||active?.startedAt||'';
   const ms=Date.parse(String(iso));
@@ -480,6 +480,7 @@
  /** @description The run's state, and under it what the approval said when Career could not read the employer's posting. @returns {string} Markup. */
  function assistView(){
   assistShown=CareerApplyAssist.state(assistRun,assistCards);
+  assistSeenSig=CareerApplyAssist.seenKey?CareerApplyAssist.seenKey(assistRun):'';
   const moving=!!window.CareerApplyAssist?.POLLING.has(assistRun?.status);
   const foot=moving?'':`<footer class="footer"><div class="actions">${btn('← Review documents','step-documents')}${btn('← Change tailoring','tailor')}${btn('Regenerate résumé & cover letter','generate')}</div>${btn('Remove & archive','archive')}</footer>`;
   return assistShown+CareerApplyAssist.unread(postingNote,assistRun)+finishByHandFiles()+foot;
@@ -524,6 +525,8 @@
  }
  /** @description After a render: the receipt of an ended run, and the next read of a moving one. @returns {void} */
  function assistAfter(){
+  const seenHost=document.getElementById('assistSeenHost');
+  if(seenHost&&assistRun&&CareerApplyAssist.mountSeen)CareerApplyAssist.mountSeen(assistRun,seenHost);
   const host=document.getElementById('applyReceiptHost');
   if(host&&assistRun&&!CareerApplyAssist.POLLING.has(assistRun.status))void CareerApplyReceipt.mount(assistRun.id,host);
   if(assistOn()&&CareerApplyAssist.POLLING.has(assistRun.status))assistTimer=setTimeout(watchAssist,3000);
@@ -537,9 +540,36 @@
  /** @description Read the run again; the page is drawn again only when what it shows changed, so a half-typed answer stays. @returns {Promise<void>} */
  async function watchAssist(){
   if(!assistRun)return;clearTimeout(assistTimer);
-  try{assistRun=await CareerApplyAssist.sync(assistRun.id);await readCards();if(assistRun.status==='submitted')await refresh();}catch(error){say(error.message,true);}
-  if(assistOn()&&CareerApplyAssist.state(assistRun,assistCards)===assistShown){if(CareerApplyAssist.POLLING.has(assistRun.status))assistTimer=setTimeout(watchAssist,3000);return;}
+  try{assistRun=await CareerApplyAssist.sync(assistRun.id);await holdingRun();await readCards();if(assistRun.status==='submitted')await refresh();}catch(error){say(error.message,true);}
+  if(assistOn()&&CareerApplyAssist.state(assistRun,assistCards)===assistShown&&(CareerApplyAssist.seenKey?CareerApplyAssist.seenKey(assistRun):'')===assistSeenSig){if(CareerApplyAssist.POLLING.has(assistRun.status))assistTimer=setTimeout(watchAssist,3000);return;}
   render();
+ }
+ /** @description The run that holds the job now, when it is not the one this page drew (a newer approval replaced it). @returns {Promise<void>} */
+ async function holdingRun(){
+  const now=await CareerApplyAssist.latest(id).catch(()=>null);
+  if(now&&now.id!==assistRun.id&&CareerApplyAssist.HOLDING.has(now.status))assistRun=now;
+ }
+ let goingOn=false;
+ /** @description Go on, with Stop and Go on disabled until it answers; the run is read again on refusal so state stays true. */
+ async function goOnOnce(){
+  if(goingOn)return;goingOn=true;
+  root.querySelectorAll('[data-action="assist-stop"],[data-action="assist-go-on"]').forEach(button=>{button.disabled=true;});
+  try{assistRun=await CareerApplyAssist.goOn(assistRun.id);}
+  catch(error){
+   if(error.code==='posting_closed'){
+    try{assistRun=await CareerApplyAssist.latest(id);}catch{}
+    await refresh().catch(()=>{job={...job,status:'dismissed',board:{...job.board,postingCheck:{state:'closed',at:new Date().toISOString()}}};});
+   }else{try{assistRun=await CareerApplyAssist.sync(assistRun.id);}catch{}}
+   goingOn=false;render();throw error;
+  }
+  goingOn=false;render();
+ }
+ /** @description Stop, showing Stopping… with one Stop in flight; draws the run Stop left and true words. */
+ async function stopOnce(){
+  if(CareerApplyAssist.isStopping(assistRun))return;
+  root.querySelectorAll('[data-action="assist-stop"],[data-action="assist-go-on"]').forEach(button=>{button.disabled=true;});
+  say(CareerApplyAssist.STOP_SAID.stopping);
+  const stopped=await CareerApplyAssist.stopOnce(assistRun);assistRun=stopped.run;render();say(stopped.said,!stopped.stopped);
  }
  function focusAsk(key){(document.getElementById('assist-'+(key||ask?.missing?.[0]))||document.querySelector('#assistContactForm input'))?.focus();}
  /** @description Open Approval review or show inline contact ask if the record lacks name or email. @returns {Promise<void>} */
@@ -583,18 +613,8 @@
     // The approval is kept only when it was recorded before the error (binding or starting it failed).
     renewed=false;render();throw Error(error.message+(error.approved?' Your approval is kept; check this application before trying again.':error.kept?'':' Career recorded no approval; check this application before trying again.'));}
    finally{acting=false;}}
-  else if(action==='assist-stop'){assistRun=await CareerApplyAssist.stop(assistRun);render();say('Stopped. Nothing was submitted.');}
-  else if(action==='assist-go-on'){
-   try{assistRun=await CareerApplyAssist.goOn(assistRun.id);render();}
-   catch(error){
-    if(error.code==='posting_closed'){
-     try{assistRun=await CareerApplyAssist.latest(id);}catch{}
-     await refresh().catch(()=>{job={...job,status:'dismissed',board:{...job.board,postingCheck:{state:'closed',at:new Date().toISOString()}}};});
-     render();
-    }
-    throw error;
-   }
-  }
+  else if(action==='assist-stop'){await stopOnce();}
+  else if(action==='assist-go-on'){await goOnOnce();}
   else if(action==='assist-not-sent'){assistRun=await CareerApplyAssist.notSent(assistRun.id);render();say('Marked not sent. Approve it again to fill it in.');}
   else if(action==='assist-other'){assistOther=true;await send();}
   else if(action==='assist-change'){availability=await readComputer();changing=true;render();document.getElementById('assistFromList')?.querySelector('button')?.focus();}

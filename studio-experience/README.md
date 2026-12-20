@@ -25,6 +25,20 @@ Requires core `experience`, `experience-roles`, and migration 185. Review named 
 
 The registered source checks run without deployment data. Source release does not claim installed acceptance.
 
+## 1.1.10 Hardening
+
+- Implemented the catalog-bound fail-closed readiness root (`GET`/`HEAD /`) verifying manifest and all declared Studio UI assets under realpath containment (`503 experience_readiness_unavailable` on tampered/missing files).
+- Refused all 12 canonical caller-identity override headers with `403 caller_override_refused`, enforced strict allowlisted query validation (`400 invalid_query`), emitted RFC-9110 `405 Method Not Allowed` + `Allow: GET, HEAD` on all declared read-only paths, and guaranteed exact UTF-8 `Content-Length` + empty-body `HEAD` parity with `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`.
+- Upgraded `tests/package-contract.test.cjs` to run all 8 role-closure, 4-layout parity, creative-permission, and strict `<= 256` `bindings.http` checks offline with zero skipped tests.
+- Added pure-DOM `.skip-link`, `<main tabindex="-1">`, `:focus-visible`, reduced-motion CSS, and `Escape` dialog focus restoration, verified in headless Chromium at `1440x900` and `412x915`.
+
+## 1.1.9 Hardening
+
+- Exported fail-closed `authorizeExperienceAccess` helper and tightened activation port checks in `routes/experience.js`.
+- Added `X-Content-Type-Options: nosniff` alongside `Cache-Control: private, no-store` on every declared `GET`/`HEAD` Studio asset route.
+- Raised `<= 720px` phone interactive controls (`action`, `nav-button`, `filter-chip`, `suite-chip`, `quiet-link`, `segmented button`, `layout-picker`, `icon-button`, `pin-button`) to `>= 44px` touch targets with `16px` mobile inputs in `ui/full-swarm.css`.
+- Registered unit, HTTP header, catalog closure, and headless Chromium (`1440x900` & `412x915`) tests in `tests/test-lab.yaml`.
+
 <!-- oshal-rating:start -->
 ## Models and requirements
 

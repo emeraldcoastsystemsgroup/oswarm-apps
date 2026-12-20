@@ -2,8 +2,8 @@
   'use strict';
   const BASE = '/api/scene-studio';
   const $ = (id) => document.getElementById(id);
-  const state = { projects: [], project: null, detail: null, caps: null, viewer: null, filePath: '', epoch: 0, pollTimer: null, busy: false, acting: null, previewShown: '', fileBaseline: '', listed: false, pendingFirst: null };
-  let projectRead = 0, appliedProjectRead = 0;
+  const state = { projects: [], project: null, detail: null, caps: null, viewer: null, viewerKind: null, gltfMod: null, filePath: '', epoch: 0, pollTimer: null, busy: false, acting: null, previewShown: '', fileBaseline: '', listed: false, pendingFirst: null };
+  let projectRead = 0, appliedProjectRead = 0, listRead = 0, appliedListRead = 0;
   /** The three things New makes. */
   const TYPES = [
     { key: 'scene3d', label: '3D scene', note: 'Ground, sun and camera, ready to build on', icon: 'scene', kind: 'godot', template: '3d', title: 'Untitled scene' },
@@ -129,7 +129,10 @@
   // ── Projects ────────────────────────────────────────────────────────────
 
   async function loadProjects() {
+    const request = ++listRead;
     const out = await api('GET', '/projects');
+    if (request < appliedListRead) return;
+    appliedListRead = request;
     state.projects = out.projects || [];
     state.listed = true;
     renderProjectList();
@@ -168,6 +171,29 @@
     from.value = blenders.some(project => project.projectId === chosen) ? chosen : '';
   }
 
+  /** Deterministically sort visible projects by the chosen sort option. */
+  function sortVisibleProjects(items, sortKey) {
+    const ms = (p) => { const v = Date.parse(p.updatedAt || ''); return Number.isFinite(v) ? v : 0; };
+    return [...items].sort((a, b) => {
+      if (sortKey === 'updated_asc') return ms(a) - ms(b) || a.title.localeCompare(b.title);
+      if (sortKey === 'title_asc') return a.title.localeCompare(b.title) || ms(b) - ms(a);
+      if (sortKey === 'revision_desc') return (Number(b.revision) || 0) - (Number(a.revision) || 0) || ms(b) - ms(a);
+      return ms(b) - ms(a) || a.title.localeCompare(b.title);
+    });
+  }
+
+  /** Synchronize native portfolio CSV/JSON export links with active search, kind, and sort controls. */
+  function syncCatalogExportLinks(q, kind, sortKey) {
+    const qs = new URLSearchParams();
+    if (kind) qs.set('kind', kind);
+    if (q) qs.set('q', q);
+    if (sortKey && sortKey !== 'updated_desc') qs.set('sort', sortKey);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    const csvEl = $('export-catalog-csv'), jsonEl = $('export-catalog-json');
+    if (csvEl) csvEl.href = `${BASE}/catalog/export.csv${suffix}`;
+    if (jsonEl) jsonEl.href = `${BASE}/catalog/export.json${suffix}`;
+  }
+
   /** The first screen: the three types with nothing saved, else the projects newest first with one New. */
   function renderHome() {
     const open = !!state.project, none = !state.projects.length;
@@ -176,7 +202,27 @@
     $('home-list').hidden = open || none;
     $('new-project').hidden = !open;
     if (open || none) return;
-    $('home-cards').replaceChildren(...state.projects.map((p) => el('button', { type: 'button', className: 'scene-card', onclick: opener(p.projectId) }, [
+    const rawQ = String($('project-search')?.value || '').trim();
+    const q = rawQ.toLowerCase();
+    const kind = String($('project-kind-filter')?.value || '').trim().toLowerCase();
+    const sortKey = String($('project-sort')?.value || 'updated_desc').trim().toLowerCase();
+    syncCatalogExportLinks(rawQ, kind, sortKey);
+    const visible = sortVisibleProjects(state.projects.filter((p) => {
+      if (kind && p.kind !== kind) return false;
+      return !q || `${p.title} ${p.kind}`.toLowerCase().includes(q);
+    }), sortKey);
+    const godotCount = visible.filter((p) => p.kind === 'godot').length;
+    const blenderCount = visible.filter((p) => p.kind === 'blender').length;
+    const sum = $('home-filter-summary');
+    if (sum) {
+      const lead = (q || kind) ? `Showing ${visible.length} of ${state.projects.length} projects` : `${state.projects.length} project${state.projects.length === 1 ? '' : 's'}`;
+      sum.textContent = `${lead} · ${godotCount} Godot · ${blenderCount} Blender`;
+    }
+    if (!visible.length) {
+      $('home-cards').replaceChildren(el('p', { className: 'small muted', text: 'No projects match this filter.' }));
+      return;
+    }
+    $('home-cards').replaceChildren(...visible.map((p) => el('button', { type: 'button', className: 'scene-card', onclick: opener(p.projectId) }, [
       p.preview && p.preview.png ? el('img', { className: 'scene-card-thumb', alt: '', src: p.preview.png + '&t=' + encodeURIComponent(p.preview.at) }) : null,
       el('span', { className: 'scene-card-title', text: p.title }),
       el('span', { className: 'badge ' + p.kind, text: p.kind === 'godot' ? 'Godot game' : 'Blender model' }),
@@ -242,6 +288,10 @@
     if (changed) {
       renderDetail(detail);
       await loadProjects();
+      if (current(intent) && state.filePath && !fileDraft()) {
+        if ((detail.files || []).some((f) => f.path === state.filePath)) await openFile(state.filePath);
+        else { state.filePath = ''; state.fileBaseline = ''; $('file-text').value = ''; $('file-path').value = ''; $('download-file').hidden = true; }
+      }
       if (!force && after.revision !== before.revision) status('Updated to revision ' + after.revision + ' (' + ((detail.revisions[0] || {}).action || 'change') + ')', 'ok');
     }
   }
@@ -268,21 +318,49 @@
   }
 
   function renderFiles(detail) {
+    if (!detail) return;
     const list = $('file-list');
-    list.replaceChildren(...(detail.files || []).map((f) => el('li', { className: f.path === state.filePath ? 'active' : '' }, [
+    const q = String($('file-filter')?.value || '').trim().toLowerCase();
+    const all = detail.files || [];
+    const shown = q ? all.filter((f) => String(f.path || '').toLowerCase().includes(q)) : all;
+    list.replaceChildren(...shown.map((f) => el('li', { className: f.path === state.filePath ? 'active' : '' }, [
       el('span', { className: 'path', text: f.path, title: f.path, onclick: () => openFile(f.path) }),
       el('span', { className: 'small muted', text: formatBytes(f.bytes) }),
     ])));
     const notes = [];
+    if (q) notes.push(`showing ${shown.length} of ${all.length}`);
     if (detail.hidden) notes.push(detail.hidden + ' Godot import files hidden');
     if (detail.more) notes.push(detail.more + ' more not listed');
     $('files-note').textContent = notes.join(' · ');
   }
 
+  function syncProjectExportLinks() {
+    const id = state.project ? encodeURIComponent(state.project.projectId) : '';
+    const q = String($('revision-filter')?.value || '').trim();
+    const revCsv = $('export-revisions-csv');
+    const manJson = $('export-manifest-json');
+    if (revCsv) revCsv.href = id ? `${BASE}/projects/${id}/revisions.csv${q ? `?q=${encodeURIComponent(q)}` : ''}` : '#';
+    if (manJson) manJson.href = id ? `${BASE}/projects/${id}/manifest.json` : '#';
+  }
+
+  function revisionDetailText(detail) {
+    if (!detail) return '';
+    if (typeof detail === 'string') return detail;
+    if (typeof detail === 'object') {
+      return Object.entries(detail).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`).join('; ');
+    }
+    return String(detail);
+  }
+
   function renderRevisions(revisions) {
     const list = $('revision-list');
     const top = state.project ? state.project.revision : 0;
-    list.replaceChildren(...revisions.map((r) => el('li', {}, [
+    const q = String($('revision-filter')?.value || '').trim().toLowerCase();
+    syncProjectExportLinks();
+    const shown = q
+      ? (revisions || []).filter((r) => `r${r.revision} ${r.action || ''} ${revisionDetailText(r.detail)}`.toLowerCase().includes(q))
+      : (revisions || []);
+    list.replaceChildren(...shown.map((r) => el('li', {}, [
       el('span', { className: 'badge', text: 'r' + r.revision }),
       el('span', { text: r.action, style: 'flex:1' }),
       el('span', { className: 'small muted', text: new Date(r.at).toLocaleString() }),
@@ -306,12 +384,35 @@
 
   // ── Preview ─────────────────────────────────────────────────────────────
 
+  function setViewerControls(modeLabel, isGltf) {
+    const badge = $('viewer-mode'), reset = $('viewer-reset'), wire = $('viewer-wireframe');
+    if (badge) { badge.textContent = modeLabel || ''; badge.hidden = !modeLabel; badge.className = 'badge' + (isGltf ? ' ok' : ''); }
+    if (reset) reset.hidden = !isGltf;
+    if (wire) { wire.hidden = !isGltf; wire.setAttribute('aria-pressed', 'false'); }
+  }
+
+  function resetViewerCanvas(kind) {
+    if (state.viewer && state.viewerKind === kind) return $('viewer');
+    if (state.viewer) { try { state.viewer.dispose?.(); } catch {} state.viewer = null; }
+    const old = $('viewer');
+    if (state.viewerKind && old && old.parentNode) {
+      const fresh = document.createElement('canvas');
+      fresh.id = 'viewer';
+      fresh.setAttribute('aria-label', old.getAttribute('aria-label') || 'Interactive 3-D preview');
+      fresh.hidden = old.hidden;
+      old.replaceWith(fresh);
+    }
+    state.viewerKind = kind;
+    return $('viewer');
+  }
+
   function clearPreview() {
     state.previewShown = '';
     $('preview-img').hidden = true;
     $('preview-img').removeAttribute('src');
     $('viewer').hidden = true;
     if (state.viewer) state.viewer.clear();
+    setViewerControls('', false);
     $('preview-info').textContent = '';
   }
 
@@ -326,16 +427,49 @@
     const info = preview.info || {};
     const stale = state.project && preview.revision !== state.project.revision ? ' (older revision — render again)' : '';
     $('preview-info').textContent = 'revision ' + preview.revision + stale + ' · ' + (info.polygons || 0) + ' polygons · camera ' + (info.camera || '?') + (info.autoCamera ? ' (framed automatically)' : '') + ' · ' + (info.seconds || 0) + ' s';
-    const key = preview.png + '|' + preview.at;
+    const key = [preview.png || '', preview.glbUrl || '', preview.stlUrl || '', preview.at || ''].join('|');
     if (state.previewShown === key) return;
     state.previewShown = key;
     const img = $('preview-img');
     img.src = preview.png + '&t=' + encodeURIComponent(preview.at);
     img.hidden = false;
-    if (preview.stlUrl) await loadOrbit(preview.stlUrl, selection());
+    await loadPreviewOrbit(preview, selection());
   }
 
-  async function loadOrbit(url, intent) {
+  async function loadPreviewOrbit(preview, intent) {
+    if (preview.glbUrl) {
+      const ok = await loadGltfOrbit(preview.glbUrl, intent, !preview.stlUrl);
+      if (ok || !current(intent)) return;
+    }
+    if (preview.stlUrl) await loadStlOrbit(preview.stlUrl, intent);
+  }
+
+  async function loadGltfOrbit(url, intent, reportFailure) {
+    try {
+      const res = await fetch(url, { credentials: 'same-origin' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const bytes = await res.arrayBuffer();
+      if (!current(intent)) return false;
+      if (!state.gltfMod) state.gltfMod = await import('/api/scene-studio/assets/gltf-viewer.mjs');
+      if (!current(intent)) return false;
+      const canvas = resetViewerCanvas('gltf');
+      canvas.hidden = false;
+      if (!state.viewer) state.viewer = state.gltfMod.mountGltfViewer(canvas);
+      const loaded = state.viewer.load(bytes);
+      canvas.dataset.viewerBackend = loaded.backend || 'webgl';
+      setViewerControls('glTF colour', true);
+      return true;
+    } catch (e) {
+      if (reportFailure && current(intent)) {
+        $('viewer').hidden = true;
+        setViewerControls('', false);
+        status('3-D view unavailable: ' + e.message, 'bad');
+      }
+      return false;
+    }
+  }
+
+  async function loadStlOrbit(url, intent) {
     try {
       const res = await fetch(url, { credentials: 'same-origin' });
       if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -343,11 +477,15 @@
       if (!current(intent)) return;
       const viewerApi = window.OSHALStlViewer;
       if (!viewerApi || viewerApi.apiVersion !== 1) throw new Error('this Open Swarm core has no shared 3-D viewer');
-      $('viewer').hidden = false;
-      if (!state.viewer) state.viewer = viewerApi.mount($('viewer'));
+      const canvas = resetViewerCanvas('stl');
+      canvas.hidden = false;
+      if (!state.viewer) state.viewer = viewerApi.mount(canvas);
       state.viewer.load(bytes);
+      canvas.dataset.viewerBackend = 'stl-webgl';
+      setViewerControls('STL mesh', false);
     } catch (e) {
       $('viewer').hidden = true;
+      setViewerControls('', false);
       status('3-D view unavailable: ' + e.message, 'bad');
     }
   }
@@ -715,6 +853,13 @@
     $('rename-project').addEventListener('click', renameProject);
     $('delete-project').addEventListener('click', deleteProject);
     $('render-preview').addEventListener('click', renderPreview);
+    $('viewer-reset')?.addEventListener('click', () => state.viewer?.resetView?.());
+    $('viewer-wireframe')?.addEventListener('click', () => {
+      const btn = $('viewer-wireframe');
+      const next = btn.getAttribute('aria-pressed') !== 'true';
+      btn.setAttribute('aria-pressed', String(next));
+      state.viewer?.setWireframe?.(next);
+    });
     $('run-project').addEventListener('click', runProject);
     $('godot-tool').addEventListener('change', showGodotExample);
     $('run-godot-tool').addEventListener('click', callGodotTool);
@@ -725,6 +870,11 @@
     $('upload-file').addEventListener('change', (ev) => { uploadFile(ev.target.files[0]); ev.target.value = ''; });
     $('import-model').addEventListener('click', importModel);
     $('export-project').addEventListener('click', exportProject);
+    $('project-search')?.addEventListener('input', renderHome);
+    $('project-kind-filter')?.addEventListener('change', renderHome);
+    $('project-sort')?.addEventListener('change', renderHome);
+    $('file-filter')?.addEventListener('input', () => renderFiles(state.detail));
+    $('revision-filter')?.addEventListener('input', () => renderRevisions((state.detail && state.detail.revisions) || []));
     window.addEventListener('popstate', () => {
       const actDlg = $('action-sheet');
       if (actDlg && actDlg.open && actDlg._cancelFromPop) actDlg._cancelFromPop();

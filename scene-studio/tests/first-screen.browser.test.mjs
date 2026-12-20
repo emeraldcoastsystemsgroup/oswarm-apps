@@ -283,7 +283,7 @@ test('the blank 2-D Godot starter opens Run without trying a 3-D preview', { tim
   } finally { await context.close(); }
 });
 
-test('with projects the first screen is their list newest first with one New at the bottom right', { timeout: 120000 }, async () => {
+test('with projects the first screen is their list newest first with one New: in the heading row on a desktop, at the bottom right on a phone', { timeout: 120000 }, async () => {
   const { origin, call } = await studio();
   await call('POST', '/projects', { kind: 'blender', template: 'default', title: 'Older model' });
   await new Promise((resolve) => setTimeout(resolve, 20));
@@ -297,8 +297,10 @@ test('with projects the first screen is their list newest first with one New at 
     assert.deepEqual(titles, ['Island Outpost with a long descriptive name', 'Older model']);
     const news = page.locator('button:visible', { hasText: /^\s*\+?\s*New( project)?\s*$/ });
     assert.equal(await news.count(), 1, 'exactly one New on the list screen');
-    const box = await news.boundingBox(), work = await page.locator('.ef-viewport').boundingBox();
-    assert.ok(box.x + box.width > work.x + work.width * 0.75 && box.y + box.height > work.y + work.height * 0.75, 'New sits at the bottom right of the work');
+    const box = await news.boundingBox(), list = await page.locator('#home-list').boundingBox(), head = await page.locator('#home-list > h2').boundingBox();
+    assert.ok(Math.abs(box.y + box.height / 2 - (head.y + head.height / 2)) <= 8 && list.x + list.width - (box.x + box.width) <= 24, 'on a desktop New sits at the right of the Projects heading row ' + JSON.stringify({ box, head, list }));
+    assert.equal(Math.round(box.height), 24, 'New is the skin\'s 24px control');
+    assert.equal(await page.locator('#home-list .scene-card-title').first().evaluate((node) => getComputedStyle(node).fontSize), '12px', 'a project name is 12px');
     await shot(page, 'first-screen-list--light-blue--desktop.png');
     await news.click();
     await page.locator('#new-sheet [data-scene-type="model"]').waitFor();

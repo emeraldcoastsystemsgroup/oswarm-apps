@@ -1,5 +1,9 @@
 # Kalshi Prediction Markets — OSHAL app package
 
+1.10.9 adds `HEAD /api/kalshi/markets/summary` parity, strictly allowlisted query validation and caller-override header rejection across `/markets/summary`, `/markets/export`, and `/alerts/export`, `Cache-Control: private, no-store` with `X-Export-Count` and `Content-Length`, credential-free schema-versioned JSON projections (`oshal.kalshi.markets.v1`, `oshal.kalshi.alerts.v1`), and pure-DOM Scan summary chips, skip-link, and Clear/Escape filter reset without altering any order execution path.
+
+1.10.8 adds read-only category edge breakdown (`GET /api/kalshi/markets/summary`) and native caller-authenticated CSV/JSON research exports (`GET` and `HEAD /api/kalshi/markets/export`, `GET` and `HEAD /api/kalshi/alerts/export`) with `Cache-Control: no-store`, `Content-Disposition: attachment`, plain-word ratings, and spreadsheet formula-injection neutralization, surfaced on the Scan and Alerts tabs without altering any order execution path.
+
 1.6.3 adds the family audience view beside the company one (ADR-164 D6): Jarvis (the Home shell) opens this package's first surface with `?audience=family`, and the shared kit paints the same account-scoped card in the family grammar; the reads and the model are unchanged. Proven by `tests/audience-view.test.cjs` (Test Lab case `audience-view`) and the store's `scripts/audience-views.browser.cjs` over `tests/audience-view.fixture.cjs`, which expects the same card under both audiences.
 
 `?app=kalshi` — find mispriced event contracts on Kalshi (ADR-094). Every open market is

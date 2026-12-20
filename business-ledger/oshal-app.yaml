@@ -1,0 +1,89 @@
+name: business-ledger
+suite: ai-finance
+rating:
+  memoryMb: { low: 32, high: 128, basis: declared }
+  features: []   # no model in the loop (T0)
+displayName: Business Ledger
+description: >-
+  Double-entry books for your business. One book for the company with a separate ledger for each business line
+  inside it, a ready chart of accounts, automatic entries for deposits, invoices, payments, payouts, refunds and
+  materials, monthly closing, and a trial balance, profit and loss and balance sheet per business line or for the
+  whole company. Posted entries are never edited; a correction is a reversing entry.
+version: 1.4.1
+status: active
+scope: person
+guestTier: blocked
+chatBot: oshal-assistant
+theme: light-blue
+
+uses: [application-authorization, test-catalog, app-dependencies]
+authorization: { version: 1, catalog: authorization.yaml }
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: business-ledger
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/business-ledger/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: []
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+migrations:
+  - migrations/001-business-ledger.sql
+  - migrations/002-business-ledger-immutability-and-rls.sql
+
+summary:
+  path: /api/business-ledger/home-summary
+  tilesPointer: /tiles
+  itemsPointer: /items
+
+ui:
+  static:
+    - toolName: business-ledger
+      label: Business Ledger
+      icon: codicon codicon-book
+      iframeUrl: /api/business-ledger/
+      section: top
+
+routes:
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/business-ledger/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/ledger-routes.js
+    factory: createLedgerRoutes
+    mountPath: /api/business-ledger
+    auth: oidc
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/home-summary.js
+    factory: createHomeSummaryRoutes
+    mountPath: /api/business-ledger/home-summary
+    auth: oidc
+    requiresContext: true
+    requiresAi: false

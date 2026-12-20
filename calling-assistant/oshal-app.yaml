@@ -1,7 +1,7 @@
 name: calling-assistant
 displayName: Calling Assistant
 description: Configurable phone tasks with a reusable tool, operator bot, workflow, audio tests and call reports.
-version: 0.1.16
+version: 0.1.18
 suite: ai-productivity
 rating:
   memoryMb: { low: 32, high: 128, basis: declared }

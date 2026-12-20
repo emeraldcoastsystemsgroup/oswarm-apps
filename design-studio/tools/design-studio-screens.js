@@ -5,18 +5,72 @@ window.DesignStudioScreens = (function screens() {
   const when = (iso) => { const d = new Date(iso); return Number.isFinite(d.getTime()) ? d.toLocaleString() : String(iso); };
   const TITLES = { brief: 'Brief', design: 'Design', mechanical: 'Mechanical spec', electrical: 'Electrical and power', sensors: 'Sensors', controller: 'Controller', simulate: 'Simulate and train', fabricate: 'Fabricate', build: 'Build and test' };
 
+  function productState(project) {
+    const total = Array.isArray(project.phases) ? project.phases.length : 0;
+    const closed = Number(project.closedPhases) || 0;
+    if (total > 0 && closed >= total) return 'complete';
+    return closed > 0 ? 'in_progress' : 'open';
+  }
+  function buildProductsExportUrl(format, filters) {
+    const params = new URLSearchParams();
+    params.set('format', format);
+    if (filters.state) params.set('state', filters.state);
+    if (filters.phase) params.set('phase', filters.phase);
+    if (filters.q) params.set('q', filters.q);
+    return `/api/design-studio/projects-export?${params.toString()}`;
+  }
+  function createProductsToolbar(ordered, cards) {
+    const bar = el('div', { class: 'products-toolbar poster wide', id: 'products-toolbar' });
+    const summaryEl = el('p', { class: 'products-summary', id: 'products-summary', role: 'status', 'aria-live': 'polite' });
+    const controls = el('div', { class: 'products-controls' });
+    const searchIn = el('input', { type: 'search', id: 'products-search', placeholder: 'Filter products…', maxlength: '120', 'aria-label': 'Filter products' });
+    const stateSel = el('select', { id: 'products-state-filter', 'aria-label': 'Filter products by progress' });
+    for (const [v, l] of [['', 'All states'], ['open', 'Open'], ['in_progress', 'In progress'], ['complete', 'Complete']]) stateSel.append(el('option', { value: v }, l));
+    const phaseSel = el('select', { id: 'products-phase-filter', 'aria-label': 'Filter products by phase' });
+    phaseSel.append(el('option', { value: '' }, 'All phases'));
+    for (const [k, l] of Object.entries(TITLES)) phaseSel.append(el('option', { value: k }, l));
+    const csvLink = el('a', { class: 'btn', id: 'products-export-csv', href: buildProductsExportUrl('csv', {}) }, 'Export CSV');
+    const jsonLink = el('a', { class: 'btn', id: 'products-export-json', href: buildProductsExportUrl('json', {}) }, 'Export JSON');
+    controls.append(searchIn, stateSel, phaseSel, csvLink, jsonLink);
+    const emptyFiltered = el('p', { class: 'empty wide', id: 'products-no-match', hidden: true }, 'No products match these filters.');
+    bar.append(summaryEl, controls);
+    const sync = () => {
+      const filters = { state: stateSel.value, phase: phaseSel.value, q: searchIn.value.trim() };
+      const needle = filters.q.toLowerCase();
+      let shown = 0, completeCount = 0, inProgressCount = 0, openCount = 0;
+      ordered.forEach((p, idx) => {
+        const st = productState(p);
+        const phaseText = p.phases.map((x) => `${x.kind} ${x.engine}`).join(' ');
+        const hay = `${p.name || ''} ${p.brief?.what || ''} ${phaseText} ${st}`.toLowerCase();
+        const ok = (!filters.state || st === filters.state) && (!filters.phase || p.phases.some((x) => x.kind === filters.phase)) && (!needle || hay.includes(needle));
+        cards[idx].hidden = !ok;
+        if (ok) { shown += 1; if (st === 'complete') completeCount += 1; else if (st === 'in_progress') inProgressCount += 1; else openCount += 1; }
+      });
+      summaryEl.textContent = `${shown} of ${ordered.length} ${ordered.length === 1 ? 'product' : 'products'} · ${completeCount} complete · ${inProgressCount} in progress · ${openCount} open`;
+      emptyFiltered.hidden = shown > 0;
+      csvLink.setAttribute('href', buildProductsExportUrl('csv', filters));
+      jsonLink.setAttribute('href', buildProductsExportUrl('json', filters));
+    };
+    searchIn.addEventListener('input', sync);
+    stateSel.addEventListener('change', sync);
+    phaseSel.addEventListener('change', sync);
+    sync();
+    return { bar, emptyFiltered };
+  }
   // ── Products: posters, the whole poster opens the product ──
   function renderProducts(host, projects) {
     host.textContent = '';
     if (!projects.length) { host.append(el('p', { class: 'empty wide', id: 'products-empty' }, 'No products yet. Press New product: the walkthrough writes the brief and proposes the phase chain; the design partner on the rail works through it with you.')); return; }
     const ordered = projects.slice().sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
-    ordered.forEach((p, i) => {
-      const a = el('a', { class: 'poster', href: `#/product/${encodeURIComponent(p.id)}`, dataset: { product: p.id } });
+    const cards = ordered.map((p, i) => {
+      const a = el('a', { class: 'poster', href: `#/product/${encodeURIComponent(p.id)}`, dataset: { product: p.id, state: productState(p) } });
       a.append(el('p', { class: 'step' }, `${i + 1} · product`), el('h2', null, p.name));
       const fig = el('p', { class: 'figure' }); fig.append(el('span', null, `${p.closedPhases}/${p.phases.length}`), el('small', null, 'phases closed'));
       a.append(fig, el('p', { class: 'stage' }, `${p.brief && p.brief.what ? p.brief.what : 'no brief'} · ${p.phases.map((x) => x.kind).join(' → ')}`), el('p', { class: 'closed' }, `changed ${when(p.updated_at)}`));
-      host.append(a);
+      return a;
     });
+    const { bar, emptyFiltered } = createProductsToolbar(ordered, cards);
+    host.append(bar, ...cards, emptyFiltered);
   }
 
   // ── New product: the proposal list and the brief the form says ──
@@ -73,6 +127,26 @@ window.DesignStudioScreens = (function screens() {
     d.append(ul);
     return d;
   }
+  /** The design's stated print settings (orientation, layer height, supports) from the finished manifest. */
+  function sheetPreview(entry, parts) {
+    const d = el('details', { class: 'files print-sheet-preview', id: `${entry.kind}-sheet-preview` });
+    d.append(el('summary', null, `Print settings (${parts.length} part${parts.length === 1 ? '' : 's'})`));
+    const wrap = el('div', { class: 'sheet-table-wrap' });
+    const tbl = el('table', { class: 'sheet-table' });
+    const thead = el('thead'); const htr = el('tr');
+    for (const h of ['file', 'qty', 'material', 'orientation', 'layer', 'supports']) htr.append(el('th', null, h));
+    thead.append(htr);
+    const tbody = el('tbody');
+    for (const r of parts) {
+      const tr = el('tr');
+      const sup = r.supports === null || r.supports === undefined ? 'not stated' : r.supports ? 'yes' : 'no';
+      const cells = [r.file, String(r.qty), r.material || 'not stated', r.orientation || 'not stated', r.layerHeightMm === null || r.layerHeightMm === undefined ? 'not stated' : `${r.layerHeightMm} mm`, sup];
+      for (const c of cells) tr.append(el('td', null, c));
+      tbody.append(tr);
+    }
+    tbl.append(thead, tbody); wrap.append(tbl); d.append(wrap);
+    return d;
+  }
   function isReasonedClosure(closure, entry) {
     if (!closure) return false;
     if (closure.reasonedOnly === true) return true;
@@ -106,7 +180,7 @@ window.DesignStudioScreens = (function screens() {
     renderStepper(rows);
     rows.forEach(({ entry, view, closure }, i) => {
       const reasoned = isReasonedClosure(closure, entry) || !!view.reasonedOnly;
-      const poster = el('article', { class: `poster${entry.kind === 'build' ? ' wide' : ''}`, id: `poster-${entry.kind}`, dataset: { stage: view.stage || '', engine: entry.engine, closed: closure && !closure.stale ? '1' : '0', reasonedOnly: reasoned ? '1' : '0' } });
+      const poster = el('article', { class: `poster${entry.kind === 'build' ? ' wide' : ''}`, id: `poster-${entry.kind}`, dataset: { stage: view.stage || '', engine: entry.engine, closed: closure && !closure.stale ? '1' : '0', reasonedOnly: reasoned ? '1' : '0', exampleSolve: view.exampleSolve ? '1' : '0' } });
       poster.append(el('p', { class: 'step' }, `${i + 1} · ${TITLES[entry.kind] || entry.kind} · ${entry.engine}`), el('h2', null, TITLES[entry.kind] || entry.kind));
       const fig = el('p', { class: 'figure' }); fig.append(el('span', { id: `${entry.kind}-figure` }, view.figure ? view.figure[0] : '—'), el('small', { id: `${entry.kind}-sub` }, view.figure ? view.figure[1] : ''));
       poster.append(fig, el('p', { class: `stage ${view.tone || ''}`, id: `${entry.kind}-stage`, role: 'status' }, view.line || ''));
@@ -118,6 +192,7 @@ window.DesignStudioScreens = (function screens() {
       const act = el('div', { class: 'act' }); act.append(actionButton(entry, view, closure, onAction));
       if (view.secondary) { const b = el('button', { type: 'button', class: 'btn', id: `act2-${entry.kind}` }, view.secondary.label); b.onclick = () => onAction(entry, view, view.secondary); act.append(b); }
       if (Array.isArray(view.files) && view.files.length) poster.append(filesList(entry, view.files));
+      if (Array.isArray(view.sheetParts) && view.sheetParts.length) poster.append(sheetPreview(entry, view.sheetParts));
       poster.append(act);
       host.append(poster);
     });

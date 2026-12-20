@@ -464,3 +464,21 @@ cases:
     isolation: { mode: disposable, cleanup: Drop the fixture database. }
     limits: { timeoutMs: 120000 }
     installation: never
+
+  - id: export-and-summary
+    name: Category edge breakdown and native CSV/JSON research exports
+    purpose: Verify GET /markets/summary per-category edge breakdown, GET and HEAD /markets/export and /alerts/export native attachments with formula neutralization, caller isolation, and Chromium 1440x900 and 412x915 Scan/Alerts breakdown and download flows.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/kalshi-export-and-summary.test.js] }
+    expected:
+      - GET and HEAD /markets/summary return open market counts grouped by category with plain-word top ratings, Cache-Control private, no-store, X-Export-Count, and Content-Length, and are never shadowed by /markets/:ticker.
+      - GET and HEAD /markets/summary, /markets/export, and /alerts/export reject anonymous callers with 401, reject unknown/duplicate query params and all 6 caller-override headers with 400, neutralize spreadsheet formulas, strip caller subjects/credentials in schema-versioned JSON (oshal.kalshi.markets.v1 and oshal.kalshi.alerts.v1), isolate alerts to the authenticated caller, and send Content-Disposition attachment with Cache-Control private, no-store and X-Export-Count.
+      - In Chromium at 1440x900 and 412x915, the Scan tab renders pure-DOM summary chips, Clear filters with Escape-to-clear, skip-link, the category edge breakdown table, and native market CSV download, and the Alerts tab downloads only the caller's alerts with >=44px tap targets and zero horizontal overflow.
+    prerequisites: [runner:node-test, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures: [tests/kalshi-export-and-summary.test.js]
+      cleanup: Loopback Express servers and headless Chromium contexts are closed in finally blocks.
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never

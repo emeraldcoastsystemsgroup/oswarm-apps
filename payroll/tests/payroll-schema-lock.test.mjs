@@ -72,8 +72,10 @@ test('the lock changes nothing else the bootstrap receives', async () => {
     assert.ok(options.statements.includes(`-- owner rls ${table}.user_sub`), table + ' still gets owner RLS at the chokepoint');
   }
   assert.deepEqual(options.requirements.map((r) => r.table).sort(), [
-    'payroll_ach_events', 'payroll_audit', 'payroll_bank_accounts', 'payroll_company', 'payroll_deduction_elections',
-    'payroll_employees', 'payroll_filings', 'payroll_line_deductions', 'payroll_line_earnings', 'payroll_payments',
-    'payroll_run_lines', 'payroll_runs',
+    'payroll_ach_events', 'payroll_audit', 'payroll_bank_accounts', 'payroll_company', 'payroll_contractor_payments',
+    'payroll_deduction_elections', 'payroll_employees', 'payroll_employer_benefit_plans', 'payroll_filings',
+    'payroll_leave_ledger', 'payroll_leave_policies', 'payroll_line_deductions', 'payroll_line_earnings',
+    'payroll_payments', 'payroll_repayments', 'payroll_run_lines', 'payroll_runs',
+    'payroll_self_service_grants', 'payroll_self_service_stubs', 'payroll_self_service_w2',
   ]);
 });

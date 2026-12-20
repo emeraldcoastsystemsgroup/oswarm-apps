@@ -15,6 +15,7 @@ import { redeemArtifactViaRelay } from '@/shared/artifact-exchange';
 import { BotNodeClient, createRegistryEndpointResolver } from '@/features/agent-management';
 import { executeBotOrInline } from '@/app/routes/inline-bot-execution';
 import { parseTakeoutWatchHistory, type WatchAggregate } from './youtube-takeout';
+import { registerKidLensExportRoutes } from './kid-lens-export';
 import { encryptField } from '@/features/personal-data';
 import {
   MAX_CHILDREN,
@@ -487,6 +488,13 @@ export function createYoutubeKidsRoutes(ctx: AppContext): Router {
   router.get('/status', (req: Request, res: Response) => handleGetStatus(ctx, req, res));
   router.get('/brief', (req: Request, res: Response) => handleGetBrief(ctx, req, res));
   router.post('/brief', (req: Request, res: Response) => handlePostBrief(ctx, req, res));
+  registerKidLensExportRoutes(router, ctx as any, {
+    callerSub,
+    parseChildIdInput,
+    parseStoredAggregate,
+    isActivityStoreAbsent,
+    queryChildrenRowsSafe,
+  });
   router.post('/upload-takeout', raw({ type: '*/*', limit: MAX_UPLOAD }), (req: Request, res: Response) => handleUploadTakeout(ctx, req, res));
   router.post('/import-artifact', (req: Request, res: Response) => handleImportArtifact(ctx, req, res));
   return router;

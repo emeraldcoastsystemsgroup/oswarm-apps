@@ -13,7 +13,7 @@ import { capabilityCache, describeCapabilities } from './scene-capabilities';
 import { registerSceneStudioTools } from './scene-tools';
 
 const logger = createChildLogger({ module: 'scene-studio-routes' });
-const SURFACE_SCRIPTS = ['scene-studio.js', 'editor-foundation-adapter.mjs', 'scene-object-model.mjs'] as const;
+const SURFACE_SCRIPTS = ['scene-studio.js', 'editor-foundation-adapter.mjs', 'scene-object-model.mjs', 'gltf-viewer.mjs'] as const;
 const LOAD_TIME_PACKAGE_DIR = process.env.OSHAL_APP_PACKAGE_DIR || '';
 
 /** @description Resolve the authenticated caller's sub (oidc session, or the mounter's service-rail sub). */

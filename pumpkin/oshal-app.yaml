@@ -15,7 +15,7 @@ description: >-
   control, projector, voice, saved looks, and same-device remote tabs without server writes or
   AI spend; signed-in mode adds owner-scoped cross-device pairing and autonomous pumpkin-bot
   replies.
-version: 1.4.5
+version: 1.4.8
 testing:
   version: 1
   catalog: tests/test-lab.yaml

@@ -26,6 +26,7 @@ import type { Pool } from 'pg';
 import { createChildLogger } from '@/shared/logger';
 import { buildOwnerRlsPolicyStatements, runRuntimeSchemaBootstrap } from '@/shared/services/database';
 import { getTrustedServiceUserSub, hasValidServiceSecret } from '@/shared/middleware/authz';
+import { registerDroneMissionsExportRoutes } from './drone-missions-export';
 import type { AppContext } from '@/app/composition/app-context';
 import {
   DroneService,
@@ -576,6 +577,14 @@ export function createDroneRoutes(ctx: AppContext): Router {
   registerCommands('/fleet/:droneId');   // per-drone (remote nodes + alpha alike)
 
   registerMissionRoutes(router, viewer, pool, drone, audit, showRunner);
+  registerDroneMissionsExportRoutes(router, {
+    viewer,
+    surfaceDir: path.dirname(appHtml),
+    logger,
+    listOwnerMissions: async (ownerSub) => (await pool.query(
+      `SELECT mission_id, name, plan, status, source, created_at, updated_at, last_flown_at
+       FROM drone_missions WHERE user_sub = $1 ORDER BY updated_at DESC LIMIT 50`, [ownerSub])).rows,
+  });
   registerChatRoutes(router, viewer, ctx, pool, store, drone);
 
   return router;
@@ -585,6 +594,15 @@ export function createDroneRoutes(ctx: AppContext): Router {
 
 type Viewer = (fn: (req: Request, res: Response, sub: string) => Promise<void>) => RequestHandler;
 type Audit = (sub: string, command: string, detail: unknown, outcome: 'ok' | 'rejected') => Promise<void>;
+
+/** Allow-list fleet mission metadata on POST /missions so incoming Drone Relay drafts save as status 'draft' without widening arbitrary status writes. */
+function resolveFleetMissionMeta(body: unknown): { source: 'manual' | 'drone-relay'; status: 'draft' | 'ready' } {
+  const b = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+  return {
+    source: b.source === 'drone-relay' ? 'drone-relay' : 'manual',
+    status: b.status === 'draft' ? 'draft' : 'ready',
+  };
+}
 
 function registerMissionRoutes(router: Router, viewer: Viewer, pool: Pool, drone: DroneService, audit: Audit, showRunner: FleetShowRunner): void {
   router.get('/missions', viewer(async (_req, res, sub) => {
@@ -599,9 +617,10 @@ function registerMissionRoutes(router: Router, viewer: Viewer, pool: Pool, drone
     if (isFleetMissionShape(req.body)) {
       const { plan: fleetPlan, errors } = checkFleetDraft(req.body, drone);
       if (!fleetPlan) { res.status(422).json({ error: 'invalid fleet mission', errors }); return; }
+      const { source, status } = resolveFleetMissionMeta(req.body);
       const r = await pool.query(
-        `INSERT INTO drone_missions (user_sub, name, plan, source, status) VALUES ($1,$2,$3,'manual','ready') RETURNING *`,
-        [sub, fleetPlan.name, JSON.stringify(fleetPlan)]);
+        `INSERT INTO drone_missions (user_sub, name, plan, source, status) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+        [sub, fleetPlan.name, JSON.stringify(fleetPlan), source, status]);
       res.json({ mission: r.rows[0] });
       return;
     }

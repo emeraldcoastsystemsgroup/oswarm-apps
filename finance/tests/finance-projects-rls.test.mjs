@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const pkgDir = join(dirname(fileURLToPath(import.meta.url)), '..');
-const LIVE_PORTS = new Set([55432, 55433, 55434]);
+const LIVE_PORTS = new Set([5432, 55432, 55433, 55434, 55438]);
 const TABLES = [
   'oshal_finance_projects',
   'oshal_finance_project_lines',
@@ -68,16 +68,19 @@ async function startDisposablePg() {
     const dbName = `fin_proj_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
     const roleName = `fin_proj_role_${randomUUID().replaceAll('-', '').slice(0, 8)}`;
     const rootAdmin = new Pool({ connectionString: envUrl, max: 2 });
+    rootAdmin.on('error', () => {});
     await waitReady(rootAdmin);
     await rootAdmin.query(`CREATE ROLE ${roleName} LOGIN PASSWORD '${ROLE_PASS}' NOSUPERUSER NOBYPASSRLS`);
     await rootAdmin.query(`CREATE DATABASE ${dbName} OWNER ${roleName}`);
     const dbUrl = new URL(envUrl);
     dbUrl.pathname = `/${dbName}`;
     const admin = new Pool({ connectionString: dbUrl.toString(), max: 2 });
+    admin.on('error', () => {});
     const appUrl = new URL(dbUrl.toString());
     appUrl.username = roleName;
     appUrl.password = ROLE_PASS;
     const appPool = new Pool({ connectionString: appUrl.toString(), max: 4 });
+    appPool.on('error', () => {});
     return {
       admin, appPool, role: roleName,
       cleanup: async () => {
@@ -107,12 +110,14 @@ async function startDisposablePg() {
   assert.ok(!LIVE_PORTS.has(port));
   const common = { host: '127.0.0.1', port, database: 'postgres', connectionTimeoutMillis: 3000, max: 4 };
   const admin = new Pool({ ...common, user: 'postgres', password: 'isolated-fixture-only' });
+  admin.on('error', () => {});
   let appPool;
   try {
     await waitReady(admin);
     await admin.query(`CREATE ROLE ${ROLE} LOGIN PASSWORD '${ROLE_PASS}' NOSUPERUSER NOBYPASSRLS`);
     await admin.query(`GRANT USAGE, CREATE ON SCHEMA public TO ${ROLE}`);
     appPool = new Pool({ ...common, user: ROLE, password: ROLE_PASS });
+    appPool.on('error', () => {});
   } catch (err) {
     await appPool?.end().catch(() => {});
     await admin.end().catch(() => {});
@@ -238,31 +243,28 @@ test('FORCE RLS enforces strict exact-owner read/write/delete isolation and bloc
   });
 });
 
+async function callProjectRoute(sub, key, { body = {}, params = {}, query = {} } = {}) {
+  return withOwner(pgEnv.appPool, sub, async (client) => {
+    const localHandlers = {};
+    const localRec = (v) => (r, h) => { localHandlers[`${v} ${r}`] = h; };
+    mountFinanceProjectsRoutes({ get: localRec('GET'), post: localRec('POST'), patch: localRec('PATCH'), delete: localRec('DELETE') }, client);
+    const res = {
+      statusCode: 200,
+      body: undefined,
+      status(code) { this.statusCode = code; return this; },
+      json(payload) { this.body = payload; return this; },
+    };
+    await localHandlers[key]({ oidc: { user: { sub } }, body, params, query }, res);
+    return res;
+  });
+}
+
 test('finance-projects HTTP routes execute end-to-end against enforcing-role PG 16 with strict isolation', async () => {
   const handlers = {};
   const record = (verb) => (route, handler) => { handlers[`${verb} ${route}`] = handler; };
-  const router = { get: record('GET'), post: record('POST'), patch: record('PATCH'), delete: record('DELETE') };
+  mountFinanceProjectsRoutes({ get: record('GET'), post: record('POST'), patch: record('PATCH'), delete: record('DELETE') }, pgEnv.appPool);
 
-  async function callAs(sub, key, { body = {}, params = {} } = {}) {
-    return withOwner(pgEnv.appPool, sub, async (client) => {
-      const localHandlers = {};
-      const localRec = (v) => (r, h) => { localHandlers[`${v} ${r}`] = h; };
-      mountFinanceProjectsRoutes({ get: localRec('GET'), post: localRec('POST'), patch: localRec('PATCH'), delete: localRec('DELETE') }, client);
-      const res = {
-        statusCode: 200,
-        body: undefined,
-        status(code) { this.statusCode = code; return this; },
-        json(payload) { this.body = payload; return this; },
-      };
-      await localHandlers[key]({ oidc: { user: { sub } }, body, params }, res);
-      return res;
-    });
-  }
-
-  // Silence unused router lint while checking mount works
-  mountFinanceProjectsRoutes(router, pgEnv.appPool);
-
-  const created = await callAs(OWNER_A, 'POST /projects', {
+  const created = await callProjectRoute(OWNER_A, 'POST /projects', {
     body: {
       name: 'PG16 E2E Budget',
       budgetCents: 100000,
@@ -276,7 +278,7 @@ test('finance-projects HTTP routes execute end-to-end against enforcing-role PG 
   const projectId = created.body.project.projectId;
   const emailLineId = created.body.lines[0].lineId;
 
-  const act = await callAs(OWNER_A, 'POST /projects/:id/actuals', {
+  const act = await callProjectRoute(OWNER_A, 'POST /projects/:id/actuals', {
     params: { id: projectId },
     body: { lineId: emailLineId, source: 'email', amountCents: 7500, occurredOn: '2026-11-24', note: 'Live PG test' },
   });
@@ -285,13 +287,25 @@ test('finance-projects HTTP routes execute end-to-end against enforcing-role PG 
   assert.equal(act.body.summary.totalActualCents, 7500);
   assert.equal(act.body.summary.totalVarianceCents, 92500);
 
-  const ownerBSum = await callAs(OWNER_B, 'GET /projects/:id/summary', { params: { id: projectId } });
+  const ownerBSum = await callProjectRoute(OWNER_B, 'GET /projects/:id/summary', { params: { id: projectId } });
   assert.equal(ownerBSum.statusCode, 404);
 
-  const delAct = await callAs(OWNER_A, 'DELETE /projects/:id/actuals/:actualId', {
-    params: { id: projectId, actualId: act.body.actual.actualId },
-  });
+  const actualParams = { id: projectId, actualId: act.body.actual.actualId };
+  const unconfirmedAct = await callProjectRoute(OWNER_A, 'DELETE /projects/:id/actuals/:actualId', { params: actualParams });
+  assert.equal(unconfirmedAct.statusCode, 428);
+  assert.equal(unconfirmedAct.body?.error, 'confirm_required');
+  const ownerBDelAct = await callProjectRoute(OWNER_B, 'DELETE /projects/:id/actuals/:actualId', { params: actualParams, body: { confirm: true } });
+  assert.equal(ownerBDelAct.statusCode, 404);
+  const delAct = await callProjectRoute(OWNER_A, 'DELETE /projects/:id/actuals/:actualId', { params: actualParams, body: { confirm: true } });
   assert.equal(delAct.statusCode, 200);
   assert.equal(delAct.body.summary.totalActualCents, 0);
   assert.equal(delAct.body.summary.totalVarianceCents, 100000);
+
+  const unconfirmedProj = await callProjectRoute(OWNER_A, 'DELETE /projects/:id', { params: { id: projectId } });
+  assert.equal(unconfirmedProj.statusCode, 428);
+  assert.equal(unconfirmedProj.body?.error, 'confirm_required');
+  const ownerBDelProj = await callProjectRoute(OWNER_B, 'DELETE /projects/:id', { params: { id: projectId }, body: { confirm: true } });
+  assert.equal(ownerBDelProj.statusCode, 404);
+  const delProj = await callProjectRoute(OWNER_A, 'DELETE /projects/:id', { params: { id: projectId }, body: { confirm: true } });
+  assert.equal(delProj.statusCode, 200);
 });

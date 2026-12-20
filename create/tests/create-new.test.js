@@ -110,9 +110,12 @@ test('no CDN script, no inline handlers, both pages wear the bundled skin', () =
   for (const source of [page(), home()]) {
     assert.doesNotMatch(source, /<script[^>]*\ssrc\s*=\s*["']https?:/i);
     assert.doesNotMatch(source, /\son[a-z]+\s*=\s*["']/i);
-    assert.match(source, /<html lang="en" data-theme="create">/);
+    assert.match(source, /<html lang="en" data-theme="create"( data-ds-skin="pro")?>/);
     assert.match(source, /href="\/api\/create\/theme\/create\.css"/);
   }
+  // Home is an editor-suite page and wears the professional skin; the old New address only forwards to it.
+  assert.match(home(), /<html lang="en" data-theme="create" data-ds-skin="pro">/);
+  assert.match(home(), /<link rel="stylesheet" href="\/shared\/ui\/css\/pro-suite\.css">/);
 });
 
 test('a studio the person is not provisioned for is locked in the sheet, never opened (ADR-149)', () => {

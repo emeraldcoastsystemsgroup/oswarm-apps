@@ -19,6 +19,7 @@ import type { PortraitOptions } from './portrait-catalog';
 import { withRetries, isTransientVendorError, withTimeout, Semaphore, exportFormat, EXPORT_FORMATS } from './portrait-ops';
 import { formatPortraitSummary, hasSpoofedScope, parseCreateOptions, registerPortraitParityRoutes, resolveOwnedPhotoReference } from './portrait-parity';
 import type { StartGenerationInput } from './portrait-parity';
+import { buildPortraitsJsonExport, filterPortraits, parsePortraitExportFilter, portraitsToCsv, sortPortraits, summarizePortraits } from './portrait-export';
 
 const logger = createChildLogger({ module: 'portrait-studio-routes' });
 
@@ -381,6 +382,18 @@ export function createPortraitStudioRoutes(ctx: AppContext): Router {
     });
   });
 
+  router.get('/gallery-tools-module', (_req, res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
+    res.type('application/javascript');
+    res.sendFile(path.join(surfaceDir, 'portrait-gallery-tools.js'), (err) => {
+      if (err) {
+        logger.error({ err }, 'failed to serve portrait gallery tools module');
+        res.status(404).send('// portrait gallery tools module not found');
+      }
+    });
+  });
+
   /** GET /catalog — style/theme cards for the picker. */
   router.get('/catalog', (_req, res) => {
     res.json(clientCatalog());
@@ -492,6 +505,60 @@ export function createPortraitStudioRoutes(ctx: AppContext): Router {
       res.status(errorStatus(err, 500)).json({ error: 'portrait list failed' });
     }
   });
+
+  /** GET/HEAD /gallery/summary, /gallery/export.csv & /gallery/export.json — read-only caller-scoped gallery catalog summary and exports (1.18.2). */
+  const exportGallery = (format: 'summary' | 'csv' | 'json', forceHead: boolean): RequestHandler => async (req, res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    try {
+      const sub = callerSub(ctx);
+      if (!sub) { res.status(401).json({ error: 'sign in to export your portraits' }); return; }
+      await requirePortraitPermission(ctx, 'read');
+      const parsed = parsePortraitExportFilter(req.query as Record<string, unknown>);
+      if (!parsed.ok) { res.status(400).json({ error: parsed.error, message: parsed.message }); return; }
+      const r = await ctx.pool.query(
+        `SELECT portrait_id, title, mode, style, status, model, cost_usd, created_at, updated_at,
+                (options->>'subjects')::int AS subjects, (source_path IS NOT NULL) AS has_source
+         FROM ps_portraits WHERE user_sub = $1 AND owner_issuer = $2 ORDER BY created_at DESC LIMIT 60`,
+        [sub, callerIssuer(ctx)],
+      );
+      await requirePortraitPermission(ctx, 'read');
+      const allRows = r.rows || [];
+      const filtered = sortPortraits(filterPortraits(allRows, parsed), parsed.sort);
+      const isHead = forceHead || String(req.method || 'GET').toUpperCase() === 'HEAD';
+      let mime = 'application/json; charset=utf-8';
+      let body: string;
+      if (format === 'summary') {
+        body = JSON.stringify({
+          filter: { mode: parsed.mode, status: parsed.status, sort: parsed.sort, q: parsed.q },
+          summary: summarizePortraits(filtered),
+          allSummary: summarizePortraits(allRows),
+          count: filtered.length,
+        });
+      } else if (format === 'csv') {
+        mime = 'text/csv; charset=utf-8';
+        res.setHeader('Content-Disposition', 'attachment; filename="portrait-gallery.csv"');
+        body = portraitsToCsv(filtered);
+      } else {
+        res.setHeader('Content-Disposition', 'attachment; filename="portrait-gallery.json"');
+        body = JSON.stringify(buildPortraitsJsonExport(filtered, parsed), null, 2);
+      }
+      res.setHeader('Content-Type', mime);
+      res.setHeader('Content-Length', String(Buffer.byteLength(body, 'utf8')));
+      if (isHead) { res.status(200).end(); return; }
+      res.status(200).send(body);
+    } catch (err) {
+      logger.error({ err, format }, 'portrait gallery export failed');
+      res.status(errorStatus(err, 500)).json({ error: 'portrait gallery export failed' });
+    }
+  };
+  const bindGallery = (route: string, format: 'summary' | 'csv' | 'json'): void => {
+    router.get(route, exportGallery(format, false));
+    if (typeof router.head === 'function') router.head(route, exportGallery(format, true));
+  };
+  bindGallery('/gallery/summary', 'summary');
+  bindGallery('/gallery/export.csv', 'csv');
+  bindGallery('/gallery/export.json', 'json');
 
   /** GET /readiness — ADR-141 per-user readiness for the Intelligent Career group's "profile
    *  picture" step: done when the caller has at least one finished portrait. Reads only the

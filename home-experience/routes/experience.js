@@ -7,20 +7,29 @@ exports.createExperienceRoutes = createExperienceRoutes;
 const node_fs_1 = __importDefault(require("node:fs"));
 const node_path_1 = __importDefault(require("node:path"));
 const express_1 = require("express");
-/** @description Mount only the declared Home entry and assets; grants and business records are outside this package.
+/** Fail-closed own-scope read check for the Home experience application resource. */
+async function authorizeHome(params) {
+    const actor = params?.actor;
+    const grant = params?.grant;
+    const fields = params?.fields;
+    return Boolean(actor && actor.isActive === true
+        && typeof actor.sub === 'string' && actor.sub.trim()
+        && typeof actor.issuer === 'string' && actor.issuer.trim()
+        && grant && grant.scope === 'own'
+        && Array.isArray(fields) && fields.length === 0);
+}
+/** @description Mount only the declared Home entry, readiness root, and assets; grants and business records are outside this package.
  * @param ctx Trusted package context, including its activation-only authorization port.
  * @returns The package router. */
 function createExperienceRoutes(ctx) {
-    if (!ctx.authorization || !ctx.appPackageDir)
+    if (!ctx || !ctx.authorization || !ctx.appPackageDir)
         throw new Error('Home requires experience hosting and application authorization');
-    ctx.authorization.registerResource('application', {
-        authorize: async ({ actor, grant, fields }) => actor.isActive && Boolean(actor.sub?.trim()) && Boolean(actor.issuer?.trim())
-            && grant.scope === 'own' && fields.length === 0,
-    });
+    ctx.authorization.registerResource('application', { authorize: authorizeHome });
     const root = node_fs_1.default.realpathSync(node_path_1.default.join(ctx.appPackageDir, 'ui'));
     const router = (0, express_1.Router)();
     const send = (filename) => (_req, res) => {
         res.set('Cache-Control', 'private, no-store');
+        res.set('X-Content-Type-Options', 'nosniff');
         try {
             const file = node_fs_1.default.realpathSync(node_path_1.default.join(root, filename));
             if (!file.startsWith(root + node_path_1.default.sep) || !node_fs_1.default.statSync(file).isFile())
@@ -32,6 +41,11 @@ function createExperienceRoutes(ctx) {
             res.status(503).json({ error: 'experience_asset_unavailable' });
         }
     };
+    router.get('/', (_req, res) => {
+        res.set('Cache-Control', 'private, no-store');
+        res.set('X-Content-Type-Options', 'nosniff');
+        res.status(200).json({ ok: true, experience: 'home-experience', entry: '/api/home-experience/app' });
+    });
     router.get('/app', send('index.html'));
     router.get('/assets/config.js', send('config.js'));
     router.get('/assets/home-attention.js', send('home-attention.js'));

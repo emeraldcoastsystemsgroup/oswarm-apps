@@ -23,6 +23,7 @@ import type { AppContext } from '@/app/composition/app-context';
 import { BotNodeClient, createRegistryEndpointResolver } from '@/features/agent-management';
 import { executeBotOrInline } from '@/app/routes/inline-bot-execution';
 import { draftNetwork, networkName, writeWithinXLimit, X_LIMIT } from './social-draft-format';
+import { registerSocialDraftExportRoutes } from './social-drafts-export';
 
 const logger = createChildLogger({ module: 'social-content-routes' });
 
@@ -314,6 +315,7 @@ function mountDrafts(router: Router, ctx: AppContext): void {
       [sub, b.topic || null, b.take || null, b.draft.slice(0, 20000), target]);
     res.json({ ok: true });
   }));
+  registerSocialDraftExportRoutes(router, ctx, authed);
 }
 
 /**

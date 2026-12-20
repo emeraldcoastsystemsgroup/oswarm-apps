@@ -15,6 +15,8 @@ const data_dir_1 = require("./data-dir");
 const model_store_1 = require("./model-store");
 const rebuild_service_1 = require("./rebuild-service");
 const mesh_formats_1 = require("./mesh-formats");
+const part_list_1 = require("./part-list");
+const part_templates_1 = require("./part-templates");
 const logger = (0, logger_1.createChildLogger)({ module: 'cad-studio-model-routes' });
 exports.UPLOAD_LIMITS = Object.freeze({ meshBytes: 64 * 1024 * 1024 });
 const BASE = '/api/cad-studio';
@@ -164,9 +166,16 @@ function createModelRoutes(deps) {
     });
     router.get('/models', async (req, res) => {
         try {
-            res.json({ models: (await (0, model_store_1.listModels)(deps.pool, req.cadSub)).map(publicModel) });
+            const query = (0, part_list_1.parsePartListQuery)(req.query);
+            const { page, total, nextOffset } = (0, part_list_1.selectParts)(await (0, model_store_1.listModels)(deps.pool, req.cadSub), query);
+            const more = nextOffset === null ? null : `${total - nextOffset} more part(s): read again with offset ${nextOffset}, or search by name with q.`;
+            res.json({ models: page.map(query.summary ? part_list_1.partSummary : publicModel), total, offset: query.offset, limit: query.limit, nextOffset, q: query.q || null, more });
         }
         catch (error) {
+            if (error instanceof RangeError) {
+                res.status(400).json({ error: 'invalid_query', message: error.message });
+                return;
+            }
             logger.error({ err: error }, 'List models failed');
             res.status(500).json({ error: 'list_failed' });
         }
@@ -186,12 +195,15 @@ function createModelRoutes(deps) {
         const body = (req.body ?? {});
         let createdId = null;
         try {
-            const rawBase = body.base ?? { kind: 'box', sizeX: 40, sizeY: 40, sizeZ: 20 };
+            const fromTemplate = body.templateId !== undefined ? (0, part_templates_1.buildPartTemplate)(body.templateId, body.templateParams ?? body.params, body.title) : null;
+            const rawBase = fromTemplate ? fromTemplate.base : (body.base ?? { kind: 'box', sizeX: 40, sizeY: 40, sizeZ: 20 });
             let base = (0, feature_contract_1.validateBase)(rawBase);
-            const features = body.features === undefined ? [] : (0, feature_contract_1.validateFeatureList)(body.features);
-            const source = body.source && typeof body.source === 'object' && !Array.isArray(body.source) ? body.source : {};
+            const features = fromTemplate ? fromTemplate.features : (body.features === undefined ? [] : (0, feature_contract_1.validateFeatureList)(body.features));
+            const baseSource = body.source && typeof body.source === 'object' && !Array.isArray(body.source) ? body.source : {};
+            const source = fromTemplate ? { ...baseSource, templateId: fromTemplate.templateId, templateParams: fromTemplate.params } : baseSource;
             const settings = body.settings && typeof body.settings === 'object' && !Array.isArray(body.settings) ? body.settings : {};
-            const stored = await (0, model_store_1.createModel)(deps.pool, req.cadSub, { title: title(body.title, 'Untitled part'), base: base.kind === 'mesh' ? { kind: 'mesh' } : base, features, source, settings });
+            const partTitle = fromTemplate ? fromTemplate.title : title(body.title, 'Untitled part');
+            const stored = await (0, model_store_1.createModel)(deps.pool, req.cadSub, { title: partTitle, base: base.kind === 'mesh' ? { kind: 'mesh' } : base, features, source, settings });
             createdId = stored.model_id;
             let model = stored;
             if (base.kind === 'mesh') {
@@ -450,7 +462,7 @@ function createModelRoutes(deps) {
     });
     router.get('/models/:modelId/artifacts/:key', (req, res) => {
         const model = req.cadModel;
-        const key = req.params.key;
+        const key = String(req.params.key ?? '');
         const derived = Object.prototype.hasOwnProperty.call(DERIVED_MESH_TYPES, key);
         if (!(0, data_dir_1.isArtifactKey)(key) && !derived) {
             res.status(404).json({ error: 'unknown_artifact' });

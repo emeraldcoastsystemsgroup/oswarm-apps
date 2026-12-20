@@ -909,3 +909,248 @@ cases:
       timeoutMs: 120000
       maxMemoryMb: 1024
     installation: never
+  - id: phone-taps
+    name: AI Office phone command ribbon touch targets
+    purpose: Verify AI Office phone command ribbons, format selector, destination chip, and title/subtitle inputs meet >= 44px height with zero page overflow at 412x915 and 1440x900.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-taps.test.cjs
+    expected:
+      - At 412x915 phone, top action ribbon buttons, format select, file action buttons, destination chip, and title/subtitle inputs all measure >= 44px tall with zero horizontal page overflow.
+      - At 1440x900 desktop, AI Office renders cleanly with zero horizontal overflow and zero page errors.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: meeting-recap-hidden
+    name: Meeting Recap hidden attribute cascade
+    purpose: Verify Meeting Recap meeting-recap.css honors [hidden] on #mr-save-files-btn, #mr-open-office-link, #mr-artifacts, and #mr-results-grid with zero horizontal overflow at 412x915 and 1440x900.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/meeting-recap-hidden.test.cjs
+    expected:
+      - At 412x915 phone and 1440x900 desktop, all four [hidden] result/action elements compute display none with zero broken [hidden] elements and zero page errors.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: office-presenter-mode
+    name: Full-screen slide Presenter Mode unit and HTTP route contract
+    purpose: Verify CREATE-TOOL-PRESENTATIONS-10 manifest, authorization.yaml, and deck-builder persona wiring for office-present-deck, parsePresentIntent/formatElapsed helpers, GET /api/presentations/editor/documents/:id/present validation and non-deck/403 refusals, and present-ui.mjs asset serving.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/office/presenter-mode.test.mjs
+    expected:
+      - GET /documents/:id/present returns presentUrl and speaker-notes flags for pptx decks and refuses Word documents, invalid slide indices, and unauthorized callers.
+      - Manifest, authorization.yaml, and persona agree on office-present-deck under existing [document.view, document.read].
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: office-presenter-mode-browser
+    name: Full-screen slide Presenter Mode in Chromium (1440x900 & 412x915 touch)
+    purpose: Prove Present button, ?present=1&slide=N concierge link, desktop keyboard navigation (arrows/Home/End/N/Escape), phone touch swipe, live speaker notes & Up next preview, >=44px tap targets, zero XSS, zero dirty state, and zero horizontal overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/office/presenter-mode-browser.test.mjs
+    expected:
+      - Desktop 1440x900 and phone 412x915 run through a 3-slide presentation with speaker notes, touch swipe, keyboard shortcuts, and concierge ?present=1&slide=2 deep link with zero XSS, zero console errors, and zero horizontal overflow.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Uses an ephemeral loopback server and in-memory fixture pool closed in finally.
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: office-workbook-formulas-csv
+    name: Excel 30-function formula engine and formula-safe CSV export unit and route proof
+    purpose: >-
+      Verify all 30 bounded workbook formula functions (IFERROR, SUMIF, COUNTIF, MEDIAN, INT, MOD,
+      SQRT, POWER, ROUNDUP, ROUNDDOWN, LEN, LEFT, RIGHT, MID, TRIM, UPPER, LOWER, CONCAT and the
+      original 12), evaluated RFC-4180 formula-safe CSV export with optional worksheet selection,
+      non-xlsx refusal, office-export-document csv format parity, and mounted export route headers
+      and 403 permission guards.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/office/workbook-formulas-csv.test.mjs
+    expected:
+      - "All 30 workbook functions compute deterministic values and explicit errors (#DIV/0!, #NUM!, #NAME?, #CYCLE!) without eval."
+      - "GET /documents/:id/export?format=csv and GET /documents/:id/revisions/:revision/content?format=csv stream evaluated formula-safe RFC-4180 CSV with private no-store nosniff attachment headers, support sheet selection, refuse non-xlsx kinds with 400, and refuse denied export callers with 403."
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Uses an ephemeral loopback server and in-memory fixture pool closed in finally.
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: office-workbook-csv-browser
+    name: Excel 30-function live grid and native CSV download in Chromium (1440x900 & 412x915 touch)
+    purpose: >-
+      Verify live Excel workbook evaluation of SUMIF, COUNTIF, MEDIAN, IFERROR, and CONCAT in the
+      real Office grid, Export sheet CSV (.csv) button (with Rich text hidden on xlsx), >=44px tap
+      targets, real native Chromium CSV download with neutralized formula cells, zero console
+      errors, and zero horizontal overflow at desktop and phone viewports.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/office/workbook-csv-browser.test.mjs
+    expected:
+      - Desktop 1440x900 and phone 412x915 render evaluated SUMIF/COUNTIF/IFERROR/CONCAT cells, trigger a real native CSV attachment download with formula-safe cells, meet >=44px button height, and emit zero console errors or horizontal overflow.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Uses an ephemeral loopback server and in-memory fixture pool closed in finally.
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: office-workbook-lookups-csv-import
+    name: Excel 40-function lookup/multi-criteria engine and reviewed RFC-4180 CSV workbook import unit and route proof
+    purpose: >-
+      Verify all 10 new bounded workbook functions (VLOOKUP, HLOOKUP, INDEX, MATCH, AVERAGEIF,
+      SUMIFS, COUNTIFS, SUBSTITUTE, FIND, TEXTJOIN -> 40 total) including exact/approximate lookups
+      and error boundaries, RFC-4180 CSV parsing and importCsv formula-trigger neutralization,
+      leading-zero preservation, NUL-byte/limit refusal, strict non-CSV rejection, retained .csv
+      original MIME, formula-lookups.mjs asset serving, and CONTRACT/persona/authorization parity.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/office/workbook-lookups-csv-import.test.mjs
+    expected:
+      - "All 40 Excel workbook functions compute deterministic results and explicit #N/A, #REF!, #DIV/0!, and #VALUE! errors without eval."
+      - "CSV imports require explicit .csv filename or text/csv Content-Type, neutralize external '=' cells with conversion findings, retain exact original bytes with text/csv MIME, and refuse binary/oversized/non-CSV payloads cleanly."
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Uses an ephemeral loopback server and in-memory fixture pool closed in finally.
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: office-workbook-lookups-csv-import-browser
+    name: Reviewed CSV workbook import and live VLOOKUP/SUMIFS/TEXTJOIN in Chromium (1440x900 & 412x915 touch)
+    purpose: >-
+      Verify uploading a real .csv file through #office-file into #import-review, inspecting
+      formula-neutralization conversion findings, confirming import with >=44px controls, entering
+      live VLOOKUP, SUMIFS, and TEXTJOIN formulas on the imported workbook, saving, and downloading
+      evaluated CSV at 1440x900 desktop and 412x915 touch phone with zero console errors or overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/office/workbook-lookups-csv-import-browser.test.mjs
+    expected:
+      - Desktop 1440x900 and phone 412x915 complete CSV upload, reviewed conversion acceptance, leading-zero preservation, formula neutralization, live VLOOKUP/SUMIFS/TEXTJOIN calculation, save, and native CSV download with >=44px tap targets and zero errors or horizontal overflow.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Uses an ephemeral loopback server and in-memory fixture pool closed in finally.
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: office-workbook-finance-dates-md
+    name: Excel 52-function financial/date/XLOOKUP engine and Markdown (.md) import/export unit and route proof
+    purpose: >-
+      Verify all 12 new bounded workbook functions (XLOOKUP, IFNA, IFS, SWITCH, PMT, PV, FV, NPV,
+      DAYS, DATEDIF, EDATE, EOMONTH -> 52 total), Markdown (.md) export for Word documents and
+      PowerPoint decks (including speaker notes and GFM tables) with explicit 400 refusal on Excel
+      workbooks, reviewed Markdown-to-Word import (.md/.markdown/text/markdown) with conversion
+      findings and original byte retention, formula-extended.mjs asset serving, and CONTRACT/tool/persona parity.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/office/workbook-finance-dates-md.test.mjs
+    expected:
+      - "All 52 Excel workbook functions compute deterministic results and explicit #N/A, #NUM!, #DIV/0!, and #VALUE! errors without eval."
+      - "Markdown export streams text/markdown; charset=utf-8 with private no-store and nosniff for Word and PowerPoint and refuses Excel with 400; Markdown import converts headings, inline bold/italic, lists, and GFM tables into editable Word documents while preserving exact original bytes."
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Uses an ephemeral loopback server and in-memory fixture pool closed in finally.
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: office-workbook-finance-dates-md-browser
+    name: Reviewed Markdown import/export and live XLOOKUP/PMT/EOMONTH formulas in Chromium (1440x900 & 412x915 touch)
+    purpose: >-
+      Verify uploading a real .md file through #office-file into #import-review, accepting conversion
+      findings, downloading Markdown (.md) via the Export sheet, and entering live XLOOKUP, PMT, and
+      EOMONTH formulas in Excel at 1440x900 desktop and 412x915 touch phone with >=44px phone targets
+      and zero console errors or horizontal overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/office/workbook-finance-dates-md-browser.test.mjs
+    expected:
+      - Desktop 1440x900 and phone 412x915 complete Markdown upload, reviewed import, native Markdown (.md) export download, and live Excel XLOOKUP/PMT/EOMONTH evaluation with >=44px phone targets and zero errors or horizontal overflow.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Uses an ephemeral loopback server and in-memory fixture pool closed in finally.
+    limits:
+      timeoutMs: 60000
+    installation: never

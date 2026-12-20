@@ -2,10 +2,20 @@ import { randomUUID } from 'node:crypto';
 import { fail } from './vendor/source-project-store.mjs';
 
 export const STORY_SHAPES = Object.freeze(['16:9', '9:16', '1:1']);
+export const STORY_VOICES = Object.freeze(['narrator-warm', 'storyteller-bright', 'calm-classic', 'playful-kid']);
+export const STORY_CAPTIONS = Object.freeze(['off', 'standard', 'bold-highlight', 'top-banner']);
+export const STORY_MUSIC = Object.freeze(['none', 'gentle-adventure', 'whimsical-piano', 'cozy-lullaby', 'upbeat-wonder']);
+export const STORY_LANGUAGES = Object.freeze(['en', 'es', 'fr', 'de', 'pt', 'it', 'ja']);
+export const DEFAULT_PRODUCTION_OPTIONS = Object.freeze({
+  voice: 'narrator-warm',
+  captions: 'standard',
+  music: 'gentle-adventure',
+  language: 'en',
+});
 export const MIN_SCENES = 1;
 export const MAX_SCENES = 12;
 export const DEFAULT_SCENES = 4;
-const MADE_STATUSES = new Set(['done', 'queued', 'running', 'draft_recorded']);
+const MADE_STATUSES = new Set(['done', 'queued', 'running']);
 
 const SHAPE_ALIASES = Object.freeze({
   '16:9': '16:9',
@@ -121,6 +131,38 @@ export function normalizeSceneCount(value, fallback = DEFAULT_SCENES) {
     fail(400, 'invalid_scene_count');
   }
   return value;
+}
+
+function normalizeChoice(value, allowed, fallback, code) {
+  if (value === undefined || value === null || value === '') return fallback;
+  if (typeof value !== 'string') fail(400, code);
+  const key = value.trim().toLowerCase();
+  if (!allowed.includes(key)) fail(400, code);
+  return key;
+}
+
+export const normalizeVoice = (value, fallback = DEFAULT_PRODUCTION_OPTIONS.voice) =>
+  normalizeChoice(value, STORY_VOICES, fallback, 'invalid_story_voice');
+export const normalizeCaptions = (value, fallback = DEFAULT_PRODUCTION_OPTIONS.captions) =>
+  normalizeChoice(value, STORY_CAPTIONS, fallback, 'invalid_story_captions');
+export const normalizeMusic = (value, fallback = DEFAULT_PRODUCTION_OPTIONS.music) =>
+  normalizeChoice(value, STORY_MUSIC, fallback, 'invalid_story_music');
+export const normalizeLanguage = (value, fallback = DEFAULT_PRODUCTION_OPTIONS.language) =>
+  normalizeChoice(value, STORY_LANGUAGES, fallback, 'invalid_story_language');
+
+export function normalizeProductionOptions(raw = {}, fallback = DEFAULT_PRODUCTION_OPTIONS) {
+  const input = raw && typeof raw === 'object' ? raw : {};
+  return {
+    voice: normalizeVoice(input.voice, fallback.voice),
+    captions: normalizeCaptions(input.captions, fallback.captions),
+    music: normalizeMusic(input.music, fallback.music),
+    language: normalizeLanguage(input.language, fallback.language),
+  };
+}
+
+export function formatProductionSummary(opts) {
+  const p = normalizeProductionOptions(opts);
+  return `voice: ${p.voice} · captions: ${p.captions} · music: ${p.music} · lang: ${p.language}`;
 }
 
 export function findLibraryStory(ref) {

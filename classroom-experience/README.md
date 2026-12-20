@@ -1,5 +1,14 @@
 # Classroom experience
 
+1.0.8 exports fail-closed `authorizeExperienceAccess` and hardens activation port validation in
+`src-routes/experience.ts` / `routes/experience.js`, emits `X-Content-Type-Options: nosniff`
+alongside `Cache-Control: private, no-store` on all Classroom asset responses, aligns `featured`
+apps in `ui/config.js` with the required Classroom bundle (`little-monsters`, `presentations`,
+`circuit-lab`), and raises phone (`<= 700px`) interactive touch targets in `ui/homebase.css` to
+`>= 44px` (`16px` mobile inputs) while keeping desktop unchanged. Proven by
+`tests/experience-hardening.test.cjs` and `tests/experience-surface-browser.test.cjs` (Chromium
+`1440x900` & `412x915`).
+
 Classwork, class schedules and personal learning through existing school roles and roster rules.
 
 Owns the entry, configuration, layout assets and skin. Reuses the established platform rendering and transport; member APIs, authorization, relationships, records and provider credentials remain with their owners.

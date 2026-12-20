@@ -1,5 +1,29 @@
 # Drone Relay
 
+0.5.11 adds strict unknown-query and caller-override header rejection, bearer/PSK/credential redaction across exports, owner-scoped Fleet Readiness Markdown brief downloads (`GET`/`HEAD /api/drone-relay/plans/export.md` with `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `Content-Disposition: attachment`), clickable `#plans-feasibility-chips`, native **Brief** (`#plans-export-md`) link, and keyboard `.skip-link`/`:focus-visible`. Proven by `tests/plan-brief-export-browser.test.cjs` (Test Lab case `plan-brief-export-browser`, Chromium `1440x900` & `412x915`).
+
+0.5.10 adds owner-scoped saved relay-plan summary, allowlisted topology/feasibility/search
+filtering (`topology`, `feasible`, `q`), formula-safe RFC 4180 CSV export, and owner-free JSON
+export routes (`GET /api/drone-relay/plans/summary`, `GET /api/drone-relay/plans/export.csv`,
+`GET /api/drone-relay/plans/export.json` with `HEAD` support, fail-closed `401`/`400`,
+`Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, and
+`Content-Disposition: attachment`), wired to a zero-`innerHTML` sidebar `#plans-tools` filter and
+native CSV/JSON download toolbar (`>= 44px` phone touch targets, zero `URL.createObjectURL`,
+preserving audience-view isolation and sticky Preview/Save layout). Proven by
+`tests/plan-export.test.js` and `tests/plan-export-browser.test.cjs` (Chromium `1440x900` & `412x915`).
+
+0.5.9 delivers the software transport adapter layer for BACKLOG B2: `engine/link-transport.ts`
+defines the uniform `LinkTransport` interface (`send`, `onReceive`, `probe`, `close`), deterministic
+CRC-8 ESP-NOW `<= 250 B` fragmentation and out-of-order reassembly (`fragmentPayload`,
+`FragmentReassembler`), `createEspNowSerialAdapter` over a newline-framed ESP32 serial bridge
+(`TX`/`RX`/`PING`/`PONG`), and `compareProbeToBudget` comparing measured bench RSSI against the
+catalog link budget (with implied empirical path-loss exponent while keeping datasheet catalog
+defaults explicitly flagged unmeasured until physical dual-ESP32 bench capture). Exposed via
+`GET /capabilities` (`linkTransport`), read-only `POST /probe-compare`, and the **Bench link probe
+vs model** card (`#probe-compare-panel`) in `tools/drone-relay.html`. Proven by
+`tests/engine-link-transport.test.js` and `tests/link-transport-browser.test.cjs` (Chromium
+`1440x900` & `412x915`).
+
 0.4.2 adds the family audience view beside the company one (ADR-164 D6): Jarvis (the Home shell) opens this package's first surface with `?audience=family`, and the shared kit paints the same account-scoped card in the family grammar; the reads and the model are unchanged. Proven by `tests/audience-view.test.cjs` (Test Lab case `audience-view`) and the store's `scripts/audience-views.browser.cjs` over `tests/audience-view.fixture.cjs`, which expects the same card under both audiences.
 
 A chain of mini drones that relays commands and telemetry **drone to drone** so that one drone —
@@ -49,11 +73,14 @@ Open `/cockpit/?app=drone-relay`.
 4. **Write it up** — *Design write-up* opens the generated Markdown (budget, chain table, the rules
    as implemented, the last run). *Trace a command to the tip* walks one signed envelope through
    the chain and shows every relay's decision.
-5. **Draft it for Drone Ops** — `POST /api/drone-relay/plans/:id/fleet-mission` with the base's
-   latitude and longitude (the concierge's `relay-fleet-mission-draft`) returns the formation as a
-   Drone Ops fleet-mission draft: every relay and tip to its slot, holding together for one hovering
-   sortie, then home. It is returned, not sent: nothing here can execute it, and getting it into
-   Drone Ops as a draft is still backlog (B6).
+5. **Draft it for Drone Ops** — *Draft in Drone Ops* (`POST /api/drone-relay/plans/:id/fleet-mission`,
+   the concierge's `relay-fleet-mission-draft`) builds a separation-checked Drone Ops fleet-mission
+   draft (every relay and tip to its slot, holding together for one hovering sortie, then home) and
+   hands it to Drone Ops via `send-fleet-draft` (`executes: false`, never flown here).
+6. **Two radios per relay (planning, `0.5.8`)** — optional `radiosPerRelay: 1 | 2` (`#f-radios` in
+   the Radio group) keeps single-radio (`1`) byte-identical and models alternating-channel dual-radio
+   throughput (`2`) with explicit `measured: false` provenance and a three-hop hardware bench warning
+   until B2/B10 bench measurements replace the modeled factor.
 
 The **relay-designer** concierge in the right rail does the same through route-backed tools:
 "I need a drone 1.2 km out on ESP32 radios with six relays — how many hops, and what happens if the
@@ -139,7 +166,9 @@ real page and kit).
 | `engine-lattice` | lattices: the grid over an area at the design hop, feeders, refusals, the assignment rule's reach from every point, the tip's sweep, a loss routed around, the feeder loss it cannot close | `node --test tests/engine-lattice.test.js` |
 | `engine-fleet-draft` | the formation as a Drone Ops fleet-mission draft: geo placement, holds, fleet ids, refusals, nothing sent | `node --test tests/engine-fleet-draft.test.js` |
 | `engine-proxy` | the proxy stamp under the MAC, the command queue bounded by the replay window, the relay role in memory | `node --test tests/engine-proxy.test.js` |
-| `relay-loopback` | the relay role between four node doubles over loopback HTTP: proxy answer, queued command released on link return, stale command dropped | `node --test tests/relay-loopback.test.js` |
+| `relay-loopback` | the relay role between four node doubles over loopback HTTP: ordered inward heartbeat `via` RSSI stamps, proxy answer, queued command released on link return, stale command dropped | `node --test tests/relay-loopback.test.js` |
+| `engine-dual-radio` | optional `radiosPerRelay: 1 \| 2` planning across corridors/trees/lattices with unmeasured bench provenance | `node --test tests/engine-dual-radio.test.js` |
+| `dual-radio-browser` | real Chromium E2E (`1440x900` & `412x915`) for `#f-radios` live throughput preview, unmeasured warning, and `>= 44px` phone taps | `node --test tests/dual-radio-browser.test.cjs` |
 | `surface-parse` | the tile's script parses, ids exist, no markup interpolation | `node --test tests/surface-parse.test.js` |
 | `routes.core` | the compiled routes over loopback HTTP (framework checkout) | `OSHAL_CORE_DIR=/path/to/oshal node --test tests/routes.core.test.js` |
 | `fleetmission.core` | the draft through the drone package's own fleet-mission gate (framework checkout) | `OSHAL_CORE_DIR=/path/to/oshal node --test tests/fleetmission.core.test.js` |

@@ -38,11 +38,12 @@ export function main(root = process.cwd()) {
     join(resolvedRoot, 'scripts', 'security', 'security-ci-contract.test.mjs'),
     join(resolvedRoot, 'scripts', 'security', 'rebuild-store-routes.test.mjs'),
     join(resolvedRoot, 'scripts', 'security', 'run-framework-coupled-tests.test.mjs'),
+    join(resolvedRoot, 'scripts', 'security', 'check-auth-migration-parity.test.mjs'),
   ];
   runGroup(resolvedRoot, 'Little Monsters authorization', littleMonsters, 7);
   runGroup(resolvedRoot, 'Career migration/RLS', careerMigrations, 3);
   runGroup(resolvedRoot, 'D&D owner/RLS', dndOwnerRls, 1);
-  runGroup(resolvedRoot, 'SEC-06 workflow contract', contract, 6);
+  runGroup(resolvedRoot, 'SEC-06 workflow contract', contract, 7);
 }
 
 if (resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {

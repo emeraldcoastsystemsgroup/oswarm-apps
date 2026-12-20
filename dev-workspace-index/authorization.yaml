@@ -20,6 +20,11 @@ bindings:
     - { id: app, method: GET, path: /app, allOf: [app.open] }
     - { id: status, method: GET, path: /status, allOf: [workspace.read] }
     - { id: query, method: GET, path: /query, allOf: [workspace.search] }
+    - { id: documents, method: GET, path: /documents, allOf: [workspace.read] }
+    - { id: summary-head, method: HEAD, path: /summary, allOf: [workspace.read] }
+    - { id: summary-get, method: GET, path: /summary, allOf: [workspace.read] }
+    - { id: export-head, method: HEAD, path: /export, allOf: [workspace.read] }
+    - { id: export-get, method: GET, path: /export, allOf: [workspace.read] }
     - { id: dev-mode-read, method: GET, path: /dev-mode, allOf: [workspace.read] }
     - { id: dev-mode-on, method: POST, path: /dev-mode, allOf: [workspace.devmode] }
     - { id: dev-mode-off, method: DELETE, path: /dev-mode, allOf: [workspace.devmode] }

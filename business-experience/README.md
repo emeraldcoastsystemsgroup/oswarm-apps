@@ -1,5 +1,16 @@
 # Business experience
 
+1.0.8 implements the catalog-bound fail-closed readiness root (`GET`/`HEAD /`), refuses all 12
+canonical caller-identity override headers with `403 caller_override_refused` (`Cache-Control:
+private, no-store`, `X-Content-Type-Options: nosniff`), enforces strict allowlisted query
+validation (`400 invalid_query`), emits RFC-9110 `405 Method Not Allowed` + `Allow: GET, HEAD`
+with exact UTF-8 `Content-Length` and empty-body `HEAD` parity across every declared route, and
+adds pure-DOM `.skip-link`, `<main tabindex="-1">`, `:focus-visible`, full reduced-motion, and
+`Escape` dialog focus restoration polish (building on 1.0.7's fail-closed
+`authorizeExperienceAccess`, aligned `featured` bundle, and `>= 44px` phone touch targets).
+Proven by `tests/experience-hardening.test.cjs` and `tests/experience-surface-browser.test.cjs`
+(Chromium `1440x900` & `412x915`).
+
 Your schedule, projects, documents and explicitly connected business applications.
 
 Owns the entry, configuration, layout assets and skin. Reuses the established platform rendering and transport; member APIs, authorization, relationships, records and provider credentials remain with their owners.

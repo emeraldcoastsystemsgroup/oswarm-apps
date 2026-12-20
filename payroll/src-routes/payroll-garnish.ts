@@ -476,6 +476,7 @@ export interface HoursCheckFields {
   medicareCents: number;
   addlMedicareCents: number;
   stateCents: number;
+  localTaxCents?: number;
   rothCents: number;
   otherPostTaxCents: number;
   garnishmentCents: number;
@@ -517,7 +518,7 @@ export function applyOrdersToHoursCheck(
     servedOn: e.servedOn, enteredOn: e.enteredOn, priorityRank: e.priorityRank, levy: e.levy,
   }));
   if (!orders.length) return { applied: [], refusals: [] };
-  const taxes = check.fitCents + check.ssCents + check.medicareCents + check.addlMedicareCents + check.stateCents;
+  const taxes = check.fitCents + check.ssCents + check.medicareCents + check.addlMedicareCents + check.stateCents + (check.localTaxCents || 0);
   const result = allocateGarnishments(orders, {
     ...ctx, disposableCents: check.disposableEarningsCents, healthPremiumCents: check.healthCents,
     cashCents: Math.max(0, check.grossCents - check.tipsCreditedCents - check.healthCents - check.k401Cents - taxes),

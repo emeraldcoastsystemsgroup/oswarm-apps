@@ -220,7 +220,7 @@ function findRecruiters(ctx: OutreachCtx) {
       res.json({ ok: true, ...lastFind, ids, notes: check.state === 'ok' });
     } catch (err) {
       logger.error({ err, userSub }, 'career recruiter finder failed');
-      res.status((err as { status?: number })?.status || 500).json({ error: 'Finding recruiters stopped before it finished. Check your list, then try again.' });
+      res.status((err as { status?: number })?.status || 500).json({ error: 'Finding recruiters stopped before it finished; nothing from this request was saved. Try again.' });
     } finally {
       if (db) { leavePortable(db); db.close(); }
     }

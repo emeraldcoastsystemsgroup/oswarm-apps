@@ -406,3 +406,81 @@ cases:
     isolation: { mode: disposable, cleanup: Close only own browser/server and drop unique fixture database and role; preserve shared Postgres. }
     limits: { timeoutMs: 120000 }
     installation: never
+  - id: hidden-briefs-bar
+    name: Calendar hidden attribute cascade on briefs bar and panel
+    purpose: Verify Calendar review.html honors [hidden] on #briefsBar and #briefPanel with zero leaked [hidden] elements and zero horizontal overflow at 412x915 and 1440x900.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/hidden-briefs-bar.test.cjs] }
+    expected:
+      - At 412x915 phone and 1440x900 desktop, #briefsBar[hidden] and #briefPanel[hidden] compute display none with zero broken [hidden] elements and zero page errors.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: ical-export-conflicts
+    name: RFC 5545 iCalendar export and timed-event conflict detection
+    purpose: Verify RFC 5545 text escaping, UTF-8-safe 75-octet CRLF folding, UTC timed and exclusive-end all-day VEVENT serialization, deterministic timed overlap detection, and 401/400/200 route contracts on GET /export.ics and GET /conflicts.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/ical-export-conflicts.test.cjs] }
+    expected:
+      - Escaping and 75-octet UTF-8 folding round-trip without splitting multi-byte characters.
+      - Overlapping timed events report exact overlap minutes while back-to-back and all-day events report zero conflicts.
+      - GET /export.ics and GET /conflicts enforce 401 authentication, 400 override-header/window guards, and owner-scoped reads.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: ical-export-browser
+    name: Calendar More menu Export .ics and scheduling conflict banner at desktop and phone widths
+    purpose: Drive Calendar review.html over compiled createOwnEventsRoutes in Chromium at 1440x900 and 412x915 to verify .calendar-conflict-banner appears on overlapping days, clears on clean days, and More -> Export month (.ics) meets >= 44px on phone and downloads valid text/calendar output.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/ical-export-browser.test.cjs] }
+    expected:
+      - Overlapping timed events render .calendar-conflict-banner naming both events and overlap minutes; clean days show zero banners.
+      - More -> Export month (.ics) links to /api/calendar/events/export.ics for the active window, returns HTTP 200 text/calendar, and meets >= 44px height on 412x915 phone with zero horizontal overflow or page errors.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: free-slots-export-browser
+    name: Calendar free/busy availability finder, CSV export, and Schedule here workflow
+    purpose: Verify formula-safe CSV export, keyword/source filtering on /export.csv and /export.ics, deterministic working-hour gap calculation on GET /api/calendar/events/free-slots, and the More -> Find open time -> Schedule here Chromium workflow at 1440x900 and 412x915.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/free-slots-export-browser.test.cjs] }
+    expected:
+      - CSV cells neutralize spreadsheet formula prefixes, apply RFC 4180 quoting, and filter cleanly by q and source without SQL writes.
+      - GET /free-slots merges overlapping busy intervals, honors working hours, weekend/all-day toggles, and truncation caps while enforcing 401/400 guards.
+      - At 1440x900 desktop and 412x915 phone, More -> Export month (.csv) downloads a real attachment and More -> Find open time -> Schedule here pre-fills New event with >= 44px controls and zero overflow or page errors.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: agenda-summary-export
+    name: Calendar schedule summary and four-format GET/HEAD attachment export parity
+    purpose: Verify summarizeAgenda, credential-free agendaToJsonBundle, agendaToMarkdown, GET /api/calendar/events/summary owner isolation and filters, and GET/HEAD parity with Cache-Control private no-store, nosniff, Content-Disposition attachment, and exact Content-Length across .ics, .csv, .json, and .md.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/agenda-summary-export.test.cjs] }
+    expected:
+      - Summary metrics, busiest day, and conflict counts match combined events while stripping any non-allowlisted fields from JSON exports.
+      - GET /summary and GET/HEAD /export.{ics,csv,json,md} enforce 401 auth, 400 override-header rejection, owner isolation, and exact attachment headers.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: agenda-summary-export-browser
+    name: Calendar More -> Month summary & export dialog and filtered JSON/MD downloads (desktop & phone)
+    purpose: Drive Calendar review.html in headless Chromium at 1440x900 desktop and 412x915 phone to verify More -> Month summary & export, live keyword/source filtering, >= 44px touch targets, real native .json and .md downloads, View day navigation, and zero horizontal overflow or console errors.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/agenda-summary-export-browser.test.cjs] }
+    expected:
+      - At 1440x900 and 412x915, More -> Month summary & export renders pure-DOM KPI cards, filters cleanly by keyword, downloads real filtered .json and .md attachments, and View day selects that day in the calendar grid with >= 44px tap targets and zero console errors or overflow.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never

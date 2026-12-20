@@ -273,6 +273,16 @@
   .book-sub { font-size: 12px; }
   .book-note { font-size: 11px; color: var(--dim); margin-top: 4px; line-height: 1.4; }
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .kx-export-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 12px; }
+  .kx-export-link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--opaque); color: var(--text); text-decoration: none; font-size: 13px; font-weight: 600; }
+  .kx-export-link:hover { border-color: var(--blue); }
+  .kx-export-link:focus-visible, .kx-scan-clear:focus-visible, .toolbar input:focus-visible, .toolbar select:focus-visible, .toolbar button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .kx-scan-clear { min-height: 44px; min-width: 44px; padding: 0 12px; }
+  .kx-summary-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 6px; }
+  .kx-summary-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--opaque); color: var(--dim); font-size: 12px; font-weight: 600; }
+  .kx-summary-chip strong { color: var(--text); }
+  .skip-link { position: absolute; left: -9999px; top: 8px; z-index: 120; min-height: 44px; padding: 10px 16px; border-radius: 8px; border: 2px solid var(--blue); background: var(--opaque); color: var(--text); font-size: 13px; font-weight: 600; text-decoration: none; }
+  .skip-link:focus { left: 12px; outline: 2px solid var(--blue); outline-offset: 2px; }
   .kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
   .kpi .k { font-size: 11px; color: var(--dim); }
   .kpi .v { font-size: 20px; font-weight: 600; margin-top: 2px; }
@@ -447,6 +457,7 @@ dialog.kx-sheet::backdrop { background: #0009; }
 </style>
 </head>
 <body>
+<a class="skip-link" href="#kx-main">Skip to main content</a>
 <div class="topbar">
   <!-- One app bar (1.10.0). In Today the shell's bar is the app bar: this page puts its search and help icons there and
        hides this row (data-kx-host="cockpit"); standalone, or under any other host, this row is the bar. -->
@@ -476,7 +487,7 @@ dialog.kx-sheet::backdrop { background: #0009; }
     <button type="button" role="menuitem" data-more="settings">Settings</button>
   </div>
 </div>
-<main>
+<main id="kx-main" tabindex="-1">
   <!-- Persistent state warning: shown on every tab when the default connection is the live account,
        because it explains why Bet is disabled on the Scan tab AND why orders are refused. -->
   <div class="warn" id="live-block-banner" style="display:none;font-size:12px;padding:10px 12px;margin-bottom:14px">
@@ -523,6 +534,7 @@ dialog.kx-sheet::backdrop { background: #0009; }
       <!-- Distinct actions, deliberately labelled: Refresh re-reads the stored snapshot (instant);
            Scan now runs one walk inside its own request (POST /scan/run), whether or not a job is on. -->
       <button id="scan-now" title="Run one scan walk now">Scan now</button>
+      <button type="button" id="scan-clear" class="kx-scan-clear" hidden>Clear filters</button>
       <span class="meta" id="counts"></span>
       <span class="spacer"></span>
       <span class="meta" id="scan-freshness"></span>
@@ -542,6 +554,24 @@ dialog.kx-sheet::backdrop { background: #0009; }
     </table></div>
     <div id="empty" style="display:none">No market has an edge right now. The scan passes on every market whose price history does not support an edge after fees; an empty table is the system working, not broken.</div>
     <div id="error" style="display:none"></div>
+    <div class="panel" id="kx-cat-summary-panel" style="margin-top:14px">
+      <h2>Category edge breakdown <span class="meta" style="text-transform:none;font-weight:400">— open walked markets grouped by category</span></h2>
+      <div class="kx-summary-chips" id="kx-summary-chips" role="status" aria-live="polite" aria-label="Category summary counts"></div>
+      <div class="kx-export-bar" aria-label="Export markets">
+        <a id="kx-export-markets-csv" class="kx-export-link" href="/api/kalshi/markets/export?format=csv" download="kalshi-markets.csv">Export markets CSV</a>
+        <a id="kx-export-markets-json" class="kx-export-link" href="/api/kalshi/markets/export?format=json" download="kalshi-markets.json">Export markets JSON</a>
+        <span class="meta" id="kx-cat-summary-meta"></span>
+      </div>
+      <div class="tbl-scroll"><table id="kx-cat-summary-tbl" style="display:none">
+        <thead><tr>
+          <th>Category</th><th class="num">Open</th><th class="num">With edge</th>
+          <th class="num">No edge</th><th class="num">No estimate</th>
+          <th class="num">Best edge</th><th>Top rating</th><th class="num">Volume</th>
+        </tr></thead>
+        <tbody id="kx-cat-summary-rows"></tbody>
+      </table></div>
+      <div class="meta" id="kx-cat-summary-empty">Category counts appear once the scan walks open markets.</div>
+    </div>
   </section>
 
   <!-- ── TAB: Account ── -->
@@ -641,6 +671,10 @@ dialog.kx-sheet::backdrop { background: #0009; }
     <div class="panel">
       <h2>Alert history <span class="meta" style="text-transform:none;font-weight:400">— each market is announced ONCE, the first time it clears your floor</span></h2>
       <div class="meta" id="alert-record" style="margin-bottom:8px"></div>
+      <div class="kx-export-bar" aria-label="Export alerts">
+        <a id="kx-export-alerts-csv" class="kx-export-link" href="/api/kalshi/alerts/export?format=csv" download="kalshi-alerts.csv">Export alerts CSV</a>
+        <a id="kx-export-alerts-json" class="kx-export-link" href="/api/kalshi/alerts/export?format=json" download="kalshi-alerts.json">Export alerts JSON</a>
+      </div>
       <div class="tbl-scroll"><table style="width:100%">
         <thead><tr><th>When</th><th>Market</th><th>Rating</th><th class="num">Net edge</th><th>Outcome</th><th>Since announced</th><th>Sent via</th></tr></thead>
         <tbody id="alert-rows"></tbody>
@@ -855,6 +889,7 @@ dialog.kx-sheet::backdrop { background: #0009; }
       panels[j].hidden = panels[j].getAttribute('data-panel') !== name;
     }
     if (name === 'scorecard') openScorecard();
+    if (name === 'scan') loadCategorySummary();
   }
   function setBadge(id, text, cls) {
     var el = $(id); if (!el) return;
@@ -864,6 +899,8 @@ dialog.kx-sheet::backdrop { background: #0009; }
 
   function render() {
     var q = $('q').value.toLowerCase(), cat = $('f-cat').value, str = $('f-strength').value;
+    var clearBtn = $('scan-clear');
+    if (clearBtn) clearBtn.hidden = !(q || cat || str);
     var order = { monster: 0, strong: 1, playable: 2 };
     var maxOrder = str === 'monster' ? 0 : str === 'strong' ? 1 : str === 'playable' ? 2 : 2;
     var rows = state.hands.filter(function (h) {
@@ -1649,8 +1686,82 @@ dialog.kx-sheet::backdrop { background: #0009; }
     }
     host.querySelectorAll('.kx-chip').forEach(function (chip) { chip.setAttribute('aria-pressed', chip.getAttribute('data-cat') === cur ? 'true' : 'false'); });
   }
+  function syncMarketExportLinks() {
+    var base = new URLSearchParams();
+    var q = $('mk-q') ? $('mk-q').value.trim() : '';
+    var cat = $('mk-cat') ? $('mk-cat').value : '';
+    var verdict = $('mk-verdict') ? $('mk-verdict').value : 'all';
+    var sort = $('mk-sort') ? $('mk-sort').value : 'verdict';
+    if (q) base.set('q', q);
+    if (cat) base.set('category', cat);
+    if (verdict && verdict !== 'all') base.set('verdict', verdict);
+    if (sort && sort !== 'verdict') base.set('sort', sort);
+    [['kx-export-markets-csv', 'csv'], ['kx-export-markets-json', 'json']].forEach(function (pair) {
+      var link = $(pair[0]); if (!link) return;
+      var p = new URLSearchParams(base.toString()); p.set('format', pair[1]);
+      link.setAttribute('href', '/api/kalshi/markets/export?' + p.toString());
+    });
+  }
+  function summaryTd(text, cls) {
+    var td = document.createElement('td');
+    if (cls) td.className = cls;
+    td.textContent = text;
+    return td;
+  }
+  function appendSummaryChip(host, label, value) {
+    var chip = document.createElement('span');
+    chip.className = 'kx-summary-chip';
+    var lbl = document.createElement('span');
+    lbl.textContent = label + ': ';
+    var strong = document.createElement('strong');
+    strong.textContent = value;
+    chip.appendChild(lbl);
+    chip.appendChild(strong);
+    host.appendChild(chip);
+  }
+  function renderSummaryChips(rows, total) {
+    var host = $('kx-summary-chips');
+    if (!host) return;
+    while (host.firstChild) host.removeChild(host.firstChild);
+    if (!rows.length) return;
+    var withEdge = rows.reduce(function (acc, r) { return acc + (Number(r.withEdge) || 0); }, 0);
+    appendSummaryChip(host, 'Categories', count(rows.length));
+    appendSummaryChip(host, 'Open markets', count(total || 0));
+    appendSummaryChip(host, 'With an edge', count(withEdge));
+    appendSummaryChip(host, 'Top category', rows[0].category || 'Unknown');
+  }
+  function renderCategorySummary(data) {
+    var rows = (data && Array.isArray(data.categories)) ? data.categories : [];
+    var tbody = $('kx-cat-summary-rows'), tbl = $('kx-cat-summary-tbl'), empty = $('kx-cat-summary-empty'), meta = $('kx-cat-summary-meta');
+    if (!tbody || !tbl || !empty) return;
+    while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+    rows.forEach(function (c) {
+      var tr = document.createElement('tr');
+      var best = c.bestEdgeCents === null || c.bestEdgeCents === undefined ? '—' : (c.bestEdgeCents >= 0 ? '+' : '−') + Math.abs(c.bestEdgeCents).toFixed(1) + '¢';
+      tr.appendChild(summaryTd(c.category || 'Unknown', ''));
+      tr.appendChild(summaryTd(count(c.total), 'num'));
+      tr.appendChild(summaryTd(count(c.withEdge), c.withEdge > 0 ? 'num edge-pos' : 'num'));
+      tr.appendChild(summaryTd(count(c.noEdge), 'num'));
+      tr.appendChild(summaryTd(count(c.noEstimate), 'num'));
+      tr.appendChild(summaryTd(best, c.bestEdgeCents > 0 ? 'num edge-pos' : 'num'));
+      tr.appendChild(summaryTd(c.bestRating || 'No estimate', ''));
+      tr.appendChild(summaryTd(count(c.totalVolume), 'num'));
+      tbody.appendChild(tr);
+    });
+    renderSummaryChips(rows, data ? data.total : 0);
+    tbl.style.display = rows.length ? '' : 'none';
+    empty.style.display = rows.length ? 'none' : '';
+    if (meta) meta.textContent = rows.length ? count(data.total || 0) + ' open markets across ' + rows.length + (rows.length === 1 ? ' category' : ' categories') : '';
+  }
+  function loadCategorySummary() {
+    return fetch('/api/kalshi/markets/summary', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (d && Array.isArray(d.categories)) renderCategorySummary(d); })
+      .catch(function () { /* keep calm empty state when unavailable */ });
+  }
   function loadMarkets() {
     $('mk-error').style.display = 'none';
+    syncMarketExportLinks();
     return mkJson('/markets?' + mkParams()).then(function (b) {
       mk.rows = b.markets || []; mk.shown = MK_PAGE; mk.generatedAt = b.generatedAt || null; mk.counts = b.counts || {}; mk.total = b.total || 0;
       var sel = $('mk-cat'), cur = sel.value; sel.innerHTML = '<option value="">all categories</option>';
@@ -1675,7 +1786,7 @@ dialog.kx-sheet::backdrop { background: #0009; }
     var gen = p && p.generatedAt;
     if (!gen || !mk.loaded || gen === mk.generatedAt || gen === mk.pendingGen) return;
     mk.pendingGen = gen; mk.why = {};
-    loadMarkets().then(function () { mk.pendingGen = null; });
+    loadMarkets().then(function () { mk.pendingGen = null; loadCategorySummary(); });
   }
   /** @description A new search, category or filter starts the list from its first card. */
   function reloadFromTop() { return loadMarkets().then(function () { if (window.scrollY > 0) window.scrollTo(0, 0); }); }
@@ -1847,7 +1958,20 @@ dialog.kx-sheet::backdrop { background: #0009; }
   $('dlg-confirm').addEventListener('click', submitBet);
   $('dlg-count').addEventListener('input', dlgSummary);
   $('dlg-price').addEventListener('input', dlgSummary);
+  function clearScanFilters() {
+    $('q').value = '';
+    $('f-cat').value = '';
+    $('f-strength').value = '';
+    render();
+  }
   $('q').addEventListener('input', render);
+  $('q').addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Escape') return;
+    if (!$('q').value && !$('f-cat').value && !$('f-strength').value) return;
+    ev.preventDefault();
+    clearScanFilters();
+  });
+  if ($('scan-clear')) $('scan-clear').addEventListener('click', clearScanFilters);
   $('f-cat').addEventListener('change', render);
   $('f-strength').addEventListener('change', render);
   // The account read (status, then portfolio) asks Kalshi live: never under an audience view (ADR-164 D6).
@@ -2072,6 +2196,7 @@ dialog.kx-sheet::backdrop { background: #0009; }
   if (!window.AppView || !AppView.active()) {
     mountAppBar();
     syncFilter();
+    syncMarketExportLinks();
     load();
     loadMarkets();
     loadAlerts();

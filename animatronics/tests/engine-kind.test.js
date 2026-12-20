@@ -223,3 +223,45 @@ test('the kind is vocabulary only — a prop still does not enrol as a node on t
     /kind must be "plant" or "drone"/,
   );
 });
+
+test('native optional data uses the exact host read on every request', async () => {
+  const calls = [];
+  const value = {
+    senses: ['channel-state'], acts: ['pose', 'disarm'], minSafetyClass: 2, confirmExempt: ['disarm'],
+  };
+  const host = { async intent(name, input) {
+    assert.equal(this, host);
+    calls.push({name, input});
+    if (calls.length === 2) throw new Error('fixture actor lost the provider grant');
+    return value;
+  } };
+  const read = E.nativePropVocabularyReader(host);
+  const first = await read();
+  assert.equal(first.ok, true);
+  assert.deepEqual(first.row, {senses: value.senses, acts: value.acts, minSafetyClass: 2});
+  assert.deepEqual([...first.confirmExempt], ['disarm']);
+  assert.equal(E.capabilityManifestFromBinding('test-rig', skull.rig, 1, first).safetyClass, 2);
+  const denied = await read();
+  assert.equal(denied.ok, false);
+  assert.match(denied.reason, /this session/);
+  assert.equal(E.capabilityManifestFromBinding('test-rig', skull.rig, 1, denied), null);
+  assert.equal((await read()).ok, true, 'a later grant must be read again');
+  assert.deepEqual(calls, Array.from({length: 3}, () => ({
+    name: 'package.data.read', input: {provider: 'embodied', name: 'prop-vocabulary'},
+  })));
+  assert.equal(E.nativePropVocabularyReader({}), undefined, 'older source runtime retains its original binding');
+});
+
+test('native optional data refuses an invalid class, name, duplicate or exemption', async () => {
+  const base = {
+    senses: ['channel-state'], acts: ['pose', 'disarm'], minSafetyClass: 1, confirmExempt: ['disarm'],
+  };
+  for (const patch of [
+    {minSafetyClass: 3}, {senses: ['not a sense']}, {acts: ['pose', 'pose']}, {confirmExempt: ['e-stop']},
+  ]) {
+    const read = E.nativePropVocabularyReader({intent: async () => ({...base, ...patch})});
+    const result = await read();
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /invalid prop vocabulary/);
+  }
+});

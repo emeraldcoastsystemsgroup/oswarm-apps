@@ -22,7 +22,7 @@ exports.NIGHTLY_RUN_SECONDS = 1200;
 /** A night with less than this left does not start another run. */
 exports.NIGHTLY_MIN_RUN_SECONDS = 120;
 /** The settings' defaults: the limit comes from the measured seconds a job (docs/settled-scoring-measurement.md). */
-exports.NIGHTLY_SETTLED_DEFAULTS = Object.freeze({ limit: 400, concurrency: 3, band: 6, budgetMinutes: 60 });
+exports.NIGHTLY_SETTLED_DEFAULTS = Object.freeze({ limit: 400, concurrency: 3, band: 6, budgetMinutes: 150 });
 const BOUNDS = Object.freeze({ limit: [1, 2000], concurrency: [1, 3], band: [0, 15], budgetMinutes: [5, 240] });
 const COUNTS = ['keywordMatched', 'scored', 'undecided', 'unreadable', 'failed', 'notReached', 'calls'];
 function clamped(env, name, fallback, [low, high]) {

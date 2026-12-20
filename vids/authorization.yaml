@@ -139,6 +139,42 @@ bindings:
     allOf:
     - app.open
     - legacy.read
+  - id: legacy-jobs-summary
+    method: GET
+    path: /jobs/summary
+    allOf:
+    - app.open
+    - legacy.read
+  - id: legacy-jobs-summary-head
+    method: HEAD
+    path: /jobs/summary
+    allOf:
+    - app.open
+    - legacy.read
+  - id: legacy-jobs-export-csv
+    method: GET
+    path: /jobs/export.csv
+    allOf:
+    - app.open
+    - legacy.read
+  - id: legacy-jobs-export-csv-head
+    method: HEAD
+    path: /jobs/export.csv
+    allOf:
+    - app.open
+    - legacy.read
+  - id: legacy-jobs-export-json
+    method: GET
+    path: /jobs/export.json
+    allOf:
+    - app.open
+    - legacy.read
+  - id: legacy-jobs-export-json-head
+    method: HEAD
+    path: /jobs/export.json
+    allOf:
+    - app.open
+    - legacy.read
   - id: legacy-jobs-dispatch
     method: POST
     path: /jobs

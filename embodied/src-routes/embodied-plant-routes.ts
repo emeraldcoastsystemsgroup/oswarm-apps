@@ -38,6 +38,8 @@ export interface PlantRouteDeps {
   plantOp: (op: string, payload: Record<string, unknown>, timeoutMs: number) => Promise<Record<string, unknown>>;
   /** Remember a certificate for this owner (GET /physics/reports shows it). */
   rememberCertified?: (sub: string, policyFile: string, certificate: PlantCertificate) => void;
+  /** Forget cached plant certificates for one owner's project (Design Studio B18). */
+  forgetCertified?: (sub: string, project: string) => number;
   /** Turn an engine failure into the 503 the rest of the tile uses. */
   physicsFailure: (error: unknown) => { status: number; body: Record<string, unknown> };
 }
@@ -177,6 +179,27 @@ export function serialized(op: PlantRouteDeps['plantOp']): PlantRouteDeps['plant
   };
 }
 
+/** DELETE /physics/plant/reports/:projectId — clear cached certificates and engine plant reports for one deleted product (Design Studio B18). */
+function registerDeleteReports(router: Router, deps: PlantRouteDeps): void {
+  router.delete('/physics/plant/reports/:projectId', async (req: Request, res: Response) => {
+    const sub = deps.withSub(req, res); if (!sub) return;
+    const project = projectOf(req.params.projectId);
+    if (!project) { res.status(400).json({ error: 'bad_project', message: 'projectId must be a valid product id, never pathed' }); return; }
+    const removedCachedCertificates = deps.forgetCertified ? deps.forgetCertified(sub, project) : 0;
+    let engineCleared = false;
+    let removedEngineFiles: string[] = [];
+    try {
+      const out = await deps.plantOp('plant.delete-reports', { session: plantSession(sub, project), project }, PLANT_LOAD_TIMEOUT_MS);
+      engineCleared = true;
+      if (Array.isArray(out.removed)) removedEngineFiles = out.removed.map(String);
+    } catch {
+      // Engine offline or older container without plant.delete-reports: local owner cache is still cleared.
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ deleted: true, project, removedCachedCertificates, engineCleared, removedEngineFiles });
+  });
+}
+
 /**
  * @description Mount the generic plant's routes and the drive catalog on the embodied router.
  * @param router - The package's router. @param deps - Identity, the engine op and the failure shape.
@@ -191,4 +214,5 @@ export function registerPlantPhysicsRoutes(router: Router, deps: PlantRouteDeps)
   registerLoadAndState(router, queued);
   registerTrain(router, queued);
   registerCertify(router, queued);
+  registerDeleteReports(router, queued);
 }

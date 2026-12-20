@@ -1,8 +1,10 @@
 import { $, state, edit, commitDocument, notify, subscribe, handle, api, canEdit } from './editor-state.mjs';
 import { BRAND_ROLES, BRAND_ROLE_LABELS, BRAND_FONTS, validateBrandKit, logoAssetId, applyBrandToProject } from './brand-kit.mjs';
+import { FONT_CATALOG, registerUploadedFonts, registerUploadedFontFace, normalizeFontFamilyName } from './font-library.mjs';
 import { LIMITS } from './model.mjs';
 
 const brand = { kit: null, available: false, logo: null, signature: '' };
+const customFontState = { uploaded: [], loaded: false };
 const BASIC_FONTS = [['sans-serif', 'Sans serif'], ['serif', 'Serif'], ['monospace', 'Monospace']];
 
 /** @description The saved kit, or null when the person has none or may not read it.
@@ -88,17 +90,124 @@ function renderPanel() {
   $('addLogo').hidden = !brand.kit.logo; $('addLogo').disabled = !canEdit() || state.loading || state.saving;
 }
 
-/** @description The Font field's choices: brand faces first, then the basic families, then every Office face; the layer's own face always has an entry.
+/** @description The Font field's choices: uploaded custom fonts first, then brand faces, basic families, and the curated font library; the layer's own face always has an entry.
  * @param {string} current The selected text layer's font family.
  * @returns {{value:string,label:string}[]} Choices for the shared inspector's select. */
 export function fontChoices(current) {
   const kit = brand.kit, brandFaces = kit ? [...new Set([kit.fonts.heading, kit.fonts.body])] : [];
   const label = face => (kit && face === kit.fonts.heading ? `${face} · brand heading` : `${face} · brand body`);
-  const choices = [...brandFaces.map(face => ({ value: face, label: label(face) })),
-    ...BASIC_FONTS.map(([value, text]) => ({ value, label: text })),
-    ...BRAND_FONTS.filter(face => !brandFaces.includes(face)).map(face => ({ value: face, label: face }))];
-  if (current && !choices.some(choice => choice.value === current)) choices.unshift({ value: current, label: current });
+  const seen = new Set();
+  const choices = [];
+  const add = (value, text) => { if (!seen.has(value)) { seen.add(value); choices.push({ value, label: text }); } };
+  for (const font of customFontState.uploaded) add(font.family, `${font.family} · uploaded`);
+  for (const face of brandFaces) add(face, label(face));
+  for (const [value, text] of BASIC_FONTS) add(value, text);
+  for (const entry of FONT_CATALOG) add(entry.family, `${entry.family} · ${entry.category}`);
+  for (const face of BRAND_FONTS) add(face, face);
+  if (current && !seen.has(current)) choices.unshift({ value: current, label: current });
   return choices;
+}
+
+/** Return the caller's currently loaded uploaded custom fonts. */
+export function uploadedFonts() { return customFontState.uploaded.slice(); }
+
+function renderFontsDialog() {
+  const upList = $('uploadedFontsList'), libList = $('builtinFontsList');
+  if (!upList || !libList) return;
+  if (!customFontState.uploaded.length) {
+    const empty = document.createElement('p'); empty.className = 'hint'; empty.textContent = 'No custom fonts uploaded yet.';
+    upList.replaceChildren(empty);
+  } else {
+    upList.replaceChildren(...customFontState.uploaded.map(font => {
+      const row = document.createElement('div'); row.className = 'font-list-row';
+      const name = document.createElement('span'); name.textContent = `${font.family} (${font.format.toUpperCase()})`;
+      name.style.fontFamily = `"${font.family}", sans-serif`;
+      const useBtn = document.createElement('button'); useBtn.type = 'button'; useBtn.textContent = 'Apply';
+      useBtn.disabled = !canEdit();
+      useBtn.onclick = handle(() => applyFontToSelected(font.family));
+      const delBtn = document.createElement('button'); delBtn.type = 'button'; delBtn.textContent = 'Remove';
+      delBtn.disabled = !state.permissions.delete;
+      delBtn.onclick = handle(() => deleteUploadedFont(font.id));
+      row.append(name, useBtn, delBtn);
+      return row;
+    }));
+  }
+  libList.replaceChildren(...FONT_CATALOG.map(entry => {
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'font-catalog-item';
+    btn.textContent = `${entry.family} · ${entry.category}`;
+    btn.style.fontFamily = `"${entry.family}", ${entry.fallback}`;
+    btn.disabled = !canEdit();
+    btn.onclick = handle(() => applyFontToSelected(entry.family));
+    return btn;
+  }));
+}
+
+function applyFontToSelected(family) {
+  const layer = state.project.layers.find(item => item.id === state.selected);
+  if (!layer || layer.type !== 'text') throw new Error('Select a text layer first to apply a font.');
+  if (layer.locked) throw new Error('Unlock this layer before changing its font.');
+  edit({ type: 'update', id: layer.id, patch: { fontFamily: family } });
+  $('fontsDialog')?.close();
+}
+
+async function deleteUploadedFont(fontId) {
+  await api(`/fonts/${encodeURIComponent(fontId)}`, { method: 'DELETE' });
+  customFontState.uploaded = customFontState.uploaded.filter(f => f.id !== fontId);
+  renderFontsDialog(); notify();
+}
+
+async function uploadCustomFont() {
+  const status = $('fontsDialogStatus'), fileInput = $('fontUploadFile'), nameInput = $('fontUploadName'), rights = $('fontUploadRights');
+  const file = fileInput?.files?.[0];
+  if (!file) throw new Error('Choose a .ttf, .otf, .woff, or .woff2 font file first.');
+  if (!rights?.checked) throw new Error('Confirm that you have the right to use this font before uploading.');
+  const fallbackName = file.name.replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9 _-]+/g, ' ').trim();
+  const family = normalizeFontFamilyName(nameInput?.value?.trim() || fallbackName);
+  const form = new FormData();
+  form.append('font', file); form.append('family', family); form.append('rightsConfirmed', 'true');
+  if (status) status.textContent = `Uploading ${family}…`;
+  const { font } = await api('/fonts', { method: 'POST', body: form });
+  await registerUploadedFontFace(font).catch(() => {});
+  customFontState.uploaded = [font, ...customFontState.uploaded.filter(f => f.id !== font.id)];
+  if (nameInput) nameInput.value = '';
+  if (fileInput) fileInput.value = '';
+  if (rights) rights.checked = false;
+  if (status) status.textContent = `Uploaded ${font.family} (${font.format.toUpperCase()}) and loaded it into the editor.`;
+  renderFontsDialog(); notify();
+}
+
+/** @description Load the signed-in person's uploaded custom fonts and register them as FontFaces. */
+export async function loadCustomFonts() {
+  if (!state.fontsEnabled || !state.permissions.read) return;
+  try {
+    const result = await api('/fonts');
+    customFontState.uploaded = Array.isArray(result.uploaded) ? result.uploaded : [];
+    customFontState.loaded = true;
+    await registerUploadedFonts(customFontState.uploaded);
+    renderFontsDialog(); notify();
+  } catch (failure) {
+    console.warn('[Create] Custom fonts are unavailable here; built-in fonts remain available.', failure?.status ?? '');
+  }
+}
+
+/** @description Bind the accessible Manage fonts dialog (#manageFonts / #fontsDialog). */
+export function bindFontsDialog() {
+  const openBtn = $('manageFonts'), dialog = $('fontsDialog');
+  if (!openBtn || !dialog) return;
+  openBtn.onclick = () => {
+    renderFontsDialog();
+    if ($('fontsDialogStatus')) $('fontsDialogStatus').textContent = '';
+    dialog.showModal();
+  };
+  if ($('closeFontsDialog')) $('closeFontsDialog').onclick = () => dialog.close();
+  if ($('uploadFontBtn')) $('uploadFontBtn').onclick = handle(uploadCustomFont);
+  subscribe(() => {
+    const selected = state.project.layers.find(item => item.id === state.selected);
+    openBtn.hidden = !state.fontsEnabled;
+    openBtn.disabled = state.loading || state.saving;
+    if ($('uploadFontBtn')) $('uploadFontBtn').disabled = !canEdit() || !state.fontsEnabled;
+    if (selected?.type === 'text' && dialog.open) renderFontsDialog();
+  });
 }
 
 /** @description Read the kit once per editor visit. A person without brand access, or a failed read,

@@ -10,8 +10,10 @@ description: >-
   that opens its two member applications' screens. Fantasy Football manages your own fantasy
   football team, and Sports Edge follows a team's next game with an odds maker that is graded on
   closing-line value before it may stake anything. Each does its own work and keeps its own data.
-version: 1.0.5
-testing: { version: 1, catalog: tests/test-lab.yaml }
+version: 1.0.7
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
 status: active
 scope: public
 theme: light-blue

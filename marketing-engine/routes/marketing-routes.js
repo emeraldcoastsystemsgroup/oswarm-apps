@@ -54,6 +54,10 @@ const marketing_launch_1 = require("./marketing-launch");
 const marketing_budget_1 = require("./marketing-budget");
 const marketing_attribution_1 = require("./marketing-attribution");
 const marketing_sms_1 = require("./marketing-sms");
+const marketing_actuals_1 = require("./marketing-actuals");
+const marketing_email_events_1 = require("./marketing-email-events");
+const marketing_ads_1 = require("./marketing-ads");
+const marketing_portfolio_export_1 = require("./marketing-portfolio-export");
 // ---------------------------------------------------------------------------
 // Schema + factory
 // ---------------------------------------------------------------------------
@@ -83,6 +87,21 @@ function formatBudgetApprovals(proposals) {
             decline: { method: 'POST', path: `/api/marketing/budget/proposals/${encodeURIComponent(id)}/decide`, body: { decision: 'reject' }, label: 'Decline' },
         };
     });
+}
+function registerFeatureModules(router, ctx) {
+    (0, marketing_audience_1.registerAudienceRoutes)(router, ctx);
+    (0, marketing_compliance_1.registerComplianceRoutes)(router, ctx);
+    (0, marketing_optin_1.registerOptInRoutes)(router, ctx);
+    (0, marketing_broadcast_1.registerBroadcastRoutes)(router, ctx);
+    (0, marketing_sequences_1.registerSequenceRoutes)(router, ctx);
+    (0, marketing_launch_1.registerLaunchRoutes)(router, ctx);
+    (0, marketing_budget_1.registerBudgetRoutes)(router, ctx);
+    (0, marketing_actuals_1.registerActualsRoutes)(router, ctx);
+    (0, marketing_attribution_1.registerAttributionRoutes)(router, ctx);
+    (0, marketing_sms_1.registerSmsRoutes)(router, ctx);
+    (0, marketing_email_events_1.registerEmailEventRoutes)(router, ctx);
+    (0, marketing_ads_1.registerAdsRoutes)(router, ctx);
+    (0, marketing_portfolio_export_1.registerPortfolioExportRoutes)(router, ctx);
 }
 /**
  * @description Route factory for the marketing-engine package (mounted at /api/marketing, oidc,
@@ -124,14 +143,6 @@ function createMarketingRoutes(ctx) {
         res.json({ proposals, approvals: formatBudgetApprovals(proposals) });
     }));
     router.post('/budget/proposals/:id/decide', (0, marketing_support_1.authed)(ctx, marketing_measure_1.decideBudgetProposal));
-    (0, marketing_audience_1.registerAudienceRoutes)(router, ctx);
-    (0, marketing_compliance_1.registerComplianceRoutes)(router, ctx);
-    (0, marketing_optin_1.registerOptInRoutes)(router, ctx);
-    (0, marketing_broadcast_1.registerBroadcastRoutes)(router, ctx);
-    (0, marketing_sequences_1.registerSequenceRoutes)(router, ctx);
-    (0, marketing_launch_1.registerLaunchRoutes)(router, ctx);
-    (0, marketing_budget_1.registerBudgetRoutes)(router, ctx);
-    (0, marketing_attribution_1.registerAttributionRoutes)(router, ctx);
-    (0, marketing_sms_1.registerSmsRoutes)(router, ctx);
+    registerFeatureModules(router, ctx);
     return router;
 }

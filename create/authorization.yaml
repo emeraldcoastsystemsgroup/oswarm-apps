@@ -90,16 +90,38 @@ bindings:
     - { id: projects, method: GET, path: /projects, allOf: [project.view, project.read] }
     - { id: project, method: GET, path: '/projects/:id', allOf: [project.view, project.read] }
     - { id: create-project, method: POST, path: /projects, allOf: [project.view, project.create] }
+    - { id: import-project, method: POST, path: /projects/import, allOf: [project.view, project.create] }
+    - { id: copy-project, method: POST, path: '/projects/:id/copy', allOf: [project.view, project.read, project.create] }
     - { id: save-revision, method: POST, path: '/projects/:id/revisions', allOf: [project.view, project.change] }
     - { id: revisions, method: GET, path: '/projects/:id/revisions', allOf: [project.view, project.read] }
     - { id: revision, method: GET, path: '/projects/:id/revisions/:revision', allOf: [project.view, project.read] }
     - { id: restore-revision, method: POST, path: '/projects/:id/revisions/restore', allOf: [project.view, project.read, project.change] }
     - { id: apply-brand, method: POST, path: '/projects/:id/apply-brand', allOf: [project.view, project.read, project.change, brand.read] }
+    - { id: resize-formats, method: POST, path: '/projects/:id/resize-formats', allOf: [project.view, project.read, project.create] }
+    - { id: list-templates, method: GET, path: /templates, allOf: [project.view] }
+    - { id: create-from-template, method: POST, path: '/templates/:id/projects', allOf: [project.view, project.create] }
+    - { id: place-image, method: POST, path: '/projects/:id/place-image', allOf: [project.view, project.read, project.change] }
+    - { id: remove-background, method: POST, path: '/projects/:id/remove-background', allOf: [project.view, project.read, project.change] }
+    - { id: retouch-image, method: POST, path: '/projects/:id/retouch', allOf: [project.view, project.read, project.change] }
+    - { id: transform-layer, method: POST, path: '/projects/:id/transform-layer', allOf: [project.view, project.read, project.change] }
+    - { id: select-region, method: POST, path: '/projects/:id/select-region', allOf: [project.view, project.read] }
+    - { id: put-active-region, method: PUT, path: '/projects/:id/active-region', allOf: [project.view, project.read] }
+    - { id: get-active-region, method: GET, path: '/projects/:id/active-region', allOf: [project.view, project.read] }
+    - { id: delete-active-region, method: DELETE, path: '/projects/:id/active-region', allOf: [project.view, project.read] }
+    - { id: mask-project-region, method: POST, path: '/projects/:id/mask-region', allOf: [project.view, project.read, project.change] }
     - { id: delete-project, method: DELETE, path: '/projects/:id', allOf: [project.view, project.delete] }
     - { id: export-project, method: GET, path: '/projects/:id/export', allOf: [project.view, project.read, project.export] }
+    - { id: export-project-svg, method: GET, path: '/projects/:id/export-svg', allOf: [project.view, project.read, project.export] }
+    - { id: export-project-image, method: POST, path: '/projects/:id/export-image', allOf: [project.view, project.read, project.export] }
+    - { id: download-project-image, method: GET, path: '/projects/:id/export-image', allOf: [project.view, project.read, project.export] }
+    - { id: list-images, method: GET, path: /project-assets, allOf: [project.view, project.read] }
     - { id: read-image, method: GET, path: '/project-assets/:id', allOf: [project.view, project.read] }
     - { id: upload-image, method: POST, path: /project-assets, allOf: [project.view] }
     - { id: cleanup-images, method: POST, path: /project-assets/cleanup, allOf: [project.view, project.delete] }
+    - { id: list-fonts, method: GET, path: /fonts, allOf: [project.view, project.read] }
+    - { id: upload-font, method: POST, path: /fonts, allOf: [project.view, project.read, project.change] }
+    - { id: read-font-file, method: GET, path: '/fonts/:id/file', allOf: [project.view, project.read] }
+    - { id: delete-font, method: DELETE, path: '/fonts/:id', allOf: [project.view, project.delete] }
     - { id: brand-kit, method: GET, path: /brand-kit, allOf: [project.view, brand.read] }
     - { id: save-brand-kit, method: PUT, path: /brand-kit, allOf: [project.view, brand.change] }
     - { id: delete-brand-kit, method: DELETE, path: /brand-kit, allOf: [project.view, brand.change] }
@@ -110,6 +132,11 @@ bindings:
     - { id: region-edit-cancel, method: POST, path: '/projects/:id/region-edits/:edit/cancel', allOf: [project.view, project.read, project.generate] }
     - { id: region-edit-reject, method: POST, path: '/projects/:id/region-edits/:edit/reject', allOf: [project.view, project.read, project.generate] }
     - { id: region-edit-provider, method: GET, path: /region-edit-provider, allOf: [project.view, project.read, project.generate] }
+    - { id: expand-canvas, method: POST, path: '/projects/:id/expand-canvas', allOf: [project.view, project.read, project.change, project.generate] }
+    - { id: search-stock, method: GET, path: /stock, allOf: [project.view] }
+    - { id: stock-preview, method: GET, path: '/stock/:stockId/preview', allOf: [project.view] }
+    - { id: place-stock, method: POST, path: '/projects/:id/place-stock', allOf: [project.view, project.read, project.change] }
+    - { id: visual-inspect, method: POST, path: '/projects/:id/visual-inspect', allOf: [project.view, project.read] }
     - { id: package-readiness, method: GET, path: /, allOf: [project.view] }
   bots:
     - { id: 992feff6-bda5-4d30-a075-22fd6f4aa9ee, allOf: [project.view, project.read] }
@@ -129,3 +156,30 @@ bindings:
     - { id: create-read-brand-kit, allOf: [project.view, brand.read] }
     - { id: create-update-brand-kit, allOf: [project.view, brand.change] }
     - { id: create-apply-brand, allOf: [project.view, project.read, project.change, brand.read] }
+    - { id: create-resize-formats, allOf: [project.view, project.read, project.create] }
+    - { id: create-list-templates, allOf: [project.view] }
+    - { id: create-from-template, allOf: [project.view, project.create] }
+    - { id: create-list-images, allOf: [project.view, project.read] }
+    - { id: create-place-image, allOf: [project.view, project.read, project.change] }
+    - { id: create-save-copy, allOf: [project.view, project.read, project.create] }
+    - { id: create-delete-project, allOf: [project.view, project.delete] }
+    - { id: create-import-project, allOf: [project.view, project.create] }
+    - { id: create-export-svg, allOf: [project.view, project.read, project.export] }
+    - { id: create-remove-background, allOf: [project.view, project.read, project.change] }
+    - { id: create-select-region, allOf: [project.view, project.read] }
+    - { id: create-export-image, allOf: [project.view, project.read, project.export] }
+    - { id: create-retouch-image, allOf: [project.view, project.read, project.change] }
+    - { id: create-transform-layer, allOf: [project.view, project.read, project.change] }
+    - { id: create-read-region, allOf: [project.view, project.read] }
+    - { id: create-mask-region, allOf: [project.view, project.read, project.change] }
+    - { id: create-list-fonts, allOf: [project.view, project.read] }
+    - { id: create-region-edit-provider, allOf: [project.view, project.read, project.generate] }
+    - { id: create-propose-region-edit, allOf: [project.view, project.read, project.generate] }
+    - { id: create-read-region-edit, allOf: [project.view, project.read] }
+    - { id: create-accept-region-edit, allOf: [project.view, project.change] }
+    - { id: create-reject-region-edit, allOf: [project.view, project.read, project.generate] }
+    - { id: create-cancel-region-edit, allOf: [project.view, project.read, project.generate] }
+    - { id: create-expand-canvas, allOf: [project.view, project.read, project.change, project.generate] }
+    - { id: create-search-stock, allOf: [project.view] }
+    - { id: create-place-stock, allOf: [project.view, project.read, project.change] }
+    - { id: create-inspect-visual, allOf: [project.view, project.read] }

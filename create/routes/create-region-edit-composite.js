@@ -11,6 +11,8 @@ exports.generatedPatch = generatedPatch;
 exports.regionAnchor = regionAnchor;
 exports.compositeRegion = compositeRegion;
 exports.regionPrompt = regionPrompt;
+exports.expandCanvasComposite = expandCanvasComposite;
+exports.expandPrompt = expandPrompt;
 const sharp_1 = __importDefault(require("sharp"));
 const create_project_types_1 = require("./create-project-types");
 /** Context the provider sees around the region: a quarter of its larger side, at least 16 source pixels. */
@@ -151,4 +153,27 @@ function regionPrompt(instruction) {
         'Return one image with exactly the same framing and aspect ratio, with no border, caption, text overlay or watermark.',
     ].join('\n');
 }
-//# sourceMappingURL=create-region-edit-composite.js.map
+/**
+ * @description Normalize a provider's generated expansion image into an exact newWidth x newHeight PNG backdrop.
+ * @param generated - Provider image bytes. @param newWidth - Expanded canvas width. @param newHeight - Expanded canvas height.
+ * @returns Validated PNG bytes bounded by PROJECT_LIMITS.imageBytes.
+ */
+async function expandCanvasComposite(generated, newWidth, newHeight) {
+    const rgba = await generatedPatch(generated, { left: 0, top: 0, width: newWidth, height: newHeight });
+    const png = await (0, sharp_1.default)(rgba, { raw: { width: newWidth, height: newHeight, channels: 4 } }).png().toBuffer();
+    if (png.length > create_project_types_1.PROJECT_LIMITS.imageBytes)
+        throw new create_project_types_1.ProjectError(413, 'project_image_too_large');
+    return png;
+}
+/**
+ * @description Prompt asking the image provider to extend the scene outward across newly added canvas margins.
+ * @param prompt - Optional user guidance. @param added - Pixels added per side.
+ * @returns Prompt text.
+ */
+function expandPrompt(prompt, added) {
+    return [
+        `Extend this scene outward by top=${added.top}px, right=${added.right}px, bottom=${added.bottom}px, left=${added.left}px.`,
+        `Guidance: ${prompt}`,
+        'Match the lighting, colour palette, perspective and texture seamlessly across the extended borders with no border, frame, caption or watermark.',
+    ].join('\n');
+}

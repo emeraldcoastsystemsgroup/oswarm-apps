@@ -1,5 +1,11 @@
 # World Intelligence — OSHAL app package
 
+World 1.5.2 adds tracked subjects catalog summary and read-only attachment exports (`GET`/`HEAD /api/world/entities/summary`, `/api/world/entities/export.csv`, `/api/world/entities/export.json`), upgrades all read-only summary/export routes with 6 caller-override header rejections (`x-user-id`, `x-user-sub`, `x-tenant-id`, `x-forwarded-user`, `x-remote-user`, `x-auth-user`), `Cache-Control: private, no-store`, explicit `Content-Length`, and `HEAD` parity, and upgrades the dashboard with a keyboard skip-link, visible `:focus-visible` outlines, pure-DOM subject rendering, and query-synced `>= 44px` subject CSV/JSON export controls (`#subjTools`, `#exportSubjCsv`, `#exportSubjJson`). Proven by `tests/world-entities-export-browser.test.mjs` (Test Lab case `world-entities-export-browser`).
+
+World 1.5.1 adds Entity graph co-mention search and entity-type filtering (`#graphFilterInput`, `#graphTypeFilter`) plus read-only native attachment exports (`GET /api/world/neighbors/export.csv` and `GET /api/world/neighbors/export.json`) with formula-safe CSV cells, strict query validation, and cold-read retry. Proven by `tests/world-neighbors-export.test.mjs` (Test Lab case `world-neighbors-export`).
+
+World 1.5.0 adds By source search and observed-rating status filtering (`All sources`, `Rated only`, `Insufficient data`) on the dashboard plus read-only native attachment exports (`GET /api/world/sentiment/export.csv` and `GET /api/world/sentiment/export.json`) with formula-safe CSV cells, honest blank rating cells for insufficient-data outlets, strict query validation, and cold-read retry. Proven by `tests/world-export-browser.test.mjs` (Test Lab case `world-export-browser`).
+
 World 1.4.11 restricts Sources & schedules to signed-in operators. On-demand pulls and the retained Activity row show the result, including partial coverage, zero new records, and records still pending.
 
 ## Sources and schedules (1.4.0)

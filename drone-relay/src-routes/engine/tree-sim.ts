@@ -1,5 +1,6 @@
 
 import { type ChainPlan, type ChainSpec, type TreePlan, hopMarginDb } from './chain';
+import { type LossChannel, createLossChannel } from './loss-model';
 import { decideLocal } from './node-policy';
 import { type Pt, distance, lanePaths, pathLength, pointAt } from './path';
 import type { BranchMetrics, DroneRole, DroneState, Frame, HopSample, Scenario, SimDrone, SimEvent, SimMetrics, SimResult } from './relay-sim';
@@ -45,6 +46,7 @@ interface TreeWorld {
   metrics: SimMetrics;
   branchMetrics: BranchMetrics[];
   topo: Topology;
+  channel: LossChannel | null;
 }
 
 /** The chain's own constants: one launch per interval, restored within two metres. */
@@ -110,8 +112,9 @@ function linkPass(w: TreeWorld): HopSample[] {
     const prev = w.topo.inner.get(d.id) ?? null;
     const dist = distance(prev ? posOf(w, prev) : w.lanes[0][0], posOf(w, d));
     const margin = hopMarginDb(w.spec, w.plan, dist);
-    const ok = dist <= w.plan.hardRangeM;
-    hops.push({ from: prev ? prev.id : 'base', to: d.id, distanceM: round1(dist), marginDb: margin, ok });
+    const fromId = prev ? prev.id : 'base';
+    const ok = w.channel ? w.channel.deliver(fromId, d.id, margin) : dist <= w.plan.hardRangeM;
+    hops.push({ from: fromId, to: d.id, distanceM: round1(dist), marginDb: margin, ok });
     d.innerLinkOk = ok;
     d.reachable = ok && (prev ? reachOf.get(prev.id) === true : true);
     reachOf.set(d.id, d.reachable);
@@ -350,7 +353,7 @@ function accountPass(w: TreeWorld, hops: HopSample[], dt: number): void {
   const reach = allTipsReachable(w);
   if (reach) w.metrics.tipReachableS += dt;
   if (!reach && w.outageStart === null) { w.outageStart = w.t; w.awaitingGapDetect = true; w.awaitingRestore = true; }
-  if (!reach && w.awaitingGapDetect && w.outageStart !== null && w.t - w.outageStart >= w.spec.staleS) { w.awaitingGapDetect = false; w.metrics.gapDetectedAtS.push(round1(w.t)); log(w, 'gap-detected', 'controller: a tip is stale — the tree is broken'); }
+  if (!reach && w.awaitingGapDetect && w.outageStart !== null && w.t - w.outageStart >= w.spec.staleS) { w.awaitingGapDetect = false; w.metrics.gapDetectedAtS.push(round1(w.t)); w.channel?.noteStaleness(w.metrics.failures); log(w, 'gap-detected', 'controller: a tip is stale — the tree is broken'); }
   if (reach && w.outageStart !== null) { w.metrics.outages.push({ fromS: round1(w.outageStart), toS: round1(w.t) }); w.metrics.tipOutageS += w.t - w.outageStart; w.outageStart = null; w.awaitingGapDetect = false; w.metrics.reconnectedAtS.push(round1(w.t)); }
   const active = w.drones.filter((d) => d.role === 'relay' && d.state === 'active');
   const settled = active.length === w.plan.relaysNeeded && active.every((d) => d.reachable && !d.swapFor);
@@ -376,6 +379,7 @@ function finish(w: TreeWorld): void {
   w.metrics.drainS = longest === 0 ? 0 : spareKbps > 0 ? round1((w.spec.tipDataKbps * longest) / spareKbps) : null;
   w.metrics.branches = w.branchMetrics;
   w.metrics.verdict = verdict(w);
+  if (w.channel) w.metrics.loss = w.channel.snapshot();
 }
 
 function verdict(w: TreeWorld): SimMetrics['verdict'] {
@@ -398,6 +402,7 @@ function makeWorld(spec: ChainSpec, plan: ChainPlan, scenario: Scenario): TreeWo
     awaitingRestore: false, awaitingGapDetect: false, branchMetrics: shape.branchM.map((_, i) => ({ tip: `tip${i + 1}`, reachableS: 0, outageS: 0, outages: [], reconnectedAtS: [] })),
     metrics: { durationS: scenario.durationS, tipReachableS: 0, tipOutageS: 0, outages: [], gapDetectedAtS: [], reconnectedAtS: [], restoredAtS: [], minHopMarginDb: null, sparesLaunched: 0, swaps: 0, forcedReturns: 0, landings: 0, failures: 0, longestOutageS: 0, tipBufferKB: 0, drainS: 0, verdict: 'held' },
     topo: { trunk: [], branches: [], inner: new Map(), outers: new Map() },
+    channel: scenario.lossModel ? createLossChannel(scenario.lossModel, spec.heartbeatS) : null,
   };
   w.drones = initDrones(w, scenario);
   return w;
@@ -417,6 +422,7 @@ export function simulateTree(spec: ChainSpec, plan: ChainPlan, scenario: Scenari
   const steps = Math.round(scenario.durationS / dt);
   for (let step = 0; step <= steps; step += 1) {
     w.t = round3(step * dt);
+    w.channel?.beginTick(w.t);
     applyEvents(w, scenario, dt);
     const hops = linkPass(w);
     const targets = controllerTargets(w);

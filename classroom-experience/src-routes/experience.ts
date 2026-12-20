@@ -5,23 +5,49 @@ import type { AuthorizationResourceAdapter } from '@/shared/application-authoriz
 
 /** @description Activation context containing the owned package root and resource authorization registration. */
 interface ExperienceContext {
-  appPackageDir: string;
-  authorization: { registerResource(resource: string, adapter: AuthorizationResourceAdapter): void };
+  appPackageDir?: string;
+  authorization?: { registerResource?: (resource: string, adapter: AuthorizationResourceAdapter) => void };
+}
+
+interface ExperienceAuthInput {
+  actor?: { isActive?: unknown; sub?: unknown; issuer?: unknown } | null;
+  grant?: { scope?: unknown } | null;
+  fields?: unknown;
+}
+
+/**
+ * @description Fail-closed authorization check for the experience `application` resource: admits only an active,
+ * identified caller (non-empty string subject and issuer) holding an `own` grant with zero field selections.
+ * @param input - Authorization decision context from the host runtime.
+ * @returns True only when every invariant holds; false for any nullish or malformed input.
+ */
+export function authorizeExperienceAccess(input: ExperienceAuthInput | null | undefined): boolean {
+  if (!input || typeof input !== 'object') return false;
+  const actor = input.actor;
+  const grant = input.grant;
+  if (!actor || typeof actor !== 'object' || !grant || typeof grant !== 'object') return false;
+  if (actor.isActive !== true) return false;
+  if (typeof actor.sub !== 'string' || actor.sub.trim().length === 0) return false;
+  if (typeof actor.issuer !== 'string' || actor.issuer.trim().length === 0) return false;
+  if (grant.scope !== 'own') return false;
+  return Array.isArray(input.fields) && input.fields.length === 0;
 }
 
 /** @description Mount only the declared Classroom entry and assets; grants and business records are outside this package.
  * @param ctx Trusted package context, including its activation-only authorization port.
  * @returns The package router. */
-export function createExperienceRoutes(ctx: ExperienceContext): Router {
-  if (!ctx.authorization || !ctx.appPackageDir) throw new Error('Classroom requires experience hosting and application authorization');
+export function createExperienceRoutes(ctx: ExperienceContext | null | undefined): Router {
+  if (!ctx || !ctx.authorization || typeof ctx.authorization.registerResource !== 'function' || !ctx.appPackageDir) {
+    throw new Error('Classroom requires experience hosting and application authorization');
+  }
   ctx.authorization.registerResource('application', {
-    authorize: async ({ actor, grant, fields }) => actor.isActive && Boolean(actor.sub?.trim()) && Boolean(actor.issuer?.trim())
-      && grant.scope === 'own' && fields.length === 0,
+    authorize: async (input) => authorizeExperienceAccess(input as ExperienceAuthInput),
   });
   const root = fs.realpathSync(path.join(ctx.appPackageDir, 'ui'));
   const router = Router();
   const send = (filename: string): RequestHandler => (_req, res) => {
     res.set('Cache-Control', 'private, no-store');
+    res.set('X-Content-Type-Options', 'nosniff');
     try {
       const file = fs.realpathSync(path.join(root, filename));
       if (!file.startsWith(root + path.sep) || !fs.statSync(file).isFile()) throw new Error('Asset unavailable');

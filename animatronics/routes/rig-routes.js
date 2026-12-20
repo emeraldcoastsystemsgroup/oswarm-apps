@@ -15,9 +15,11 @@ const servo_sim_1 = require("./engine/servo-sim");
 const power_1 = require("./engine/power");
 const look_at_1 = require("./engine/look-at");
 const protocol_1 = require("./engine/protocol");
+const bus_state_1 = require("./engine/bus-state");
 const templates_1 = require("./engine/templates");
 const kind_1 = require("./engine/kind");
 const rig_store_1 = require("./rig-store");
+const rig_export_1 = require("./rig-export");
 const logger = (0, logger_1.createChildLogger)({ module: 'animatronics-rig-routes' });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 function refuse(res, error) {
@@ -52,8 +54,9 @@ function stallOf(rig, catalog) {
     return rig.channels.reduce((m, c) => Math.max(m, catalog.get(c.model)?.stallKgCm ?? 0), 0);
 }
 /** @description The rig as the API returns it (axis keys and the capability manifest attached). */
-function publicRig(row, catalog) {
-    return { ...row, axes: [...(0, rig_contract_1.axisMap)(row.rig).keys()], manifest: (0, kind_1.capabilityManifestFor)(`prop-${row.rig_id.slice(0, 8)}`, row.rig, stallOf(row.rig, catalog)) };
+function publicRig(row, catalog, binding = (0, kind_1.loadPropVocabulary)()) {
+    const manifest = (0, kind_1.capabilityManifestFromBinding)(`prop-${row.rig_id.slice(0, 8)}`, row.rig, stallOf(row.rig, catalog), binding);
+    return { ...row, axes: [...(0, rig_contract_1.axisMap)(row.rig).keys()], manifest };
 }
 /**
  * @description Compile, rehearse and budget one set of steps from a start pose.
@@ -65,13 +68,13 @@ function publicRig(row, catalog) {
  */
 function rehearsalFor(row, catalog, steps, start) {
     const compiled = (0, compile_1.compileSteps)(row.rig, lib(row), steps, start);
-    const sim = (0, servo_sim_1.rehearse)(row.rig, compiled);
+    const sim = (0, servo_sim_1.rehearse)(row.rig, compiled, undefined, catalog);
     const power = (0, power_1.budgetPower)(row.rig, catalog, compiled);
     const ok = sim.verdict.ok && power.verdict !== 'refuse';
     const reasons = [...sim.verdict.reasons, ...power.reasons];
     const summary = ok ? `ok — ${compiled.durationMs} ms, ${compiled.angles.length} frames, peak ${power.peakMovingA} A of ${row.rig.supply.amps} A` : `refused — ${reasons[0] ?? 'see reasons'}`;
-    const report = { durationMs: compiled.durationMs, frames: compiled.angles.length, channels: sim.channels, power, end: compiled.end, verdict: { ok, followed: sim.verdict.followed, settled: sim.verdict.settled, power: power.verdict, reasons, summary } };
-    const frames = { frameMs: compiled.frameMs, channelIds: compiled.channelIds, outputs: compiled.outputs, axisIndex: compiled.axisIndex, angles: compiled.angles, pulses: compiled.pulses, actual: sim.actual };
+    const report = { durationMs: compiled.durationMs, frames: compiled.angles.length, channels: sim.channels, warningFrames: sim.warningFrames, electricalCompanion: sim.electricalCompanion, power, end: compiled.end, verdict: { ok, followed: sim.verdict.followed, settled: sim.verdict.settled, noStall: sim.verdict.noStall, power: power.verdict, reasons, summary } };
+    const frames = { frameMs: compiled.frameMs, channelIds: compiled.channelIds, outputs: compiled.outputs, axisIndex: compiled.axisIndex, angles: compiled.angles, pulses: compiled.pulses, ...(compiled.busPositions ? { busPositions: compiled.busPositions } : {}), actual: sim.actual };
     return { compiled, sim, power, report, frames };
 }
 /** Steps from a request body: a scenario name, inline steps, a pose, or axes. */
@@ -95,10 +98,18 @@ function stepsFrom(body, row) {
         return { steps: (0, scenario_1.validateScenario)({ steps: [{ kind: 'move', axes: body.axes, ms }] }, row.rig, lib(row), 'axes').steps, scenario: null };
     throw new rig_contract_1.ContractError('give a scenario, steps, a pose or axes', 'scenario');
 }
-/** The lines that bring a controller up: hello, every channel's clamps, the neutral frame. */
+/** The lines that bring a controller up: hello, every channel's clamps, the neutral frame (PWM `F` or serial-bus `P` + state poll). */
 function armLines(rig, pose) {
     const compiled = (0, compile_1.compileSteps)(rig, { poses: {}, scenarios: {} }, [], pose);
+    if (rig.controller.board === 'serial-bus') {
+        const limits = rig.channels.map((c) => { const lim = (0, bus_state_1.busLimitsForChannel)(c); return (0, protocol_1.encodeBusLimits)(c.channel, lim.minPos, lim.maxPos); });
+        const neutral = (0, protocol_1.encodeBusFrame)(0, rig.channels.map((c, i) => [c.channel, (0, protocol_1.pulseToBusPos)(compiled.pulses[0][i], c.minUs, c.maxUs)]));
+        return [(0, protocol_1.encodeHello)(), ...limits, neutral, (0, protocol_1.encodeReadState)(rig.channels.map((c) => c.channel))];
+    }
     return [(0, protocol_1.encodeHello)(), ...rig.channels.map((c) => (0, protocol_1.encodeLimits)(c.channel, c.minUs, c.maxUs)), (0, protocol_1.encodeFrame)(0, rig.channels.map((c, i) => [c.channel, compiled.pulses[0][i]]))];
+}
+function linesForRig(rig, compiled, startSeq = 1) {
+    return (0, protocol_1.frameLinesForBoard)(rig.controller.board, compiled.outputs, compiled.pulses, rig.channels, startSeq);
 }
 /**
  * @description Build the rig router (mounted under the package's oidc mount).
@@ -107,7 +118,10 @@ function armLines(rig, pose) {
  */
 function createRigRoutes(deps) {
     const router = (0, express_1.Router)();
-    const pub = (row) => publicRig(row, deps.catalog);
+    const channelStates = new Map();
+    const stateKey = (sub, rigId) => `${sub}:${rigId}`;
+    const pub = (row) => publicRig(row, deps.catalog, deps.readVocabulary ? null : undefined);
+    const metadataVocabulary = async () => deps.readVocabulary ? deps.readVocabulary() : (0, kind_1.loadPropVocabulary)();
     router.use((req, res, next) => {
         const sub = deps.callerSub(req);
         if (!sub) {
@@ -149,13 +163,16 @@ function createRigRoutes(deps) {
     }
     router.get('/rigs', async (req, res) => {
         try {
-            res.json({ rigs: (await (0, rig_store_1.listRigs)(deps.pool, req.propSub)).map(pub) });
+            const rows = await (0, rig_store_1.listRigs)(deps.pool, req.propSub);
+            const vocabulary = rows.length ? await metadataVocabulary() : null;
+            res.json({ rigs: rows.map((row) => publicRig(row, deps.catalog, vocabulary)) });
         }
         catch (error) {
             logger.error({ err: error }, 'List rigs failed');
             res.status(500).json({ error: 'list_failed' });
         }
     });
+    (0, rig_export_1.registerRigSummaryAndExport)(router, deps.pool);
     router.post('/rigs', async (req, res) => {
         const body = (req.body ?? {});
         try {
@@ -180,7 +197,7 @@ function createRigRoutes(deps) {
     router.get('/rigs/:rigId', async (req, res) => {
         const row = req.propRig;
         try {
-            res.json({ rig: pub(row), runs: await (0, rig_store_1.listRuns)(deps.pool, req.propSub, row.rig_id), power: (0, power_1.budgetPower)(row.rig, deps.catalog) });
+            res.json({ rig: publicRig(row, deps.catalog, await metadataVocabulary()), runs: await (0, rig_store_1.listRuns)(deps.pool, req.propSub, row.rig_id), power: (0, power_1.budgetPower)(row.rig, deps.catalog) });
         }
         catch (error) {
             logger.error({ err: error, rigId: row.rig_id }, 'Read rig failed');
@@ -201,6 +218,7 @@ function createRigRoutes(deps) {
                 patch.rig = rig;
                 patch.armed = false;
                 patch.currentPose = (0, compile_1.neutralPose)(rig);
+                channelStates.delete(stateKey(req.propSub, row.rig_id));
             }
             const saved = await save(req, patch);
             res.json({ rig: pub(saved), power: (0, power_1.budgetPower)(saved.rig, deps.catalog), disarmed: body.rig !== undefined && row.armed });
@@ -216,6 +234,7 @@ function createRigRoutes(deps) {
         const row = req.propRig;
         try {
             await (0, rig_store_1.deleteRig)(deps.pool, req.propSub, row.rig_id);
+            channelStates.delete(stateKey(req.propSub, row.rig_id));
             res.json({ deleted: row.rig_id });
         }
         catch (error) {
@@ -326,7 +345,7 @@ function createRigRoutes(deps) {
             const bundle = rehearsalFor(row, deps.catalog, steps, start);
             const run = await log(req, 'rehearse', scenario, bundle.report, bundle.compiled.angles.length);
             await save(req, { lastReport: bundle.report });
-            res.json({ run, report: bundle.report, frames: bundle.frames, lines: (0, protocol_1.frameLines)(bundle.compiled.outputs, bundle.compiled.pulses) });
+            res.json({ run, report: bundle.report, frames: bundle.frames, lines: linesForRig(row.rig, bundle.compiled) });
         }
         catch (error) {
             if (!refuse(res, error)) {
@@ -381,7 +400,7 @@ function createRigRoutes(deps) {
         }
         const saved = await save(req, { currentPose: bundle.compiled.end, lastReport: bundle.report });
         const run = await log(req, kind, scenario, bundle.report, bundle.compiled.angles.length);
-        res.json({ run, rig: pub(saved), report: bundle.report, frames: bundle.frames, lines: (0, protocol_1.frameLines)(bundle.compiled.outputs, bundle.compiled.pulses, run * 100_000), ...extra });
+        res.json({ run, rig: pub(saved), report: bundle.report, frames: bundle.frames, lines: linesForRig(row.rig, bundle.compiled, run * 100_000), ...extra });
     }
     router.post('/rigs/:rigId/play', async (req, res) => {
         const row = req.propRig;
@@ -407,7 +426,7 @@ function createRigRoutes(deps) {
             if (body.rehearse === true) {
                 const bundle = rehearsalFor(row, deps.catalog, la.steps, row.current_pose);
                 const run = await log(req, 'rehearse', null, { ...bundle.report, lookAt: extra.lookAt }, bundle.compiled.angles.length);
-                res.json({ run, report: bundle.report, frames: bundle.frames, lines: (0, protocol_1.frameLines)(bundle.compiled.outputs, bundle.compiled.pulses), ...extra });
+                res.json({ run, report: bundle.report, frames: bundle.frames, lines: linesForRig(row.rig, bundle.compiled), ...extra });
                 return;
             }
             if (!requireArmed(req, res))
@@ -438,6 +457,34 @@ function createRigRoutes(deps) {
             }
         }
     });
+    router.get('/rigs/:rigId/channel-state', (req, res) => {
+        const row = req.propRig;
+        const isBus = row.rig.controller.board === 'serial-bus';
+        res.json({
+            sense: 'channel-state',
+            board: row.rig.controller.board,
+            supported: isBus,
+            pollLine: isBus ? (0, protocol_1.encodeReadState)(row.rig.channels.map((c) => c.channel)) : null,
+            channelState: isBus ? (channelStates.get(stateKey(req.propSub, row.rig_id)) ?? null) : null,
+        });
+    });
+    router.post('/rigs/:rigId/channel-state', (req, res) => {
+        const row = req.propRig;
+        try {
+            const sense = (0, bus_state_1.parseChannelStateInput)(row.rig, (req.body ?? {}));
+            const key = stateKey(req.propSub, row.rig_id);
+            if (channelStates.size >= 1000 && !channelStates.has(key))
+                channelStates.delete(channelStates.keys().next().value);
+            channelStates.set(key, sense);
+            res.json({ channelState: sense });
+        }
+        catch (error) {
+            if (!refuse(res, error)) {
+                logger.error({ err: error, rigId: row.rig_id }, 'Record channel state failed');
+                res.status(500).json({ error: 'channel_state_failed' });
+            }
+        }
+    });
     router.get('/rigs/:rigId/runs', async (req, res) => {
         const row = req.propRig;
         try {
@@ -448,15 +495,16 @@ function createRigRoutes(deps) {
             res.status(500).json({ error: 'runs_failed' });
         }
     });
-    router.get('/rigs/:rigId/manifest', (req, res) => {
+    (0, rig_export_1.registerRigRunsExport)(router, deps.pool);
+    router.get('/rigs/:rigId/manifest', async (req, res) => {
         const row = req.propRig;
-        const vocabulary = (0, kind_1.loadPropVocabulary)();
+        const vocabulary = await metadataVocabulary();
         if (!vocabulary.ok) {
-            logger.warn({ rigId: row.rig_id, reason: vocabulary.reason }, 'No capability manifest: the prop vocabulary owner is not installed');
+            logger.warn({ rigId: row.rig_id, reason: vocabulary.reason }, 'No capability manifest is available for the current caller');
             res.status(503).json({ error: 'vocabulary_unavailable', owner: kind_1.PROP_VOCABULARY_OWNER, message: vocabulary.reason });
             return;
         }
-        res.json({ manifest: (0, kind_1.capabilityManifestFor)(`prop-${row.rig_id.slice(0, 8)}`, row.rig, stallOf(row.rig, deps.catalog)) });
+        res.json({ manifest: (0, kind_1.capabilityManifestFromBinding)(`prop-${row.rig_id.slice(0, 8)}`, row.rig, stallOf(row.rig, deps.catalog), vocabulary) });
     });
     return router;
 }

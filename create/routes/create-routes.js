@@ -91,7 +91,7 @@ function createCreateRoutes(ctx) {
         'history.mjs', 'renderer.mjs', 'image-assets.mjs', 'hit-test.mjs', 'editor.css',
         'templates.mjs', 'editor-templates.mjs', 'editor-context.mjs', 'editor-handoff.mjs', 'editor-foundation-adapter.mjs', 'brand-kit.mjs', 'brand-page.mjs', 'brand-editor.mjs', 'brand.css',
         'region-select.mjs', 'region-edit-panel.mjs', 'generate-image-panel.mjs', 'group-geometry.mjs', 'vector-geometry.mjs', 'polygon-clipping.mjs', 'vector-worker.mjs', 'vector-editor.mjs', 'vector-svg.mjs',
-        'editor-psd.mjs', 'psd-reader.mjs', 'psd-worker.mjs', 'home-actions.mjs'];
+        'editor-psd.mjs', 'psd-reader.mjs', 'psd-worker.mjs', 'home-actions.mjs', 'background-removal.mjs', 'retouch.mjs', 'transform-warp.mjs', 'export-pdf-psd.mjs', 'font-library.mjs', 'touch-viewport.mjs', 'stock-catalog.mjs', 'stock-dialog.mjs', 'visual-inspect.mjs', 'visual-inspect-panel.mjs'];
     for (const file of modules) {
         const type = file.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8';
         router.get('/editor/' + file, (_req, res) => sendBundled(res, path.join(root, 'tools', 'editor', file), type));

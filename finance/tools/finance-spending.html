@@ -10,7 +10,7 @@
 <main>
   <div class="fr-head">
     <div><h1 id="frTitle">Spending</h1><p class="fr-sub">From your own records. A month with no plan has no "left to spend".</p></div>
-    <div class="fr-actions"><label>Month<input type="month" id="frMonth"></label><button type="button" class="fr-primary" id="frPlanOpen">Set this month's plan</button></div>
+    <div class="fr-actions"><label>Month<input type="month" id="frMonth"></label><button type="button" id="frCarry" hidden>Carry last month's plan</button><button type="button" class="fr-primary" id="frPlanOpen">Set this month's plan</button></div>
   </div>
   <div id="frNotice" class="fr-notice" hidden role="status" aria-live="polite"></div>
   <section class="fr-card" id="frPlan" hidden aria-labelledby="frPlanH">
@@ -18,20 +18,32 @@
     <div class="fr-form">
       <label>Income you expect<input id="frIncome" inputmode="decimal" placeholder="6,400.00"></label>
       <label>Planned for everything else<input id="frElse" inputmode="decimal" placeholder="2,000.00"></label>
+      <label>Lowest cash balance to keep (floor)<input id="frFloor" inputmode="decimal" placeholder="1,000.00"></label>
+      <label>Category budget name (optional)<input id="frCatLine" placeholder="Groceries"></label>
+      <label>Category planned amount<input id="frCatAmt" inputmode="decimal" placeholder="600.00"></label>
       <button type="button" id="frPlanSave">Save the plan</button>
     </div>
   </section>
   <section class="fr-card fr-big" aria-label="The month"><div class="fr-grid" id="frTotals"><p class="fr-empty">Reading the month…</p></div></section>
   <section class="fr-card" aria-labelledby="frCatH"><h2 id="frCatH">By category</h2><ul class="fr-list" id="frCats"></ul></section>
+  <section class="fr-card" aria-labelledby="frCloseH">
+    <div class="fr-head"><div><h2 id="frCloseH">Month close</h2><p class="fr-sub" id="frCloseSub">Checking close readiness…</p></div><div class="fr-actions" id="frCloseActions"></div></div>
+    <ul class="fr-list" id="frCloseChecks"></ul>
+  </section>
 </main>
 <script src="/api/finance/p/static/finance-records.js"></script>
 <script>
 (function () {
   'use strict';
   var F = window.FinanceRecords, el = F.el, $ = function (id) { return document.getElementById(id); };
+  var state = { canCarryFrom: null, streak: 0 };
 
-  function paint(view) {
+  function paint(view, meta) {
     $('frTitle').textContent = 'Spending · ' + (view.label || F.monthWords(view.month));
+    state.canCarryFrom = meta && meta.canCarryFrom || null;
+    state.streak = meta && meta.streak ? meta.streak.monthsClosed || 0 : state.streak;
+    $('frCarry').hidden = !state.canCarryFrom || view.closed;
+    if (state.canCarryFrom) $('frCarry').textContent = 'Carry ' + F.monthWords(state.canCarryFrom) + ' plan';
     var cells = [['Money in', view.in], ['Money out', view.out], ['Left to spend', view.left]];
     $('frTotals').replaceChildren.apply($('frTotals'), cells.map(function (c) {
       return el('div', {}, [el('small', { text: c[0] }), el('div', {}, [c[0] === 'Left to spend' && !view.hasPlan ? el('span', { class: 'fr-sub', text: 'Set a plan to see it' }) : F.figure(c[1])])]);
@@ -45,23 +57,76 @@
     }) : [el('li', { class: 'fr-empty', text: 'Nothing spent this month in your records yet. Bring in a statement on Accounts.' })]);
   }
 
+  function paintClose(preview) {
+    var checks = Array.isArray(preview.checks) ? preview.checks : [];
+    var openCount = checks.filter(function (c) { return !c.ok; }).length;
+    var streakText = state.streak ? ' · ' + state.streak + ' closed month' + (state.streak === 1 ? '' : 's') + ' in a row' : '';
+    $('frCloseSub').textContent = (preview.closed ? (preview.label + ' is closed.') : !preview.over ? (preview.label + ' is still in progress.') : openCount ? (openCount + ' check' + (openCount === 1 ? '' : 's') + ' still open.') : 'All four close checks passed.') + streakText;
+    $('frCloseChecks').replaceChildren.apply($('frCloseChecks'), checks.length ? checks.map(function (c) {
+      return el('li', { class: 'fr-row' }, [el('div', { class: 'fr-main' }, [el('strong', { text: c.label || c.id }), el('div', { class: 'fr-sub', text: c.detail || (c.ok ? 'Ready' : 'Needs attention') })]), el('span', { class: 'fr-pill', text: c.ok ? 'Done' : 'Open' })]);
+    }) : [el('li', { class: 'fr-empty', text: 'No close checks available.' })]);
+    var actions = [];
+    if (preview.closed) {
+      var reopen = el('button', { type: 'button', text: 'Reopen ' + preview.label });
+      reopen.addEventListener('click', function () {
+        if (reopen.dataset.ask !== '1') { reopen.dataset.ask = '1'; reopen.textContent = 'Confirm reopen ' + preview.label; return; }
+        F.press(reopen, function () { return F.api('/month/reopen', { month: preview.month, confirm: true }).then(function (r) { F.say(r.line || 'Month reopened.'); return load(); }); });
+      });
+      actions.push(reopen);
+    } else if (preview.over) {
+      var closeBtn = el('button', { type: 'button', text: openCount ? 'Close anyway' : 'Close ' + preview.label });
+      closeBtn.addEventListener('click', function () {
+        if (closeBtn.dataset.ask !== '1') { closeBtn.dataset.ask = '1'; closeBtn.textContent = 'Confirm close ' + preview.label; return; }
+        F.press(closeBtn, function () { return F.api('/month/close', { month: preview.month, today: F.today(), confirm: true, closeAnyway: openCount > 0 }).then(function (r) { F.say(r.line || 'Month closed.'); return load(); }); });
+      });
+      actions.push(closeBtn);
+    }
+    var prevYear = String(Number(F.today().slice(0, 4)) - 1);
+    if (preview.month && preview.month.slice(0, 4) === prevYear) {
+      var ypBtn = el('button', { type: 'button', text: 'Mark ' + prevYear + ' year pack done' });
+      ypBtn.addEventListener('click', function () {
+        if (ypBtn.dataset.ask !== '1') { ypBtn.dataset.ask = '1'; ypBtn.textContent = 'Confirm ' + prevYear + ' year pack'; return; }
+        F.press(ypBtn, function () { return F.api('/month/year-pack', { year: prevYear, today: F.today(), confirm: true }).then(function () { F.say(prevYear + ' year pack marked done.'); return load(); }); });
+      });
+      actions.push(ypBtn);
+    }
+    $('frCloseActions').replaceChildren.apply($('frCloseActions'), actions);
+  }
+
   function load() {
-    return F.api('/month?month=' + encodeURIComponent($('frMonth').value) + '&today=' + F.today()).then(function (r) { paint(r.month); })
-      .catch(function (err) { F.say(err.message, true); });
+    var m = $('frMonth').value;
+    return Promise.all([
+      F.api('/month?month=' + encodeURIComponent(m) + '&today=' + F.today()),
+      F.api('/month/close?month=' + encodeURIComponent(m) + '&today=' + F.today()).catch(function () { return null; })
+    ]).then(function (both) {
+      paint(both[0].month, both[0]);
+      if (both[1]) paintClose(both[1]);
+    }).catch(function (err) { F.say(err.message, true); });
   }
 
   $('frMonth').value = F.today().slice(0, 7);
   $('frMonth').addEventListener('change', load);
   $('frPlanOpen').addEventListener('click', function () { $('frPlan').hidden = !$('frPlan').hidden; });
+  $('frCarry').addEventListener('click', function () {
+    F.press($('frCarry'), function () {
+      return F.api('/month/carry', { month: $('frMonth').value, today: F.today() }).then(function (r) {
+        F.say(r.carried ? 'Carried ' + r.carried + ' plan line' + (r.carried === 1 ? '' : 's') + '.' : 'No lines to carry.');
+        return load();
+      });
+    });
+  });
   $('frPlanSave').addEventListener('click', function () {
     var button = $('frPlanSave');
     F.press(button, function () {
-      var income = F.centsOf($('frIncome').value), rest = F.centsOf($('frElse').value);
-      if (income === null && rest === null) throw new Error('Type the income you expect, what you plan for everything else, or both.');
+      var income = F.centsOf($('frIncome').value), rest = F.centsOf($('frElse').value), floor = F.centsOf($('frFloor').value);
+      var catName = $('frCatLine').value.trim(), catAmt = F.centsOf($('frCatAmt').value);
+      if (income === null && rest === null && floor === null && !catName) throw new Error('Type expected income, everything else, cash floor, or a category budget.');
       var body = { month: $('frMonth').value, today: F.today() };
       if (income !== null) body.incomeCents = income;
       if (rest !== null) body.everythingElseCents = rest;
-      return F.api('/month/plan', body).then(function (r) { F.say('Plan saved.'); $('frPlan').hidden = true; paint(r.month); });
+      if (floor !== null) body.floorCents = floor;
+      if (catName) { if (catAmt === null) throw new Error('Type a planned amount for ' + catName + '.'); body.lines = [{ line: catName, plannedCents: catAmt }]; }
+      return F.api('/month/plan', body).then(function (r) { F.say('Plan saved.'); $('frPlan').hidden = true; $('frCatLine').value = ''; $('frCatAmt').value = ''; return load(); });
     });
   });
   load();

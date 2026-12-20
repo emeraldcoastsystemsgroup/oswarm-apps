@@ -1,5 +1,7 @@
 # Aero Lab (aero-lab) — OSHAL app package
 
+**1.4.13 (BACKLOG §A & §C HTTP + UI exposure):** adds `src-routes/build-certification.ts` (`POST /api/aero-lab/certify` forwarding to the engine's real-chain `certify_reference.py` command without changing the default `chain="ideal"` `/evaluate` path, plus `GET /api/aero-lab/build-certification/spec` and `POST /api/aero-lab/build-certification/reconcile` matching `engine/build_certification.py` schema `aero-lab.build-certification/1` verbatim across pressure, material, helium purity, and weighed mass evidence) and surfaces the DOM-only **Real-chain & physical build gate** panel (`tools/aero-cert-ui.js`, served at `/api/aero-lab/cert-ui.js`) in the `Vehicle record & build package` view. Proven by `tests/aero-certification-gate.test.cjs` (including cross-language constant parity against `engine/build_certification.py`, `buoyancy.py`, and `hull.py`) and `tests/aero-certification-gate-browser.test.cjs` (`1440×900` & `412×915` Chromium). Promotion of a passing real-chain candidate (§A) and collection of physical hardware test evidence (§C) remain honestly open.
+
 Persistent-flight design lab (`?app=aero-lab`). A person shapes a solar-endurance
 aircraft with real sliders — span, area, aspect ratio, battery mass, cell
 efficiency, buoyancy fraction, site, season — runs it through the **real aerosim

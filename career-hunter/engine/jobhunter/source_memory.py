@@ -130,21 +130,64 @@ def fetch(company_id, ats_type, token):
             rows = ats.fetch(ats_type, token)
     except Exception as error:
         from .native_browser import BrowserReadUnavailable
+        code = error.code if isinstance(error, BrowserReadUnavailable) else "rate_limited" if http.refused(error) else "fetch_failed"
         with db.connect() as conn:
-            finish(conn, company_id, attempt, started, "failed", error.code if isinstance(error,BrowserReadUnavailable) else "fetch_failed")
+            finish(conn, company_id, attempt, started, "failed", code)
         raise
     feed = rows if isinstance(rows, Feed) else Feed(rows)
     feed.attempt_id, feed.started_at = attempt, started
     feed.validators, feed.request_key = checked["validators"], key
     if feed.not_modified and not headers:
         feed.not_modified, feed.complete, feed.reason = False, False, "unexpected_not_modified"
-    # Empty/partial attempts also remain visible when an older caller elects not to ingest.
+    return _settle_unconfirmed(company_id, feed)
+
+
+def _settle_unconfirmed(company_id, feed):
+    """Empty/partial attempts also remain visible when an older caller elects not to ingest."""
     if (not feed and not feed.not_modified) or not feed.complete:
         with db.connect() as conn:
-            finish(conn, company_id, attempt, started, "partial" if feed else "empty_unconfirmed",
+            finish(conn, company_id, feed.attempt_id, feed.started_at, "partial" if feed else "empty_unconfirmed",
                    feed.reason if feed else "empty_unconfirmed", fetched=len(feed))
         feed.finalized = True
     return feed
+
+
+def reusable(feed):
+    """Whether another employer naming the same board can be filed from this read: a 304 carries no jobs to file."""
+    return isinstance(feed, Feed) and not feed.not_modified and bool(feed)
+
+
+def reuse(company_id, ats_type, token, feed):
+    """File a board already read in this pull for another employer that names the same board, without reading it again.
+    The second employer gets its own attempt and the same jobs, completeness and reason the read had."""
+    attempt, started = begin(company_id, source_key(ats_type, token))
+    copy = Feed(list(feed), complete=feed.complete, reason=feed.reason)
+    copy.attempt_id, copy.started_at = attempt, started
+    copy.validators, copy.request_key = dict(feed.validators), feed.request_key
+    return _settle_unconfirmed(company_id, copy)
+
+
+# Why a source was not read completely, in the words the pull's summary uses.
+REASON_WORDS = (("rate_limited", "refused (too many requests)"), ("failed", "failed"), ("empty", "empty"), ("partial", "partial"))
+
+
+def reasons(conn, since):
+    """How many sources this pull did not read completely, by why: refused, failed, empty or partial."""
+    ensure(conn)
+    rows = conn.execute(f"""SELECT status,last_error_code FROM {table('source_pull_state')}
+        WHERE completed_at >= ? AND status NOT IN ('ok','not_modified','running')""", (since,)).fetchall()
+    counts = {}
+    for row in rows:
+        kind = ("rate_limited" if row["last_error_code"] == "rate_limited" else "failed" if row["status"] == "failed"
+                else "empty" if row["status"] == "empty_unconfirmed" else "partial")
+        counts[kind] = counts.get(kind, 0) + 1
+    return counts
+
+
+def reasons_text(counts):
+    """' Not read completely: 69 refused (too many requests), 112 failed.' or nothing."""
+    parts = [f"{counts[key]} {words}" for key, words in REASON_WORDS if counts.get(key)]
+    return f" Not read completely: {', '.join(parts)}." if parts else ""
 
 
 FIELDS = ("title", "location", "remote", "department", "url", "description",

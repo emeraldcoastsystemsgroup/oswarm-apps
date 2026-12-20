@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light-blue" data-ds-category="studio" data-ds-first-action="tap">
+<html lang="en" data-theme="light-blue" data-ds-category="studio" data-ds-first-action="tap" data-ds-skin="pro">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -138,6 +138,8 @@
     transition:background-color 150ms ease,border-color 150ms ease,color 150ms ease;
   }
   :is(button, input, select, textarea, summary, a):focus-visible { outline:2px solid var(--accent-primary); outline-offset:2px; }
+  .skip-link { position:fixed; left:-9999px; top:8px; z-index:2000; min-height:44px; display:inline-flex; align-items:center; padding:8px 14px; border-radius:10px; background:var(--accent); color:var(--text-on-accent,#fff); font-weight:600; text-decoration:none; }
+  .skip-link:focus { left:8px; }
   .btn { min-height:40px; border:1px solid var(--accent); border-radius:10px; padding:8px 14px; font-size:14px; font-weight:600; cursor:pointer; background:var(--accent); color:var(--text-on-accent,#fff); }
   .btn.ghost { background:var(--panel); border:1px solid var(--ctrl-line); color:var(--text); }
   .btn.sm { min-height:36px; padding:6px 12px; font-size:12px; }
@@ -271,9 +273,25 @@
     .ef-editor .ef-panes>.ef-button{border:0}
     .lora-upload-grid{grid-template-columns:1fr}
   }
+  /* 1.10.16, the professional skin on a desktop: the character list is 256px wide and each character is one compact
+     entry (a 24px avatar, the name and trigger on one line each, the state badge whole), and + New character stays on
+     one 24px line. The concierge's open four-column layout is left as the shared editor draws it. */
+  @media (pointer:fine) and (min-width:801px){
+    :root[data-ds-skin~="pro"] .ef-editor:not([data-editor-concierge=open]) .ef-body{grid-template-columns:256px minmax(0,1fr) 240px}
+    :root[data-ds-skin~="pro"] .ef-editor .ef-navigation>.left{padding:10px}
+    :root[data-ds-skin~="pro"] .lora-list-head .btn{min-height:var(--pro-ctl-h,24px);white-space:nowrap}
+    :root[data-ds-skin~="pro"] #chars .card{padding:8px 10px;margin-bottom:6px;border-radius:var(--pro-radius,6px)}
+    :root[data-ds-skin~="pro"] #chars .card .ch{gap:8px}
+    :root[data-ds-skin~="pro"] #chars .card .ch>div:not(.avatar){flex:1;min-width:0}
+    :root[data-ds-skin~="pro"] #chars .card .avatar{width:24px;height:24px;border-radius:var(--pro-radius,6px);font-size:12px}
+    :root[data-ds-skin~="pro"] #chars .card :is(.nm,.tg){font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    :root[data-ds-skin~="pro"] #chars .card .badge{flex:none;padding:0 6px;letter-spacing:0}
+    :root[data-ds-skin~="pro"] #chars .card .meta{margin-top:6px;gap:2px 10px}
+  }
 </style>
-</head>
+<link rel="stylesheet" href="/shared/ui/css/pro-suite.css"></head>
 <body>
+  <a class="skip-link" href="#loraWork">Skip to LoRA Studio workspace</a>
   <div class="top">
     <h1 data-ef-phone="brand">🧬 LoRA Studio</h1>
     <div class="sub">Train a reusable character, validate it on a fixed matrix, and improve weak spots with objective scores.</div>
@@ -300,7 +318,7 @@
         <div id="phoneChars"></div>
         <button class="btn lora-fab" data-no-glass id="newCharacterFab" type="button" data-ef-floating>+ New character</button>
       </section>
-      <div class="lora-work" id="loraWork">
+      <div class="lora-work" id="loraWork" tabindex="-1">
         <p class="hint" id="sourceEditStatus" role="status"></p>
         <div class="result" id="result" role="status" aria-live="polite"></div>
         <section class="lora-panel" data-step-panel="identity" id="stepIdentity">
@@ -363,6 +381,7 @@
             <div class="bar"><button class="btn ghost sm" data-no-glass id="overnightBtn" onclick="act('improve-overnight')">🌙 Run overnight now</button></div>
           </div>
           <div class="lbl" style="margin-top:16px">Versions <span class="hint" id="verMeta"></span></div>
+          <div id="versToolbar"></div>
           <div id="vers"><div class="empty">Select a character to see its trained versions and scorecards.</div></div>
         </section>
         <section class="lora-panel" data-step-panel="scorecards" id="stepScorecards" hidden>
@@ -943,6 +962,14 @@ async function select(subject){
 }
 
 let DELETE_VER_ARMED=null;
+let MODELS_EXPORT_MOD=null;
+function syncVersionsToolbar(subject, activeVersion){
+  const host=$('versToolbar'); if(!host)return;
+  if(!currentModels.length){ host.replaceChildren(); return; }
+  const mount=mod=>mod?.mountModelsExportToolbar?.(host,{subject,models:currentModels,activeVersion,cardsHost:$('vers')});
+  if(MODELS_EXPORT_MOD){ mount(MODELS_EXPORT_MOD); return; }
+  import('/api/lora/ui/models-export.mjs').then(mod=>{ MODELS_EXPORT_MOD=mod; if(SEL===subject) mount(mod); }).catch(()=>{});
+}
 function deleteVersionWarning(subject, version, isActive){
   return isActive
     ? 'Warning: v'+version+' is the active version for '+subject+'. Deleting it clears the active version and removes its scorecard and thumbnails while leaving other versions intact. Tap "Yes, delete v'+version+'" to confirm.'
@@ -951,7 +978,7 @@ function deleteVersionWarning(subject, version, isActive){
 
 function renderVersions(subject){
   const c = CHARS.find(x=>x.subject===subject);
-  if(!currentModels.length){ $('vers').innerHTML='<div class="empty">'+esc(noVersionsText())+'</div>'; return; }
+  if(!currentModels.length){ syncVersionsToolbar(subject, null); $('vers').innerHTML='<div class="empty">'+esc(noVersionsText())+'</div>'; return; }
   $('vers').innerHTML = currentModels.map((m,index)=>{
     const version=safeInt(m.version);
     const active = c && safeInt(c.active_version)===version;
@@ -994,6 +1021,7 @@ function renderVersions(subject){
   $('vers').querySelectorAll('[data-delete-version-cancel]').forEach((node)=>{
     node.addEventListener('click',(event)=>{ event.stopPropagation(); DELETE_VER_ARMED=null; $('result').className='result'; $('result').style.display='none'; renderVersions(subject); });
   });
+  syncVersionsToolbar(subject, c ? safeInt(c.active_version) : null);
 }
 
 async function deleteVersion(subject, version, isActive){

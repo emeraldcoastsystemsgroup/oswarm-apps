@@ -208,14 +208,18 @@ body{margin:0;min-height:100dvh;font:var(--ds-text-body,400 16px/24px system-ui,
 .ds-layer .ef-assistant{height:min(60dvh,520px);min-height:360px}
 .ds-confirm-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 .ds-confirm .ds-layer-body p{margin:0;font:var(--ds-text-body)}
-.pdf-page-tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
-.pdf-page-tools #sources{width:auto;max-width:200px}
-.pdf-page-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:16px}
-.pdf-page-tile{display:grid;gap:8px}
+.pdf-page-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:16px}
+.pdf-page-tools #sources,.pdf-page-tools #merge-pages,.pdf-page-tools #merge-position{width:auto;min-width:120px;max-width:190px;min-height:44px}
+.pdf-page-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:16px}
+.pdf-page-tile{display:grid;gap:8px;padding:4px;border-radius:8px;transition:outline-color .12s ease,opacity .12s ease}
+.pdf-page-tile[draggable="true"]{cursor:grab}
+.pdf-page-tile.pdf-dragging{opacity:.45;cursor:grabbing}
+.pdf-page-tile.pdf-drop-target{outline:2px solid var(--ds-accent,var(--accent-primary));outline-offset:2px}
 .pdf-page-tile img{display:block;width:100%;aspect-ratio:1/1.294;object-fit:contain;background:#fff;border:1px solid var(--ds-hairline);border-radius:6px}
 .pdf-page-tile label{display:flex;align-items:center;gap:8px;min-height:44px;font:600 14px/20px var(--ds-font)}
 .pdf-page-moves{display:flex;gap:8px}
-.pdf-page-moves button{flex:1;padding:0 8px!important}
+.pdf-page-moves button{flex:1;min-height:44px;padding:0 8px!important}
+.pdf-page-move-to{width:100%;min-height:44px}
 
 /* Desktop (§3.3): the canvas and a 320px Format pane; the concierge docks as a fourth column when opened. */
 @media(min-width:801px){
@@ -252,6 +256,23 @@ body{margin:0;min-height:100dvh;font:var(--ds-text-body,400 16px/24px system-ui,
  .ds-layer.ds-full{height:calc(100dvh - 56px)}
  .ds-layer .ef-assistant{height:min(64dvh,560px)}
 }
+.pdf-search-opts,.pdf-ann-export-row,.pdf-search-nav:not([hidden]){display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pdf-search-check{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 6px;font-size:13px;cursor:pointer}
+.pdf-search-check input{width:18px;height:18px;margin:0}
+.pdf-search-matches:not([hidden]){list-style:none;margin:8px 0;padding:0;display:grid;gap:6px;max-height:240px;overflow:auto}
+.pdf-search-match{width:100%;min-height:44px;padding:8px 10px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text);cursor:pointer;font-size:13px}
+.pdf-search-match[aria-current="true"]{border-color:var(--accent);background:var(--panel-2);outline:2px solid var(--accent)}
+.pdf-search-match strong{font-size:12px}
+.pdf-search-match span{font-size:12px;color:var(--muted);word-break:break-word}
+.pdf-ann-export{min-height:44px;display:inline-flex;align-items:center;text-decoration:none}
+.skip-link{position:fixed;top:-120px;left:12px;z-index:1000;min-height:44px;padding:0 16px;display:inline-flex;align-items:center;border-radius:10px;border:2px solid var(--ds-focus);background:var(--ds-accent);color:var(--ds-on-accent);font-weight:600;text-decoration:none}
+.skip-link:focus-visible{top:12px;outline:2px solid var(--ds-focus);outline-offset:2px}
+.pdf-ann-summary-bar{display:grid;gap:8px;margin-bottom:8px}
+.pdf-ann-summary-meta{margin:0;font:var(--ds-text-help);color:var(--ds-ink-2)}
+.pdf-ann-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pdf-ann-chip{min-height:44px;padding:0 12px;border-radius:999px;font-size:13px}
+.pdf-ann-chip[aria-pressed="true"]{background:var(--ds-accent);border-color:var(--ds-accent);color:var(--ds-on-accent)}
+.pdf-ann-filter-input{min-height:44px}
 @media(prefers-reduced-motion:reduce){:is(.wb,.ef-editor,.ds-layer) :is(button,.btn){transition:none}}
 @media print{
  .wb-bar,.pdf-modebar,.pdf-reader-bar,.ef-header-slot,.ef-status-slot,.ef-inspector,.ef-navigation,.ef-concierge,.pdf-object,.pdf-word-selection,.pdf-text-layer,.ds-layer,.status{display:none!important}

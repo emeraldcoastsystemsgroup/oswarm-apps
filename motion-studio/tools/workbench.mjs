@@ -8,6 +8,8 @@ import {fetchRetryingBusy} from './busy-retry.mjs';
 import {BundleClient} from './bundle-client.mjs';
 import {parseNative,stringifyNative,readProject} from './native-json.mjs';
 import {commandParams} from './command-params.mjs';
+import {setupNamedLayerControls,buildNullLayerCommand} from './layer-controls.mjs';
+import {syncMotionCatalogTools} from './catalog-tools.mjs';
 const $=id=>document.getElementById(id),base='/api/motion-studio';
 const state={project:null,historical:false,comp:null,layer:null,time:0,epoch:0,previewEpoch:0,busy:false,busyLease:0,ticks:0,ready:false,permissions:{},catalog:[],checked:new Set(),timingFields:{},blurFields:{},assetById:new Map(),lastAudioPreview:null,effects:[],effect:null,effectInputs:[],fullEffectIntent:null,effectInfo:null,effectStamp:null,effectRenderedStamp:null,effectPending:null,effectEpoch:0,effectAbort:null,keyInfo:null,keyRef:null,keyEpoch:0,keyInitial:{},previewTick:null,workFields:{},playing:false,playEpoch:0,playAbort:null,playTask:Promise.resolve(),fonts:[],textInfo:null,textStamp:null,textEpoch:0,textAbort:null,textInitial:{},textColors:{},mask:null,maskVertex:0,maskInitial:{},maskVertexInitial:{},maskInfo:null,maskStamp:null,maskEpoch:0,maskAbort:null,featherIndex:0,featherInitial:{},propertiesInfo:null,propertiesStamp:null,propertiesEpoch:0,propertiesAbort:null,propertiesPending:null,propertiesInitial:{},sceneInputs:[]};
 let handoffBusy=false, collectedEdits=null, editorFoundation=null;
@@ -28,6 +30,8 @@ async function api(path,options={}){const {response,text}=await fetchRetryingBus
 const post=(path,body)=>api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:stringifyNative(body)});
 const previewAudio=createPreviewAudioPlayer(api);
 const layerHasAudio=selected=>layerSupportsAudio(selected,state.project?.document.items,state.assetById);
+async function seekToSeconds(seconds){stopPlayback();state.time=Math.max(0,Number(seconds)||0);state.previewTick=null;$('time').value=state.time;$('timeLabel').textContent=state.time.toFixed(2)+' s';void refreshText();void refreshMask();await preview();}
+const namedControls=setupNamedLayerControls({$,state,comp,layer,apply,guard,seekToSeconds,parseNative});
 function problem(error){$('error').hidden=false;$('error').textContent=error.message;}
 function guard(work){const run=async event=>{event?.preventDefault();$('error').hidden=true;try{await inspectorDrafts.action(work,event);}catch(error){problem(error);}finally{controls();$('status').textContent=state.busy?'Applying…':state.ready?(state.project?'Saved':'Ready'):'Engine unavailable';}};run.handoffWork=work;return run;}
 function busy(){stopPlayback();const lease=++state.busyLease;state.busy=true;$('status').textContent='Applying…';controls();return()=>{if(lease===state.busyLease){state.busy=false;controls();}};}
@@ -58,6 +62,7 @@ function controls(){const edit=Boolean(state.project&&state.permissions.change&&
   $('play').textContent=state.playing?'Pause':'Play work area';$('play').setAttribute('aria-pressed',String(state.playing));
   propertyControls(edit);
   maskControls(edit);
+  namedControls.syncControls(edit);
   const textEdit=edit&&!state.playing&&state.textInfo&&!state.textInfo.locked&&state.textStamp===textStamp();for(const field of $('textEdit').elements)field.disabled=!textEdit;
   $('refreshText').disabled=!state.permissions.read||state.busy||state.playing;
   if(state.textInfo&&!state.playing&&!state.busy&&state.permissions.read){$('textEdit').elements.content.disabled=false;$('textEdit').elements.content.readOnly=!textEdit;}
@@ -91,7 +96,7 @@ function showNow(){const items=state.project?.document.items??{},comps=Object.va
   paintCompMotionBlur($,current,state);
   if(!state.project||!state.busy)$('revision').textContent=state.project?state.project.title+' · revision '+state.project.revision:'';
   $('status').textContent=state.busy?'Applying…':state.project?'Saved':'Ready';
-  $('timeline').replaceChildren(...timelineRows(layers,current));showEffects();showMasks();controls();void refreshText();
+  $('timeline').replaceChildren(...timelineRows(layers,current));showEffects();showMasks();namedControls.paint(Boolean(state.project&&state.permissions.change&&!state.historical&&!state.busy&&!handoffBusy));controls();void refreshText();
 }
 /** The layer timeline (C-MOT-1, C-MOT-3): one row per layer with its visible span, and under it one lane per animated property whose keyframes are diamonds at their time; a diamond opens that exact key. */
 function timelineRows(layers,current){const duration=Number(current?.duration)||1,at=ticks=>Math.max(0,Math.min(100,Number(ticks)/duration*100))+'%';
@@ -109,7 +114,7 @@ function timelineRows(layers,current){const duration=Number(current?.duration)||
   walk(item.props);if(found)row.append(keys);return row;});}
 /** Select one layer, or with null the composition itself, whose settings the docked panel then shows. */
 function selectLayer(id){stopPlayback();state.compSelected=id===null;state.layer=id;clearKey();show();}
-async function refresh(){if(!state.permissions.read)return;const {projects}=await api('/projects');$('projects').replaceChildren(new Option('Open a composition',''),...projects.map(project=>new Option(project.title,project.id)));if(state.project)$('projects').value=state.project.id;const {assets}=await api('/assets');state.assetById=new Map(assets.map(asset=>[asset.id,asset]));$('assets').replaceChildren(new Option('Choose saved media',''),...assets.map(asset=>new Option(formatAssetOption(asset),asset.id)));controls();}
+async function refresh(){if(!state.permissions.read)return;const {projects}=await api('/projects');$('projects').replaceChildren(new Option('Open a composition',''),...projects.map(project=>new Option(project.title,project.id)));if(state.project)$('projects').value=state.project.id;syncMotionCatalogTools(projects);const {assets}=await api('/assets');state.assetById=new Map(assets.map(asset=>[asset.id,asset]));$('assets').replaceChildren(new Option('Choose saved media',''),...assets.map(asset=>new Option(formatAssetOption(asset),asset.id)));controls();}
 async function open(id,revision){const epoch=++state.epoch;const done=busy();try{const {project}=await api('/projects/'+encodeURIComponent(id)+(revision?'/revisions/'+encodeURIComponent(revision):''));if(epoch!==state.epoch)return;const head=revision?await api('/projects/'+encodeURIComponent(id)):null;if(epoch!==state.epoch)return;resetHistory();state.project=project;state.historical=Boolean(head&&head.project.revision!==project.revision);clearKey();$('projects').value=project.id;state.comp=null;state.layer=null;state.checked.clear();state.time=0;show();await preview();}finally{done();}}
 async function preview(signal){if(!state.project||!state.permissions.read)return;const epoch=state.epoch,turn=++state.previewEpoch,document=state.project.document,selected=state.comp,current=()=>epoch===state.epoch&&turn===state.previewEpoch&&document===state.project?.document&&selected===state.comp;try{const result=await api('/projects/'+state.project.id+'/revisions/'+state.project.revision+(state.previewTick===null?'/preview/'+state.time:'/preview-ticks/'+state.previewTick)+'/'+(selected===undefined?'auto':String(selected))+'/1280/1',{signal});if(!current())return;$('preview').src='data:image/png;base64,'+result.png;$('preview').hidden=false;$('empty').hidden=true;if(!state.playing)refreshProperties().catch(problem);}catch(error){if(!current()||signal?.aborted)return;$('preview').hidden=true;$('empty').textContent='Preview unavailable for this revision.';$('empty').hidden=false;throw error;}}
 async function apply(commands,{previewTick}={}){if(collectedEdits){if(commands.length)collectedEdits.push({commands,previewTick});return;}if(!state.project||state.busy)return;const epoch=state.epoch,id=state.project.id,previousRevision=state.project.revision,oldComps=new Set(Object.values(state.project.document.items).filter(item=>item.kind.type==='Comp').map(item=>item.id)),oldLayers=new Set(comp()?.layers.map(item=>item.id));const done=busy();try{const result=await post('/projects/'+id+'/operations',{baseRevision:state.project.revision,requestKey:crypto.randomUUID(),commandsJson:stringifyNative(commands),compId:String(state.comp)});if(epoch!==state.epoch||state.project?.id!==id)return;inspectorDrafts.advance(id,previousRevision,result.project.revision);state.project=result.project;state.historical=false;clearKey();if(previewTick!==undefined)state.previewTick=previewTick;const addedComp=Object.values(state.project.document.items).find(item=>item.kind.type==='Comp'&&!oldComps.has(item.id));if(addedComp)state.comp=addedComp.id;const addedLayer=comp()?.layers.find(item=>!oldLayers.has(item.id));if(addedLayer)state.compSelected=false;state.layer=addedLayer?.id??state.layer;show();await refresh();await preview();return result;}finally{done();}}
@@ -131,7 +136,7 @@ $('duplicate').onclick=guard(async()=>{
 });
 $('projects').onchange=guard(async()=>{if($('projects').value)await open($('projects').value);});
 $('comps').onchange=guard(async()=>{stopPlayback();state.comp=parseNative($('comps').value);clearKey();state.layer=null;state.checked.clear();state.previewEpoch++;show();await preview();});
-$('add').onsubmit=guard(async()=>{const form=$('add').elements,kind=form.kind.value,text=form.text.value,color=form.color.value;await apply([{command:kind==='text'?'layer.newText':kind==='solid'||kind==='background'?'layer.newSolid':'layer.newShape',params:kind==='text'?{text,name:[...text.split('\n')[0]].slice(0,40).join(''),size:Math.round(36*scale()),fill:color,position:[comp().width/2,comp().height/2]}:kind==='solid'||kind==='background'?{name:text,color,width:kind==='background'?comp().width:Math.round(100*scale()),height:kind==='background'?comp().height:Math.round(60*scale())}:{name:text,kind:'rect',size:[Math.round(100*scale()),Math.round(60*scale())],fill:color}}]);});
+$('add').onsubmit=guard(async()=>{const form=$('add').elements,kind=form.kind.value,text=form.text.value,color=form.color.value;if(kind==='null'){await apply([buildNullLayerCommand(text)]);return;}await apply([{command:kind==='text'?'layer.newText':kind==='solid'||kind==='background'?'layer.newSolid':'layer.newShape',params:kind==='text'?{text,name:[...text.split('\n')[0]].slice(0,40).join(''),size:Math.round(36*scale()),fill:color,position:[comp().width/2,comp().height/2]}:kind==='solid'||kind==='background'?{name:text,color,width:kind==='background'?comp().width:Math.round(100*scale()),height:kind==='background'?comp().height:Math.round(60*scale())}:{name:text,kind:'rect',size:[Math.round(100*scale()),Math.round(60*scale())],fill:color}}]);});
 // New layers keep their size relative to the frame: the old 640×360 default is scale 1.
 function scale(){return Math.max(1,Number(comp().height)/360);}
 // Every layer operation selects explicit ids within this edit batch; no previous session selection is assumed.
@@ -147,6 +152,7 @@ $('layerSettings').onsubmit=guard(async()=>{
     const seen=new Set();for(let cursor=parent;cursor!==null&&cursor!==undefined;){if(cursor===selected.id||seen.has(cursor))throw new Error('Choose a parent that does not depend on this layer.');seen.add(cursor);cursor=comp().layers.find(item=>item.id===cursor)?.parent;}
     commands.push({command:'layer.setParent',params:{layers:[selected.id],parent,compensate:true}});
   }
+  namedControls.appendLayerSettingsCommands(commands,selected,form);
   if(commands.length>1)await apply(commands);
 });
 $('layerTiming').onsubmit=guard(async()=>{

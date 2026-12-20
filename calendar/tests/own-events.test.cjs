@@ -20,7 +20,8 @@ const time = load('event-time.js', {});
 const sync = load('sync.js', { express: { Router: router }, '@/shared/logger': logger });
 const google = load('google-events.js', { express: { Router: router }, crypto: require('node:crypto'), '@/shared/logger': logger, './event-time': time });
 const live = load('google-live.js', { '@/shared/logger': logger, './google-events': google, './event-time': time, './sync': sync });
-const own = load('own-events.js', { express: { Router: router }, crypto: require('node:crypto'), '@/shared/logger': logger, './event-time': time, './google-live': live });
+const freeSlotsMod = load('free-slots.js', {});
+const own = load('own-events.js', { express: { Router: router }, crypto: require('node:crypto'), '@/shared/logger': logger, './event-time': time, './google-live': live, './ical-export': load('ical-export.js', {}), './free-slots': freeSlotsMod, './agenda-summary': load('agenda-summary.js', { './free-slots': freeSlotsMod }) });
 const summary = load('home-summary.js', { express: { Router: router }, '@/shared/logger': logger, './own-events': own, './google-live': live, './event-time': time });
 
 /** A pool that keeps calendar_own_events rows per owner and records every statement. */

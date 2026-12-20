@@ -58,14 +58,15 @@ export async function createModel(pool: QueryablePool, sub: string, input: { tit
   return r.rows[0] as ModelRow;
 }
 
-/** @description Update title / base / features / settings (whatever is given). */
-export async function updateModel(pool: QueryablePool, sub: string, modelId: string, patch: { title?: string; base?: CadBase; features?: CadFeature[]; settings?: Record<string, unknown> }): Promise<ModelRow | null> {
+/** @description Update title / base / features / source / settings (whatever is given). */
+export async function updateModel(pool: QueryablePool, sub: string, modelId: string, patch: { title?: string; base?: CadBase; features?: CadFeature[]; source?: Record<string, unknown>; settings?: Record<string, unknown> }): Promise<ModelRow | null> {
   const sets: string[] = ['updated_at = now()'];
   const values: unknown[] = [sub, modelId];
   const add = (column: string, value: unknown, cast = '') => { values.push(value); sets.push(`${column} = $${values.length}${cast}`); };
   if (patch.title !== undefined) add('title', patch.title);
   if (patch.base !== undefined) add('base', JSON.stringify(patch.base), '::jsonb');
   if (patch.features !== undefined) add('features', JSON.stringify(patch.features), '::jsonb');
+  if (patch.source !== undefined) add('source', JSON.stringify(patch.source), '::jsonb');
   if (patch.settings !== undefined) add('settings', JSON.stringify(patch.settings), '::jsonb');
   const r = await pool.query(`UPDATE cad_model SET ${sets.join(', ')} WHERE owner_sub = $1 AND model_id = $2 RETURNING ${MODEL_COLUMNS}`, values);
   return (r.rows[0] as ModelRow | undefined) ?? null;

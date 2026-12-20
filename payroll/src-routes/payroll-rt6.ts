@@ -169,12 +169,43 @@ export interface Rt6Employee {
   excessWagesCents: number;
 }
 
+/** One quarterly installment payment under RT-6N Line 8 election. */
+export interface Rt6Installment {
+  number: number;
+  dueDate: string;
+  amountCents: number;
+  includesFeeCents: number;
+}
+
+/** One month of RT-6 Line 1 headcount (employees paid for the period containing the 12th). */
+export interface Rt6MonthlyHeadcount {
+  month: string;
+  twelfthDate: string;
+  count: number;
+}
+
+/** A validated manual RT-6 filing confirmation record. */
+export interface Rt6FilingInput {
+  year: number;
+  quarter: number;
+  period: string;
+  confirmationNumber: string;
+  filedOn: string;
+  amountCents: number;
+  installment: boolean;
+  note: string;
+}
+
 /** A completed RT-6 worksheet. */
 export interface Rt6Worksheet extends FormWorksheet {
+  year: number;
+  quarter: number;
   ratePct: number;
   rateWithinBounds: boolean;
   dueDate: string;
   penaltyAfter: string;
+  installment: boolean;
+  installments: Rt6Installment[];
   employees: Rt6Employee[];
   employeeCount: number;
   mustFileElectronically: boolean;
@@ -249,8 +280,15 @@ export async function formRt6(
   const lateBlocks = thirtyDayBlocks(lateDays);
   const penaltyCents = lateBlocks * FL_LATE_PENALTY_PER_30_DAYS_CENTS;
   const interestCents = cents(taxDueCents * FL_INTEREST_DAILY_FACTOR_2026 * lateDays);
-  const feeCents = opts.installment ? FL_INSTALLMENT_FEE_CENTS : 0;
+  const installmentAllowed = quarter >= 1 && quarter <= 3;
+  const installment = Boolean(opts.installment);
+  if (installment && !installmentAllowed) {
+    warnings.push('Florida RT-6N permits quarterly installments for Q1, Q2, and Q3 only; Q4 has no installment option and must be paid in full.');
+  }
+  const feeCents = installment && installmentAllowed ? FL_INSTALLMENT_FEE_CENTS : 0;
   const totalCents = taxDueCents + penaltyCents + interestCents + feeCents;
+  const installments = installment && installmentAllowed
+    ? buildRt6InstallmentPlan(year, quarter, taxDueCents, feeCents, penaltyCents, interestCents) : [];
 
   const invalidSsns = employees.filter((e) => !e.ssnValid).length;
   if (invalidSsns) {
@@ -327,11 +365,15 @@ export async function formRt6(
   return {
     form: 'RT-6 (Florida Employer\'s Quarterly Report)',
     period: `${year} Q${quarter} (${from} to ${to})`,
+    year,
+    quarter,
     lines,
     ratePct,
     rateWithinBounds,
     dueDate,
     penaltyAfter,
+    installment,
+    installments,
     employees,
     employeeCount: employees.length,
     mustFileElectronically,
@@ -425,4 +467,69 @@ export function rt6InstallmentDates(year: number, quarter: number): string[] {
   if (quarter === 2) return all.slice(1);
   if (quarter === 3) return all.slice(2);
   return [];
+}
+
+/**
+ * @description Split an RT-6 quarterly tax obligation into equal RT-6N installment payments,
+ * carrying any remainder cent, the $5 installment fee, and any late penalty/interest on the
+ * first installment due with the return so the installment amounts reconcile exactly to Line 9a.
+ */
+export function buildRt6InstallmentPlan(
+  year: number, quarter: number, taxDueCents: number, feeCents = 0, penaltyCents = 0, interestCents = 0,
+): Rt6Installment[] {
+  const dates = rt6InstallmentDates(year, quarter);
+  if (!dates.length) return [];
+  const base = Math.floor(Math.max(0, taxDueCents) / dates.length);
+  const rem = Math.max(0, taxDueCents) - base * dates.length;
+  return dates.map((dueDate, idx) => ({
+    number: idx + 1,
+    dueDate,
+    amountCents: base + (idx === 0 ? rem + feeCents + penaltyCents + interestCents : 0),
+    includesFeeCents: idx === 0 ? feeCents : 0,
+  }));
+}
+
+/**
+ * @description RT-6 Line 1 monthly headcount: distinct employees paid for any non-void paid
+ * payroll period that includes the 12th day of each month in the quarter (RT-6N Line 1).
+ */
+export async function rt6MonthlyEmployment(
+  pool: Pool, sub: string, year: number, quarter: number,
+): Promise<Rt6MonthlyHeadcount[]> {
+  const startMonth = (Math.min(4, Math.max(1, quarter)) - 1) * 3 + 1;
+  const months = [0, 1, 2].map((offset) => {
+    const m = String(startMonth + offset).padStart(2, '0');
+    return { month: `${year}-${m}`, twelfthDate: `${year}-${m}-12` };
+  });
+  const r = await pool.query(
+    `SELECT
+       COUNT(DISTINCT l.employee_id) FILTER (WHERE r.period_start <= $2 AND r.period_end >= $2) AS m1,
+       COUNT(DISTINCT l.employee_id) FILTER (WHERE r.period_start <= $3 AND r.period_end >= $3) AS m2,
+       COUNT(DISTINCT l.employee_id) FILTER (WHERE r.period_start <= $4 AND r.period_end >= $4) AS m3
+     FROM payroll_run_lines l
+     JOIN payroll_runs r ON r.run_id = l.run_id AND r.user_sub = l.user_sub
+    WHERE l.user_sub = $1 AND r.status = 'paid' AND COALESCE(r.kind, 'regular') <> 'void'`,
+    [sub, months[0].twelfthDate, months[1].twelfthDate, months[2].twelfthDate]);
+  const row = (r.rows[0] || {}) as Row;
+  return [
+    { ...months[0], count: Number(row.m1 || 0) },
+    { ...months[1], count: Number(row.m2 || 0) },
+    { ...months[2], count: Number(row.m3 || 0) },
+  ];
+}
+
+/** @description Validate a manual Florida RT-6 filing confirmation before storing in payroll_filings. */
+export function validateRt6FilingRecord(body: Row): Rt6FilingInput {
+  const year = Math.trunc(Number(body.year));
+  if (!Number.isInteger(year) || year < 2020 || year > 2099) throw new Error('year must be a four-digit tax year (2020-2099).');
+  const quarter = Math.trunc(Number(body.quarter));
+  if (!Number.isInteger(quarter) || quarter < 1 || quarter > 4) throw new Error('quarter must be 1, 2, 3, or 4.');
+  const confirmationNumber = String(body.confirmationNumber || '').trim();
+  if (!confirmationNumber || confirmationNumber.length > 80) throw new Error('A Florida DOR confirmation number (1-80 characters) is required.');
+  const filedOn = String(body.filedOn || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(filedOn)) throw new Error('filedOn must be a YYYY-MM-DD date.');
+  const amountCents = Number(body.amountCents);
+  if (!Number.isInteger(amountCents) || amountCents < 0) throw new Error('amountCents must be a non-negative whole number of cents.');
+  const note = String(body.note || '').trim().slice(0, 300);
+  return { year, quarter, period: `${year}-Q${quarter}`, confirmationNumber, filedOn, amountCents, installment: Boolean(body.installment), note };
 }

@@ -62,6 +62,7 @@ const crypto_1 = require("crypto");
 const logger_1 = require("@/shared/logger");
 const database_1 = require("@/shared/services/database");
 const authz_1 = require("@/shared/middleware/authz");
+const drone_missions_export_1 = require("./drone-missions-export");
 const drone_1 = require("@/features/drone");
 const concierge_envelope_1 = require("@/app/routes/concierge-envelope");
 const concierge_store_1 = require("@/app/routes/concierge-store");
@@ -590,8 +591,23 @@ function createDroneRoutes(ctx) {
     registerCommands(''); // legacy paths → the embedded 'alpha' sim
     registerCommands('/fleet/:droneId'); // per-drone (remote nodes + alpha alike)
     registerMissionRoutes(router, viewer, pool, drone, audit, showRunner);
+    (0, drone_missions_export_1.registerDroneMissionsExportRoutes)(router, {
+        viewer,
+        surfaceDir: path.dirname(appHtml),
+        logger,
+        listOwnerMissions: async (ownerSub) => (await pool.query(`SELECT mission_id, name, plan, status, source, created_at, updated_at, last_flown_at
+       FROM drone_missions WHERE user_sub = $1 ORDER BY updated_at DESC LIMIT 50`, [ownerSub])).rows,
+    });
     registerChatRoutes(router, viewer, ctx, pool, store, drone);
     return router;
+}
+/** Allow-list fleet mission metadata on POST /missions so incoming Drone Relay drafts save as status 'draft' without widening arbitrary status writes. */
+function resolveFleetMissionMeta(body) {
+    const b = body && typeof body === 'object' ? body : {};
+    return {
+        source: b.source === 'drone-relay' ? 'drone-relay' : 'manual',
+        status: b.status === 'draft' ? 'draft' : 'ready',
+    };
 }
 function registerMissionRoutes(router, viewer, pool, drone, audit, showRunner) {
     router.get('/missions', viewer(async (_req, res, sub) => {
@@ -607,7 +623,8 @@ function registerMissionRoutes(router, viewer, pool, drone, audit, showRunner) {
                 res.status(422).json({ error: 'invalid fleet mission', errors });
                 return;
             }
-            const r = await pool.query(`INSERT INTO drone_missions (user_sub, name, plan, source, status) VALUES ($1,$2,$3,'manual','ready') RETURNING *`, [sub, fleetPlan.name, JSON.stringify(fleetPlan)]);
+            const { source, status } = resolveFleetMissionMeta(req.body);
+            const r = await pool.query(`INSERT INTO drone_missions (user_sub, name, plan, source, status) VALUES ($1,$2,$3,$4,$5) RETURNING *`, [sub, fleetPlan.name, JSON.stringify(fleetPlan), source, status]);
             res.json({ mission: r.rows[0] });
             return;
         }
@@ -807,4 +824,3 @@ function registerChatRoutes(router, viewer, ctx, pool, store, drone) {
         res.json(await store.resume(sub, String(req.query.id || '')));
     }));
 }
-//# sourceMappingURL=drone-routes.js.map

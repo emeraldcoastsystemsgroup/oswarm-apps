@@ -1,0 +1,67 @@
+version: 1
+resources:
+  advocate:
+    scopes: [own]
+permissions:
+  app.open:
+    resource: advocate
+    effect: read
+    minimumTier: viewer
+  advocate.read:
+    resource: advocate
+    effect: read
+    minimumTier: viewer
+  advocate.run:
+    resource: advocate
+    effect: write
+    minimumTier: editor
+  advocate.approve:
+    resource: advocate
+    effect: write
+    minimumTier: editor
+roles:
+  administrator:
+    tier: editor
+    grants:
+      - { permission: app.open, scope: own }
+      - { permission: advocate.read, scope: own }
+      - { permission: advocate.run, scope: own }
+      - { permission: advocate.approve, scope: own }
+  observer-viewer:
+    tier: viewer
+    grants:
+      - { permission: app.open, scope: own }
+      - { permission: advocate.read, scope: own }
+bindings:
+  http:
+    - { id: app-page, method: GET, path: /, allOf: [app.open] }
+    - { id: app-asset, method: GET, path: /ui/:file, allOf: [app.open] }
+    - { id: charters-list, method: GET, path: /charters, allOf: [advocate.read] }
+    - { id: summary-read, method: GET, path: /summary, allOf: [advocate.read] }
+    - { id: summary-head, method: HEAD, path: /summary, allOf: [advocate.read] }
+    - { id: charters-export-get, method: GET, path: /exports/charters, allOf: [advocate.read] }
+    - { id: charters-export-head, method: HEAD, path: /exports/charters, allOf: [advocate.read] }
+    - { id: charters-create, method: POST, path: /charters, allOf: [advocate.run] }
+    - { id: charters-seed, method: POST, path: /charters/seed-sample, allOf: [advocate.run] }
+    - { id: charter-read, method: GET, path: /charters/:id, allOf: [advocate.read] }
+    - { id: workspace-add, method: POST, path: /charters/:id/workspace, allOf: [advocate.run] }
+    - { id: workspace-status, method: POST, path: /charters/:id/workspace/:itemId/status, allOf: [advocate.run] }
+    - { id: workspace-export-get, method: GET, path: /charters/:id/exports/workspace, allOf: [advocate.read] }
+    - { id: workspace-export-head, method: HEAD, path: /charters/:id/exports/workspace, allOf: [advocate.read] }
+    - { id: gate-decide, method: POST, path: /gates/:gateId/decide, allOf: [advocate.approve] }
+    - { id: approvals-list, method: GET, path: /approvals, allOf: [advocate.read] }
+    - { id: briefs-create, method: POST, path: /charters/:id/briefs, allOf: [advocate.run] }
+    - { id: briefs-export, method: GET, path: /charters/:id/export.csv, allOf: [advocate.read] }
+    - { id: briefs-export-head, method: HEAD, path: /charters/:id/export.csv, allOf: [advocate.read] }
+    - { id: approvals-decide, method: POST, path: /approvals/:id/decide, allOf: [advocate.approve] }
+    - { id: request-add, method: POST, path: /charters/:id/requests, allOf: [advocate.run] }
+    - { id: cycle-run, method: POST, path: /charters/:id/cycle, allOf: [advocate.run] }
+    - { id: heartbeat-run, method: POST, path: /heartbeat, allOf: [advocate.run] }
+    - { id: reports-create, method: POST, path: /charters/:id/reports, allOf: [advocate.run] }
+    - { id: reports-list, method: GET, path: /charters/:id/reports, allOf: [advocate.read] }
+  tools:
+    - { id: advocate_charters, allOf: [advocate.read] }
+    - { id: advocate_approvals, allOf: [advocate.read] }
+    - { id: advocate_run_cycle, allOf: [advocate.run] }
+  jobs:
+    - { id: advocate-heartbeat, allOf: [advocate.run] }

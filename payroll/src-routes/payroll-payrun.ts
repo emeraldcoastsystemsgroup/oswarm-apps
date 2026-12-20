@@ -22,7 +22,6 @@
  *    ARREARS instead of silently vanishing or driving the check negative.
  *
  *
- * @module payroll-payrun
  */
 
 import {
@@ -452,6 +451,8 @@ export function computeCheck(
     carriedWorkweeks?: Record<number, CarriedWorkweek>;
     /** The first day of each workweek index, so derived premium rows carry a date. */
     weekStarts?: Record<number, string>;
+    /** Optional employee local, county, city, SDI, or PFML jurisdiction codes. */
+    localJurisdictions?: string[];
   },
 ): PayCheck {
   const warnings: string[] = [];
@@ -498,10 +499,13 @@ export function computeCheck(
   warnings.push(...pre.warnings);
 
   // ── Taxes (the verified core) ─────────────────────────────────────────────
-  const taxes = computeTaxes(bases, w4, periods, opts.ytd, opts.state, opts.employerTax);
+  const taxes = computeTaxes(bases, w4, periods, opts.ytd, opts.state, opts.employerTax, false, {
+    jurisdictions: opts.localJurisdictions,
+    payDate: opts.payDate,
+  });
   warnings.push(...taxes.warnings);
 
-  const totalTax = taxes.fitCents + taxes.ssCents + taxes.medicareCents + taxes.addlMedicareCents + taxes.stateCents;
+  const totalTax = taxes.fitCents + taxes.ssCents + taxes.medicareCents + taxes.addlMedicareCents + taxes.stateCents + taxes.localTaxCents;
 
   // Disposable earnings for the CCPA test = gross less LEGALLY REQUIRED
   // deductions (taxes) only. Voluntary elections never reduce it.

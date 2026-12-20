@@ -150,6 +150,7 @@ function loadRoutes(opts = {}) {
     './places': require(path.join(PKG, 'routes', 'places.js')),
     './uber-link': require(path.join(PKG, 'routes', 'uber-link.js')),
     './place-cache': require(path.join(PKG, 'routes', 'place-cache.js')),
+    './eats-history-export': require(path.join(PKG, 'routes', 'eats-history-export.js')),
     '@/shared/logger': { createChildLogger: () => ({ info() {}, warn() {}, error() {}, debug() {} }) },
     '@/shared/services/database': { buildOwnerRlsPolicyStatements: () => [], runRuntimeSchemaBootstrap: async () => {} },
     '@/shared/middleware/authz': { getTrustedServiceUserSub: () => undefined },
@@ -180,8 +181,11 @@ function loadRoutes(opts = {}) {
 
 /** A recording response. */
 function fakeRes() {
+  const headers = {};
   return {
-    statusCode: 200, body: undefined,
+    statusCode: 200, body: undefined, headers,
+    setHeader(k, v) { headers[String(k).toLowerCase()] = String(v); return this; },
+    type(v) { headers['content-type'] = String(v); return this; },
     status(c) { this.statusCode = c; return this; },
     json(b) { this.body = b; return this; },
     send(b) { this.body = b; return this; },

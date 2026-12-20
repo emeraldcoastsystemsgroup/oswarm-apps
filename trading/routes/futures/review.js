@@ -37,7 +37,15 @@ function reviewPrompt(run) {
     totalWindows: m.report.windows.length,
     recentWindows: m.report.windows.slice(-8).map((w) => ({ window: w.window, outOfSampleTrades: w.outOfSampleTrades, outOfSampleNet: w.outOfSampleNet,
       outOfSampleMaxDD: w.outOfSampleMaxDD, stages: w.stages.map(({ name, candidateCount, winnerPatch, inSampleTrades, inSampleNet }) => ({ name, candidateCount, winnerPatch, inSampleTrades, inSampleNet })) })) }));
-  return RULES.concat(JSON.stringify({ study: { roots, timeframe, ltfTimeframe, source, adjust, start, end, split, stageGrids, quality }, markets })).join('\n');
+  const hasForward = Boolean(run.forwardEvidence && typeof run.forwardEvidence.contextFingerprint === 'string' && run.forwardEvidence.gradedCount > 0);
+  const rules = hasForward
+    ? RULES.map((line, i) => (i === 6
+      ? 'Return ONLY JSON: {"summary":"...","limitations":["..."],"evidence":[{"root":"...","fingerprint":"exact supplied fingerprint"}],"forwardAssessment":{"contextFingerprint":"exact supplied forwardEvidence.contextFingerprint","summary":"...","confidenceVerdict":"calibrated|insufficient_sample|degraded"},"nextStudy":null OR {"rationale":"...","stageGrids":{...}}}. Cite every root and the exact forwardEvidence.contextFingerprint.'
+      : line))
+    : RULES;
+  const payload = { study: { roots, timeframe, ltfTimeframe, source, adjust, start, end, split, stageGrids, quality }, markets };
+  if (hasForward) payload.forwardEvidence = run.forwardEvidence;
+  return rules.concat(JSON.stringify(payload)).join('\n');
 }
 
 const fail = (message) => { throw new Error(message); };
@@ -62,7 +70,18 @@ function parseReview(response, run, now) {
   const cited = r.evidence.map((e) => `${e && e.root}:${e && e.fingerprint}`).sort();
   const expected = run.markets.map((m) => `${m.root}:${m.evidenceFingerprint}`).sort();
   if (JSON.stringify(cited) !== JSON.stringify(expected)) fail('review evidence does not match this run');
-  if (r.forwardAssessment != null) fail('there is no forward evidence to assess');
+  const hasForward = Boolean(run.forwardEvidence && typeof run.forwardEvidence.contextFingerprint === 'string' && run.forwardEvidence.gradedCount > 0);
+  let forwardAssessment = null;
+  if (!hasForward) {
+    if (r.forwardAssessment != null) fail('there is no forward evidence to assess');
+  } else if (r.forwardAssessment != null) {
+    const fa = r.forwardAssessment;
+    if (!fa || typeof fa !== 'object' || Array.isArray(fa)) fail('forwardAssessment must be an object');
+    if (fa.contextFingerprint !== run.forwardEvidence.contextFingerprint) fail('forwardAssessment fingerprint does not match forwardEvidence');
+    if (!textOk(fa.summary)) fail('forwardAssessment summary missing');
+    const verdict = ['calibrated', 'insufficient_sample', 'degraded'].includes(fa.confidenceVerdict) ? fa.confidenceVerdict : 'insufficient_sample';
+    forwardAssessment = { contextFingerprint: fa.contextFingerprint, summary: fa.summary, confidenceVerdict: verdict };
+  }
   if (r.nextStudy != null) {
     const n = r.nextStudy;
     if (!textOk(n.rationale) || !n.stageGrids || typeof n.stageGrids !== 'object' || !Object.keys(n.stageGrids).length) fail('next study must propose a grid change');
@@ -70,7 +89,7 @@ function parseReview(response, run, now) {
     if (JSON.stringify(merged.stageGrids) === JSON.stringify(run.config.stageGrids)) fail('next study has no grid change');
     r.nextStudy = { rationale: n.rationale, stageGrids: merged.stageGrids };
   }
-  return { summary: r.summary, limitations: r.limitations, evidence: r.evidence, forwardAssessment: null, nextStudy: r.nextStudy || null };
+  return { summary: r.summary, limitations: r.limitations, evidence: r.evidence, forwardAssessment, nextStudy: r.nextStudy || null };
 }
 
 /** The accounted bot rail on the native kernel. */

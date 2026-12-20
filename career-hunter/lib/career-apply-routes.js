@@ -19,6 +19,9 @@ const settleLive=require('./career-apply-settle'),batch=require('./career-apply-
 const analysis=require('./career-answers-analysis'),postingCheck=require('./career-posting-check'),jobAge=require('./career-job-age'),resumeRtf=require('./career-resume-rtf');
 const board=require('./career-board-state'),turn=require('./career-documents-turn'),coverLetter=require('./career-cover-letter');
 const verifyLink=require('./career-apply-verify-link'),employerLimit=require('./career-employer-limit');
+const flagsOf=require('./career-apply-flags'),firstStart=require('./career-apply-first-start'),regen=require('./career-regenerate');
+const submitChoice=require('./career-apply-submit-choice'),again=require('./career-apply-again');
+const stopJob=require('./career-apply-stop'),requestScope=require('./career-request-scope'),lost=require('./career-apply-lost-work'),ownCheck=require('./career-answers-own-check');
 const logger=createChildLogger({module:'career-apply-routes'});
 const DONE=['applied','interview','offer','rejected'],MAX_DOCUMENT=350000,MAX_RECORD=4*1024*1024;
 const LIMITS={wall_ms:2*60*60*1000,output_tokens:16000,artifact_bytes:12*1024*1024};
@@ -59,7 +62,7 @@ function rtfResume(folder,dir,record,careerDb){
 function postingRow(sub,id){
  if(!Number.isSafeInteger(id)||id<1)fail('invalid_posting','Select one job.',400);
  const db=openUserDb(sub);if(!db)fail('no_data','Prepare an application first.',404);
- try{return db.prepare(`SELECT p.id,p.company_id AS companyId,p.title,p.url,p.active,p.posted_date,p.posted_at,p.first_seen_at,p.ats_job_id AS atsJobId,p.location,p.lat,p.lon,p.remote,c.name AS company,c.ats_type AS atsType,c.ats_token AS atsToken,s.status,s.applied_at,s.resume_path,s.cover_path,s.generated_at,
+ try{return db.prepare(`SELECT p.id,p.company_id AS companyId,p.title,p.url,p.active,p.posted_date,p.posted_date AS postedDate,p.posted_at,p.first_seen_at,p.ats_job_id AS atsJobId,p.location,p.lat,p.lon,p.remote,c.name AS company,c.ats_type AS atsType,c.ats_token AS atsToken,s.status,s.applied_at,s.application_source,s.resume_path,s.cover_path,s.generated_at,
   p.city AS jobCity,p.state AS jobState,substr(p.description,1,200000) AS description,p.salary_min AS salaryMin,p.salary_max AS salaryMax,p.salary_currency AS salaryCurrency,
   p.salary_period AS salaryPeriod,p.salary_raw AS salaryRaw,p.salary_source AS salarySource
   FROM user_signals s JOIN corpus.postings_corpus p ON p.id=s.posting_id JOIN corpus.companies c ON c.id=p.company_id WHERE s.posting_id=?`).get(id);}finally{db.close();}
@@ -82,7 +85,8 @@ function duplicateSubmittedRow(sub,posting){
 async function material(sub,id){
  const posting=postingRow(sub,id);
  if(!posting||!posting.active)fail('posting_unavailable','This employer posting is unavailable.');
- if(DONE.includes(posting.status)||duplicateSubmittedRow(sub,posting))fail('already_submitted','This application is already recorded.');
+ // Applied to by its list, when it was applied, how it was recorded, or a duplicate requisition: moving the row never hides it.
+ if(firstStart.applied(posting)||duplicateSubmittedRow(sub,posting))fail('already_submitted','This application is already recorded.');
  const {userDir}=userPaths(sub);drafts.assertReady(userDir,id,{status:posting.status,has_resume:!!posting.resume_path,has_cover:!!posting.cover_path});
  const resumePdf=contained(posting.resume_path,userDir);if(!resumePdf)fail('packet_unavailable','Generate and review both the résumé and cover letter first.');
  const folder=path.dirname(resolveContainedRegularFile(posting.resume_path,userDir)),record=json(path.join(folder,'application.json'),userDir);
@@ -93,7 +97,9 @@ async function material(sub,id){
  const ensured=(rawCoverPdf||record?.generated?.cover)?coverLetter.ensureCurrentCoverLetter({folder,row:posting,receipt:savedJob,record,careerDb,persist:false}):null;
  const cover=ensured?ensured.cover:(record?.generated?.cover||null);
  return {posting:effectivePosting,folder,profile,standing:answers.standingFacts(saved),answers:written.forJob(saved,posting.id,posting.company||''),careerDb,resume:record?.generated?.resume||{},cover,
-  attest:saved.attest,flags:saved.flags,help:saved.help,recordAnswers:recordAnswers(userDir,{profile,saved,careerDb,cover,posting:effectivePosting}),
+  // How the form ends: as the person's setting says, unless their own last approval of this job stopped before Submit.
+  attest:saved.attest,flags:submitChoice.keptStop(userDir,posting.id,logger)?{...saved.flags,submit:submitChoice.STOP}:saved.flags,settingFlags:saved.flags,help:saved.help,
+  recordAnswers:recordAnswers(userDir,{profile,saved,careerDb,cover,posting:effectivePosting}),checks:ownCheck.forJobSafe(userDir,posting.id,logger),
   resumeDocx:await wordResume(folder,userDir),resumeRtf:rtfResume(folder,userDir,record,careerDb),resumePdf,coverPdf:rawCoverPdf?ensured.pdf:null,
   packetRecord:record||{},resumeGeneratedAt,coverLetterDate:rawCoverPdf?ensured.dateWords:null};
 }
@@ -154,26 +160,80 @@ const roomFor=(sub,dir)=>({rows:ids=>didntGoThrough.jobRows(sub,ids),queued:()=>
  * refuses a posting the employer's site no longer serves, and what it could not read goes back with the approval.
  * @returns {Promise<object>} {ok, deduped, run, site, posting?}
  */
-async function approve(dir,sub,body,{waitMs,by,posting}={}){
- if(Object.keys(body||{}).some(key=>!['postingId','packetDigest','approved'].includes(key)))fail('invalid_request','Only the job and the exact packet you reviewed are accepted.',400);
+async function approve(dir,sub,body,{waitMs,by,submit,posting}={}){
+ if(Object.keys(body||{}).some(key=>!['postingId','packetDigest','approved','submit','job'].includes(key)))fail('invalid_request','Only the job and the exact packet you reviewed are accepted.',400);
+ const mine=by===firstStart.BY_YOU;
+ if(body.submit!==undefined&&(!mine||!Object.hasOwn(SUBMITS,body.submit)))fail('invalid_request','Say whether Career stops before Submit or presses it.',400);
  // Applications paused: no job is approved, by the person or anything of Career's, before anything else is read.
  paused.assertOff(dir);
+ const answer=await recordApproval(dir,sub,body,{waitMs,by,submit,mine,posting});
+ // The person's own card or page approval of the packet a queue run holds: theirs now, started by them, never also by the queue.
+ if(answer.release)await firstStart.releaseFromQueue(dir,answer.run.id);
+ return {ok:true,deduped:answer.deduped,run:runs.publicRun(runs.get(dir,answer.run.id)),site:answer.site,...(answer.posting?{posting:answer.posting}:{})};
+}
+/** @description The approval itself: employer limit, posting check, digest, cover date, documents check, and published input. */
+async function recordApproval(dir,sub,body,{waitMs,by,submit,mine,posting}){
  const id=Number(body?.postingId),pre=postingRow(sub,id);
  // Every approval, the person's own press too, is held to the employer limit in its window.
- if(pre&&!DONE.includes(pre.status))employerLimit.atApproval(sub,dir,pre);
- if(pre&&!pre.active&&!DONE.includes(pre.status))await closeOrGate(sub,dir,pre,null);
- const found=await material(sub,id);
+ if(pre&&!firstStart.applied(pre))employerLimit.atApproval(sub,dir,pre);
+ if(pre&&!pre.active&&!firstStart.applied(pre))await closeOrGate(sub,dir,pre,null);
+ // The person's own approval ends as its page says; every approval of Career's own as the one rule says (careerMaterial).
+ const found=mine?submitAs(await material(sub,id),SUBMITS[body.submit]):await careerMaterial(sub,id,{submit});
  if(jobAge.isArchivedByAge(found.posting))fail(jobAge.ARCHIVED_BY_AGE_CODE,jobAge.ARCHIVED_BY_AGE_MESSAGE,410);
+ if(body.job!==undefined&&body.job!==ownCheck.jobName(found.posting))fail('job_mismatch',`That is not this job. Its card names it ${ownCheck.jobName(found.posting)}.`);
  const built=packet.build(found);
  if(body.approved!==true||body.packetDigest!==built.packetDigest)fail('packet_review_required','Review this job, its documents and the facts Career may type before approving.',428);
  // Before any document is written again for it: the employer's site still serves the posting, by Career's own read.
  const read=posting?await posting(found.posting):null;
+ const room=roomFor(sub,dir);
+ runs.checkInputBytes(packet.input({id:'00000000-0000-0000-0000-000000000000',attempt:1,expiresAt:Date.now()+86400000,task:built.task,waitMs}));
+ runs.assertCanApprove(dir,built,Date.now(),{by,room});
  if(found.posting.cover_path)coverLetter.ensureCurrentCoverLetter({folder:found.folder,row:found.posting,receipt:board.readBoardState(dir).jobs[id]||null,record:found.packetRecord,careerDb:found.careerDb,persist:true});
  // The last check before the approval is recorded: the résumé and cover letter match the person's own record.
  await documentsCheck.gate({dir,row:found.posting,folder:found.folder,record:found.packetRecord,careerDb:found.careerDb,regenerate:rewriter(sub,dir)});
- const {run,deduped}=runs.approve(dir,built,found.posting,Date.now(),{by,room:roomFor(sub,dir)});
+ const postingNote=read?.read==='unread'&&read.said?read.said:(read?.read==='open'?null:undefined);
+ const {run,deduped,takenOver}=runs.approve(dir,built,found.posting,Date.now(),{by,room,postingNote});
  if(!run.attempts.length)runs.publish(dir,run.id,packet.input({id:run.id,attempt:1,expiresAt:Date.parse(run.expiresAt),task:built.task,waitMs}));
- return {ok:true,deduped,run:runs.publicRun(runs.get(dir,run.id)),site:{id:built.site.id,name:built.site.name},...(read?.said?{posting:read}:{})};
+ return {run,deduped,release:Boolean(takenOver||deduped&&mine),site:{id:built.site.id,name:built.site.name},...(read?.said?{posting:read}:{})};
+}
+const SUBMITS=Object.freeze({'No, you press Submit yourself':'stop-before-submit','Yes, Career presses it once':'submit-after-approval'});
+const SUBMIT_OFF='Your How Career fills in a form setting says Career stops before Submit, so Career does not press Submit for this job. Approve it to stop before Submit, or change that setting on Saved answers.';
+/** @description Whether How Career fills in a form says this job's run presses Submit. @param {object} found material() @returns {boolean} */
+const submits=(found,flags=found.flags)=>flagsOf.read({[flagsOf.FIELD]:flags}).submit==='submit-after-approval';
+/** @description The material an approval builds from, honouring stop-before-submit or submit-after-approval when requested. */
+function submitAs(found,submit){
+ if(submit==='stop-before-submit')return {...found,flags:{...(found.flags||{}),submit:'stop-before-submit'}};
+ if(submit==='submit-after-approval'){
+  if(!submits(found,found.settingFlags||found.flags))fail('submit_setting_off',SUBMIT_OFF,409);
+  return {...found,flags:{...(found.flags||{}),submit:'submit-after-approval'}};
+ }
+ return found;
+}
+/**
+ * @description The material an approval Career makes by itself builds from (Answers to review's put-back, Apply for me, and
+ * approve() for every approval that is not the person's own): How Career fills in a form as the one rule says for this job
+ * (career-apply-submit-choice.js careerEnd), never pressing Submit where the caller asked to stop. A job held for the person's
+ * own card or stopped by them is refused, so nothing of Career's approves it.
+ */
+async function careerMaterial(sub,id,{submit}={}){
+ const found=await material(sub,id),{end}=submitChoice.careerEnd(userPaths(sub).userDir,found.posting.id,found.settingFlags,logger);
+ if(end===submitChoice.STOPPED)fail('stopped_by_you',submitChoice.STOPPED_WORDS);
+ if(end===submitChoice.HELD)fail('waits_for_your_card',submitChoice.HELD_WORDS);
+ return submitAs(found,end===submitChoice.PRESS&&submit!==submitChoice.STOP?submitChoice.PRESS:submitChoice.STOP);
+}
+/**
+ * @description What the review of one job says: its exact packet, whether its run would press Submit, the digest of the same
+ * packet stopping before Submit, and Applications paused.
+ */
+async function reviewOf(sub,dir,postingId){
+ const found=await material(sub,postingId),shown=packet.review(found),pressing=submits(found),allowed=submits(found,found.settingFlags);
+ const kept=allowed&&!pressing,digestOf=submit=>packet.build(submitAs(found,submit)).packetDigest;
+ return {...shown,job:ownCheck.jobName(found.posting),submits:pressing,
+  submitWords:pressing?'Career checks the Review page and presses Submit once, as How Career fills in a form says, unless you approve it to stop before Submit.'
+   :kept?'Career stops before Submit, as you last approved for this job. You press it yourself, unless you approve Submit for this job on its card.'
+   :'Career stops before Submit. You press it yourself.',
+  fillOnlyDigest:pressing?digestOf('stop-before-submit'):shown.packetDigest,...(allowed?{submitDigest:pressing?shown.packetDigest:digestOf('submit-after-approval')}:{}),
+  paused:paused.view(dir)};
 }
 /** @description Generate again for documents that did not match the person's record, with the problems named. */
 const rewriter=(sub,dir)=>(ids,because)=>regenRoutes.queueBecause(sub,dir,ids,because);
@@ -212,26 +272,44 @@ async function refreshAnswers(dir,sub,id){
   cover=ensured.cover||cover;
   baseTask={...baseTask,documents:(baseTask.documents||[]).map(doc=>doc.id==='cover-pdf'?{...doc,sha256:queue.digest(ensured.pdf),base64:ensured.pdf.toString('base64')}:doc)};
  }
- const now=packet.withAnswers(baseTask,{answers:written.forJob(saved,run.postingId,posting.company||''),recordAnswers:recordAnswers(dir,{profile,saved,careerDb,cover,posting})});
+ const mine=written.forJob(saved,run.postingId,posting.company||''),task=byTheRule(dir,run,baseTask,saved.flags);
+ const record=recordAnswers(dir,{profile,saved,careerDb,cover,posting});
+ const now=packet.withAnswers(task,{answers:mine,recordAnswers:record,checks:ownCheck.forJobSafe(dir,run.postingId,logger)});
  if(now.packetDigest===run.packetDigest)return null;
- const {run:next}=runs.approve(dir,{task:now.task,site:{id:run.site},links:run.links,packetDigest:now.packetDigest},{title:run.title,company:run.company},Date.now(),{by:run.approvedBy,again:'answers',room:roomFor(sub,dir)});
+ // The person's approval stays theirs only when nothing but answers they gave themselves changed (career-apply-again.js).
+ const {theirs,changed}=again.stillTheirs(baseTask,now.task,mine,record),by=run.approvedBy==='you'&&!theirs?'answers-refresh':run.approvedBy;
+ const {run:next}=runs.approve(dir,{task:now.task,site:{id:run.site},links:run.links,packetDigest:now.packetDigest},{title:run.title,company:run.company},Date.now(),
+  {by,again:task===baseTask?'answers':'stop',changed,room:roomFor(sub,dir)});
  runs.publish(dir,next.id,packet.input({id:next.id,attempt:1,expiresAt:Date.parse(next.expiresAt),task:now.task,waitMs:input.bounds?.waitMs}));
  logger.info({postingId:run.postingId,replaced:run.id,run:next.id},'approved again with the answers as they are now');
  return runs.publicRun(runs.get(dir,next.id));
+}
+/**
+ * @description An approval Career made by itself that waits in line, before its first start: the one rule as it is now
+ * (career-apply-submit-choice.js careerEnd). A task that would press Submit the rule no longer gives stops before Submit, and
+ * a job held for the person's own card or stopped by them does not start. The person's own approval is left as it is.
+ */
+function byTheRule(dir,run,task,setting){
+ if(run.approvedBy==='you')return task;
+ const {end}=submitChoice.careerEnd(dir,run.postingId,setting,logger);
+ if(end===submitChoice.STOPPED)fail('stopped_by_you',submitChoice.STOPPED_WORDS);
+ if(end===submitChoice.HELD)fail('waits_for_your_card',submitChoice.HELD_WORDS);
+ return end!==submitChoice.PRESS&&task.flags?.submit===submitChoice.PRESS?{...task,flags:{...task.flags,submit:submitChoice.STOP}}:task;
 }
 /** @description Bind the run's own career-apply ticket; making it starts nothing. @returns {Promise<object>} */
 async function bind(dir,id,tickets,sub){
  const run=runs.get(dir,id);if(run.nativeTicketId)return {ok:true,run:runs.publicRun(run)};
  if(Date.parse(run.expiresAt)<=Date.now())fail('approval_expired','This approval ended. Review the application again.');
- const ticket=await tickets.createTicket({ticketType:'career-apply',ownerSub:sub}),ticketId=ticket?.ticketId||ticket?.id;
+ // A run's own attempt that a lost answer left on a ticket no record names is taken back, not started again.
+ const own=lost.ownOf(await refuseLost(dir,run,tickets,sub),run);
+ if(own){logger.info({runId:id,ticketId:own.ticketId},'the run takes back its own lost ticket');return {ok:true,run:runs.publicRun(runs.update(dir,id,{nativeTicketId:own.ticketId}))};}
+ // A request that makes a ticket keeps no background run alive, so its record of the ticket is published when it answers.
+ requestScope.noteStarted();
+ // The ticket names its job, so work a lost answer leaves on it is found by the job (career-apply-lost-work.js).
+ const ticket=await tickets.createTicket({ticketType:lost.TYPE,ownerSub:sub,description:lost.describe(run.postingId)}),ticketId=ticket?.ticketId||ticket?.id;
  if(!isId(ticketId))fail('ticket_unavailable','The application ticket was not created.',503);
  return {ok:true,run:runs.publicRun(runs.update(dir,id,{nativeTicketId:ticketId}))};
 }
-/**
- * @description Start the run's latest published attempt with its byte-identical input. An attempt already started is
- * never started again; a lost acknowledgement retries the same bytes. Nothing starts while Applications paused is on.
- * @returns {Promise<object>}
- */
 /** Refuse starting or resuming an unapplied posting that has crossed the 60-day archive limit. */
 function assertNotArchivedByAge(sub,postingId){
  if(!sub||!Number.isSafeInteger(postingId)||postingId<1)return;
@@ -249,58 +327,109 @@ async function start(dir,id,tickets,sub,{rebound=false}={}){
  if(attempt.workId||['submitted','stopped','not_seen'].includes(run.status))return {ok:true,run:runs.publicRun(run)};
  if(!run.nativeTicketId)fail('ticket_not_bound','Save the application ticket before starting.');
  if(Date.parse(run.expiresAt)<=Date.now())fail('approval_expired','This approval ended. Review the application again.');
- // A ticket that ended before its first start (an Orbit restart fails the tickets bound to that computer, "a failed ticket has no phase to dispatch") gets one fresh ticket for the same approved bytes.
- if(!rebound&&await ticketEnded(tickets,run.nativeTicketId)){runs.update(dir,id,{nativeTicketId:null});await bind(dir,id,tickets,sub);return start(dir,id,tickets,sub,{rebound:true});}
- const bytes=Buffer.from(JSON.stringify(runs.snapshot(dir,id,attempt.n)));let started;
+ // A request that kept a background run alive has its files published only when that run ends well: it starts nothing.
+ if(!requestScope.mayStart())fail('career_reading',KEPT_WORDS,409);
+ const input=runs.snapshot(dir,id,attempt.n);lastWord(dir,run,input);
+ // The kernel's own word on the ticket comes first: cancelled is the person's Stop (never rebound!); work on it this record does
+ // not name is this attempt's, started by a request whose answer was lost, so it is kept, never started twice.
+ const known=await ticketNow(tickets,run,dir);
+ if(known.state==='cancelled')return {ok:true,stopped:'by_you',run:runs.publicRun(stopJob.kernelStop(dir,run.id,Date.now()))};
+ if(known.work){logger.info({runId:id,workId:known.work},'work already on the ticket kept as this attempt');return {ok:true,run:runs.publicRun(runs.update(dir,id,{attemptWork:{n:attempt.n,workId:known.work},status:'queued',reason:'',live:null}))};}
+ // A ticket that failed or completed before its first start (e.g. an Orbit restart) gets one fresh ticket for the same approved bytes.
+ if(!rebound&&['failed','completed'].includes(known.state)){runs.update(dir,id,{nativeTicketId:null});await bind(dir,id,tickets,sub);return start(dir,id,tickets,sub,{rebound:true});}
+ await refuseLost(dir,run,tickets,sub);
+ const bytes=Buffer.from(JSON.stringify(input));let started;
+ requestScope.noteStarted();
  try{started=await tickets.startTicket(run.nativeTicketId,{executor:applySync.EXECUTOR,prompt:PROMPT,
   files:[{path:'browser-task.json',digest:[...Buffer.from(queue.digest(bytes),'hex')],bytes:[...bytes]}],limits:LIMITS});}
  catch(error){
   if(error?.code==='apply_device_unavailable')fail('apply_device_unavailable',String(error.message||'')||'Your chosen Job Apply device is unavailable.');
-  // A first start the kernel refuses as another tier (its ticket left awaiting a person by an earlier pause or a
-  // restart: two queue starts did) gets one fresh ticket for the same approved bytes.
-  // So does one refused as source_changed: Orbit restarted between the ticket's binding and its start ("held node source changed before commit").
   if(['deny_tier','source_changed'].includes(error?.code)&&!rebound&&!attempt.workId){runs.update(dir,id,{nativeTicketId:null});await bind(dir,id,tickets,sub);return start(dir,id,tickets,sub,{rebound:true});}
   throw error;
  }
  const workId=started?.envelope?.id;if(!isId(workId))fail('dispatch_unavailable','Check this application before starting again; the start was not acknowledged.',503);
  return {ok:true,run:runs.publicRun(runs.update(dir,id,{attemptWork:{n:attempt.n,workId},status:'queued',reason:'',live:null}))};
 }
-/**
- * @description Whether a run's ticket has ended in the kernel (failed, cancelled or completed), so nothing can be
- * dispatched on it again. A ticket that cannot be read is taken as not ended. @param {object} tickets The ticket port.
- * @param {string} id The ticket. @returns {Promise<boolean>}
- */
-async function ticketEnded(tickets,id){
- if(typeof tickets?.getTicket!=='function')return false;
- let ticket;try{ticket=await tickets.getTicket(id);}catch(error){logger.error({err:error,ticketId:id},'apply run ticket read failed');return false;}
- return ['failed','cancelled','completed'].includes(String(ticket?.status||ticket?.state||''));
+/** @description Refuse to bind or start a job while work of it runs on a ticket no run names (lost_start / lost_sent). */
+async function refuseLost(dir,run,tickets,sub){
+ const found=await lost.lostWork(dir,run.postingId,tickets,sub,logger),refused=lost.refusalOf(found,run);
+ if(refused)fail(refused.code,refused.words,409);
+ return found;
+}
+/** What a start refused in a request that kept a background run alive says. */
+const KEPT_WORDS='Career is reading your record in the background in this same step, so it starts nothing now; it starts at the next step.';
+/** @description Last word before asking the computer to start an attempt: holds and Submit authority. */
+function lastWord(dir,run,input){
+ const held=submitChoice.hold(dir,run.postingId,logger);if(held)fail(held.code,held.words);
+ if(input?.task?.flags?.submit===submitChoice.PRESS&&!submitChoice.mayPress(dir,run,answers.read(dir).flags,logger))fail('submit_not_approved',SUBMIT_NOT_APPROVED);
+}
+const SUBMIT_NOT_APPROVED='Your own last approval of this job did not say Career presses Submit, so Career does not start it pressing Submit. Approve it again on its card or its page.';
+/** @description Kernel state of a run's ticket plus any newest unrecorded work id on it. */
+async function ticketNow(tickets,run,dir){
+ let state='',rows=[];
+ try{if(typeof tickets?.getTicket==='function'){const ticket=await tickets.getTicket(run.nativeTicketId);state=String(ticket?.status||ticket?.state||'');}}
+ catch(error){logger.error({err:error,ticketId:run.nativeTicketId},'apply run ticket read failed');}
+ try{if(typeof tickets?.getTicketWork==='function')rows=await tickets.getTicketWork(run.nativeTicketId);}
+ catch(error){logger.error({err:error,ticketId:run.nativeTicketId},'apply run ticket work read failed');}
+ const named=new Set([run,...Object.values(runs.read(dir).runs)].flatMap(one=>one.attempts.map(attempt=>attempt.workId)).filter(Boolean));
+ const extra=(Array.isArray(rows)?rows:[]).filter(row=>isId(row?.id)&&!named.has(row.id)).at(-1);
+ return {state,work:extra?extra.id:null};
 }
 /** What Go on says on a run a newer approval of its job replaced (career-apply-runs REPLACED). */
 const REPLACED_RUN='This application was replaced by a newer approval of the job, so it cannot go on. Nothing was submitted. Open the job again to go on with the newer approval.';
 /**
  * @description Go on: a paused run (or one whose computer stopped) starts its next attempt over the same approved task,
- * while the approval lasts; an attempt published but not started (its start was refused) is started as it is. Nothing was submitted, so the next attempt only reads and enters again.
- * A run a newer approval replaced never goes on: its documents are not the ones approved last, and none goes on while
- * Applications paused is on. @returns {Promise<object>}
+ * while the approval lasts; an attempt published but not started is started as it is, its own ticket made first when it has none.
+ * Applications paused, a job the person stopped or one waiting for their own card is refused first and the hold stays.
  */
-async function goOn(dir,id,tickets,sub,{posting}={}){
+async function goOn(dir,id,tickets,sub,ctxOrOpts,extra={}){
+ const opts=ctxOrOpts&&(ctxOrOpts.posting!==undefined||ctxOrOpts.ctx!==undefined||ctxOrOpts.yours!==undefined)?ctxOrOpts:{ctx:ctxOrOpts,...extra};
+ const ctx=opts.ctx||(opts.pool||opts.ticketService?opts:null),posting=opts.posting,yours=opts.yours===true;
+ paused.assertOff(dir);
  const run=runs.get(dir,id),last=run.attempts.at(-1);
  if(run.replacedBy)fail('run_replaced',REPLACED_RUN);
- paused.assertOff(dir);
+ const held=submitChoice.hold(dir,run.postingId,logger);if(held)fail(held.code,held.words);
+ if(yours)firstStart.refuseUnlessYours(run);
  assertNotArchivedByAge(sub,run.postingId);
+ const row=Number.isSafeInteger(run.postingId)&&run.postingId>=1?postingRow(sub,run.postingId):null;
+ // One job is filled in once: never after it was applied to or sent, nor from an approval made again since.
+ firstStart.onceOnly(dir,run,row,logger);
+ // Already on the computer (a second press of Go on, which the writer gate ran after the first): the run as it is, nothing started.
+ if(last?.workId&&stopJob.ON_COMPUTER.has(run.status))return {ok:true,run:runs.publicRun(run)};
  const fresh=Boolean(last&&!last.workId&&run.status==='approved');
  if(!fresh&&(!['paused','failed'].includes(run.status)||!last?.workId))fail('run_not_paused','This application is not paused.');
  if(Date.parse(run.expiresAt)<=Date.now())fail('approval_expired','This approval ended. Review the application again.');
- const row=Number.isSafeInteger(run.postingId)&&run.postingId>=1?postingRow(sub,run.postingId):null;
- await closeOrGate(sub,dir,row,posting,r=>runs.update(dir,id,{status:'stopped',reason:postingCheck.said(r.title)}));
- if(fresh){
-  // A refused start (no Job Apply computer chosen) fails the run's ticket in the kernel: a fresh ticket carries the same approved input.
-  if(run.nativeTicketId&&await ticketEnded(tickets,run.nativeTicketId)){runs.update(dir,id,{nativeTicketId:null});await bind(dir,id,tickets,sub);return startAfterWrite(dir,id,tickets,sub);}
-  return start(dir,id,tickets,sub);
- }
- const {requestDigest,...bound}=runs.snapshot(dir,id,last.n),next={...bound,attempt:last.n+1};
- runs.publish(dir,id,{...next,requestDigest:queue.jsonDigest(next)});runs.update(dir,id,{status:'approved',reason:''});
+ const read=await closeOrGate(sub,dir,row,posting,r=>runs.update(dir,id,{status:'stopped',reason:postingCheck.said(r.title)}));
+ if(read?.read==='unread'&&read.said)runs.update(dir,id,{postingNote:read.said});
+ else if(read?.read==='open'&&run.postingNote)runs.update(dir,id,{postingNote:null});
+ if(fresh)return firstGoOn(dir,runs.get(dir,id),tickets,sub,ctx);
+ lastWord(dir,run,runs.snapshot(dir,id,last.n));
+ runs.publishNext(dir,id);runs.update(dir,id,{status:'approved',reason:''});
  return startAfterWrite(dir,id,tickets,sub);
+}
+/** @description Go on of an attempt published and never started: first-start checks, lastWord before binding, then bind/start. */
+async function firstGoOn(dir,run,tickets,sub,ctx){
+ const startId=run.attempts.length===1?await firstStart.firstStart(dir,run,startChecks(ctx,sub,dir,tickets)):run.id,now=runs.get(dir,startId);
+ lastWord(dir,now,runs.snapshot(dir,startId,now.attempts.at(-1).n));
+ let wrote=startId!==run.id;
+ if(now.nativeTicketId){
+  const {state}=await ticketNow(tickets,now,dir);
+  if(state==='cancelled')return {ok:true,stopped:'by_you',run:runs.publicRun(stopJob.kernelStop(dir,startId,Date.now()))};
+  if(['failed','completed'].includes(state)){runs.update(dir,startId,{nativeTicketId:null});wrote=true;}
+ }
+ if(!runs.get(dir,startId).nativeTicketId){await bind(dir,startId,tickets,sub);wrote=true;}
+ return wrote?startAfterWrite(dir,startId,tickets,sub):start(dir,startId,tickets,sub);
+}
+/** @description What Go on's first start reads: the person's runs now, a job's staleness, its documents and its answers now. */
+function startChecks(ctx,sub,dir,tickets){
+ return {sync:id=>applySync.sync(dir,id,tickets,writers(ctx,sub,dir,runs.get(dir,id))),
+  stale:(postingId,now)=>batchRoutes.staleOf(dir,postingRow(sub,postingId),regen.packetFolders(dir),now),
+  documents:postingId=>checkDocuments(dir,sub,postingId),refresh:id=>refreshAnswers(dir,sub,id)};
+}
+/** @description The runs Fill in several holds in line now, or null when its queue cannot be read (logged). @param {string} dir @returns {Set<string>|null} */
+function inLine(dir){
+ try{return new Set(batch.open(batch.read(dir)).map(entry=>entry.runId));}
+ catch(error){logger.error({err:error},'fill-in queue unreadable for the run list');return null;}
 }
 /**
  * @description Start a run after this request already wrote for it (a fresh ticket bound, or its next attempt published).
@@ -328,7 +457,10 @@ function sendPicture(res,dir,name,hash){
 function registerEvidence(router,run){
  router.get('/apply-runs',run(async(req,res,_sub,dir)=>{
   const postingId=req.query?.postingId===undefined?null:Number(req.query.postingId);
-  res.json({runs:(postingId===null?runs.recent(dir,100,logger):runs.listed(dir,postingId,logger)).slice(0,100).map(runs.publicRun)});
+  // One job's runs lead with the run that holds it now, so its page draws the run its Stop and Go on reach (stopJob.holdingFirst).
+  const list=(postingId===null?runs.recent(dir,100,logger):stopJob.holdingFirst(runs.listed(dir,postingId,logger))).slice(0,100),line=inLine(dir);
+  // An approval that never started says whether Fill in several holds it in line, so its page says what starts it.
+  res.json({runs:list.map(one=>({...runs.publicRun(one),...(one.status==='approved'&&line?{inFillInSeveral:line.has(one.id)}:{})})),paused:paused.view(dir)});
  }));
  router.get('/apply-runs/:id/receipt',run(async(req,res,_sub,dir)=>{
   const saved=runs.find(dir,req.params.id,logger);if(!saved.receiptFile)fail('receipt_unavailable','Nothing has been recorded for this application yet.',404);
@@ -411,9 +543,9 @@ function registerAnswers(router,run){
  router.get('/saved-answers',run(async(_req,res,_sub,dir)=>res.json(savedView(dir))));
  router.post('/saved-answers',run(async(req,res,_sub,dir)=>{
   const body=req.body||{},keys=Object.keys(body);
-  const actions=['standing','add','remove','attest','flags','help','written','applyForMe','paused','undo'].filter(key=>key in body);
-  if(keys.some(key=>key!=='revision'&&!actions.includes(key))||actions.length!==1)fail('invalid_request','Change your standing answers, attestations, how Career fills in a form, what it does by itself, how it answers written questions, Apply for me or Applications paused, add or remove one saved answer, or undo the last change.',400);
-  const action=actions[0],writer={standing:answers.setStanding,add:answers.addOwn,remove:answers.remove,attest:answers.setAttest,flags:answers.setFlags,help:answers.setHelp,written:answers.setWritten,applyForMe:answers.setApplyForMe,paused:answers.setPaused,undo:answers.undo}[action];
+  const actions=['standing','add','remove','attest','flags','help','written','applyForMe','paused','widen','undo'].filter(key=>key in body);
+  if(keys.some(key=>key!=='revision'&&!actions.includes(key))||actions.length!==1)fail('invalid_request','Change your standing answers, attestations, how Career fills in a form, what it does by itself, how it answers written questions, Apply for me or Applications paused, add or remove one saved answer, use one answer on every form that asks its exact words, or undo the last change.',400);
+  const action=actions[0],writer={standing:answers.setStanding,add:answers.addOwn,remove:answers.remove,attest:answers.setAttest,flags:answers.setFlags,help:answers.setHelp,written:answers.setWritten,applyForMe:answers.setApplyForMe,paused:answers.setPaused,widen:answers.widen,undo:answers.undo}[action];
   writer(dir,body.revision,body[action]);res.json(savedView(dir));
  }));
 }
@@ -450,10 +582,11 @@ function registerSettle(router,run){
  * @returns {import('express').Router}
  */
 function registerRunRoutes(router,run,ctx,approveAndRead,goOnAndRead){
- const empty=req=>{if(Object.keys(req.body||{}).length)fail('invalid_request','Select only this application.',400);};
- router.get('/apply-review/:postingId',run(async(req,res,sub)=>res.json(packet.review(await material(sub,Number(req.params.postingId))))));
+ // A route tool sends its whole input as the body, the run's id included: only that same id is taken, nothing else.
+ const empty=req=>{const body=req.body||{},keys=Object.keys(body);if(keys.some(key=>key!=='id')||'id' in body&&body.id!==req.params.id)fail('invalid_request','Select only this application.',400);};
+ router.get('/apply-review/:postingId',run(async(req,res,sub,dir)=>res.json(await reviewOf(sub,dir,Number(req.params.postingId)))));
  router.post('/apply-runs',run(async(req,res,sub,dir)=>{
-  try{res.json(await approveAndRead(dir,sub,req.body||{}));}
+  try{res.json(await approveAndRead(dir,sub,req.body||{},{by:firstStart.BY_YOU}));}
   catch(error){
    if(error?.documents){const job=String(postingRow(sub,Number(req.body?.postingId))?.title||'');error.documents={...error.documents,job};error.message=documentsCheck.said(error.documents,job);}
    if(error?.code==='posting_closed')error.message=postingCheck.said(postingRow(sub,Number(req.body?.postingId))?.title);
@@ -467,6 +600,10 @@ function registerRunRoutes(router,run,ctx,approveAndRead,goOnAndRead){
   try{res.json(await goOnAndRead(dir,req.params.id,ctx.ticketService,sub));}
   catch(error){if(error?.code==='posting_closed')error.message=postingCheck.said(postingRow(sub,runs.get(dir,req.params.id).postingId)?.title);throw error;}
  }));
+ // Stop, on the job's page or the panel, after cancelling the job's bound tickets in the kernel: acts on the job, ends every
+ // run not on the computer, names every ticket to cancel, and holds the job until approved again. Applications paused never refuses Stop.
+ router.post('/apply-runs/:id/end',run(async(req,res,sub,dir)=>{empty(req);const held=paused.view(dir);
+  res.json({...await stopJob.stopJob(dir,req.params.id,logger,ctx.ticketService,sub),paused:held});}));
  // their own word, after checking the window Career kept, that the employer did not get an application Career pressed Submit on.
  router.post('/apply-runs/:id/not-sent',run(async(req,res,_sub,dir)=>{empty(req);const saved=runs.get(dir,req.params.id);
   if(saved.status!=='not_seen'||!saved.pressedByCareer)fail('not_not_seen','Only an application Career pressed Submit on, whose confirmation was not seen, is marked not sent.',409);
@@ -493,30 +630,35 @@ function createCareerApplyRoutes(ctx){
  const router=Router();
  const persons=(sub,dir,ids)=>recordPerson.forJobs(sub,dir,ids,{profile:loadAutofillProfile,posting:postingRow,home:homeOf});
  const approveAndRead=async(dir,sub,body,options)=>{
+  // Every approval reads the kernel first: work a lost answer left on a run's ticket is named, and for Career's own,
+  // a Stop the record missed (its /end refused while busy) holds the job.
+  await stopJob.adoptLostWork(dir,Number(body?.postingId),ctx.ticketService,logger);
+  if(options?.by!==firstStart.BY_YOU)await stopJob.catchUpStops(dir,Number(body?.postingId),ctx.ticketService,logger);
   const answer=await approve(dir,sub,body,{...options,posting:row=>postingCheck.gate(ctx,{sub,dir,row,allowance:options?.postingAllowance})});
   try{await answersReview.readForApproval(ctx,sub,dir,Number(body?.postingId),{persons});}catch(error){logger.error({err:error},'questions not read for an approval');}
   return answer;
  };
- const goOnAndRead=(d,id,tickets,s)=>goOn(d,id,tickets,s,{posting:row=>postingCheck.gate(ctx,{sub:s,dir:d,row})});
+ const goOnAndRead=(d,id,tickets,s)=>goOn(d,id,tickets,s,{ctx,posting:row=>postingCheck.gate(ctx,{sub:s,dir:d,row})});
  const run=handler=>async(req,res)=>{
   res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Content-Type-Options','nosniff');
   const sub=callerSub(req);if(!sub)return res.status(401).json({error:'unauthorized'});
-  try{await handler(req,res,sub,userPaths(sub).userDir);}
+  // One request, one scope (career-request-scope.js): what it started on the computer and whether it kept a background run alive.
+  try{await requestScope.inRequest(()=>handler(req,res,sub,userPaths(sub).userDir));}
   catch(error){
    const known=error instanceof queue.SubmissionError||error instanceof drafts.DraftError;
    if(!known)logger.error({err:error,path:req.path},'assisted application request failed');
    if(known&&error.kept)return res.json({ok:false,refused:true,error:error.message,code:error.code,...(error.documents?{documents:error.documents}:{})});
-   res.status(known?error.status:503).json({error:known?error.message:'Assisted application service unavailable. Check this application before trying again.',code:error.code||'apply_unavailable',...(known&&Array.isArray(error.missing)?{missing:error.missing}:{})});
+   res.status(known?error.status:503).json({error:known?error.message:'Assisted application service unavailable; nothing from this request was saved. Try again.',code:error.code||'apply_unavailable',...(known&&Array.isArray(error.missing)?{missing:error.missing}:{})});
   }
  };
  registerRunRoutes(router,run,ctx,approveAndRead,goOnAndRead);
  registerEvidence(router,run);registerAnswers(router,run);registerCodes(router,run);registerSettle(router,run);
  verifyLink.register(router,run,{posting:postingRow,log:note=>logger.info(note,'apply verify link lookup')});
- batchRoutes.register(router,run,{ctx,approve:approveAndRead,bind,start,goOn:goOnAndRead,writers,postingRow,material,refresh:refreshAnswers,documents:checkDocuments,engineBusy:answersReview.engineBusy,
+ batchRoutes.register(router,run,{ctx,approve:approveAndRead,bind,start,goOn:goOnAndRead,writers,postingRow,material:careerMaterial,refresh:refreshAnswers,documents:checkDocuments,engineBusy:answersReview.engineBusy,
   questionsHeld:(sub,dir,ids)=>answersReview.heldJobs(sub,dir,{persons},ids)});
  didntGoThrough.register(router,{wallMs:LIMITS.wall_ms});
- answersReview.register(router,run,{ctx,approve:approveAndRead,material,postingRow,persons});
+ answersReview.register(router,run,{ctx,approve:approveAndRead,material:careerMaterial,postingRow,persons});
  applyQuality.register(router,run);
  return router;
 }
-module.exports={createCareerApplyRoutes,material,approve,bind,start,goOn,writers,postingRow,refreshAnswers,checkDocuments};
+module.exports={createCareerApplyRoutes,material,careerMaterial,approve,bind,start,goOn,writers,postingRow,refreshAnswers,checkDocuments};

@@ -1,11 +1,14 @@
 
 import { READY_Q, STOW_Q } from '../arm/arm-model';
+import { canTopDownGrasp } from '../arm/grasp-geometry';
 import type { DriveGoal } from '../base/diff-drive';
 import type { Pose2, Pose6, Vec3 } from '../math/vec';
 import { ARM_MOUNT_X, type WorldSim } from '../sim/world-sim';
 import { buildGrid, isFree, planPath, simplifyPath, type Grid, type Point2 } from '../world/occupancy-grid';
-import type { DiscoveredObject, DiscoveredSurface } from '../world/world-model';
+import type { DiscoveredDoor, DiscoveredObject, DiscoveredSurface } from '../world/world-model';
 import { applianceById, doorDirection, doorNormal, handleGrasp, isEnclosed, OBJECT_CLASSES, objectById, objectsOn, restingZ, sceneSolids, surfaceById, zoneById, type Appliance, type Scene, type Surface, type WorldObject, type Zone } from '../world/scene';
+import { closeLookSteps } from './corner-survey';
+import { findWideDoorStandoff, parseDoorOpenAngle, WIDE_DOOR_STAGE1_RAD, wideCloseDoorSteps, wideSwingDoorSteps } from './wide-door';
 
 /** @description One command in a plan, with what must be true afterwards. */
 export type PlanStep =
@@ -28,12 +31,20 @@ export type PlanStep =
   | { id: string; kind: 'drone.recover'; label: string }
   | { id: string; kind: 'world.expect'; label: string; surfaceId: string; minObjects?: number; maxObjects?: number };
 
+/** @description Optional origin metadata when a draft was proposed by the concierge tool (B7). */
+export interface PlanProposal {
+  proposedBy: string;
+  rationale: string | null;
+  proposedAt: string;
+}
+
 /** @description A complete plan. */
 export interface SkillPlan {
   task: string;
   title: string;
   steps: PlanStep[];
   summary: string[];
+  proposal?: PlanProposal;
 }
 
 /** @description The lift height the arm works from (m). */
@@ -57,7 +68,7 @@ export const SHELF_LIFT = 0.03;
 export const MAX_WORK_REACH = 0.56;
 
 /** @description Sequential step ids. */
-class StepIds {
+export class StepIds {
   private n = 0;
   next(prefix: string): string { this.n += 1; return `${prefix}-${String(this.n).padStart(3, '0')}`; }
 }
@@ -205,10 +216,20 @@ export function planClearSceneSurface(sim: WorldSim, fromZoneId: string, toZoneI
 
 // ── The discovered world ─────────────────────────────────────────────────────
 
+/** @description Optional search bounds for {@link findStandoff} (floor pickups sit closer than counter pickups). */
+export interface StandoffOptions {
+  preferredReach?: number;
+  maxReach?: number;
+  radii?: readonly number[];
+}
+
 /** @description Where a machine can park to work on a point: free in the discovered grid, facing it, within reach. */
-export function findStandoff(sim: WorldSim, target: Point2, from: Pose2): Pose2 {
+export function findStandoff(sim: WorldSim, target: Point2, from: Pose2, opts: StandoffOptions = {}): Pose2 {
+  const radii = opts.radii ?? [0.55, 0.62, 0.70, 0.76, 0.80];
+  const preferredReach = opts.preferredReach ?? 0.45;
+  const maxReachM = opts.maxReach ?? MAX_WORK_REACH;
   const candidates: Pose2[] = [];
-  for (const d of [0.55, 0.62, 0.70, 0.76, 0.80]) for (let k = 0; k < 24; k += 1) {
+  for (const d of radii) for (let k = 0; k < 24; k += 1) {
     const yaw = (2 * Math.PI * k) / 24;
     candidates.push({ x: target.x - d * Math.cos(yaw), y: target.y - d * Math.sin(yaw), yaw });
   }
@@ -216,9 +237,9 @@ export function findStandoff(sim: WorldSim, target: Point2, from: Pose2): Pose2 
     const ax = p.x + ARM_MOUNT_X * Math.cos(p.yaw); const ay = p.y + ARM_MOUNT_X * Math.sin(p.yaw);
     return Math.hypot(target.x - ax, target.y - ay);
   };
-  const free = candidates.filter((p) => isFree(sim.grid, p) && reach(p) >= 0.25 && reach(p) <= MAX_WORK_REACH);
+  const free = candidates.filter((p) => isFree(sim.grid, p) && reach(p) >= 0.25 && reach(p) <= maxReachM);
   // Comfortable reach first (the arm works best around 0.45 m out), then the shortest drive.
-  free.sort((a, b) => Math.abs(reach(a) - 0.45) - Math.abs(reach(b) - 0.45) || Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y));
+  free.sort((a, b) => Math.abs(reach(a) - preferredReach) - Math.abs(reach(b) - preferredReach) || Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y));
   if (!free.length) throw new Error(`no free standoff around (${target.x.toFixed(2)}, ${target.y.toFixed(2)}) in the discovered map — explore more, or the area is blocked`);
   return free[0];
 }
@@ -271,23 +292,24 @@ export function planExplore(sim: WorldSim, maxScans = 12, opts: ExploreOptions =
 }
 
 /** @description Pick steps for a discovered object: look, scan, approach from above, descend (touching only the target), grasp, lift, tuck. */
-function discoveredPickSteps(ids: StepIds, o: DiscoveredObject, standoff: Pose2): PlanStep[] {
+export function discoveredPickSteps(ids: StepIds, o: DiscoveredObject, standoff: Pose2, liftZ = WORK_LIFT_Z): PlanStep[] {
   const [x, y, z] = o.centroid;
   const top = o.max[2];
+  const graspZ = Math.max(z, 0.03);
   const contact = Math.max(o.size.l, o.size.w) / 2 + 0.04;
   return [
     { id: ids.next('arm'), kind: 'arm.move', label: `look at ${o.id} with the wrist camera`, target: toolDown(x, y, top + 0.35, 0), expectedForceN: 0 },
     { id: ids.next('scan'), kind: 'wrist.scan', label: `wrist depth picture of ${o.id}` },
     { id: ids.next('arm'), kind: 'arm.move', label: `approach above ${o.id}`, target: toolDown(x, y, top + APPROACH_CLEARANCE, 0), expectedForceN: 0 },
-    { id: ids.next('arm'), kind: 'arm.move', label: `descend onto ${o.id}`, target: toolDown(x, y, z, 0), expectedForceN: 0, contactRadius: contact },
+    { id: ids.next('arm'), kind: 'arm.move', label: `descend onto ${o.id}`, target: toolDown(x, y, graspZ, 0), expectedForceN: 0, contactRadius: contact },
     { id: ids.next('arm'), kind: 'arm.grasp', label: `grasp ${o.id}`, objectId: '*' },
     { id: ids.next('arm'), kind: 'arm.move', label: `lift ${o.id} clear`, target: toolDown(x, y, top + CARRY_CLEARANCE, 0), expectedForceN: 0, contactRadius: contact },
-    { id: ids.next('arm'), kind: 'arm.move', label: 'tuck for carrying', target: carryPose(standoff, WORK_LIFT_Z), expectedForceN: 0 },
+    { id: ids.next('arm'), kind: 'arm.move', label: 'tuck for carrying', target: carryPose(standoff, liftZ), expectedForceN: 0 },
   ];
 }
 
 /** @description Survey a discovered surface with the wrist camera from 45 cm above a reachable point on it, so what the drone missed is mapped before anything is picked. */
-function surveySurfaceSteps(ids: StepIds, s: DiscoveredSurface, at: Point2): PlanStep[] {
+export function surveySurfaceSteps(ids: StepIds, s: DiscoveredSurface, at: Point2): PlanStep[] {
   return [
     { id: ids.next('arm'), kind: 'arm.move', label: `look over ${s.label ?? s.id} with the wrist camera`, target: toolDown(at.x, at.y, s.z + 0.45, 0), expectedForceN: 0 },
     { id: ids.next('scan'), kind: 'wrist.scan', label: `wrist depth picture of ${s.label ?? s.id}` },
@@ -295,7 +317,7 @@ function surveySurfaceSteps(ids: StepIds, s: DiscoveredSurface, at: Point2): Pla
 }
 
 /** @description Place steps onto a discovered surface slot, then look at what was placed. */
-function discoveredPlaceSteps(ids: StepIds, o: DiscoveredObject, surface: DiscoveredSurface, slot: Point2, standoff: Pose2): PlanStep[] {
+export function discoveredPlaceSteps(ids: StepIds, o: DiscoveredObject, surface: DiscoveredSurface, slot: Point2, standoff: Pose2, liftZ = WORK_LIFT_Z): PlanStep[] {
   const z = surface.z + o.size.h / 2 + 0.005;
   return [
     { id: ids.next('arm'), kind: 'arm.move', label: `approach above the ${surface.label ?? surface.id} slot`, target: toolDown(slot.x, slot.y, z + APPROACH_CLEARANCE, 0), expectedForceN: 0 },
@@ -303,7 +325,7 @@ function discoveredPlaceSteps(ids: StepIds, o: DiscoveredObject, surface: Discov
     { id: ids.next('arm'), kind: 'arm.release', label: `release ${o.id}`, surfaceId: '*' },
     { id: ids.next('arm'), kind: 'arm.move', label: 'retract', target: toolDown(slot.x, slot.y, z + 0.35, 0), expectedForceN: 0, contactRadius: 0.35 + o.size.h + 0.08 },
     { id: ids.next('scan'), kind: 'wrist.scan', label: 'wrist depth picture of the placed object' },
-    { id: ids.next('arm'), kind: 'arm.move', label: 'tool back ahead of the base', target: carryPose(standoff, WORK_LIFT_Z), expectedForceN: 0 },
+    { id: ids.next('arm'), kind: 'arm.move', label: 'tool back ahead of the base', target: carryPose(standoff, liftZ), expectedForceN: 0 },
   ];
 }
 
@@ -325,13 +347,16 @@ export function planClearSurface(sim: WorldSim, fromId: string, toId: string): S
   const objects = [...world.objectsOn(fromId)].sort((a, b) => a.id.localeCompare(b.id));
   if (!objects.length) throw new Error(`nothing discovered on ${from.label ?? fromId}`);
   const ids = new StepIds();
-  const steps: PlanStep[] = [];
-  steps.push(...stowSteps(ids, sim));
+  const steps: PlanStep[] = [...stowSteps(ids, sim)];
   let basePose: Pose2 = sim.basePose();
   const placed: { x: number; y: number; extent: number }[] = [];
   const skipped: { id: string; reason: string }[] = [];
-  let surveyed = false;
+  const preLook = from.nearWall && !from.closeLookDone ? closeLookSteps(ids, sim, from, basePose) : null;
+  if (preLook) { steps.push(...preLook.steps); basePose = preLook.endPose; }
+  let surveyed = Boolean(preLook);
   objects.forEach((o) => {
+    const geom = canTopDownGrasp(o);
+    if (!geom.ok) { skipped.push({ id: o.id, reason: geom.reason ?? 'exceeds gripper stroke' }); return; }
     let standoff: Pose2;
     try { standoff = findStandoff(sim, { x: o.centroid[0], y: o.centroid[1] }, basePose); } catch (error) { skipped.push({ id: o.id, reason: error instanceof Error ? error.message : String(error) }); return; }
     const index = surveyed ? 1 : 0; surveyed = true;
@@ -342,7 +367,6 @@ export function planClearSurface(sim: WorldSim, fromId: string, toId: string): S
     if (index === 0) steps.push(...surveySurfaceSteps(ids, from, { x: o.centroid[0], y: o.centroid[1] }), ...surveySurfaceSteps(ids, from, { x: (o.centroid[0] + from.centroid[0]) / 2, y: (o.centroid[1] + from.centroid[1]) / 2 }));
     steps.push(...discoveredPickSteps(ids, o, standoff));
     const extent = Math.max(o.size.l, o.size.w);
-    // Two placed things must not touch in the map: half of each extent, two clear columns, and a little.
     const chosen = reachableSlot(sim, discoveredSlots(sim, to, extent, basePose).filter((s) => !placed.some((p) => Math.hypot(p.x - s.x, p.y - s.y) < (extent + p.extent) / 2 + 0.14)), basePose);
     if (!chosen) throw new Error(`${to.label ?? toId} has no free slot for ${o.id} that the arm can reach from the discovered map`);
     const { slot, standoff: toStandoff } = chosen;
@@ -353,16 +377,16 @@ export function planClearSurface(sim: WorldSim, fromId: string, toId: string): S
     steps.push(...stowSteps(ids, sim));
   });
   const moved = objects.length - skipped.length;
-  if (!moved) throw new Error(`no object on ${from.label ?? fromId} has a reachable standoff: ${skipped.map((s) => s.id).join(', ')}`);
+  if (!moved) throw new Error(`no graspable reachable object on ${from.label ?? fromId}: ${skipped.map((s) => `${s.id} (${s.reason})`).join('; ')}`);
   steps.push(...verifyBySurveySteps(ids, sim, from, to, moved, skipped.length));
   steps.push({ id: ids.next('base'), kind: 'base.drive', label: 'return to park', legs: driveLegs(sim, basePose, sim.scene.basePark) });
-  return { task: 'clear-surface', title: `Clear ${from.label ?? fromId} onto ${to.label ?? toId}`, steps, summary: clearSurfaceSummary(objects, skipped, steps.length) };
+  return { task: 'clear-surface', title: `Clear ${from.label ?? fromId} onto ${to.label ?? toId}`, steps, summary: clearSurfaceSummary(objects, skipped, steps.length, Boolean(preLook)) };
 }
 
 /** @description The first slot (nearest first) that has a standoff the base can reach in the discovered map — a slot at the back of a deep counter is free but useless. */
-function reachableSlot(sim: WorldSim, slots: Point2[], from: Pose2): { slot: Point2; standoff: Pose2 } | null {
+export function reachableSlot(sim: WorldSim, slots: Point2[], from: Pose2, opts?: StandoffOptions): { slot: Point2; standoff: Pose2 } | null {
   for (const slot of slots) {
-    try { return { slot, standoff: findStandoff(sim, slot, from) }; } catch { /* try the next slot */ }
+    try { return { slot, standoff: findStandoff(sim, slot, from, opts) }; } catch { /* try the next slot */ }
   }
   return null;
 }
@@ -385,23 +409,38 @@ function verifyBySurveySteps(ids: StepIds, sim: WorldSim, from: DiscoveredSurfac
 }
 
 /** @description The human-readable summary of a discovered-id clear-surface plan. */
-function clearSurfaceSummary(objects: DiscoveredObject[], skipped: { id: string; reason: string }[], stepCount: number): string[] {
+function clearSurfaceSummary(objects: DiscoveredObject[], skipped: { id: string; reason: string }[], stepCount: number, closeLook = false): string[] {
   const moved = objects.filter((o) => !skipped.some((s) => s.id === o.id));
   return [
     `${moved.length} of ${objects.length} discovered object(s) planned: ${moved.map((o) => `${o.id} (${o.guess})`).join(', ')}.`,
-    ...(skipped.length ? [`Left where they are — no reachable standoff in the discovered map: ${skipped.map((s) => s.id).join(', ')}.`] : []),
+    ...(closeLook ? ['Wall-adjacent source surface: starts with a low, close wrist-camera look from two standoffs along the far edge.'] : []),
+    ...(skipped.length ? [`Left where they are — ${skipped.map((s) => `${s.id} (${s.reason})`).join('; ')}.`] : []),
     'Every target is a mapped centroid; every standoff and slot was searched in the discovered map; the wrist camera looks before and after each grasp; the drone re-scans both surfaces at the end.',
     `${stepCount} steps.`,
   ];
 }
 
-/** @description After the delivery: back beside the door, push it shut, stow, verify the delivery by drone, bring the drone home. */
-function closeDoorAndVerifySteps(ids: StepIds, sim: WorldSim, a: Appliance, o: WorldObject, to: Zone, doorStandoff: Pose2, from: Pose2, open: Record<string, number>): PlanStep[] {
+/** @description After the delivery: back beside the door, push it shut (single- or two-stage), stow, verify the delivery by drone, bring the drone home. */
+function closeDoorAndVerifySteps(
+  ids: StepIds,
+  sim: WorldSim,
+  a: Appliance,
+  o: WorldObject,
+  to: Zone,
+  doorStandoff: Pose2,
+  from: Pose2,
+  open: Record<string, number>,
+  stage2?: { standoff: Pose2; stage1Rad: number; targetRad: number },
+): PlanStep[] {
   const door = a.door as NonNullable<Appliance['door']>;
-  const steps: PlanStep[] = [{ id: ids.next('base'), kind: 'base.drive', label: `return beside the ${a.name} door`, legs: driveLegs(sim, from, doorStandoff, open) }];
-  steps.push({ id: ids.next('base'), kind: 'base.lift', label: 'raise the lift to the handle', z: WORK_LIFT_Z });
-  steps.push(...swingDoorSteps(ids, a, door.maxOpen, 0, 'push', doorStandoff));
-  steps.push(...stowSteps(ids, sim));
+  const steps: PlanStep[] = stage2
+    ? wideCloseDoorSteps(ids, sim, a, doorStandoff, stage2.standoff, stage2.stage1Rad, stage2.targetRad, from, swingDoorSteps)
+    : [
+      { id: ids.next('base'), kind: 'base.drive', label: `return beside the ${a.name} door`, legs: driveLegs(sim, from, doorStandoff, open) },
+      { id: ids.next('base'), kind: 'base.lift', label: 'raise the lift to the handle', z: WORK_LIFT_Z },
+      ...swingDoorSteps(ids, a, open[a.id] ?? door.maxOpen, 0, 'push', doorStandoff),
+      ...stowSteps(ids, sim),
+    ];
   steps.push(...surveySteps(ids, to, [o.id], [], `verify ${o.id} on the ${to.name}`));
   steps.push({ id: ids.next('drone'), kind: 'drone.goto', label: 'return above the pad', target: [sim.scene.droneHome[0], sim.scene.droneHome[1], sim.droneLimits.cruiseAlt] });
   steps.push({ id: ids.next('drone'), kind: 'drone.land', label: 'drone lands' });
@@ -541,36 +580,76 @@ function shelfPlaceSteps(ids: StepIds, o: WorldObject, surface: Surface, slot: P
 }
 
 /** @description Park the machine for travel: arm folded, lift down. */
-const stowSteps = (ids: StepIds, sim: WorldSim): PlanStep[] => [
+export const stowSteps = (ids: StepIds, sim: WorldSim): PlanStep[] => [
   { id: ids.next('base'), kind: 'arm.joints', label: 'fold the arm', q: [...STOW_Q] },
   { id: ids.next('base'), kind: 'base.lift', label: 'stow the lift for travel', z: sim.baseLimits.liftMin },
 ];
 
+function resolveApplianceOrDoor(sim: WorldSim, id: string): { appliance: Appliance; discoveredDoor: DiscoveredDoor | null } {
+  const found = sim.world.door(id);
+  if (found) {
+    const match = sim.scene.appliances.find((x) => {
+      if (!x.door) return false;
+      const g = handleGrasp(x.door, x.angle).point;
+      return Math.hypot(g[0] - found.handlePoint[0], g[1] - found.handlePoint[1]) <= 0.35
+        && Math.hypot(x.door.hinge.x - found.hinge.x, x.door.hinge.y - found.hinge.y) <= 0.35;
+    });
+    if (!match) throw new Error(`discovered door ${id} does not match an openable appliance in this room`);
+    return { appliance: match, discoveredDoor: found };
+  }
+  if (/^door-\d+$/.test(id)) throw new Error(`door ${id} has not been discovered yet — explore the room first`);
+  return { appliance: applianceById(sim.scene, id), discoveredDoor: null };
+}
+
+function resolveDeliveryZone(sim: WorldSim, toId: string): Zone {
+  const direct = sim.scene.zones.find((z) => z.id === toId);
+  if (direct) return direct;
+  const sf = sim.world.surface(toId);
+  if (sf) {
+    const match = sim.scene.zones.find((z) => {
+      const s = sim.scene.surfaces.find((x) => x.id === z.surfaceId);
+      return s && !s.enclosedBy && Math.abs(s.z - sf.z) <= 0.08
+        && sf.centroid[0] >= s.area.minX - 0.15 && sf.centroid[0] <= s.area.maxX + 0.15
+        && sf.centroid[1] >= s.area.minY - 0.15 && sf.centroid[1] <= s.area.maxY + 0.15;
+    });
+    if (match) return match;
+  }
+  return zoneById(sim.scene, toId);
+}
+
 /**
- * @description Plan "open an appliance, fetch one object from inside it, deliver it to a zone,
- * and close the appliance". The door is pulled along its handle arc against the seal and swing
- * forces the tip budget is checked with; the object is taken with a level grasp and drawn out;
- * the door is pushed shut afterwards; the drone verifies the delivery.
- * @param sim - The current world.
- * @param applianceId - The appliance with a door.
- * @param objectId - An object resting on a surface the appliance encloses.
- * @param toZoneId - Where to deliver it.
- * @returns The plan.
+ * @description Plan "open an appliance (or discovered door id), fetch one object from inside it,
+ * deliver it to a zone or discovered surface, and close the door". Supports optional `openAngleDeg`
+ * up to 90° via coordinated two-stage base repositioning (BACKLOG B8).
  */
-export function planFetchFromAppliance(sim: WorldSim, applianceId: string, objectId: string, toZoneId: string): SkillPlan {
+export function planFetchFromAppliance(
+  sim: WorldSim,
+  applianceOrDoorId: string,
+  objectId: string,
+  toZoneId: string,
+  opts?: { openAngleDeg?: number },
+): SkillPlan {
   const scene = sim.scene;
-  const a = applianceById(scene, applianceId);
+  const { appliance: a, discoveredDoor } = resolveApplianceOrDoor(sim, applianceOrDoorId);
   if (!a.door) throw new Error(`${a.name} has no door to open`);
   if (a.angle > 0.01) throw new Error(`${a.name} is already open (${Math.round((a.angle * 180) / Math.PI)}°); close it first`);
-  const o = objectById(scene, objectId);
-  if (o.location.kind !== 'surface' || surfaceById(scene, o.location.surfaceId).enclosedBy !== a.id) throw new Error(`${objectId} is not inside the ${a.name}`);
+  const targetAngle = parseDoorOpenAngle(a.door, opts?.openAngleDeg);
+  const wide = targetAngle > a.door.maxOpen + 1e-6;
+  const enclosedSurfaceIds = new Set(scene.surfaces.filter((s) => s.enclosedBy === a.id).map((s) => s.id));
+  const o = (!objectId || objectId === 'auto')
+    ? scene.objects.find((x) => x.location.kind === 'surface' && enclosedSurfaceIds.has(x.location.surfaceId))
+    : objectById(scene, objectId);
+  if (!o || o.location.kind !== 'surface' || surfaceById(scene, o.location.surfaceId).enclosedBy !== a.id) {
+    throw new Error(`${objectId || 'no object'} is not inside the ${a.name}`);
+  }
   const doorZone = scene.zones.find((z) => z.id === `${a.id}-door`);
   const insideZone = scene.zones.find((z) => z.id === a.id);
   if (!doorZone || !insideZone) throw new Error(`no standoffs declared for the ${a.name}`);
-  const to = zoneById(scene, toZoneId);
+  const to = resolveDeliveryZone(sim, toZoneId);
   const toSurface = surfaceById(scene, to.surfaceId);
   const slot = slotsNearest(placementSlots(scene, toSurface, o.cls), to.standoff)[0];
   if (!slot) throw new Error(`${toSurface.name} has no free slot`);
+  const stage2 = wide ? { standoff: findWideDoorStandoff(sim, a, WIDE_DOOR_STAGE1_RAD, targetAngle, doorZone.standoff), stage1Rad: WIDE_DOOR_STAGE1_RAD, targetRad: targetAngle } : undefined;
   const ids = new StepIds();
   const steps: PlanStep[] = [{ id: ids.next('drone'), kind: 'drone.takeoff', label: 'drone takes off' }];
   steps.push(...surveySteps(ids, to, [], [o.id], `survey the ${to.name}: ${o.id} not there yet`));
@@ -579,9 +658,18 @@ export function planFetchFromAppliance(sim: WorldSim, applianceId: string, objec
   steps.push({ id: ids.next('base'), kind: 'base.drive', label: `drive beside the ${a.name} door`, legs: driveLegs(sim, basePose, doorZone.standoff) });
   basePose = doorZone.standoff;
   steps.push({ id: ids.next('base'), kind: 'base.lift', label: 'raise the lift to the handle', z: WORK_LIFT_Z });
-  steps.push(...swingDoorSteps(ids, a, 0, a.door.maxOpen, 'pull', doorZone.standoff));
-  steps.push(...stowSteps(ids, sim));
-  const open = { [a.id]: a.door.maxOpen };
+  if (stage2) {
+    steps.push(...wideSwingDoorSteps(ids, sim, a, doorZone.standoff, stage2.standoff, stage2.stage1Rad, stage2.targetRad, swingDoorSteps));
+    basePose = stage2.standoff;
+  } else {
+    steps.push(...swingDoorSteps(ids, a, 0, targetAngle, 'pull', doorZone.standoff));
+    steps.push(...stowSteps(ids, sim));
+  }
+  const open = { [a.id]: targetAngle };
+  if (stage2) {
+    steps.push({ id: ids.next('base'), kind: 'base.drive', label: `square up outside the open ${a.name}`, legs: driveLegs(sim, basePose, doorZone.standoff, open) });
+    basePose = doorZone.standoff;
+  }
   steps.push({ id: ids.next('base'), kind: 'base.drive', label: `drive in front of the open ${a.name}`, legs: driveLegs(sim, basePose, insideZone.standoff, open) });
   basePose = insideZone.standoff;
   steps.push({ id: ids.next('scan'), kind: 'rover.scan', label: 'base LiDAR sweep at the opening' });
@@ -591,13 +679,17 @@ export function planFetchFromAppliance(sim: WorldSim, applianceId: string, objec
   basePose = to.standoff;
   steps.push(...shelfPlaceSteps(ids, o, toSurface, slot, to.standoff));
   steps.push(...stowSteps(ids, sim));
-  steps.push(...closeDoorAndVerifySteps(ids, sim, a, o, to, doorZone.standoff, basePose, open));
+  steps.push(...closeDoorAndVerifySteps(ids, sim, a, o, to, doorZone.standoff, basePose, open, stage2));
   basePose = doorZone.standoff;
   steps.push({ id: ids.next('base'), kind: 'base.drive', label: 'return to park', legs: driveLegs(sim, basePose, scene.basePark) });
+  const doorTag = discoveredDoor
+    ? `discovered door ${discoveredDoor.label ?? discoveredDoor.id} (estimated hinge (${discoveredDoor.hinge.x.toFixed(2)}, ${discoveredDoor.hinge.y.toFixed(2)}), handle z ${discoveredDoor.handleZ.toFixed(2)} m)`
+    : `the ${a.name}`;
+  const deg = Math.round((targetAngle * 180) / Math.PI);
   const summary = [
-    `Open the ${a.name} (pull ${Math.round((a.door.maxOpen * 180) / Math.PI)}° against a ${a.door.sealForceN} N seal at ${a.door.handleZ} m), take ${o.id} from the shelf, deliver it to the ${toSurface.name}, push the door shut.`,
+    `Open ${doorTag} (pull ${deg}°${stage2 ? ' via two-stage base repositioning' : ''} against a ${a.door.sealForceN} N seal at ${a.door.handleZ} m), take ${o.id} from the shelf, deliver it to the ${toSurface.name}, push the door shut.`,
     `Every pull waypoint is checked against the live tip budget; the door is a moving obstacle for the base, the arm and the drone.`,
     `${steps.length} steps; the drone verifies the delivery at the end.`,
   ];
-  return { task: 'fetch-from-appliance', title: `Fetch ${o.id} from the ${a.name} to the ${toSurface.name}`, steps, summary };
+  return { task: 'fetch-from-appliance', title: `Fetch ${o.id} via ${discoveredDoor ? (discoveredDoor.label ?? discoveredDoor.id) : a.name} (${deg}°) to the ${toSurface.name}`, steps, summary };
 }

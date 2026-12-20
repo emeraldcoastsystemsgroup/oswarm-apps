@@ -24,7 +24,7 @@
   var A = window.AppView; if (!A) return;
   var FULL = '/cockpit/?app=drone', KICKER = 'Drone flights', SHOWN = 6, LISTED = 20, CAP = 50;
   var BADGES = { draft: 'Draft', ready: 'Ready', flown: 'Started' };
-  var SOURCES = { manual: 'made on the map', concierge: 'drafted in the operator chat', pattern: 'made from a show pattern', show: 'made in the show builder' };
+  var SOURCES = { manual: 'made on the map', concierge: 'drafted in the operator chat', pattern: 'made from a show pattern', show: 'made in the show builder', 'drone-relay': 'drafted in Drone Relay' };
   function read(path) {
     return fetch('/api/drone' + path, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).then(function (r) {
       return r.json().then(function (j) { return { ok: r.ok, status: r.status, body: j }; }, function () { return { ok: r.ok, status: r.status, body: null }; });
@@ -248,10 +248,10 @@
     .panel-box { padding: 10px; border-radius: 10px; }
     .tele-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .row { gap: 8px; }
-    .btn, .btn.small { min-height: 42px; padding: 9px 11px; }
-    input[type="number"], input[type="text"], select { min-height: 42px; }
+    .btn, .btn.small { min-height: 44px; padding: 9px 11px; }
+    input[type="number"], input[type="text"], select { min-height: 44px; font-size: 16px; }
     input[type="text"].wide, select.wide { flex: 1 1 180px; min-width: 0; width: 100%; }
-    input[type="color"] { width: 44px !important; height: 42px !important; }
+    input[type="color"] { width: 44px !important; height: 44px !important; }
     input[type="checkbox"] { width: 20px; height: 20px; }
     .mission-row, .wp-list li { flex-wrap: wrap; min-width: 0; }
     .mission-row canvas { max-width: 100%; height: auto; }
@@ -269,7 +269,15 @@
   .view-tab { min-height: 44px; border: 0; border-radius: 8px; background: transparent; color: var(--dr-text); font: inherit; font-weight: 600; cursor: pointer; }
   .view-tab[aria-selected="true"] { background: var(--dr-text); color: var(--dr-bg); }
   .side-view { display: flex; flex-direction: column; gap: 12px; }
-  .side-view[hidden] { display: none; }
+  .side-view[hidden], [hidden] { display: none !important; }
+  .skip-link { position: fixed; top: -64px; left: 10px; z-index: 90; min-height: 44px; padding: 10px 14px; border-radius: 8px; background: var(--dr-surface); color: var(--dr-text); border: 2px solid var(--dr-accent); text-decoration: none; font-weight: 600; }
+  .skip-link:focus { top: 10px; }
+  :is(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid var(--dr-accent); outline-offset: 2px; }
+  #relayDraftCard { border-color: var(--dr-accent); }
+  .relay-draft-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; background: var(--dr-surface-2); border: 1px solid var(--dr-line); border-radius: 6px; font-size: 12px; color: var(--dr-muted); }
+  .relay-draft-row input { width: 92px; }
+  .relay-corridor-out { margin-top: 8px; padding: 8px; border: 1px solid var(--dr-line); border-radius: 8px; background: var(--dr-surface-2); font-size: 12px; color: var(--dr-muted); display: flex; flex-direction: column; gap: 6px; }
+  .relay-corridor-out a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; align-self: flex-start; }
   .segmented { gap: 0 !important; background: var(--dr-surface); border: 1px solid var(--dr-line); border-radius: 10px; padding: 3px; }
   .segmented .btn { border: 0; background: transparent; }
   .segmented .btn[aria-pressed="true"] { background: var(--dr-accent); color: #0b1020; }
@@ -299,6 +307,7 @@
 </style>
 </head>
 <body>
+<a class="skip-link" href="#tabFly">Skip to flight and mission controls</a>
 <div class="app">
   <div class="topbar">
     <h1>🛸 Drone Ops</h1>
@@ -399,6 +408,15 @@
       </div>
       </div>
       <div id="sidePlan" class="side-view" role="tabpanel" aria-labelledby="tabPlan" hidden>
+      <div class="panel-box" id="relayDraftCard" hidden>
+        <h2>Incoming relay formation draft — does not fly</h2>
+        <div id="relayDraftMeta" style="color:var(--dr-muted);font-size:12px;margin-bottom:6px"></div>
+        <div id="relayDraftList" class="wp-list" style="max-height:none"></div>
+        <div class="row" style="margin-top:8px">
+          <button id="btnSaveRelayDraft" class="btn primary" type="button" onclick="saveIncomingRelayDraft()">Save as draft (does not fly)</button>
+          <button id="btnDismissRelayDraft" class="btn" type="button" onclick="dismissIncomingRelayDraft()">Dismiss</button>
+        </div>
+      </div>
       <div class="panel-box">
         <h2>Fleet show — choreographed patterns</h2>
         <div class="row">
@@ -437,11 +455,14 @@
           <button class="btn" onclick="clearAllDrafts()">Clear all</button>
           <button class="btn primary" onclick="saveMission()">Save mission</button>
           <button class="btn primary" onclick="saveTimeline()" title="Use each waypoint's @seconds: same-time points across drones become one cue, and the conductor flies everyone to arrive ON those timestamps">Save as timeline ▶</button>
+          <button class="btn" id="btnSendCorridorRelay" type="button" onclick="sendCorridorToRelay()" title="Convert the selected drone's drawn map waypoints into local metres from home and send the corridor to Drone Relay" disabled>Size relay chain</button>
           <button class="btn danger" id="retaskBtn" style="display:none" onclick="retaskLive()" title="Replace the REMAINDER of the running show with these draft lines — @s values are seconds from NOW. Only drones already flying in the show; validated against live positions before anything changes.">⚡ Retask live</button>
         </div>
+        <div id="relayCorridorOut" class="relay-corridor-out" hidden></div>
       </div>
       <div class="panel-box">
         <h2>Missions</h2>
+        <div id="missionsExportMount"></div>
         <div id="missionList"></div>
       </div>
       <div class="panel-box">
@@ -470,6 +491,7 @@ let lineLed = {};            // droneId → LED color fired at every stop (equip
 let profileDrag = null;      // waypoint index being dragged in the elevation profile
 let preview = { on: false, playing: false, t: 0, speed: 4, last: 0, lastMs: 0 };
 let shownMission = null;     // mission plan overlaid on the map
+let incomingRelayDraft = null; // reviewed Drone Relay formation draft waiting to save as draft
 let lastEventSeq = 0;
 let mode = 'plan';
 let fleetList = [];          // all drones from GET /fleet
@@ -1314,6 +1336,12 @@ function renderDraftWps() {
   $('draftChips').innerHTML = draftIds().map((id) =>
     '<span class="pill" style="cursor:pointer;font-size:10px;border-color:' + droneColor(id) + ';color:' + droneColor(id) + '" ' +
     'onclick="selectDrone(\'' + esc(id) + '\')">' + esc(id) + ' · ' + drafts[id].length + ' pts</span>').join(' ');
+  const relayBtn = $('btnSendCorridorRelay');
+  if (relayBtn) {
+    const ready = !!buildRelayCorridor();
+    relayBtn.disabled = !ready;
+    if (!ready && $('relayCorridorOut')) $('relayCorridorOut').hidden = true;
+  }
 }
 /** Per-waypoint elevation on the SELECTED drone's line: missions are fully 3D. */
 function setWpAlt(i, v) {
@@ -1419,14 +1447,24 @@ async function loadMissions() {
         : isFleet
           ? 'FLEET · ' + m.plan.assignments.length + ' drones'
           : ((m.plan && m.plan.waypoints) ? m.plan.waypoints.length : '?') + ' waypoints';
-      return '<div class="mission-row"><div class="grow"><div>' + esc(m.name) + '</div>' +
+      return '<div class="mission-row" data-mission-id="' + esc(m.mission_id) + '"><div class="grow"><div>' + esc(m.name) + '</div>' +
         '<div class="meta">' + wps + ' · ' + esc(m.status) + ' · ' + esc(m.source) + '</div></div>' +
         '<button class="btn small" onclick="showMission(\'' + m.mission_id + '\')">Map</button>' +
         '<button class="btn small primary" onclick="executeMission(\'' + m.mission_id + '\', \'' + esc(m.name).replace(/'/g, '') + '\')">Execute</button>' +
         '<button class="btn small danger" onclick="deleteMission(\'' + m.mission_id + '\')">✕</button></div>';
     }).join('') : '<div class="meta" style="color:var(--dr-muted);font-size:12px">No saved missions yet — build one on the map or ask the operator chat.</div>';
     loadMissions._cache = missions;
+    syncMissionsExportToolbar(missions);
   } catch (e) { /* surface stays with last list */ }
+}
+let _missionsExportMod = null;
+function syncMissionsExportToolbar(missions) {
+  const host = $('missionsExportMount');
+  if (!host) return;
+  if (!Array.isArray(missions) || !missions.length) { host.replaceChildren(); return; }
+  const mount = (mod) => mod?.mountMissionsExportToolbar?.(host, { missions, listHost: $('missionList') });
+  if (_missionsExportMod) { mount(_missionsExportMod); return; }
+  import('/api/drone/ui/missions-export.mjs').then((mod) => { _missionsExportMod = mod; mount(mod); }).catch(() => {});
 }
 function showMission(id) {
   const m = (loadMissions._cache || []).find((x) => x.mission_id === id);
@@ -1462,6 +1500,199 @@ async function executeMission(id, name) {
 }
 async function deleteMission(id) {
   try { await api('/missions/' + id, { method: 'DELETE' }); await loadMissions(); } catch (e) { toast(e.message); }
+}
+
+// ── Drone Relay handoff (B4 corridor offer + B6 fleet-mission draft receiver) ─
+const RELAY_DRONE_ID = /^[a-z0-9][a-z0-9_-]{0,31}$/i;
+const RELAY_HANDOFF_TTL_MS = 120000;
+
+/** Convert the selected drone's drawn map waypoints into a local East/North metre corridor anchored at home (0,0). */
+function buildRelayCorridor() {
+  const cur = drafts[selDrone] || [];
+  if (!home || !Number.isFinite(home.lat) || !Number.isFinite(home.lon) || !cur.length) return null;
+  const mLon = M_PER_DEG_LAT * Math.cos((home.lat * Math.PI) / 180);
+  const pts = [{ x: 0, y: 0 }];
+  for (const wp of cur) {
+    const x = Math.round((wp.lon - home.lon) * mLon * 10) / 10;
+    const y = Math.round((wp.lat - home.lat) * M_PER_DEG_LAT * 10) / 10;
+    const prev = pts[pts.length - 1];
+    if (Math.hypot(x - prev.x, y - prev.y) >= 2) pts.push({ x, y });
+  }
+  if (pts.length < 2) return null;
+  const title = ($('missionName').value || 'Drone Ops corridor').trim().slice(0, 120) || 'Drone Ops corridor';
+  return { title, corridor: pts };
+}
+
+/** Render a safe status line (and optional cockpit fallback link) for a Drone Relay corridor handoff. */
+function showRelayCorridorStatus(message, corridorJson, includeLink) {
+  const box = $('relayCorridorOut');
+  if (!box) return;
+  box.replaceChildren();
+  const line = document.createElement('div');
+  line.textContent = message;
+  box.appendChild(line);
+  if (corridorJson) {
+    const code = document.createElement('code');
+    code.textContent = corridorJson;
+    box.appendChild(code);
+  }
+  if (includeLink) {
+    const a = document.createElement('a');
+    a.className = 'btn small';
+    a.href = '/cockpit/?app=drone-relay';
+    a.target = '_top';
+    a.textContent = 'Open Drone Relay in cockpit';
+    box.appendChild(a);
+  }
+  box.hidden = false;
+}
+
+/** Offer the drawn corridor to Drone Relay via the cockpit handoff bridge, or show a cockpit link outside the shell. */
+function sendCorridorToRelay() {
+  const built = buildRelayCorridor();
+  if (!built) { toast('Draw waypoints at least 2 m from home in Plan mode first.'); return; }
+  const corridorJson = JSON.stringify(built.corridor);
+  if (corridorJson.length > 2000) { toast('Too many waypoints for a single corridor handoff.'); return; }
+  const legs = built.corridor.length - 1;
+  if (window.parent && window.parent !== window) {
+    const requestId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('relay-' + Date.now());
+    const finish = (err) => {
+      clearTimeout(timer);
+      window.removeEventListener('message', onReply);
+      if (err) showRelayCorridorStatus('Could not open Drone Relay: ' + err, corridorJson, true);
+      else showRelayCorridorStatus('Sent ' + legs + '-leg corridor (' + built.title + ') to Drone Relay.', '', false);
+    };
+    const onReply = (ev) => {
+      if (ev.source !== window.parent || ev.origin !== window.location.origin) return;
+      const m = ev.data;
+      if (!m || m.type !== 'oshal:app-context-result' || m.requestId !== requestId) return;
+      finish(m.ok ? '' : String(m.error || 'Drone Relay is unavailable.'));
+    };
+    const timer = setTimeout(() => finish('The cockpit did not answer in time.'), 12000);
+    window.addEventListener('message', onReply);
+    showRelayCorridorStatus('Sending ' + legs + '-leg corridor to Drone Relay…', '', false);
+    window.parent.postMessage({ type: 'oshal:request-app-context', requestId, app: 'drone', offer: 'send-corridor-to-relay', context: { title: built.title, corridor: corridorJson } }, window.location.origin);
+    return;
+  }
+  showRelayCorridorStatus('Prepared ' + legs + '-leg corridor in local metres from home. Open inside the cockpit to transfer directly to Drone Relay:', corridorJson, true);
+}
+
+/** Strictly parse and validate an incoming fleet-mission draft (object or JSON string). Returns null if invalid. */
+function parseIncomingFleetDraft(raw) {
+  let obj = raw;
+  if (typeof raw === 'string') {
+    if (!raw.trim() || raw.length > 8000) return null;
+    try { obj = JSON.parse(raw); } catch (_) { return null; }
+  }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+  const src = obj.draft && typeof obj.draft === 'object' ? obj.draft : obj;
+  const name = typeof src.name === 'string' ? src.name.trim().slice(0, 120) : '';
+  if (!name || !Array.isArray(src.assignments) || !src.assignments.length || src.assignments.length > 8) return null;
+  const assignments = [];
+  for (const a of src.assignments) {
+    if (!a || typeof a !== 'object' || typeof a.droneId !== 'string' || !RELAY_DRONE_ID.test(a.droneId)) return null;
+    const plan = a.plan && typeof a.plan === 'object' ? a.plan : a;
+    if (!Array.isArray(plan.waypoints) || !plan.waypoints.length || plan.waypoints.length > 50) return null;
+    const waypoints = [];
+    for (const wp of plan.waypoints) {
+      if (!wp || typeof wp !== 'object') return null;
+      const lat = Number(wp.lat), lon = Number(wp.lon), alt = Number(wp.alt);
+      if (!Number.isFinite(lat) || lat < -80 || lat > 80 || !Number.isFinite(lon) || lon < -180 || lon > 180 || !Number.isFinite(alt) || alt < 0 || alt > 500) return null;
+      const clean = { lat, lon, alt };
+      if (wp.holdSeconds !== undefined && Number.isFinite(Number(wp.holdSeconds)) && Number(wp.holdSeconds) >= 0) clean.holdSeconds = Math.round(Number(wp.holdSeconds));
+      waypoints.push(clean);
+    }
+    const speedMps = Number(plan.speedMps);
+    assignments.push({
+      droneId: a.droneId,
+      plan: {
+        name: typeof plan.name === 'string' && plan.name.trim() ? plan.name.trim().slice(0, 120) : (name + ' · ' + a.droneId),
+        waypoints,
+        speedMps: Number.isFinite(speedMps) && speedMps >= 0.5 && speedMps <= 30 ? speedMps : 8,
+        rtlAfterMission: plan.rtlAfterMission !== false,
+      },
+    });
+  }
+  return { name, assignments };
+}
+
+/** Present a validated incoming formation draft in the Plan rail for human review before saving as a draft. */
+function presentIncomingRelayDraft(draft, sourceLabel) {
+  incomingRelayDraft = draft;
+  showSide('plan');
+  $('relayDraftMeta').textContent = '"' + draft.name + '" · ' + draft.assignments.length + ' drone' + (draft.assignments.length === 1 ? '' : 's') +
+    ' · from ' + (sourceLabel || 'Drone Relay') + ' · saved as draft only (nothing flies until you press Execute in Missions).';
+  const list = $('relayDraftList');
+  list.replaceChildren();
+  draft.assignments.forEach((a, idx) => {
+    const wp = a.plan.waypoints[0];
+    const row = document.createElement('div');
+    row.className = 'relay-draft-row';
+    const lbl = document.createElement('label');
+    lbl.textContent = 'Drone ';
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.value = a.droneId;
+    inp.setAttribute('data-relay-assign', String(idx));
+    inp.setAttribute('aria-label', 'Fleet drone id for assignment ' + (idx + 1));
+    lbl.appendChild(inp);
+    const meta = document.createElement('span');
+    meta.textContent = wp.lat.toFixed(5) + ', ' + wp.lon.toFixed(5) + ' · ' + wp.alt + ' m' + (wp.holdSeconds ? ' · hold ' + wp.holdSeconds + ' s' : '');
+    row.appendChild(lbl);
+    row.appendChild(meta);
+    list.appendChild(row);
+  });
+  $('relayDraftCard').hidden = false;
+  shownMission = draft;
+  draw();
+}
+
+/** Persist the reviewed incoming formation as a status 'draft' fleet mission via POST /missions (never executes). */
+async function saveIncomingRelayDraft() {
+  if (!incomingRelayDraft) return;
+  const inputs = document.querySelectorAll('#relayDraftList input[data-relay-assign]');
+  const assignments = incomingRelayDraft.assignments.map((a, idx) => {
+    const id = inputs[idx] ? inputs[idx].value.trim() : a.droneId;
+    return { droneId: id || a.droneId, waypoints: a.plan.waypoints, speedMps: a.plan.speedMps, rtlAfterMission: a.plan.rtlAfterMission };
+  });
+  try {
+    const r = await api('/missions', {
+      method: 'POST',
+      body: JSON.stringify({ name: incomingRelayDraft.name, assignments, status: 'draft', source: 'drone-relay' }),
+    });
+    incomingRelayDraft = null;
+    $('relayDraftCard').hidden = true;
+    await loadMissions();
+    shownMission = r.mission ? r.mission.plan : shownMission;
+    draw();
+    toast('Relay formation "' + (r.mission ? r.mission.name : 'draft') + '" saved as draft — press Execute in Missions when ready.');
+  } catch (e) { toast(e.message); }
+}
+
+function dismissIncomingRelayDraft() {
+  incomingRelayDraft = null;
+  $('relayDraftCard').hidden = true;
+  shownMission = null;
+  draw();
+}
+
+/** Listen for incoming fleet-mission-draft handoffs (cockpit postMessage or ?fleetDraft= URL query). */
+function initRelayDraftReceiver() {
+  try {
+    const q = new URLSearchParams(window.location.search);
+    const raw = q.get('fleetDraft') || q.get('draft');
+    const parsed = raw ? parseIncomingFleetDraft(raw) : null;
+    if (parsed) presentIncomingRelayDraft(parsed, 'Drone Relay');
+  } catch (_) { /* ignore malformed query */ }
+  window.addEventListener('message', (event) => {
+    if (window.parent === window || event.source !== window.parent || event.origin !== window.location.origin) return;
+    const m = event.data;
+    if (!m || m.type !== 'oshal:app-context' || m.targetApp !== 'drone' || m.action !== 'receive-fleet-draft' ||
+        m.contextType !== 'fleet-mission-draft' || m.version !== 1 || !Number.isFinite(m.expiresAt) ||
+        m.expiresAt < Date.now() || m.expiresAt > Date.now() + RELAY_HANDOFF_TTL_MS || !m.context) return;
+    const parsed = parseIncomingFleetDraft(m.context.draft);
+    if (parsed) presentIncomingRelayDraft(parsed, String(m.sourceApp || 'drone-relay').slice(0, 64));
+  });
 }
 
 // ── Fleet show (deterministic patterns → ordinary drafts) ────────────────────
@@ -1798,6 +2029,7 @@ if (!window.AppView || !AppView.active()) (async function boot() {
   await loadMissions();
   await loadPatterns();
   renderDraftWps();
+  initRelayDraftReceiver();
   setInterval(pollState, 1000);
   setInterval(pollEvents, 2000);
   setInterval(pollShow, 2000);

@@ -344,7 +344,7 @@ function getTutorBotClient() {
 /** Execute text and image tutoring through the accountable caller-scoped model boundary. */
 async function callClassTutorBot(ctx, userSub, studentId, prompt, pictures, choice) {
     const { executeBotOrInline } = require('@/app/routes/inline-bot-execution');
-    const params = {
+    const result = await executeBotOrInline(ctx, getTutorBotClient(), CLASS_TUTOR_AGENT_ID, {
         text: prompt,
         taskId: `little-monsters-tutor-${studentId}`,
         workspaceFolderId: `little-monsters-tutor-${studentId}`,
@@ -353,12 +353,9 @@ async function callClassTutorBot(ctx, userSub, studentId, prompt, pictures, choi
         autoApprove: false,
         direct: true,
         userSub,
-    };
-    if (pictures.length > 0)
-        params.images = pictures;
-    if (choice)
-        params.choice = choice;
-    const result = await executeBotOrInline(ctx, getTutorBotClient(), CLASS_TUTOR_AGENT_ID, params);
+        ...(pictures.length > 0 ? { images: pictures } : {}),
+        ...(choice ? { choice } : {}),
+    });
     return String(result?.response ?? '').trim();
 }
 async function generateTutorResponse(ctx, userSub, studentId, input, attachments, choice, prompt, systemPrompt) {

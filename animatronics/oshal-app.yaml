@@ -17,11 +17,16 @@ description: >-
   streams the exact controller lines from the page over Web Serial to an ESP32 or Arduino driving
   a PCA9685. Look-at splits a bearing between eyes and neck. Arm with a confirm, e-stop always.
   The director in the chat rail edits and rehearses the same libraries; it cannot arm or play.
-version: 0.2.9
+version: 0.2.20
+
+dataExports:
+  servos-catalog:
+    consumers: [circuit-lab]
+    value: {"servos":[{"id":"sg90","name":"SG90 9 g micro servo (plastic gears)","kind":"hobby","massG":9,"approxUsd":2,"voltsMin":4.8,"voltsMax":6,"pulseMinUs":500,"pulseMaxUs":2400,"travelDeg":180,"secondsPer60":0.12,"stallKgCm":1.8,"idleMa":10,"movingMa":220,"stallMa":700,"source":"Typical TowerPro SG90 datasheet figures (4.8 V: 1.8 kg·cm, 0.12 s/60°; ~650–750 mA stall measured across hobby sources). Verify with the units you buy.","usedBy":["two-axis-eyes","six-servo-face","skull"]},{"id":"mg90s","name":"MG90S 13 g micro servo (metal gears)","kind":"hobby","massG":13.4,"approxUsd":4,"voltsMin":4.8,"voltsMax":6,"pulseMinUs":500,"pulseMaxUs":2400,"travelDeg":180,"secondsPer60":0.1,"stallKgCm":2.2,"idleMa":10,"movingMa":250,"stallMa":750,"source":"Typical TowerPro MG90S datasheet figures (4.8 V: 1.8 kg·cm / 0.10 s; 6 V: 2.2 kg·cm). Stall current is not on the datasheet; 700–800 mA is the commonly measured range.","usedBy":["six-servo-face"]},{"id":"mg996r","name":"MG996R 55 g standard servo (metal gears)","kind":"hobby","massG":55,"approxUsd":6,"voltsMin":4.8,"voltsMax":7.2,"pulseMinUs":500,"pulseMaxUs":2500,"travelDeg":180,"secondsPer60":0.17,"stallKgCm":11,"idleMa":10,"movingMa":500,"stallMa":2500,"source":"Typical TowerPro MG996R figures (6 V: 11 kg·cm, 0.17 s/60°; stall ~2.5 A). Neck and jaw class.","usedBy":["skull"]},{"id":"ds3218","name":"DS3218 20 kg·cm digital servo (waterproof)","kind":"hobby","massG":60,"approxUsd":12,"voltsMin":4.8,"voltsMax":6.8,"pulseMinUs":500,"pulseMaxUs":2500,"travelDeg":270,"secondsPer60":0.16,"stallKgCm":20,"idleMa":10,"movingMa":800,"stallMa":3000,"source":"Typical DS3218 listing figures (6.8 V: 20–21 kg·cm, 0.16 s/60°, 270° variant). Stall current is a commonly quoted ~3 A; verify.","usedBy":[]},{"id":"feetech-sts3215","name":"Feetech STS3215 serial bus servo (7.4 V)","kind":"bus","massG":65,"approxUsd":15,"voltsMin":6,"voltsMax":8.4,"pulseMinUs":500,"pulseMaxUs":2500,"travelDeg":360,"secondsPer60":0.22,"stallKgCm":19,"idleMa":20,"movingMa":600,"stallMa":2700,"source":"Feetech STS3215 product figures (7.4 V: 19.5 kg·cm, 0.222 s/60°, 360° position mode, 12-bit encoder, position/load/temperature readback). The pulse range here is a pulse-equivalent for this contract: a bus servo takes a position word, which the serial-bus controller derives from the same angle. The AM-ARM family uses this class.","usedBy":[]}]}
 status: active
 scope: person
 
-uses: [test-catalog, app-dependencies]
+uses: [test-catalog, app-dependencies, intent.run]
 testing:
   version: 1
   catalog: tests/test-lab.yaml
@@ -214,7 +219,7 @@ tools:
     displayName: Set a Scenario
     type: api
     category: creative
-    description: Create or replace one scenario — a list of steps (move {pose|axes, ms, ease}, hold {ms}, together {steps}, run {scenario}, repeat {times, steps}) and a description. Cycles are refused.
+    description: Create or replace one scenario — a list of steps (move {pose|axes, ms, ease}, hold {ms}, talk {envelopeHz, envelope[], axis?}, together {steps}, run {scenario}, repeat {times, steps}) and a description. Cycles are refused.
     executor: { executorType: api, apiEndpoint: "PUT /api/animatronics/rigs/{input.rigId}/scenarios/{input.scenarioId}" }
     inputSchema:
       type: object
@@ -367,3 +372,13 @@ integrations:
       targetAction: prepare-brief
       contextType: research-brief
       version: 1
+  accepts:
+    - id: talk-from-speak
+      contextType: pumpkin-speak
+      version: 1
+      surface: animatronics
+      fields:
+        - text
+        - envelopeHz
+        - envelope
+        - play

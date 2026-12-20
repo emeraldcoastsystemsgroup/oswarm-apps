@@ -3,9 +3,31 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.neutralPose = neutralPose;
 exports.compileSteps = compileSteps;
 const rig_contract_1 = require("./rig-contract");
+const protocol_1 = require("./protocol");
 const scenario_1 = require("./scenario");
 function targetsOf(step, lib) {
     return { ...(step.pose ? lib.poses[step.pose] : {}), ...(step.axes ?? {}) };
+}
+function expandTalk(step, now, cur, ctx, here, touched) {
+    const axis = step.axis ?? (0, scenario_1.jawAxisOf)(ctx.rig);
+    if (!axis)
+        throw new rig_contract_1.ContractError(`${here}.axis is required because this rig has no jaw mechanism`, `${here}.axis`);
+    const ch = ctx.axes.get(axis);
+    if (!ch)
+        throw new rig_contract_1.ContractError(`${here} moves unknown axis ${axis}`, `${here}.axis`);
+    const openDeg = Math.abs(ch.maxDeg - ch.neutralDeg) >= Math.abs(ch.minDeg - ch.neutralDeg) ? ch.maxDeg : ch.minDeg;
+    const stepMs = 1000 / step.envelopeHz;
+    touched?.add(axis);
+    let t = now;
+    for (const raw of step.envelope) {
+        const amp = Math.min(1, Math.max(0, Number(raw)));
+        const target = Math.min(ch.maxDeg, Math.max(ch.minDeg, ch.neutralDeg + amp * (openDeg - ch.neutralDeg)));
+        const nextT = t + stepMs;
+        ctx.segments.push({ axis, t0: t, t1: nextT, from: cur[axis], to: target, ease: 'linear' });
+        cur[axis] = target;
+        t = nextT;
+    }
+    return Math.round(t);
 }
 /** Expand steps from time t with the running pose `cur`; returns the end time. Mutates cur. */
 function expand(steps, t, cur, ctx, field, touched) {
@@ -27,6 +49,9 @@ function expand(steps, t, cur, ctx, field, touched) {
         }
         else if (step.kind === 'hold') {
             now += step.ms;
+        }
+        else if (step.kind === 'talk') {
+            now = expandTalk(step, now, cur, ctx, here, touched);
         }
         else if (step.kind === 'run') {
             now = expand(ctx.lib.scenarios[step.scenario].steps, now, cur, ctx, `${here}(${step.scenario})`, touched);
@@ -129,5 +154,6 @@ function compileSteps(rig, lib, steps, start = {}) {
         pulses.push(row.map((deg, i) => (0, rig_contract_1.pulseFor)(rig.channels[i], deg)));
         previous = row;
     }
-    return { frameMs: rig_contract_1.FRAME_MS, durationMs, channelIds, outputs: rig.channels.map((c) => c.channel), angles, pulses, axisIndex, end: cur, demandDegPerS: demand.map((d) => Math.round(d)) };
+    const busPositions = rig.controller.board === 'serial-bus' ? (0, protocol_1.positionsForPulses)(pulses, rig.channels) : undefined;
+    return { frameMs: rig_contract_1.FRAME_MS, durationMs, channelIds, outputs: rig.channels.map((c) => c.channel), angles, pulses, ...(busPositions ? { busPositions } : {}), axisIndex, end: cur, demandDegPerS: demand.map((d) => Math.round(d)) };
 }

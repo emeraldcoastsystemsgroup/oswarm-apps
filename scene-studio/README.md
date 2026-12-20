@@ -1,5 +1,7 @@
 # Scene Studio
 
+0.5.1 adds owner-scoped portfolio catalog summary and native CSV/JSON attachment exports (`GET`/`HEAD` `/api/scene-studio/catalog/summary`, `/catalog/export.csv`, `/catalog/export.json`), `HEAD` support and `Cache-Control: private, no-store` headers on project revision/manifest exports (all bound exclusively under existing `scene.read` permission, `38/256` HTTP bindings), deterministic project sorting with live kind breakdown, skip-link/`:focus-visible`/`[hidden]` accessibility hardening, and package-contained native fixture parity sync. 0.5.0 added project search and kind filtering on the Projects screen, live file-path filtering in **Script & build**, live revision-history filtering, and read-only native attachment exports (`GET /api/scene-studio/projects/:projectId/revisions.csv` and `GET /api/scene-studio/projects/:projectId/manifest.json`). Proven by `tests/scene-manifest-export-browser.test.mjs` (Test Lab case `scene-manifest-export`).
+
 Restricted Blender object editing requires native `object_inspect` and `object_patch` admission and transport. Older kernels refuse those operations. Qualify the paired native implementation before delivering this editor; the `editor` role never grants arbitrary Python or project-run authority.
 
 Godot games and 3-D scenes, and Blender models, that you build by hand or by asking the **Scene
@@ -10,7 +12,9 @@ engine container next to Godot 4.7.2 and Blender 5.1.
 
 - A **project** is a Godot project (scenes, GDScript, assets) or a Blender project (`scene.blend`).
 - Every change is a **revision**; restoring one is undo, and nothing is lost.
-- A **preview** is a Cycles still rendered on the CPU plus a 3-D orbit view in the studio. A Godot
+- A **preview** is a Cycles still rendered on the CPU plus an interactive colour 3-D glTF/GLB
+  viewer served directly from this package (with PBR materials, orbit/pan/zoom, Reset view, and
+  Wireframe toggle, falling back to the shared STL viewer when only STL is available). A Godot
   scene is exported to glTF by Godot and rendered by Blender, because headless Godot cannot draw.
 - A Godot project can be **run** headless for a few seconds; its printed output and errors come back.
 - A Blender model can be **brought into** a Godot project: model in Blender, play in Godot.
@@ -126,6 +130,9 @@ node --test "tests/*-*.test.js"                      # contracts, package tools,
 OSHAL_CORE_DIR=<oshal checkout> node --test tests/routes.core.test.js   # routes over loopback HTTP
 OSHAL_CORE_DIR=<oshal checkout> node --test tests/tools.core.test.js    # tools, HTTP guard and catalog migration on the real core seam
 OSHAL_CORE_DIR=<oshal checkout> node --test tests/store.pg.test.js      # store SQL on a disposable PostgreSQL (docker)
+node --test tests/gltf-viewer.test.mjs                                              # B4 colour glTF 2.0 / GLB decoder unit tests
+OSHAL_PLATFORM_ROOT=<kernel platform> node --test tests/gltf-viewer.browser.test.mjs # B4 colour 3-D glTF cube viewer in Chromium (1440x900 & 412x915)
+OSHAL_PLATFORM_ROOT=<kernel platform> node --test tests/surface-lifecycle.browser.test.mjs # B5 surface lifecycle in Chromium (1440x900 & 412x915)
 docker exec oshal-scene-studio-engine python3 /opt/scene-studio/engine/container/scene_engine_bridge.py --selftest
 ```
 

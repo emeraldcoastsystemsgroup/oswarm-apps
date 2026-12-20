@@ -50,7 +50,8 @@ test('every bot the package declares is bound, and an undeclared bot is still re
 
 test('each route-backed tool carries exactly the permissions of the route it calls', () => {
   const tools = manifest.tools.filter((tool) => tool.executor?.executorType === 'api');
-  assert.equal(tools.length, 15);
+  assert.equal(tools.length, 17);
+  assert.ok(catalog.bindings.http.length <= 256, `http bindings (${catalog.bindings.http.length}) stay <= 256 cap`);
   for (const tool of tools) {
     const [method, endpoint] = tool.executor.apiEndpoint.split(' ');
     assert.ok(endpoint.startsWith(MOUNT + '/'), tool.name);
@@ -73,6 +74,19 @@ test('media listing and revision history/restore tools use existing own editor p
   assert.deepEqual(catalog.bindings.tools.find((b) => b.id === 'video-list-media').allOf, ['editor.view', 'editor.read']);
   assert.deepEqual(catalog.bindings.tools.find((b) => b.id === 'video-list-revisions').allOf, ['editor.view', 'editor.read']);
   assert.deepEqual(catalog.bindings.tools.find((b) => b.id === 'video-restore-revision').allOf, ['editor.view', 'editor.read', 'editor.change']);
+});
+
+test('SRT caption export and import tools and native GET/HEAD .srt routes use existing own editor permissions', () => {
+  const exportSrt = manifest.tools.find((t) => t.name === 'video-export-captions-srt');
+  const importSrt = manifest.tools.find((t) => t.name === 'video-import-captions-srt');
+  assert.equal(exportSrt.defaultAuthMode, 'auto'); assert.equal(exportSrt.requiresApproval, false);
+  assert.equal(importSrt.defaultAuthMode, 'ask'); assert.equal(importSrt.requiresApproval, true);
+  assert.ok(String(importSrt.cardText).length > 10, 'import SRT tool has clear cardText');
+  assert.deepEqual(catalog.bindings.tools.find((b) => b.id === 'video-export-captions-srt').allOf, ['editor.view', 'editor.read']);
+  assert.deepEqual(catalog.bindings.tools.find((b) => b.id === 'video-import-captions-srt').allOf, ['editor.view', 'editor.read', 'editor.change']);
+  assert.deepEqual(httpBinding('GET', '/editor/projects/x/captions.srt').allOf, ['editor.view', 'editor.read']);
+  assert.deepEqual(httpBinding('HEAD', '/editor/projects/x/captions.srt').allOf, ['editor.view', 'editor.read']);
+  assert.deepEqual(httpBinding('POST', '/editor/projects/x/captions/import-srt').allOf, ['editor.view', 'editor.read', 'editor.change']);
 });
 
 test('an owner deletes their own editor projects and uploads; nothing reaches beyond their own rows', () => {

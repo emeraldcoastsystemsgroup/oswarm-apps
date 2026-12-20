@@ -670,6 +670,7 @@ export function setRailState(ctx, open, tab) {
   $('railConciergePane').hidden = nextTab !== 'concierge';
   $('openControlsRailBtn').setAttribute('aria-pressed', String(Boolean(open && nextTab === 'controls')));
   $('toggleConciergeBtn').setAttribute('aria-pressed', String(Boolean(open && nextTab === 'concierge')));
+  ctx.app?.syncHostConcierge?.();
 }
 
 /** @description Toggle or switch the desktop right rail tab, falling back to #sessionSheet on mobile. @param {object} ctx Stage context. @param {string} targetTab Tab key. @returns {void} */

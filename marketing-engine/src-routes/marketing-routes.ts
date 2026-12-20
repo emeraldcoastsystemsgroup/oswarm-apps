@@ -26,6 +26,10 @@ import { registerLaunchRoutes } from './marketing-launch';
 import { registerBudgetRoutes } from './marketing-budget';
 import { registerAttributionRoutes } from './marketing-attribution';
 import { registerSmsRoutes } from './marketing-sms';
+import { registerActualsRoutes } from './marketing-actuals';
+import { registerEmailEventRoutes } from './marketing-email-events';
+import { registerAdsRoutes } from './marketing-ads';
+import { registerPortfolioExportRoutes } from './marketing-portfolio-export';
 
 // ---------------------------------------------------------------------------
 // Schema + factory
@@ -57,6 +61,22 @@ export function formatBudgetApprovals(proposals: Record<string, unknown>[]): Rec
         decline: { method: 'POST', path: `/api/marketing/budget/proposals/${encodeURIComponent(id)}/decide`, body: { decision: 'reject' }, label: 'Decline' },
       };
     });
+}
+
+function registerFeatureModules(router: Router, ctx: AppContext): void {
+  registerAudienceRoutes(router, ctx);
+  registerComplianceRoutes(router, ctx);
+  registerOptInRoutes(router, ctx);
+  registerBroadcastRoutes(router, ctx);
+  registerSequenceRoutes(router, ctx);
+  registerLaunchRoutes(router, ctx);
+  registerBudgetRoutes(router, ctx);
+  registerActualsRoutes(router, ctx);
+  registerAttributionRoutes(router, ctx);
+  registerSmsRoutes(router, ctx);
+  registerEmailEventRoutes(router, ctx);
+  registerAdsRoutes(router, ctx);
+  registerPortfolioExportRoutes(router, ctx);
 }
 
 /**
@@ -107,15 +127,6 @@ export function createMarketingRoutes(ctx: AppContext): Router {
   }));
   router.post('/budget/proposals/:id/decide', authed(ctx, decideBudgetProposal));
 
-  registerAudienceRoutes(router, ctx);
-  registerComplianceRoutes(router, ctx);
-  registerOptInRoutes(router, ctx);
-  registerBroadcastRoutes(router, ctx);
-  registerSequenceRoutes(router, ctx);
-  registerLaunchRoutes(router, ctx);
-  registerBudgetRoutes(router, ctx);
-  registerAttributionRoutes(router, ctx);
-  registerSmsRoutes(router, ctx);
-
+  registerFeatureModules(router, ctx);
   return router;
 }

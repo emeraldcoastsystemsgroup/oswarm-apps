@@ -1,6 +1,7 @@
 import {contentObjects,PDF_FONTS,validateContentProperties,pdfErrorMessage,textCapabilities} from './content-model.mjs';
 import {MARKUP_COLORS,selectWordsForDrag,buildQuadMarkup,createWordSelector,startInkDraw,startEraserPass,placeMarkObject,syncResizeHandle,createViewController} from './editor-tools.mjs';
 import {openSignatureSheet,openPhotosSheet,openCompressSheet,openConvertSheet,openAnnotationsSheet} from './editor-sheets.mjs';
+import {reorderPageIds} from './page-organize.mjs';
 
 const el=(tag,attributes={})=>Object.assign(document.createElement(tag),attributes);
 const SUGGESTED_PROMPTS=['Summarize this PDF','Ask about this page'];
@@ -221,15 +222,51 @@ function handleIdleStageGesture(ctx,event,page,stage,info){
  stage.addEventListener('pointermove',move);stage.addEventListener('pointerup',finish);stage.addEventListener('pointercancel',abort);
 }
 
+function bindPageTileReorder(ctx,layer,tile,ordinal,total){
+ tile.dataset.pageOrdinal=String(ordinal);
+ tile.draggable=ctx.editable();
+ const applyMove=async(fromIndex,targetIndex)=>{
+  if(fromIndex===targetIndex)return;
+  const ids=ctx.snapshot().model.pages.map(p=>p.id);
+  ctx.adapter.edit({op:'reorder',pageIds:reorderPageIds(ids,fromIndex,targetIndex)});
+  await ctx.layers.close(layer.dialog);
+  void openPagesSheet(ctx);
+ };
+ tile.ondragstart=event=>{
+  if(!ctx.editable())return;
+  tile.classList.add('pdf-dragging');
+  event.dataTransfer?.setData('text/plain',String(ordinal));
+  if(event.dataTransfer)event.dataTransfer.effectAllowed='move';
+ };
+ tile.ondragend=()=>tile.classList.remove('pdf-dragging');
+ tile.ondragover=event=>{if(!ctx.editable())return;event.preventDefault();tile.classList.add('pdf-drop-target');};
+ tile.ondragleave=()=>tile.classList.remove('pdf-drop-target');
+ tile.ondrop=event=>{
+  if(!ctx.editable())return;
+  event.preventDefault();tile.classList.remove('pdf-drop-target');
+  const from=Number(event.dataTransfer?.getData('text/plain'));
+  if(Number.isInteger(from)&&from>=0&&from<total&&from!==ordinal)void applyMove(from,ordinal);
+ };
+ const moveSel=el('select',{className:'pdf-page-move-to',disabled:!ctx.editable()||total<2});
+ moveSel.setAttribute('aria-label',`Move page ${ordinal+1} to position`);
+ for(let i=0;i<total;i++)moveSel.append(el('option',{value:String(i),textContent:`Pos ${i+1}`,selected:i===ordinal}));
+ moveSel.onchange=()=>void applyMove(ordinal,Number(moveSel.value));
+ return moveSel;
+}
+
 async function openPagesSheet(ctx){
  await ctx.ensureDocument();if(!ctx.snapshot().saved)return;
  const layer=ctx.layers.create('Pages','ds-sheet ds-full'),tools=el('div',{className:'pdf-page-tools'}),pages=el('div',{className:'pdf-page-grid'});
- const ownTools=['rotate','remove','extract','split','sources','merge'].map(id=>document.getElementById(id));
- for(const[ordinal,card]of [...document.querySelectorAll('#pages>.page')].entries()){
+ layer.dialog.dataset.pdfSheet='pages';
+ const ownTools=['rotate-left','rotate','remove','extract','split','sources','merge-pages','merge-position','merge'].map(id=>document.getElementById(id)).filter(Boolean);
+ const cards=[...document.querySelectorAll('#pages>.page')];
+ for(const[ordinal,card]of cards.entries()){
   const tile=el('div',{className:'pdf-page-tile'}),check=card.querySelector('label input'),label=el('label'),proxy=el('input',{type:'checkbox',checked:check.checked}),img=el('img',{alt:'Page '+(ordinal+1),src:card.querySelector('img').currentSrc||card.querySelector('img').src}),moves=el('div',{className:'pdf-page-moves'});
+  tile.dataset.pageId=card.dataset.page||'';
   proxy.onchange=()=>{check.checked=proxy.checked;check.dispatchEvent(new Event('change'));};label.append(proxy,document.createTextNode(' Page '+(ordinal+1)));
   for(const[index,name]of ['Earlier','Later'].entries()){const srcBtn=card.querySelectorAll('.row button')[index],button=el('button',{type:'button',className:'pdf-tool',textContent:name,disabled:srcBtn?.disabled});button.setAttribute('aria-label','Move page '+(ordinal+1)+' '+name.toLowerCase());button.onclick=async()=>{srcBtn?.click();await ctx.layers.close(layer.dialog);void openPagesSheet(ctx);};moves.append(button);}
-  tile.append(img,label,moves);pages.append(tile);
+  const moveSel=bindPageTileReorder(ctx,layer,tile,ordinal,cards.length);
+  tile.append(img,label,moves,moveSel);pages.append(tile);
  }
  const insertAt=before=>{
   const s=ctx.snapshot(),chosen=ctx.adapter.selected(),indices=s.model.pages.map((p,i)=>chosen.includes(p.id)?i:-1).filter(i=>i>=0);
@@ -321,7 +358,7 @@ function setupShellChrome(ctx,main,center,right,left){
  const blank=el('section',{className:'pdf-blank',hidden:true}),paper=el('div',{className:'pdf-paper'});paper.setAttribute('aria-label','Blank Letter page; tap to type');blank.append(paper);
  center.prepend(home,blank);
  const sections=Object.fromEntries([...right.querySelectorAll(':scope > .pane-section'),...left.querySelectorAll(':scope > .pane-section')].map(s=>[s.querySelector('h3')?.textContent,s]));
- for(const[id,label]of [['rotate','Rotate'],['remove','Delete'],['extract','Keep selected'],['split','Copy'],['merge','Append']]){const n=document.getElementById(id);n.textContent=label;n.classList.add('pdf-tool');}
+ for(const[id,label]of [['rotate-left','Rotate left'],['rotate','Rotate right'],['remove','Delete'],['extract','Keep selected'],['split','Copy'],['merge','Insert pages']]){const n=document.getElementById(id);if(n){n.textContent=label;n.classList.add('pdf-tool');}}
  document.getElementById('remove').setAttribute('aria-label','Delete selected pages');
  return{layers,undo,redo,save,search,more,primary,done,docButton,modebar,modes,strip,modeButtons,home,grid,newButton,blank,paper,sections};
 }

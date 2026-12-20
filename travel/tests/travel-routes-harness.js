@@ -10,8 +10,14 @@ const ROUTE_FILE = path.join(PKG, 'routes', 'travel-routes.js');
  * @returns {{tables: object, query: Function}}
  */
 function fakePool(seed = {}) {
-  const t = { profiles: { ...(seed.profiles || {}) }, notes: [...(seed.notes || [])], watches: [...(seed.watches || [])] };
+  const t = {
+    profiles: { ...(seed.profiles || {}) },
+    notes: [...(seed.notes || [])],
+    watches: [...(seed.watches || [])],
+    searches: [...(seed.searches || [])],
+  };
   let next = t.watches.length + 1;
+  let nextSearch = t.searches.length + 1;
   const rows = (r) => ({ rows: r, rowCount: r.length });
   return {
     tables: t,
@@ -31,6 +37,13 @@ function fakePool(seed = {}) {
         return rows([watch]);
       }
       if (/^DELETE FROM travel_watches/.test(s)) { t.watches = t.watches.filter((w) => !(w.watch_id === params[0] && w.user_sub === params[1])); return rows([]); }
+      if (/^SELECT \* FROM travel_searches WHERE user_sub = \$1/.test(s)) return rows(t.searches.filter((x) => x.user_sub === params[0]));
+      if (/^INSERT INTO travel_searches/.test(s)) {
+        const [user_sub, route_key, query, best_price] = params;
+        const item = { search_id: `s${nextSearch++}`, user_sub, kind: 'flight', route_key, query: JSON.parse(query), best_price, currency: 'USD', created_at: new Date().toISOString() };
+        t.searches.unshift(item);
+        return rows([item]);
+      }
       return rows([]);
     },
   };
@@ -74,6 +87,7 @@ function loadRoutes(opts = {}) {
     },
     './travel-handoff': require(path.join(PKG, 'routes', 'travel-handoff.js')),
     './duffel-egress': require(path.join(PKG, 'routes', 'duffel-egress.js')),
+    './travel-export': require(path.join(PKG, 'routes', 'travel-export.js')),
     '@/app/routes/travel-farewatch': { ensureTravelSchema: async () => {}, routeKeyFor: (kind, q) => `${kind}:${q.origin || q.city}-${q.destination || ''}`,
       recordObservations: async () => {}, priceRead: async () => opts.price || { verdict: 'unknown' } },
   };
@@ -88,8 +102,11 @@ function loadRoutes(opts = {}) {
 
 /** A recording response. */
 function fakeRes() {
+  const headers = {};
   return {
-    statusCode: 200, body: undefined,
+    statusCode: 200, body: undefined, headers,
+    setHeader(k, v) { headers[String(k).toLowerCase()] = String(v); return this; },
+    type(v) { headers['content-type'] = String(v); return this; },
     status(c) { this.statusCode = c; return this; },
     json(b) { this.body = b; return this; },
     send(b) { this.body = b; return this; },

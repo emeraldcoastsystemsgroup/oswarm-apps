@@ -27,11 +27,10 @@ cases:
         - tests/package-contract.test.cjs
     expected:
       - Studio owns one configuration and uses existing shared rendering and transport.
-      - The single reviewed member template includes all 39 product components and exact ordinary role unions.
+      - The single reviewed member template includes all 40 product components and exact ordinary role unions, verified offline with zero skipped tests.
       - Host roles grant no business or tenant relationship.
     prerequisites:
       - runner:node-test
-      - fixture:core-source
     sideEffects: none
     isolation:
       mode: disposable
@@ -92,5 +91,48 @@ cases:
       cleanup: Close owned loopback/browser resources and remove only the generated package fixture directory.
     limits:
       timeoutMs: 90000
+      maxMemoryMb: 512
+    installation: never
+  - id: experience-hardening
+    name: Studio fail-closed authorization, readiness root, security headers, and catalog closure
+    purpose: Verify authorizeExperienceAccess, fail-closed GET/HEAD / readiness root, 403 caller_override_refused across all 12 override headers, strict query allowlists (400), RFC-9110 405 + Allow GET, HEAD, exact UTF-8 Content-Length HEAD parity, and strict <= 256 bindings.http closure across all 40 members.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/experience-hardening.test.cjs
+    expected:
+      - Malformed or non-own authorization inputs, missing activation ports, and tampered readiness roots fail closed.
+      - Declared GET/HEAD routes emit private no-store, nosniff, and exact UTF-8 Content-Length parity; 12 caller-override headers return 403; invalid queries return 400; non-read verbs return 405 with Allow GET, HEAD; undeclared paths return 404.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 128
+    installation: never
+  - id: experience-surface-browser
+    name: Studio accessibility, desktop and phone Playwright surface verification
+    purpose: Render Studio assets served by compiled experience.js in headless Chromium at 1440x900 and 412x915 with keyboard skip-link, Escape focus restore, and zero unsafe DOM sinks.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/experience-surface-browser.test.cjs
+    expected:
+      - Desktop 1440x900 and phone 412x915 render with skip-link focus to <main>, Escape dialog focus restore, zero unsafe DOM sinks, zero overflow, and zero console/page errors.
+      - Phone interactive controls meet >= 44px touch targets and >= 16px input font size.
+    prerequisites:
+      - runner:node-test
+      - runner:playwright
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
       maxMemoryMb: 512
     installation: never

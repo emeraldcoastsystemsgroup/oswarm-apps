@@ -1,0 +1,67 @@
+version: 1
+resources:
+  local-growth:
+    scopes: [own]
+permissions:
+  app.open:
+    resource: local-growth
+    effect: read
+    minimumTier: viewer
+  growth.read:
+    resource: local-growth
+    effect: read
+    minimumTier: viewer
+  growth.write:
+    resource: local-growth
+    effect: write
+    minimumTier: editor
+  growth.approve:
+    resource: local-growth
+    effect: write
+    minimumTier: editor
+roles:
+  administrator:
+    tier: editor
+    grants:
+      - { permission: app.open, scope: own }
+      - { permission: growth.read, scope: own }
+      - { permission: growth.write, scope: own }
+      - { permission: growth.approve, scope: own }
+  growth-viewer:
+    tier: viewer
+    grants:
+      - { permission: app.open, scope: own }
+      - { permission: growth.read, scope: own }
+bindings:
+  http:
+    - { id: app-page, method: GET, path: /, allOf: [app.open] }
+    - { id: app-asset, method: GET, path: /ui/:file, allOf: [app.open] }
+    - { id: seed-sample, method: POST, path: /seed-sample, allOf: [growth.write] }
+    - { id: gbp-read, method: GET, path: /gbp, allOf: [growth.read] }
+    - { id: gbp-status, method: POST, path: /gbp/:slug/status, allOf: [growth.write] }
+    - { id: phones-read, method: GET, path: /phones, allOf: [growth.read] }
+    - { id: phone-publish, method: POST, path: /phones/:slug/publish, allOf: [growth.write] }
+    - { id: site-config, method: GET, path: /sites/config.json, allOf: [growth.read] }
+    - { id: local-flyer, method: GET, path: /collateral/:slug/flyer.html, allOf: [growth.read] }
+    - { id: campaigns-read, method: GET, path: /campaigns, allOf: [growth.read] }
+    - { id: campaign-metrics, method: POST, path: /campaigns/:id/metrics, allOf: [growth.write] }
+    - { id: roas-read, method: GET, path: /roas, allOf: [growth.read] }
+    - { id: summary-read, method: GET, path: /summary, allOf: [growth.read] }
+    - { id: summary-head, method: HEAD, path: /summary, allOf: [growth.read] }
+    - { id: campaigns-export-get, method: GET, path: /exports/campaigns, allOf: [growth.read] }
+    - { id: campaigns-export-head, method: HEAD, path: /exports/campaigns, allOf: [growth.read] }
+    - { id: citations-export-get, method: GET, path: /exports/citations, allOf: [growth.read] }
+    - { id: citations-export-head, method: HEAD, path: /exports/citations, allOf: [growth.read] }
+    - { id: outreach-export-get, method: GET, path: /exports/outreach, allOf: [growth.read] }
+    - { id: outreach-export-head, method: HEAD, path: /exports/outreach, allOf: [growth.read] }
+    - { id: citations-read, method: GET, path: /citations, allOf: [growth.read] }
+    - { id: outreach-read, method: GET, path: /outreach, allOf: [growth.read] }
+    - { id: approvals-read, method: GET, path: /approvals, allOf: [growth.read] }
+    - { id: approvals-decide, method: POST, path: /approvals/:id/decide, allOf: [growth.approve] }
+    - { id: pulse-run, method: POST, path: /pulse, allOf: [growth.write] }
+  tools:
+    - { id: local_growth_gbp, allOf: [growth.read] }
+    - { id: local_growth_roas, allOf: [growth.read] }
+    - { id: local_growth_site_config, allOf: [growth.read] }
+  jobs:
+    - { id: local-growth-pulse, allOf: [growth.write] }

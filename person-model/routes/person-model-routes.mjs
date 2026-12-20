@@ -3,6 +3,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { createProfileStore, emptyProfile, ownProfileActor } from './profile-store.mjs';
+import {
+  buildCardsJsonExport,
+  buildCardsSummary,
+  cardsToCsv,
+  cardsToMarkdown,
+  filterRedactedCards,
+  findCallerOverrideHeader,
+  parseCardsExportQuery,
+} from './cards-export.mjs';
 
 const require = createRequire(import.meta.url);
 const express = require('express');
@@ -279,13 +288,65 @@ export function createPersonModelSurfaceRoutes(ctx = {}) {
   const owned = handler => async (req, res) => {
     const actor = ownProfileActor(req);
     res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     if (!actor) return res.status(403).json({ error: 'person_model_owner_required' });
+    const override = findCallerOverrideHeader(req.headers);
+    if (override) return res.status(400).json({ error: 'caller_override_header_rejected', header: override });
     try {
       await handler(req, res, actor);
     } catch {
       res.status(503).json({ error: 'person_model_private_store_unavailable' });
     }
   };
+
+  const serveCardsSummary = (headOnly) => owned(async (req, res) => {
+    const parsed = parseCardsExportQuery(req.query);
+    if (!parsed.ok) { res.status(400).json({ error: parsed.error }); return; }
+    const state = await profiles.own() || emptyProfile();
+    const summary = buildCardsSummary(state.cards, parsed.filter);
+    const body = JSON.stringify(summary);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('X-Export-Count', String(summary.matched));
+    res.setHeader('Content-Length', String(Buffer.byteLength(body, 'utf8')));
+    if (headOnly) { res.status(200).end(); return; }
+    res.status(200).send(body);
+  });
+
+  const EXPORT_TYPES = {
+    csv: 'text/csv; charset=utf-8',
+    json: 'application/json; charset=utf-8',
+    md: 'text/markdown; charset=utf-8',
+  };
+
+  const serveCardsExport = (kind, headOnly) => owned(async (req, res) => {
+    const parsed = parseCardsExportQuery(req.query);
+    if (!parsed.ok) {
+      res.status(400).json({ error: parsed.error });
+      return;
+    }
+    const state = await profiles.own() || emptyProfile();
+    const matched = filterRedactedCards(state.cards, parsed.filter).length;
+    const body = kind === 'csv'
+      ? cardsToCsv(state.cards, parsed.filter)
+      : kind === 'md'
+        ? cardsToMarkdown(state.cards, parsed.filter)
+        : JSON.stringify(buildCardsJsonExport(state.cards, parsed.filter), null, 2);
+    res.setHeader('Content-Disposition', `attachment; filename="ambient-business-cards.${kind}"`);
+    res.setHeader('Content-Type', EXPORT_TYPES[kind]);
+    res.setHeader('X-Export-Count', String(matched));
+    res.setHeader('Content-Length', String(Buffer.byteLength(body, 'utf8')));
+    if (headOnly) { res.status(200).end(); return; }
+    res.status(200).send(body);
+  });
+
+  router.head('/profile-cards/summary', serveCardsSummary(true));
+  router.get('/profile-cards/summary', serveCardsSummary(false));
+  router.head('/profile-cards/export.csv', serveCardsExport('csv', true));
+  router.get('/profile-cards/export.csv', serveCardsExport('csv', false));
+  router.head('/profile-cards/export.json', serveCardsExport('json', true));
+  router.get('/profile-cards/export.json', serveCardsExport('json', false));
+  router.head('/profile-cards/export.md', serveCardsExport('md', true));
+  router.get('/profile-cards/export.md', serveCardsExport('md', false));
 
   router.get('/profile-cards', owned(async (req, res, actor) => {
     const current = await profiles.own();

@@ -1,5 +1,9 @@
 # payments ("Payments") — an OSHAL app package
 
+1.1.9 adds read-only owner-scoped `GET`/`HEAD /api/payments/history/export.json` with strict query/caller-override validation, Stripe-key/Bearer/card-nonce/PAN redaction, and `private, no-store` + `nosniff` attachment headers, plus clickable ledger mode pills (`All`/`Live`/`Test`), direct **Export JSON** link, and keyboard skip-link/`:focus-visible` on `tools/payments.html`, verified by `tests/history-json-export-browser.test.cjs` (`1440x900` & `412x915`).
+
+1.1.8 adds read-only owner-scoped `GET /api/payments/history/summary` and formula-safe CSV export `GET /api/payments/history/export.csv` plus a DOM-only Recent payments ledger summary, provider/mode/search filters, and direct **Export CSV** link on `tools/payments.html`, verified by `tests/history-export.test.cjs` and Playwright Chromium E2E `tests/history-export-browser.test.cjs` (`1440x900` & `412x915`).
+
 1.1.4 adds the family audience view beside the company one (ADR-164 D6): Jarvis (the Home shell) opens this package's first surface with `?audience=family`, and the shared kit paints the same account-scoped card in the family grammar; the reads and the model are unchanged. Proven by `tests/audience-view.test.cjs` (Test Lab case `audience-view`) and the store's `scripts/audience-views.browser.cjs` over `tests/audience-view.fixture.cjs`, which expects the same card under both audiences.
 
 ## Stripe (native rail)

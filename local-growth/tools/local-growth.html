@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Local Growth Engine</title>
+  <link rel="stylesheet" href="/api/local-growth/ui/local-growth.css">
+  <script type="module" src="/api/local-growth/ui/local-growth.js"></script>
+</head>
+<body>
+  <a class="skip-link" id="skip-growth" href="#main-content">Skip to main content</a>
+  <header class="topbar">
+    <div>
+      <h1>Local Growth Engine</h1>
+      <p class="subtitle">Google Business Profile · Published Local Phones · Targeted Ads · B2B Traction</p>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn btn-secondary" id="btn-seed">Seed Sample Traction Pack</button>
+      <button type="button" class="btn" id="btn-refresh">Refresh</button>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <p id="status-banner" role="status" aria-live="polite" class="status-banner" hidden></p>
+
+    <section class="summary-strip" id="growth-summary" aria-label="Local growth traction summary" hidden>
+      <div class="summary-cards" id="growth-summary-cards"></div>
+    </section>
+
+    <div class="tabs">
+      <div class="tablist" role="tablist" aria-label="Local Growth modules">
+        <button type="button" role="tab" id="tab-gbp" aria-selected="true" data-panel="panel-gbp">Google Business Profile</button>
+        <button type="button" role="tab" id="tab-phone" aria-selected="false" data-panel="panel-phone">Phone &amp; Site Publisher</button>
+        <button type="button" role="tab" id="tab-ads" aria-selected="false" data-panel="panel-ads">Targeted Ads &amp; ROAS</button>
+        <button type="button" role="tab" id="tab-traction" aria-selected="false" data-panel="panel-traction">Citations &amp; B2B Outreach</button>
+      </div>
+
+      <section id="panel-gbp" role="tabpanel" aria-labelledby="tab-gbp" tabindex="0">
+        <div class="panel-inner" id="gbp-list"></div>
+      </section>
+
+      <section id="panel-phone" role="tabpanel" aria-labelledby="tab-phone" hidden>
+        <div class="panel-inner">
+          <h2>Local Twilio Provisioning &amp; Live Website Config</h2>
+          <div id="phone-orders"></div>
+          <h3>Published <code>site-config.json</code> (hydrates both websites &amp; LocalBusiness JSON-LD)</h3>
+          <pre class="code-box" id="site-config-pre"></pre>
+        </div>
+      </section>
+
+      <section id="panel-ads" role="tabpanel" aria-labelledby="tab-ads" hidden>
+        <div class="panel-inner">
+          <h2>Targeted Local Ad Campaigns &amp; ROAS</h2>
+          <p class="hint">Paid campaigns stay locked until you approve their daily/monthly cap in Cockpit Approvals (or below). Zero unapproved spend.</p>
+          <div class="filter-bar" role="search" aria-label="Filter and export ad campaigns">
+            <div class="chip-row" id="ads-channel-chips" role="group" aria-label="Filter campaigns by channel"></div>
+            <div class="field-row">
+              <label class="field grow"><span>Search campaigns</span><input id="ads-filter-q" type="search" maxlength="120" placeholder="Filter by campaign name, business, or UTM"></label>
+              <label class="field"><span>Channel</span><select id="ads-filter-channel"><option value="">All channels</option><option value="google_lsa">Google LSA</option><option value="google_search">Google Search</option><option value="meta_local">Meta Local</option><option value="crew_recruiting">Crew Recruiting</option></select></label>
+              <label class="field"><span>Status</span><select id="ads-filter-status"><option value="">All statuses</option><option value="pending_approval">Pending approval</option><option value="approved">Approved</option><option value="live">Live</option><option value="declined">Declined</option></select></label>
+            </div>
+            <div class="section-bar">
+              <span id="ads-filter-count" class="hint" aria-live="polite"></span>
+              <div class="actions">
+                <a class="btn btn-secondary" id="btn-ads-export-csv" href="/api/local-growth/exports/campaigns?format=csv">Export Campaigns CSV</a>
+                <a class="btn btn-secondary" id="btn-ads-export-json" href="/api/local-growth/exports/campaigns?format=json">Export Campaigns JSON</a>
+                <a class="btn btn-secondary" id="btn-ads-export-md" href="/api/local-growth/exports/campaigns?format=md">Brief (.md)</a>
+              </div>
+            </div>
+            <div class="empty-bar" id="ads-empty-bar" role="status" aria-live="polite" hidden>
+              <span>No campaigns match the current filters.</span>
+              <button type="button" class="btn btn-secondary" id="btn-ads-clear-filters">Clear filters</button>
+            </div>
+          </div>
+          <div tabindex="0" role="region" aria-label="Ad campaigns and ROAS" class="table-wrapper">
+            <table>
+              <thead><tr><th>Channel</th><th>Campaign</th><th>Daily / Monthly Cap</th><th>Status</th><th>Spend</th><th>Leads</th><th>ROAS</th><th>Action</th></tr></thead>
+              <tbody id="ads-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="panel-traction" role="tabpanel" aria-labelledby="tab-traction" hidden>
+        <div class="panel-inner">
+          <div class="filter-bar" role="search" aria-label="Filter and export outreach and citations">
+            <div class="chip-row" id="traction-business-chips" role="group" aria-label="Filter traction by business"></div>
+            <div class="field-row">
+              <label class="field grow"><span>Search outreach &amp; citations</span><input id="traction-filter-q" type="search" maxlength="120" placeholder="Filter by directory, organization, or notes"></label>
+              <label class="field"><span>Business</span><select id="traction-filter-business"><option value="">All businesses</option></select></label>
+            </div>
+            <div class="section-bar">
+              <span id="traction-filter-count" class="hint" aria-live="polite"></span>
+              <div class="actions">
+                <a class="btn btn-secondary" id="btn-export-citations-csv" href="/api/local-growth/exports/citations?format=csv">Export Citations CSV</a>
+                <a class="btn btn-secondary" id="btn-export-citations-md" href="/api/local-growth/exports/citations?format=md">Citations Brief (.md)</a>
+                <a class="btn btn-secondary" id="btn-export-outreach-csv" href="/api/local-growth/exports/outreach?format=csv">Export Outreach CSV</a>
+                <a class="btn btn-secondary" id="btn-export-outreach-json" href="/api/local-growth/exports/outreach?format=json">Export Outreach JSON</a>
+                <a class="btn btn-secondary" id="btn-export-outreach-md" href="/api/local-growth/exports/outreach?format=md">Outreach Brief (.md)</a>
+              </div>
+            </div>
+            <div class="empty-bar" id="traction-empty-bar" role="status" aria-live="polite" hidden>
+              <span>No outreach batches or citations match the current filters.</span>
+              <button type="button" class="btn btn-secondary" id="btn-traction-clear-filters">Clear filters</button>
+            </div>
+          </div>
+          <h2>B2B Property-Manager &amp; 1099 Crew Recruiting Outreach ($0 Spend)</h2>
+          <div id="outreach-list"></div>
+          <h2>Local NAP Citation Directories</h2>
+          <div tabindex="0" role="region" aria-label="Directory citations" class="table-wrapper">
+            <table>
+              <thead><tr><th>Business</th><th>Directory</th><th>Status</th><th>Notes</th></tr></thead>
+              <tbody id="citations-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

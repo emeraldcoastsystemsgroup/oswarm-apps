@@ -1,5 +1,7 @@
 import { validateProject, demand } from './model-validation.mjs';
 import { parentGroup } from './group-geometry.mjs';
+import { shapeVertices } from './vector-geometry.mjs';
+import { formatCanvasFontFamily } from './font-library.mjs';
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[char]));
 const decimal = value => Number(value.toFixed(6));
 const fields = ['id', 'fill', 'stroke', 'stroke-width', 'opacity', 'fill-opacity', 'stroke-opacity', 'fill-rule', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'transform', 'clip-path'];
@@ -18,10 +20,16 @@ function pathData(layer) {
 
 function transform(layer) {
   const flip = layer.flipX || layer.flipY ? ` scale(${layer.flipX ? -1 : 1} ${layer.flipY ? -1 : 1})` : '';
-  return `translate(${decimal(layer.x + layer.w / 2)} ${decimal(layer.y + layer.h / 2)}) rotate(${decimal(layer.rotation)})${flip} translate(${decimal(-layer.w / 2)} ${decimal(-layer.h / 2)})`;
+  const skew = `${layer.skewX ? ` skewX(${decimal(layer.skewX)})` : ''}${layer.skewY ? ` skewY(${decimal(layer.skewY)})` : ''}`;
+  return `translate(${decimal(layer.x + layer.w / 2)} ${decimal(layer.y + layer.h / 2)}) rotate(${decimal(layer.rotation)})${flip}${skew} translate(${decimal(-layer.w / 2)} ${decimal(-layer.h / 2)})`;
 }
 
-function measureSvgText(ctx, text, spacing) {
+function measureSvgText(ctx, text, spacing, fontSize) {
+  if (!ctx) {
+    const chars = [...text];
+    if (!chars.length) return 0;
+    return Math.max(0, chars.length * fontSize * 0.56 + Math.max(0, chars.length - 1) * spacing);
+  }
   if (!spacing) return ctx.measureText(text).width;
   const chars = [...text];
   if (!chars.length) return 0;
@@ -30,15 +38,15 @@ function measureSvgText(ctx, text, spacing) {
   return Math.max(0, total);
 }
 
-function svgText(layer, definitions) {
+function svgText(layer, definitions, options = {}) {
   const canvas = globalThis.document?.createElement('canvas'), ctx = canvas?.getContext('2d');
-  demand(ctx, 'SVG text export requires browser font metrics');
-  ctx.font = `${layer.italic ? 'italic ' : ''}${layer.fontWeight} ${layer.fontSize}px ${layer.fontFamily}`;
+  if (!ctx) demand(options.allowServerMetrics === true, 'SVG text export requires browser font metrics');
+  if (ctx) ctx.font = `${layer.italic ? 'italic ' : ''}${layer.fontWeight} ${layer.fontSize}px ${formatCanvasFontFamily(layer.fontFamily)}`;
   const spacing = layer.letterSpacing ?? 0, lineHeight = layer.lineHeight ?? 1.2, lines = [];
   for (const paragraph of layer.text.split('\n')) {
     let line = ''; for (const word of paragraph.split(/\s+/)) {
       const next = line ? `${line} ${word}` : word;
-      if (line && measureSvgText(ctx, next, spacing) > layer.w) { lines.push(line); line = word; } else line = next;
+      if (line && measureSvgText(ctx, next, spacing, layer.fontSize) > layer.w) { lines.push(line); line = word; } else line = next;
     } lines.push(line);
   }
   const id = `text-clip-${definitions.length}`;
@@ -53,24 +61,32 @@ function svgText(layer, definitions) {
   const x = layer.align === 'center' ? layer.w / 2 : layer.align === 'right' ? layer.w : 0;
   const anchor = layer.align === 'center' ? 'middle' : layer.align === 'right' ? 'end' : 'start';
   const styleAttrs = `${layer.italic ? ' font-style="italic"' : ''}${layer.underline ? ' text-decoration="underline"' : ''}${spacing ? ` letter-spacing="${decimal(spacing)}px"` : ''}${hasStroke ? ` stroke="${escape(layer.stroke)}" stroke-width="${decimal(layer.strokeWidth)}" stroke-linejoin="round" paint-order="stroke fill"` : ''}`;
-  const tspans = lines.map((line, index) => `<tspan x="${x}" y="${decimal(index * layer.fontSize * lineHeight)}"${measureSvgText(ctx, line, spacing) > layer.w ? ` textLength="${layer.w}" lengthAdjust="spacingAndGlyphs"` : ''}>${escape(line)}</tspan>`).join('');
+  const tspans = lines.map((line, index) => `<tspan x="${x}" y="${decimal(index * layer.fontSize * lineHeight)}"${measureSvgText(ctx, line, spacing, layer.fontSize) > layer.w ? ` textLength="${layer.w}" lengthAdjust="spacingAndGlyphs"` : ''}>${escape(line)}</tspan>`).join('');
   return `<text transform="${transform(layer)}" opacity="${layer.opacity}" fill="${escape(layer.fill)}" font-family="${escape(layer.fontFamily)}" font-size="${layer.fontSize}" font-weight="${layer.fontWeight}"${styleAttrs} text-anchor="${anchor}" dominant-baseline="text-before-edge" clip-path="url(#${id})" data-oshal-text="${escape(metadata)}">${tspans}</text>`;
 }
 
-function svgLayer(layer, project, definitions) {
+function svgLayer(layer, project, definitions, options = {}) {
   if (!layer.visible) return '';
   demand(!['image', 'adjustment'].includes(layer.type), 'SVG export cannot retain raster masks or adjustment layers. Use PNG or native JSON.');
+  if (layer.blendMode) {
+    return `<g style="mix-blend-mode:${escape(layer.blendMode)}">${svgLayer({ ...layer, blendMode: undefined }, project, definitions, options)}</g>`;
+  }
   if (layer.shadow) {
     const shadow=layer.shadow,id=`shadow-${definitions.length}`,padding=Math.ceil(Math.max(Math.abs(shadow.offsetX),Math.abs(shadow.offsetY))+3*shadow.blur+2),parent=parentGroup(project,layer.id),w=parent?.baseWidth??project.width,h=parent?.baseHeight??project.height;
     definitions.push(`<filter id="${id}" filterUnits="userSpaceOnUse" x="${-padding}" y="${-padding}" width="${w+2*padding}" height="${h+2*padding}" color-interpolation-filters="sRGB"><feDropShadow dx="${shadow.offsetX}" dy="${shadow.offsetY}" stdDeviation="${shadow.blur/2}" flood-color="${shadow.color}" flood-opacity="${shadow.opacity}"/></filter>`);
-    return `<g filter="url(#${id})">${svgLayer({...layer,shadow:null},project,definitions)}</g>`;
+    return `<g filter="url(#${id})">${svgLayer({...layer,shadow:null},project,definitions,options)}</g>`;
+  }
+  if (layer.glow) {
+    const glow = layer.glow, id = `glow-${definitions.length}`, padding = Math.ceil(3 * glow.blur + 2), parent = parentGroup(project, layer.id), w = parent?.baseWidth ?? project.width, h = parent?.baseHeight ?? project.height;
+    definitions.push(`<filter id="${id}" filterUnits="userSpaceOnUse" x="${-padding}" y="${-padding}" width="${w + 2 * padding}" height="${h + 2 * padding}" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="0" stdDeviation="${glow.blur / 2}" flood-color="${glow.color}" flood-opacity="${glow.opacity}"/></filter>`);
+    return `<g filter="url(#${id})">${svgLayer({ ...layer, glow: null }, project, definitions, options)}</g>`;
   }
   if (layer.type === 'group') {
     const id = `group-frame-${definitions.length}`;
     definitions.push(`<clipPath id="${id}"><rect width="${layer.baseWidth}" height="${layer.baseHeight}"/></clipPath>`);
-    return `<g opacity="${layer.opacity}" transform="${transform(layer)} scale(${layer.w / layer.baseWidth})"><g clip-path="url(#${id})">${layer.children.map(id => svgLayer(project.layers.find(item => item.id === id), project, definitions)).join('')}</g></g>`;
+    return `<g opacity="${layer.opacity}" transform="${transform(layer)} scale(${layer.w / layer.baseWidth})"><g clip-path="url(#${id})">${layer.children.map(id => svgLayer(project.layers.find(item => item.id === id), project, definitions, options)).join('')}</g></g>`;
   }
-  if (layer.type === 'text') return svgText(layer, definitions);
+  if (layer.type === 'text') return svgText(layer, definitions, options);
   let fill = layer.fill ?? 'transparent', clipping = '';
   if (layer.gradient) {
     const id = `gradient-${definitions.length}`;
@@ -85,8 +101,9 @@ function svgLayer(layer, project, definitions) {
   if (layer.type === 'path') return `<path ${attributes} d="${pathData(layer)}" fill-rule="${layer.fillRule}" stroke-linecap="${layer.cap}" stroke-linejoin="${layer.join}" stroke-dasharray="${layer.dash.join(',')}"/>`;
   if (['rect','ellipse'].includes(layer.type)) {
     const kind=layer.shape??(layer.type==='ellipse'?'ellipse':'rectangle');
-    if(kind==='triangle')return `<polygon ${attributes} points="${layer.w/2},0 ${layer.w},${layer.h} 0,${layer.h}"/>`;
-    if(kind==='diamond')return `<polygon ${attributes} points="${layer.w/2},0 ${layer.w},${layer.h/2} ${layer.w/2},${layer.h} 0,${layer.h/2}"/>`;
+    if (kind === 'line') return `<line ${attributes.replace(/fill="[^"]*"/, 'fill="none"')} x1="0" y1="${layer.h / 2}" x2="${layer.w}" y2="${layer.h / 2}"/>`;
+    const verts = shapeVertices(layer);
+    if (verts) return `<polygon ${attributes} points="${verts.map(v => `${decimal(v.x)},${decimal(v.y)}`).join(' ')}"/>`;
     if(kind==='ellipse')return `<ellipse ${attributes} cx="${layer.w/2}" cy="${layer.h/2}" rx="${layer.w/2}" ry="${layer.h/2}"/>`;
     return `<rect ${attributes} width="${layer.w}" height="${layer.h}"${kind==='rounded-rectangle'?` rx="${Math.min(layer.radius??12,layer.w/2,layer.h/2)}"`:''}/>`;
   }
@@ -97,9 +114,9 @@ function svgLayer(layer, project, definitions) {
 /** @description Export editable vector geometry with local gradient/clip definitions and no external resource references.
  * @param {object} project Native document containing supported vector/shape/group layers.
  * @returns {string} Standalone SVG; unsupported layers refuse rather than flatten silently. */
-export function exportVectorSvg(project) {
+export function exportVectorSvg(project, options = {}) {
   const current = validateProject(project), definitions = [];
-  const body = current.layers.filter(layer => !parentGroup(current, layer.id)).map(layer => svgLayer(layer, current, definitions)).join('');
+  const body = current.layers.filter(layer => !parentGroup(current, layer.id)).map(layer => svgLayer(layer, current, definitions, options)).join('');
   const background = current.background === 'transparent' ? '' : `<rect width="${current.width}" height="${current.height}" fill="${escape(current.background)}"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${current.width}" height="${current.height}" viewBox="0 0 ${current.width} ${current.height}"><defs>${definitions.join('')}</defs>${background}${body}</svg>`;
 }

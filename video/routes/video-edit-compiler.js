@@ -2,6 +2,8 @@
 var _a;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.OUTPUT_NAME = exports.SAMPLES_PER_FRAME = exports.SAMPLE_RATE = exports.TIMELINE_FPS = exports.TimelineCompileError = exports.DEFAULT_ASPECT_RATIO = exports.ASPECT_RATIOS = exports.renderTitleText = exports.titleFontSize = void 0;
+exports.resolveTitleFontFile = resolveTitleFontFile;
+exports.compileDrawtextEntry = compileDrawtextEntry;
 exports.resolveCompileSpec = resolveCompileSpec;
 exports.clipDuration30 = clipDuration30;
 exports.atempoStages = atempoStages;
@@ -9,12 +11,15 @@ exports.compileClipVisualFilters = compileClipVisualFilters;
 exports.appendStickerGraph = appendStickerGraph;
 exports.mediaInput = mediaInput;
 exports.compileTimeline = compileTimeline;
+const node_fs_1 = require("node:fs");
+const node_path_1 = require("node:path");
 const video_edit_multitrack_compiler_1 = require("./video-edit-multitrack-compiler");
 // The native renderer flattens its admitted helpers under /helpers. Both layouts load the same canonical module.
 _a = require(__dirname === '/helpers' ? './timeline-validation.mjs' : '../tools/editor/timeline-validation.mjs'), exports.titleFontSize = _a.titleFontSize, exports.renderTitleText = _a.renderTitleText;
 exports.ASPECT_RATIOS = Object.freeze(['16:9', '9:16', '1:1']);
 exports.DEFAULT_ASPECT_RATIO = '16:9';
 class TimelineCompileError extends Error {
+    code;
     constructor(code) {
         super(code);
         this.code = code;
@@ -27,6 +32,52 @@ exports.SAMPLES_PER_FRAME = exports.SAMPLE_RATE / exports.TIMELINE_FPS;
 exports.OUTPUT_NAME = 'output.mp4';
 const MAX_FRAMES_30 = 1800;
 const FONT_PATH = /^\/[A-Za-z0-9/_.-]{1,255}\.(?:ttf|otf)$/;
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+const FONT_FAMILIES = Object.freeze({
+    serif: ['DejaVuSerif-Bold.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf', '/usr/share/fonts/dejavu/DejaVuSerif-Bold.ttf', '/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf'],
+    mono: ['DejaVuSansMono-Bold.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf', '/usr/share/fonts/dejavu/DejaVuSansMono-Bold.ttf', '/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf'],
+});
+function resolveTitleFontFile(baseFontFile, font, fail = failInvalid) {
+    if (font === undefined || font === 'sans')
+        return baseFontFile;
+    if (font !== 'serif' && font !== 'mono')
+        fail();
+    const candidates = FONT_FAMILIES[font];
+    const sibling = (0, node_path_1.join)((0, node_path_1.dirname)(baseFontFile), candidates[0]);
+    for (const candidate of [sibling, ...candidates.slice(1)]) {
+        if (FONT_PATH.test(candidate) && (0, node_fs_1.existsSync)(candidate))
+            return candidate;
+    }
+    return baseFontFile;
+}
+function compileDrawtextEntry(title, index, total30, spec, baseFontFile, files, fail = failInvalid) {
+    const start30 = checkInt(title.start, 0, total30 - 1, fail), end30 = checkInt(title.end, start30 + 1, total30, fail);
+    if (typeof title.text !== 'string' || title.text.length > 240 || /[\u0000-\u001f]/.test(title.text))
+        fail();
+    const size = (0, exports.titleFontSize)(title.text, title.size, spec.width, spec.height);
+    if (!size || !['top', 'center', 'bottom'].includes(title.position))
+        fail();
+    const fontFile = resolveTitleFontFile(baseFontFile, title.font, fail);
+    let fontColor = 'white';
+    if (title.color !== undefined) {
+        if (typeof title.color !== 'string' || !HEX_COLOR.test(title.color))
+            fail();
+        if (title.color.toLowerCase() !== '#ffffff')
+            fontColor = `0x${title.color.slice(1).toUpperCase()}`;
+    }
+    let boxPart = '';
+    if (title.background !== undefined && title.background !== 'none') {
+        if (typeof title.background !== 'string' || !HEX_COLOR.test(title.background))
+            fail();
+        boxPart = `:box=1:boxcolor=0x${title.background.slice(1).toUpperCase()}@0.75:boxborderw=12`;
+    }
+    const margin = Math.round(spec.height / 12);
+    const y = title.position === 'top' ? `${margin}` : title.position === 'center' ? '(h-text_h)/2' : `h-text_h-${margin}`;
+    const name = `title-${index}.txt`;
+    files.push({ name, text: (0, exports.renderTitleText)(title.text) });
+    return `drawtext=textfile=${name}:expansion=none:fontfile=${fontFile}:fontsize=${size}:fontcolor=${fontColor}:borderw=3:bordercolor=black${boxPart}:`
+        + `x=(w-text_w)/2:y=${y}:enable='between(n,${start30 * spec.fpsScale},${end30 * spec.fpsScale - 1})'`;
+}
 const LOOKS = Object.freeze({
     none: { sat: 1, con: 1, bri: 0, rs: 0, gs: 0, bs: 0 },
     warm: { sat: 1.16, con: 1.04, bri: 0.03, rs: 0.14, gs: 0.04, bs: -0.14 },
@@ -284,20 +335,8 @@ function titleChain(graph, input, total30, spec) {
     }
     if (entries.length > 60 || !FONT_PATH.test(input.fontFile))
         throw new TimelineCompileError('timeline_font_unavailable');
-    const margin = Math.round(spec.height / 12), files = [];
-    const filters = entries.map((title, index) => {
-        const start30 = checkInt(title.start, 0, total30 - 1), end30 = checkInt(title.end, start30 + 1, total30);
-        if (typeof title.text !== 'string' || title.text.length > 240 || /[\u0000-\u001f]/.test(title.text))
-            failInvalid();
-        const size = (0, exports.titleFontSize)(title.text, title.size, spec.width, spec.height);
-        if (!size || !['top', 'center', 'bottom'].includes(title.position))
-            failInvalid();
-        const y = title.position === 'top' ? `${margin}` : title.position === 'center' ? '(h-text_h)/2' : `h-text_h-${margin}`;
-        const name = `title-${index}.txt`;
-        files.push({ name, text: (0, exports.renderTitleText)(title.text) });
-        return `drawtext=textfile=${name}:expansion=none:fontfile=${input.fontFile}:fontsize=${size}:fontcolor=white:borderw=3:bordercolor=black:`
-            + `x=(w-text_w)/2:y=${y}:enable='between(n,${start30 * spec.fpsScale},${end30 * spec.fpsScale - 1})'`;
-    });
+    const files = [];
+    const filters = entries.map((title, index) => compileDrawtextEntry(title, index, total30, spec, input.fontFile, files, failInvalid));
     graph.parts.push(`[vcat]${filters.join(',')}[vtitled]`);
     return files;
 }

@@ -62,6 +62,19 @@ artwork, which took every press before. Needs a kernel with `/shared/ui/js/jarvi
 
 Spotify 1.1.1 loads the shared theme bootstrap (`/shared/ui/css/surface-themes.css` + `/shared/ui/js/surface-theme.js`) in `tools/spotify-app.html` and derives its palette from the framework tokens with the previous colors as fallbacks, so the surface follows the operator's chosen cockpit or experience skin whether embedded or opened standalone. No route, data or permission change.
 
+## Taste profile editor & read-only library exports (1.2.0)
+
+- **Live playlist filter & native CSV export:** Filter **Your playlists** in real time (`#plFilter`) and download the visible playlists as a formula-safe RFC 4180 attachment via `GET /api/spotify/export/playlists.csv` (optional `?q=` filter; non-`open.spotify.com` links are omitted).
+- **Your music taste editor & JSON export:** Inspect saved favorite genres, favorite artists, and remembered concierge notes right on the Music surface (`GET /api/spotify/notes`), edit genres/artists inline (`POST /api/spotify/profile`), and download a strictly allowlisted, credential-free library snapshot via `GET /api/spotify/export/library.json`.
+- **Guard:** `tests/spotify-taste-export-browser.test.cjs` (unit, compiled-route, and headless Chromium at `1440x900` and `412x915`).
+
+## Owner-scoped library summary, Top Tracks CSV & filtered Taste CSV (1.2.1)
+
+- **Taste search & offline Taste Notes CSV:** Filter saved genres, favorite artists, and remembered concierge notes live (`#tasteFilter`, `#tasteSummary`) and export matching rows as formula-safe RFC 4180 CSV via `GET`/`HEAD /api/spotify/export/notes.csv` (works even while Spotify is disconnected).
+- **Filtered Top Tracks CSV & owner-scoped summary:** Export ranked top tracks via `GET`/`HEAD /api/spotify/export/top-tracks.csv` (optional `?q=` and `?explicit=all|clean|explicit`, allowlisted `open.spotify.com` links only) and read owner-scoped library/taste counts via `GET`/`HEAD /api/spotify/export/summary`.
+- **Hardened read-only headers:** All summary and attachment export routes emit `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, explicit `Content-Length`, `HEAD` support, and reject all six caller identity override headers (`x-user-id`, `x-user-sub`, `x-tenant-id`, `x-forwarded-user`, `x-remote-user`, `x-auth-user`).
+- **Guard:** `tests/spotify-summary-exports-browser.test.cjs` (unit, compiled-route `GET`/`HEAD`, and headless Chromium at `1440x900` and `412x915`).
+
 <!-- oshal-rating:start -->
 ## Models and requirements
 

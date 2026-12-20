@@ -17,7 +17,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { dropCandidate, marginalValue, replacementLevel, seasonValue, swapValue, weeksStarted } = require('../routes/fantasy-season.js');
-const { buildSeasonPlan } = require('../routes/fantasy-plan.js');
+const { analyzeRosterByes, buildSeasonPlan, extractProTeamByes, inferByesFromFeeds } = require('../routes/fantasy-plan.js');
 
 /** One stat worth one point. */
 const ONE = [{ statId: 1, points: 1 }];
@@ -204,4 +204,151 @@ test('A PLAYER WHO STARTS NOWHERE IS A ZERO-COST DROP — the least projected of
   assert.deepEqual(dropCandidate([1, 2, 3], plan), { playerId: 3, cost: 0 });
   assert.deepEqual(dropCandidate([1, 2, 3], plan, undefined, [3]), { playerId: 2, cost: 0 });
   assert.deepEqual(dropCandidate([1], plan), { playerId: 1, cost: 40 }, 'with nobody idle, each removal is priced in full');
+});
+
+test('extractProTeamByes parses ESPN proTeamSchedules_wl and plain maps including BAL (33) and HOU (34)', () => {
+  const fromEspn = extractProTeamByes({
+    settings: {
+      proTeams: [
+        { id: 0, byeWeek: 0 },
+        { id: 12, byeWeek: 6 },
+        { id: 33, byeWeek: 14 },
+        { id: 34, byeWeek: 14 },
+        { id: 9999, byeWeek: 7 },
+      ],
+    },
+  });
+  assert.deepEqual(fromEspn, { 12: 6, 33: 14, 34: 14 });
+  assert.deepEqual(extractProTeamByes({ 7: 11, 34: 9, bad: 5, 0: 4 }), { 7: 11, 34: 9 });
+});
+
+test('inferByesFromFeeds and buildSeasonPlan report byesKnown=true and summarize upcoming roster byes', () => {
+  const w4 = { 1: p(1, 'QB', 22, { proTeamId: 33 }), 2: p(2, 'WR', 18, { proTeamId: 34 }) };
+  const w5 = { 1: p(1, 'QB', 21, { proTeamId: 33 }) };
+  const w6 = { 1: p(1, 'QB', 20, { proTeamId: 33 }), 2: p(2, 'WR', 19, { proTeamId: 34 }) };
+  const feeds = new Map([[4, w4], [5, w5], [6, w6]]);
+  assert.deepEqual(inferByesFromFeeds(feeds, 4, 6), { 34: 5 });
+
+  const built = buildSeasonPlan({
+    currentWeek: 4, lastWeek: 7, playoffStart: 7, feeds, byes: { 33: 7 },
+    slots: [{ slotId: 0, count: 1 }, { slotId: 4, count: 1 }], scoring: ONE,
+  });
+  assert.equal(built.byesKnown, true);
+  assert.deepEqual(built.effectiveByes, { 33: 7, 34: 5 });
+  assert.equal(built.plan.playerFor(1, 7), null, 'explicit bye empties Ravens QB in week 7');
+  assert.equal(built.plan.playerFor(2, 5), null, 'week 5 feed omits Texans WR on bye');
+
+  const outlook = analyzeRosterByes([1, 2], built, (id) => (
+    id === 1 ? { name: 'Lamar Jackson', proTeamId: 33 } : { name: 'Nico Collins', proTeamId: 34 }
+  ));
+  assert.equal(outlook.known, true);
+  assert.equal(outlook.affectedWeeks, 2);
+  assert.equal(outlook.maxPlayersOut, 1);
+  assert.deepEqual(outlook.byWeek.map((b) => [b.week, b.players.map((x) => x.name)]), [
+    [5, ['Nico Collins']],
+    [7, ['Lamar Jackson']],
+  ]);
+
+  const unknownBuilt = buildSeasonPlan({
+    currentWeek: 4, lastWeek: 7, playoffStart: null, feeds: new Map([[4, w4]]), byes: {},
+    slots: [{ slotId: 0, count: 1 }], scoring: ONE,
+  });
+  assert.equal(unknownBuilt.byesKnown, false);
+  assert.deepEqual(analyzeRosterByes([1], unknownBuilt, () => ({ name: 'Lamar', proTeamId: 33 })), {
+    known: false, affectedWeeks: 0, maxPlayersOut: 0, byWeek: [],
+  });
+});
+
+test('compiled GET /season consumes multi-week feeds and pro-team byes into byesKnown=true and byeSchedule', async () => {
+  const Module = require('node:module');
+  const origLoad = Module._load;
+  const managePath = require.resolve('../routes/fantasy-manage-routes.js');
+  const feedPath = require.resolve('../routes/fantasy-feed.js');
+  delete require.cache[managePath];
+  delete require.cache[feedPath];
+  const storedProjections = new Map();
+  const w4 = { 1: p(1, 'QB', 24, { proTeamId: 33 }), 2: p(2, 'WR', 18, { proTeamId: 34 }) };
+  const w5 = { 1: p(1, 'QB', 23, { proTeamId: 33 }) };
+  const w6 = { 2: p(2, 'WR', 19, { proTeamId: 34 }) };
+  Module._load = function (request, parent, isMain) {
+    if (request === '@/shared/logger') return { createChildLogger: () => ({ error() {}, warn() {}, info() {}, debug() {} }) };
+    if (request === '@/features/fantasy-leagues') {
+      return {
+        fetchProjections: async () => ({
+          players: w4,
+          weeks: [],
+          weeklyFeeds: { 5: w5, 6: w6 },
+          byes: { settings: { proTeams: [{ id: 33, byeWeek: 6 }, { id: 34, byeWeek: 5 }] } },
+        }),
+      };
+    }
+    if (request === './fantasy-context') {
+      return {
+        espn: {},
+        resolveLeagueContext: async () => ({
+          ok: true,
+          ctx: {
+            source: 'espn',
+            key: 'espn-99',
+            season: 2026,
+            week: 4,
+            lastWeek: 6,
+            playoffStart: 6,
+            playoffTeams: 4,
+            settings: { name: 'Gridiron', scoring: ONE, slots: [{ slotId: 0, count: 1 }, { slotId: 4, count: 1 }] },
+            teams: [{ teamId: 1, name: 'My Squad', rosterPlayerIds: [1, 2], startingPlayerIds: [1, 2], entries: [] }],
+            own: { teamId: 1, name: 'My Squad', rosterPlayerIds: [1, 2], startingPlayerIds: [1, 2], entries: [] },
+            matchups: [],
+            standings: [],
+            byes: {},
+            faab: null,
+          },
+        }),
+      };
+    }
+    if (request === './fantasy-http') {
+      return {
+        leagueRequestOf: (q) => q,
+        requireSub: (req) => req?.oidc?.user?.sub || null,
+        sendContextFailure: () => {},
+      };
+    }
+    if (request === './fantasy-store') {
+      return {
+        readProjections: async () => null,
+        readProjectionWeeks: async () => storedProjections,
+        writeProjections: async (_pool, _sub, _season, w, pl) => { storedProjections.set(w, pl); },
+        writePlayerWeeks: async () => 0,
+        readPlayerWeeks: async () => [],
+      };
+    }
+    return origLoad.call(this, request, parent, isMain);
+  };
+  let registerManageRoutes;
+  try {
+    ({ registerManageRoutes } = require(managePath));
+  } finally {
+    Module._load = origLoad;
+    delete require.cache[managePath];
+    delete require.cache[feedPath];
+  }
+  const routes = new Map();
+  const fakeRouter = { get: (path, h) => routes.set(`GET ${path}`, h), post() {}, put() {}, delete() {} };
+  registerManageRoutes(fakeRouter, {});
+  const res = {
+    statusCode: 200,
+    body: null,
+    status(c) { this.statusCode = c; return this; },
+    json(b) { this.body = b; return this; },
+  };
+  await routes.get('GET /season')({ oidc: { user: { sub: 'owner-a' } }, query: { leagueId: 'espn-99', season: '2026' } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body.weeks.fromFeed, [4, 5, 6]);
+  assert.deepEqual(res.body.weeks.fromRate, []);
+  assert.equal(res.body.byesKnown, true);
+  assert.equal(res.body.byeSchedule.known, true);
+  assert.equal(res.body.byeSchedule.affectedWeeks, 2);
+  assert.equal(res.body.byeSchedule.maxPlayersOut, 1);
+  assert.deepEqual(res.body.byeSchedule.byWeek.map((x) => x.week), [5, 6]);
+  assert.equal(storedProjections.has(5) && storedProjections.has(6), true, 'multi-week feeds were cached without extra reads');
 });

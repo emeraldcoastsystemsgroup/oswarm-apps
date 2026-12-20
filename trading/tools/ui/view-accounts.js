@@ -244,6 +244,7 @@ function paintTiles(models) {
  * @returns {Promise<void>}
  */
 async function markEventPlanTiles(token) {
+  if (typeof NATIVE_PORTFOLIO !== 'undefined' && NATIVE_PORTFOLIO && Array.isArray(ACCT_TILES) && ACCT_TILES.every((t) => t && t.nativeReadOnly)) return;
   let j;
   try { j = await api('/events/plans'); } catch { return; }   // route missing / down: no badge, no noise
   if (stale(token)) return;

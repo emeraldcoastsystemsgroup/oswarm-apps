@@ -4,6 +4,7 @@ import { SourceProjectStore, uuid, integer, fail, identity } from './vendor/sour
 import { validate, apply, sourceContract } from './source-model.mjs';
 import { mountStudioRoutes, purgeProjectStudioRows } from './creative-studio-rp.mjs';
 import { mountStoryProductionRoutes } from './story-production.mjs';
+import { mountSourceExportRoutes } from './source-export.mjs';
 
 const { Router, json } = createRequire(import.meta.url)('express');
 const APP = 'creative-studio', PREFIX = 'story_source';
@@ -56,6 +57,7 @@ export function createSourceProjectRoutes(ctx) {
   r.get('/source-project-editor.mjs', sendModule('tools/source-project-editor.mjs'));
   r.get('/source-projects', run(async (_q, res, store) => res.json(await store.list())));
   r.get('/source-projects/contract', run(async (_q, res, store) => { await store.guard('read'); res.json(sourceContract()); }));
+  mountSourceExportRoutes(r, run);
   r.post('/source-projects', parse, run(async (req, res, store) => res.status(201).json(await store.create(req.body))));
   mountStudioRoutes(r, parse, run, sendModule);
   mountStoryProductionRoutes(r, parse, ctx, sourceStore, sendModule);

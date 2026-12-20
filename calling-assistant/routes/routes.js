@@ -5,6 +5,7 @@ const {CallingService,interpretAudio} = require('./service');
 const {Twilio,credentials} = require('./twilio');
 const {registerCallingTool} = require('./tool');
 const {callbackVerifier} = require('./callback');
+const {registerCallReportExportRoutes} = require('./report-export');
 const P = require('./policy');
 // Existing platform ports: identity, connector ownership, encrypted tokens and voice registry.
 const {getValidAccessToken} = require('@/app/routes/connector-account-operations');
@@ -73,6 +74,7 @@ function createCallingRoutes(ctx) {
     const [config,available,runs]=await Promise.all([calls.settings(a),connections(ctx,a),ctx.pool.query('SELECT id,status,outcome,created_at FROM calling_runs WHERE owner_sub=$1 AND owner_issuer=$2 ORDER BY created_at DESC LIMIT 50',[a.sub,a.issuer])]);
     res.json({tasks:runs.rows,...P.summary(config,available,runs.rows)});
   }));
+  registerCallReportExportRoutes(router,{ctx,actor,handle});
   router.get('/tasks/:id',handle(async(req,res)=>res.json(await calls.report(actor(ctx),req.params.id))));
   router.use(writeGuard);
   router.put('/config',json({limit:'20kb'}),handle(async(req,res)=>{

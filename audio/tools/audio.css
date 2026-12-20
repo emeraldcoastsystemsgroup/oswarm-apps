@@ -645,3 +645,69 @@ tbody tr:hover {
   #btn-transport-record::before { content: ""; width: 14px; height: 14px; border-radius: 50%; background: currentColor; }
   .timecode-readout { font-size: 13px; padding: 5px 8px; white-space: nowrap; }
 }
+
+/* 1.2.9, the professional skin on a desktop with a mouse (/shared/ui/css/pro-suite.css sizes the panes' own controls; the
+   stage is the page's): one app row, 24px controls with 12px type and 6px corners on the stage, nothing under 12px. */
+@media (pointer: fine) and (min-width: 801px) {
+  :root[data-ds-skin~="pro"][data-ds-skin] .wb-bar { padding: 4px 12px; gap: 8px; }
+  :root[data-ds-skin~="pro"][data-ds-skin] .wb-bar .actions { flex-wrap: nowrap; margin-left: auto; gap: var(--pro-gap); }
+  :root[data-ds-skin~="pro"][data-ds-skin] .wb-bar :is(.nav-select, .nav-input) { min-width: 120px; max-width: 180px; min-height: var(--pro-ctl-h); padding: 0 8px; font: var(--pro-text); }
+  :root[data-ds-skin~="pro"][data-ds-skin] .wb-brand { flex-direction: row; align-items: baseline; gap: 8px; }
+  :root[data-ds-skin~="pro"][data-ds-skin] .wb-brand h1 { font: var(--pro-text-title); }
+  :root[data-ds-skin~="pro"][data-ds-skin] .kicker { flex: none; font: var(--pro-text-meta); letter-spacing: 0; text-transform: none; color: var(--pro-ink-2); }
+  :root[data-ds-skin~="pro"][data-ds-skin] .rev-pill { padding: 0 6px; border-radius: var(--pro-radius-s); font: var(--pro-text-meta); }
+
+  :root[data-ds-skin~="pro"][data-ds-skin] .pane { padding: 8px; gap: 8px; }
+  :root[data-ds-skin~="pro"][data-ds-skin] .pane-section { padding: 8px 10px; border-radius: var(--pro-radius-panel); }
+  :root[data-ds-skin~="pro"][data-ds-skin] .pane h2 { font: var(--pro-text-strong); }
+  :root[data-ds-skin~="pro"][data-ds-skin] .field > span { font: var(--pro-text-meta); letter-spacing: 0; }
+  :root[data-ds-skin~="pro"][data-ds-skin] :is(th, .macro-label) { font: var(--pro-text-strong); letter-spacing: 0; text-transform: none; }
+  :root[data-ds-skin~="pro"][data-ds-skin] :is(.meter-label, .meter-val) { font-size: 12px; }
+  :root[data-ds-skin~="pro"][data-ds-skin] .concierge-msg { border-radius: var(--pro-radius-s); }
+
+  :root[data-ds-skin~="pro"][data-ds-skin] :is(.transport-bar, .macro-strip, .track-card) { padding: 6px 8px; gap: var(--pro-gap); border-radius: var(--pro-radius-panel); }
+  :root[data-ds-skin~="pro"][data-ds-skin] .macro-label { margin-right: 4px; }
+  :root[data-ds-skin~="pro"][data-ds-skin] .tracks-scroll-area { gap: 6px; }
+  :root[data-ds-skin~="pro"][data-ds-skin] .wb-center .button-row { gap: var(--pro-gap); }
+  :root[data-ds-skin~="pro"][data-ds-skin] .wb-center .btn { min-height: var(--pro-ctl-h); padding: 0 10px; gap: 6px; border-radius: var(--pro-radius); font: var(--pro-text); }
+  :root[data-ds-skin~="pro"][data-ds-skin] .wb-center .btn.primary { font: var(--pro-text-strong); }
+  :root[data-ds-skin~="pro"][data-ds-skin] .wb-center .macro-strip .btn { padding: 0 8px; }
+  :root[data-ds-skin~="pro"][data-ds-skin] .wb-center .btn:is(.secondary, .ghost):not(:disabled) { background: var(--pro-btn); border-color: var(--pro-btn-edge); }
+  :root[data-ds-skin~="pro"][data-ds-skin] .wb-center .btn:is(.secondary, .ghost):not(:disabled):hover { background: var(--pro-btn-hover); }
+  :root[data-ds-skin~="pro"][data-ds-skin] .timecode-readout { padding: 0 8px; border-radius: var(--pro-radius); font-size: 12px; font-weight: 600; line-height: 22px; }
+  :root[data-ds-skin~="pro"][data-ds-skin] .track-title { font: var(--pro-text-strong); }
+  :root[data-ds-skin~="pro"][data-ds-skin] .track-controls-inline { gap: 6px; }
+  :root[data-ds-skin~="pro"][data-ds-skin] .check-label { min-height: var(--pro-ctl-h); }
+  :root[data-ds-skin~="pro"][data-ds-skin] .track-controls-inline input[type="number"] { width: 60px; min-height: var(--pro-ctl-h); padding: 0 6px; border-radius: var(--pro-radius-s); font: var(--pro-text); }
+  :root[data-ds-skin~="pro"][data-ds-skin] .track-waveform { border-radius: var(--pro-radius-s); }
+  :root[data-ds-skin~="pro"][data-ds-skin] .wb-center .table-wrap { border-radius: var(--pro-radius-s); }
+  :root[data-ds-skin~="pro"][data-ds-skin] .mixdown-vault .btn,
+  :root[data-ds-skin~="pro"][data-ds-skin] .session-catalog-bar .btn { min-height: var(--pro-ctl-h); padding: 0 8px; font: var(--pro-text); border-radius: var(--pro-radius); }
+  :root[data-ds-skin~="pro"][data-ds-skin] .mixdown-filter-row select { min-height: var(--pro-ctl-h); padding: 0 6px; font: var(--pro-text); border-radius: var(--pro-radius); }
+  :root[data-ds-skin~="pro"][data-ds-skin] .mixdown-vault h3 { font: var(--pro-text-strong); }
+  :root[data-ds-skin~="pro"][data-ds-skin] .mixdown-meta { font-size: 12px; }
+}
+[hidden] { display: none !important; }
+.mixdown-vault { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border-color, #2a2d42); display: grid; gap: 8px; }
+.mixdown-vault h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-primary, #f3f5fc); }
+.export-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.mixdown-vault a.btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
+.mixdown-list { display: grid; gap: 6px; max-height: 180px; overflow-y: auto; }
+.mixdown-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 1px solid var(--border-color, #2a2d42); border-radius: 8px; background: var(--bg-secondary, #121420); }
+.mixdown-meta { display: grid; gap: 2px; min-width: 0; font-size: 12px; color: var(--text-secondary, #b0b6d1); }
+.mixdown-title { font-weight: 600; color: var(--text-primary, #f3f5fc); overflow-wrap: anywhere; }
+.mixdown-empty { margin: 0; font-size: 12px; color: var(--text-secondary, #b0b6d1); }
+.session-catalog-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.session-catalog-bar a.btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
+.mixdown-filter-row { flex-wrap: wrap; gap: 6px; }
+.mixdown-filter-row select { min-width: 0; max-width: 100%; font-size: 12px; }
+:focus-visible { outline: 2px solid var(--accent-primary, #6e7bff); outline-offset: 2px; }
+@media (max-width: 800px) {
+  .mixdown-vault a.btn, .session-catalog-bar a.btn, #input-project-filter, #select-mixdown-format-filter { min-height: 44px; min-width: 44px; }
+  .export-links a.btn { flex: 1 1 auto; }
+}
+/* With all three panes side by side the stage takes the 40px the right pane gives up, so the transport and the six
+   macros each stay one row at 1440. */
+@media (pointer: fine) and (min-width: 1181px) {
+  :root[data-ds-skin~="pro"][data-ds-skin] .wb { grid-template-columns: 300px minmax(0, 1fr) 300px; }
+}

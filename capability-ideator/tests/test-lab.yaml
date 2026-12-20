@@ -119,3 +119,62 @@ cases:
     limits:
       timeoutMs: 145000
     installation: never
+  - id: phone-taps
+    name: Phone 412x915 and desktop 1440x900 Capability Ideator touch targets
+    purpose: Verify Capability Ideator Brief inputs (#title, #sourceUrl) and all visible interactive controls meet >= 44px touch targets at 412x915 and 1440x900 with zero horizontal overflow and zero page errors.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-taps.test.cjs
+    expected:
+      - At 412x915 phone and 1440x900 desktop, #title, #sourceUrl, and every visible interactive control measure >= 44px tall with zero horizontal overflow and zero page errors.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: "Close headless Chromium contexts; all requests intercepted in memory."
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: ideator-exports
+    name: Operator and app-admin native CSV/JSON discovery exports
+    purpose: Verify GET/HEAD /api/capability-ideator/review/export.csv and /export.json enforce OIDC authentication, operator or @app-admin authorization, owner_sub=$1 scoping, caller-override refusal, strict filter validation, formula neutralization, and DOM-only UI source guards.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/ideator-exports.test.cjs
+    expected:
+      - Unauthenticated callers receive 401, non-admin callers and caller-override headers receive 403, and unknown or array/object polluted query params receive 400 with Cache-Control private, no-store and X-Content-Type-Options nosniff.
+      - Kernel operators and @app-admin holders receive 200 GET/HEAD /summary and /export.{csv,json,md} responses with exact Content-Length, hardened formula neutralization, credential scrubbing, and owner_sub=$1 queries.
+      - tools/review.html contains zero innerHTML or URL.createObjectURL calls.
+    prerequisites: [runner:node-test, fixture:store-toolchain]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: ideator-exports-browser
+    name: Recorded work filter and native exports in Chromium (phone and desktop)
+    purpose: Exercise Capability Ideator Recorded work status filtering, query-synced native CSV/JSON export links, Directory match counter, >= 44px controls, and zero overflow in real Chromium at 412x915 and 1440x900.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/ideator-exports-browser.test.cjs
+    expected:
+      - At 412x915 and 1440x900, skip-link targets focusable main landmark, clickable status chips and #runStatusFilter update #runFilterSummary and synchronize #exportCsv/#exportJson/#exportMd hrefs to live loopback GET/HEAD attachment routes with formula-safe CSV and Markdown briefs.
+      - Directory search and filtered-empty Clear filters update #dirSummary cleanly; all visible controls measure >= 44px tall, horizontal overflow is zero on both Brief and Directory, and page errors are zero.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close headless Chromium contexts and stop the in-memory loopback server.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never

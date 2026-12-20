@@ -382,6 +382,62 @@ cases:
     limits:
       timeoutMs: 30000
     installation: never
+  - id: shopping-price-watch
+    name: A price watch is kept, listed, stopped and reported only for its own person
+    purpose: Drive the compiled routes/price-watches.js over the test price source (the PriceSource seam) and an in-memory table, and the Walmart price source over the provider double, as the native kernel answers it and with a rail.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/shopping-price-watch.test.js
+    expected:
+      - A watch is kept only for an item the source confirms, with its quote, seller, target price and the daily check's offer and time; asking again returns the same watch.
+      - An unconfirmed item (404), an unavailable source (503), a location the source cannot price (400), a malformed id (400), nobody signed in (401) and a 33rd active watch (409) keep nothing.
+      - Another person lists none of it, cannot stop it (404) and is reported nothing; a stopped watch answers the same stopped time again and leaves the report.
+      - A refusal reports the current quote unavailable and dates the last verified one, which stays stored; no report field names a key.
+      - The Walmart source answers unavailable with no rail (only status is asked) and for a demo-only answer, quotes an exact catalog row in cents, and answers not_found for any other row.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: price-watch-postgres
+    name: Another person's price watch is invisible, unstoppable and unreported on PostgreSQL
+    purpose: >-
+      Apply migration 039 as the package's NOSUPERUSER NOBYPASSRLS runtime role (it owns the table) on a disposable
+      PostgreSQL 16, then drive the compiled price watch routes over loopback HTTP on real Express and raw statements
+      under that role and the caller's identity setting. Seams: the caller middleware standing in for OIDC and the test
+      price source.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/price-watch-postgres.test.cjs
+    expected:
+      - The table has row security enabled and forced, one owner policy, and the runtime role owns it.
+      - Through the routes the second person lists nothing, cannot stop the first person's watch (404) and is reported nothing.
+      - Under the second person's identity a select, update or delete reaches none of the first person's rows, and a row in the first person's name is refused 42501.
+      - Asking again keeps one row; the owner's report carries the item's price, stock, seller and page; a stopped watch is absent from the next check and still stored.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - service:docker
+      - image:postgres-16-alpine-local
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/price-watch-postgres.test.cjs
+      cleanup: Drop the uniquely named database and role, also after a failed start; never connect to an installed database (loopback only, live database ports refused).
+    limits:
+      timeoutMs: 120000
+      maxMemoryMb: 512
+    installation: never
   - id: shopping-order-browser
     name: Order on the List screen in Chromium
     purpose: Open the List page as the compiled router serves it, at 412x915, over the route's own SQL on the package test pool and a Walmart rail that answers as the native kernel does.
@@ -407,4 +463,119 @@ cases:
       cleanup: Close the browser and loopback server; synthetic browser fixtures only.
     limits:
       timeoutMs: 120000
+    installation: never
+  - id: shopping-chat-phone-taps
+    name: Shopping Concierge phone input, button, and chip touch targets
+    purpose: Verify Shopping Concierge shopping-chat.html phone inputs, action buttons, and category chips meet >= 44px height with 16px input font-size and zero overflow at 412x915 and 1440x900.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/shopping-chat-phone-taps.test.cjs
+    expected:
+      - At 412x915 phone, #shipAddress, #query, #locBtn, #searchBtn, and .chip controls measure >= 44px tall with >= 16px input font-size and zero horizontal overflow.
+      - At 1440x900 desktop, Shopping Concierge renders cleanly with zero horizontal overflow and zero page errors.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: shopping-export-budget
+    name: Shopping budget summary, handoff history and formula-safe CSV exports
+    purpose: Verify computeBudgetSummary integer-cent math, listItemsToCsv and handoffHistoryToCsv formula neutralization, 401/owner isolation, and native read-only GET admission on /budget, /export/list.csv, and /export/history.csv.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/shopping-export-budget.test.cjs
+    expected:
+      - Budget summary computes exact integer-cent remaining/over-budget status and labels handoffs as non-confirmed store handoffs.
+      - List and handoff CSV exports neutralize leading formula characters and isolate shoppers under native read-only admission.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: shopping-export-browser
+    name: Shopping list filter, budget/handoff panel and CSV downloads at desktop and phone widths
+    purpose: Verify list search/status filtering, live monthly budget and tracked handoff updates, formula-safe List CSV and Handoffs CSV downloads, >= 44px phone tap targets, and zero horizontal overflow at 1440x900 and 412x915.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/shopping-export-browser.test.cjs
+    expected:
+      - Text search and All/To buy/Got filter chips update visible rows and the List CSV download query cleanly.
+      - Setting a monthly budget and placing an order updates the Budget & recent handoffs panel live, and both CSV downloads neutralize formulas.
+      - All visible phone controls measure >= 44px with zero horizontal overflow and zero page errors.
+    prerequisites:
+      - runner:node-test
+      - runner:playwright
+      - browser:chromium
+      - fixture:store-toolchain
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close Chromium and loopback server; in-memory SQL double only.
+    limits:
+      timeoutMs: 90000
+    installation: never
+  - id: shopping-price-watch-export
+    name: Shopping price-watch summary, filters, and native CSV/JSON/snapshot exports
+    purpose: Verify caller-scoped price-watch filtering and integer-cent summary calculations, formula-safe RFC-4180 CSV and credential-free JSON GET/HEAD attachment exports on /price-watches/summary, /price-watches/export.csv, /price-watches/export.json, and /export/snapshot.json, scope-spoof 400 rejection, Cache-Control private no-store, owner isolation, and read-only native admission.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/shopping-price-watch-export.test.js
+    expected:
+      - Filter validation rejects scope-spoof keys and invalid status/belowTarget params with 400; anonymous callers receive 401 before SQL.
+      - CSV exports neutralize formula prefixes and strip non-http(s) URLs; JSON snapshots omit user_sub and secrets; GET/HEAD set Cache-Control private no-store, X-Content-Type-Options nosniff, and Content-Disposition attachment under read-only SQL admission.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/price-watch-test-source.js
+        - tests/shopping-routes-harness.js
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: shopping-price-watch-export-browser
+    name: Shopping Price watches panel, filters, CSV/JSON/snapshot exports, and Stop action at desktop and phone widths
+    purpose: Verify in headless Chromium at 1440x900 and 412x915 over compiled createPurchasingRoutes and createPriceWatchRoutes that the collapsible Price watches disclosure loads lazily, filters by status/At target/search, serves formula-safe CSV and JSON GET/HEAD attachment exports plus Snapshot JSON, stops a watch in-page, maintains >= 44px phone tap targets, and produces zero overflow or page errors.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/shopping-price-watch-export-browser.test.js
+    expected:
+      - Opening Price watches displays summary pills and rows with zero initial-load 404s; At target and Stopped filters sync the Watches CSV and Watches JSON attachment hrefs.
+      - Watches CSV neutralizes formulas with private no-store headers, HEAD Watches JSON and GET Snapshot JSON succeed, and Stop moves an active watch to Stopped live.
+      - Every visible phone control measures >= 44px with zero horizontal overflow and zero page errors.
+    prerequisites:
+      - runner:node-test
+      - runner:playwright
+      - browser:chromium
+      - fixture:store-toolchain
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close Chromium and loopback server; in-memory SQL double only.
+    limits:
+      timeoutMs: 90000
     installation: never

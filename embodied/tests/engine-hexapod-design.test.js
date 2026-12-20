@@ -189,3 +189,25 @@ test('B3: hexapod design carries nominal sensor rateHz on bought rows and senses
   ]);
   assert.equal(d.senses.find((s) => s.name === 'joints').count, SPIDER_18.servoCount);
 });
+
+test('B6: every spider-18 printed part states orientation, layerHeightMm, and supports matching its print notes and markdown table', () => {
+  const d = buildHexapod('spider-18');
+  const md = hexapodDesignMarkdown('spider-18');
+  assert.equal(d.printed.length, 13);
+  for (const p of d.printed) {
+    assert.equal(typeof p.orientation, 'string', `${p.id}: orientation is a string`);
+    assert.ok(p.orientation.trim().length > 0, `${p.id}: orientation is non-empty`);
+    assert.ok(p.printNotes.toLowerCase().includes(p.orientation.toLowerCase()), `${p.id}: orientation "${p.orientation}" matches printNotes`);
+    assert.equal(typeof p.layerHeightMm, 'number', `${p.id}: layerHeightMm is a number`);
+    assert.ok(p.layerHeightMm >= 0.1 && p.layerHeightMm <= 0.4, `${p.id}: layerHeightMm ${p.layerHeightMm} in valid FDM range`);
+    assert.equal(typeof p.supports, 'boolean', `${p.id}: supports is boolean`);
+  }
+  const byId = Object.fromEntries(d.printed.map((p) => [p.id, p]));
+  assert.deepEqual({ o: byId.plate.orientation, l: byId.plate.layerHeightMm, s: byId.plate.supports }, { o: 'collars up', l: 0.2, s: false });
+  assert.deepEqual({ o: byId['coxa-bracket'].orientation, l: byId['coxa-bracket'].layerHeightMm, s: byId['coxa-bracket'].supports }, { o: 'arms down on one face', l: 0.2, s: true });
+  assert.deepEqual({ o: byId.femur.orientation, l: byId.femur.layerHeightMm, s: byId.femur.supports }, { o: 'on its side (a cheek on the bed)', l: 0.2, s: true });
+  assert.deepEqual({ o: byId.foot.orientation, l: byId.foot.layerHeightMm, s: byId.foot.supports }, { o: 'bore up', l: 0.2, s: false });
+  assert.deepEqual({ o: byId.cam.orientation, l: byId.cam.layerHeightMm, s: byId.cam.supports }, { o: 'flange down', l: 0.16, s: false });
+  assert.match(md, /\| Orientation \| Layer \(mm\) \| Supports \|/);
+  assert.match(md, /\| collars up \| 0\.2 \| no \|/);
+});

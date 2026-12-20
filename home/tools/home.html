@@ -289,7 +289,7 @@
     <div id="runbookDiscovered" style="display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:18px;color:var(--muted)"></div>
     <div id="runbookEntries" style="display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:18px;color:var(--text)"></div>
     <details style="margin-top:4px">
-      <summary class="lnk" style="min-height:36px">+ Add a note for Jarvis</summary>
+      <summary class="lnk" style="min-height:44px">+ Add a note for Jarvis</summary>
       <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
         <label class="schf" for="rb-title"><span>Note title</span><input id="rb-title" class="tin" placeholder="e.g. The refrigerator camera" /></label>
         <label class="schf" for="rb-device"><span>Device (optional)</span><input id="rb-device" class="tin" placeholder="e.g. refrigerator" /></label>
@@ -873,9 +873,7 @@ function renderOperationsGuide(g) {
     ? `<div style="padding:8px 10px;border:1px solid var(--line);border-radius:10px"><strong style="color:var(--text)">What your devices say they can do (${discovered.length}):</strong> ` +
       discovered.map((d) => `${esc(d.name)} <span class="pill">${esc((d.capabilities || []).slice(0, 6).join(', ') || 'indexed')}</span>`).join(' · ') + `</div>`
     : '';
-  $('runbookEntries').innerHTML = entries.map((e) =>
-    `<div style="padding:8px 10px;border:1px solid var(--line);border-radius:10px"><strong>${esc(e.title)}</strong>${e.device ? ` <span class="pill">${esc(e.device)}</span>` : ''}<div style="color:var(--muted);margin-top:2px">${esc(e.content)}</div></div>`
-  ).join('');
+  if (typeof window.renderHomeRunbookEntries === 'function') window.renderHomeRunbookEntries(g);
 }
 
 async function loadOperationsGuide() {

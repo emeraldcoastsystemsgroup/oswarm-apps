@@ -9,11 +9,11 @@ import { describeBehaviourContract } from './engine/scenario';
 import { describeProtocol } from './engine/protocol';
 import { loadServoCatalog, servoMap } from './engine/catalog';
 import { buildTemplates } from './engine/templates';
-import { PROP_KIND, PROP_VOCABULARY_OWNER, loadPropVocabulary } from './engine/kind';
+import { PROP_KIND, PROP_VOCABULARY_OWNER, loadPropVocabulary, nativePropVocabularyReader } from './engine/kind';
 import { createRigRoutes } from './rig-routes';
 
 const logger = createChildLogger({ module: 'animatronics-routes' });
-const SURFACE_SCRIPTS = ['animatronics.js', 'animatronics-view.js', 'animatronics-serial.js'] as const;
+const SURFACE_SCRIPTS = ['animatronics.js', 'animatronics-view.js', 'animatronics-serial.js', 'animatronics-tracker.js'] as const;
 const LOAD_TIME_PACKAGE_DIR = process.env.OSHAL_APP_PACKAGE_DIR || '';
 
 /** @description Resolve the authenticated caller's sub (oidc session, or the mounter's service-rail sub). */
@@ -77,8 +77,9 @@ export function createAnimatronicsRoutes(ctx: AppContext): Router {
   const templates = buildTemplates(rows);
   logger.info({ servos: catalog.servos.length, controllers: catalog.controllers.length, templates: templates.length }, 'Loaded the servo catalog and the rig templates');
 
-  router.get('/capabilities', (_req: Request, res: Response) => {
-    const vocabulary = loadPropVocabulary();
+  const readVocabulary = nativePropVocabularyReader(ctx);
+  router.get('/capabilities', async (_req: Request, res: Response) => {
+    const vocabulary = readVocabulary ? await readVocabulary() : loadPropVocabulary();
     res.json({
       app: 'animatronics',
       contract: describeRigContract(),
@@ -99,6 +100,6 @@ export function createAnimatronicsRoutes(ctx: AppContext): Router {
   });
   router.get('/templates', (_req: Request, res: Response) => { res.json({ templates }); });
 
-  router.use(createRigRoutes({ pool: ctx.pool, callerSub, catalog: rows, templates }));
+  router.use(createRigRoutes({ pool: ctx.pool, callerSub, catalog: rows, templates, readVocabulary }));
   return router;
 }

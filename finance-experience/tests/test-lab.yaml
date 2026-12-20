@@ -29,9 +29,9 @@ cases:
       files:
         - tests/package-contract.test.cjs
     expected:
-      - The member role maps this package, Finance and the three optional sections; each mapped application exists, is active and has no catalog.
+      - The member role maps this package, Finance and the four optional sections; every cataloged member declares its mapped role and stays within the 256-entry authorization cap.
       - Everything a mapped application requires is itself mapped; Finance itself has no catalog.
-      - GET and HEAD /app answer a page with one address, /api/finance/app, and no script; POST answers 404; only an own grant with no fields is admitted.
+      - GET and HEAD /app answer a script-free hand-off page with /api/finance/app; GET and HEAD / answer readiness JSON; POST answers 404; only an active own grant with no fields is admitted.
     prerequisites:
       - runner:node-test
     sideEffects: none
@@ -39,4 +39,27 @@ cases:
       mode: none
     limits:
       timeoutMs: 15000
+    installation: never
+  - id: entry-browser
+    name: Finance experience hand-off screen in desktop and phone Chromium
+    purpose: Serve the compiled Finance experience router over loopback HTTP in headless Chromium at 1440x900 and 412x915, verifying the script-free hand-off card, >= 44px Open Finance tap target, zero horizontal overflow, automatic hand-off to /api/finance/app, and zero console errors.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/entry-browser.test.cjs
+    expected:
+      - Hand-off page renders with title Finance, zero scripts, >= 44px Open Finance link target, and zero horizontal overflow at 1440x900 and 412x915.
+      - Navigating to /api/finance-experience/app automatically reaches /api/finance/app with zero console or page errors.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the loopback Express server and headless Chromium browser cleanly.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
     installation: never

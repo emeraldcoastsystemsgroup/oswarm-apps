@@ -471,3 +471,37 @@ cases:
       cleanup: Close the loopback HTTP server; no database or worker is contacted.
     limits: {timeoutMs: 15000, maxMemoryMb: 512}
     installation: never
+
+  - id: models-export
+    name: Owner-scoped model summary and formula-safe CSV export
+    purpose: Verify compiled GET/HEAD /models/summary and GET/HEAD /models/export.csv routes, query filter validation, owner isolation, RFC-4180 formula neutralization, authorization.yaml bindings, and desktop/phone Step 3 filter and export UX in headless Chromium.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/lora-models-export.test.cjs, tests/lora-models-export-browser.test.cjs]}
+    expected:
+      - Unauthenticated callers receive 401, invalid status or minScore filters receive 400, and foreign character subjects receive 404.
+      - GET/HEAD /models/summary returns owner-scoped counts, score averages, best version, and total duration with Cache-Control no-store.
+      - GET/HEAD /models/export.csv streams formula-safe RFC-4180 CSV with Content-Disposition attachment and X-Content-Type-Options nosniff.
+      - Step 3 in Chromium at 1440x900 and 412x915 filters version cards by status and active flag, updates the live summary and CSV link, passes >= 44px phone tap checks, and logs zero console errors.
+    prerequisites: [runner:node-test, browser:chromium, runtime:canonical-store-toolchain]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the loopback HTTP server and headless Chromium browser cleanly.
+    limits: {timeoutMs: 60000, maxMemoryMb: 1024}
+    installation: never
+
+  - id: models-json-export
+    name: Owner-scoped redacted JSON model export, status chips, and skip-link E2E
+    purpose: Verify GET/HEAD /models/export.json strict query and caller-override guards, bearer/token redaction, authorization.yaml <= 256 bindings, and Step 3 clickable status chips, Export JSON link, and keyboard skip-link focus in headless Chromium at 1440x900 and 412x915.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/lora-models-json-export-browser.test.cjs]}
+    expected:
+      - Unauthenticated requests receive 401, unknown query params and caller-override headers receive 400, foreign character subjects receive 404, and credentials never appear in JSON exports.
+      - Clickable status chips filter Step 3 versions, sync Export JSON href, keep >= 44px phone targets, focus skip-link on Tab, and log zero console/page/overflow errors at 1440x900 and 412x915.
+    prerequisites: [runner:node-test, browser:chromium, runtime:canonical-store-toolchain]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the loopback HTTP server and headless Chromium browser cleanly.
+    limits: {timeoutMs: 60000, maxMemoryMb: 1024}
+    installation: never

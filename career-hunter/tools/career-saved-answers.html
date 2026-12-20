@@ -27,7 +27,7 @@
   ul.answers li:first-child { border-top: 0; }
   .question { margin: 0; }
   .answer { margin: 2px 0 0; font-weight: 600; }
-  .from { margin: 2px 0 0; color: var(--ds-ink-2); font-size: 13px; }
+  .from, .kept-for { margin: 2px 0 0; color: var(--ds-ink-2); font-size: 13px; }
   .answers button { min-height: 44px; flex: 0 0 auto; }
   #status:empty { display: none; }
   label.switch { display: flex; gap: 14px; align-items: flex-start; font-weight: 400; margin: 14px 0 0; cursor: pointer; }
@@ -231,6 +231,7 @@
   <section class="card" id="keptCard" hidden aria-labelledby="keptTitle">
     <h2 id="keptTitle">Answers you kept from applications</h2>
     <ul class="answers" id="kept"></ul>
+    <div class="actions"><span class="note" id="keptSaved" role="status"></span><button type="button" class="ck-btn" id="keptUndo" hidden>Undo</button></div>
   </section>
 </main>
 <script>
@@ -245,6 +246,9 @@
   const value = (key, box) => key === 'answering' ? (box.checked ? 'reasoning' : 'strict') : box.checked;
   const FROM = { card: 'Kept from an application card', review: 'Approved on Answers to review', automatic: 'Answered automatically from Career’s draft', own: 'Added by you on this page' };
   const SCOPE = { general: 'Used at every employer', employer: 'Used only at the employer it was given at', job: 'Used only for the jobs it was given for' };
+  const KEPT = { every: 'Kept for every form that asks it', jobs: 'Kept only for the jobs it was approved for', employers: 'Kept only for forms at the employers it was given at', never: 'Never typed on a form: this question checks that a person is applying' };
+  const WIDEN = 'Use this answer on every form that asks these exact words';
+  const WIDEN_WHY = 'Career cannot tell these words from a check that a person is applying, so it keeps your answer only for the jobs you approved it for. Press to have Career type it on every form that asks exactly these words.';
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let current = null;
   /** @description One request to the Saved answers route; a refusal says why in words. @returns {Promise<object>} */
@@ -255,6 +259,15 @@
     return data;
   }
   function when(value) { const at = Date.parse(value); return Number.isFinite(at) ? new Date(at).toLocaleDateString() : ''; }
+  /**
+   * @description One kept answer: its question, the answer, where it came from, which forms it is kept for, Remove, and, for an
+   * answer kept for its jobs only because its words may be a check, the press that uses it on every form asking those words.
+   * @param {object} item One of GET /saved-answers' answers. @returns {string} Markup.
+   */
+  function keptItem(item) {
+    const widen = item.widenable ? `<p class="note" data-widen-why>${esc(WIDEN_WHY)}</p><button type="button" class="ck-btn" data-widen="${esc(item.id)}" data-words="${esc(item.text)}">${esc(WIDEN)}</button>` : '';
+    return `<li data-kept="${esc(item.id)}"><div><p class="question">${esc(item.text)}</p><p class="answer">${esc(item.value)}</p><p class="from">${FROM[item.source] || 'Saved here'}${when(item.savedAt) ? ' · ' + esc(when(item.savedAt)) : ''}${SCOPE[item.scope] ? ' · ' + SCOPE[item.scope] : ''}</p><p class="kept-for" data-kept-for="${esc(item.keptFor || '')}">${esc(KEPT[item.keptFor] || '')}</p>${widen}</div><button type="button" class="ck-btn" data-remove="${esc(item.id)}" aria-label="Remove the answer to ${esc(item.text)}">Remove</button></li>`;
+  }
   /** @description Draw the form and the kept answers from what the route answered. @returns {void} */
   function draw(data) {
     current = data;
@@ -277,7 +290,7 @@
     $('forMe').hidden = false;
     $('keptCard').hidden = false;
     $('addForm').hidden = false;
-    $('kept').innerHTML = data.answers.length ? data.answers.map((item) => `<li><div><p class="question">${esc(item.text)}</p><p class="answer">${esc(item.value)}</p><p class="from">${FROM[item.source] || 'Saved here'}${when(item.savedAt) ? ' · ' + esc(when(item.savedAt)) : ''}${SCOPE[item.scope] ? ' · ' + SCOPE[item.scope] : ''}</p></div><button type="button" class="ck-btn" data-remove="${esc(item.id)}" aria-label="Remove the answer to ${esc(item.text)}">Remove</button></li>`).join('')
+    $('kept').innerHTML = data.answers.length ? data.answers.map(keptItem).join('')
       : '<li><p class="note">None yet. An answer you add above, keep on a question card with Keep this answer for next time, or approve on Answers to review, is listed here.</p></li>';
     $('status').textContent = '';
   }
@@ -290,7 +303,7 @@
     } catch (error) { $('status').textContent = error.message; } finally { $('save').disabled = false; }
   });
   /** @description Say a save worked, and offer Undo while it is the last change. @returns {void} */
-  function saved(line, undo, words) { $(line).textContent = words; $(undo).hidden = !current.undo; for (const other of ['savedUndo', 'attestUndo', 'writtenUndo', 'flagsUndo', 'helpUndo', 'forMeUndo', 'pausedUndo', 'addUndo']) if (other !== undo) $(other).hidden = true; }
+  function saved(line, undo, words) { $(line).textContent = words; $(undo).hidden = !current.undo; for (const other of ['savedUndo', 'attestUndo', 'writtenUndo', 'flagsUndo', 'helpUndo', 'forMeUndo', 'pausedUndo', 'addUndo', 'keptUndo']) if (other !== undo) $(other).hidden = true; }
   async function flag(key, box) {
     for (const other of document.getElementsByName(FLAGS[key])) other.disabled = true;
     try { draw(await call({ revision: current.revision, flags: { [key]: box.value } })); saved('flagsSaved', 'flagsUndo', 'Saved.'); }
@@ -333,6 +346,7 @@
   $('forMeUndo').addEventListener('click', () => undo('forMeSaved', $('forMeUndo')));
   $('pausedUndo').addEventListener('click', () => undo('pausedSaved', $('pausedUndo')));
   $('addUndo').addEventListener('click', () => undo('addSaved', $('addUndo')));
+  $('keptUndo').addEventListener('click', () => undo('keptSaved', $('keptUndo')));
   /** @description Keep the person's own answer at once; a refusal says why and keeps what they typed. @returns {Promise<void>} */
   $('addForm').addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -425,6 +439,14 @@
   $('forMeWorkday').addEventListener('change', () => forMe({ ready: { workday: $('forMeWorkday').checked } }, $('forMeWorkday'), 'Saved.'));
   $('forMeBrassring').addEventListener('change', () => forMe({ ready: { brassring: $('forMeBrassring').checked } }, $('forMeBrassring'), 'Saved.'));
   $('kept').addEventListener('click', async (event) => {
+    const wide = event.target.closest('[data-widen]');
+    if (wide) {
+      wide.disabled = true;
+      // The exact words shown go with the press: the route widens only an answer whose words are still these.
+      try { draw(await call({ revision: current.revision, widen: { id: wide.dataset.widen, text: wide.dataset.words } })); saved('keptSaved', 'keptUndo', 'Saved. Career types this answer on every form that asks these exact words.'); }
+      catch (error) { wide.disabled = false; $('keptSaved').textContent = error.message; }
+      return;
+    }
     const button = event.target.closest('[data-remove]'); if (!button) return;
     button.disabled = true;
     try { draw(await call({ revision: current.revision, remove: button.dataset.remove })); $('status').textContent = 'Removed.'; }

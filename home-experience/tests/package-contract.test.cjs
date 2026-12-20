@@ -150,3 +150,110 @@ test('each template member is the owner or a directly declared application', asy
     assert.equal(new Set(members.map(member => `${member[1]}:${member[2]}`)).size, members.length, `${name} has distinct exact roles`);
   }
 });
+
+test('every mapped member role matches its package catalog contract and home-experience stays within the 256-entry cap', () => {
+  const store = path.dirname(root);
+  const yaml = require(path.join(store, 'scripts', 'toolchain', 'node_modules', 'js-yaml'));
+  const ownCatalog = yaml.load(read('authorization.yaml'));
+  const MAX_ENTRIES = 256;
+  for (const key of ['roles', 'permissions', 'resources', 'mountPaths']) {
+    if (ownCatalog && ownCatalog[key] && typeof ownCatalog[key] === 'object') {
+      const count = Array.isArray(ownCatalog[key]) ? ownCatalog[key].length : Object.keys(ownCatalog[key]).length;
+      assert.ok(count <= MAX_ENTRIES, `home-experience: ${key} exceeds ${MAX_ENTRIES} (${count})`);
+    }
+  }
+  for (const key of ['http', 'tools', 'bots', 'artifactActions']) {
+    const list = ownCatalog && ownCatalog.bindings && ownCatalog.bindings[key];
+    if (Array.isArray(list)) assert.ok(list.length <= MAX_ENTRIES, `home-experience: bindings.${key} exceeds ${MAX_ENTRIES} (${list.length})`);
+  }
+  const manifest = yaml.load(read('oshal-app.yaml'));
+  for (const tpl of manifest.experience.roleTemplates) {
+    for (const { app, role } of tpl.members) {
+      const catalogPath = path.join(store, app, 'authorization.yaml');
+      const hasCatalog = fs.existsSync(catalogPath);
+      if (role === '@app-admin' || role === 'app-editor') {
+        assert.equal(hasCatalog, false, `${tpl.id}:${app} uses compatibility role ${role} and must stay catalog-free`);
+      } else {
+        assert.equal(hasCatalog, true, `${tpl.id}:${app} uses named role ${role} and must declare authorization.yaml`);
+        const memberCatalog = yaml.load(fs.readFileSync(catalogPath, 'utf8'));
+        assert.ok(memberCatalog && memberCatalog.roles && Object.hasOwn(memberCatalog.roles, role), `${tpl.id}:${app} must declare role ${role}`);
+      }
+    }
+  }
+});
+
+test('compiled experience route serves GET/HEAD readiness and assets with no-store, nosniff, and fail-closed authorization', async () => {
+  const http = require('node:http');
+  const Module = require('node:module');
+  const store = path.dirname(root);
+  const dirs = [process.env.STORE_CI_TOOLCHAIN, path.join(store, 'scripts', 'toolchain', 'node_modules')].filter(Boolean);
+  const expressDir = dirs.map((d) => path.join(d, 'express')).find((p) => fs.existsSync(p));
+  assert.ok(expressDir, 'express toolchain package is required');
+  const express = require(expressDir);
+  const orig = Module._resolveFilename;
+  Module._resolveFilename = function resolveExpress(req, ...rest) { return orig.call(this, req === 'express' ? expressDir : req, ...rest); };
+  let routes;
+  try { routes = require(path.join(root, 'routes', 'experience.js')); } finally { Module._resolveFilename = orig; }
+  assert.throws(() => routes.createExperienceRoutes({}), /requires experience hosting/);
+  const registered = {};
+  const router = routes.createExperienceRoutes({
+    appPackageDir: root,
+    authorization: { registerResource: (name, adapter) => { registered[name] = adapter; } },
+  });
+  const actor = { isActive: true, sub: 'resident-1', issuer: 'https://issuer.invalid' };
+  assert.equal(await registered.application.authorize({ actor, grant: { scope: 'own' }, fields: [] }), true);
+  assert.equal(await registered.application.authorize({ actor, grant: { scope: 'tenant' }, fields: [] }), false);
+  assert.equal(await registered.application.authorize({ actor: null, grant: { scope: 'own' }, fields: [] }), false);
+  assert.equal(await registered.application.authorize({ actor, grant: null, fields: [] }), false);
+  assert.equal(await registered.application.authorize({ actor, grant: { scope: 'own' }, fields: null }), false);
+
+  const app = express();
+  app.use('/api/home-experience', router);
+  const server = http.createServer(app);
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}/api/home-experience`;
+    for (const method of ['GET', 'HEAD']) {
+      const rootResp = await fetch(`${base}/`, { method });
+      assert.equal(rootResp.status, 200);
+      assert.equal(rootResp.headers.get('cache-control'), 'private, no-store');
+      assert.equal(rootResp.headers.get('x-content-type-options'), 'nosniff');
+      if (method === 'GET') assert.deepEqual(await rootResp.json(), { ok: true, experience: 'home-experience', entry: '/api/home-experience/app' });
+    }
+    for (const asset of ['/app', '/assets/config.js', '/assets/home-attention.js', '/assets/homebase.css']) {
+      const resp = await fetch(`${base}${asset}`);
+      assert.equal(resp.status, 200, asset);
+      assert.equal(resp.headers.get('cache-control'), 'private, no-store', asset);
+      assert.equal(resp.headers.get('x-content-type-options'), 'nosniff', asset);
+    }
+    assert.equal((await fetch(`${base}/`, { method: 'POST' })).status, 404);
+    assert.equal((await fetch(`${base}/app`, { method: 'POST' })).status, 404);
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
+});
+
+test('home-attention.js uses no raw DOM sinks or object URLs and fails closed on malformed snapshots', () => {
+  const src = read('ui/home-attention.js');
+  assert.doesNotMatch(src, /\binnerHTML\b/);
+  assert.doesNotMatch(src, /\bcreateObjectURL\b/);
+  const modules = { roomTabs: () => '' };
+  const shared = { create: () => modules };
+  const ctxEnv = { window: { HOMEBASE_MODULES: shared }, document: { body: { dataset: { experienceApp: 'home-experience' } } } };
+  vm.runInNewContext(src, ctxEnv);
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const composed = ctxEnv.window.HOMEBASE_MODULES.create({
+    key: 'family',
+    state: { page: 'home' },
+    LIVE: { STATUS_GROUPS: { attention: ['Needs you'] }, localHref: (h) => h, relativeTime: () => 'now' },
+    esc,
+    pill: (t) => `<span>${esc(t)}</span>`,
+    link: (t, h) => `<a href="${esc(h)}">${esc(t)}</a>`,
+    btn: (t) => `<button type="button">${esc(t)}</button>`,
+    shell: () => ({ workState: () => ({ complete: true, kind: 'ready' }), workNotice: () => '' }),
+    snapshot: () => ({ work: null }),
+  });
+  const html = composed.roomTabs();
+  assert.match(html, /data-ticket-source-state="unavailable"/);
+  assert.doesNotMatch(html, /No tickets need your attention right now/);
+});

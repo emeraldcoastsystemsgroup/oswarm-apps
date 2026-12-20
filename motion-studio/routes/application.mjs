@@ -1,6 +1,7 @@
 import { mountPortableRoutes, binaryChunkParser } from './portable-http.mjs';
 import { mountRenderRoutes } from './render-http.mjs';
 import { mountValueRoutes } from './value-http.mjs';
+import { mountMotionCatalogRoutes } from './catalog-export.mjs';
 import { renderBoundedPreviewFrame } from './preview-frame.mjs';
 import { propertiesObservation, scenePropertiesObservation } from './properties.mjs';
 import { fontIndex, textObservation } from './text.mjs';
@@ -61,7 +62,7 @@ function contextStore(ctx) {
 
 function mountCatalogAndReadRoutes(router, run, root) {
   router.get('/app', run('view', async () => ({ send: res => res.type('html').sendFile(resolve(root, 'tools/workbench.html')) })));
-  for (const file of ['workbench.mjs', 'editor-foundation-adapter.mjs', 'editor-handoff.mjs', 'workbench.css', 'native-json.mjs', 'command-params.mjs', 'bundle-client.mjs', 'sha256-stream.mjs', 'value-patch.mjs', 'render-client.mjs', 'media-workbench.mjs', 'canvas-overlay.mjs', 'timeline-drag.mjs', 'history-sheet.mjs', 'busy-retry.mjs'])router.get('/ui/' + file, run('view', async () => ({ send: res => res.type(file.endsWith('.css') ? 'text/css' : 'text/javascript').sendFile(resolve(root, 'tools', file)) })));
+  for (const file of ['workbench.mjs', 'editor-foundation-adapter.mjs', 'editor-handoff.mjs', 'workbench.css', 'native-json.mjs', 'command-params.mjs', 'layer-controls.mjs', 'catalog-tools.mjs', 'bundle-client.mjs', 'sha256-stream.mjs', 'value-patch.mjs', 'render-client.mjs', 'media-workbench.mjs', 'canvas-overlay.mjs', 'timeline-drag.mjs', 'history-sheet.mjs', 'busy-retry.mjs'])router.get('/ui/' + file, run('view', async () => ({ send: res => res.type(file.endsWith('.css') ? 'text/css' : 'text/javascript').sendFile(resolve(root, 'tools', file)) })));
   router.get('/permissions', run('view', async (_req, _store, bound) => ({ permissions: await permissions(bound) })));
   router.get('/editing-contract', run('view', async (_req, _store, bound) => editingContract(bound)));
   router.get('/agent-contract', run('view', async (_req, _store, bound) => agentContract(bound)));
@@ -72,6 +73,7 @@ function mountCatalogAndReadRoutes(router, run, root) {
   router.get('/project-index/:stamp/:offset', run('read', async (req, store) => projectIndex(await store.list(), req.params.stamp, number(Number(req.params.offset), 0, LIMITS.projects, true))));
   router.get('/projects/:id/revision-index/:revision/:offset', run('read', async (req, store) => revisionIndex(await store.revisions(id(req.params.id)), number(Number(req.params.revision), 1, LIMITS.revisions, true), number(Number(req.params.offset), 0, LIMITS.revisions, true))));
   router.get('/projects', run('read', async (_req, store) => ({ projects: await store.list() })));
+  mountMotionCatalogRoutes(router, run);
   router.get('/home-summary', run('read', async (_req, store) => { const projects = await store.list(); return { items: projects.slice(0, 6).map(p => ({ text: p.title, detail: 'Motion composition · revision ' + p.revision, actions: [{ tool: 'motion-studio-editor', query: 'project=' + p.id }] })), metrics: [{ label: 'Compositions', value: String(projects.length) }] }; }));
   router.get('/projects/:id/receipt', run('read', async (req, store) => ({ project: projectReceipt(await store.get(id(req.params.id))) })));
   router.get('/projects/:id/revisions/:revision/receipt', run('read', async (req, store) => ({ project: projectReceipt(await store.get(id(req.params.id), number(Number(req.params.revision), 1, LIMITS.revisions, true))) })));

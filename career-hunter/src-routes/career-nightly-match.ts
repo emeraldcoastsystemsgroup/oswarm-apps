@@ -76,8 +76,26 @@ export function readNightlyMatchReceipt(userDir: string): NightlyMatchReceipt | 
 }
 
 /**
+ * @description Whether a finished settled night left jobs it did not reach and a new cycle has begun since: those jobs
+ * carry to this cycle's night whether or not a new publication arrived.
+ * @param receipt - The caller's receipt.
+ * @param settled - The installation's settled-scoring settings, or null while it is off.
+ * @param boundary - The pull cycle's start.
+ * @param now - Milliseconds.
+ * @returns True when a new night should start on the same corpus.
+ */
+export function nightlyBacklogCarries(
+  receipt: NightlyMatchReceipt | SettledReceipt | null, settled: NightlySettledSettings | null,
+  boundary = nightlyPullBoundary(), now = Date.now(),
+): boolean {
+  return Boolean(settled) && receipt?.version === 2 && receipt.notReached > 0 && !receipt.continues
+    && nightlyPublicationCycle(Date.parse(receipt.completedAt), boundary) !== nightlyPublicationCycle(now, boundary);
+}
+
+/**
  * A published corpus is immutable during a native run; the ingest's private working copy is never mounted here.
- * With settled scoring on, a night its last run left unfinished (`continues`) in this same cycle is continued.
+ * With settled scoring on, a night its last run left unfinished (`continues`) in this same cycle is continued, and a
+ * finished night that left jobs not reached carries them to the next cycle's night (nightlyBacklogCarries).
  */
 export function nightlyMatchDecision(userDir: string, corpusDb: string, settled: NightlySettledSettings | null = null) {
   const stat = fs.lstatSync(corpusDb);
@@ -90,6 +108,7 @@ export function nightlyMatchDecision(userDir: string, corpusDb: string, settled:
     ? nightlyPublicationCycle(Number(receipt.corpusVersion.split(':')[0]), boundary) === nightlyPublicationCycle(stat.mtimeMs, boundary)
     : false;
   const reason = receipt?.matchContract !== NIGHTLY_MATCH_CONTRACT ? null
+    : nightlyBacklogCarries(receipt, settled, boundary) ? null
     : receipt.corpusVersion === corpusVersion ? 'up-to-date'
     : sameCycle ? 'daily-cooldown' : null;
   if (settled && reason && receipt?.version === 2 && receipt.continues && sameCycle) {

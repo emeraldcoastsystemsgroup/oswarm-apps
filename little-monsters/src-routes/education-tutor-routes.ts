@@ -452,7 +452,7 @@ async function callClassTutorBot(
   choice?: TutorChoice,
 ): Promise<string> {
   const { executeBotOrInline } = require('@/app/routes/inline-bot-execution');
-  const params: Record<string, unknown> = {
+  const result = await executeBotOrInline(ctx, getTutorBotClient(), CLASS_TUTOR_AGENT_ID, {
     text: prompt,
     taskId: `little-monsters-tutor-${studentId}`,
     workspaceFolderId: `little-monsters-tutor-${studentId}`,
@@ -461,10 +461,9 @@ async function callClassTutorBot(
     autoApprove: false,
     direct: true,
     userSub,
-  };
-  if (pictures.length > 0) params.images = pictures;
-  if (choice) params.choice = choice;
-  const result = await executeBotOrInline(ctx, getTutorBotClient(), CLASS_TUTOR_AGENT_ID, params);
+    ...(pictures.length > 0 ? { images: pictures } : {}),
+    ...(choice ? { choice } : {}),
+  });
   return String(result?.response ?? '').trim();
 }
 

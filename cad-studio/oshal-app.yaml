@@ -10,11 +10,11 @@ rating:
       degrade: disable
 displayName: CAD Studio
 description: "Build parametric CAD parts with selectable base and feature properties, native geometry rebuilds and STEP exports."
-version: 0.5.13
+version: 0.5.24
 status: active
 scope: person
 
-uses: [test-catalog, app-dependencies]
+uses: [test-catalog, app-dependencies, intent.run]
 testing:
   version: 1
   catalog: tests/test-lab.yaml
@@ -42,7 +42,7 @@ dependencies:
     tools: []
     connectors: []
   optional:
-    apps: [scan-to-print]   # owns the scan outlines this studio imports; absent, that one intake button reports it
+    apps: [circuit-lab, scan-to-print]   # circuit-lab owns the bought-parts catalog read for combined printed+bought BOMs; scan-to-print owns the scan outlines this studio imports; absent, each intake reports it cleanly
     tools: []
     connectors: []
 
@@ -104,15 +104,25 @@ tools:
     tags: [cad-studio, route-backed]
 
   - name: cad-list-models
-    displayName: List Parts
+    displayName: Find Parts
     type: api
     category: engineering
-    description: The caller's parts with state, revision, base kind, feature count, extents, volume and mass.
-    executor: { executorType: api, apiEndpoint: "GET /api/cad-studio/models" }
+    description: Find the caller's parts by name, newest first, one compact row each (model_id, title, state, revision, base kind, feature count, size in mm, volume, mass, created and updated times), a page at a time with total and nextOffset.
+    executor: { executorType: api, apiEndpoint: "GET /api/cad-studio/models?view=summary&q={input.query}&limit={input.limit}&offset={input.offset}" }
     defaultAuthMode: auto
     requiresApproval: false
-    inputSchema: { type: object, additionalProperties: false, properties: {} }
-    usageInstructions: Owner-scoped. Use it to find the modelId the person is talking about; ask when two parts could match.
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        query: { type: string, description: "words of the part's name as the person said them (a misspelling still matches), or the first 8+ characters of its model_id; leave out to list the newest parts" }
+        limit: { type: integer, minimum: 1, maximum: 50, description: "rows per page, default 25" }
+        offset: { type: integer, minimum: 0, description: "rows to skip: the previous reply's nextOffset" }
+    usageInstructions: >-
+      Owner-scoped. When the person names a part ("the Santa", "my bracket"), call this with query set to
+      that name and use the best match's model_id; ask only when two parts match equally. Without a query
+      you get the newest 25 and, when there are more, nextOffset for the next page; never say the list is
+      too large. Read the chosen part in full with cad-get-model.
     routingTags: [cad, parts, list]
     tags: [cad-studio, route-backed]
 
@@ -142,9 +152,11 @@ tools:
       type: object
       properties:
         title: { type: string, description: "part name" }
-        base: { type: object, description: "base object per cad-capabilities (kind + its parameters, mm)" }
+        base: { type: object, description: "base object per cad-capabilities (kind + its parameters, mm); optional when templateId is provided" }
         features: { type: array, description: "optional initial features [{type, params, label}]" }
-      required: [title, base]
+        templateId: { type: string, enum: [mounting-plate, l-bracket, spacer, enclosure], description: "optional practical part template id from cad-capabilities.templates" }
+        templateParams: { type: object, description: "optional mm parameter overrides for templateId (validated against geometric wall/diameter/spacing constraints)" }
+      required: [title]
     defaultAuthMode: auto
     requiresApproval: false
     usageInstructions: Read cad-capabilities for the base shapes. The reply carries the new modelId; keep using it.

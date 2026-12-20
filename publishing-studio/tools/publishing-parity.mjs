@@ -309,9 +309,11 @@ export function createPublishingParity(api) {
     const set = (id, off) => { const n = $(id); if (n) n.disabled = off; };
     set('move-page-up', blocked || !m || state.page <= 0);
     set('move-page-down', blocked || !m || state.page >= m.pages.length - 1);
-    for (const id of ['new-master-name', 'create-master', 'master-select', 'new-character-style-name', 'create-character-style', 'new-paragraph-style-name', 'create-paragraph-style', 'item-color', 'apply-item-color', 'item-text-value', 'item-paragraph-style', 'item-character-style', 'apply-item-text', 'replace-image-asset', 'apply-replace-image', 'item-number-style', 'apply-item-number-style']) {
+    for (const id of ['new-master-name', 'create-master', 'master-select', 'new-character-style-name', 'create-character-style', 'new-paragraph-style-name', 'create-paragraph-style', 'item-color', 'apply-item-color', 'item-text-value', 'item-paragraph-style', 'item-character-style', 'apply-item-text', 'replace-image-asset', 'apply-replace-image', 'item-number-style', 'apply-item-number-style', 'story-sel-bold', 'story-sel-italic', 'edit-in-frame']) {
       set(id, blocked);
     }
+    const sel = api.selected();
+    if ($('edit-in-frame') && (!sel || !sel.storyId)) $('edit-in-frame').disabled = true;
     const hasMaster = Boolean($('master-select')?.value);
     set('toggle-master-edit', blocked || !hasMaster);
     set('apply-master-to-page', blocked || !hasMaster);

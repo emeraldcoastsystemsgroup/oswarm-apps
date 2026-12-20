@@ -1,5 +1,7 @@
 # Dungeon Master — AI D&D at the table
 
+0.23.0 adds **My Characters** live search and class filtering plus authenticated read-only native roster exports (`GET /api/dnd/characters/export.csv` and `GET /api/dnd/characters/export.json`) with formula-safe CSV cells, strict query validation, and strict owner isolation (`user_sub`). Proven by `tests/dnd-roster-export.test.js` and `tests/browser/dnd-roster-export-browser.test.cjs` (Test Lab cases `roster-export`, `roster-export-browser`).
+
 0.21.6 adds the company audience view beside the family one (ADR-164 D6): Studio, Orbit and Commons (the Business shells) open this package's first surface with `?audience=company`, and the shared kit paints the same account-scoped card in the company grammar; the reads and the model are unchanged. Proven by `tests/audience-view.test.cjs` (Test Lab case `audience-view`) and the store's `scripts/audience-views.browser.cjs` over `tests/audience-view.fixture.cjs`, which expects the same card under both audiences.
 
 Lay the tablet flat on the table, gather your party, and play Dungeons & Dragons

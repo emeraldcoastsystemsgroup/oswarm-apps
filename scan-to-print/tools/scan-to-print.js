@@ -3,7 +3,7 @@
   const BASE = '/api/scan-to-print';
   const $ = (id) => document.getElementById(id);
   const state = { jobs: [], job: null, detail: null, capabilities: null, printers: [], profiles: null, viewer: null, showMask: false,
-    outputEpoch: 0, outputsFresh: false, scaleDirty: false, suggestions: [], calibration: null, sourceError: null, viewGeneration: 0, loadGeneration: 0, savingCalibration: false };
+    outputEpoch: 0, outputsFresh: false, reconciliationReviewed: false, scaleDirty: false, suggestions: [], calibration: null, sourceError: null, viewGeneration: 0, loadGeneration: 0, savingCalibration: false };
 
   const cadHandoffs = new Map();
   let scanEditor, scanAssistant;
@@ -588,12 +588,107 @@
   }
 
   // ── Report, drawing, viewer ────────────────────────────────────────────────
+  function reviewBlocked() {
+    return Boolean(state.job?.report?.reconciliation?.requiresReview && !state.reconciliationReviewed);
+  }
+  function syncReviewGate() {
+    const rec = state.job?.report?.reconciliation;
+    const blocked = reviewBlocked();
+    $('send').disabled = !state.outputsFresh || blocked;
+    const printNote = $('print-review-note');
+    if (printNote) {
+      printNote.hidden = !blocked;
+      printNote.textContent = blocked ? 'Review required: acknowledge the requested vs actual exported mesh mismatch under 3 · Model before sending to a printer.' : '';
+    }
+    const exportNote = $('export-review-note');
+    if (exportNote) {
+      const showExport = Boolean(rec && rec.requiresReview);
+      exportNote.hidden = !showExport;
+      exportNote.textContent = showExport ? 'Measurement mismatch: ' + rec.summary : '';
+    }
+    const status = $('reconciliation-status');
+    if (status && rec && rec.requiresReview) {
+      status.textContent = state.reconciliationReviewed
+        ? 'Review acknowledged. Sending to a printer is unlocked; exported mesh remains a scan estimate, not a verified manufacturing dimension.'
+        : 'Sending to a printer is paused until you acknowledge this measurement mismatch.';
+    }
+  }
+  function renderViewResiduals(rec) {
+    if (!rec || !Array.isArray(rec.viewResiduals) || rec.viewResiduals.length === 0) return null;
+    const fmtSignedPct = (frac) => (frac > 0 ? '+' : '') + fmt(frac * 100, 1) + '%';
+    const thead = el('thead', {}, [el('tr', {}, ['View', 'Horizontal (U)', 'Vertical (V)', 'Disagreement', 'Status'].map((h) => el('th', { scope: 'col', text: h })))]);
+    const tbody = el('tbody', {}, rec.viewResiduals.map((row) => {
+      const skewed = row.status === 'skewed' || row.disagreement > 0.10;
+      const statusText = skewed ? (rec.worstView === row.view ? 'Skewed (worst)' : 'Skewed') : 'Aligned';
+      return el('tr', { class: skewed ? 'mismatch' : 'aligned', 'data-view': row.view, 'data-status': skewed ? 'skewed' : 'ok' }, [
+        el('th', { scope: 'row', text: row.view }),
+        el('td', { 'data-label': 'Horizontal (U)', text: fmtSignedPct(row.u) }),
+        el('td', { 'data-label': 'Vertical (V)', text: fmtSignedPct(row.v) }),
+        el('td', { 'data-label': 'Disagreement', text: fmt(row.disagreement * 100, 1) + '%' }),
+        el('td', { 'data-label': 'Status', text: statusText }),
+      ]);
+    }));
+    const table = el('table', { id: 'residuals-table', class: 'reconcile-table' }, [
+      el('caption', { id: 'residuals-caption', text: 'Per-view registration residuals (worst first)' }),
+      thead, tbody,
+    ]);
+    const wrap = el('div', { class: 'reconcile-table-wrap', tabindex: '0', role: 'region', 'aria-labelledby': 'residuals-caption' }, [table]);
+    const box = el('div', { id: 'residuals-section' }, [wrap]);
+    if (rec.loopNote) box.appendChild(el('p', { id: 'residuals-note', class: 'small muted', text: rec.loopNote }));
+    return box;
+  }
+  function renderReconciliation(report) {
+    const rec = report && report.reconciliation;
+    if (!rec || !Array.isArray(rec.axes)) return null;
+    const axisLabels = { x: 'Width (X)', y: 'Depth (Y)', z: 'Height (Z)' };
+    const card = el('section', { id: 'reconciliation-panel', class: 'reconcile-card' + (rec.requiresReview ? ' review-needed' : ''), 'aria-labelledby': 'reconcile-caption' });
+    if (rec.requiresReview) {
+      card.appendChild(el('p', { id: 'reconciliation-alert', class: 'reconcile-alert', role: 'alert' }, [
+        el('strong', { text: '⚠ Review required: ' }),
+        rec.summary,
+      ]));
+    }
+    const thead = el('thead', {}, [el('tr', {}, ['Axis', 'Requested', 'Actual mesh', 'Delta', 'Source'].map((h) => el('th', { scope: 'col', text: h })))]);
+    const tbody = el('tbody', {}, rec.axes.map((row) => {
+      const reqText = row.requestedMm !== null && row.requestedMm !== undefined ? fmt(row.requestedMm) + ' mm' : '— (' + fmt(row.nominalMm) + ' mm nominal)';
+      const deltaText = (row.deltaMm >= 0 ? '+' : '') + fmt(row.deltaMm) + ' mm (' + fmt(row.deltaPct, 1) + '%)';
+      return el('tr', { class: row.mismatch ? 'mismatch' : '', 'data-axis': row.axis }, [
+        el('th', { scope: 'row', text: axisLabels[row.axis] || row.axis.toUpperCase() }),
+        el('td', { 'data-label': 'Requested', text: reqText }),
+        el('td', { 'data-label': 'Actual mesh', text: fmt(row.actualMeshMm) + ' mm' }),
+        el('td', { 'data-label': 'Delta', text: deltaText }),
+        el('td', { 'data-label': 'Source', text: row.source }),
+      ]);
+    }));
+    const table = el('table', { id: 'reconciliation-table', class: 'reconcile-table' }, [
+      el('caption', { id: 'reconcile-caption', text: 'Requested vs actual exported mesh (mm)' }),
+      thead, tbody,
+    ]);
+    card.appendChild(el('div', { class: 'reconcile-table-wrap', tabindex: '0', role: 'region', 'aria-labelledby': 'reconcile-caption' }, [table]));
+    const residualsBox = renderViewResiduals(rec);
+    if (residualsBox) card.appendChild(residualsBox);
+    if (rec.requiresReview) {
+      const checkbox = el('input', { id: 'reconciliation-ack', type: 'checkbox' });
+      checkbox.checked = state.reconciliationReviewed;
+      checkbox.addEventListener('change', () => { state.reconciliationReviewed = checkbox.checked; syncReviewGate(); });
+      card.appendChild(el('label', { class: 'reconcile-ack', for: 'reconciliation-ack' }, [
+        checkbox,
+        el('span', { text: 'I have reviewed the requested vs actual exported mesh mismatch and understand this scan mesh is not a verified manufacturing dimension.' }),
+      ]));
+      card.appendChild(el('p', { id: 'reconciliation-status', class: 'small muted', role: 'status', 'aria-live': 'polite' }));
+    } else {
+      card.appendChild(el('p', { id: 'reconciliation-status', class: 'small muted', role: 'status', text: rec.summary }));
+    }
+    return card;
+  }
   function clearOutputs(message) {
-    state.outputEpoch += 1; state.outputsFresh = false;
+    state.outputEpoch += 1; state.outputsFresh = false; state.reconciliationReviewed = false;
     $('report').replaceChildren(el('p', { class: 'muted', role: 'status', text: message }));
     $('drawing-wrap').hidden = true; $('viewer-wrap').hidden = true; $('print-step').hidden = true;
     $('drawing').removeAttribute('src'); $('viewer-info').textContent = '';
     $('send').disabled = true; $('open-export').disabled = true;
+    if ($('print-review-note')) { $('print-review-note').hidden = true; $('print-review-note').textContent = ''; }
+    if ($('export-review-note')) { $('export-review-note').hidden = true; $('export-review-note').textContent = ''; }
     if (state.viewer) state.viewer.clear();
     renderSteps();
   }
@@ -607,13 +702,19 @@
     $('drawing-wrap').hidden = !artifacts.svg;
     $('viewer-wrap').hidden = !artifacts.stl;
     const src = report.dimensionSources || {};
+    const rec = report.reconciliation;
     const rows = [
-      ['Extents (X × Y × Z)', fmt(report.sizeMm.x) + ' × ' + fmt(report.sizeMm.y) + ' × ' + fmt(report.sizeMm.z) + ' mm  (' + src.x + ' / ' + src.y + ' / ' + src.z + ')'],
+      ['Requested / nominal (X × Y × Z)', fmt(report.sizeMm.x) + ' × ' + fmt(report.sizeMm.y) + ' × ' + fmt(report.sizeMm.z) + ' mm  (' + src.x + ' / ' + src.y + ' / ' + src.z + ')'],
+    ];
+    if (rec && rec.actualMeshMm) {
+      rows.push(['Actual exported mesh (X × Y × Z)', fmt(rec.actualMeshMm.x) + ' × ' + fmt(rec.actualMeshMm.y) + ' × ' + fmt(rec.actualMeshMm.z) + ' mm  (±' + fmt(rec.voxelToleranceMm, 1) + ' mm voxel tol; not a manufacturing accuracy claim)']);
+    }
+    rows.push(
       ['Method', report.method], ['Voxel', fmt(report.voxelMm, 2) + ' mm · grid ' + report.gridDims.nx + '×' + report.gridDims.ny + '×' + report.gridDims.nz],
       ['Volume', fmt(report.gridVolumeMm3 / 1000, 2) + ' cm³ (mesh ' + fmt(report.meshVolumeMm3 / 1000, 2) + ' cm³) · surface ' + fmt(report.surfaceAreaMm2 / 100, 1) + ' cm²'],
       ['Mesh', report.triangleCount + ' facets, ' + report.vertexCount + ' vertices · χ = ' + report.validation.eulerCharacteristic],
       ['Printable', report.printable ? 'yes — watertight, consistently wound, outward-facing' : 'NO — ' + report.validation.openEdges + ' open edges, ' + report.validation.degenerate + ' degenerate facets'],
-    ];
+    );
     if (report.printChecks) {
       const pc = report.printChecks;
       const summary = pc.failures && pc.failures.length ? pc.failures.join('; ')
@@ -622,6 +723,8 @@
     }
     const dl = el('dl', {}, rows.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })]));
     card.appendChild(dl);
+    const reconcilePanel = renderReconciliation(report);
+    if (reconcilePanel) card.appendChild(reconcilePanel);
     if (report.warnings.length) card.appendChild(el('ul', { class: 'warnings' }, report.warnings.map((w) => el('li', { text: w }))));
     card.appendChild(el('ul', { class: 'limits' }, report.limitations.map((w) => el('li', { text: w }))));
     const links = el('p', { class: 'downloads' });
@@ -630,7 +733,7 @@
     if (artifacts.contours) links.appendChild(el('span', { id: 'cad-handoff' }, [cadHandoffControl(state.job)]));
     card.appendChild(links);
     if (artifacts.svg) $('drawing').src = BASE + '/jobs/' + state.job.job_id + '/artifacts/svg?t=' + Date.parse(state.job.updated_at);
-    renderExport(artifacts); $('open-export').disabled = !state.outputsFresh; renderSteps();
+    renderExport(artifacts); $('open-export').disabled = !state.outputsFresh; syncReviewGate(); renderSteps();
     if (artifacts.stl) loadStl();
   }
 
@@ -798,11 +901,12 @@
   }
   function renderPrint(artifacts) {
     $('print-step').hidden = !artifacts.stl || !state.outputsFresh;
-    $('send').disabled = !state.outputsFresh;
+    syncReviewGate();
     loadPrinters().catch((e) => toast(e.message, 'error'));
   }
   async function sendToPrinter() {
     if (!state.outputsFresh) { toast('Reconstruct before sending this model to a printer.', 'error'); return; }
+    if (reviewBlocked()) { toast('Review and acknowledge the measurement mismatch under 3 · Model before sending to a printer.', 'error'); return; }
     const printerId = $('printer').value;
     if (!printerId) { toast('Choose a printer first.', 'error'); return; }
     const fileKind = $('file-kind').value;
@@ -817,7 +921,7 @@
       const est = out.outcome.estimate;
       toast(out.outcome.message + (est ? ' About ' + Math.round(est.printSeconds / 60) + ' min' + (est.filamentGrams ? ', ' + est.filamentGrams + ' g.' : '.') : ''), 'ok');
       await loadSubmissions();
-    } catch (e) { toast(e.message, 'error'); await loadSubmissions(); } finally { $('send').disabled = !state.outputsFresh; }
+    } catch (e) { toast(e.message, 'error'); await loadSubmissions(); } finally { syncReviewGate(); }
   }
   async function loadSubmissions() {
     if (!state.job) return;

@@ -17,4 +17,3 @@ exports.PROJECT_LIMITS = Object.freeze({ documentBytes: 262144, layers: 200, dep
     dimension: 8192, pixels: 33554432, title: 160, projects: 1000, revisions: 1000,
     imageBytes: 8388608, assets: 128, assetBytes: 536870912 });
 exports.PROJECT_ASSET_PREFIX = '/api/create/project-assets/';
-//# sourceMappingURL=create-project-types.js.map

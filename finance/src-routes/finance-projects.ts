@@ -280,8 +280,16 @@ export async function patchFinanceProject(pool: QueryPool, sub: string, req: Req
   res.json(summary);
 }
 
-/** DELETE /projects/:id — delete a caller-owned project and all its lines and actuals. */
+/** Whether a destructive project request carries explicit confirmation (body confirm:true or ?confirm=true). */
+function hasProjectConfirm(req: Request): boolean {
+  const b = req.body as Record<string, unknown> | undefined;
+  const q = req.query as Record<string, unknown> | undefined;
+  return b?.confirm === true || q?.confirm === 'true' || q?.confirm === '1';
+}
+
+/** DELETE /projects/:id — delete a caller-owned project and all its lines and actuals (confirm required). */
 export async function deleteFinanceProject(pool: QueryPool, sub: string, req: Request, res: Response): Promise<void> {
+  if (!hasProjectConfirm(req)) { res.status(428).json({ error: 'confirm_required', message: 'Send confirm: true to delete a project.' }); return; }
   const projectId = String(req.params.id || '');
   if (!UUID_RE.test(projectId)) { res.status(404).json({ error: 'project_not_found' }); return; }
   const owned = (await pool.query(
@@ -379,8 +387,9 @@ export async function addFinanceProjectActual(pool: QueryPool, sub: string, req:
   res.status(201).json({ actual: actualFromRow(row), summary });
 }
 
-/** DELETE /projects/:id/actuals/:actualId — remove a recorded actual from a caller-owned project. */
+/** DELETE /projects/:id/actuals/:actualId — remove a recorded actual from a caller-owned project (confirm required). */
 export async function deleteFinanceProjectActual(pool: QueryPool, sub: string, req: Request, res: Response): Promise<void> {
+  if (!hasProjectConfirm(req)) { res.status(428).json({ error: 'confirm_required', message: 'Send confirm: true to delete a recorded actual.' }); return; }
   const projectId = String(req.params.id || '');
   const actualId = String(req.params.actualId || '');
   if (!UUID_RE.test(projectId) || !UUID_RE.test(actualId)) { res.status(404).json({ error: 'actual_not_found' }); return; }
@@ -410,7 +419,7 @@ function authed(
         res.status(409).json({ error: 'duplicate_project_slug', message: 'A project with that slug already exists.' });
         return;
       }
-      res.status(500).json({ error: 'finance_projects_error', message: (err as Error).message });
+      res.status(500).json({ error: 'finance_projects_error', message: 'Finance projects could not complete this request.' });
     }
   };
 }

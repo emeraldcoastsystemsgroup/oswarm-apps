@@ -1,5 +1,55 @@
 # Career Hunter — oshal app package
 
+## Failed applications triage toolbar & native CSV/JSON export (1.91.4)
+
+- **Owner-scoped Failed export (`lib/career-didnt-go-through-export.js`, `lib/career-didnt-go-through.js`, `authorization.yaml`):** Adds `GET /api/career-hunter/didnt-go-through/export` (plus Express `HEAD` parity, bound once to existing `career.read` in `authorization.yaml` -> `234/256` HTTP bindings) supporting `?format=csv|json&q=&action=&captcha=`. Streams formula-safe RFC-4180 CSV (neutralizing leading `=`, `+`, `-`, `@`, `\t`, `\r`) or credential-free JSON attachments (`Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `Content-Disposition: attachment`, exact `Content-Length`) with internal `runId` values stripped and only `http(s)` posting links kept.
+- **Pure-DOM triage toolbar (`tools/career-didnt-go-through-bar.js`, `tools/career-didnt-go-through.js`, `tools/career-job-lists.html`):** Mounts `#dgToolbar` above non-empty Failed lists with live search, next-step action filter, **Blocked by CAPTCHA** toggle chip, Clear button, and synchronized native `GET` **Download CSV** / **Download JSON** links (`>= 44px` touch targets, zero `innerHTML`, zero `URL.createObjectURL`, keeping toolbar focus across re-renders).
+- **Guards:** `tests/career-didnt-go-through-export.test.mjs`, `tests/career-didnt-go-through-export-browser.test.mjs` (`1440x900` desktop & `412x915` phone), plus existing `tests/career-didnt-go-through-browser.test.mjs`.
+
+## Application tracking ledger & formula-safe CSV/JSON export (1.91.3)
+
+- **Owner-scoped lifecycle export (`lib/career-application-lifecycle-export.js`, `lib/career-application-lifecycle-routes.js`, `lib/career-application-lifecycle.js`):** Adds `GET /api/career-hunter/applications/lifecycle/export` (plus Express `HEAD` parity, bound once to existing `career.read` in `authorization.yaml` -> `233/256` HTTP bindings) supporting `?format=csv|json&q=&status=&confirm=`. Streams formula-safe RFC-4180 CSV (neutralizing leading `=`, `+`, `-`, `@`, `\t`, `\r`) or credential-free JSON attachments (`Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `Content-Disposition: attachment`, exact `Content-Length`) with internal message IDs and prior board snapshots stripped.
+- **Pure-DOM Application tracking ledger (`tools/career-applications-tracking.html`, `tools/career-applications-tracking.js`):** Adds a searchable & filterable **Tracked applications** ledger panel with `>= 44px` controls, live query/status/confirmation filters, and synchronized native `GET` **Download CSV** / **Download JSON** attachment links (zero `innerHTML`, zero `URL.createObjectURL`).
+- **Guards:** `tests/career-application-lifecycle-export.test.mjs`, `tests/career-application-lifecycle-export-browser.test.mjs` (`1440x900` desktop & `412x915` phone).
+
+## My jobs active engine run & worker-unavailable surfacing (1.91.2)
+
+- **Pure-DOM run monitor (`tools/career-board-runs.js`, `tools/career-job-lists.html`, `tools/career-job-lists.js`):** Mounts `#engineRunPanel` on My jobs to poll `GET /api/career-hunter/runs` cleanly without idle clutter. Active runs (`running`, `cancelling`, `finishing`) surface with a `>= 44px` **Cancel run** button calling `POST /api/career-hunter/run/:runId/cancel` (or `POST /api/career-hunter/_runtime/runs/:runId/cancel` when `source === 'native'`); newest `failed` / `career-worker-unavailable` runs surface with honest guidance, **Open Settings**, **Check again**, and session-scoped per-run **Dismiss** controls (zero `innerHTML`, zero new HTTP bindings — `232/256` unchanged).
+- **Guards:** `tests/career-board-runs.test.mjs`, `tests/career-board-runs-browser.test.mjs` (`1440x900` desktop & `412x915` phone).
+
+## Unknown-page `seen` context on assisted runs & receipts (1.91.0)
+
+- **Sync & persistence (`lib/career-apply-sync.js`, `lib/career-apply-runs.js`):** Pairs with kernel PR #935 (`apply.reason.seen` and newest-first `apply.handBacks[].seen` on `GET /tickets/{id}/work`) to sanitize and preserve bounded zero-PII `WaitSeen` page context (query/fragment/userinfo-stripped `http(s)` URL `<= 300` chars, heading `<= 200` chars, up to 50 button/link labels with enabled state — zero form input values) across `live.reason.seen`, `live.handBacks[].seen`, closed receipt `handBacks[].seen`, and persisted `run.lastSeen` on paused, stopped, failed, and kernel-ended runs.
+- **Zero-`innerHTML` job page & receipt display (`tools/career-apply-assist.js`, `tools/career-application.js`, `tools/career-apply-receipt.js`):** Renders **Page Career saw** via pure DOM node construction (`mountSeen`, `renderNode`, `seenNode`, `replaceChildren`) on both the Job Application Send step (`#assistSeen`) and the closed receipt (`#applyReceipt` on Job Application and Submission Activity), with safe `http(s)` links, `>= 44px` touch targets, and zero horizontal overflow at `412x915` phone and `1440x900` desktop.
+- **Guards:** `tests/career-unknown-page-seen.test.mjs`, `tests/career-unknown-page-seen-browser.test.mjs` (`1440x900` desktop & `412x915` phone).
+
+## Complete kernelWriteRule pre-refusal & post-write audit (1.90.0)
+
+- **Submission queue & evidence resolution (`lib/career-submission-cancel.js`, `lib/career-submission-routes.js`, `lib/career-submission-native.js`, `lib/career-submission-resolution.js`):** `POST /submission-queue/:id/cancel` marks `err.kept = true` whenever synced state or the `status: 'unknown'` safety lock was written and responds HTTP `200` (`{ ok: false, refused: true, error, code }`) so the kernel preserves the safety write while pure 404/409 refusals write zero bytes; `approve()` validates packet byte size before `queue.enqueue()`, `retainPicture()` validates every PNG header and SHA-256 digest in memory before writing any file, and post-approval cover-letter persistence is guarded cleanly.
+- **Answers to review, Apply batch, Regenerate & Workflow (`lib/career-answers-review-routes.js`, `lib/career-apply-batch-routes.js`, `lib/career-regenerate-routes.js`, `lib/career-workflow-routes.js`):** Post-commit follow-ups (`review.ready`, `carryOut`, trailing `shownFor().view()`, partial-batch errors, trailing `advance()`, `forMeStep.step()`, and `prepareSaved()`) degrade cleanly under HTTP `200` instead of returning `>= 400` and discarding committed store writes.
+- **Board & application routes (`src-routes/career-board-routes.ts`, `src-routes/career-application-routes.ts` & compiled `routes/*.js`):** `POST /jobs/:id/generate` pre-checks `careerRunInFlight` and restores `job-board-state.json` & `experience-choice.json` if engine start is refused; `POST /jobs/:id/status` isolates post-commit follow-ups in non-fatal `try/catch`; `POST /applications/:postingId/applied` and `/deny` commit PostgreSQL `updateApplicationState` before local SQLite `setSignalStatus`.
+- **Guard:** `tests/career-kernel-write-rule-190.test.mjs` (alongside `tests/career-kernel-write-rule-188.test.mjs` and `tests/career-kernel-write-rule-browser.test.mjs`).
+
+## Retire legacy unserved Mobile page (1.89.0)
+
+- Removed the legacy unserved `tools/career-mobile.html` standalone shell and its retired test suites (`tests/career-mobile-screen.test.mjs`, `tests/career-mobile-score.test.mjs`), keeping `GET /api/career-hunter/mobile` handing off cleanly to `/api/career-hunter/board-native?view=matches` (where `tools/career-match-deck.js` provides the active phone swipe deck inside the shared Career frame).
+- Updated `tests/board-surface.test.mjs`, `tests/resume-preview.test.mjs`, `tests/career-salary-parser.test.mjs`, `tests/career-words.test.mjs`, `tests/career-frame.test.mjs`, `tests/browser/career-theme-fixture.mjs`, `tests/browser/career-swipe-deck-proof.mjs`, and `tests/test-lab.yaml` so every HTML page under `tools/` loads `career-frame.js` cleanly with zero retired Mobile registrations.
+- **Guard:** `tests/career-mobile-retired-189.test.mjs` (`1440x900` desktop & `412x915` phone).
+
+## Zero pre-refusal writes & honest failure copy (1.88.0)
+
+- **Zero disk mutations before `POST /apply-runs` refusals:** `lib/career-apply-runs.js` (`checkInputBytes`, `assertCanApprove`, pre-`makeRoom` capacity check) and `lib/career-apply-routes.js` (`recordApproval`) validate packet byte limits (`packet_too_large`), active run conflicts (`run_conflict`), and run capacity (`runs_full`) before persisting any cover-letter date update, approval state, or archive move.
+- **Honest 500/503 catch responses:** `lib/career-apply-routes.js`, `lib/career-submission-routes.js`, `src-routes/career-recruiter-outreach-routes.ts` (`routes/career-recruiter-outreach-routes.js`), and `src-routes/career-artifacts.ts` (`routes/career-artifacts.js`) now explicitly state that nothing from a failed request was saved rather than implying partial writes or intents were retained under the kernel's 400+ write rule.
+- **Guards:** `tests/career-kernel-write-rule-188.test.mjs`, `tests/career-kernel-write-rule-browser.test.mjs` (`1440x900` desktop & `412x915` phone).
+
+## Assisted-run & application-mail reliability (1.87.0)
+
+- **Persisted unread-posting note:** `lib/career-apply-runs.js` persists `postingNote` on the run record at `approve()` and `goOn()` (clearing it when a later check reads open), and `tools/career-apply-assist.js` reads `run.postingNote` so the unread-posting notice survives full job-page reloads.
+- **Kernel-ended ticket sync:** `lib/career-apply-sync.js` (`endedWithTicket`) transitions a run whose kernel ticket ended `completed` without a v2 receipt out of `waiting` in one sync, surfacing the kernel's own words (`kernelEndReason`), while still returning `503 result_unavailable` when a ticket remains open.
+- **Resilient application & recruiter mail scans:** `lib/career-email-scan.js` skips permanently oversized (`413` / 4 MiB egress limit) single messages immediately and other non-auth/non-429/non-timeout single-message failures after 3 consecutive retries into `skippedMessages` (`skippedCount`), allowing newer employer replies to continue filing; `lib/career-inbound-mail.js` paginates across outage backlogs via `nextPageToken` and advances `after` only once every source drains all pages.
+- **Reconciliation timing & visible failure surfacing:** `POST /jobs/updates/check` (`src-routes/career-board-routes.ts` / `routes/career-board-routes.js`) logs and returns `timing` (`reconciliationMs`, `mailCheckMs`, `mailBudgetRemainingMs`, `totalMs`); `tools/career-board.html` (`#mailMonitor[data-alert="true"]`) and `tools/career-today.js` surface failed mail checks and skipped message counts visibly even when earlier replies exist.
+- **Guards:** `tests/career-run-and-mail-reliability.test.mjs`, `tests/career-run-and-mail-reliability-browser.test.mjs` (`1440x900` desktop & `412x915` phone).
+
 ## Current guides and intended buyers (1.60.9)
 
 With saved-job preparation off, Prepare application records the selected job once and opens its tailoring workspace.

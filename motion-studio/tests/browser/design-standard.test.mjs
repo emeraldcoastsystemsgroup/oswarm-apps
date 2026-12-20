@@ -62,7 +62,7 @@ test('a blank composition opens with Add layer as its one primary; + Add holds l
  assert.equal(await page.locator('.ef-panes').isVisible(),false,'no Navigation / Properties / Concierge band above the work');
  await press(page.getByRole('button',{name:'Add layer',exact:true}));
  const menu=page.locator('dialog[open] [role=menu]');await menu.waitFor();
- assert.deepEqual((await menu.locator('[role=menuitem]').allTextContents()).map(text=>text.trim()),['Text','Shape','Solid','Photo…','Video…','Audio…','Camera or light…']);
+ assert.deepEqual((await menu.locator('[role=menuitem]').allTextContents()).map(text=>text.trim()),['Text','Shape','Solid','Null object','Photo…','Video…','Audio…','Camera or light…']);
  const planned=await menu.locator('[data-ds-not-yet]').count();
  assert.equal(planned,0,'RP-MOT-01 placeholders are replaced by live Video… and Audio…');
  assert.equal(await page.locator('[data-ds-backlog="RP-ALL-01"]').count(),0,'no duplicate greyed RP-ALL-01 Summarize placeholder');
@@ -155,13 +155,17 @@ test('Motion Export shows only the selected composition’s render', async t => 
  const projectMenu = page.getByRole('button', { name: /^Composition:/ });
  const jobId = '00000000-0000-4000-8000-000000000023';
  let source;
+ const renders = [];
  await page.route('**/render-jobs', route => {
+  if (route.request().method() === 'GET') return route.fulfill({ json: { jobs: renders } });
   source = route.request().postDataJSON();
-  return route.fulfill({ json: { render: {
+  const render = {
    id: jobId, project: source.project, revision: source.revision, compId: source.compId,
    documentSha256: 'f'.repeat(64), format: 'mp4', state: 'failed',
    frames: 3, completedFrames: 0, maxSide: 320, error: 'motion_export_timeout',
-  } } });
+  };
+  renders.push(render);
+  return route.fulfill({ json: { render } });
  });
  const openExport = () => press(page.getByRole('button', { name: 'Render', exact: true }));
  const closeExport = () => press(exportDialog.getByRole('button', { name: 'Done', exact: true }));
@@ -175,6 +179,7 @@ test('Motion Export shows only the selected composition’s render', async t => 
  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Independent export');
  await addText(page, press);
  await openExport();
+ await page.waitForFunction(() => !document.getElementById('renderStart').disabled);
  assert.equal(await exportDialog.getByText(new RegExp(jobId)).count(), 0);
  assert.equal(await exportDialog.getByRole('link', { name: 'Open rendered source revision' }).count(), 0);
  assert.equal(await exportDialog.getByRole('button', { name: 'Start render', exact: true }).isEnabled(), true);
@@ -270,6 +275,16 @@ test('with a composition saved the first screen is the list, newest first, with 
  await press(page.getByRole('button',{name:'+ New',exact:true}));await home.waitFor({state:'hidden'});assert.deepEqual(await primaries(page),['Add layer']);
  await press(page.locator('.motion-doc'));await press(page.getByRole('menuitem',{name:'Open…',exact:true}));await press(page.locator('dialog[open] .motion-home-row').first());
  await page.locator('#revision').filter({hasText:'revision 2'}).waitFor();assert.equal(await page.locator('#timeline .motion-row-name').count(),1);
+});
+
+test('desktop skin: + New sits at the right of the Your compositions heading row and the names are 12px',{timeout:180000},async t=>{
+ const {page,press}=await open(t,{viewport:{width:1440,height:900}});await addText(page,press);
+ await page.reload();await page.locator('.ef-shell').waitFor();const home=page.locator('.motion-home');await home.waitFor();
+ const got=await page.evaluate(()=>{const box=s=>{const b=document.querySelector(s).getBoundingClientRect();return{y:Math.round(b.y),right:Math.round(b.right),bottom:Math.round(b.bottom)};};
+  return{home:box('.motion-home'),head:box('.motion-home>h2'),add:box('.motion-new'),row:getComputedStyle(document.querySelector('.motion-home-row')).fontSize};});
+ assert.ok(Math.abs(got.add.y-got.head.y)<=8&&got.home.right-got.add.right<=24,'+ New is in the heading row at its right '+JSON.stringify(got));
+ assert.ok(got.add.bottom<200,'not at the window\'s bottom right '+JSON.stringify(got.add));
+ assert.equal(got.row,'12px','a composition name is 12px');
 });
 
 test('a lost Undo reply keeps one restore key and recovers the actual saved revision',{timeout:90000},async t=>{

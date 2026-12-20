@@ -444,6 +444,7 @@ function runImmersive(view) {
   const g = kitGlobals(view), wired = [], documentListeners = [];
   g.$ = (id) => { wired.push(id); return { classList: { contains: () => false }, addEventListener() {} }; };
   g.document = { addEventListener: (name) => documentListeners.push(name), querySelectorAll: () => [] };
+  g.MutationObserver = class { observe() {} disconnect() {} };
   vm.runInNewContext(read('ui/table-immersive.js'), g, { filename: 'table-immersive.js' });
   return { wired, documentListeners };
 }
@@ -470,8 +471,8 @@ test('under the family view the tabletop starts nothing; without the view, or wi
   const voice = { listeners: ['pointerdown', 'touchstart', 'keydown', 'click'], removed: ['dnd-voice', 'dnd-device-voice'] };
   assert.deepEqual([runVoice(null), runVoice(undefined)], [voice, voice]);
   assert.deepEqual(runImmersive('family'), { wired: [], documentListeners: [] });
-  // The HUD's More menu (UX audit 2026-11-06) is wired first: its menu, its button, an outside press and Escape.
-  const immersive = { wired: ['moreMenu', 'moreBtn', 'moreBtn', 'fullscreenBtn', 'storyBtn'], documentListeners: ['pointerdown', 'keydown', 'fullscreenchange', 'keydown'] };
+  // The HUD's More menu (UX audit 2026-11-06) and stage presentation-focus observer wire before fullscreen/story.
+  const immersive = { wired: ['moreMenu', 'moreBtn', 'moreBtn', 'stage', 'fullscreenBtn', 'storyBtn'], documentListeners: ['pointerdown', 'keydown', 'fullscreenchange', 'keydown'] };
   assert.deepEqual([runImmersive(null), runImmersive(undefined)], [immersive, immersive]);
   assert.deepEqual(await runScreens('family'), { reads: [], frames: 0, narrator: 0, listeners: ['resize'] }, 'no boot read, animation loop, narrator status or glitch banner');
   const full = { reads: ['/content'], frames: 1, narrator: 1, listeners: ['resize', 'error'] };

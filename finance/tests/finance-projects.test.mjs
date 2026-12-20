@@ -331,13 +331,18 @@ test('full route lifecycle, cross-project lineId refusal, invalid source 400, an
   assert.equal((await invoke('POST /projects/:id/lines', { sub: 'owner-b', params: { id: projectId }, body: { name: 'Injected', budgetCents: 100 } })).statusCode, 404);
   assert.equal((await invoke('PATCH /projects/:id/lines/:lineId', { sub: 'owner-b', params: { id: projectId, lineId: emailLineId }, body: { budgetCents: 1 } })).statusCode, 404);
   assert.equal((await invoke('POST /projects/:id/actuals', { sub: 'owner-b', params: { id: projectId }, body: { source: 'manual', amountCents: 500, occurredOn: '2026-11-22' } })).statusCode, 404);
-  assert.equal((await invoke('DELETE /projects/:id/actuals/:actualId', { sub: 'owner-b', params: { id: projectId, actualId: act1.body.actual.actualId } })).statusCode, 404);
-  assert.equal((await invoke('DELETE /projects/:id', { sub: 'owner-b', params: { id: projectId } })).statusCode, 404);
+  assert.equal((await invoke('DELETE /projects/:id/actuals/:actualId', { sub: 'owner-b', params: { id: projectId, actualId: act1.body.actual.actualId }, body: { confirm: true } })).statusCode, 404);
+  assert.equal((await invoke('DELETE /projects/:id', { sub: 'owner-b', params: { id: projectId }, body: { confirm: true } })).statusCode, 404);
+
+  // Confirm gate blocks unconfirmed destructive deletes (ADR-233)
+  assert.equal((await invoke('DELETE /projects/:id/actuals/:actualId', { sub: 'owner-a', params: { id: projectId, actualId: act1.body.actual.actualId } })).statusCode, 428);
+  assert.equal((await invoke('DELETE /projects/:id', { sub: 'owner-a', params: { id: projectId } })).statusCode, 428);
 
   // Owner A removes one actual -> totalActualCents drops cleanly
   const delAct = await invoke('DELETE /projects/:id/actuals/:actualId', {
     sub: 'owner-a',
     params: { id: projectId, actualId: act1.body.actual.actualId },
+    body: { confirm: true },
   });
   assert.equal(delAct.statusCode, 200);
   assert.equal(delAct.body.summary.totalActualCents, 12500);
@@ -352,7 +357,7 @@ test('full route lifecycle, cross-project lineId refusal, invalid source 400, an
   assert.equal(patchedProj.statusCode, 200);
   assert.equal(patchedProj.body.project.status, 'completed');
 
-  const delProj = await invoke('DELETE /projects/:id', { sub: 'owner-a', params: { id: projectId } });
+  const delProj = await invoke('DELETE /projects/:id', { sub: 'owner-a', params: { id: projectId }, body: { confirm: true } });
   assert.equal(delProj.statusCode, 200);
   assert.equal((await invoke('GET /projects/:id/summary', { sub: 'owner-a', params: { id: projectId } })).statusCode, 404);
 });

@@ -15,6 +15,7 @@ import {
   EducationAccessError,
   resolveAuthedStudent,
 } from './education-access';
+import { handleAssignmentsExportView, type AssignmentRow } from './education-assignments-export';
 
 const logger = createChildLogger({ module: 'education-assignment-routes' });
 
@@ -28,36 +29,54 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : 'Unexpected assignment error';
 }
 
+async function queryActorAssignments(
+  ctx: AppContext,
+  req: Request,
+  classId: string,
+  status?: string,
+): Promise<AssignmentRow[]> {
+  const actor = await resolveAuthedStudent(req, ctx.pool);
+  const params: unknown[] = [actor.studentId];
+  let sql = `SELECT a.assignment_id, a.class_id, a.title, a.description,
+      a.assignment_type, a.due_date, a.source_lecture_date, a.resources,
+      a.status, a.created_at, c.name as class_name
+    FROM lm_assignments a
+    JOIN lm_classes c ON a.class_id = c.class_id
+    JOIN lm_students viewer ON viewer.student_id = $1 AND viewer.tenant_id = c.tenant_id
+    WHERE (viewer.role = 'admin'
+      OR (viewer.role = 'teacher' AND c.teacher_student_id = viewer.student_id)
+      OR EXISTS (
+      SELECT 1 FROM lm_enrollments membership
+       WHERE membership.class_id = c.class_id
+         AND membership.student_id = viewer.student_id
+         AND membership.tenant_id = c.tenant_id
+    ))`;
+  if (classId) {
+    await assertClassAccess(ctx.pool, actor, classId);
+    params.push(classId);
+    sql += ` AND a.class_id = $${params.length}`;
+  }
+  if (status) {
+    params.push(status);
+    sql += ` AND a.status = $${params.length}`;
+  }
+  const result = await ctx.pool.query(`${sql} ORDER BY a.due_date ASC NULLS LAST`, params);
+  return result.rows as AssignmentRow[];
+}
+
 async function listAssignments(ctx: AppContext, req: Request, res: Response): Promise<void> {
+  const handled = await handleAssignmentsExportView(req, res, {
+    listActorAssignments: (r, classId) => queryActorAssignments(ctx, r, classId),
+    sendAccessError,
+    errorMessage,
+    logger,
+  });
+  if (handled) return;
   try {
-    const actor = await resolveAuthedStudent(req, ctx.pool);
-    const params: unknown[] = [actor.studentId];
-    let sql = `SELECT a.assignment_id, a.class_id, a.title, a.description,
-        a.assignment_type, a.due_date, a.source_lecture_date, a.resources,
-        a.status, a.created_at, c.name as class_name
-      FROM lm_assignments a
-      JOIN lm_classes c ON a.class_id = c.class_id
-      JOIN lm_students viewer ON viewer.student_id = $1 AND viewer.tenant_id = c.tenant_id
-      WHERE (viewer.role = 'admin'
-        OR (viewer.role = 'teacher' AND c.teacher_student_id = viewer.student_id)
-        OR EXISTS (
-        SELECT 1 FROM lm_enrollments membership
-         WHERE membership.class_id = c.class_id
-           AND membership.student_id = viewer.student_id
-           AND membership.tenant_id = c.tenant_id
-      ))`;
-    if (req.query.classId) {
-      const classId = String(req.query.classId);
-      await assertClassAccess(ctx.pool, actor, classId);
-      params.push(classId);
-      sql += ` AND a.class_id = $${params.length}`;
-    }
-    if (req.query.status) {
-      params.push(req.query.status);
-      sql += ` AND a.status = $${params.length}`;
-    }
-    const result = await ctx.pool.query(`${sql} ORDER BY a.due_date ASC NULLS LAST`, params);
-    res.json({ assignments: result.rows });
+    const classId = req.query.classId ? String(req.query.classId) : '';
+    const status = req.query.status ? String(req.query.status) : undefined;
+    const assignments = await queryActorAssignments(ctx, req, classId, status);
+    res.json({ assignments });
   } catch (err) {
     if (sendAccessError(res, err)) return;
     logger.error({ err }, 'Failed to list assignments');

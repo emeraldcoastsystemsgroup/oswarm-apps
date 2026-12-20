@@ -31,10 +31,17 @@ bindings:
   http:
     - { id: studio, method: GET, path: /ui, allOf: [app.open] }
     - { id: studio-photo-upload-script, method: GET, path: /ui/photo-upload.mjs, allOf: [app.open] }
+    - { id: studio-models-export-script, method: GET, path: /ui/models-export.mjs, allOf: [app.open] }
     - { id: summary, method: GET, path: /, allOf: [lora.read] }
     - { id: characters-read, method: GET, path: /characters, allOf: [lora.read] }
     - { id: worker-read, method: GET, path: /worker, allOf: [lora.read] }
     - { id: models-read, method: GET, path: /models, allOf: [lora.read] }
+    - { id: models-summary-read, method: GET, path: /models/summary, allOf: [lora.read] }
+    - { id: models-summary-head, method: HEAD, path: /models/summary, allOf: [lora.read] }
+    - { id: models-export-csv, method: GET, path: /models/export.csv, allOf: [lora.read] }
+    - { id: models-export-csv-head, method: HEAD, path: /models/export.csv, allOf: [lora.read] }
+    - { id: models-export-json, method: GET, path: /models/export.json, allOf: [lora.read] }
+    - { id: models-export-json-head, method: HEAD, path: /models/export.json, allOf: [lora.read] }
     - { id: scorecard-read, method: GET, path: /scorecard, allOf: [lora.read] }
     - { id: cell-image-read, method: GET, path: /cell-image, allOf: [lora.read] }
     - { id: editor-contract, method: GET, path: /editor-contract, allOf: [lora.read] }

@@ -66,6 +66,11 @@ REQUEST_TIMEOUT = float(os.environ.get("JOBHUNTER_TIMEOUT", "20"))
 # Minimum seconds between requests to the SAME host (per-host rate limit).
 PER_HOST_DELAY = float(os.environ.get("JOBHUNTER_DELAY", "1.0"))
 MAX_RETRIES = int(os.environ.get("JOBHUNTER_RETRIES", "3"))
+# Minimum seconds between requests to ANY Workday tenant: Workday refuses ("429") by its own data centres, not by
+# tenant, so every *.myworkdayjobs.com host shares one pace.
+WORKDAY_DELAY = float(os.environ.get("JOBHUNTER_WORKDAY_DELAY", "1.0"))
+# The longest extra wait a run of refusals adds to a host's pace, and the longest Retry-After honoured.
+MAX_REFUSAL_PACE = float(os.environ.get("JOBHUNTER_MAX_REFUSAL_PACE", "30"))
 
 # ── AI auth (score / enrich / apply) ─────────────────────────────────────────
 # Auto-detected, in priority order:

@@ -54,6 +54,7 @@ var __importStar = (this && this.__importStar) || (function () {
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ensureScheduledPostsSchema = ensureScheduledPostsSchema;
+exports.runDuePosts = runDuePosts;
 exports.startScheduledPostExecutor = startScheduledPostExecutor;
 exports.createCalendarRoutes = createCalendarRoutes;
 const express_1 = require("express");
@@ -65,6 +66,7 @@ const database_1 = require("@/shared/services/database");
 const request_identity_1 = require("@/shared/services/database/request-identity");
 // Reuse the SAME sanctioned publish path Compose exposes — never fork the publisher.
 const switchboard_compose_routes_1 = require("./switchboard-compose-routes");
+const switchboard_publish_policy_1 = require("./switchboard-publish-policy");
 /** Load-time-only fallback for frameworks predating ctx.appPackageDir (D10). */
 const LOAD_TIME_PACKAGE_DIR = process.env.OSHAL_APP_PACKAGE_DIR || '';
 const logger = (0, logger_1.createChildLogger)({ module: 'switchboard-calendar-routes' });
@@ -101,15 +103,20 @@ function toIsoOrNull(v) {
     return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 /** Map a DB row to the camelCase wire shape the surface consumes. */
-function mapPost(r) {
+function mapPost(r, approval) {
+    const platform = String(r.platform ?? '');
+    const body = String(r.body ?? '');
+    const approved = (0, switchboard_publish_policy_1.isApprovalCurrent)(approval, platform, body);
     return {
         postId: r.post_id,
         workspaceId: r.workspace_id ?? null,
-        platform: r.platform,
-        body: r.body,
+        platform,
+        body,
         mediaRef: r.media_ref ?? null,
         scheduledAt: r.scheduled_at,
         status: r.status,
+        approved,
+        approvedAt: approved && approval ? approval.approvedAt : null,
         createdAt: r.created_at,
         updatedAt: r.updated_at,
     };
@@ -259,7 +266,8 @@ function registerList(router, ctx) {
         }
         try {
             const rows = (await ctx.pool.query(built.sql, built.vals)).rows;
-            res.json({ posts: rows.map(mapPost) });
+            const approvals = await (0, switchboard_publish_policy_1.readPostApprovals)(ctx.pool, rows.map((r) => String(r.post_id)));
+            res.json({ posts: rows.map((r) => mapPost(r, approvals.get(String(r.post_id)))) });
         }
         catch (err) {
             logger.error({ err }, 'Calendar posts list failed');
@@ -330,10 +338,51 @@ function registerUpdate(router, ctx) {
                 res.status(404).json({ error: 'post not found' });
                 return;
             }
+            const rawBody = (req.body || {});
+            if (rawBody.body !== undefined || rawBody.platform !== undefined || rawBody.status === 'draft' || rawBody.status === 'needs_approval') {
+                await (0, switchboard_publish_policy_1.clearPostApproval)(ctx.pool, sub, id);
+            }
             res.json({ ok: true });
         }
         catch (err) {
             logger.error({ err }, 'Calendar post update failed');
+            res.status(502).json({ error: err.message });
+        }
+    });
+}
+/** POST /posts/:id/approve — pre-approve a scheduled post bound to its exact current copy and platform. */
+function registerApprove(router, ctx) {
+    router.post('/posts/:id/approve', async (req, res) => {
+        const sub = callerSub(req);
+        if (!sub) {
+            res.status(401).json({ error: 'not_authenticated' });
+            return;
+        }
+        const id = String(req.params.id);
+        if (!UUID_RE.test(id)) {
+            res.status(404).json({ error: 'post not found' });
+            return;
+        }
+        try {
+            const found = (await ctx.pool.query('SELECT post_id, workspace_id, platform, body, media_ref, scheduled_at, status, created_at, updated_at FROM oshal_switchboard_scheduled_posts WHERE user_sub = $1 AND post_id = $2', [sub, id])).rows[0];
+            if (!found) {
+                res.status(404).json({ error: 'post not found' });
+                return;
+            }
+            if (found.status === 'published') {
+                res.status(409).json({ error: 'already_published' });
+                return;
+            }
+            const approval = await (0, switchboard_publish_policy_1.recordPostApproval)(ctx.pool, sub, id, String(found.platform), String(found.body));
+            let nextStatus = String(found.status);
+            if (nextStatus === 'needs_approval' || nextStatus === 'draft') {
+                await ctx.pool.query("UPDATE oshal_switchboard_scheduled_posts SET status = 'scheduled', updated_at = now() WHERE user_sub = $1 AND post_id = $2", [sub, id]);
+                nextStatus = 'scheduled';
+            }
+            res.json({ ok: true, post: mapPost({ ...found, status: nextStatus }, approval) });
+        }
+        catch (err) {
+            logger.error({ err }, 'Calendar post approve failed');
             res.status(502).json({ error: err.message });
         }
     });
@@ -352,6 +401,7 @@ function registerDelete(router, ctx) {
             return;
         }
         try {
+            await (0, switchboard_publish_policy_1.clearPostApproval)(ctx.pool, sub, id);
             const r = await ctx.pool.query('DELETE FROM oshal_switchboard_scheduled_posts WHERE user_sub = $1 AND post_id = $2', [sub, id]);
             res.json({ ok: true, removed: r.rowCount || 0 });
         }
@@ -361,41 +411,68 @@ function registerDelete(router, ctx) {
         }
     });
 }
-// ── Scheduled-post executor (ADR-113) ─────────────────────────────────────────
-// Publishes DUE posts (status='scheduled', scheduled_at<=now) via the SAME path Compose uses.
-// OFF by default (SWITCHBOARD_PUBLISH_EXECUTOR) — pushing to live social accounts is outward-facing,
-// so an operator must arm it explicitly; until then scheduled posts simply wait (publishable by hand
-// from Compose). Runs under runWithSystemIdentity so it can see + update the owner-RLS table across
-// all users. A failed attempt lands as status='failed' (won't re-fire) with the error recorded.
-/** True when the operator has armed automatic scheduled publishing. */
+// ── Scheduled-post executor (ADR-113 + Marketing Suite P3 dual opt-in) ────────
+// Publishes DUE posts (status='scheduled', scheduled_at<=now) via Compose's publishTo ONLY when:
+//   1. Deployment switch SWITCHBOARD_PUBLISH_EXECUTOR is ON, AND
+//   2. The owning user has explicitly opted in (oshal_switchboard_publish_policy.scheduled_publish_opt_in = TRUE), AND
+//   3. The exact platform + body copy is pre-approved (oshal_switchboard_post_approvals SHA-256 match).
+/** True when the operator has armed automatic scheduled publishing at the deployment level. */
 function executorEnabled() {
-    return ['1', 'true', 'yes'].includes((process.env.SWITCHBOARD_PUBLISH_EXECUTOR || '').trim().toLowerCase());
+    return (0, switchboard_publish_policy_1.isDeploymentExecutorArmed)();
 }
 let executorStarted = false;
-/** Publish every post that is due now (trusted-operator background context). */
-async function runDuePosts(ctx) {
+/** Publish every due post whose deployment switch, owner opt-in, and content pre-approval are all active. */
+async function runDuePosts(ctx, env = process.env) {
+    const deploymentArmed = (0, switchboard_publish_policy_1.isDeploymentExecutorArmed)(env);
+    const summary = { deploymentArmed, considered: 0, published: 0, skippedOwnerOptOut: 0, skippedUnapproved: 0, failed: 0 };
+    if (!deploymentArmed)
+        return summary;
     await (0, request_identity_1.runWithSystemIdentity)(async () => {
         const due = (await ctx.pool.query(`SELECT post_id, user_sub, platform, body, media_ref FROM oshal_switchboard_scheduled_posts
        WHERE status = 'scheduled' AND scheduled_at <= now() ORDER BY scheduled_at LIMIT 25`)).rows;
+        summary.considered = due.length;
+        if (!due.length)
+            return;
+        const optedIn = await (0, switchboard_publish_policy_1.readOptedInOwners)(ctx.pool, due.map((p) => p.user_sub));
+        const approvals = await (0, switchboard_publish_policy_1.readPostApprovals)(ctx.pool, due.map((p) => p.post_id));
         for (const p of due) {
-            try {
-                // The post's attached image goes with it on the same path Compose uses (never dropped).
-                const r = (await (0, switchboard_compose_routes_1.publishTo)(ctx, p.user_sub, p.platform, p.body, p.media_ref));
-                if (r.ok) {
-                    await ctx.pool.query("UPDATE oshal_switchboard_scheduled_posts SET status='published', published_at=now(), attempts=attempts+1, updated_at=now() WHERE post_id=$1", [p.post_id]);
-                    logger.info({ postId: p.post_id, platform: p.platform }, 'Scheduled post published');
-                }
-                else {
-                    await ctx.pool.query("UPDATE oshal_switchboard_scheduled_posts SET status='failed', publish_error=$2, attempts=attempts+1, updated_at=now() WHERE post_id=$1", [p.post_id, String(r.error || r.message || 'publish failed').slice(0, 500)]);
-                    logger.warn({ postId: p.post_id, platform: p.platform, error: r.error }, 'Scheduled post publish failed');
-                }
+            const gate = (0, switchboard_publish_policy_1.evaluateScheduledPublishGate)({
+                deploymentArmed,
+                ownerOptIn: optedIn.has(p.user_sub),
+                approved: (0, switchboard_publish_policy_1.isApprovalCurrent)(approvals.get(p.post_id), p.platform, p.body),
+            });
+            if (!gate.allowed) {
+                if (gate.reason === 'owner_opt_in_disabled')
+                    summary.skippedOwnerOptOut++;
+                else if (gate.reason === 'post_not_approved')
+                    summary.skippedUnapproved++;
+                continue;
             }
-            catch (err) {
-                await ctx.pool.query("UPDATE oshal_switchboard_scheduled_posts SET status='failed', publish_error=$2, attempts=attempts+1, updated_at=now() WHERE post_id=$1", [p.post_id, err.message.slice(0, 500)]).catch(() => undefined);
-                logger.error({ err, postId: p.post_id }, 'Scheduled post executor error');
-            }
+            await publishOneDuePost(ctx, p, summary);
         }
     });
+    return summary;
+}
+async function publishOneDuePost(ctx, p, summary) {
+    try {
+        // The post's attached image goes with it on the same path Compose uses (never dropped).
+        const r = (await (0, switchboard_compose_routes_1.publishTo)(ctx, p.user_sub, p.platform, p.body, p.media_ref));
+        if (r.ok) {
+            await ctx.pool.query("UPDATE oshal_switchboard_scheduled_posts SET status='published', published_at=now(), attempts=attempts+1, updated_at=now() WHERE post_id=$1", [p.post_id]);
+            summary.published++;
+            logger.info({ postId: p.post_id, platform: p.platform }, 'Scheduled post published');
+        }
+        else {
+            await ctx.pool.query("UPDATE oshal_switchboard_scheduled_posts SET status='failed', publish_error=$2, attempts=attempts+1, updated_at=now() WHERE post_id=$1", [p.post_id, String(r.error || r.message || 'publish failed').slice(0, 500)]);
+            summary.failed++;
+            logger.warn({ postId: p.post_id, platform: p.platform, error: r.error }, 'Scheduled post publish failed');
+        }
+    }
+    catch (err) {
+        await ctx.pool.query("UPDATE oshal_switchboard_scheduled_posts SET status='failed', publish_error=$2, attempts=attempts+1, updated_at=now() WHERE post_id=$1", [p.post_id, err.message.slice(0, 500)]).catch(() => undefined);
+        summary.failed++;
+        logger.error({ err, postId: p.post_id }, 'Scheduled post executor error');
+    }
 }
 /**
  * @description Start the scheduled-post executor loop (once per process). No-op unless armed via
@@ -413,7 +490,9 @@ function startScheduledPostExecutor(ctx) {
     executorStarted = true;
     const intervalMs = Math.max(30_000, Number(process.env.SWITCHBOARD_PUBLISH_INTERVAL_MS) || 60_000);
     logger.info({ intervalMs }, 'Scheduled-post executor armed');
-    setInterval(() => { runDuePosts(ctx).catch((err) => logger.error({ err }, 'Scheduled-post executor tick failed')); }, intervalMs);
+    const timer = setInterval(() => { runDuePosts(ctx).catch((err) => logger.error({ err }, 'Scheduled-post executor tick failed')); }, intervalMs);
+    if (typeof timer.unref === 'function')
+        timer.unref();
 }
 /**
  * @description Builds the Switchboard Content Calendar router. Serves the week-grid surface and
@@ -426,13 +505,16 @@ function createCalendarRoutes(ctx) {
     const router = (0, express_1.Router)();
     const assetRoot = ctx.appPackageDir ? path.join(ctx.appPackageDir, 'tools') : path.join(LOAD_TIME_PACKAGE_DIR, 'tools');
     ensureScheduledPostsSchema(ctx.pool).catch((err) => logger.error({ err }, 'Failed to ensure switchboard scheduled_posts schema'));
+    (0, switchboard_publish_policy_1.ensurePublishPolicySchema)(ctx.pool).catch((err) => logger.error({ err }, 'Failed to ensure switchboard publish_policy schema'));
     startScheduledPostExecutor(ctx);
     // Surface: the week-grid Content Calendar.
     router.get('/', servePage(assetRoot, 'switchboard-calendar.html'));
-    // Data: the scheduled-post CRUD (all caller-scoped, owner-RLS + explicit user_sub filter).
+    // Data: per-owner scheduled-publishing opt-in policy & pre-approved scheduled-post CRUD.
+    (0, switchboard_publish_policy_1.registerPublishPolicyRoutes)(router, ctx);
     registerList(router, ctx);
     registerCreate(router, ctx);
     registerUpdate(router, ctx);
+    registerApprove(router, ctx);
     registerDelete(router, ctx);
     return router;
 }

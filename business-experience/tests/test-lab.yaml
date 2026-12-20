@@ -118,3 +118,47 @@ cases:
     limits:
       timeoutMs: 110000
     installation: never
+  - id: experience-hardening
+    name: Fail-closed Business experience authorization, readiness root, security headers, and catalog closure
+    purpose: '1.0.8: verify authorizeExperienceAccess fails closed on malformed inputs, fail-closed GET/HEAD / readiness root, 403 caller_override_refused across all 12 override headers, strict query allowlists (400), RFC-9110 405 + Allow: GET, HEAD, exact UTF-8 Content-Length HEAD parity, and <= 256 bindings.http closure.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/experience-hardening.test.cjs
+    expected:
+      - authorizeExperienceAccess returns true only for active own-scope callers with empty fields and returns false without throwing on malformed inputs.
+      - GET and HEAD /, /app, /assets/config.js, and /assets/homebase.css emit Cache-Control private no-store, X-Content-Type-Options nosniff, and exact UTF-8 Content-Length parity; 12 caller-override headers return 403; invalid queries return 400; non-read methods return 405 with Allow GET, HEAD; tampered roots fail closed with 503.
+      - Business and member catalogs stay <= 256 bindings.http and all featured apps belong to dependencies.required.apps.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: experience-surface-browser
+    name: Business experience accessibility, mobile touch targets, and asset delivery E2E in Chromium
+    purpose: '1.0.8: verify Business assets served by compiled routes/experience.js render cleanly in headless Chromium at 1440x900 desktop and 412x915 phone with skip-link <main tabindex=-1> focus, Escape dialog focus restore, >= 44px phone controls, >= 16px mobile inputs, zero unsafe DOM sinks, zero horizontal overflow, and zero console/page errors.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/experience-surface-browser.test.cjs
+    expected:
+      - Real compiled /api/business-experience/app, /assets/config.js, and /assets/homebase.css load cleanly with title Business, aligned featured apps, zero innerHTML/createObjectURL sinks, skip-link focus to <main>, and Escape dialog focus restore.
+      - Phone 412x915 nav links, search/composer/add inputs, tabs, and action/icon buttons measure >= 44px tall (>= 16px inputs) with zero horizontal overflow and zero page errors.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never

@@ -171,18 +171,68 @@ def observe():
 
 
 class TransientHTTP(Exception):
-    """Raised for retryable HTTP responses (429 / 5xx)."""
+    """Raised for retryable HTTP responses (429 / 5xx). `status` is the response's status code."""
+
+    def __init__(self, status, url: str | None = None):
+        if url is None:  # the one-argument form older callers use: "<status> for <url>"
+            text = str(status)
+            head = text.split(" ", 1)[0]
+            super().__init__(text)
+            self.status = int(head) if head.isdigit() else None
+            return
+        super().__init__(f"{status} for {url}")
+        self.status = status
+
+
+def refused(error: BaseException) -> bool:
+    """Whether a read ended because the site refused it as too many requests."""
+    return isinstance(error, TransientHTTP) and error.status == 429
+
+
+# Extra seconds a pace waits after refusals; eased by every answered request.
+_penalty: dict[str, float] = {}
+
+
+def _pace_key(url: str) -> str:
+    """The pace a request shares: one for every Workday tenant, otherwise its own host."""
+    host = urlparse(url).netloc.lower()
+    return "workday" if host.split(":", 1)[0].endswith(".myworkdayjobs.com") else host
 
 
 def _throttle(url: str) -> None:
-    host = urlparse(url).netloc
+    key = _pace_key(url)
     with _lock:
         now = time.monotonic()
-        prev = _last_hit.get(host, 0.0)
-        wait = config.PER_HOST_DELAY - (now - prev)
+        prev = _last_hit.get(key, 0.0)
+        delay = (config.WORKDAY_DELAY if key == "workday" else config.PER_HOST_DELAY) + _penalty.get(key, 0.0)
+        wait = delay - (now - prev)
         if wait > 0:
             time.sleep(wait)
-        _last_hit[host] = time.monotonic()
+        _last_hit[key] = time.monotonic()
+
+
+def _retry_after(value) -> float:
+    """Seconds a Retry-After header asks for, bounded; an HTTP date or nonsense asks for nothing."""
+    try:
+        return min(max(float(value), 0.0), config.MAX_REFUSAL_PACE)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _paced(url: str, resp) -> None:
+    """A refusal slows this pace and holds its next request for Retry-After; an answer eases the pace again."""
+    key = _pace_key(url)
+    with _lock:
+        if resp.status_code == 429:
+            _penalty[key] = min(max(_penalty.get(key, 0.0) * 2, 1.0), config.MAX_REFUSAL_PACE)
+            hold = _retry_after(resp.headers.get("Retry-After"))
+            _last_hit[key] = max(_last_hit.get(key, 0.0), time.monotonic() + hold)
+        elif key in _penalty:
+            eased = _penalty[key] / 2 - 0.25
+            if eased > 0:
+                _penalty[key] = eased
+            else:
+                del _penalty[key]
 
 
 @retry(
@@ -210,13 +260,14 @@ def request(method: str, url: str, **kwargs) -> requests.Response:
             value = resp.headers.get(key)
             if value and len(value) <= 1000 and "\r" not in value and "\n" not in value:
                 conditional_state["validators"][key] = value
+    _paced(url, resp)
     observed = _observed.get()
     # A retried transient error followed by a successful full response is not partial data.
     # Exhausted retries raise and the source attempt is recorded as failed.
     if observed is not None and not resp.ok and resp.status_code != 429 and resp.status_code < 500:
         observed.append(resp.status_code)
     if resp.status_code == 429 or 500 <= resp.status_code < 600:
-        raise TransientHTTP(f"{resp.status_code} for {url}")
+        raise TransientHTTP(resp.status_code, url)
     return resp
 
 

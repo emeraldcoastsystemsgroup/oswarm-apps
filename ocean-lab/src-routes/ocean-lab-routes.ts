@@ -12,7 +12,7 @@ const logger = createChildLogger({ module: 'ocean-lab-routes' });
 
 /** The engine scripts both bundled pages load, served from one mount so a page-relative
  * `assets/<file>` and an absolute `/api/ocean-lab/assets/<file>` reach the same bytes. */
-const SURFACE_SCRIPTS = ['harvest-console.js', 'blade-studio.js', 'blade-studio-gl.js', 'blade-studio-download.js', 'explorer.js'] as const;
+const SURFACE_SCRIPTS = ['harvest-console.js', 'blade-studio.js', 'blade-studio-gl.js', 'blade-studio-download.js', 'explorer.js', 'explorer-displacement-ui.js'] as const;
 
 /** Optional overrides for specs, plus the framework's per-package context. */
 export interface OceanLabRouteOpts {

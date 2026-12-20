@@ -239,19 +239,31 @@ async function foldHoldings(accessToken, institution, acc) {
         }
     }
 }
+/** Return a valid 3-letter uppercase ISO currency code from a Plaid transaction without fabricating a fallback. */
+function plaidTransactionCurrency(t) {
+    for (const candidate of [t.iso_currency_code, t.unofficial_currency_code]) {
+        if (typeof candidate === 'string' && /^[A-Z]{3}$/.test(candidate))
+            return candidate;
+    }
+    return undefined;
+}
 /** Add available rows and independently reported coverage without inventing full-window totals. */
 async function foldTransactions(accessToken, institution, windowDays, acc) {
     const end = new Date();
     const start = new Date(end.getTime() - windowDays * 86_400_000);
     const fmt = (d) => d.toISOString().slice(0, 10);
+    const inst = typeof institution === 'string' && institution.trim() ? institution.trim().slice(0, 200) : undefined;
     try {
         const window = await readTransactionWindow(accessToken, fmt(start), fmt(end));
         recordTransactionCoverage(acc, institution, window);
         for (const t of window.rows) {
+            const currency = plaidTransactionCurrency(t);
             acc.txns.push({
                 date: t.date || '', name: t.merchant_name || t.name || 'Transaction',
                 amount: Number(t.amount || 0),
                 category: t.personal_finance_category?.primary || (t.category && t.category[0]) || 'Other',
+                ...(currency ? { currency } : {}),
+                ...(inst ? { institution: inst } : {}),
             });
         }
     }
@@ -404,4 +416,3 @@ function assembleAggregate(acc, windowDays) {
 }
 /** Round to cents. */
 function round(n) { return Math.round(n * 100) / 100; }
-//# sourceMappingURL=finance-plaid.js.map

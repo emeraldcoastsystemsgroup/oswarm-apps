@@ -3,10 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ContractError, DRIVER_TYPES, validateProps, type CircuitPart } from './circuit-contract';
 
-/** @description Where a shared row is published: which package, which file in it, which list, which row. */
+/** @description Where a shared row is published: which package, which file in it, optional native dataExport name, which list, which row. */
 export interface SharedPartRef {
   owner: string;
   file: string;
+  exportName?: string;
   list: string;
   id: string;
 }
@@ -42,13 +43,18 @@ export interface DriverCatalog {
   unresolved: UnresolvedRow[];
 }
 
-/** @description Options for the load; `packagesRoot` is where sibling packages sit. */
+/** @description Async native package-data reader matching `intent('package.data.read', { provider, name })`. */
+export type PackageDataReader = (provider: string, name: string) => Promise<unknown>;
+
+/** @description Options for the load; `packagesRoot` is where sibling packages sit, `readPackageData` is the native kernel reader. */
 export interface LoadDriverCatalogOpts {
   packagesRoot?: string;
+  readPackageData?: PackageDataReader;
 }
 
 const ID = /^[a-z0-9][a-z0-9-]{1,60}$/;
 const OWNER = /^[a-z0-9][a-z0-9-]{1,60}$/;
+const EXPORT_NAME = /^[a-z][a-z0-9_-]{0,63}$/;
 const REL_FILE = /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/;
 
 /** Fields every shared row's owner supplies, which this package therefore may not restate. */
@@ -102,13 +108,26 @@ function readSharedRef(r: Record<string, unknown>, field: string): SharedPartRef
   const s = (r.sharedPart && typeof r.sharedPart === 'object' && !Array.isArray(r.sharedPart) ? r.sharedPart : {}) as Record<string, unknown>;
   const owner = s.owner;
   const file = s.file;
+  const exportName = s.exportName;
   const list = s.list;
   const id = s.id;
   if (typeof owner !== 'string' || !OWNER.test(owner)) throw new ContractError('sharedPart.owner must be a package directory name', `${field}.sharedPart.owner`);
   if (typeof file !== 'string' || !REL_FILE.test(file) || file.split('/').includes('..')) throw new ContractError('sharedPart.file must be a relative path inside the owner package', `${field}.sharedPart.file`);
+  if (exportName !== undefined && (typeof exportName !== 'string' || !EXPORT_NAME.test(exportName))) throw new ContractError('sharedPart.exportName must be a lowercase dataExports name', `${field}.sharedPart.exportName`);
   if (typeof list !== 'string' || !list.trim()) throw new ContractError('sharedPart.list names the array the row lives in', `${field}.sharedPart.list`);
   if (typeof id !== 'string' || !ID.test(id)) throw new ContractError('sharedPart.id must be the owner row id', `${field}.sharedPart.id`);
-  return { owner, file, list, id };
+  return { owner, file, ...(exportName ? { exportName } : {}), list, id };
+}
+
+/** @description Extract one owner row from an already-parsed catalog object (`{ [list]: [...] }`). */
+function extractOwnerRow(parsed: unknown, ref: SharedPartRef, label: string): { row: Record<string, unknown> } | { reason: string } {
+  const lists = (parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null) as Record<string, unknown> | null;
+  if (!lists) return { reason: `${label} did not return a catalog object` };
+  const rows = lists[ref.list];
+  if (!Array.isArray(rows)) return { reason: `${label} has no ${ref.list} list` };
+  const row = rows.find((candidate) => !!candidate && typeof candidate === 'object' && (candidate as Record<string, unknown>).id === ref.id);
+  if (!row) return { reason: `${label} has no row ${ref.id}` };
+  return { row: row as Record<string, unknown> };
 }
 
 /**
@@ -128,12 +147,24 @@ function readOwnerRow(ref: SharedPartRef, packagesRoot: string): { row: Record<s
   } catch (err) {
     return { reason: `${ref.owner}/${ref.file} could not be read: ${(err as Error).message}` };
   }
-  const lists = (parsed && typeof parsed === 'object' ? parsed : {}) as Record<string, unknown>;
-  const rows = lists[ref.list];
-  if (!Array.isArray(rows)) return { reason: `${ref.owner}/${ref.file} has no ${ref.list} list` };
-  const row = rows.find((candidate) => !!candidate && typeof candidate === 'object' && (candidate as Record<string, unknown>).id === ref.id);
-  if (!row) return { reason: `${ref.owner}/${ref.file} has no row ${ref.id}` };
-  return { row: row as Record<string, unknown> };
+  return extractOwnerRow(parsed, ref, `${ref.owner}/${ref.file}`);
+}
+
+const NATIVE_DATA_EXPORTS: Readonly<Record<string, string>> = Object.freeze({
+  'embodied:routes/engine/design/parts-catalog.json': 'parts-catalog',
+  'animatronics:catalog/servos.json': 'servos-catalog',
+});
+
+/** @description Resolve the declared native `dataExports` name for a shared part reference. */
+function exportNameFor(ref: SharedPartRef): string | undefined {
+  return ref.exportName ?? NATIVE_DATA_EXPORTS[`${ref.owner}:${ref.file}`];
+}
+
+/** @description Build a native kernel `package.data.read` reader when the host supplies an `intent` port. */
+export function nativePackageDataReader(host: Record<string, unknown>): PackageDataReader | undefined {
+  const intent = host.intent;
+  if (typeof intent !== 'function') return undefined;
+  return (provider: string, name: string) => intent.call(host, 'package.data.read', { provider, name }) as Promise<unknown>;
 }
 
 /** A finite positive number off the owner's row, or the field name that is wrong. */
@@ -312,15 +343,22 @@ function checkSharedDeclaration(r: Obj, field: string, ref: SharedPartRef, reade
  * @param packagesRoot - Where packages sit beside each other.
  * @returns The resolved row, or the unresolved entry naming the owner and the reason.
  */
-function resolveSharedRow(r: Obj, field: string, ref: SharedPartRef, common: CommonFields, packagesRoot: string): { row: DriverRow } | { unresolved: UnresolvedRow } {
+/** @description Merge one resolved owner row (from sibling file or native dataExport) with this lab's local block. */
+function finalizeSharedRow(
+  r: Obj,
+  field: string,
+  ref: SharedPartRef,
+  common: CommonFields,
+  owned: { row: Record<string, unknown> } | { reason: string },
+  sourceRef: string,
+): { row: DriverRow } | { unresolved: UnresolvedRow } {
   const reader = sharedReaderFor(common.type, common.kind);
   if (!reader) throw new ContractError(`a ${common.type} row cannot be read from another package yet`, `${field}.sharedPart`);
   const local = checkSharedDeclaration(r, field, ref, reader);
   const withheld = (reason: string) => ({ unresolved: { id: common.id, type: common.type, owner: ref.owner, ref, reason } });
-  const owned = readOwnerRow(ref, packagesRoot);
   if ('reason' in owned) return withheld(owned.reason);
   const part = reader.read(owned.row, local);
-  if ('reason' in part) return withheld(`${ref.owner}/${ref.file}#${ref.id}: ${part.reason}`);
+  if ('reason' in part) return withheld(`${sourceRef}: ${part.reason}`);
   const nameplate = validateProps(common.type, { ...local, ...part.props }, field);
   const volts = nameplate.nominalVolts as number;
   if (part.window && (volts < part.window.voltsMin || volts > part.window.voltsMax)) {
@@ -331,28 +369,17 @@ function resolveSharedRow(r: Obj, field: string, ref: SharedPartRef, common: Com
     ...(part.kv !== undefined ? { kv: part.kv } : {}),
     ...part.shared,
     nameplate,
-    source: `${part.shared.source} [read from ${ref.owner}/${ref.file}#${ref.id}] ${r.note as string}`,
+    source: `${part.shared.source} [read from ${sourceRef}] ${r.note as string}`,
     sharedFrom: ref,
   } };
 }
 
-/**
- * @description Parse and validate the catalog file: every row a known driver type, an id, a mass,
- * a price, a source line and a nameplate the contract accepts (defaults fill the rest) — or, for a
- * row that names another package as the part's owner, the reference plus only the block this lab
- * adds, with the shared fields read from the owner.
- * @param file - Path to catalog/drivers.json.
- * @param opts - Where sibling packages sit; defaults to this package's parent directory.
- * @returns The rows that resolved and the shared rows whose owner could not answer.
- */
-export function loadDriverCatalog(file: string, opts: LoadDriverCatalogOpts = {}): DriverCatalog {
-  const packagesRoot = opts.packagesRoot ?? path.resolve(path.dirname(file), '..', '..');
+/** @description Parse raw catalog entries once so sync and async loaders validate identically. */
+function parseRawCatalog(file: string): Array<{ r: Obj; field: string; common: CommonFields; ref: SharedPartRef | null }> {
   const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as { drivers?: unknown };
   if (!Array.isArray(raw.drivers)) throw new ContractError('catalog has no drivers list', 'drivers');
   const seen = new Set<string>();
-  const drivers: DriverRow[] = [];
-  const unresolved: UnresolvedRow[] = [];
-  raw.drivers.forEach((row, i) => {
+  return raw.drivers.map((row, i) => {
     const r = (row && typeof row === 'object' ? row : {}) as Record<string, unknown>;
     const field = `drivers[${i}]`;
     if (typeof r.id !== 'string' || !ID.test(r.id) || seen.has(r.id)) throw new ContractError('each row needs a unique kebab-case id', `${field}.id`);
@@ -360,20 +387,72 @@ export function loadDriverCatalog(file: string, opts: LoadDriverCatalogOpts = {}
     if (typeof r.type !== 'string' || !DRIVER_TYPES.includes(r.type)) throw new ContractError(`type must be one of ${DRIVER_TYPES.join(', ')}`, `${field}.type`);
     if (typeof r.kind !== 'string' || !r.kind.trim()) throw new ContractError('kind is required', `${field}.kind`);
     const usedBy = Array.isArray(r.usedBy) ? r.usedBy.filter((u): u is string => typeof u === 'string') : [];
-    const common = { id: r.id, type: r.type, kind: r.kind as string, usedBy, ...(typeof r.kv === 'number' ? { kv: r.kv } : {}), ...(typeof r.cells === 'number' ? { cells: r.cells } : {}) };
-    const ref = readSharedRef(r, field);
+    const common: CommonFields = { id: r.id, type: r.type, kind: r.kind as string, usedBy, ...(typeof r.kv === 'number' ? { kv: r.kv } : {}), ...(typeof r.cells === 'number' ? { cells: r.cells } : {}) };
+    return { r, field, common, ref: readSharedRef(r, field) };
+  });
+}
 
-    if (!ref) {
-      for (const key of ['name', 'source'] as const) if (typeof r[key] !== 'string' || !(r[key] as string).trim()) throw new ContractError(`${key} is required`, `${field}.${key}`);
-      for (const key of ['massG', 'approxUsd'] as const) if (typeof r[key] !== 'number' || !((r[key] as number) >= 0)) throw new ContractError(`${key} must be a number`, `${field}.${key}`);
-      drivers.push({ ...common, name: r.name as string, massG: r.massG as number, approxUsd: r.approxUsd as number, nameplate: validateProps(r.type, r.nameplate, field), source: r.source as string });
-      return;
-    }
+function ownDriverRow(r: Obj, field: string, common: CommonFields): DriverRow {
+  for (const key of ['name', 'source'] as const) if (typeof r[key] !== 'string' || !(r[key] as string).trim()) throw new ContractError(`${key} is required`, `${field}.${key}`);
+  for (const key of ['massG', 'approxUsd'] as const) if (typeof r[key] !== 'number' || !((r[key] as number) >= 0)) throw new ContractError(`${key} must be a number`, `${field}.${key}`);
+  return { ...common, name: r.name as string, massG: r.massG as number, approxUsd: r.approxUsd as number, nameplate: validateProps(common.type, r.nameplate, field), source: r.source as string };
+}
 
-    const resolved = resolveSharedRow(r, field, ref, common, packagesRoot);
+/**
+ * @description Parse and validate the catalog file synchronously against sibling packages on disk.
+ * @param file - Path to catalog/drivers.json.
+ * @param opts - Where sibling packages sit; defaults to this package's parent directory.
+ * @returns The rows that resolved and the shared rows whose owner could not answer.
+ */
+export function loadDriverCatalog(file: string, opts: LoadDriverCatalogOpts = {}): DriverCatalog {
+  const packagesRoot = opts.packagesRoot ?? path.resolve(path.dirname(file), '..', '..');
+  const drivers: DriverRow[] = [];
+  const unresolved: UnresolvedRow[] = [];
+  for (const { r, field, common, ref } of parseRawCatalog(file)) {
+    if (!ref) { drivers.push(ownDriverRow(r, field, common)); continue; }
+    const resolved = finalizeSharedRow(r, field, ref, common, readOwnerRow(ref, packagesRoot), `${ref.owner}/${ref.file}#${ref.id}`);
     if ('row' in resolved) drivers.push(resolved.row);
     else unresolved.push(resolved.unresolved);
-  });
+  }
+  return { drivers, unresolved };
+}
+
+/**
+ * @description Resolve the catalog through the native kernel's `package.data.read` intent when
+ * available (BACKLOG B17 — zero sibling directories needed), falling back to {@link loadDriverCatalog}
+ * only when no native reader is supplied. Under a native reader, a refusal withholds the row naming
+ * its owner and never falls back to sibling disk files.
+ */
+export async function loadDriverCatalogAsync(file: string, opts: LoadDriverCatalogOpts = {}): Promise<DriverCatalog> {
+  const readPackageData = opts.readPackageData;
+  if (!readPackageData) return loadDriverCatalog(file, opts);
+  const drivers: DriverRow[] = [];
+  const unresolved: UnresolvedRow[] = [];
+  const cache = new Map<string, { ok: true; data: unknown } | { ok: false; reason: string }>();
+  for (const { r, field, common, ref } of parseRawCatalog(file)) {
+    if (!ref) { drivers.push(ownDriverRow(r, field, common)); continue; }
+    let owned: { row: Record<string, unknown> } | { reason: string };
+    const exportName = exportNameFor(ref);
+    const sourceRef = exportName ? `${ref.owner}:${exportName}#${ref.id}` : `${ref.owner}/${ref.file}#${ref.id}`;
+    if (!exportName) {
+      owned = { reason: `${ref.owner} owns this part and declares no native dataExport for ${ref.id}` };
+    } else {
+      const key = `${ref.owner}:${exportName}`;
+      let entry = cache.get(key);
+      if (!entry) {
+        try {
+          entry = { ok: true, data: await readPackageData(ref.owner, exportName) };
+        } catch {
+          entry = { ok: false, reason: `${ref.owner} did not provide ${exportName} for this session` };
+        }
+        cache.set(key, entry);
+      }
+      owned = entry.ok ? extractOwnerRow(entry.data, ref, `${ref.owner}:${exportName}`) : { reason: entry.reason };
+    }
+    const resolved = finalizeSharedRow(r, field, ref, common, owned, sourceRef);
+    if ('row' in resolved) drivers.push(resolved.row);
+    else unresolved.push(resolved.unresolved);
+  }
   return { drivers, unresolved };
 }
 

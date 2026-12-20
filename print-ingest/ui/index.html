@@ -167,8 +167,10 @@
   @media (max-width: 640px) {
     .wrap { padding-top: 12px; padding-left: 16px; padding-right: 16px; }
     .wrap > .sub:not(#printedNote) { display: none; }
-    #printedNote { margin: 0 0 10px; font-size: 13px; }
-    .tabs { margin-bottom: 12px; }
+    #printedNote { margin: 0 0 8px; font-size: 13px; }
+    .tabs { margin-bottom: 10px; }
+    .tab { min-height: 44px; }
+    .title-edit { min-height: 44px; font-size: 16px; }
   }
   @media (max-width: 640px) {
     .doc .actions { position: sticky; bottom: 0; background: var(--card); padding: 10px 0; margin: 14px -20px -18px; padding-left: 20px; padding-right: 20px; border-top: 1px solid var(--rule); }
@@ -207,9 +209,13 @@
   .bad { color: var(--danger); }
   .printed { color: var(--ink-2); font-size: 12.5px; margin: -6px 0 12px; font-variant-numeric: tabular-nums; }
   .printed .badge { display: inline-block; border: 1px solid var(--rule); border-radius: 999px; padding: 0 8px; margin-right: 6px; color: var(--ink); }
+  [hidden] { display: none !important; }
+  .skip-link { position: absolute; left: -9999px; top: 8px; z-index: 120; min-height: 44px; padding: 10px 16px; border-radius: 8px; border: 2px solid var(--accent); background: var(--card); color: var(--ink); font-size: 13.5px; font-weight: 600; text-decoration: none; }
+  .skip-link:focus { left: 12px; outline: 2px solid var(--accent); outline-offset: 2px; }
 </style>
 </head>
 <body>
+<a class="skip-link" href="#list">Skip to inbox documents</a>
 <div class="wrap">
   <h1 class="sr-only">Print Inbox</h1><!-- the shell names the screen once (DS-03) -->
   <p class="sub">Documents printed to the swarm. Nothing is filed until you approve it.</p>
@@ -218,6 +224,7 @@
     <button class="tab" role="tab" data-state="awaiting_approval" aria-selected="true">Awaiting approval<span class="count"></span></button>
     <button class="tab" role="tab" data-state="" aria-selected="false">All<span class="count"></span></button>
   </div>
+  <div id="inboxTools"></div>
   <div id="list"></div>
 </div>
 <script>
@@ -319,12 +326,23 @@ function render(documents) {
   }).join('');
 }
 
+let _inboxExportMod = null;
+function syncInboxExportTools(documents) {
+  const host = document.getElementById('inboxTools');
+  if (!host) return;
+  if (!Array.isArray(documents) || !documents.length) { host.replaceChildren?.(); return; }
+  const mount = (mod) => mod?.mountInboxExportToolbar?.(host, { state, documents, listHost: list });
+  if (_inboxExportMod) { mount(_inboxExportMod); return; }
+  import(API + '/ui/inbox-export.mjs').then((mod) => { _inboxExportMod = mod; mount(mod); }).catch(() => {});
+}
+
 async function load() {
   const res = await fetch(API + '/documents' + (state ? '?state=' + encodeURIComponent(state) : ''));
-  if (!res.ok) { list.innerHTML = '<div class="empty">Could not load the inbox.</div>'; return; }
+  if (!res.ok) { syncInboxExportTools([]); list.innerHTML = '<div class="empty">Could not load the inbox.</div>'; return; }
   const documents = (await res.json()).documents || [];
   showCount(state, documents.length);
   render(documents);
+  syncInboxExportTools(documents);
 }
 
 /** Documents printed to your own computers wait in the swarm until this inbox, opened by you, takes them; each is filed

@@ -35,6 +35,7 @@ const logger_1 = require("@/shared/logger");
 const agent_management_1 = require("@/features/agent-management");
 const inline_bot_execution_1 = require("@/app/routes/inline-bot-execution");
 const social_draft_format_1 = require("./social-draft-format");
+const social_drafts_export_1 = require("./social-drafts-export");
 const logger = (0, logger_1.createChildLogger)({ module: 'social-content-routes' });
 /** The package's own drafting bot (declared in this manifest). */
 exports.SOCIAL_WRITER_AGENT_ID = 'a0000000-0000-0000-0000-000000000040';
@@ -324,6 +325,7 @@ function mountDrafts(router, ctx) {
         await ctx.pool.query('INSERT INTO social_content_drafts (user_sub, topic, take, draft, target) VALUES ($1, $2, $3, $4, $5)', [sub, b.topic || null, b.take || null, b.draft.slice(0, 20000), target]);
         res.json({ ok: true });
     }));
+    (0, social_drafts_export_1.registerSocialDraftExportRoutes)(router, ctx, authed);
 }
 /**
  * @description Build the content router (mount at /api/social/content, auth: oidc). Every row is

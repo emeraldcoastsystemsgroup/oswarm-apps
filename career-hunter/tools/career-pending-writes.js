@@ -229,7 +229,7 @@
   }
 
   function create(deps) {
-    const tab = deps.tab || newId(), now = deps.now || (() => Date.now()), memory = new Map(), notices = [];
+    const tab = deps.tab || newId(), now = deps.now || (() => Date.now()), memory = new Map(), inflight = new Set(), notices = [];
     let owner = null, asked = null, timer = null, pumping = null, closed = false, seq = 0, since = 0, settledBad = false, shown = '';
 
     const safe = (work, fallback) => { try { return work(); } catch (_) { return fallback; } };
@@ -308,7 +308,7 @@
       }
       const t = now();
       for (const entry of stored()) {
-        if (memory.has(entry.id) || entry.coalesceKind !== personal.kind) continue;
+        if (memory.has(entry.id) || inflight.has(entry.id) || entry.coalesceKind !== personal.kind) continue;
         if (entry.tab !== tab && t - (entry.beat || 0) <= STALE_MS) continue;
         if (personal.kind === 'archive-batch' && (entry.archiveOutcome || '') !== personal.outcome) continue;
         if (personal.kind === 'status-batch' && (entry.updates?.length || 0) >= MAX_COALESCE) continue;
@@ -405,8 +405,12 @@
           Object.assign(entry, { tab, beat: t, adoptedAt: t });
           write(key(entry.id), entry);
         } else if (entry.tab === tab) {
-          entry.beat = t;
-          write(key(entry.id), entry);
+          const live = memory.get(entry.id);
+          const current = live && live.persisted ? live.entry : entry;
+          current.beat = t;
+          write(key(current.id), current);
+          out.push(current);
+          continue;
         }
         out.push(entry);
       }
@@ -486,21 +490,25 @@
 
     async function send(entry) {
       const held = memory.get(entry.id);
+      inflight.add(entry.id);
       if (held) held.sending = true;
       const body = held && !held.persisted && !entry.coalesceKind ? held.body : entry.body == null ? undefined : entry.body;
       const init = { method: entry.method, headers: entry.headers, body, credentials: 'same-origin', cache: 'no-store' };
       if (held && held.signal) init.signal = held.signal;
       let response;
       try { response = await deps.fetch(entry.url, init); }
-      catch (error) { if (held) held.sending = false; await settle(entry, held, null, error); return true; }
+      catch (error) { inflight.delete(entry.id); if (held) held.sending = false; await settle(entry, held, null, error); return true; }
       if (await refusedBeforeRunning(response)) {
+        inflight.delete(entry.id);
         if (held) held.sending = false;
         entry.attempts += 1;
         if (entry.coalesceKind) foldLaterCoalesced(entry, held);
+        if (held) { held.entry = entry; held.body = entry.body; }
         if (closed) entry.beat = 0;
         if (!held || held.persisted) write(key(entry.id), entry);
         return false;
       }
+      inflight.delete(entry.id);
       if (held) held.sending = false;
       await settle(entry, held, response, null);
       return true;

@@ -35,6 +35,8 @@
   .n { color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; }
   .fit { color:var(--accent2); font-size:12px; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
   .note { color:var(--muted); font-size:14px; margin:0 0 12px; }
+  .pull-alert { border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin:0 0 12px; font-size:14px; overflow-wrap:anywhere; }
+  .pull-alert[role="alert"] { border-color:var(--ds-danger, #c0392b); }
   section + section { margin-top:28px; }
   .top-row h2 { margin:0; }
   .empty { color:var(--muted); font-size:14px; padding:32px 20px; text-align:center; border:1px dashed var(--line); border-radius:14px; }
@@ -63,12 +65,14 @@
         </div>
       </div>
       <p class="note">Counts of open technology and professional jobs. They are the same for everyone who uses Career, and they are not your progress.</p>
+      <div id="market-pull-alert" class="pull-alert" role="status" hidden><strong></strong> <span></span></div>
       <p id="market-pull-status" role="status">Checking the last successful pull…</p>
       <div id="market"><div class="empty">Loading…</div></div>
     </section>
   </div>
 </div>
 <script src="/api/career-hunter/static/career-job-actions.js"></script>
+<script src="/api/career-hunter/static/career-pull-health.js"></script>
 <script>
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>Number(n||0).toLocaleString('en-US');
@@ -91,12 +95,23 @@ async function read(url){
     return res.ok?{ok:true,data}:{ok:false,why:data.error||data.detail||('HTTP '+res.status)};
   } catch(e){ return {ok:false,why:e.message}; }
 }
+/** @description Show, or hide, the line saying no new jobs came in. @param {object|null} pull - CareerPullHealth.line(). */
+function pullAlert(pull) {
+  const box = el('market-pull-alert');
+  if (!box) return;
+  box.hidden = !pull;
+  if (!pull) return;
+  box.setAttribute('role', pull.alert ? 'alert' : 'status');
+  box.querySelector('strong').textContent = pull.text;
+  box.querySelector('span').textContent = pull.detail;
+}
 /** Read once. The period filter changes job counts only. */
 async function loadPullStatus() {
   const line = el('market-pull-status');
   if (!line) return;
   const result = await read('/api/career-hunter/run/refresh');
   const data = result.data || {};
+  pullAlert(result.ok && globalThis.CareerPullHealth ? globalThis.CareerPullHealth.line(data, Date.now()) : null);
   const publication = data.lastPublication;
   const native = data.source === 'native-scheduler';
   const { counts, sources } = publication || {};

@@ -10,7 +10,7 @@ rating:
       degrade: disable
 displayName: Calendar Preparation
 description: Add, change and cancel meetings on your Google Calendar or in this app once you approve each one, single or repeating; see your upcoming Google Calendar events live, prepare reviewed gift, meal, travel and meeting plans, and receive an opt-in cited brief before a meeting.
-version: 1.5.1
+version: 1.7.1
 status: active
 scope: person
 source:

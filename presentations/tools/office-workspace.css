@@ -53,16 +53,21 @@
   .top .sub{display:none}
   .split{height:auto}
   .office-top-actions{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;width:100%;margin-top:8px;padding-bottom:4px;gap:6px}
-  .office-top-actions .btn{flex:0 0 auto;white-space:nowrap;padding:9px 12px;font-size:13px;width:auto}
+  .office-top-actions .btn{flex:0 0 auto;display:inline-flex;align-items:center;white-space:nowrap;min-height:44px;padding:9px 12px;font-size:13px;width:auto}
   .office-format-label{flex:0 0 auto;white-space:nowrap;font-size:12px}
+  .office-format-label select{min-height:44px;font-size:16px}
   .office-file-actions{position:static;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;gap:6px;padding:6px}
-  .office-file-actions .btn,.office-file-actions .destchip{flex:0 0 auto;white-space:nowrap;padding:9px 11px;font-size:12.5px;width:auto}
+  .office-file-actions .btn,.office-file-actions .destchip{flex:0 0 auto;display:inline-flex;align-items:center;white-space:nowrap;min-height:44px;padding:9px 11px;font-size:12.5px;width:auto}
   .office-title-row{grid-template-columns:1fr}
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),select{min-height:44px;font-size:16px}
+  .opts label{min-height:44px}
   #slackRow,#emailRow{flex-direction:column;align-items:stretch}
   #slackRow input[type="text"],#emailRow input{min-width:0!important;width:100%}
   /* .office-workspace raises specificity over slide-workspace.css, which loads after this file. */
   .office-workspace .office-slide-toolbar,.office-workspace .office-slide-design{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}
   .office-workspace .office-slide-button,.office-workspace .office-slide-design-item{flex:0 0 auto;white-space:nowrap}
+  .office-workspace .office-slide-button,.office-workspace .office-slide-layout-select,.office-workspace .office-slide-caption-input{min-height:44px}
+  .office-workspace .office-slide-layout-select,.office-workspace .office-slide-caption-input{font-size:16px}
   #slideWorkspace{height:auto;min-height:320px}
   .pane.right{display:none}
   .office-chat-open .pane.right{display:flex;position:fixed;inset:0;z-index:20;max-height:100dvh;width:100%;padding:14px;background-color:var(--bg);background-image:linear-gradient(var(--panel),var(--panel));overflow:auto;box-sizing:border-box}

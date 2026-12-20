@@ -1,3 +1,4 @@
+import { WARP_STYLES, PERSPECTIVE_CORNERS, hasPerspective, isValidConvexQuad, perspectiveQuad } from './transform-warp.mjs';
 
 /** @description Shared resource ceilings for browser edits and reference-only persistence.
  * @returns {object} Immutable numeric limits. */
@@ -14,10 +15,24 @@ export const IMAGE_FILTERS = Object.freeze({
   sepia: Object.freeze({ min: 0, max: 100, neutral: 0, unit: '%' }),
   blur: Object.freeze({ min: 0, max: 64, neutral: 0, unit: 'px' }),
 });
+/** @description Shared color and sharpness controls accepted by image and adjustment layers; neutral 0 values are omitted from canonical JSON.
+ * @returns {object} Immutable control name to { min, max, neutral, unit } map. */
+export const COLOR_CONTROLS = Object.freeze({
+  hue: Object.freeze({ min: -180, max: 180, neutral: 0, unit: '°' }),
+  vibrance: Object.freeze({ min: -100, max: 100, neutral: 0, unit: '%' }),
+  temperature: Object.freeze({ min: -100, max: 100, neutral: 0, unit: '' }),
+  sharpen: Object.freeze({ min: 0, max: 100, neutral: 0, unit: '%' }),
+});
+/** @description Supported Canvas2D/SVG layer compositing blend modes; `normal` is canonical default and omitted from JSON.
+ * @returns {readonly string[]} Immutable list of supported blend mode identifiers. */
+export const BLEND_MODES = Object.freeze([
+  'normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten',
+  'color-dodge', 'color-burn', 'hard-light', 'soft-light', 'difference', 'exclusion',
+]);
 const TYPES = new Set(['image', 'text', 'rect', 'ellipse', 'freehand', 'adjustment', 'group', 'path']);
-export const COMMON = ['id', 'type', 'name', 'x', 'y', 'w', 'h', 'rotation', 'flipX', 'flipY', 'opacity', 'visible', 'locked', 'shadow'];
-export const FIELDS = { path: ['contours', 'fill', 'stroke', 'strokeWidth', 'fillRule', 'cap', 'join', 'dash', 'gradient', 'clip', 'sourceIds'], group: ['children', 'baseWidth', 'baseHeight'], adjustment: ['scope', 'targetId', 'exposure', 'black', 'white', 'gamma', 'saturation', 'curve'], image: ['mask', 'assetId', 'brightness', 'contrast', 'crop', ...Object.keys(IMAGE_FILTERS)], text: ['text', 'fontFamily', 'fontSize', 'fontWeight', 'fill', 'align', 'italic', 'underline', 'lineHeight', 'letterSpacing', 'stroke', 'strokeWidth'],
-  rect: ['fill', 'stroke', 'strokeWidth', 'shape', 'radius', 'dash', 'cap', 'join'], ellipse: ['fill', 'stroke', 'strokeWidth', 'shape', 'radius', 'dash', 'cap', 'join'], freehand: ['points', 'stroke', 'strokeWidth', 'dash', 'cap', 'join'] };
+export const COMMON = ['id', 'type', 'name', 'x', 'y', 'w', 'h', 'rotation', 'flipX', 'flipY', 'skewX', 'skewY', 'perspective', 'warp', 'opacity', 'visible', 'locked', 'blendMode', 'shadow', 'glow'];
+export const FIELDS = { path: ['contours', 'fill', 'stroke', 'strokeWidth', 'fillRule', 'cap', 'join', 'dash', 'gradient', 'clip', 'sourceIds'], group: ['children', 'baseWidth', 'baseHeight'], adjustment: ['scope', 'targetId', 'exposure', 'black', 'white', 'gamma', 'saturation', 'curve', ...Object.keys(COLOR_CONTROLS)], image: ['mask', 'retouch', 'assetId', 'brightness', 'contrast', 'crop', ...Object.keys(IMAGE_FILTERS), ...Object.keys(COLOR_CONTROLS)], text: ['text', 'fontFamily', 'fontSize', 'fontWeight', 'fill', 'align', 'italic', 'underline', 'lineHeight', 'letterSpacing', 'stroke', 'strokeWidth'],
+  rect: ['fill', 'stroke', 'strokeWidth', 'shape', 'radius', 'sides', 'starPoints', 'innerRadius', 'dash', 'cap', 'join'], ellipse: ['fill', 'stroke', 'strokeWidth', 'shape', 'radius', 'sides', 'starPoints', 'innerRadius', 'dash', 'cap', 'join'], freehand: ['points', 'stroke', 'strokeWidth', 'dash', 'cap', 'join'] };
 
 /** @description Reject invalid input with a stable, user-readable boundary error.
  * @param {boolean} condition Required condition.
@@ -72,8 +87,13 @@ function color(value, fallback) {
   return result.toLowerCase();
 }
 
-export const SHAPES = ['rectangle', 'rounded-rectangle', 'ellipse', 'triangle', 'diamond'];
-export function appearanceV4(layer) { return layer.shadow != null || (['rect','ellipse'].includes(layer.type) && ['shape','radius','dash','cap','join'].some(key => Object.hasOwn(layer,key))) || (layer.type === 'freehand' && ['dash','cap','join'].some(key => Object.hasOwn(layer,key))); }
+export const SHAPES = ['rectangle', 'rounded-rectangle', 'ellipse', 'triangle', 'diamond', 'line', 'arrow', 'polygon', 'star'];
+export function appearanceV4(layer) {
+  return layer.shadow != null || layer.glow != null || (layer.blendMode != null && layer.blendMode !== 'normal')
+    || Boolean(layer.skewX || layer.skewY || layer.perspective != null || layer.warp != null)
+    || (['rect', 'ellipse'].includes(layer.type) && ['shape', 'radius', 'sides', 'starPoints', 'innerRadius', 'dash', 'cap', 'join'].some(key => Object.hasOwn(layer, key)))
+    || (layer.type === 'freehand' && ['dash', 'cap', 'join'].some(key => Object.hasOwn(layer, key)));
+}
 function outlineFields(layer) {
   const result = {};
   if (layer.dash !== undefined) { demand(Array.isArray(layer.dash) && layer.dash.length <= 16, 'Stroke dash is too long'); result.dash = layer.dash.map(value => number(value,.1,512,'Dash length')); }
@@ -86,11 +106,63 @@ function shadowFields(value) {
   demand(typeof value.color === 'string' && /^#[a-f0-9]{6}$/i.test(value.color),'Shadow needs a six-digit hex color');
   return { color:value.color.toLowerCase(), opacity:number(value.opacity,0,1,'Shadow opacity'),blur:number(value.blur,0,64,'Shadow blur'),offsetX:number(value.offsetX,-512,512,'Shadow X'),offsetY:number(value.offsetY,-512,512,'Shadow Y') };
 }
+function glowFields(value) {
+  objectKeys(value, ['color', 'opacity', 'blur'], 'Glow');
+  demand(typeof value.color === 'string' && /^#[a-f0-9]{6}$/i.test(value.color), 'Glow needs a six-digit hex color');
+  return { color: value.color.toLowerCase(), opacity: number(value.opacity, 0, 1, 'Glow opacity'), blur: number(value.blur, 0, 64, 'Glow blur') };
+}
+function blendModeField(value, type) {
+  if (value === undefined || value === null || value === 'normal') return {};
+  demand(typeof value === 'string' && BLEND_MODES.includes(value), 'Unsupported blend mode');
+  demand(type !== 'adjustment', 'Adjustment layers cannot use blend modes');
+  return { blendMode: value };
+}
+function perspectiveField(value, type) {
+  if (value === undefined || value === null) return {};
+  demand(type !== 'adjustment', 'Adjustment layers cannot use perspective distortion');
+  objectKeys(value, [...PERSPECTIVE_CORNERS], 'Perspective');
+  const out = {};
+  for (const corner of PERSPECTIVE_CORNERS) {
+    const pt = value[corner] ?? { x: 0, y: 0 };
+    objectKeys(pt, ['x', 'y'], `Perspective ${corner}`);
+    out[corner] = { x: number(pt.x, -0.45, 0.45, `Perspective ${corner} x`), y: number(pt.y, -0.45, 0.45, `Perspective ${corner} y`) };
+  }
+  demand(isValidConvexQuad(perspectiveQuad(out)), 'Perspective corners must form a convex quad');
+  return hasPerspective(out) ? { perspective: out } : {};
+}
+function warpField(value, type) {
+  if (value === undefined || value === null) return {};
+  demand(type !== 'adjustment', 'Adjustment layers cannot be warped');
+  objectKeys(value, ['style', 'bend'], 'Warp');
+  if (value.style === 'none' || value.style === '' || value.style === null) return {};
+  demand(typeof value.style === 'string' && WARP_STYLES.includes(value.style), 'Unsupported warp style');
+  const bend = number(value.bend ?? 0, -100, 100, 'Warp bend');
+  return bend === 0 ? {} : { warp: { style: value.style, bend } };
+}
+function skewFields(layer) {
+  const skewX = layer.skewX === undefined || layer.skewX === null ? 0 : number(layer.skewX, -60, 60, 'Skew X');
+  const skewY = layer.skewY === undefined || layer.skewY === null ? 0 : number(layer.skewY, -60, 60, 'Skew Y');
+  demand(layer.type !== 'adjustment' || (!skewX && !skewY), 'Adjustment layers cannot be skewed');
+  return { ...(skewX ? { skewX } : {}), ...(skewY ? { skewY } : {}) };
+}
 function shapeFields(layer) {
+  const extra = {};
+  if (layer.sides !== undefined) {
+    const sides = number(layer.sides, 3, 24, 'Polygon sides');
+    demand(Number.isInteger(sides), 'Polygon sides must be a whole number');
+    extra.sides = sides;
+  }
+  if (layer.starPoints !== undefined) {
+    const starPoints = number(layer.starPoints, 3, 24, 'Star points');
+    demand(Number.isInteger(starPoints), 'Star points must be a whole number');
+    extra.starPoints = starPoints;
+  }
+  if (layer.innerRadius !== undefined) extra.innerRadius = number(layer.innerRadius, 0.1, 0.9, 'Star inner radius');
   return { fill: color(layer.fill, '#3b82f6'), stroke: color(layer.stroke, 'transparent'),
     strokeWidth: number(layer.strokeWidth ?? 0, 0, 512, 'Stroke width'), ...outlineFields(layer),
     ...(layer.shape === undefined ? {} : (demand(SHAPES.includes(layer.shape),'Unsupported shape'),{shape:layer.shape})),
-    ...(layer.radius === undefined ? {} : {radius:number(layer.radius,0,4096,'Corner radius')}) };
+    ...(layer.radius === undefined ? {} : {radius:number(layer.radius,0,4096,'Corner radius')}),
+    ...extra };
 }
 
 function textFields(layer) {
@@ -140,6 +212,20 @@ function imageFilterFields(layer) {
   for (const [name, bounds] of Object.entries(IMAGE_FILTERS)) {
     if (layer[name] === undefined) continue;
     const value = number(layer[name], bounds.min, bounds.max, `Image ${name}`);
+    if (value !== bounds.neutral) result[name] = value;
+  }
+  return result;
+}
+
+/** @description Validate hue, vibrance, temperature and sharpen, omitting neutral 0 values from canonical JSON.
+ * @param {object} layer Image or adjustment layer candidate.
+ * @param {string} prefix Human label prefix ('Image' or 'Adjustment').
+ * @returns {object} Only the non-neutral color control values. */
+function colorControlFields(layer, prefix) {
+  const result = {};
+  for (const [name, bounds] of Object.entries(COLOR_CONTROLS)) {
+    if (layer[name] === undefined) continue;
+    const value = number(layer[name], bounds.min, bounds.max, `${prefix} ${name}`);
     if (value !== bounds.neutral) result[name] = value;
   }
   return result;
@@ -220,7 +306,8 @@ function adjustmentFields(layer) {
   demand(curve[0].x === 0 && curve.at(-1).x === 1 && curve.every((point, index) => !index || point.x > curve[index - 1].x), 'Curve inputs must increase from 0 to 1');
   return { scope, ...(scope === 'layer' ? { targetId: identifier(layer.targetId) } : {}),
     exposure: number(layer.exposure ?? 0, -8, 8, 'Exposure'), black, white,
-    gamma: number(layer.gamma ?? 1, .1, 10, 'Gamma'), saturation: number(layer.saturation ?? 100, 0, 300, 'Adjustment saturation'), curve };
+    gamma: number(layer.gamma ?? 1, .1, 10, 'Gamma'), saturation: number(layer.saturation ?? 100, 0, 300, 'Adjustment saturation'),
+    ...colorControlFields(layer, 'Adjustment'), curve };
 }
 
 function maskOperations(value = []) {
@@ -257,6 +344,33 @@ function imageMask(value) {
     inverted: boolean(value.inverted, false, 'Mask inverted'), feather: number(value.feather ?? 0, 0, 64, 'Mask feather') };
 }
 
+/** @description Keep bounded non-destructive Spot Heal and Clone Stamp strokes in original source pixels.
+ * @param {Array<object>|null|undefined} value Retouch stroke array or null to remove.
+ * @returns {Array<object>|undefined} Independent normalized retouch strokes. */
+function imageRetouch(value) {
+  if (value == null) return undefined;
+  demand(Array.isArray(value) && value.length <= 64, 'An image supports at most 64 retouch strokes');
+  if (!value.length) return undefined;
+  return value.map(stroke => {
+    objectKeys(stroke, ['kind', 'radius', 'points', 'source'], 'Retouch stroke');
+    demand(['heal', 'clone'].includes(stroke.kind), 'Retouch stroke kind must be heal or clone');
+    const radius = number(stroke.radius ?? 18, 1, 128, 'Retouch brush radius');
+    demand(Array.isArray(stroke.points) && stroke.points.length >= 1 && stroke.points.length <= 128, 'Retouch stroke needs 1 to 128 points');
+    const points = stroke.points.map(point => {
+      objectKeys(point, ['x', 'y'], 'Retouch point');
+      return { x: number(point.x, 0, LIMITS.dimension, 'Retouch x'), y: number(point.y, 0, LIMITS.dimension, 'Retouch y') };
+    });
+    if (stroke.kind === 'clone') {
+      demand(stroke.source != null, 'Clone stamp stroke requires a source point');
+      objectKeys(stroke.source, ['x', 'y'], 'Clone source');
+      const source = { x: number(stroke.source.x, 0, LIMITS.dimension, 'Clone source x'), y: number(stroke.source.y, 0, LIMITS.dimension, 'Clone source y') };
+      return { kind: 'clone', radius, source, points };
+    }
+    demand(stroke.source === undefined, 'Spot heal stroke does not accept a clone source');
+    return { kind: 'heal', radius, points };
+  });
+}
+
 /** @description Normalize one complete layer while preserving its exact ID and type.
  * @param {object} layer Layer with required ID and type; omitted presentation fields get defaults.
  * @returns {object} Independent normalized layer. */
@@ -270,12 +384,22 @@ export function normalizeLayer(layer) {
     x: number(layer.x ?? 0, -32768, 32768, 'Layer x'), y: number(layer.y ?? 0, -32768, 32768, 'Layer y'),
     w: number(layer.w ?? 100, 0.1, 32768, 'Layer width'), h: number(layer.h ?? 100, 0.1, 32768, 'Layer height'),
     rotation: ((rotation % 360) + 540) % 360 - 180, ...(flipX ? { flipX: true } : {}), ...(flipY ? { flipY: true } : {}),
+    ...skewFields(layer), ...perspectiveField(layer.perspective, layer.type), ...warpField(layer.warp, layer.type),
     opacity: number(layer.opacity ?? 1, 0, 1, 'Opacity'),
-    visible: boolean(layer.visible, true, 'Visibility'), locked: boolean(layer.locked, false, 'Lock'), ...(layer.shadow == null ? {} : {shadow:shadowFields(layer.shadow)}) };
-  demand(layer.type !== 'adjustment' || layer.shadow == null,'Adjustment layers cannot have shadows');
-  if (layer.type === 'image') return { ...result, assetId: identifier(layer.assetId), crop: cropRectangle(layer.crop),
-    brightness: number(layer.brightness ?? 100, 0, 300, 'Brightness'), contrast: number(layer.contrast ?? 100, 0, 300, 'Contrast'),
-    ...imageFilterFields(layer), ...(layer.mask == null ? {} : { mask: imageMask(layer.mask) }) };
+    visible: boolean(layer.visible, true, 'Visibility'), locked: boolean(layer.locked, false, 'Lock'),
+    ...blendModeField(layer.blendMode, layer.type),
+    ...(layer.shadow == null ? {} : { shadow: shadowFields(layer.shadow) }),
+    ...(layer.glow == null ? {} : { glow: glowFields(layer.glow) }) };
+  demand(layer.type !== 'adjustment' || layer.shadow == null, 'Adjustment layers cannot have shadows');
+  demand(layer.type !== 'adjustment' || layer.glow == null, 'Adjustment layers cannot have glow effects');
+  if (layer.type === 'image') {
+    const retouch = imageRetouch(layer.retouch);
+    return { ...result, assetId: identifier(layer.assetId), crop: cropRectangle(layer.crop),
+      brightness: number(layer.brightness ?? 100, 0, 300, 'Brightness'), contrast: number(layer.contrast ?? 100, 0, 300, 'Contrast'),
+      ...imageFilterFields(layer), ...colorControlFields(layer, 'Image'),
+      ...(layer.mask == null ? {} : { mask: imageMask(layer.mask) }),
+      ...(retouch ? { retouch } : {}) };
+  }
   if (layer.type === 'path') return { ...result, ...pathFields(layer) };
   if (layer.type === 'group') return { ...result, ...groupFields(layer) };
   if (layer.type === 'adjustment') return { ...result, ...adjustmentFields(layer) };
@@ -298,16 +422,44 @@ export function validateImageSource(src, assetMode = 'portable') {
   return src;
 }
 
+function normalizeAttribution(value) {
+  if (value === undefined || value === null) return undefined;
+  objectKeys(value, ['source', 'catalogId', 'title', 'author', 'license', 'licenseCode', 'licenseUrl'], 'Image attribution');
+  const source = text(value.source, 64, 'Attribution source').trim();
+  const title = text(value.title, 160, 'Attribution title').trim();
+  const author = text(value.author, 120, 'Attribution author').trim();
+  const license = text(value.license, 120, 'Attribution license').trim();
+  demand(source.length > 0 && title.length > 0 && author.length > 0 && license.length > 0, 'Image attribution requires source, title, author and license');
+  const out = { source, title, author, license };
+  if (value.catalogId !== undefined && value.catalogId !== null) {
+    const cid = text(value.catalogId, 100, 'Attribution catalog ID').trim();
+    demand(cid.length > 0, 'Attribution catalog ID cannot be empty');
+    out.catalogId = cid;
+  }
+  if (value.licenseCode !== undefined && value.licenseCode !== null) {
+    const code = text(value.licenseCode, 32, 'Attribution license code').trim();
+    demand(code.length > 0, 'Attribution license code cannot be empty');
+    out.licenseCode = code;
+  }
+  if (value.licenseUrl !== undefined && value.licenseUrl !== null) {
+    const url = text(value.licenseUrl, 300, 'Attribution license URL').trim();
+    demand(/^https:\/\/[^\s<>"]+$/.test(url), 'Attribution license URL must be an https URL');
+    out.licenseUrl = url;
+  }
+  return out;
+}
+
 function normalizeImages(images, assetMode) {
   objectKeys(images, Object.keys(images ?? {}), 'Images');
   demand(Object.keys(images).length <= LIMITS.images, 'Too many image assets');
   let totalPixels = 0;
   return Object.fromEntries(Object.entries(images).map(([id, asset]) => {
-    identifier(id); objectKeys(asset, ['src', 'width', 'height'], 'Image asset');
+    identifier(id); objectKeys(asset, ['src', 'width', 'height', 'attribution'], 'Image asset');
     const width = number(asset.width, 1, LIMITS.dimension, 'Image width'), height = number(asset.height, 1, LIMITS.dimension, 'Image height');
     demand(Number.isInteger(width) && Number.isInteger(height) && width * height <= LIMITS.pixels, 'Image dimensions are too large');
     totalPixels += width * height; demand(totalPixels <= LIMITS.pixels, 'Total decoded image size is too large');
-    return [id, { src: validateImageSource(asset.src, assetMode), width, height }];
+    const attribution = normalizeAttribution(asset.attribution);
+    return [id, { src: validateImageSource(asset.src, assetMode), width, height, ...(attribution ? { attribution } : {}) }];
   }));
 }
 
@@ -321,16 +473,23 @@ export function validateProject(project, options = {}) {
   demand([1, 2, 3, 4].includes(project.version), 'Unsupported project version');
   demand(project.version !== 1 || !project.layers?.some(layer => layer?.mask != null), 'Image masks require project version 2');
   demand(project.version >= 3 || !project.layers?.some(layer => layer?.mask?.operations?.length || ['adjustment', 'group', 'path'].includes(layer?.type)), 'Mask edits require project version 3');
-  demand(project.version >= 4 || !project.layers?.some(appearanceV4), 'Shape appearance and shadows require project version 4');
+  demand(project.version >= 4 || !project.layers?.some(appearanceV4), 'Shape appearance, blend modes and layer effects require project version 4');
   const width = number(project.width, 1, LIMITS.dimension, 'Canvas width'), height = number(project.height, 1, LIMITS.dimension, 'Canvas height');
   demand(Number.isInteger(width) && Number.isInteger(height) && width * height <= LIMITS.pixels, 'Canvas dimensions are too large');
   demand(Array.isArray(project.layers) && project.layers.length <= LIMITS.layers, 'Too many layers');
   demand(!project.layers.some(layer => ['adjustment', 'group'].includes(layer.type)) || width * height <= 4194304, 'Adjustment canvases are limited to 4 megapixels');
   const images = normalizeImages(project.images ?? {}, options.assetMode), layers = project.layers.map(normalizeLayer), ids = new Set();
   const parents = validateGroups(layers);
-  let points = 0, shadowPixels = 0, shadows = 0;
+  let points = 0, effectPixels = 0, effects = 0;
   for (const layer of layers) {
-    if (layer.shadow) { const parent = layers.find(item => item.id === parents.get(layer.id)), frameWidth = parent?.baseWidth ?? width, frameHeight = parent?.baseHeight ?? height; const padding = Math.ceil(Math.max(Math.abs(layer.shadow.offsetX),Math.abs(layer.shadow.offsetY)) + 3*layer.shadow.blur + 2); shadowPixels += (frameWidth+2*padding)*(frameHeight+2*padding); demand(++shadows <= 16 && shadowPixels <= 33554432,'Shadow rendering exceeds the bounded pixel budget'); }
+    if (layer.shadow || layer.glow) {
+      const parent = layers.find(item => item.id === parents.get(layer.id)), frameWidth = parent?.baseWidth ?? width, frameHeight = parent?.baseHeight ?? height;
+      const shadowPad = layer.shadow ? Math.ceil(Math.max(Math.abs(layer.shadow.offsetX), Math.abs(layer.shadow.offsetY)) + 3 * layer.shadow.blur + 2) : 0;
+      const glowPad = layer.glow ? Math.ceil(3 * layer.glow.blur + 2) : 0;
+      const padding = Math.max(shadowPad, glowPad);
+      effectPixels += (frameWidth + 2 * padding) * (frameHeight + 2 * padding);
+      demand(++effects <= 16 && effectPixels <= 33554432, 'Layer effects exceed the bounded pixel budget');
+    }
     demand(!ids.has(layer.id), 'Layer IDs must be unique'); ids.add(layer.id);
     demand(layer.type !== 'image' || Object.hasOwn(images, layer.assetId), 'An image layer references a missing asset');
     if (layer.type === 'adjustment' && layer.scope === 'layer') {
@@ -340,7 +499,16 @@ export function validateProject(project, options = {}) {
         : layers.indexOf(target) < layers.indexOf(layer)), 'Clipped adjustment must name a lower paint layer');
     }
     points += (layer.contours?.reduce((sum, contour) => sum + contour.nodes.length, 0) ?? 0) + (layer.clip?.length ?? 0);
-    points += (layer.points?.length ?? 0) + (layer.mask?.points.length ?? 0) + (layer.mask?.operations?.reduce((sum, operation) => sum + operation.points.length, 0) ?? 0);
+    points += (layer.points?.length ?? 0) + (layer.mask?.points.length ?? 0) + (layer.mask?.operations?.reduce((sum, operation) => sum + operation.points.length, 0) ?? 0)
+      + (layer.retouch?.reduce((sum, stroke) => sum + stroke.points.length, 0) ?? 0);
+    if (layer.retouch?.length) {
+      const asset = images[layer.assetId];
+      demand(asset.width * asset.height <= 4194304, 'Retouched source images are limited to 4 megapixels');
+      for (const stroke of layer.retouch) {
+        demand(stroke.points.every(point => point.x <= asset.width && point.y <= asset.height), 'Retouch stroke must stay inside the source image');
+        if (stroke.source) demand(stroke.source.x <= asset.width && stroke.source.y <= asset.height, 'Clone source must stay inside the source image');
+      }
+    }
     if (layer.mask) {
       const asset = images[layer.assetId];
       demand(asset.width * asset.height <= 4194304, 'Masked source images are limited to 4 megapixels');

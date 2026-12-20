@@ -151,6 +151,30 @@ bindings:
     allOf:
     - app.open
     - legacy.read
+  - id: render-summary
+    method: GET
+    path: /render-summary
+    allOf:
+    - app.open
+    - legacy.read
+  - id: head-render-summary
+    method: HEAD
+    path: /render-summary
+    allOf:
+    - app.open
+    - legacy.read
+  - id: render-export
+    method: GET
+    path: /render-export
+    allOf:
+    - app.open
+    - legacy.read
+  - id: head-render-export
+    method: HEAD
+    path: /render-export
+    allOf:
+    - app.open
+    - legacy.read
   - id: render-create
     method: POST
     path: /renders

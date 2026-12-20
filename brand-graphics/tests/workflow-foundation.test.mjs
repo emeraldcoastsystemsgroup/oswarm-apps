@@ -24,6 +24,7 @@ async function fixture(t,width=1280){
  app.get(SURFACE,(_req,res)=>res.sendFile(resolve(root,'tools/review.html')));
  app.use('/shared/ui',express.static(resolve(platform,'src/shared/ui')));app.use('/cockpit',express.static(resolve(platform,'src/pages/cockpit')));
  app.get('/api/swarm/apps/home-plan',(_req,res)=>res.json(plan()));
+ app.get('/api/swarm/apps/'+APP+'/integrations',(_req,res)=>res.json({source:plan().apps[0].integrationSources[0]}));
  app.get('/api/vids/jobs',(_req,res)=>res.json({workers:[],jobs:[]}));
  app.get('/api/'+APP+'/home-summary',(_req,res)=>res.json({metrics:[{label:'Saved work',value:'1'}],items:[{text:'Saved evidence',detail:'Recorded source brief',actions:[{context:{title:'Saved title',notes:'Saved source notes',sourceUrl:'https://example.test/source'}}]}]}));
  app.use((_req,res)=>res.status(404).json({error:'outside_fixture'}));

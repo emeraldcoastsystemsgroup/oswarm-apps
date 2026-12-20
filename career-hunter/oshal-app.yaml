@@ -63,7 +63,7 @@ description: >-
   Your main résumé is one record: edit it as a Word document on the My résumé page or job by job on Work history, and each shows what the other saved. Work history also holds your expanded experience: the client engagements you did under each job, and your client accounts.
   One concierge on every page, and through Jarvis, reads and changes anything in Career for you: your saved jobs and applications, your résumé and work history, your settings, the companies you want and your recruiters. A change to your résumé, and anything that spends or sends, waits for your approval, with Undo.
   The Download my data page lists every role, bullet, skill and history record Career keeps for you, with Download and Print.
-version: 1.86.4
+version: 1.91.6
 
 localEditing:
   itemId: master
@@ -1590,6 +1590,7 @@ schedules:
     target: service-route
     route: /api/career-hunter/regenerate/advance
     method: POST
+    due: /api/career-hunter/regenerate/due
     timeoutSeconds: 60
     description: While Generate again has jobs in line, write the next job's résumé and cover letter with that job's own notes and choices, one job at a time. Does nothing when none wait. Submits nothing.
   - id: career-apply-queue
@@ -1858,7 +1859,9 @@ staticFiles:
       - career-apply-batch.js
       - career-apply-ready.js
       - career-apply-receipt.js
+      - career-board-runs.js
       - career-bulk-queue.js
+      - career-didnt-go-through-bar.js
       - career-didnt-go-through.js
       - career-answers-review.js
       - career-answers-review.css
@@ -1874,6 +1877,7 @@ staticFiles:
       - career-hunter.css
       - career-job-actions.js
       - career-mail-review.js
+      - career-pull-health.js
       - career-pending-writes.js
       - career-job-feedback.js
       - career-job-lists.js

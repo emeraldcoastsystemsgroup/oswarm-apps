@@ -21,6 +21,7 @@ const express_1 = require("express");
 const finance_ledger_store_1 = require("./finance-ledger-store");
 const finance_day_model_1 = require("./finance-day-model");
 const finance_day_kit_1 = require("./finance-day-kit");
+const finance_export_csv_1 = require("./finance-export-csv");
 /** What a goal can be. */
 exports.GOAL_KINDS = Object.freeze(['save-up', 'pay-down', 'allowance']);
 /** What every answer that records a set-aside says: it is bookkeeping. */
@@ -301,6 +302,90 @@ async function deleteGoal(db, sub, goal) {
     return moves.length;
 }
 /* ─── the routes ────────────────────────────────────────────────────────────── */
+const GOAL_SCOPE_OVERRIDE_KEYS = ['user_sub', 'owner_sub', 'user_id', 'sub', 'tenant_id', 'org_id'];
+function assertNoScopeOverride(req) {
+    const query = req.query && typeof req.query === 'object' ? req.query : {};
+    for (const key of GOAL_SCOPE_OVERRIDE_KEYS) {
+        if (query[key] !== undefined && String(query[key]).trim() !== '') {
+            throw new finance_ledger_store_1.LedgerRefusal(400, 'forbidden_scope_override', 'Records always belong to the signed-in person.');
+        }
+    }
+}
+function parseGoalFilters(req) {
+    assertNoScopeOverride(req);
+    const query = req.query && typeof req.query === 'object' ? req.query : {};
+    const state = String(query.state ?? 'all').trim() || 'all';
+    if (!finance_export_csv_1.GOAL_FILTER_STATES.includes(state)) {
+        throw new finance_ledger_store_1.LedgerRefusal(400, 'bad_filter', 'Filter state must be all, open, or closed.');
+    }
+    const kind = String(query.kind ?? 'all').trim() || 'all';
+    if (!finance_export_csv_1.GOAL_FILTER_KINDS.includes(kind)) {
+        throw new finance_ledger_store_1.LedgerRefusal(400, 'bad_filter', 'Filter kind must be all, save-up, pay-down, or allowance.');
+    }
+    const q = (0, finance_ledger_store_1.cleanText)(query.q, 80);
+    return { state, kind, q: q || null };
+}
+async function readFilteredGoals(db, sub, req) {
+    const filters = parseGoalFilters(req);
+    const bookId = (0, finance_day_kit_1.bookOf)(req), today = (0, finance_day_kit_1.dayOf)(req);
+    const all = await goalsWithProgress(db, sub, bookId, today);
+    const goals = (0, finance_export_csv_1.filterGoalsProgress)(all, { state: filters.state, kind: filters.kind, q: filters.q || '' });
+    return { bookId, today, filters, goals, summary: (0, finance_export_csv_1.summarizeGoalsProgress)(goals, today) };
+}
+function sendGoalRead(db, mode) {
+    return async (req, res) => {
+        const sub = (0, finance_day_kit_1.callerSub)(req);
+        if (!sub) {
+            res.status(401).json({ error: 'not_authenticated' });
+            return;
+        }
+        try {
+            const { bookId, today, filters, goals, summary } = await readFilteredGoals(db, sub, req);
+            const slug = bookId.replace(/[^a-z0-9_-]/gi, '') || 'home';
+            const body = mode === 'csv'
+                ? (0, finance_export_csv_1.goalsToCsv)(goals)
+                : mode === 'json'
+                    ? `${JSON.stringify((0, finance_export_csv_1.goalsSnapshotJson)(bookId, today, filters, goals, summary, exports.SET_ASIDE_NOTE), null, 2)}\n`
+                    : JSON.stringify({ book: bookId, asOf: today, filters, summary, totalMatched: goals.length, note: exports.SET_ASIDE_NOTE });
+            res.setHeader('Cache-Control', 'private, no-store');
+            res.setHeader('X-Content-Type-Options', 'nosniff');
+            res.setHeader('X-Export-Count', String(goals.length));
+            res.setHeader('Content-Length', String(Buffer.byteLength(body, 'utf8')));
+            res.setHeader('Content-Type', mode === 'csv' ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8');
+            if (mode !== 'summary')
+                res.setHeader('Content-Disposition', `attachment; filename="finance-goals-${slug}-${today}.${mode}"`);
+            if (String(req.method || 'GET').toUpperCase() === 'HEAD') {
+                res.status(200).end();
+                return;
+            }
+            res.send(body);
+        }
+        catch (err) {
+            if (err instanceof finance_ledger_store_1.LedgerRefusal) {
+                res.status(err.status).json({ error: err.code, message: err.message });
+                return;
+            }
+            res.status(500).json({ error: 'finance_unavailable', message: 'Finance could not read or export your goals just now. Try again.' });
+        }
+    };
+}
+function registerGoalReadRoutes(router, db) {
+    router.get('/', (0, finance_day_kit_1.route)('goals', async (sub, req) => {
+        const { bookId, today, filters, goals, summary } = await readFilteredGoals(db, sub, req);
+        return { book: bookId, asOf: today, filters, summary, goals, note: exports.SET_ASIDE_NOTE };
+    }));
+    const summaryHandler = sendGoalRead(db, 'summary');
+    const csvHandler = sendGoalRead(db, 'csv');
+    const jsonHandler = sendGoalRead(db, 'json');
+    router.get('/summary', summaryHandler);
+    router.get('/export.csv', csvHandler);
+    router.get('/export.json', jsonHandler);
+    if (typeof router.head === 'function') {
+        router.head('/summary', summaryHandler);
+        router.head('/export.csv', csvHandler);
+        router.head('/export.json', jsonHandler);
+    }
+}
 /**
  * @description The goals routes, mounted at /api/finance/goals.
  * @param ctx - The application context (its pool).
@@ -313,11 +398,7 @@ function createFinanceGoalsRoutes(ctx) {
         const goal = await needGoal(db, sub, goalId);
         return goalProgress(goal, await listMoves(db, sub, goal.bookId), today);
     };
-    /** GET / — every goal with what is saved, what is planned and what is left. */
-    router.get('/', (0, finance_day_kit_1.route)('goals', async (sub, req) => {
-        const bookId = (0, finance_day_kit_1.bookOf)(req), today = (0, finance_day_kit_1.dayOf)(req);
-        return { book: bookId, asOf: today, goals: await goalsWithProgress(db, sub, bookId, today), note: exports.SET_ASIDE_NOTE };
-    }));
+    registerGoalReadRoutes(router, db);
     /** POST / — add a goal. */
     router.post('/', (0, finance_day_kit_1.route)('goals.add', async (sub, req) => {
         const goal = await addGoal(db, sub, (0, finance_day_kit_1.bookOf)(req), (0, finance_day_kit_1.bodyOf)(req));
@@ -355,4 +436,3 @@ function createFinanceGoalsRoutes(ctx) {
     }));
     return router;
 }
-//# sourceMappingURL=finance-goals.js.map

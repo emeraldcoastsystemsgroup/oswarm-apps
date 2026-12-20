@@ -9,6 +9,7 @@ exports.readGcp = readGcp;
 exports.refusalOf = refusalOf;
 exports.createGcpProjectsRoutes = createGcpProjectsRoutes;
 const express_1 = require("express");
+const gcp_projects_export_1 = require("./gcp-projects-export");
 const PROJECTS = 'https://cloudresourcemanager.googleapis.com/v1/projects';
 const BILLING = 'https://cloudbilling.googleapis.com/v1';
 /** The most projects one answer reads, and how many billing reads run at once. */
@@ -167,5 +168,6 @@ function createGcpProjectsRoutes(_ctx, fetchImpl = fetch) {
             res.status(refusal.status).json({ error: refusal.code, message: refusal.message });
         }
     });
+    (0, gcp_projects_export_1.registerGcpProjectsExportRoutes)(router, async () => (await readGcp(fetchImpl)), refusalOf);
     return router;
 }

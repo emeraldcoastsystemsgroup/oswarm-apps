@@ -139,6 +139,13 @@ test('desktop: Your publications takes the whole width of the app, not a side co
   const box = await page.evaluate(() => {const b = document.querySelector('#publications').getBoundingClientRect(); return {x: Math.round(b.x), width: Math.round(b.width)};});
   assert.ok(box.x <= 24 && box.width >= 1440 - 48, 'the list fills the app ' + JSON.stringify(box));
   assert.deepEqual(await page.locator('#documents .pub-card-title').allTextContents(), ['Newer flyer', 'Older flyer']);
+  const row = await page.evaluate(() => {
+    const r = s => {const b = document.querySelector(s).getBoundingClientRect(); return {x: Math.round(b.x), y: Math.round(b.y), right: Math.round(b.right), height: Math.round(b.height)};};
+    return {list: r('#publications'), head: r('.pub-list-head'), add: r('#new-publication'), title: getComputedStyle(document.querySelector('#documents .pub-card-title')).fontSize};
+  });
+  assert.ok(Math.abs(row.add.y - row.head.y) <= 8 && row.list.right - row.add.right <= 24, 'New sits at the right of the heading row ' + JSON.stringify(row));
+  assert.equal(row.add.height, 24, 'New is the skin\'s 24px control');
+  assert.equal(row.title, '12px', 'a card title is 12px');
 });
 
 test('desktop: Pages 240 | the page | Properties·Concierge 320, one app row, no fourth column, and Arrange is the one inspector', {timeout: 180000}, async t => {
@@ -148,9 +155,11 @@ test('desktop: Pages 240 | the page | Properties·Concierge 320, one app row, no
   const widths = () => page.evaluate(() => Object.fromEntries(['.ef-navigation', '.ef-inspector', '.ef-concierge', '.ef-viewport'].map(selector => {const node = document.querySelector(selector), box = node.getBoundingClientRect(); return [selector, node.getClientRects().length ? [Math.round(box.left), Math.round(box.width)] : null];})));
   let panes = await widths();
   assert.deepEqual([panes['.ef-navigation'][1], panes['.ef-inspector'][1], panes['.ef-concierge']], [240, 320, null]);
+  const rightPane = panes['.ef-inspector'];
+  assert.ok(1440 - (rightPane[0] + rightPane[1]) <= 8, 'Properties is the right pane ' + JSON.stringify(rightPane));
   await page.locator('.pub-tab', {hasText: 'Concierge'}).click();
   panes = await widths();
-  assert.deepEqual([panes['.ef-concierge'], panes['.ef-inspector']], [[1120, 320], null], 'the concierge is the right pane\'s tab, not a fourth column');
+  assert.deepEqual([panes['.ef-concierge'], panes['.ef-inspector']], [rightPane, null], 'the concierge is the right pane\'s tab, not a fourth column');
   await page.locator('.pub-tab', {hasText: 'Properties'}).click();
   const row = await page.evaluate(() => [...document.querySelectorAll('.pub-approw > button, .pub-approw [data-ds-toolrow] > button')].filter(node => node.getClientRects().length).map(node => {const box = node.getBoundingClientRect(); return [Math.round(box.top), Math.round(box.bottom)];}));
   assert.ok(Math.max(...row.map(([top]) => top)) < Math.min(...row.map(([, bottom]) => bottom)), 'one app row with the tool row inside it');

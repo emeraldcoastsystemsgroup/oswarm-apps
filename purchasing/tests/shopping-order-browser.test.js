@@ -28,18 +28,36 @@ async function serve() {
   return { pool, provider, base: `http://127.0.0.1:${listener.address().port}`, close: () => new Promise((resolve) => listener.close(resolve)) };
 }
 
+async function assertMobileAddBar(page, consoleErrors, badResponses) {
+  const addBar = await page.evaluate(() => {
+    const inp = document.querySelector('#add-title').getBoundingClientRect();
+    const btn = document.querySelector('#add-form .primary').getBoundingClientRect();
+    return {
+      inpW: Math.round(inp.width), inpH: Math.round(inp.height),
+      btnW: Math.round(btn.width), btnH: Math.round(btn.height),
+      gap: Math.round(btn.left - inp.right), sameRow: Math.abs(inp.top - btn.top) <= 2,
+    };
+  });
+  assert.ok(addBar.inpW >= 220, `Add an item input must stay >= 220px wide on 412px phone, got ${addBar.inpW}px`);
+  assert.ok(addBar.btnW <= 120 && addBar.btnH >= 44 && addBar.inpH >= 44 && addBar.gap >= 4 && addBar.sameRow, `Add button must stay compact beside input: ${JSON.stringify(addBar)}`);
+  assert.deepEqual([consoleErrors, badResponses], [[], []], 'no console or HTTP >= 400 errors on absent-rail load');
+}
+
 test('a shopper adds three items, presses Order and gets each one with its place at Walmart', { timeout: 90000 }, async (t) => {
   const f = await serve();
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); await f.close(); });
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true });
-  const page = await context.newPage(), errors = [], outside = [];
+  const page = await context.newPage(), errors = [], consoleErrors = [], badResponses = [], outside = [];
   page.on('pageerror', (error) => errors.push(String(error.message)));
+  page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
+  page.on('response', (res) => { if (res.status() >= 400) badResponses.push(`${res.status()} ${new URL(res.url()).pathname}`); });
   page.on('request', (request) => { if (new URL(request.url()).origin !== f.base) outside.push(request.url()); });
   await page.goto(f.base + '/api/purchasing/dashboard?view=lists');
   await page.waitForFunction(() => document.querySelector('#list-items .empty'));
   assert.equal(await page.locator('#order').isDisabled(), true, 'an empty list has nothing to order');
   assert.equal(await page.locator('#storefront').isVisible(), false, 'no storefront without a rail');
+  await assertMobileAddBar(page, consoleErrors, badResponses);
 
   for (const title of ['eggs', 'bread', 'bananas']) {
     await page.fill('#add-title', title);

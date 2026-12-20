@@ -24,6 +24,8 @@ const logger = (0, logger_1.createChildLogger)({ module: 'create-region-edit-rou
 exports.REGION_EDIT_COST_AGENT_ID = '992feff6-bda5-4d30-a075-22fd6f4aa9ee';
 const bodyParser = (0, express_1.json)({ limit: 262144, strict: true });
 const IMAGE_PROMPT_CHARS = 1000;
+const EXPAND_SIDE_MAX = 2048;
+const DEFAULT_EXPAND_PROMPT = 'Seamlessly extend the canvas edges with matching background, lighting, and texture.';
 /** Inside the kernel's 60 second package call. */
 const IMAGE_REQUEST_MS = 55000;
 const DEFAULT_DEPENDENCIES = {
@@ -132,12 +134,19 @@ function regionCostCap(body) {
 }
 /** Validate the body with no database work, then resolve the selection against the exact stored source revision. */
 async function regionRequest(env, id, body, owner) {
-    (0, create_project_validation_1.exactFields)(body, ['sourceRevision', 'selection', 'instruction', 'maxCostClass']);
+    (0, create_project_validation_1.exactFields)(body, ['id', 'sourceRevision', 'selection', 'useActiveRegion', 'instruction', 'maxCostClass']);
+    if (body.id !== undefined && (0, create_project_validation_1.projectId)(body.id) !== id)
+        throw new create_project_types_1.ProjectError(400, 'invalid_project_id');
+    if (body.useActiveRegion !== undefined && typeof body.useActiveRegion !== 'boolean')
+        throw new create_project_types_1.ProjectError(400, 'invalid_region_selection');
     const maxCostClass = regionCostCap(body);
     const sourceRevision = (0, create_project_validation_1.baseRevision)(body.sourceRevision), instruction = regionInstruction(body.instruction), module = await env.region;
+    const rawSelection = body.useActiveRegion === true && body.selection === undefined
+        ? env.activeRegions?.get(`${owner.issuer}\0${owner.sub}\0${id}`)
+        : body.selection;
     let selection;
     try {
-        selection = module.validateSelection(body.selection);
+        selection = module.validateSelection(rawSelection);
     }
     catch {
         throw new create_project_types_1.ProjectError(400, 'invalid_region_selection');
@@ -261,11 +270,11 @@ function withImageLayer(document, asset) {
     return { ...document, layers: [...current.layers, layer], images: { ...current.images, [key]: { src: asset.src, width: asset.width, height: asset.height } } };
 }
 /** The generator sleeps when idle and answers that it is starting; the person already approved this, so keep asking inside the request's time. */
-async function pictureOnceAwake(provider, prompt, budgetMs, retryMs) {
+async function pictureOnceAwake(provider, prompt, budgetMs, retryMs, anchor = null) {
     const deadline = Date.now() + budgetMs;
     for (;;) {
         try {
-            return await withTimeout(generate(provider, prompt, null), Math.max(1, deadline - Date.now()));
+            return await withTimeout(generate(provider, prompt, anchor), Math.max(1, deadline - Date.now()));
         }
         catch (error) {
             const waking = error instanceof Error && /starting|still be loading/i.test(error.message);
@@ -315,18 +324,113 @@ function imageRoutes(router, env) {
         res.status(201).json({ project });
     }));
 }
+/** Validate POST /projects/:id/expand-canvas arguments before any storage or provider work. */
+function expandRequest(body, paramId) {
+    (0, create_project_validation_1.exactFields)(body, ['id', 'baseRevision', 'top', 'right', 'bottom', 'left', 'prompt', 'maxCostClass']);
+    if (body.id !== undefined && (0, create_project_validation_1.projectId)(body.id) !== paramId)
+        throw new create_project_types_1.ProjectError(400, 'invalid_project_id');
+    if (body.maxCostClass !== 'free' && body.maxCostClass !== 'paid')
+        throw new create_project_types_1.ProjectError(400, 'invalid_region_cost_cap');
+    const side = (v) => {
+        if (v === undefined)
+            return 0;
+        if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0 || v > EXPAND_SIDE_MAX)
+            throw new create_project_types_1.ProjectError(400, 'invalid_project_document', `Expand margins must be integers between 0 and ${EXPAND_SIDE_MAX}`);
+        return v;
+    };
+    const added = { top: side(body.top), right: side(body.right), bottom: side(body.bottom), left: side(body.left) };
+    if (added.top + added.right + added.bottom + added.left <= 0)
+        throw new create_project_types_1.ProjectError(400, 'invalid_project_document', 'Specify at least one positive expand margin (top, right, bottom, or left)');
+    const prompt = body.prompt === undefined || String(body.prompt).trim() === '' ? DEFAULT_EXPAND_PROMPT : regionInstruction(body.prompt);
+    return { baseRevision: body.baseRevision === undefined ? undefined : (0, create_project_validation_1.baseRevision)(body.baseRevision), added, prompt, maxCostClass: body.maxCostClass };
+}
+/** Build the expanded document: shift existing root layers intact by (+left, +top) over the new AI-filled backdrop. */
+function withExpandedCanvas(document, asset, added) {
+    const cur = document;
+    const width = cur.width + added.left + added.right, height = cur.height + added.top + added.bottom;
+    let key = `expanded-${asset.id.slice(0, 8)}`;
+    for (let suffix = 2; Object.hasOwn(cur.images, key) || cur.layers.some(l => l.id === key); suffix++)
+        key = `expanded-${asset.id.slice(0, 8)}-${suffix}`;
+    const backdrop = { id: key, type: 'image', name: 'Expanded background', assetId: key, x: 0, y: 0, w: width, h: height };
+    const childIds = new Set();
+    for (const layer of cur.layers) {
+        if (Array.isArray(layer.children))
+            for (const cid of layer.children)
+                childIds.add(String(cid));
+    }
+    const shifted = cur.layers.map(layer => childIds.has(String(layer.id))
+        ? layer
+        : { ...layer, x: Number(layer.x || 0) + added.left, y: Number(layer.y || 0) + added.top });
+    const next = { ...cur, width, height, layers: [backdrop, ...shifted], images: { ...cur.images, [key]: { src: asset.src, width: asset.width, height: asset.height } } };
+    return { document: next, layerId: key, width, height };
+}
+async function resolveExpandAnchor(env, owner, document) {
+    const cur = document;
+    const imgLayer = cur.layers.find(l => l.type === 'image' && typeof l.assetId === 'string' && cur.images[String(l.assetId)]?.src?.startsWith(create_project_types_1.PROJECT_ASSET_PREFIX));
+    if (!imgLayer)
+        return null;
+    const assetId = (0, create_project_validation_1.projectId)(cur.images[String(imgLayer.assetId)].src.slice(create_project_types_1.PROJECT_ASSET_PREFIX.length));
+    return (0, create_project_assets_1.readProjectImage)(env.dataRoot, env.projects, owner, assetId).catch(() => null);
+}
+function expandCanvasRoute(router, env) {
+    router.post('/projects/:id/expand-canvas', admit(env, 'generate'), admit(env, 'change'), bodyParser, handler(env, 'generate', async (req, res, owner) => {
+        const id = (0, create_project_validation_1.projectId)(req.params.id), request = expandRequest(req.body ?? {}, id);
+        const allowed = async () => { await (0, create_project_authorization_1.requireProjectAccess)(env.ctx, 'read', owner); await (0, create_project_authorization_1.requireProjectAccess)(env.ctx, 'change', owner); await (0, create_project_authorization_1.requireProjectAccess)(env.ctx, 'generate', owner); };
+        await allowed();
+        const current = await env.projects.get(owner, id), doc = current.document;
+        if (request.baseRevision !== undefined && current.revision !== request.baseRevision)
+            throw new create_project_types_1.ProjectError(409, 'project_revision_conflict');
+        const newWidth = doc.width + request.added.left + request.added.right, newHeight = doc.height + request.added.top + request.added.bottom;
+        if (newWidth > 8192 || newHeight > 8192 || newWidth * newHeight > create_project_types_1.PROJECT_LIMITS.pixels)
+            throw new create_project_types_1.ProjectError(400, 'invalid_project_document', 'Expanded canvas exceeds maximum dimensions (8192 px / 32 MP)');
+        const provider = await resolveFor(env, owner);
+        if (!provider || !(await servesRegionEdits(provider)))
+            throw new create_project_types_1.ProjectError(503, 'region_edit_provider_unavailable');
+        enforceCostCap(provider, request.maxCostClass);
+        if (await env.projects.assetsToday(owner) >= (env.settings.imageDailyCap ?? 25))
+            throw new create_project_types_1.ProjectError(429, 'image_daily_cap_reached');
+        const anchor = await resolveExpandAnchor(env, owner, current.document), started = Date.now();
+        await env.slots.acquire();
+        let answer;
+        try {
+            answer = await pictureOnceAwake(provider, (0, create_region_edit_composite_1.expandPrompt)(request.prompt, request.added), Math.min(env.settings.timeoutMs, IMAGE_REQUEST_MS), env.settings.imageRetryMs ?? 5000, anchor);
+        }
+        finally {
+            env.slots.release();
+        }
+        if (typeof answer.costUsd === 'number' && answer.costUsd > 0) {
+            await env.deps.recordCost(env.ctx.pool, { taskId: `create-expand-canvas-${id}`, agentId: exports.REGION_EDIT_COST_AGENT_ID, ownerSub: owner.sub, providerId: `image-provider:${provider.id}`, model: answer.model, costUsd: answer.costUsd, durationMs: Date.now() - started });
+        }
+        const png = await (0, create_region_edit_composite_1.expandCanvasComposite)(answer.image, newWidth, newHeight);
+        const asset = await (0, create_project_assets_1.saveProjectImage)(env.dataRoot, env.projects, owner, png, allowed);
+        const expanded = withExpandedCanvas(current.document, asset, request.added), validate = await env.validator;
+        const project = await env.projects.save(owner, current.id, current.revision, { title: current.title, document: (0, create_project_validation_1.validateDocument)(expanded.document, validate) }, allowed);
+        logger.info({ projectId: project.id, revision: project.revision, width: newWidth, height: newHeight }, 'canvas expanded with generated fill');
+        res.status(201).json({ project, expanded: { width: newWidth, height: newHeight, added: request.added, layerId: expanded.layerId, asset, provider: provider.id, model: answer.model, costUsd: answer.costUsd } });
+    }));
+}
 function decisionRoutes(router, env) {
     router.post('/projects/:id/region-edits/:edit/accept', admit(env, 'change'), bodyParser, handler(env, 'change', async (req, res, owner) => {
-        (0, create_project_validation_1.exactFields)(req.body, ['baseRevision']);
+        const pid = (0, create_project_validation_1.projectId)(req.params.id), eid = (0, create_project_validation_1.projectId)(req.params.edit);
+        (0, create_project_validation_1.exactFields)(req.body, ['id', 'edit', 'baseRevision']);
+        if (req.body.id !== undefined && (0, create_project_validation_1.projectId)(req.body.id) !== pid)
+            throw new create_project_types_1.ProjectError(400, 'invalid_project_id');
+        if (req.body.edit !== undefined && (0, create_project_validation_1.projectId)(req.body.edit) !== eid)
+            throw new create_project_types_1.ProjectError(400, 'invalid_project_id');
         const expected = (0, create_project_validation_1.baseRevision)(req.body.baseRevision), validate = await env.validator;
-        const project = await env.edits.accept(owner, (0, create_project_validation_1.projectId)(req.params.id), (0, create_project_validation_1.projectId)(req.params.edit), expected, (current, edit) => acceptedInput(current, edit, validate), confirm(env, 'change', owner));
-        logger.info({ editId: req.params.edit, revision: project.revision }, 'region edit accepted as a new revision');
+        const project = await env.edits.accept(owner, pid, eid, expected, (current, edit) => acceptedInput(current, edit, validate), confirm(env, 'change', owner));
+        logger.info({ editId: eid, revision: project.revision }, 'region edit accepted as a new revision');
         res.status(201).json({ project });
     }));
     for (const action of ['cancel', 'reject']) {
         router.post(`/projects/:id/region-edits/:edit/${action}`, admit(env, 'generate'), bodyParser, handler(env, 'generate', async (req, res, owner) => {
-            (0, create_project_validation_1.exactFields)(req.body ?? {}, []);
-            const edit = await env.edits.close(owner, (0, create_project_validation_1.projectId)(req.params.id), (0, create_project_validation_1.projectId)(req.params.edit), action, confirm(env, 'generate', owner));
+            const pid = (0, create_project_validation_1.projectId)(req.params.id), eid = (0, create_project_validation_1.projectId)(req.params.edit), body = req.body ?? {};
+            (0, create_project_validation_1.exactFields)(body, ['id', 'edit']);
+            if (body.id !== undefined && (0, create_project_validation_1.projectId)(body.id) !== pid)
+                throw new create_project_types_1.ProjectError(400, 'invalid_project_id');
+            if (body.edit !== undefined && (0, create_project_validation_1.projectId)(body.edit) !== eid)
+                throw new create_project_types_1.ProjectError(400, 'invalid_project_id');
+            const edit = await env.edits.close(owner, pid, eid, action, confirm(env, 'generate', owner));
             res.json({ edit });
         }));
     }
@@ -340,9 +444,10 @@ function decisionRoutes(router, env) {
 function registerRegionEditRoutes(router, options) {
     const settings = options.settings ?? regionEditSettings();
     const env = { ...options, edits: new create_region_edit_store_1.CreateRegionEditStore(options.projects), settings, slots: new Slots(settings.concurrency),
-        deps: options.dependencies ?? DEFAULT_DEPENDENCIES, region: loadRegionModule(options.ctx.appPackageDir ?? (0, node_path_1.resolve)(__dirname, '..')) };
+        deps: options.dependencies ?? DEFAULT_DEPENDENCIES, region: loadRegionModule(options.ctx.appPackageDir ?? (0, node_path_1.resolve)(__dirname, '..')),
+        activeRegions: options.activeRegions };
     requestRoutes(router, env);
     imageRoutes(router, env);
+    expandCanvasRoute(router, env);
     decisionRoutes(router, env);
 }
-//# sourceMappingURL=create-region-edit-routes.js.map

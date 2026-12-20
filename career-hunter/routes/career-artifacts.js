@@ -336,7 +336,7 @@ async function handleLinkedInJobs(userSub, files, res) {
             res.status(status).json({ error: error.message });
         else {
             logger.error({ err: error, userSub }, 'saved jobs import failed');
-            res.status(503).json({ error: 'Saved jobs import could not be confirmed. Refresh your private list before retrying.' });
+            res.status(503).json({ error: 'Saved jobs import could not be completed; nothing from this request was saved. Try again.' });
         }
     }
 }

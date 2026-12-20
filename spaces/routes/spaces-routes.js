@@ -63,6 +63,7 @@ const cli_token_routes_1 = require("@/app/routes/cli-token-routes");
 const embodied_scene_1 = require("./embodied-scene");
 const import_upload_gate_1 = require("./import-upload-gate");
 const native_capture_routes_1 = require("./native-capture-routes");
+const scan_catalog_export_1 = require("./scan-catalog-export");
 const logger = (0, logger_1.createChildLogger)({ module: 'spaces-routes' });
 /** Max accepted upload size — a room walkthrough clip, not a movie. */
 const MAX_UPLOAD_BYTES = 300 * 1024 * 1024;
@@ -496,6 +497,14 @@ function createSpacesRoutes(ctx) {
             logger.error({ err }, 'list scans failed');
             res.status(500).json({ error: 'failed to list scans' });
         }
+    });
+    (0, scan_catalog_export_1.mountScanCatalogRoutes)(router, {
+        resolveCaller: (req) => callerSub(req),
+        listScans: async (sub) => await service.listScans(sub),
+        onError: (err, res, kind) => {
+            logger.error({ err, kind }, 'export scans failed');
+            res.status(500).json({ error: 'failed to export scans' });
+        },
     });
     router.get('/scans/:id', async (req, res) => {
         const sub = callerSub(req);

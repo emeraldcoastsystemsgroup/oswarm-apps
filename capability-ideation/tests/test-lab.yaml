@@ -14,16 +14,55 @@ cases:
     installation: safe-smoke
   - id: package-contract
     name: Native Capability Ideation manifest and bot contract
-    purpose: Verify that Capability Ideation declares a runnable workflow and concierge bound to its required capability-ideator bot, exposes only the canonical readiness route, and references no platform-only routes.
+    purpose: Verify that Capability Ideation declares a runnable workflow and concierge bound to its own person-scoped bot, exposes only the canonical readiness route and owner-scoped ideation summary/export route, and references no platform-only routes.
     level: unit
     runner: { kind: node-test, scope: package, files: [tests/package-contract.test.cjs] }
     expected:
       - Workflow phases and chatBot resolve to declared or imported required bots without undeclared CLI tools.
-      - Routes declare only the canonical byte-identical package-smoke readiness route and screens reference no platform-only routes.
+      - Routes declare only the canonical byte-identical package-smoke readiness route and the owner-scoped ideation-routes module, and screens reference no platform-only routes.
     prerequisites: [runner:node-test, dependency:js-yaml]
     sideEffects: none
     isolation: { mode: none }
     limits: { timeoutMs: 15000 }
+    installation: never
+  - id: ideation-exports
+    name: Owner-scoped ideation summary and native CSV/JSON exports
+    purpose: Verify GET /api/capability-ideation/summary and native GET/HEAD /runs/export.csv and /runs/export.json enforce OIDC authentication, owner_sub=$1 SQL scoping, caller-override refusal, strict filter validation, formula neutralization, and DOM-only UI source guards.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/ideation-exports.test.cjs
+    expected:
+      - Unauthenticated callers receive 401, caller-override headers receive 403, and unknown or array/object polluted query params receive 400 with Cache-Control private, no-store and X-Content-Type-Options nosniff.
+      - Authenticated GET/HEAD /summary and /runs/export.{csv,json,md} return 200 responses with exact Content-Length, hardened formula neutralization, credential scrubbing, and owner_sub=$1 SQL queries.
+      - ui/index.html contains zero innerHTML or URL.createObjectURL calls and uses only /api/capability-ideation endpoints.
+    prerequisites: [runner:node-test, fixture:store-toolchain]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: ideation-exports-browser
+    name: Recorded work filter and native exports in Chromium (phone and desktop)
+    purpose: Exercise Capability Ideation Recorded work status/search filtering, query-synced native CSV/JSON export links, Directory match counter, >= 44px controls, and zero overflow in real Chromium at 412x915 and 1440x900.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/ideation-exports-browser.test.cjs
+    expected:
+      - At 412x915 and 1440x900, skip-link targets focusable main landmark, clickable status chips and filtered-empty Clear filters update #runsSummary and synchronize #ideationExportCsv/#ideationExportJson/#ideationExportMd to live loopback GET/HEAD routes with formula-safe CSV and Markdown briefs.
+      - Directory search, Clear filters, and mobile Escape row-menu focus restore work cleanly; all visible controls measure >= 44px tall, horizontal overflow is zero, and page errors are zero.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close headless Chromium contexts and stop the in-memory loopback server.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
     installation: never
   - id: native-proposal-handoff-browser
     name: Preserve a standalone brief and develop a private proposal

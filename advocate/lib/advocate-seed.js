@@ -1,0 +1,111 @@
+'use strict';
+
+const SAMPLE_CHARTER = {
+  slug: 'sample-service-launch',
+  title: 'Local Service Business Launch (Example Services LLC)',
+  goal_statement: 'Launch and operate profitable local Handyman and Vacation-Rental/Home Cleaning businesses under Example Services LLC using Swarm for intake, voicemail callback alerts, instant estimates, quotes, scheduling, invoicing, and double-entry books. Hard $0 autonomous cash spend: every dollar requires owner approval.',
+  budget_stage: 'stage_0',
+  gates: [
+    {
+      sequence: 0, code: 'G0', name: 'Designs & Architecture', status: 'approved',
+      scope_allowed: ['research', 'design', 'cost_plan'],
+      exit_criteria: ['Inventory complete', 'Operations design approved', 'Double-entry ledger design approved', 'Launch cost plan approved'],
+      owner_note: 'Approved by owner.',
+    },
+    {
+      sequence: 1, code: 'G1', name: 'UX, Instant Estimator & Intake Previews', status: 'approved',
+      scope_allowed: ['build_preview', 'draft_copy', 'verify_ux'],
+      exit_criteria: ['Handyman preview site verified', 'Cleaning preview site verified', 'Instant estimate builder verified', 'Sample quote page verified'],
+      owner_note: 'Approved by owner.',
+    },
+    {
+      sequence: 2, code: 'G2', name: 'Accounts, Compliance & Stage 0 Spend Approval', status: 'working',
+      scope_allowed: ['build_software', 'prepare_briefs', 'verify_staging', 'draft_content'],
+      exit_criteria: [
+        'business-ledger verified on staging',
+        'service-ops verified on staging',
+        'Owner approves domains & Cloudflare Pages deploy',
+        'Owner approves local Twilio numbers & A2P 10DLC registration',
+        'Owner approves business email & Stripe live key',
+        'Owner confirms trade names / DBA & local business license',
+      ],
+    },
+    {
+      sequence: 3, code: 'G3', name: 'Live Dry Run (Real Phone, Quote, $1 Payment & Books)', status: 'locked',
+      scope_allowed: ['test_live_flow', 'verify_books', 'fix_defects'],
+      exit_criteria: ['Real call -> voicemail -> owner callback alert verified', 'Real $1 Stripe quote/invoice -> Business Ledger tie-out verified', 'Backup restore verified'],
+    },
+    {
+      sequence: 4, code: 'G4', name: 'Public Launch & Earned-Budget Growth', status: 'locked',
+      scope_allowed: ['publish_sites', 'gbp_posts', 'customer_followup', 'draft_campaigns'],
+      exit_criteria: ['Both Google Business Profiles verified', 'Both sites live on custom domains', 'First paid customer posted to ledger'],
+    },
+  ],
+  workspace_items: [
+    { gate: 'G2', kind: 'evidence', criterion: 'business-ledger verified on staging', title: 'business-ledger double-entry engine verified', status: 'done' },
+    { gate: 'G2', kind: 'evidence', criterion: 'service-ops verified on staging', title: 'service-ops atomic ledger posting verified', status: 'done' },
+    { gate: 'G2', kind: 'task', criterion: 'Owner approves domains & Cloudflare Pages deploy', title: 'Review Spend Brief: 2 .com domains at Cloudflare Registrar (~$22/yr)', status: 'open' },
+    { gate: 'G2', kind: 'task', criterion: 'Owner approves local Twilio numbers & A2P 10DLC registration', title: 'Review Spend Brief: Twilio 2x local numbers + A2P 10DLC Brand/Campaign', status: 'open' },
+    { gate: 'G2', kind: 'task', criterion: 'Owner approves business email & Stripe live key', title: 'Review Spend Briefs: Business email (Zoho+Resend vs Google Workspace) & Stripe', status: 'open' },
+    { gate: 'G2', kind: 'task', criterion: 'Owner confirms trade names / DBA & local business license', title: 'Review Decision Brief: Fictitious Name DBAs & Local Business License', status: 'open' },
+  ],
+  briefs: [
+    {
+      gate: 'G2', kind: 'spend',
+      title: 'Purchase 2 .com domains (Cloudflare Registrar) + free Cloudflare Pages hosting',
+      recommendation: 'Register both .com domains at wholesale cost through Cloudflare Registrar (~$10.44/yr each, ~$20.88 total) and deploy the built static sites to Cloudflare Pages at $0/mo.',
+      options: [
+        { name: 'Cloudflare Registrar + Cloudflare Pages (Recommended)', one_time_cents: 2100, monthly_cents: 0 },
+        { name: 'Subdomains under existing company domain', one_time_cents: 0, monthly_cents: 0 },
+      ],
+      pros_cons: { pros: ['Wholesale at-cost renewal (~$10.44/yr)', '$0 static hosting + free SSL + Pages Function for signed lead relay', 'Separate local SEO domains for Handyman vs Cleaning'], cons: ['Requires owner Cloudflare login & card'] },
+      one_time_cents: 2100, monthly_cents: 0,
+    },
+    {
+      gate: 'G2', kind: 'spend',
+      title: 'Twilio account: 2 local numbers + A2P 10DLC Brand & Campaign registration',
+      recommendation: 'Buy 2 local numbers (~$2.30/mo total) and submit A2P 10DLC Sole Prop / Low-Volume Standard registration immediately because carrier approval takes 1-2 weeks. Start voicemail-first call routing on Day 1 using the TwiML generated by Service Ops.',
+      options: [
+        { name: 'Twilio Low-Volume Standard A2P 10DLC + 2x local numbers (Recommended)', one_time_cents: 1950, monthly_cents: 1200 },
+        { name: 'Voice + Voicemail only first (defer SMS until after first 3 jobs)', one_time_cents: 0, monthly_cents: 400 },
+      ],
+      pros_cons: { pros: ['Real local caller ID per business', 'Voicemail-first TwiML survives host reboots', 'Swarm listens/transcribes voicemails and alerts you to call back'], cons: ['A2P 10DLC carrier review takes 1-2 weeks before legal outbound SMS'] },
+      one_time_cents: 1950, monthly_cents: 1200,
+    },
+    {
+      gate: 'G2', kind: 'spend',
+      title: 'Business Email: Zoho Mail Lite + Resend Free vs Google Workspace',
+      recommendation: 'Start with Zoho Mail Lite ($2/mo for 2 mailboxes) + Resend Free tier ($0/mo up to 3,000 transactional quote/invoice emails/mo), OR 1 Google Workspace Business Starter seat ($7.20/mo) with aliases for both domains if you prefer Gmail.',
+      options: [
+        { name: 'Zoho Mail Lite (2 mailboxes) + Resend Free (Lowest cost)', one_time_cents: 0, monthly_cents: 200 },
+        { name: '1 Google Workspace seat + domain aliases (Simplest Gmail UX)', one_time_cents: 0, monthly_cents: 720 },
+      ],
+      pros_cons: { pros: ['Clean SPF/DKIM/DMARC deliverability for quotes & invoices', 'Fits Swarm Resend connector natively'], cons: ['Requires DNS TXT record setup on domains'] },
+      one_time_cents: 0, monthly_cents: 200,
+    },
+    {
+      gate: 'G2', kind: 'decision',
+      title: 'Trade Names: Fictitious Names (DBAs) & Local Business License check',
+      recommendation: 'Decide whether to advertise as divisions under Example Services LLC ($0 DBA cost) or file two Fictitious Names (DBAs) with your state registry. Verify your city and county business licenses cover both activities.',
+      options: [
+        { name: 'File 2 state DBAs (Harborview Handyman + Harborview Cleaning)', one_time_cents: 18000, monthly_cents: 0 },
+        { name: 'Launch as divisions of Example Services LLC first ($0)', one_time_cents: 0, monthly_cents: 0 },
+      ],
+      pros_cons: { pros: ['Clear customer-facing local names for Google Business Profile', 'Clean state and local statutory compliance'], cons: ['Filing and local notice typically takes ~1 week'] },
+      one_time_cents: 0, monthly_cents: 0,
+    },
+    {
+      gate: 'G2', kind: 'decision',
+      title: 'Connect Stripe Live Restricted Key + Approve Draft Pricing Sheet',
+      recommendation: 'Connect Stripe ($0/mo, 2.9% + $0.30/txn only when paid) for online quote deposits and invoices, and review/approve the draft local service rates in your site pricing config before going live.',
+      options: [
+        { name: 'Stripe Live (2.9% + $0.30 per card payment, $0 monthly)', one_time_cents: 0, monthly_cents: 0 },
+        { name: 'Cash / Check / bank transfer only for first 5 jobs, then enable Stripe', one_time_cents: 0, monthly_cents: 0 },
+      ],
+      pros_cons: { pros: ['Zero fixed monthly fee', 'Instant deposit capture on quote acceptance', 'Automatic double-entry fee + clearing posting in Business Ledger'], cons: ['Requires owner to paste Stripe restricted key and run $1 live test'] },
+      one_time_cents: 0, monthly_cents: 0,
+    },
+  ],
+};
+
+module.exports = { SAMPLE_CHARTER };

@@ -1,5 +1,35 @@
 # Animatronics
 
+0.2.20 hardens Animatronics summary and native attachment export routes with strict query
+allowlists, array-parameter rejection, fail-closed `401` caller checks, deterministic rig sorting
+(`updated_desc`, `updated_asc`, `title_asc`, `channels_desc`, `runs_desc`), and explicit
+`HEAD /api/animatronics/summary` parity (`Cache-Control: private, no-store`,
+`X-Content-Type-Options: nosniff`, `Content-Length`), plus pure-DOM `#rig-summary-chips`,
+`#rig-filter-board`, `#rig-filter-sort` synced to native CSV/JSON export links, and keyboard
+a11y polish (`.an-skip-link` to `#animatronics-workspace`, `:focus-visible`, global `[hidden]`,
+and `>= 16px` mobile filter/sort inputs). Proven by `tests/rig-export.test.js` and
+`tests/rig-export-browser.test.mjs` (`1440×900` & `412×915` Chromium).
+
+0.2.19 adds owner-scoped workshop summary (`GET /api/animatronics/summary`) and formula-safe
+RFC-4180 CSV / credential-free JSON native attachment downloads
+(`GET`/`HEAD /api/animatronics/rigs/export?format=csv|json&armed=&board=&q=` and
+`GET`/`HEAD /api/animatronics/rigs/:rigId/runs/export?format=csv|json`) with
+`Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, and
+`Content-Disposition: attachment`, plus pure-DOM rig filtering (`#rig-filter-q`) and Export CSV /
+Export JSON links for both the rig catalog and per-rig Command log (`>= 44px` touch targets, zero
+object URLs) in `tools/animatronics.html` / `tools/animatronics.js`. Proven by
+`tests/rig-export.test.js` and `tests/rig-export-browser.test.mjs` (`1440×900` & `412×915` Chromium).
+
+0.2.18 exports `dataExports.servos-catalog` in `oshal-app.yaml` (`consumers: [circuit-lab]`, matching
+`catalog/servos.json` under the 16 KiB native kernel limit) so Circuit Lab reads animatronics' owned
+servo catalog rows via `package.data.read` without sibling directory access (Circuit Lab BACKLOG B17).
+
+0.2.17 completes BACKLOG B1's remaining software browser controls: inline `#scenario-error` +
+`aria-invalid` validation on the scenario JSON editor, keyboard arrow/Home steering and clamped
+pointer clicks on `#lookpad`, and Playwright Chromium E2E (`tests/b1-controls-browser.test.mjs`)
+at `1440x900` & `412x915` proving the look-at pad, calibration table save disarming an armed rig,
+and scenario JSON editing.
+
 0.2.3 adds the company audience view beside the family one (ADR-164 D6): Studio, Orbit and Commons (the Business shells) open this package's first surface with `?audience=company`, and the shared kit paints the same account-scoped card in the company grammar; the reads and the model are unchanged. Proven by `tests/audience-view.test.cjs` (Test Lab case `audience-view`) and the store's `scripts/audience-views.browser.cjs` over `tests/audience-view.fixture.cjs`, which expects the same card under both audiences.
 
 The **motion layer** for a Halloween prop or any servo animatronic. A prop is a **rig** — hobby
@@ -31,18 +61,31 @@ Open `/cockpit/?app=animatronics`.
    linkage actually allows. **Save calibration** re-validates everything and disarms the rig.
 2. **Jog** the sliders: in design mode they move the drawing; once armed they move the prop.
    **Capture as pose** saves the slider angles under an `UPPER_CASE` name.
-3. **Scenarios**: pick one, edit its JSON (`move`, `hold`, `together`, `run`, `repeat`), save,
-   **Rehearse**. The drawing replays what the *rate-limited* servos would do; the report says per
+3. **Scenarios**: pick one, edit its JSON (`move`, `hold`, `talk`, `together`, `run`, `repeat`), save,
+   **Rehearse**. A `talk {envelopeHz, envelope[], axis?}` step maps a normalized `[0, 1]` amplitude
+   envelope onto the jaw axis within software limits; use **Audio → TALK envelope…** to decode an
+   audio file locally with WebAudio, or accept a browser-side Pumpkin `speak` hand-off (via
+   `app-handoff`, `BroadcastChannel`, or same-origin `postMessage`, never server-to-server). The
+   drawing replays what the *rate-limited* servos would do; the report says per
    channel what the move asked versus what the servo is rated for, the lag, whether it settled,
    and the supply verdict. A cubic in-out ease peaks at three times the average speed — command a
    fast blink `linear`.
-4. **Look at**: click a bearing on the pad; the eyes take their share first and fast, the neck
-   follows slower, and what neither can reach is the residual. Rehearsed until armed.
-5. **Connect** the controller (Chromium desktop, Web Serial), **Arm** (the browser asks, the server
+4. **Look at**: click a bearing on the pad — or press **Start camera track** to detect a target
+   locally in the browser with a configurable dead-band and rate limit so the prop tracks smoothly
+   without chatter. The eyes take their share first and fast, the neck follows slower, and what
+   neither can reach is the residual. Rehearsed until armed.
+5. **Connect** the controller (Web Serial on Chromium desktop, or **Wi-Fi (`wifi-tcp`)** via a
+   `ws://`/`wss://` endpoint to `firmware/esp32-wifi-tcp/animatronics_wifi_tcp.ino`, which also
+   accepts raw TCP lines on port `7337` and answers `HELLO ... transport=wifi-tcp`), **Arm** (the browser asks, the server
    asks for `confirm: true`, then hello + every channel's clamps + the neutral frame go to the
-   controller), then **▶ Play**, look-at and jog stream the server's lines while the drawing follows.
-   **E-STOP** turns outputs off on the controller first and disarms on the server after. A rig
-   change, a lost link or a closed page disarm too.
+   controller — PWM `F` frames on PCA9685/direct-PWM boards, or 12-bit `P <seq> id=pos,…` bus
+   position words plus `LB` clamps and `S` state polls on `serial-bus` boards with the
+   `firmware/esp32-serial-bus/animatronics_serial_bus.ino` reference sketch), then **▶ Play**,
+   look-at and jog stream the server's lines while the drawing follows. On `serial-bus` boards,
+   incoming `STATE id=pos:load:temp,…` telemetry populates live **Bus telemetry (`channel-state`)**
+   with position, angle, load %, temperature °C, and overtemp/high-load warnings. **E-STOP** turns
+   outputs off on the controller first and disarms on the server after. A rig change, a lost link
+   or a closed page disarm too.
 6. **Or talk** — "make it glance left and blink", "why does the jaw lag", "add a SURPRISED scenario".
    The director in the chat rail edits the same libraries through route-backed tools and rehearses
    every change. It cannot arm or play; a person does that with the controller connected.
@@ -129,9 +172,13 @@ compiles or runs it (BACKLOG B2).
 
 ## What is not modelled
 
-Load, inertia and stall on the servo (the rehearsal is rate-limited tracking, not dynamics);
-linkage geometry and collisions between mechanisms; sound and lip-sync; a bus servo's position
-readback. Each is a BACKLOG entry with done-when criteria, not a hidden assumption.
+Linkage geometry and collisions between mechanisms; direct TTS/audio output playback (Animatronics
+maps amplitude envelopes onto jaw motion via `talk` steps, WebAudio extraction, and browser-side
+Pumpkin `speak` hand-offs); electrical driver rail voltage drop and decoupling (pair with Circuit
+Lab's `servo` part as the electrical companion — mechanical gravity torque, rotational inertia,
+speed-torque derating, stall detection, and hobby servo dead-band are modelled on optional channel
+loads); a bus servo's position readback. Each open item is a BACKLOG entry with done-when
+criteria, not a hidden assumption.
 
 <!-- oshal-rating:start -->
 ## Models and requirements

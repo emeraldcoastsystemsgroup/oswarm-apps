@@ -8,7 +8,7 @@ displayName: Home Workspace
 description: >-
   One home ribbon for Smart Home, Switchboard, Social, Intelligent Career,
   Storage and Video Studio. Each destination remains owned by its member app.
-version: 1.0.2
+version: 1.0.4
 testing:
   version: 1
   catalog: tests/test-lab.yaml
@@ -33,6 +33,7 @@ toolbar:
   - { app: home,          surface: home-dashboard }
   - { app: switchboard,   surface: switchboard-today,   group: My Day }
   - { app: switchboard,   surface: switchboard-inbox,   group: My Day }
+  - { app: switchboard,   surface: switchboard-calendar, group: My Day }
   - { app: social,        surface: social-workspace,    group: Community }
   - { app: career-hunter, surface: career-board,        group: Career }
   - { app: career-hunter, surface: career-strengthen,   group: Career }
@@ -45,6 +46,7 @@ toolbar:
 
 setup:
   - { label: Add your resume,            app: career-hunter, readiness: resume,   fix: career-resume-studio }
+  - { label: Capture career stories,     app: career-hunter, readiness: stories,  fix: career-strengthen }
   - { label: Connect your social account, app: social,        readiness: facebook, fix: social-accounts }
   - { label: Choose social signals,       app: social,        readiness: signals,  fix: social-workspace }
 

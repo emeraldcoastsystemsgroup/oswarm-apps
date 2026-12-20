@@ -768,6 +768,7 @@ cases:
       - Owner A cannot read, update, or delete Owner B rows on oshal_finance_projects, oshal_finance_project_lines, or oshal_finance_project_actuals.
       - Absent oshal.current_sub returns zero rows even for the table-owning role because FORCE ROW LEVEL SECURITY is active.
       - End-to-end route lifecycle persists and rolls up integer-cent totals accurately on PostgreSQL 16.
+      - 'Destructive DELETE /projects/:id and DELETE /projects/:id/actuals/:actualId refuse unconfirmed calls with 428 confirm_required, return 404 cross-owner even with confirm: true, and succeed 200 for the owning actor with confirm: true.'
     prerequisites:
       - runner:node-test
       - fixture:disposable-postgres
@@ -873,4 +874,131 @@ cases:
     sideEffects: none
     isolation: { mode: disposable, cleanup: Retire the isolated runtime and role fixtures. }
     limits: { timeoutMs: 95000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: finance-adr233
+    name: Multi-cadence recurring detection, 90-day cashflow forecast, goal ETA, live unusual alerts and net worth history
+    purpose: Verify ADR-233 Finance enhancements over pure day-model and Plaid-to-ledger sync modules without requiring a database server.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/finance-adr233.test.cjs] }
+    expected:
+      - Multi-cadence repeating detector classifies weekly, quarterly, yearly and >10% price-hiked monthly charges accurately.
+      - 90-day cashflow forecast computes 30/60/90-day balances and detects below-zero troughs.
+      - Goal projections compute remaining balance, months left and required monthly savings.
+      - Live unusual charge detection enriches buildDay without pre-saved flags; net worth history snapshots stay owner-scoped.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+
+  - id: finance-transactions-currency
+    name: Saved bank transaction currency formatting and fail-closed missing or mixed currency guards
+    purpose: >-
+      Verify in Chromium at 1440x900 and 412x915 (touch) that Finance Transactions formats legacy
+      single-currency saved snapshots (using unanimous aggregate.currency and single-institution
+      accounts) while failing closed to Unknown amount or currency whenever currency is omitted on
+      post-1.9.1 rows, explicitly null, invalid, or mixed across accounts.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/browser/finance-transactions-currency.browser.test.cjs] }
+    expected:
+      - Legacy Nov 5 single-currency single-institution snapshots render exact formatted USD amounts and institution names with zero overflow.
+      - Post-1.9.1 rows with missing or null currency and legacy snapshots with mixed-currency accounts fail closed to Unknown amount or currency without fabricating dollars.
+    prerequisites: [runner:node-test, dependency:express, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close the headless Chromium browser and loopback fixture server. }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: finance-hidden-cascade
+    name: Finance hidden attribute cascade on project badge and cancel button
+    purpose: Verify finance.html honors [hidden] on #projectOverBadge and #projectDeleteCancelBtn with zero leaked [hidden] elements and zero overflow at 412x915 and 1440x900.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/finance-hidden-cascade.test.cjs] }
+    expected:
+      - At 412x915 phone and 1440x900 desktop, #projectOverBadge[hidden] and #projectDeleteCancelBtn[hidden] compute display none with zero broken [hidden] elements and zero page errors.
+    prerequisites: [runner:node-test, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: finance-transactions-csv
+    name: Finance monthly transactions CSV export unit and route contract
+    purpose: Verify exact integer-cents signed decimal formatting, RFC 4180 formula-injection neutralization, strict ISO currency honesty without fabricating missing currencies, 401/400 guards, and account/review filter parity on GET /api/finance/ledger/transactions.csv.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/finance-transactions-csv.test.cjs] }
+    expected:
+      - Outflows format negative and inflows positive in exact integer cents without floats.
+      - Text cells starting with =, +, -, @, tab, or CR are neutralized with a leading apostrophe; missing currencies remain empty.
+      - GET /transactions.csv enforces 401 auth, 400 bad_month, and filters by month, account, and review status.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: finance-transactions-csv-browser
+    name: Finance Transactions Export CSV at desktop and phone widths
+    purpose: Drive finance-transactions.html over compiled createFinanceLedgerRoutes in Chromium at 1440x900 and 412x915 to verify #frExportCsv tracks #frMonth changes, downloads formula-safe CSV matching the selected month, and keeps phone controls >= 44px with zero horizontal overflow.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/finance-transactions-csv-browser.test.cjs] }
+    expected:
+      - Switching #frMonth updates #frExportCsv href and downloads exact matching monthly transactions with neutralized formula cells.
+      - At 412x915 phone and 1440x900 desktop, #frExportCsv, #frMonth, and #frAddOpen meet >= 44px height with zero overflow and zero page errors.
+    prerequisites: [runner:node-test, dependency:express, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close loopback Express server and headless Chromium contexts. }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: finance-recurring-export
+    name: Finance recurring payments CSV export and cancel-savings summary
+    purpose: Verify recurringToCsv formula-injection neutralization and integer-cent formatting without fabricating currencies, cancelSavings exact monthly/annual math, and GET /api/finance/recurring/export.csv auth, attachment headers, and owner isolation.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/finance-recurring-export.test.cjs] }
+    expected:
+      - recurringToCsv neutralizes leading spreadsheet formula characters and preserves exact integer cents and blank missing currencies.
+      - Marking a payment to cancel populates cancelSavings with exact integer-cent monthly and yearly totals; GET /export.csv sets attachment, nosniff, private no-store, and enforces 401/owner scoping.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: finance-recurring-export-browser
+    name: Finance Recurring Export CSV and cancel-savings UI at desktop and phone widths
+    purpose: Drive finance-recurring.html over compiled createFinanceRecurringRoutes in Chromium at 1440x900 and 412x915 verifying Mark to cancel surfaces #frCancelSavings, #frExportCsv downloads valid formula-safe CSV directly from server, and phone controls meet >= 44px height with zero horizontal overflow.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/finance-recurring-export-browser.test.cjs] }
+    expected:
+      - Clicking Mark to cancel displays #frCancelSavings with exact monthly and annual savings.
+      - #frExportCsv links directly to /api/finance/recurring/export.csv, serves matching CSV rows, and meets >= 44px height on 412x915 phone with zero overflow and zero page errors.
+    prerequisites: [runner:node-test, dependency:express, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close loopback Express server and headless Chromium contexts. }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: finance-goals-export
+    name: Finance goals summary, filtering, and GET/HEAD CSV & JSON exports
+    purpose: Verify filterGoalsProgress(), single-currency-honest integer-cent summarizeGoalsProgress() (withholding mixed/missing currency sums), formula-safe goalsToCsv(), credential-free goalsSnapshotJson(), and GET/HEAD /api/finance/goals{/summary,/export.csv,/export.json} auth, scope-override 400 refusal, headers, and owner isolation.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/finance-goals-export.test.cjs] }
+    expected:
+      - summarizeGoalsProgress() computes exact integer cents for unanimous ISO-3 currencies and withholds sums on mixed or missing currencies.
+      - goalsToCsv() neutralizes spreadsheet formulas and omits missing currencies; goalsSnapshotJson() contains zero user_sub or credentials.
+      - 'GET/HEAD /summary, /export.csv, and /export.json enforce 401 auth, 400 scope-override & invalid-filter refusals, owner isolation, Cache-Control: private, no-store, X-Content-Type-Options: nosniff, and Content-Disposition: attachment.'
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: finance-goals-export-browser
+    name: Finance Goals summary, filters, and direct CSV/JSON exports at desktop and phone widths
+    purpose: Drive finance-goals.html over compiled createFinanceGoalsRoutes in Chromium at 1440x900 and 412x915 verifying [hidden] hides empty export links, #frSummaryCard shows exact integer-cent rollups, #frKindFilter/#frSearch update matching goals and direct #frExportCsv/#frExportJson attachment links, and phone controls meet >= 44px height with zero overflow.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/finance-goals-export-browser.test.cjs] }
+    expected:
+      - Adding goals and set-aside moves populates #frSummaryCard with exact integer-cent saved and remaining totals while keeping XSS payloads as plain text.
+      - Filtering by kind and search updates #frExportCsv and #frExportJson direct server URLs; GET and HEAD return formula-safe CSV and credential-free JSON.
+      - At 412x915 phone and 1440x900 desktop, #frAddOpen, #frExportCsv, #frExportJson, #frKindFilter, and #frSearch meet >= 44px height with zero overflow and zero page errors.
+    prerequisites: [runner:node-test, dependency:express, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Close loopback Express server and headless Chromium contexts. }
+    limits: { timeoutMs: 60000 }
     installation: never

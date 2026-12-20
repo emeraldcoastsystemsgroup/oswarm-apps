@@ -209,8 +209,8 @@ cases:
       files:
         - tests/catalog-bindings.test.js
     expected:
-      - 24 mounted routes each match exactly one of the 23 http bindings; GET / serves the Home summary and the readiness smoke with scene.read.
-      - The 22 tool bindings equal the manifest's tools and the bots binding is the director with scene.read; the read-only tools are exactly the 7 read tools.
+      - 39 mounted routes each match exactly one of the 38 http bindings (including GET/HEAD /catalog/{summary,export.csv,export.json} and GET/HEAD /projects/:projectId/{revisions.csv,manifest.json} -> scene.read, plus GET /assets/gltf-viewer.mjs -> app.open); GET / serves the Home summary and the readiness smoke with scene.read.
+      - The 24 tool bindings equal the manifest's tools and the bots binding is the director with scene.read; the read-only tools are exactly the 7 read tools.
     prerequisites:
       - runner:node-test
     sideEffects: none
@@ -456,6 +456,111 @@ cases:
     sideEffects: none
     isolation:
       mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: surface-lifecycle
+    name: Surface lifecycle fencing, live poll revision pickup, and Restore/Delete synchronization
+    purpose: "BACKLOG B5: drive tools/scene-studio.html and tools/scene-studio.js in real headless Chromium at 1440x900 desktop and 412x915 phone over the compiled scene-studio routes and shared fixture, proving late replies for another project never repaint the open one, live polling pulls a director's revision without reload (refreshing clean open files while keeping unsaved local edits), and Restore and Delete update the project list with stale GET /projects replies fenced out."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/surface-lifecycle.browser.test.mjs
+    expected:
+      - "A delayed GET /projects/<other> reply arriving after switching projects never repaints the heading, revision, file text, or URL of the open project."
+      - "Live polling pulls a director's PUT /files revision without a reload, reloads an open clean file automatically, and preserves an unsaved local file edit when a later revision arrives."
+      - "Restore and Delete update both the open view and project list cleanly at 1440x900 and 412x915 with zero overflow, zero console/page errors, and late pre-delete GET /projects replies fenced out."
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+      - runtime:kernel-shared-ui
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/scene.fixture.cjs
+      cleanup: Close Chromium and the loopback Express server and remove the temporary scene-lifecycle data root.
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: gltf-viewer
+    name: Self-contained colour glTF 2.0 / GLB decoder unit contract
+    purpose: 'BACKLOG B4: verify tools/gltf-viewer.mjs parses binary GLB 2.0 and embedded JSON glTF with node TRS transforms, PBR material colors, computed flat normals, and BYTE vertex colors while refusing corrupt/external/non-finite inputs and containing zero CDN URLs.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/gltf-viewer.test.mjs
+    expected:
+      - Multi-material binary GLB cube decodes 12 triangles, 3 PBR materials, and transformed bounds accurately.
+      - Embedded JSON glTF computes unit flat normals and normalized BYTE vertex colors; corrupt magic, wrong version, external URIs, and NaN positions are refused.
+      - tools/gltf-viewer.mjs contains zero third-party CDN or external HTTP URLs.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+      fixtures:
+        - tests/gltf-cube.fixture.mjs
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: gltf-viewer-browser
+    name: Interactive colour glTF 3-D cube viewer in Chromium
+    purpose: 'BACKLOG B4: drive Scene Studio in real headless Chromium at 1440x900 desktop and 412x915 phone over compiled routes and a coloured multi-material GLB cube bridge, proving zero CDN requests, vivid coloured material pixels rendered on #viewer, interactive orbit drag, Wireframe and Reset view controls (>= 44px phone taps), graceful STL-only fallback, zero overflow, and zero console/page errors.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/gltf-viewer.browser.test.mjs
+    expected:
+      - Creating a Blender project loads /api/scene-studio/assets/gltf-viewer.mjs with HTTP 200 and zero external requests, rendering a coloured multi-material cube with vivid chromatic pixels across multiple faces.
+      - Dragging the canvas orbits the view and changes rendered pixels; Wireframe toggles aria-pressed and redraws; Reset view restores initial framing; STL-only previews fall back cleanly to the shared STL viewer.
+      - Phone 412x915 renders coloured pixels with >= 44px Reset view and Wireframe buttons, zero horizontal overflow, and zero console/page errors on both viewports.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+      - runtime:kernel-shared-ui
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/scene.fixture.cjs
+        - tests/gltf-cube.fixture.mjs
+      cleanup: Close Chromium, loopback Express server, and fake engine bridge and remove temporary data root.
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: scene-manifest-export
+    name: Project portfolio catalog, file, and revision filtering plus native CSV/JSON exports in Chromium
+    purpose: 'Verify formula-safe revision log CSV, allowlisted project manifest JSON, and owner-scoped portfolio catalog summary/CSV/JSON helpers, compiled-route 401/404/400/200 auth and owner isolation on GET/HEAD /catalog/{summary,export.csv,export.json} and /projects/:projectId/{revisions.csv,manifest.json}, and Chromium 1440x900 and 412x915 project sorting/filtering, skip-link accessibility, and dynamic native attachment downloads.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/scene-manifest-export-browser.test.mjs
+    expected:
+      - Revision CSV and portfolio catalog CSV neutralize spreadsheet formula triggers (including leading-space formulas) and expose zero owner identifiers in CSV or allowlisted JSON outputs.
+      - Unauthenticated callers receive 401, cross-owner callers receive 404, unsupported or array query parameters receive 400, and valid GET/HEAD requests return native Content-Disposition attachments with nosniff and private, no-store headers.
+      - At 1440x900 desktop and 412x915 phone, Projects sort/search/kind filters, Script & build file path filter, Revision history filter, skip link, and portfolio/project native attachment links work with >= 44px phone controls, zero horizontal overflow, and zero console/page errors.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+      - runtime:kernel-shared-ui
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/scene.fixture.cjs
+      cleanup: Close Chromium, loopback Express server, and fake engine bridge and remove temporary data root.
     limits:
       timeoutMs: 120000
     installation: never

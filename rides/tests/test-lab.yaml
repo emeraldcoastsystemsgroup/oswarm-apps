@@ -351,3 +351,83 @@ cases:
       timeoutMs: 120000
       maxMemoryMb: 1024
     installation: never
+  - id: phone-map-controls-ux
+    name: Map toolbar stays clear of Leaflet zoom controls and meets 44px phone touch targets
+    purpose: >-
+      In Chromium at 412x915 (touch) and 1440x900 over the vendored Leaflet map and local blank tiles, prove every .map-chip stays disjoint from Leaflet's zoom controls and phone controls meet 44px touch targets with zero overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/rides-phone-ux.test.js
+    expected:
+    - Every .map-toolbar .map-chip has zero bounding-box overlap with .leaflet-control-zoom at both 412x915 and 1440x900.
+    - At 412x915 every map chip, Leaflet zoom button, #requestBtn, #estimateBtn, #locBtn, #phoneWhereTo and #phoneWhereGo is at least 44px tall.
+    - Neither viewport overflows horizontally and zero page errors occur.
+    prerequisites:
+    - runner:node-test
+    - dependency:playwright
+    - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: trips-filter-and-exports
+    name: Trips history search, ride-type filter, honest summary, and native exports
+    purpose: >-
+      Verify pure filter/summary/CSV/JSON helpers, compiled read-only export routes (auth, override-header rejection, per-rider isolation, formula neutralization, booking-link-free JSON), and the Trips Chromium UI at 1440x900 and 412x915.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/rides-trips-export-browser.test.cjs
+      - tests/rides-routes-harness.js
+    expected:
+    - Trips search and ride-type filter narrow visible rows, update the honest priced vs unpriced summary, and update native CSV/JSON export links.
+    - GET /history/export.csv and GET /history/export.json enforce auth, reject identity override headers and unknown query keys, keep riders isolated, neutralize CSV formulas, and omit booking deep links from JSON.
+    - At 1440x900 and 412x915 all Trips toolbar controls meet 44px touch targets with zero horizontal overflow and Ride again still opens the planner.
+    prerequisites:
+    - runner:node-test
+    - dependency:playwright
+    - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+      - tests/rides-routes-harness.js
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: trips-destinations-and-summary
+    name: Owner-scoped Trips summary, frequent destination chips, and Destinations exports
+    purpose: >-
+      Verify pure destination aggregation, full caller-override header refusal, GET/HEAD read-only summary and Destinations CSV/JSON attachment routes (private, no-store, Content-Length, formula safety, address-free summary), and 1-tap destination chip filtering in Chromium at 1440x900 and 412x915.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+      - tests/rides-destinations-export-browser.test.cjs
+      - tests/rides-routes-harness.js
+    expected:
+    - GET/HEAD /history/summary, /destinations/export.csv, and /destinations/export.json enforce auth, reject all six caller identity override headers and unknown query keys, keep riders isolated, emit private, no-store with explicit Content-Length, and omit raw saved addresses and booking links.
+    - Frequent destination chips toggle filtering cleanly, sync native Destinations CSV/JSON attachment hrefs, and meet 44px touch targets with zero horizontal overflow at 1440x900 and 412x915.
+    prerequisites:
+    - runner:node-test
+    - dependency:playwright
+    - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+      - tests/rides-routes-harness.js
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never

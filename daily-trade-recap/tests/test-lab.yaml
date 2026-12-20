@@ -131,3 +131,43 @@ cases:
       timeoutMs: 120000
       maxMemoryMb: 1024
     installation: never
+  - id: phone-taps
+    name: Phone 412x915 and desktop 1440x900 Daily Trade Recap touch targets
+    purpose: Verify Daily Trade Recap empty-state Open Trading link (.empty a) and Refresh button meet >= 44px height at 412x915 and 1440x900 with zero horizontal overflow.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/phone-taps.test.cjs] }
+    expected:
+      - At 412x915 phone and 1440x900 desktop, .empty a (Open Trading) and #refresh measure >= 44px tall with zero horizontal overflow and zero page errors.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Close headless Chromium contexts; all requests intercepted in memory." }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never
+  - id: recap-history-export
+    name: Owner-scoped recap archive summary, query validation, and CSV/JSON/Markdown export
+    purpose: Verify parseHistoryFilters, summarizeRecapHistory, formula-safe historyToCsv, Markdown escaping, and compiled GET/HEAD /history, /summary, /export.csv, /export.json, and /export.md routes enforce OIDC auth, strict 403 caller-override header refusal, exact-owner scoping, allowlisted query validation, and Content-Length parity.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/recap-history-export.test.cjs] }
+    expected:
+      - Unauthenticated reads return 401; caller-identity override headers return 403 with zero SQL queries; unknown or polluted query params return 400.
+      - Exact-owner scoping prevents cross-user leakage and keeps queries strictly read-only.
+      - GET and HEAD responses carry private, no-store, nosniff, Content-Disposition (exports), exact Content-Length parity, and formula-neutralized RFC-4180 CSV / Markdown output.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: recap-history-browser
+    name: Recap archive filter, coverage analytics, disclosure Escape, Clear filters, and CSV/JSON/MD export E2E
+    purpose: Run real headless Chromium at 1440x900 desktop and 412x915 touch phone against compiled Recap Review routes verifying skip-link, archive load, coverage stats, Escape focus restore on recap disclosure, status/search filtering, filtered-empty Clear filters recovery, direct CSV/JSON/MD GET+HEAD downloads, >= 44px controls, and zero overflow.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/recap-history-browser.test.cjs] }
+    expected:
+      - Skip-link targets #recap-main; loading the archive displays coverage percentage, recorded/missed counts, and streaks with zero innerHTML, zero URL.createObjectURL, and zero console or page errors.
+      - Pressing Escape on an open recap disclosure closes it and restores focus to its summary control; filtered-empty Clear filters resets filters and restores focus to #archiveSearch.
+      - Filtering narrows archive rows and updates direct /export.csv, /export.json, and /export.md download links with GET/HEAD Content-Length parity; all controls meet >= 44px height with zero horizontal overflow at 1440x900 and 412x915.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Close loopback Express server and headless Chromium contexts; synthetic read-only SQL stub only." }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never

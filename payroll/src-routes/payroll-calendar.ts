@@ -755,3 +755,90 @@ export function futaDepositDue(year: number, quarter: number): string {
   const lastDay = iso(new Date(Date.UTC(year, endMonth + 1, 0)));
   return nextIrsBusinessDay(lastDay);
 }
+
+/** One scheduled payday in an annual dual-calendar preview. */
+export interface AnnualPaydayRow {
+  scheduledDate: string;
+  fundedDate: string;
+  shifted: boolean;
+  shiftReason: string;
+  depositDueDate: string | null;
+  depositRule: string;
+  extraDaysForHolidays: number;
+  depositVerified: boolean;
+  depositRefusal: string;
+  fedIrsDivergence: boolean;
+}
+
+/** Generate raw scheduled dates for a calendar year and pay frequency. */
+function scheduledDatesForYear(year: number, frequency: string, firstPayDate?: string): string[] {
+  const dates: string[] = [];
+  if (frequency === 'semimonthly') {
+    for (let m = 1; m <= 12; m += 1) {
+      dates.push(`${year}-${String(m).padStart(2, '0')}-15`);
+      dates.push(iso(new Date(Date.UTC(year, m, 0))));
+    }
+    return dates;
+  }
+  if (frequency === 'monthly') {
+    const anchorDay = firstPayDate && /^\d{4}-\d{2}-\d{2}$/.test(firstPayDate) ? Number(firstPayDate.slice(8, 10)) : 31;
+    for (let m = 1; m <= 12; m += 1) {
+      const last = new Date(Date.UTC(year, m, 0)).getUTCDate();
+      dates.push(`${year}-${String(m).padStart(2, '0')}-${String(Math.min(anchorDay, last)).padStart(2, '0')}`);
+    }
+    return dates;
+  }
+  const step = frequency === 'weekly' ? 7 : 14;
+  let cur = firstPayDate && /^\d{4}-\d{2}-\d{2}$/.test(firstPayDate) ? firstPayDate : `${year}-01-02`;
+  while (Number(cur.slice(0, 4)) > year) cur = addDays(cur, -step);
+  while (Number(cur.slice(0, 4)) < year) cur = addDays(cur, step);
+  while (Number(cur.slice(0, 4)) === year) {
+    dates.push(cur);
+    cur = addDays(cur, step);
+  }
+  return dates;
+}
+
+/**
+ * @description Preview an entire calendar year's paydays across BOTH calendars:
+ * Federal Reserve K.8 holiday shifts for funding, and IRS Pub 15 deposit due dates
+ * (highlighting dates where the Fed stays open while the IRS observes a holiday).
+ * @param year - Calendar year to preview (must be covered by K.8).
+ * @param frequency - 'weekly' | 'biweekly' | 'semimonthly' | 'monthly'.
+ * @param opts - Optional firstPayDate anchor, depositorStatus, and shiftOffHolidays toggle.
+ */
+export function buildPaydayCalendar(
+  year: number, frequency: string,
+  opts: { firstPayDate?: string; depositorStatus?: string; shiftOffHolidays?: boolean } = {},
+) {
+  const freq = ['weekly', 'biweekly', 'semimonthly', 'monthly'].includes(frequency) ? frequency : 'biweekly';
+  const status = opts.depositorStatus === 'semiweekly' ? 'semiweekly' : 'monthly';
+  const shift = opts.shiftOffHolidays !== false;
+  fedBankingClosures(year); // fail closed with CalendarCoverageError if K.8 does not hold this year
+  let irsSet = new Set<string>();
+  try { irsSet = new Set(irsLegalHolidays(year).holidays.map((h) => h.date)); } catch { /* IRS refusal surfaces per row */ }
+  const rows: AnnualPaydayRow[] = scheduledDatesForYear(year, freq, opts.firstPayDate).map((scheduledDate) => {
+    const check = resolvePayDate(scheduledDate, 'earlier');
+    const fundedDate = shift ? check.payDate : scheduledDate;
+    let dep: DepositDue | null = null;
+    let depositRefusal = '';
+    try { dep = depositDueDate(fundedDate, status); } catch (err) {
+      if (!isCalendarCoverageError(err)) throw err;
+      depositRefusal = err.message;
+    }
+    const fedOpen = isFedBankingDay(fundedDate);
+    return {
+      scheduledDate, fundedDate, shifted: fundedDate !== scheduledDate,
+      shiftReason: fundedDate !== scheduledDate ? check.reason : (check.shifted ? `${check.reason.split(' Moved to ')[0]} Kept because moving pay dates is turned off.` : ''),
+      depositDueDate: dep ? dep.dueDate : null, depositRule: dep ? dep.rule : '',
+      extraDaysForHolidays: dep ? dep.extraDaysForHolidays : 0,
+      depositVerified: dep ? dep.verified : false, depositRefusal,
+      fedIrsDivergence: fedOpen && irsSet.has(fundedDate),
+    };
+  });
+  return {
+    year, frequency: freq, depositorStatus: status, shiftOffHolidays: shift,
+    count: rows.length, shiftedCount: rows.filter((r) => r.shifted).length,
+    divergenceCount: rows.filter((r) => r.fedIrsDivergence).length, rows,
+  };
+}

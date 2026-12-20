@@ -17,6 +17,7 @@ exports.readSent = readSent;
 exports.recordSent = recordSent;
 exports.servedFiles = servedFiles;
 exports.listing = listing;
+exports.removeSet = removeSet;
 const node_fs_1 = __importDefault(require("node:fs"));
 const node_path_1 = __importDefault(require("node:path"));
 const node_crypto_1 = require("node:crypto");
@@ -210,5 +211,16 @@ function listing(dir) {
     if (!done)
         return { ...base, finished: false, manifest: null, manifestSha256: null, pending: state.parts.filter((p) => !state.results[p.id]).map((p) => p.id) };
     return { ...base, finished: true, finishedAt: done.manifest.finishedAt, manifest: done.manifest, manifestSha256: done.manifestSha256, pending: [] };
+}
+/**
+ * @description Remove one product's print-set directory when the product is deleted (BACKLOG B18).
+ * @param dir - The validated set directory from setDir(root, sub, projectId).
+ * @returns True when a directory existed and was removed; false when none existed.
+ */
+function removeSet(dir) {
+    if (!node_fs_1.default.existsSync(dir))
+        return false;
+    node_fs_1.default.rmSync(dir, { recursive: true, force: true });
+    return true;
 }
 //# sourceMappingURL=print-set-store.js.map

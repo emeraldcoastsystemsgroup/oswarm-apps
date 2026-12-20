@@ -87,7 +87,7 @@ async function invokeRouter(router, method, urlPath, { sub = 'owner-1', body = {
 }
 
 test('B4: manifest declares artifacts.provides and GET /artifacts lists only caller current STL/SVG/OBJ with pagination', async () => {
-  assert.match(MANIFEST, /provides:\s*\n\s*- label:\s*Scan to Print\s*\n\s*types:\s*\[model\/stl,\s*image\/svg\+xml,\s*model\/obj\]\s*\n\s*list:\s*\/api\/scan-to-print\/artifacts/);
+  assert.match(MANIFEST, /provides:\s*\n\s*- label:\s*Scan to Print\s*\n\s*types:\s*\[model\/stl,\s*image\/svg\+xml,\s*model\/obj,\s*application\/json\]\s*\n\s*list:\s*\/api\/scan-to-print\/artifacts/);
   assert.match(AUTHZ, /id:\s*list-artifacts,\s*method:\s*GET,\s*path:\s*\/artifacts,\s*allOf:\s*\[scan\.read\]/);
   const { createExchangeRoutes } = loadRouteModule('routes/exchange-routes.js');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'stp-b4-'));
@@ -117,7 +117,8 @@ test('B4: manifest declares artifacts.provides and GET /artifacts lists only cal
     assert.equal(ok.payload.nextCursor, null);
     assert.equal(ok.payload.items.length, 3);
     assert.deepEqual(ok.payload.items.map((x) => x.type), ['model/stl', 'image/svg+xml', 'model/obj']);
-    assert.equal(ok.payload.items[0].source, `/api/scan-to-print/jobs/${job1.job_id}/artifacts/stl`);
+    assert.match(ok.payload.items[0].source, new RegExp(`^/api/scan-to-print/jobs/${job1.job_id}/artifacts/stl\\?rev=[0-9a-f]{16}$`));
+    assert.equal(ok.payload.items[0].provenance.units, 'mm');
     assert.equal(ok.payload.items[0].size, 184);
     const bob = await invokeRouter(router, 'GET', '/artifacts', { sub: 'bob' });
     assert.equal(bob.status, 200);

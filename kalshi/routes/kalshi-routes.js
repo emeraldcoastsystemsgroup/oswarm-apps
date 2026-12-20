@@ -66,6 +66,7 @@ const kalshi_pops_1 = require("./kalshi-pops");
 const kalshi_grade_1 = require("./kalshi-grade");
 const kalshi_scan_cron_1 = require("./kalshi-scan-cron");
 const kalshi_approvals_read_1 = require("./kalshi-approvals-read");
+const kalshi_export_1 = require("./kalshi-export");
 /** One turn of the calibration rebuild over the caller's own tables (lib/kalshi-calibration-store.js). */
 const calibrationStore = require('../lib/kalshi-calibration-store');
 const log = (0, logger_1.createChildLogger)({ module: 'kalshi-routes' });
@@ -211,6 +212,36 @@ function createKalshiRoutes(ctx) {
             // A snapshot written before 1.7.0 has hands but no browse rows: the next scan fills them.
             needsRescan: !Array.isArray(snap.payload.markets) };
     }
+    /** Enforce caller auth, private no-store headers, and caller-override header rejection on summary/export reads. */
+    function guardExportRead(req, res) {
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        const sub = (0, trading_routes_helpers_1.callerSub)(req);
+        if (!sub) {
+            res.status(401).json({ error: 'authentication required' });
+            return null;
+        }
+        const override = (0, kalshi_export_1.findCallerOverrideHeader)(req.headers);
+        if (override) {
+            res.status(400).json({ error: 'caller override header rejected', header: override });
+            return null;
+        }
+        return sub;
+    }
+    /** Send a private no-store native file attachment response for GET or HEAD export endpoints. */
+    function sendAttachment(res, format, baseName, body, exportCount, headOnly) {
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Type', format === 'csv' ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="${baseName}.${format}"`);
+        res.setHeader('X-Export-Count', String(exportCount));
+        res.setHeader('Content-Length', String(Buffer.byteLength(body, 'utf8')));
+        if (headOnly) {
+            res.status(200).end();
+            return;
+        }
+        res.status(200).send(body);
+    }
     // Browse every market the last scan walked, playable or not, with each row's verdict in words.
     router.get('/markets', async (req, res) => {
         if (!(0, trading_routes_helpers_1.callerSub)(req)) {
@@ -223,20 +254,9 @@ function createKalshiRoutes(ctx) {
                 res.json({ generatedAt: null, awaitingFirstScan: true, total: 0, shown: 0, categories: [], counts: { playable: 0, fold: 0, notEvaluable: 0 }, markets: [] });
                 return;
             }
-            const q = String(req.query.q ?? '').trim().toLowerCase(), category = String(req.query.category ?? '').trim();
-            const verdict = String(req.query.verdict ?? 'all'), sort = String(req.query.sort ?? 'verdict');
             const limit = Math.max(1, Math.min(1500, Math.round(Number(req.query.limit)) || 300));
             const strengthOf = (m) => (m.hand ? m.hand.strength : 'not-evaluable');
-            const kept = snap.rows.filter((m) => (!q || `${m.title} ${m.ticker} ${m.category}`.toLowerCase().includes(q))
-                && (!category || m.category === category)
-                && (verdict === 'all' || (verdict === 'playable' ? Boolean(m.hand) && m.hand.strength !== 'fold' : verdict === 'fold' ? strengthOf(m) === 'fold' : strengthOf(m) === 'not-evaluable')));
-            const edge = (m) => (m.hand ? Number(m.hand.edgeNet) || 0 : -1);
-            const closes = (m) => (m.closeTime ? Date.parse(m.closeTime) : Infinity);
-            const rank = { monster: 0, strong: 1, playable: 2, fold: 3, 'not-evaluable': 4 };
-            // Default: what the evaluator could price first (strongest, then best edge), the unpriced long-dated rest by close time.
-            kept.sort(sort === 'edge' ? (a, b) => edge(b) - edge(a) : sort === 'volume' ? (a, b) => b.volume - a.volume
-                : sort === 'closes' ? (a, b) => closes(a) - closes(b)
-                    : (a, b) => (rank[strengthOf(a)] ?? 9) - (rank[strengthOf(b)] ?? 9) || (strengthOf(a) === 'not-evaluable' ? closes(a) - closes(b) : edge(b) - edge(a)));
+            const kept = (0, kalshi_export_1.filterAndSortMarkets)(snap.rows, req.query);
             const opts = { mayStake: snap.mayStake, gateReason: snap.gateReason, calibrationGeneratedAt: snap.calibrationGeneratedAt };
             const counts = { playable: 0, fold: 0, notEvaluable: 0 };
             for (const m of snap.rows) {
@@ -260,6 +280,73 @@ function createKalshiRoutes(ctx) {
             res.status(503).json({ error: err.message });
         }
     });
+    /** Serve per-category edge breakdown across open walked markets (GET or HEAD, mounted before /markets/:ticker). */
+    async function handleMarketsSummary(req, res, headOnly) {
+        if (!guardExportRead(req, res))
+            return;
+        const valid = (0, kalshi_export_1.validateSummaryQuery)(req.query);
+        if (!valid.ok) {
+            res.status(400).json({ error: valid.error });
+            return;
+        }
+        try {
+            const snap = await browseRows();
+            const categories = snap ? (0, kalshi_export_1.summarizeMarketsByCategory)(snap.rows) : [];
+            const payload = snap
+                ? {
+                    generatedAt: snap.generatedAt,
+                    awaitingFirstScan: false,
+                    needsRescan: snap.needsRescan,
+                    total: snap.rows.length,
+                    closedSinceScan: snap.closedSinceScan,
+                    categories,
+                }
+                : { generatedAt: null, awaitingFirstScan: true, total: 0, closedSinceScan: 0, categories };
+            const body = JSON.stringify(payload);
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.setHeader('X-Export-Count', String(categories.length));
+            res.setHeader('Content-Length', String(Buffer.byteLength(body, 'utf8')));
+            if (headOnly) {
+                res.status(200).end();
+                return;
+            }
+            res.status(200).send(body);
+        }
+        catch (err) {
+            log.error({ err }, 'kalshi markets summary failed');
+            res.status(503).json({ error: err.message });
+        }
+    }
+    if (typeof router.head === 'function') {
+        router.head('/markets/summary', (req, res) => { void handleMarketsSummary(req, res, true); });
+    }
+    router.get('/markets/summary', (req, res) => { void handleMarketsSummary(req, res, req.method === 'HEAD'); });
+    /** Serve filtered open markets as a native CSV or JSON download (GET or HEAD). */
+    async function handleMarketsExport(req, res, headOnly) {
+        if (!guardExportRead(req, res))
+            return;
+        const parsed = (0, kalshi_export_1.validateMarketsExportQuery)(req.query);
+        if (!parsed.ok) {
+            res.status(400).json({ error: parsed.error });
+            return;
+        }
+        try {
+            const snap = await browseRows();
+            const kept = snap ? (0, kalshi_export_1.filterAndSortMarkets)(snap.rows, parsed.value).slice(0, parsed.value.limit) : [];
+            const body = parsed.value.format === 'csv'
+                ? (0, kalshi_export_1.marketsToCsv)(kept)
+                : JSON.stringify((0, kalshi_export_1.buildMarketsJsonExport)(kept, snap?.generatedAt ?? null, !snap), null, 2);
+            sendAttachment(res, parsed.value.format, 'kalshi-markets', body, kept.length, headOnly);
+        }
+        catch (err) {
+            log.error({ err }, 'kalshi markets export failed');
+            res.status(503).json({ error: err.message });
+        }
+    }
+    if (typeof router.head === 'function') {
+        router.head('/markets/export', (req, res) => { void handleMarketsExport(req, res, true); });
+    }
+    router.get('/markets/export', (req, res) => { void handleMarketsExport(req, res, req.method === 'HEAD'); });
     // One market with its full walkthrough: from the snapshot, else read live and priced against the shipped table.
     router.get('/markets/:ticker', async (req, res) => {
         if (!(0, trading_routes_helpers_1.callerSub)(req)) {
@@ -419,6 +506,32 @@ function createKalshiRoutes(ctx) {
             res.status(503).json({ error: err.message });
         }
     });
+    /** Serve the caller's own recorded alert history as a native CSV or JSON attachment. */
+    async function handleAlertsExport(req, res, headOnly) {
+        const sub = guardExportRead(req, res);
+        if (!sub)
+            return;
+        const parsed = (0, kalshi_export_1.validateAlertsExportQuery)(req.query);
+        if (!parsed.ok) {
+            res.status(400).json({ error: parsed.error });
+            return;
+        }
+        try {
+            const [alerts, record] = await Promise.all([(0, kalshi_scan_engine_1.listAlerts)(pool, sub, parsed.value.limit), (0, kalshi_scan_engine_1.alertRecord)(pool, sub)]);
+            const body = parsed.value.format === 'csv'
+                ? (0, kalshi_export_1.alertsToCsv)(alerts)
+                : JSON.stringify((0, kalshi_export_1.buildAlertsJsonExport)(alerts, record), null, 2);
+            sendAttachment(res, parsed.value.format, 'kalshi-alerts', body, alerts.length, headOnly);
+        }
+        catch (err) {
+            log.error({ err }, 'kalshi alerts export failed');
+            res.status(503).json({ error: err.message });
+        }
+    }
+    if (typeof router.head === 'function') {
+        router.head('/alerts/export', (req, res) => { void handleAlertsExport(req, res, true); });
+    }
+    router.get('/alerts/export', (req, res) => { void handleAlertsExport(req, res, req.method === 'HEAD'); });
     // "POPS": price since announced, for the caller's OPEN alerts only — a settled market has an
     // outcome, not a move. Deliberately a SEPARATE read from /alerts: this one talks to Kalshi, and
     // the alert table must render instantly whether or not the exchange answers. Bounded, spaced and
@@ -650,4 +763,3 @@ function createKalshiRoutes(ctx) {
     (0, kalshi_approvals_read_1.registerKalshiApprovalsReadRoutes)(router, pool, log);
     return router;
 }
-//# sourceMappingURL=kalshi-routes.js.map

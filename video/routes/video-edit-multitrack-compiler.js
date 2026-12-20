@@ -123,19 +123,7 @@ function titlesAndStickers(graph, input, video, total30, spec) {
     if (entries.length) {
         if (entries.length > 70 || !/^\/[A-Za-z0-9/_.-]{1,255}\.(?:ttf|otf)$/.test(input.fontFile))
             throw new video_edit_compiler_1.TimelineCompileError('timeline_font_unavailable');
-        const filters = [];
-        for (const [index, title] of entries.entries()) {
-            const start30 = int(title.start, 0, total30 - 1), end30 = int(title.end, start30 + 1, total30);
-            if (typeof title.text !== 'string' || title.text.length > 240 || /[\u0000-\u001f]/.test(title.text))
-                failInvalid();
-            const fontSize = (0, video_edit_compiler_1.titleFontSize)(title.text, title.size, spec.width, spec.height);
-            if (!fontSize || !['top', 'center', 'bottom'].includes(title.position))
-                failInvalid();
-            const margin = Math.round(spec.height / 12), y = title.position === 'top' ? String(margin) : title.position === 'center' ? '(h-text_h)/2' : `h-text_h-${margin}`;
-            const name = `title-${index}.txt`;
-            files.push({ name, text: (0, video_edit_compiler_1.renderTitleText)(title.text) });
-            filters.push(`drawtext=textfile=${name}:expansion=none:fontfile=${input.fontFile}:fontsize=${fontSize}:fontcolor=white:borderw=3:bordercolor=black:x=(w-text_w)/2:y=${y}:enable='between(n,${start30 * spec.fpsScale},${end30 * spec.fpsScale - 1})'`);
-        }
+        const filters = entries.map((title, index) => (0, video_edit_compiler_1.compileDrawtextEntry)(title, index, total30, spec, input.fontFile, files, failInvalid));
         if (!hasStickers) {
             graph.parts.push(`[${stage}]${filters.join(',')},format=yuv420p[vout]`);
             return files;

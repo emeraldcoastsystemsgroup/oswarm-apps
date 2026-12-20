@@ -42,6 +42,16 @@ for (const rel of COPIES) {
     assert.match(src, /i < SOURCE_ROWS \? sourceRow\(x\) : sourceRow\(x\)\.replace\('<tr>', '<tr class="extra" hidden>'\)/);
     assert.match(src, /onclick="showAllSources\(this\)">Show ' \+ \(rows\.length - SOURCE_ROWS\) \+ ' more<\/button>'/);
   });
+
+  test(rel + ': phone media query keeps header .ops, .th-sort and .more at 44px', () => {
+    const src = read(rel);
+    const start = src.indexOf('@media (max-width: 700px)');
+    assert.ok(start >= 0, 'phone media query present');
+    const block = src.slice(start, start + 900);
+    assert.match(block, /header \.ops \{ min-height:44px;/);
+    assert.match(block, /\.th-sort \{ min-height:44px;/);
+    assert.match(block, /\.more \{ min-height:44px;/);
+  });
 }
 
 test('the two copies serve the same page', () => {

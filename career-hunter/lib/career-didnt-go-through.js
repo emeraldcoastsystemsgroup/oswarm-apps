@@ -2,7 +2,7 @@
 const {createChildLogger}=require('@/shared/logger');
 const {callerSub,findUserPaths,openUserDb}=require('../routes/career-user-store');
 const runs=require('./career-apply-runs'),batch=require('./career-apply-batch'),regen=require('./career-regenerate'),{SITES}=require('./career-apply-sites'),forMeStep=require('./career-apply-for-me-step');
-const documentsCheck=require('./career-documents-check'),docxExport=require('./career-docx-export');
+const documentsCheck=require('./career-documents-check'),docxExport=require('./career-docx-export'),dgExport=require('./career-didnt-go-through-export');
 const logger=createChildLogger({module:'career-didnt-go-through'});
 /** Job statuses that are not listed: applied or later, and removed. */
 const GONE=new Set(['applied','interview','offer','rejected','dismissed']);
@@ -231,11 +231,11 @@ function listFor(dir,rowsOf,{now=Date.now(),wallMs}){
  items.sort((a,b)=>time(b.endedAt)-time(a.endedAt)||b.postingId-a.postingId);
  return {count:items.length,items:boardState.sortPinnedFirst(items),onComputer,unread};
 }
-const ROW=`SELECT s.posting_id AS id,s.status,p.title,p.url,p.active,c.name AS company,
+const ROW=`SELECT s.posting_id AS id,s.status,p.title,p.url,p.active,c.name AS company,p.location,p.posted_date AS postedDate,
  CASE WHEN s.resume_path IS NOT NULL AND s.resume_path<>'' THEN 1 ELSE 0 END AS has_resume,
  CASE WHEN s.cover_path IS NOT NULL AND s.cover_path<>'' THEN 1 ELSE 0 END AS has_cover
  FROM user_signals s LEFT JOIN corpus.postings_corpus p ON p.id=s.posting_id LEFT JOIN corpus.companies c ON c.id=p.company_id WHERE s.posting_id IN `;
-const ROW_WITH_REQ=`SELECT s.posting_id AS id,s.status,p.ats_job_id,p.title,p.url,p.active,c.name AS company,
+const ROW_WITH_REQ=`SELECT s.posting_id AS id,s.status,p.ats_job_id,p.title,p.url,p.active,c.name AS company,p.location,p.posted_date AS postedDate,
  CASE WHEN s.resume_path IS NOT NULL AND s.resume_path<>'' THEN 1 ELSE 0 END AS has_resume,
  CASE WHEN s.cover_path IS NOT NULL AND s.cover_path<>'' THEN 1 ELSE 0 END AS has_cover
  FROM user_signals s LEFT JOIN corpus.postings_corpus p ON p.id=s.posting_id LEFT JOIN corpus.companies c ON c.id=p.company_id WHERE s.posting_id IN `;
@@ -285,12 +285,40 @@ function failedItemsByPosting(dir,db,{now=Date.now(),wallMs=DEFAULT_WALL_MS}={})
 function failedPostingIds(dir,db,options={}){
  return new Set(failedItemsByPosting(dir,db,options).keys());
 }
+function sendDidntExport(req,res,data){
+ const filters=dgExport.parseExportFilters(req.query||{});
+ if(filters.error)return res.status(400).json({error:filters.error});
+ const rows=dgExport.filterItems(data.items,filters);
+ const body=filters.format==='json'
+  ?JSON.stringify(dgExport.toJsonReport(data,rows,filters),null,2)
+  :dgExport.toCsv(rows);
+ const contentType=filters.format==='json'?'application/json; charset=utf-8':'text/csv; charset=utf-8';
+ res.setHeader('Cache-Control','private, no-store');
+ res.setHeader('X-Content-Type-Options','nosniff');
+ res.setHeader('Content-Type',contentType);
+ res.setHeader('Content-Disposition',`attachment; filename="${dgExport.exportFilename(filters.format)}"`);
+ res.setHeader('Content-Length',String(Buffer.byteLength(body,'utf8')));
+ if(req.method==='HEAD')return res.status(200).end();
+ return res.status(200).send(body);
+}
 function register(router,{wallMs}){
  router.get('/didnt-go-through',async(req,res)=>{
   res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Content-Type-Options','nosniff');
   const sub=callerSub(req);if(!sub)return res.status(401).json({error:'unauthorized'});
   try{const owner=findUserPaths(sub);res.json(owner?listFor(owner.userDir,ids=>jobRows(sub,ids),{wallMs}):{count:0,items:[],onComputer:[],unread:[]});}
   catch(error){logger.error({err:error},'didnt-go-through read failed');res.status(503).json({error:'Career could not read what did not go through just now. Try again in a moment.',code:'didnt_go_through_unavailable'});}
+ });
+ router.get('/didnt-go-through/export',async(req,res)=>{
+  res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Content-Type-Options','nosniff');
+  const sub=callerSub(req);if(!sub)return res.status(401).json({error:'unauthorized'});
+  try{
+   const owner=findUserPaths(sub);
+   const data=owner?listFor(owner.userDir,ids=>jobRows(sub,ids),{wallMs}):{count:0,items:[],onComputer:[],unread:[]};
+   return sendDidntExport(req,res,data);
+  }catch(error){
+   logger.error({err:error},'didnt-go-through export failed');
+   return res.status(503).json({error:'Career could not export failed applications just now. Try again in a moment.',code:'didnt_go_through_export_unavailable'});
+  }
  });
 }
 module.exports={NEXT,WHAT,IDLE_MS,DEFAULT_WALL_MS,isCaptchaBlocked,listFor,jobRows,dbJobRows,failedItemsByPosting,failedPostingIds,register,goOnAllowed};

@@ -29,7 +29,7 @@ test('real desktop and phone PSD controls retain editable pixels, history and im
       });assert.equal(pixels[3],255);for(const[index,expected]of[128,0,127].entries())assert.ok(Math.abs(pixels[index]-expected)<=1,`isolated opacity reference channel${index}: ${pixels[index]} vs ${expected}; tolerance1`);
       await page.evaluate(async()=>{const {state,edit}=await import('/api/create/editor/editor-state.mjs');state.selected='psd-1';edit({type:'update',id:'psd-1',patch:{opacity:.25,x:1}});});
       await page.locator('#undo').click();assert.equal(await page.evaluate(async()=>{const{state}=await import('/api/create/editor/editor-state.mjs');return state.project.layers.find(l=>l.id==='psd-1').opacity}),1);
-      await page.locator('#redo').click();await page.waitForFunction(async()=>{const{state}=await import('/api/create/editor/editor-state.mjs');return!state.saving&&state.revision===2;});
+      await page.locator('#redo').click();await page.waitForFunction(()=>document.getElementById('saveStatus')?.textContent.trim()==='Saved · revision 2');
       await page.goto(api.origin+'/api/create/editor?project='+record.id);await page.waitForFunction(()=>!document.getElementById('psdSource').disabled);
       const saved=await api.call('/projects/'+record.id);assert.equal(saved.body.project.revision,2);assert.equal(saved.body.project.document.layers.find(l=>l.id==='psd-1').opacity,.25);
       await (await inMenu(page,'#psdSource')).click();await page.locator('#psdSourceDetails').waitFor({state:'visible'});

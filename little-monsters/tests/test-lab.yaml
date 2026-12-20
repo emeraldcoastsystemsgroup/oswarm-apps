@@ -1372,3 +1372,63 @@ cases:
       timeoutMs: 1500000
     installation: never
 
+  - id: lm-phone-ux
+    name: Little Monsters phone touch targets and floating orb scroll clearance
+    purpose: >-
+      In Chromium at 412x915 (touch) and 1440x900, verify dashboard and frame controls (.lm-brand,
+      #xpLine, Open My Day, .lm-btn-sm, .class-menu items) meet 44px phone touch targets with zero
+      horizontal overflow and that the last class card menu scrolls clear above the 48px floating orb.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-phone-ux.test.cjs
+    expected:
+      - At 412x915 touch, .lm-brand, #xpLine, Open My Day, .lm-btn-sm and .class-menu Open buttons are at least 44px tall.
+      - At scroll bottom on 412x915, the final class card menu button rests above the 48px floating orb above the 56px bottom bar.
+      - Zero horizontal overflow and zero page errors at 412x915 and 1440x900.
+    prerequisites: [runner:node-test, browser:chromium, runtime:store-pinned-toolchain]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the loopback fixture server and Chromium browser.
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: class-prep-phone
+    name: Class View phone wrapping and Test Prep phone touch targets
+    purpose: Verify class-view #clsTopicBtn wraps within 412x915 phone width with zero horizontal overflow and test-prep phone tabs/inputs/selects meet >= 44px at 412x915 and 1440x900.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/class-prep-phone.test.cjs] }
+    expected:
+      - At 412x915 phone, #clsTopicBtn fits within viewport width with zero horizontal overflow and test-prep tabs and form controls measure >= 44px tall (16px font on inputs/selects).
+      - At 1440x900 desktop, both pages render cleanly with zero horizontal overflow and zero page errors.
+    prerequisites: [runner:node-test, browser:chromium, runtime:store-pinned-toolchain]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: lm-assignments-export
+    name: Tenant-scoped assignment summary, filtering, and formula-safe CSV export
+    purpose: Verify compiled GET/HEAD /assignments?view=summary and ?format=csv handlers, filter validation, tenant/enrollment access enforcement, RFC-4180 formula neutralization, authorization.yaml <=256 bindings.http cap, and My Day desktop (1440x900) + phone (412x915) Chromium filter/export UX.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/lm-assignments-export.test.cjs
+        - tests/lm-assignments-export-browser.test.cjs
+    expected:
+      - Unauthenticated or unauthorized class requests fail closed (401/403) and invalid status, type, view, or format filters return 400.
+      - GET/HEAD /assignments?view=summary returns tenant/enrollment-scoped overdue, due-soon, completed, class, status, and type counts with Cache-Control no-store.
+      - GET/HEAD /assignments?format=csv streams formula-neutralized RFC-4180 CSV with Content-Disposition attachment and X-Content-Type-Options nosniff.
+      - authorization.yaml keeps bindings.http within oshald's 256-entry cap (253 entries) with GET/HEAD /assignments bound to [app.open, study.read] and zero role widening.
+      - My Day in Chromium at 1440x900 and 412x915 filters assignments live by type and search keyword, updates the native CSV link, preserves + Add to my day as the sole primary button, meets >= 44px phone touch targets with zero overflow, and logs zero console errors.
+    prerequisites: [runner:node-test, browser:chromium, runtime:store-pinned-toolchain]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close headless Chromium contexts and local loopback fixture server cleanly.
+    limits: { timeoutMs: 60000 }
+    installation: never

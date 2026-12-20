@@ -12,7 +12,7 @@
 <script>
 (function () {
   var A = window.AppView; if (!A) return;
-  var API = '/api/capability-ideator';
+  var API = '/api/capability-ideation';
   var KICKER = 'Productivity · Capability Ideation';
   var LEDE = 'Capability discovery runs recorded for the signed-in account by the Capability Ideation workflow. This view reads saved evidence only.';
   function read(p) {
@@ -20,10 +20,9 @@
       return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, body: j || {} }; });
     }, function () { return { ok: false, status: 0, body: {} }; });
   }
-  function isRun(item) { return Array.isArray(item.actions) && item.actions.length > 0; }
   function openIdeation() { window.location.assign(window.location.pathname); }
   function company() {
-    return read('/home-summary').then(function (res) {
+    return read('/summary').then(function (res) {
       if (!res.ok) {
         return {
           kicker: KICKER,
@@ -32,7 +31,7 @@
           actions: [{ label: 'Open Capability Ideation', primary: true, onClick: openIdeation }]
         };
       }
-      var items = Array.isArray(res.body.items) ? res.body.items : [], runs = items.filter(isRun);
+      var runs = Array.isArray(res.body.runs) ? res.body.runs : [];
       var metrics = Array.isArray(res.body.metrics) ? res.body.metrics : [];
       return {
         kicker: KICKER,
@@ -41,7 +40,10 @@
         actions: [{ label: 'Open Capability Ideation', primary: true, onClick: openIdeation }],
         stats: metrics.map(function (m) { return { id: m.id, label: m.label, value: m.value }; }),
         sections: [{ kind: 'table', id: 'runs', title: 'Recent discovery runs', empty: 'No discovery runs recorded yet.',
-          columns: ['Workflow', 'Detail'], rows: runs.map(function (i) { return [i.text || 'Discovery', i.detail || '—']; }) }]
+          columns: ['Workflow', 'Detail'], rows: runs.map(function (r) {
+            var detail = (r.status || 'unknown') + (r.startedAt ? ' / ' + r.startedAt : '') + (r.latestStep ? ' · ' + r.latestStep : '');
+            return [r.workflowName || 'Discovery', detail];
+          }) }]
       };
     });
   }
@@ -61,6 +63,12 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; overscroll-behavior: contain; }
   body { background: var(--bg-primary, #f6f8fc); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+  .skip-link {
+    position: fixed; inset-block-start: -100px; inset-inline-start: 12px; z-index: 60;
+    min-height: 44px; padding: 10px 14px; border-radius: 10px; background: var(--accent);
+    color: var(--on-accent); font-weight: 700; text-decoration: none; display: inline-flex; align-items: center;
+  }
+  .skip-link:focus, .skip-link:focus-visible { inset-block-start: 12px; outline: 2px solid var(--accent); outline-offset: 2px; }
   main { max-width: 1180px; min-height: 100dvh; margin: 0 auto; padding: 16px; }
   html.in-shell header { display: none; }
   header { margin-bottom: 16px; }
@@ -95,8 +103,29 @@
   }
   button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   button:disabled { opacity: 1; color: var(--ds-ink-disabled, var(--muted)); cursor: not-allowed; }
-  button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, summary:focus-visible {
+  a.btn-link {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 14px;
+    border-radius: 10px; border: 1px solid var(--line-ctrl);
+    background: var(--ds-surface-2, var(--bg-tertiary, #eef3fa)); color: var(--ink);
+    font: 600 15px/1 system-ui, sans-serif; text-decoration: none; white-space: nowrap;
+  }
+  a.btn-link:hover { border-color: var(--accent); color: var(--accent); }
+  a.btn-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .runs-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
+  .runs-tools input, .runs-tools select { flex: 1 1 150px; min-width: 0; }
+  .runs-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+  .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+  button.filter-chip { min-height: 44px; padding: 0 12px; border-radius: 999px; font-size: 13px; }
+  button.filter-chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .empty-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 10px 12px; margin: 10px 0; border-radius: 10px; border: 1px dashed var(--line-ctrl);
+  }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, summary:focus-visible, main:focus-visible {
     outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
   }
   .brief-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; }
   #status { font-size: 14px; color: var(--accent); margin: 10px 0 0; min-height: 20px; }
@@ -149,7 +178,8 @@
 </style>
 </head>
 <body>
-<main>
+<a class="skip-link" id="skipIdeation" href="#main-content">Skip to main content</a>
+<main id="main-content" tabindex="-1">
   <header>
     <h1>Capability Ideation</h1>
     <p class="hint">Draft a process brief for the concierge or pick actions from the directory.</p>
@@ -175,8 +205,28 @@
       <section class="panel" id="recordedPanel" data-no-glass>
         <h2>Recorded work</h2>
         <div id="metrics" aria-label="Saved work metrics" hidden></div>
+        <div id="runsStatusChips" class="chip-row" role="group" aria-label="Filter discovery runs by status" hidden></div>
+        <div id="runsToolbar" class="runs-tools" hidden>
+          <input id="runsSearch" type="search" maxlength="80" placeholder="Filter runs by workflow, step, or text" aria-label="Filter recorded discovery runs" autocomplete="off">
+          <select id="runsStatus" aria-label="Filter discovery runs by status">
+            <option value="all">All states</option>
+            <option value="running">Active</option>
+            <option value="review">Needs review</option>
+            <option value="completed">Completed</option>
+          </select>
+        </div>
+        <p id="runsSummary" class="hint" role="status" hidden></p>
+        <div id="runsEmptyBar" class="empty-bar" role="status" aria-live="polite" hidden>
+          <span class="hint" style="margin:0">No discovery runs match the current filters.</span>
+          <button type="button" id="clearRunsFilter">Clear filters</button>
+        </div>
         <div id="records">No discovery runs yet.</div>
-        <button type="button" id="refresh" hidden>Refresh</button>
+        <div class="runs-actions">
+          <button type="button" id="refresh" hidden>Refresh</button>
+          <a id="ideationExportCsv" class="btn-link" href="/api/capability-ideation/runs/export.csv" download="capability-ideation-runs.csv" hidden>Export CSV</a>
+          <a id="ideationExportJson" class="btn-link" href="/api/capability-ideation/runs/export.json" download="capability-ideation-runs.json" hidden>Export JSON</a>
+          <a id="ideationExportMd" class="btn-link" href="/api/capability-ideation/runs/export.md" download="capability-ideation-runs.md" hidden>Brief (.md)</a>
+        </div>
       </section>
     </div>
   </section>
@@ -186,6 +236,11 @@
       <div class="dir-tools">
         <input id="dirSearch" type="search" placeholder="Search applications and actions" aria-label="Search the directory" autocomplete="off">
         <select id="dirSuite" aria-label="Suite"><option value="">All suites</option></select>
+      </div>
+      <p id="dirSummary" class="hint" role="status" hidden></p>
+      <div id="dirEmptyBar" class="empty-bar" role="status" aria-live="polite" hidden>
+        <span class="hint" style="margin:0">No applications match the current filters.</span>
+        <button type="button" id="clearDirFilter">Clear filters</button>
       </div>
       <div id="loadedApps">Loading directory…</div>
     </section>
@@ -366,32 +421,205 @@ if (!window.AppView || !window.AppView.active()) {
   function filterDirectory() {
     const q = document.querySelector('#dirSearch').value.trim().toLowerCase();
     const suite = document.querySelector('#dirSuite').value;
+    const allRows = [...document.querySelectorAll('#loadedApps .dir-row')];
     let shown = 0;
-    for (const row of document.querySelectorAll('#loadedApps .dir-row')) {
+    for (const row of allRows) {
       const ok = (!q || row.dataset.search.includes(q)) && (!suite || row.dataset.suite === suite);
       row.hidden = !ok;
       if (ok) shown++;
     }
+    const dirSummary = document.querySelector('#dirSummary');
+    if (dirSummary) {
+      dirSummary.textContent = allRows.length ? `Showing ${shown} of ${allRows.length} ${allRows.length === 1 ? 'application' : 'applications'}` : '';
+      dirSummary.hidden = !allRows.length;
+    }
     const empty = document.querySelector('#dirEmpty');
-    if (empty) empty.hidden = shown > 0;
+    if (empty) empty.hidden = shown > 0 || Boolean(q || suite);
+    const emptyBar = document.querySelector('#dirEmptyBar');
+    if (emptyBar) emptyBar.hidden = !(allRows.length > 0 && shown === 0 && Boolean(q || suite));
   }
   document.querySelector('#dirSearch').addEventListener('input', filterDirectory);
   document.querySelector('#dirSuite').addEventListener('change', filterDirectory);
+  document.querySelector('#clearDirFilter')?.addEventListener('click', () => {
+    document.querySelector('#dirSearch').value = '';
+    document.querySelector('#dirSuite').value = '';
+    filterDirectory();
+    document.querySelector('#dirSearch').focus();
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape') return;
+    const openMenu = document.querySelector('.row-menu[open]');
+    if (openMenu) { openMenu.open = false; openMenu.querySelector('summary')?.focus(); }
+  });
+
+  let allRecordedRuns = [];
+  function syncExportLinks() {
+    const q = (document.querySelector('#runsSearch')?.value || '').trim();
+    const st = document.querySelector('#runsStatus')?.value || 'all';
+    const params = new URLSearchParams();
+    if (st && st !== 'all') params.set('status', st);
+    if (q) params.set('q', q);
+    const qs = params.toString() ? '?' + params.toString() : '';
+    const csv = document.querySelector('#ideationExportCsv');
+    const json = document.querySelector('#ideationExportJson');
+    const md = document.querySelector('#ideationExportMd');
+    if (csv) csv.setAttribute('href', '/api/capability-ideation/runs/export.csv' + qs);
+    if (json) json.setAttribute('href', '/api/capability-ideation/runs/export.json' + qs);
+    if (md) md.setAttribute('href', '/api/capability-ideation/runs/export.md' + qs);
+  }
+
+  function renderRunStatusChips(activeStatus) {
+    const host = document.querySelector('#runsStatusChips');
+    if (!host) return;
+    const hasAny = allRecordedRuns.length > 0;
+    host.hidden = !hasAny;
+    if (!hasAny) { host.replaceChildren(); return; }
+    const defs = [
+      ['all', 'All', allRecordedRuns.length],
+      ['running', 'Active', allRecordedRuns.filter((r) => String(r.status || '').toLowerCase() === 'running').length],
+      ['review', 'Needs review', allRecordedRuns.filter((r) => ['suspended', 'escalated', 'error'].includes(String(r.status || '').toLowerCase())).length],
+      ['completed', 'Completed', allRecordedRuns.filter((r) => String(r.status || '').toLowerCase() === 'completed').length],
+    ];
+    host.replaceChildren(...defs.map(([val, label, count]) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'filter-chip';
+      btn.dataset.status = val;
+      btn.setAttribute('aria-pressed', activeStatus === val ? 'true' : 'false');
+      btn.textContent = `${label} (${count})`;
+      btn.addEventListener('click', () => {
+        const sel = document.querySelector('#runsStatus');
+        if (sel) sel.value = val;
+        renderRecordedRuns();
+      });
+      return btn;
+    }));
+  }
+
+  function renderRecordedRuns() {
+    const list = document.querySelector('#records');
+    const toolbar = document.querySelector('#runsToolbar');
+    const summary = document.querySelector('#runsSummary');
+    const emptyBar = document.querySelector('#runsEmptyBar');
+    const csv = document.querySelector('#ideationExportCsv');
+    const json = document.querySelector('#ideationExportJson');
+    const md = document.querySelector('#ideationExportMd');
+    const refreshBtn = document.querySelector('#refresh');
+    const q = (document.querySelector('#runsSearch')?.value || '').trim().toLowerCase();
+    const st = document.querySelector('#runsStatus')?.value || 'all';
+    syncExportLinks();
+    renderRunStatusChips(st);
+    const hasAny = allRecordedRuns.length > 0;
+    if (toolbar) toolbar.hidden = !hasAny;
+    if (csv) csv.hidden = !hasAny;
+    if (json) json.hidden = !hasAny;
+    if (md) md.hidden = !hasAny;
+    refreshBtn.hidden = !hasAny;
+    if (!hasAny) {
+      if (summary) summary.hidden = true;
+      if (emptyBar) emptyBar.hidden = true;
+      list.textContent = 'No discovery runs yet.';
+      return;
+    }
+    const rows = allRecordedRuns.filter((item) => {
+      const s = String(item.status || '').toLowerCase();
+      if (st === 'running' && s !== 'running') return false;
+      if (st === 'completed' && s !== 'completed') return false;
+      if (st === 'review' && !['suspended', 'escalated', 'error'].includes(s)) return false;
+      if (!q) return true;
+      return [item.workflowName, item.status, item.latestStep, item.excerpt].join(' ').toLowerCase().includes(q);
+    });
+    if (summary) {
+      summary.textContent = `Showing ${rows.length} of ${allRecordedRuns.length} ${allRecordedRuns.length === 1 ? 'run' : 'runs'}`;
+      summary.hidden = false;
+    }
+    const hasFilter = Boolean(q || st !== 'all');
+    if (emptyBar) emptyBar.hidden = !(rows.length === 0 && hasFilter);
+    list.replaceChildren();
+    if (!rows.length) {
+      if (!hasFilter) {
+        const empty = document.createElement('p');
+        empty.className = 'hint';
+        empty.textContent = 'No discovery runs match this filter.';
+        list.append(empty);
+      }
+      return;
+    }
+    const wrap = document.createElement('div');
+    wrap.className = 'table-scroll';
+    const table = document.createElement('table');
+    table.className = 'records';
+    table.setAttribute('data-sortable', '');
+    const hr = table.createTHead().insertRow();
+    for (const h of ['Run', 'State', '']) {
+      const th = document.createElement('th');
+      th.textContent = h;
+      if (!h) th.setAttribute('data-sortable', 'false');
+      hr.append(th);
+    }
+    const tbody = table.createTBody();
+    for (const item of rows) {
+      const tr = tbody.insertRow();
+      tr.insertCell().textContent = item.workflowName || 'Capability Ideation';
+      const detailText = `${item.status || 'unknown'}${item.startedAt ? ' / ' + item.startedAt : ''}${item.latestStep ? ' · ' + item.latestStep : ''}`;
+      tr.insertCell().textContent = detailText;
+      const act = tr.insertCell();
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = 'Use in brief';
+      b.addEventListener('click', () => {
+        fill({
+          title: item.workflowName || 'Capability Ideation',
+          notes: (`Recorded workflow state: ${item.status || 'unknown'}. Latest step: ${item.latestStep || 'No step saved'}. ${item.excerpt || ''}`).trim().slice(0, 2000),
+        });
+        status.textContent = 'Loaded into brief.';
+      });
+      act.append(b);
+    }
+    wrap.append(table);
+    list.append(wrap);
+    if (window.KernelTable) window.KernelTable.enhance(list);
+  }
+
+  document.querySelector('#runsSearch')?.addEventListener('input', renderRecordedRuns);
+  document.querySelector('#runsStatus')?.addEventListener('change', renderRecordedRuns);
+  document.querySelector('#clearRunsFilter')?.addEventListener('click', () => {
+    const search = document.querySelector('#runsSearch');
+    const statusSel = document.querySelector('#runsStatus');
+    if (search) search.value = '';
+    if (statusSel) statusSel.value = 'all';
+    renderRecordedRuns();
+    search?.focus();
+  });
 
   async function refresh() {
     const list = document.querySelector('#records');
     const metrics = document.querySelector('#metrics');
     const refreshBtn = document.querySelector('#refresh');
+    const toolbar = document.querySelector('#runsToolbar');
+    const summary = document.querySelector('#runsSummary');
+    const csv = document.querySelector('#ideationExportCsv');
+    const json = document.querySelector('#ideationExportJson');
+    const md = document.querySelector('#ideationExportMd');
+    const chips = document.querySelector('#runsStatusChips');
+    const emptyBar = document.querySelector('#runsEmptyBar');
     try {
-      const r = await fetch('/api/capability-ideator/home-summary', { cache: 'no-store' });
+      const r = await fetch('/api/capability-ideation/summary', { cache: 'no-store' });
       if (!r.ok) {
+        allRecordedRuns = [];
         list.textContent = 'Workflow run records are unavailable. Open the concierge’s recent conversations to find your proposals.';
         metrics.hidden = true;
+        if (toolbar) toolbar.hidden = true;
+        if (chips) chips.hidden = true;
+        if (emptyBar) emptyBar.hidden = true;
+        if (summary) summary.hidden = true;
+        if (csv) csv.hidden = true;
+        if (json) json.hidden = true;
+        if (md) md.hidden = true;
         refreshBtn.hidden = false;
         return;
       }
       const data = await r.json();
-      list.replaceChildren();
       metrics.replaceChildren();
       const mList = (data.metrics || []).filter((m) => m.value !== '0');
       for (const m of mList) {
@@ -405,45 +633,19 @@ if (!window.AppView || !window.AppView.active()) {
         metrics.append(card);
       }
       metrics.hidden = !mList.length;
-      const rows = (data.items || []).filter((item) => item.detail || item.actions?.[0]?.context);
-      refreshBtn.hidden = !rows.length;
-      if (!rows.length) {
-        list.textContent = 'No discovery runs yet.';
-        return;
-      }
-      const wrap = document.createElement('div');
-      wrap.className = 'table-scroll';
-      const table = document.createElement('table');
-      table.className = 'records';
-      table.setAttribute('data-sortable', '');
-      const hr = table.createTHead().insertRow();
-      for (const h of ['Run', 'State', '']) {
-        const th = document.createElement('th');
-        th.textContent = h;
-        if (!h) th.setAttribute('data-sortable', 'false');
-        hr.append(th);
-      }
-      const tbody = table.createTBody();
-      for (const item of rows) {
-        const tr = tbody.insertRow();
-        tr.insertCell().textContent = item.text || 'Discovery';
-        tr.insertCell().textContent = item.detail || '';
-        const act = tr.insertCell();
-        const ctx = item.actions?.[0]?.context;
-        if (ctx) {
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.textContent = 'Use in brief';
-          b.addEventListener('click', () => { fill(ctx); status.textContent = 'Loaded into brief.'; });
-          act.append(b);
-        }
-      }
-      wrap.append(table);
-      list.append(wrap);
-      if (window.KernelTable) window.KernelTable.enhance(list);
+      allRecordedRuns = Array.isArray(data.runs) ? data.runs : [];
+      renderRecordedRuns();
     } catch (_) {
+      allRecordedRuns = [];
       list.textContent = 'Workflow run records are unavailable. Open the concierge’s recent conversations to find your proposals.';
       metrics.hidden = true;
+      if (toolbar) toolbar.hidden = true;
+      if (chips) chips.hidden = true;
+      if (emptyBar) emptyBar.hidden = true;
+      if (summary) summary.hidden = true;
+      if (csv) csv.hidden = true;
+      if (json) json.hidden = true;
+      if (md) md.hidden = true;
       refreshBtn.hidden = false;
     }
   }
@@ -471,6 +673,7 @@ if (!window.AppView || !window.AppView.active()) {
       empty.textContent = apps.length ? 'No matching applications.' : 'No loaded applications.';
       empty.hidden = apps.length > 0;
       list.append(empty);
+      filterDirectory();
     } else {
       list.textContent = 'Directory unavailable.';
     }

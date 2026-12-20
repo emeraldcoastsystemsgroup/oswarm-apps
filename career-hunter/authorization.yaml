@@ -60,6 +60,7 @@ bindings:
     - { id: apply-bind, method: POST, path: /apply-runs/:id/bind, allOf: [career.change] }
     - { id: apply-start, method: POST, path: /apply-runs/:id/start, allOf: [career.execute] }
     - { id: apply-go-on, method: POST, path: /apply-runs/:id/go-on, allOf: [career.execute] }
+    - { id: apply-end, method: POST, path: /apply-runs/:id/end, allOf: [career.change] }
     - { id: apply-sync, method: POST, path: /apply-runs/:id/sync, allOf: [career.change] }
     - { id: apply-not-sent, method: POST, path: /apply-runs/:id/not-sent, allOf: [career.change] }
     - { id: apply-kept, method: POST, path: /apply-runs/:id/kept, allOf: [career.change] }
@@ -78,6 +79,7 @@ bindings:
     - { id: apply-batch-next, method: POST, path: /apply-batch/next, allOf: [career.change] }
     - { id: apply-batch-clear, method: POST, path: /apply-batch/clear, allOf: [career.change] }
     - { id: didnt-go-through, method: GET, path: /didnt-go-through, allOf: [career.read] }
+    - { id: didnt-go-through-export, method: GET, path: /didnt-go-through/export, allOf: [career.read] }
     - { id: apply-quality, method: GET, path: /apply-quality, allOf: [career.read] }
     - { id: answers-to-review-ui, method: GET, path: /answers-to-review-ui, allOf: [app.open] }
     - { id: answers-to-review, method: GET, path: /answers-to-review, allOf: [career.read] }
@@ -85,8 +87,10 @@ bindings:
     - { id: answers-to-review-approve, method: POST, path: /answers-to-review/approve, allOf: [career.change, career.execute] }
     - { id: answers-to-review-skip, method: POST, path: /answers-to-review/skip, allOf: [career.change] }
     - { id: answers-to-review-reopen, method: POST, path: /answers-to-review/reopen, allOf: [career.change] }
+    - { id: answers-to-review-check-answer, method: POST, path: /answers-to-review/check-answer, allOf: [career.change] }
     - { id: regenerate-read, method: GET, path: /regenerate, allOf: [career.read] }
     - { id: regenerate-older, method: GET, path: /regenerate/older, allOf: [career.read] }
+    - { id: regenerate-due, method: GET, path: /regenerate/due, allOf: [career.read] }
     - { id: regenerate-start, method: POST, path: /regenerate, allOf: [career.change, career.execute] }
     - { id: regenerate-advance, method: POST, path: /regenerate/advance, allOf: [career.execute] }
     - { id: regenerate-go-on, method: POST, path: /regenerate/go-on, allOf: [career.execute] }
@@ -162,6 +166,7 @@ bindings:
     - { id: application-deny, method: POST, path: /applications/:postingId/deny, allOf: [career.change] }
     - { id: applications-tracking-ui, method: GET, path: /applications-tracking, allOf: [app.open] }
     - { id: applications-lifecycle, method: GET, path: /applications/lifecycle, allOf: [career.read] }
+    - { id: applications-lifecycle-export, method: GET, path: /applications/lifecycle/export, allOf: [career.read] }
     - { id: applications-lifecycle-sync, method: POST, path: /applications/lifecycle/sync, allOf: [career.change] }
     - { id: applications-backfill, method: POST, path: /applications/backfill, allOf: [career.change] }
     - { id: application-undo-close, method: POST, path: /applications/:postingId/undo-close, allOf: [career.change] }

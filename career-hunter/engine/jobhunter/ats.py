@@ -140,10 +140,10 @@ class _WorkdayWalk:
         self.requests += 1
         try:
             r = http.post(self.cxs, json={"appliedFacets": applied, "limit": 20, "offset": offset, "searchText": ""})
-        except (http.TransientHTTP, http.requests.RequestException):
+        except (http.TransientHTTP, http.requests.RequestException) as error:
             if not self.jobs:
                 raise  # Nothing was read: this stays a failed attempt, as it always was.
-            self._fail("http_refused")
+            self._fail("rate_limited" if http.refused(error) else "http_refused")
             return None
         if not r.ok:
             self._fail("http_refused")

@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Service Ops</title>
+  <link rel="stylesheet" href="/api/service-ops/ui/service-ops.css">
+  <script type="module" src="/api/service-ops/ui/service-ops.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="topbar">
+    <div>
+      <h1>Service Ops</h1>
+      <p class="subtitle">Lead to paid across your local service businesses</p>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn btn-secondary" id="btn-seed">Seed Sample Businesses</button>
+      <button type="button" class="btn" id="btn-refresh">Refresh</button>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <p id="status-banner" role="status" aria-live="polite" class="status-banner" hidden></p>
+
+    <div class="tabs">
+      <div class="tablist" role="tablist" aria-label="Service Ops views">
+        <button type="button" role="tab" id="tab-today" aria-selected="true" tabindex="0" data-panel="panel-today">Today</button>
+        <button type="button" role="tab" id="tab-leads" aria-selected="false" tabindex="-1" data-panel="panel-leads">Leads &amp; Voicemail</button>
+        <button type="button" role="tab" id="tab-quotes" aria-selected="false" tabindex="-1" data-panel="panel-quotes">Quotes</button>
+        <button type="button" role="tab" id="tab-unpaid" aria-selected="false" tabindex="-1" data-panel="panel-unpaid">Unpaid Invoices</button>
+        <button type="button" role="tab" id="tab-contractors" aria-selected="false" tabindex="-1" data-panel="panel-contractors">1099 Contractors</button>
+        <button type="button" role="tab" id="tab-phone" aria-selected="false" tabindex="-1" data-panel="panel-phone">Phone &amp; TwiML</button>
+      </div>
+
+      <section id="panel-today" role="tabpanel" aria-labelledby="tab-today" tabindex="0">
+        <div class="panel-inner">
+          <div class="kpis" id="today-kpis"></div>
+          <h2>Today's Visits</h2>
+          <div tabindex="0" role="region" aria-label="Scheduled visits" class="table-wrapper">
+            <table>
+              <thead><tr><th scope="col">Time</th><th scope="col">Business</th><th scope="col">Property</th><th scope="col">Status</th></tr></thead>
+              <tbody id="today-visits-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="panel-leads" role="tabpanel" aria-labelledby="tab-leads" hidden>
+        <div class="panel-inner">
+          <div class="section-head">
+            <h2>Leads &amp; Voicemail Inbox</h2>
+            <button type="button" class="btn" id="btn-open-vm">Log Test Voicemail</button>
+          </div>
+          <div class="filter-bar" role="search" aria-label="Filter and export leads">
+            <div class="field-row">
+              <label class="field grow"><span>Search leads</span><input id="leads-filter-q" type="search" maxlength="120" placeholder="Filter by caller, business, or summary"></label>
+              <label class="field"><span>Status</span><select id="leads-filter-status"><option value="">All statuses</option><option value="new">New</option><option value="contacted">Contacted</option><option value="quoted">Quoted</option><option value="won">Won</option><option value="lost">Lost</option></select></label>
+              <label class="field"><span>Urgency</span><select id="leads-filter-urgency"><option value="">All urgencies</option><option value="urgent">Urgent</option><option value="normal">Normal</option><option value="low">Low</option></select></label>
+            </div>
+            <div class="section-head">
+              <span id="leads-filter-count" class="hint" aria-live="polite"></span>
+              <div class="actions">
+                <button type="button" class="btn btn-secondary" id="btn-clear-leads" hidden>Clear filters</button>
+                <a class="btn btn-secondary" id="btn-export-leads-csv" href="/api/service-ops/exports/leads?format=csv">Export Leads CSV</a>
+                <a class="btn btn-secondary" id="btn-export-leads-json" href="/api/service-ops/exports/leads?format=json">Export Leads JSON</a>
+                <a class="btn btn-secondary" id="btn-export-leads-md" href="/api/service-ops/exports/leads?format=md">Export Leads MD</a>
+              </div>
+            </div>
+          </div>
+          <div tabindex="0" role="region" aria-label="Leads inbox" class="table-wrapper">
+            <table>
+              <thead><tr><th scope="col">Business</th><th scope="col">Source</th><th scope="col">Caller / Customer</th><th scope="col">Summary</th><th scope="col">Urgency</th><th scope="col">Status</th></tr></thead>
+              <tbody id="leads-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="panel-quotes" role="tabpanel" aria-labelledby="tab-quotes" hidden>
+        <div class="panel-inner">
+          <h2>Quotes</h2>
+          <div class="filter-bar" role="search" aria-label="Filter and export quotes">
+            <div class="field-row">
+              <label class="field grow"><span>Search quotes</span><input id="quotes-filter-q" type="search" maxlength="120" placeholder="Filter by quote #, customer, or title"></label>
+              <label class="field"><span>Status</span><select id="quotes-filter-status"><option value="">All statuses</option><option value="draft">Draft</option><option value="sent">Sent</option><option value="accepted">Accepted</option><option value="declined">Declined</option></select></label>
+            </div>
+            <div class="section-head">
+              <span id="quotes-filter-count" class="hint" aria-live="polite"></span>
+              <div class="actions">
+                <button type="button" class="btn btn-secondary" id="btn-clear-quotes" hidden>Clear filters</button>
+                <a class="btn btn-secondary" id="btn-export-quotes-csv" href="/api/service-ops/exports/quotes?format=csv">Export Quotes CSV</a>
+                <a class="btn btn-secondary" id="btn-export-quotes-json" href="/api/service-ops/exports/quotes?format=json">Export Quotes JSON</a>
+                <a class="btn btn-secondary" id="btn-export-quotes-md" href="/api/service-ops/exports/quotes?format=md">Export Quotes MD</a>
+              </div>
+            </div>
+          </div>
+          <div tabindex="0" role="region" aria-label="Customer quotes" class="table-wrapper">
+            <table>
+              <thead><tr><th scope="col">Quote #</th><th scope="col">Business</th><th scope="col">Customer</th><th scope="col">Title</th><th scope="col">Total</th><th scope="col">Status</th></tr></thead>
+              <tbody id="quotes-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="panel-unpaid" role="tabpanel" aria-labelledby="tab-unpaid" hidden>
+        <div class="panel-inner">
+          <h2>Unpaid Invoices (Synced with Business Ledger)</h2>
+          <div class="filter-bar" role="search" aria-label="Filter and export unpaid invoices">
+            <div class="field-row">
+              <label class="field grow"><span>Search invoices</span><input id="unpaid-filter-q" type="search" maxlength="120" placeholder="Filter by invoice #, business, or customer"></label>
+              <label class="field"><span>Status</span><select id="unpaid-filter-status"><option value="">All open statuses</option><option value="issued">Issued</option><option value="partial">Partial</option></select></label>
+            </div>
+            <div class="section-head">
+              <span id="unpaid-filter-count" class="hint" aria-live="polite"></span>
+              <div class="actions">
+                <button type="button" class="btn btn-secondary" id="btn-clear-unpaid" hidden>Clear filters</button>
+                <a class="btn btn-secondary" id="btn-export-unpaid-csv" href="/api/service-ops/exports/unpaid?format=csv">Export Unpaid CSV</a>
+                <a class="btn btn-secondary" id="btn-export-unpaid-json" href="/api/service-ops/exports/unpaid?format=json">Export Unpaid JSON</a>
+                <a class="btn btn-secondary" id="btn-export-unpaid-md" href="/api/service-ops/exports/unpaid?format=md">Export Unpaid MD</a>
+              </div>
+            </div>
+          </div>
+          <div tabindex="0" role="region" aria-label="Unpaid invoices" class="table-wrapper">
+            <table>
+              <thead><tr><th scope="col">Invoice #</th><th scope="col">Business</th><th scope="col">Customer</th><th scope="col">Due</th><th scope="col">Balance</th><th scope="col">Status</th></tr></thead>
+              <tbody id="unpaid-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="panel-contractors" role="tabpanel" aria-labelledby="tab-contractors" hidden>
+        <div class="panel-inner">
+          <h2>1099 Subcontractor Roster &amp; Compliance</h2>
+          <div class="filter-bar" role="search" aria-label="Filter and export contractors">
+            <div class="field-row">
+              <label class="field grow"><span>Search contractors</span><input id="contractors-filter-q" type="search" maxlength="120" placeholder="Filter by contractor name, trade, or zone"></label>
+            </div>
+            <div class="section-head">
+              <span id="contractors-filter-count" class="hint" aria-live="polite"></span>
+              <div class="actions">
+                <button type="button" class="btn btn-secondary" id="btn-clear-contractors" hidden>Clear filters</button>
+                <a class="btn btn-secondary" id="btn-export-contractors-csv" href="/api/service-ops/exports/contractors?format=csv">Export Contractors CSV</a>
+                <a class="btn btn-secondary" id="btn-export-contractors-json" href="/api/service-ops/exports/contractors?format=json">Export Contractors JSON</a>
+                <a class="btn btn-secondary" id="btn-export-contractors-md" href="/api/service-ops/exports/contractors?format=md">Export Contractors MD</a>
+              </div>
+            </div>
+          </div>
+          <div tabindex="0" role="region" aria-label="Subcontractor roster" class="table-wrapper">
+            <table>
+              <thead><tr><th scope="col">Name</th><th scope="col">Trade</th><th scope="col">W-9 / COI</th><th scope="col">YTD Paid</th><th scope="col">1099-NEC</th><th scope="col">Status</th></tr></thead>
+              <tbody id="contractors-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="panel-phone" role="tabpanel" aria-labelledby="tab-phone" hidden>
+        <div class="panel-inner">
+          <h2>Voicemail-First Call Routing &amp; Twilio TwiML</h2>
+          <p class="hint">Paste each business's TwiML XML into its Twilio TwiML Bin (and Fallback URL) so missed calls ring your cell, play your greeting, record voicemail, and trigger a Swarm callback alert even during host reboots.</p>
+          <div id="phone-cards" class="card-grid"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="vm-dialog" aria-labelledby="vm-title">
+    <h1 id="vm-title">Log Voicemail Callback Alert</h1>
+    <form id="vm-form">
+      <div class="field">
+        <label for="vm-business">Business</label>
+        <select id="vm-business" name="business" required>
+          <option value="sample-handyman">Harborview Handyman</option>
+          <option value="sample-cleaning">Harborview Cleaning</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="vm-phone">Caller phone</label>
+        <input type="tel" id="vm-phone" name="caller_phone" required placeholder="(555) 010-0199">
+      </div>
+      <div class="field">
+        <label for="vm-transcript">Voicemail transcript</label>
+        <textarea id="vm-transcript" name="transcript" rows="3" required placeholder="Balcony slider is stuck at our rental unit, guests arrive Friday."></textarea>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" id="vm-cancel">Cancel</button>
+        <button type="submit" class="btn">Save &amp; Alert Owner</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

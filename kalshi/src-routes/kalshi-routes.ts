@@ -42,6 +42,18 @@ import {
   ALERT_TOPIC, KALSHI_SCAN_SCHEDULE, manualRunAllowed, scanNow, scanRuntimeStatus, scheduledTick, type CalibrationTurn,
 } from './kalshi-scan-cron';
 import { registerKalshiApprovalsReadRoutes } from './kalshi-approvals-read';
+import {
+  alertsToCsv,
+  buildAlertsJsonExport,
+  buildMarketsJsonExport,
+  filterAndSortMarkets,
+  findCallerOverrideHeader,
+  marketsToCsv,
+  summarizeMarketsByCategory,
+  validateAlertsExportQuery,
+  validateMarketsExportQuery,
+  validateSummaryQuery,
+} from './kalshi-export';
 
 /** One turn of the calibration rebuild over the caller's own tables (lib/kalshi-calibration-store.js). */
 const calibrationStore = require('../lib/kalshi-calibration-store') as {
@@ -191,27 +203,45 @@ export function createKalshiRoutes(ctx: AppContext): Router {
       needsRescan: !Array.isArray(snap.payload.markets) };
   }
 
+  /** Enforce caller auth, private no-store headers, and caller-override header rejection on summary/export reads. */
+  function guardExportRead(req: Request, res: Response): string | null {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    const sub = callerSub(req);
+    if (!sub) { res.status(401).json({ error: 'authentication required' }); return null; }
+    const override = findCallerOverrideHeader(req.headers as Record<string, unknown>);
+    if (override) { res.status(400).json({ error: 'caller override header rejected', header: override }); return null; }
+    return sub;
+  }
+
+  /** Send a private no-store native file attachment response for GET or HEAD export endpoints. */
+  function sendAttachment(
+    res: Response,
+    format: 'csv' | 'json',
+    baseName: string,
+    body: string,
+    exportCount: number,
+    headOnly: boolean,
+  ): void {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Type', format === 'csv' ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${baseName}.${format}"`);
+    res.setHeader('X-Export-Count', String(exportCount));
+    res.setHeader('Content-Length', String(Buffer.byteLength(body, 'utf8')));
+    if (headOnly) { res.status(200).end(); return; }
+    res.status(200).send(body);
+  }
+
   // Browse every market the last scan walked, playable or not, with each row's verdict in words.
   router.get('/markets', async (req: Request, res: Response) => {
     if (!callerSub(req)) { res.status(401).json({ error: 'authentication required' }); return; }
     try {
       const snap = await browseRows();
       if (!snap) { res.json({ generatedAt: null, awaitingFirstScan: true, total: 0, shown: 0, categories: [], counts: { playable: 0, fold: 0, notEvaluable: 0 }, markets: [] }); return; }
-      const q = String(req.query.q ?? '').trim().toLowerCase(), category = String(req.query.category ?? '').trim();
-      const verdict = String(req.query.verdict ?? 'all'), sort = String(req.query.sort ?? 'verdict');
       const limit = Math.max(1, Math.min(1500, Math.round(Number(req.query.limit)) || 300));
       const strengthOf = (m: BrowseMarket) => (m.hand ? m.hand.strength : 'not-evaluable');
-      const kept = snap.rows.filter((m) =>
-        (!q || `${m.title} ${m.ticker} ${m.category}`.toLowerCase().includes(q))
-        && (!category || m.category === category)
-        && (verdict === 'all' || (verdict === 'playable' ? Boolean(m.hand) && m.hand!.strength !== 'fold' : verdict === 'fold' ? strengthOf(m) === 'fold' : strengthOf(m) === 'not-evaluable')));
-      const edge = (m: BrowseMarket) => (m.hand ? Number(m.hand.edgeNet) || 0 : -1);
-      const closes = (m: BrowseMarket) => (m.closeTime ? Date.parse(m.closeTime) : Infinity);
-      const rank = { monster: 0, strong: 1, playable: 2, fold: 3, 'not-evaluable': 4 } as Record<string, number>;
-      // Default: what the evaluator could price first (strongest, then best edge), the unpriced long-dated rest by close time.
-      kept.sort(sort === 'edge' ? (a, b) => edge(b) - edge(a) : sort === 'volume' ? (a, b) => b.volume - a.volume
-        : sort === 'closes' ? (a, b) => closes(a) - closes(b)
-          : (a, b) => (rank[strengthOf(a)] ?? 9) - (rank[strengthOf(b)] ?? 9) || (strengthOf(a) === 'not-evaluable' ? closes(a) - closes(b) : edge(b) - edge(a)));
+      const kept = filterAndSortMarkets(snap.rows, req.query as Record<string, unknown>);
       const opts = { mayStake: snap.mayStake, gateReason: snap.gateReason, calibrationGeneratedAt: snap.calibrationGeneratedAt };
       const counts = { playable: 0, fold: 0, notEvaluable: 0 };
       for (const m of snap.rows) { const s = strengthOf(m); if (s === 'not-evaluable') counts.notEvaluable += 1; else if (s === 'fold') counts.fold += 1; else counts.playable += 1; }
@@ -226,6 +256,62 @@ export function createKalshiRoutes(ctx: AppContext): Router {
       res.status(503).json({ error: (err as Error).message });
     }
   });
+
+  /** Serve per-category edge breakdown across open walked markets (GET or HEAD, mounted before /markets/:ticker). */
+  async function handleMarketsSummary(req: Request, res: Response, headOnly: boolean): Promise<void> {
+    if (!guardExportRead(req, res)) return;
+    const valid = validateSummaryQuery(req.query as Record<string, unknown>);
+    if (!valid.ok) { res.status(400).json({ error: valid.error }); return; }
+    try {
+      const snap = await browseRows();
+      const categories = snap ? summarizeMarketsByCategory(snap.rows) : [];
+      const payload = snap
+        ? {
+          generatedAt: snap.generatedAt,
+          awaitingFirstScan: false,
+          needsRescan: snap.needsRescan,
+          total: snap.rows.length,
+          closedSinceScan: snap.closedSinceScan,
+          categories,
+        }
+        : { generatedAt: null, awaitingFirstScan: true, total: 0, closedSinceScan: 0, categories };
+      const body = JSON.stringify(payload);
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('X-Export-Count', String(categories.length));
+      res.setHeader('Content-Length', String(Buffer.byteLength(body, 'utf8')));
+      if (headOnly) { res.status(200).end(); return; }
+      res.status(200).send(body);
+    } catch (err) {
+      log.error({ err }, 'kalshi markets summary failed');
+      res.status(503).json({ error: (err as Error).message });
+    }
+  }
+  if (typeof router.head === 'function') {
+    router.head('/markets/summary', (req: Request, res: Response) => { void handleMarketsSummary(req, res, true); });
+  }
+  router.get('/markets/summary', (req: Request, res: Response) => { void handleMarketsSummary(req, res, req.method === 'HEAD'); });
+
+  /** Serve filtered open markets as a native CSV or JSON download (GET or HEAD). */
+  async function handleMarketsExport(req: Request, res: Response, headOnly: boolean): Promise<void> {
+    if (!guardExportRead(req, res)) return;
+    const parsed = validateMarketsExportQuery(req.query as Record<string, unknown>);
+    if (!parsed.ok) { res.status(400).json({ error: parsed.error }); return; }
+    try {
+      const snap = await browseRows();
+      const kept = snap ? filterAndSortMarkets(snap.rows, parsed.value).slice(0, parsed.value.limit) : [];
+      const body = parsed.value.format === 'csv'
+        ? marketsToCsv(kept)
+        : JSON.stringify(buildMarketsJsonExport(kept, snap?.generatedAt ?? null, !snap), null, 2);
+      sendAttachment(res, parsed.value.format, 'kalshi-markets', body, kept.length, headOnly);
+    } catch (err) {
+      log.error({ err }, 'kalshi markets export failed');
+      res.status(503).json({ error: (err as Error).message });
+    }
+  }
+  if (typeof router.head === 'function') {
+    router.head('/markets/export', (req: Request, res: Response) => { void handleMarketsExport(req, res, true); });
+  }
+  router.get('/markets/export', (req: Request, res: Response) => { void handleMarketsExport(req, res, req.method === 'HEAD'); });
 
   // One market with its full walkthrough: from the snapshot, else read live and priced against the shipped table.
   router.get('/markets/:ticker', async (req: Request, res: Response) => {
@@ -356,6 +442,28 @@ export function createKalshiRoutes(ctx: AppContext): Router {
       res.status(503).json({ error: (err as Error).message });
     }
   });
+
+  /** Serve the caller's own recorded alert history as a native CSV or JSON attachment. */
+  async function handleAlertsExport(req: Request, res: Response, headOnly: boolean): Promise<void> {
+    const sub = guardExportRead(req, res);
+    if (!sub) return;
+    const parsed = validateAlertsExportQuery(req.query as Record<string, unknown>);
+    if (!parsed.ok) { res.status(400).json({ error: parsed.error }); return; }
+    try {
+      const [alerts, record] = await Promise.all([listAlerts(pool, sub, parsed.value.limit), alertRecord(pool, sub)]);
+      const body = parsed.value.format === 'csv'
+        ? alertsToCsv(alerts)
+        : JSON.stringify(buildAlertsJsonExport(alerts, record), null, 2);
+      sendAttachment(res, parsed.value.format, 'kalshi-alerts', body, alerts.length, headOnly);
+    } catch (err) {
+      log.error({ err }, 'kalshi alerts export failed');
+      res.status(503).json({ error: (err as Error).message });
+    }
+  }
+  if (typeof router.head === 'function') {
+    router.head('/alerts/export', (req: Request, res: Response) => { void handleAlertsExport(req, res, true); });
+  }
+  router.get('/alerts/export', (req: Request, res: Response) => { void handleAlertsExport(req, res, req.method === 'HEAD'); });
 
   // "POPS": price since announced, for the caller's OPEN alerts only — a settled market has an
   // outcome, not a move. Deliberately a SEPARATE read from /alerts: this one talks to Kalshi, and

@@ -40,6 +40,7 @@ import {
   type TaxBracket,
 } from './payroll-tax-tables';
 import { stateWithholding, type StateTaxProfile } from './payroll-state-tax';
+import { computeLocalTaxes, type LocalTaxLine } from './payroll-local-tax';
 
 /** W-4 (2020+) inputs the engine consumes. Annual cents unless noted. */
 export interface W4Profile {
@@ -87,6 +88,10 @@ export interface CompProfile {
   age: number | null;
   /** State withholding profile. Falls back to a flat rate when no table exists. */
   state: StateTaxProfile;
+  /** Optional employee local, county, city, SDI, or PFML jurisdiction codes (backlog item 2). */
+  localJurisdictions?: string[];
+  /** Optional ISO pay date for mid-year local rate switches (e.g. Philadelphia Jul 1, 2026). */
+  payDate?: string;
   w4: W4Profile;
 }
 
@@ -205,6 +210,10 @@ export interface Paycheck {
   medicareCents: number;
   addlMedicareCents: number;
   stateCents: number;
+  /** Total local, county, city, SDI, and PFML employee withholdings (backlog item 2). */
+  localTaxCents: number;
+  /** Per-jurisdiction local/SDI/PFML withholding lines. */
+  localTaxes: LocalTaxLine[];
   rothCents: number;
   otherPostTaxCents: number;
   /** Garnishment actually withheld, after the CCPA ceiling. */
@@ -437,6 +446,8 @@ export interface TaxResult {
   addlMedicareCents: number;
   stateCents: number;
   stateSupported: boolean;
+  localTaxCents: number;
+  localTaxes: LocalTaxLine[];
   employer: { ssCents: number; medicareCents: number; futaCents: number; sutaCents: number; totalCents: number };
   warnings: string[];
 }
@@ -462,6 +473,7 @@ export function computeTaxes(
   state: StateTaxProfile,
   employerTax: EmployerTaxSettings,
   useFlatSupplemental = false,
+  localOpts?: { jurisdictions?: string[]; payDate?: string },
 ): TaxResult {
   const warnings: string[] = [];
   const periods = safe(periodsPerYear, 26) || 26;
@@ -485,8 +497,25 @@ export function computeTaxes(
   const overAfter = Math.max(0, ytdWages + ficaBase - ADDL_MEDICARE_THRESHOLD_CENTS);
   const addlMedicareCents = cents((overAfter - overBefore) * ADDL_MEDICARE_RATE);
 
-  const st = stateWithholding(state, Math.max(0, safe(bases.stateCents)), w4, periods);
-  warnings.push(...st.warnings);
+  const st = stateWithholding(state, Math.max(0, safe(bases.stateCents)), w4, periods, {
+    fedWithholdingPeriodCents: fitRegular + supplementalFitCents,
+    ficaPeriodCents: ssCents + medicareCents,
+  });
+  const local = computeLocalTaxes(localOpts?.jurisdictions, {
+    ficaPeriodCents: ficaBase,
+    statePeriodCents: Math.max(0, safe(bases.stateCents)),
+    ytdWagesCents: ytdWages,
+    periodsPerYear: periods,
+    filingStatus: w4.filingStatus,
+    allowances: safe(state.allowances),
+    stateWithholdingCents: st.cents,
+    payDate: localOpts?.payDate,
+  });
+  const stCode = String(state.code || '').trim().toUpperCase();
+  const stateWarnings = local.coveredStates.includes(stCode)
+    ? st.warnings.filter((w) => !/county income tax/i.test(w))
+    : st.warnings;
+  warnings.push(...stateWarnings, ...local.warnings);
 
   const erSsCents = cents(ssTaxableCents * SS_RATE);
   const erMedicareCents = cents(ficaBase * MEDICARE_RATE);
@@ -504,6 +533,8 @@ export function computeTaxes(
     addlMedicareCents,
     stateCents: st.cents,
     stateSupported: st.supported,
+    localTaxCents: local.totalCents,
+    localTaxes: local.items,
     employer: {
       ssCents: erSsCents, medicareCents: erMedicareCents, futaCents, sutaCents,
       totalCents: erSsCents + erMedicareCents + futaCents + sutaCents,
@@ -589,7 +620,8 @@ export function computePaycheck(
       stateCents: fitTaxableCents + supplementalBase,
       supplementalCents: supplementalBase,
     },
-    comp.w4, periods, ytd, comp.state, employerTax, useFlat);
+    comp.w4, periods, ytd, comp.state, employerTax, useFlat,
+    { jurisdictions: comp.localJurisdictions, payDate: comp.payDate });
   warnings.push(...t.warnings);
   const fitCents = t.fitCents;
   const supplementalFitCents = t.supplementalFitCents;
@@ -598,6 +630,8 @@ export function computePaycheck(
   const medicareCents = t.medicareCents;
   const addlMedicareCents = t.addlMedicareCents;
   const stateCents = t.stateCents;
+  const localTaxCents = t.localTaxCents;
+  const localTaxes = t.localTaxes;
 
   // ── Post-tax ─────────────────────────────────────────────────────────────
   const otherPostTaxCents = cents(safe(comp.otherPostTaxCents));
@@ -606,7 +640,7 @@ export function computePaycheck(
   // Disposable earnings for the CCPA test = gross less LEGALLY REQUIRED
   // deductions (taxes) only. Voluntary elections never reduce it.
   const disposableEarningsCents = Math.max(
-    0, grossCents - fitCents - ssCents - medicareCents - addlMedicareCents - stateCents);
+    0, grossCents - fitCents - ssCents - medicareCents - addlMedicareCents - stateCents - localTaxCents);
   const requestedGarnishment = cents(safe(comp.garnishmentCents));
   // Rounded: the CCPA ceiling is a percentage, and money leaving this engine is
   // always whole cents.
@@ -621,7 +655,7 @@ export function computePaycheck(
 
   const netCents =
     grossCents - tipsCreditedCents - healthCents - k401Cents - fitCents - ssCents - medicareCents -
-    addlMedicareCents - stateCents - rothCents - otherPostTaxCents - garnishmentCents + reimbursementCents;
+    addlMedicareCents - stateCents - localTaxCents - rothCents - otherPostTaxCents - garnishmentCents + reimbursementCents;
   if (netCents < 0) {
     warnings.push(`Net pay is negative (${netCents}) — withholding and deductions exceed the cash portion of this check. With reported tips this usually means taxes could not be collected from cash wages; the uncollected amount must be handled outside this run.`);
   }
@@ -653,6 +687,8 @@ export function computePaycheck(
     medicareCents,
     addlMedicareCents,
     stateCents,
+    localTaxCents,
+    localTaxes,
     rothCents,
     otherPostTaxCents,
     garnishmentCents,

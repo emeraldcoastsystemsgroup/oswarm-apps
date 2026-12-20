@@ -148,10 +148,10 @@ test('Delete project asks in the page, never in a native dialog', async t => {
   assert.deepEqual(errors, []);
 });
 
-test('the manifest declares graphite and version 1.14.6', async () => {
+test('the manifest declares graphite and version 1.14.22', async () => {
   const manifest = await readFile(new URL('../oshal-app.yaml', import.meta.url), 'utf8');
   assert.match(manifest, /^theme: graphite$/m);
-  assert.match(manifest, /^version: 1\.14\.6$/m);
+  assert.match(manifest, /^version: 1\.14\.22$/m);
 });
 
 test('Add media withholds Generate a clip when no Vids worker is online and offers it when one is online', async t => {

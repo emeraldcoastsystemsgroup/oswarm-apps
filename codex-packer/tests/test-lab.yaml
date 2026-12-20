@@ -57,3 +57,66 @@ cases:
     limits:
       timeoutMs: 45000
     installation: never
+  - id: forge-blueprints-exports
+    name: Starter Blueprints summary and native CSV/JSON exports
+    purpose: Verify OIDC-authenticated GET/HEAD /blueprints/summary, /blueprints/export.csv, and /blueprints/export.json enforce authentication, caller-override refusal, strict filter validation, RFC 4180 formula neutralization, attachment headers, and pure DOM UI source guards.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/forge-exports.test.cjs
+    expected:
+      - Unauthenticated callers receive 401 and caller-override headers or unknown query params receive 400 with Cache-Control private, no-store.
+      - Authenticated GET and HEAD exports return 200 attachment responses with X-Content-Type-Options nosniff, exact Content-Length, and formula-neutralized CSV.
+      - tools/forge.html and tools/forge.js contain zero innerHTML or URL.createObjectURL calls.
+    prerequisites: [runner:node-test, fixture:store-toolchain]
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: forge-blueprints-browser
+    name: Bot Forge blueprints, authored filter, and native exports in Chromium (phone and desktop)
+    purpose: Verify Starter Blueprints filtering, 1-click Load into editor, query-synced native CSV/JSON attachment exports, Your Authored Bots search/status filtering, >= 44px controls, zero horizontal overflow, and zero page errors in real Chromium at 412x915 and 1440x900.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/forge-exports-browser.test.cjs
+    expected:
+      - At 412x915 phone and 1440x900 desktop, blueprint filters update #blueprint-summary, synchronize #blueprints-export-csv/#blueprints-export-json hrefs to live GET/HEAD attachment endpoints, and Load populates the editor.
+      - Your Authored Bots search/status filters update #authored-summary, all visible controls measure >= 44px tall, horizontal overflow is zero, and page errors are zero.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close ephemeral loopback server and headless Chromium contexts.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: forge-brief-browser
+    name: Bot Forge Markdown brief export, 7-header override refusal, and approval chips E2E
+    purpose: Verify scrubForgeText, array query rejection, all 7 standard caller-override header refusals, GET/HEAD /blueprints/export.md attachment headers, plus Playwright Chromium 1440x900 and 412x915 E2E for #skipForge, clickable #blueprint-approval-chips, and #blueprints-export-md.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/forge-brief-browser.test.cjs
+    expected:
+      - Unauthenticated callers receive 401; all 7 standard caller-override headers return 400 caller_override_refused; array or unknown query params return 400.
+      - GET and HEAD /blueprints/export.md scrub tokens and return private no-store, nosniff, Content-Disposition attachment, and exact Content-Length.
+      - At 1440x900 desktop and 412x915 phone, Tab focuses #skipForge, clickable #blueprint-approval-chips sync #blueprint-approval-filter and #blueprints-export-md, and all controls measure >= 44px with zero overflow or errors.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close ephemeral loopback server and headless Chromium contexts.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never

@@ -12,13 +12,14 @@ test('every literal route under every manifest mount matches exactly one http bi
   assert.deepEqual(mounts, ['/api/scene-studio/home-summary', '/api/scene-studio/_smoke', '/api/scene-studio']);
   const rows = mountedRoutes().map((row) => ({ ...row, relative: relativeToMount(row.request, mounts) }))
     .map((row) => ({ ...row, matches: matchBindings(catalog.http, row.method, row.relative) }));
-  assert.equal(rows.length, 28, 'home summary, smoke, app, three editor asset scripts, capabilities and the 21 project routes');
+  assert.equal(rows.length, 39, 'home summary, smoke, app, four editor asset scripts, capabilities, six catalog routes and 25 project routes');
   const describe = (row) => `${row.method} ${row.request} (${row.file} "${row.pattern}") -> ${row.relative}`;
   assert.deepEqual(rows.filter((row) => row.matches.length === 0).map(describe), [], 'an unbound route is denied authorization_operation_unbound');
   assert.deepEqual(rows.filter((row) => row.matches.length > 1).map(describe), [], 'two matching bindings deny the request');
   const used = new Set(rows.map((row) => row.matches[0].id));
   assert.deepEqual(catalog.http.filter((binding) => !used.has(binding.id)).map((binding) => binding.id), [], 'a binding no route serves is a typo');
-  assert.equal(catalog.http.length, 27);
+  assert.equal(catalog.http.length, 38);
+  assert.ok(catalog.http.length <= 256, 'HTTP bindings stay well within the 256 native oshald cap');
   const root = rows.filter((row) => row.relative === '/');
   assert.deepEqual(root.map((row) => row.mount).sort(), ['/api/scene-studio/_smoke', '/api/scene-studio/home-summary']);
   assert.deepEqual([...new Set(root.map((row) => row.matches[0].allOf.join()))], ['scene.read'], 'Home and the readiness smoke need scene.read');
@@ -30,9 +31,20 @@ test('opening needs app.open, writes scene.edit, runs scene.run, downloads scene
   const need = (method, request) => matchBindings(catalog.http, method, relativeToMount(request, mounts)).map((b) => b.allOf.join('+'));
   const id = '/api/scene-studio/projects/00000000-0000-4000-8000-000000000000';
   assert.deepEqual(need('GET', '/api/scene-studio/app'), ['app.open']);
+  assert.deepEqual(need('GET', '/api/scene-studio/assets/gltf-viewer.mjs'), ['app.open']);
   assert.deepEqual(need('POST', '/api/scene-studio/projects'), ['scene.edit']);
   assert.deepEqual(need('DELETE', id), ['scene.edit']);
   assert.deepEqual(need('POST', `${id}/files/read`), ['scene.read']);
+  assert.deepEqual(need('GET', '/api/scene-studio/catalog/summary'), ['scene.read']);
+  assert.deepEqual(need('HEAD', '/api/scene-studio/catalog/summary'), ['scene.read']);
+  assert.deepEqual(need('GET', '/api/scene-studio/catalog/export.csv'), ['scene.read']);
+  assert.deepEqual(need('HEAD', '/api/scene-studio/catalog/export.csv'), ['scene.read']);
+  assert.deepEqual(need('GET', '/api/scene-studio/catalog/export.json'), ['scene.read']);
+  assert.deepEqual(need('HEAD', '/api/scene-studio/catalog/export.json'), ['scene.read']);
+  assert.deepEqual(need('GET', `${id}/revisions.csv`), ['scene.read']);
+  assert.deepEqual(need('HEAD', `${id}/revisions.csv`), ['scene.read']);
+  assert.deepEqual(need('GET', `${id}/manifest.json`), ['scene.read']);
+  assert.deepEqual(need('HEAD', `${id}/manifest.json`), ['scene.read']);
   assert.deepEqual(need('PUT', `${id}/files`), ['scene.edit']);
   assert.deepEqual(need('POST', `${id}/blender/execute_blender_code_for_cli`), ['scene.edit+scene.run']);
   assert.deepEqual(need('POST', `${id}/run`), ['scene.run']);

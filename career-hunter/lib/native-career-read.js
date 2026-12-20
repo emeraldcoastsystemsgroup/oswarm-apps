@@ -100,15 +100,26 @@ function openOwner(userDb) {
 /** How many top matches the facts sample: the board's first page. */
 const MATCH_SAMPLE = 10;
 
+/** A signal the person applied to: kept whatever its posting's age. */
+const APPLIED_HISTORY = "(s.status IN ('applied','interview','offer','rejected') OR (s.applied_at IS NOT NULL AND s.applied_at<>''))";
+
+/** The signal total: signals whose posting is in the corpus and inside the 60-day window, or applied to. The window's
+ * posting ids come from the corpus indexes (never a posting's row), and only applied history probes a posting by id,
+ * so a person with millions of signals reads two index ranges, not most of the shared corpus. @returns {string} The SQL. */
+function signalTotalSql() {
+  return `SELECT count(*) AS n FROM user_signals s WHERE s.posting_id IN (${jobAge.sqlActivePostingIds('corpus')})
+    OR (${APPLIED_HISTORY} AND EXISTS (SELECT 1 FROM corpus.postings_corpus p WHERE p.id=s.posting_id))`;
+}
+
 /** The pipeline by status and the signal total, excluding unapplied postings older than 60 days. */
 function ownerCounts(db) {
   const pipeline = {applied:0, generated:0, promoted:0, other:0};
-  const activeOrApplied = `(s.status IN ('applied','interview','offer','rejected') OR (s.applied_at IS NOT NULL AND s.applied_at<>'') OR ${jobAge.sqlWithinActiveAge('p')})`;
+  const activeOrApplied = `(${APPLIED_HISTORY} OR ${jobAge.sqlWithinActiveAge('p')})`;
   for (const row of db.prepare(`SELECT s.status,count(*) AS n FROM user_signals s JOIN corpus.postings_corpus p ON p.id=s.posting_id WHERE s.status IS NOT NULL AND s.status<>'new' AND ${activeOrApplied} GROUP BY s.status`).all()) {
     if (['applied','generated','promoted'].includes(row.status)) pipeline[row.status] = Number(row.n);
     else pipeline.other += Number(row.n);
   }
-  const total = Number(db.prepare(`SELECT count(*) AS n FROM user_signals s JOIN corpus.postings_corpus p ON p.id=s.posting_id WHERE ${activeOrApplied}`).get().n);
+  const total = Number(db.prepare(signalTotalSql()).get().n);
   return {pipeline, total};
 }
 
@@ -284,4 +295,4 @@ function createNativeCareerReadRoutes(ctx, root = '/career') {
   for (const agentId of [AGENT, CONCIERGE, REVIEWER]) ctx.specialistContext.register({agentId, toolName:'career_database', facts:[...FACTS], read:readFacts});
   return function nativeReadRegistration(_req, _res, next) { next(); };
 }
-module.exports = {createNativeCareerReadRoutes, readCareerSnapshot, sampledMatchesSql, FACTS, NO_RESUME};
+module.exports = {createNativeCareerReadRoutes, readCareerSnapshot, sampledMatchesSql, signalTotalSql, FACTS, NO_RESUME};

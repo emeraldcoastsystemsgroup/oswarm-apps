@@ -6,7 +6,7 @@ rating:
 displayName: Games
 description: >-
   A focused cockpit toolbar with direct launchers for the AI Dungeon Master and Game Show.
-version: 1.1.3
+version: 1.1.5
 status: active
 scope: public
 theme: aurora
@@ -59,6 +59,11 @@ uses:
 
 ui:
   static:
+    - toolName: games-hub
+      label: Games Hub
+      icon: codicon codicon-home
+      iframeUrl: /apps/games/ui/index.html
+      section: top
     - toolName: games-dnd
       label: D&D
       icon: codicon codicon-game
@@ -82,4 +87,4 @@ ribbon:
     - operations
   hideChatPanel: true
   hideAssistant: true
-  defaultView: games-dnd
+  defaultView: games-hub

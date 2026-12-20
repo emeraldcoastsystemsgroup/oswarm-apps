@@ -134,14 +134,24 @@
   }
 
   function askColumns(answer) {
-    var keys = [['date', 'Date'], ['description', 'Description'], ['amount', 'Amount']];
-    var selects = keys.map(function (k) { return el('label', {}, [k[1] + ' column', el('select', { 'data-key': k[0] }, (answer.header || []).map(function (h, i) { return el('option', { value: String(i), text: h || ('Column ' + (i + 1)) }); }))]); });
+    var required = [['date', 'Date'], ['description', 'Description']];
+    var optional = [['amount', 'Amount (single column)'], ['moneyIn', 'Money in / Credit'], ['moneyOut', 'Money out / Debit'], ['balance', 'Balance'], ['category', 'Category'], ['reference', 'Reference']];
+    var opts = function (allowNone) {
+      var list = allowNone ? [el('option', { value: '', text: '— Not in file —' })] : [];
+      return list.concat((answer.header || []).map(function (h, i) { return el('option', { value: String(i), text: h || ('Column ' + (i + 1)) }); }));
+    };
+    var selects = required.map(function (k) { return el('label', {}, [k[1] + ' column', el('select', { 'data-key': k[0] }, opts(false))]); })
+      .concat(optional.map(function (k) { return el('label', {}, [k[1], el('select', { 'data-key': k[0] }, opts(true))]); }));
+    var flipBox = el('input', { type: 'checkbox', id: 'frColFlip', style: 'min-height:24px' });
+    var flipLabel = el('label', { style: 'flex-direction:row;align-items:center' }, [flipBox, ' Positive amounts mean money went out (flip signs)']);
     var again = el('button', { type: 'button', text: 'Preview with these columns' });
     again.addEventListener('click', function () {
-      var map = {}; Array.prototype.forEach.call($('frColumns').querySelectorAll('select'), function (s) { map[s.dataset.key] = Number(s.value); });
+      var map = {};
+      Array.prototype.forEach.call($('frColumns').querySelectorAll('select'), function (s) { if (s.value !== '') map[s.dataset.key] = Number(s.value); });
+      if (flipBox.checked) map.flip = true;
       state.input.columnMap = map; runPreview(again, state.input);
     });
-    $('frColumns').replaceChildren(el('p', { text: 'Finance could not tell which column holds what. Choose them once; Finance remembers them for this account.' }), el('div', { class: 'fr-form' }, selects.concat([again])));
+    $('frColumns').replaceChildren(el('p', { text: 'Finance could not tell which column holds what. Choose Date, Description, and either Amount or Money in/out; Finance remembers them for this account.' }), el('div', { class: 'fr-form' }, selects.concat([flipLabel, again])));
     $('frColumns').hidden = false;
   }
 

@@ -185,3 +185,49 @@ cases:
     limits:
       timeoutMs: 65000
     installation: never
+
+  - id: bake-off-export
+    name: Owner-scoped portfolio summary and native CSV/JSON exports
+    purpose: Verify GET /summary, GET/HEAD /jobs/export, and GET/HEAD /jobs/:id/report/export enforce caller auth, owner isolation (404 on foreign jobs), format validation, formula-safe CSV neutralization, and no-store attachment headers.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/bake-off-export.test.js
+    expected:
+      - Anonymous requests receive 401, caller-override headers receive 403, unknown or polluted query params receive 400, foreign job reports receive 404, and unrun job report exports receive 409.
+      - CSV, JSON, and Markdown exports neutralize leading whitespace/NUL/NBSP/ZWSP/BOM formula prefixes, scrub credentials, and emit Cache-Control private no-store, X-Content-Type-Options nosniff, and exact Content-Length on GET and HEAD.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+
+  - id: bake-off-export-browser
+    name: Bake-Off job filter, portfolio summary, and native CSV exports in Chromium
+    purpose: "Drive tools/bake-off.html against compiled bake-off-routes.js in headless Chromium at 1440x900 and 412x915: filter saved jobs, download filtered jobs CSV, open a completed run report, and download the report CSV with >=44px controls and zero overflow."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/bake-off-export-browser.test.cjs
+    expected:
+      - At 1440x900 and 412x915, skip-link targets focusable main landmark, lane-scope chips and filtered-empty Clear filters update saved jobs live, Escape restores focus on the confirmation sheet, native CSV/JSON/Markdown brief attachments download with formula neutralization & credential scrubbing, and all controls measure >=44px with zero horizontal overflow and zero console/page errors.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Closes loopback Express server and headless Chromium contexts in finally blocks.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never

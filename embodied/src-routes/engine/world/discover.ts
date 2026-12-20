@@ -2,6 +2,22 @@
 import type { Vec3 } from '../math/vec';
 import { FREE, OCCUPIED, type VoxelMap } from './voxel-map';
 
+/** @description Distance from a surface's edge to a tall vertical wall that triggers a low close look (m, BACKLOG B10). */
+export const WALL_ADJACENCY_M = 0.15;
+
+/** @description Cardinal edge of a surface's bounding box facing a wall. */
+export type WallEdge = 'north' | 'south' | 'east' | 'west';
+
+/** @description Map-derived wall adjacency for a discovered surface. */
+export interface WallAdjacency {
+  nearWall: boolean;
+  wallEdges: WallEdge[];
+  wallGapM: number | null;
+}
+
+const WALL_EDGES: readonly WallEdge[] = ['north', 'south', 'east', 'west'];
+const WALL_FLOOR_MAX_Z = 0.15;
+
 /** @description A surface found in the map. */
 export interface RawSurface {
   /** Height of the plane (m): the median column top over the patch. */
@@ -153,6 +169,8 @@ function attachToSurfaces(map: VoxelMap, tops: Float32Array, surfaceOf: Int32Arr
     const next = new Int32Array(surfaceOf);
     for (let c = 0; c < tops.length; c += 1) {
       if (Number.isNaN(tops[c]) || surfaceOf[c] >= 0) continue;
+      const i = c % map.nx; const j = Math.floor(c / map.nx);
+      if (i === 0 || j === 0 || i === map.nx - 1 || j === map.ny - 1) continue;
       let best = -1; let bestGap = Number.POSITIVE_INFINITY;
       for (const n of neighbours4(map, c)) {
         const s = surfaceOf[n];
@@ -244,4 +262,94 @@ function summarise(map: VoxelMap, cols: number[], si: number, supportZ: number, 
   if (extent > opts.maxObjectExtent || height > opts.maxObjectHeight || cols.length < opts.minObjectColumns || narrow < 2 * map.res - 1e-6) return null;
   const centroid: Vec3 = [xs.reduce((a, b) => a + b, 0) / xs.length, ys.reduce((a, b) => a + b, 0) / ys.length, (supportZ + top) / 2];
   return { centroid, min, max, voxels: cols.length, surface: si, supportZ, guess: guessClass(extent, height) };
+}
+
+/** @description True when column `(i, j)` carries a continuous vertical wall rising from near `surfaceZ` (not a floating overhead cabinet or low rim). */
+function isWallColumn(map: VoxelMap, i: number, j: number, surfaceZ: number): boolean {
+  if (i < 0 || j < 0 || i >= map.nx || j >= map.ny) return false;
+  const kBase0 = Math.max(0, Math.floor((surfaceZ + 0.20 - map.bounds.minZ) / map.res));
+  const kBase1 = Math.min(map.nz - 1, Math.floor((surfaceZ + 0.35 - map.bounds.minZ) / map.res));
+  let hasBase = false;
+  for (let k = kBase0; k <= kBase1; k += 1) {
+    if (map.cells[map.index(i, j, k)] === OCCUPIED) { hasBase = true; break; }
+  }
+  if (!hasBase) return false;
+  const kMax = Math.min(map.nz - 1, Math.floor((Math.min(map.bounds.maxZ - map.res, surfaceZ + 1.05) - map.bounds.minZ) / map.res));
+  let hits = 0;
+  for (let k = kBase0; k <= kMax; k += 1) {
+    if (map.cells[map.index(i, j, k)] === OCCUPIED) hits += 1;
+    if (hits >= 3) return true;
+  }
+  return false;
+}
+
+/** @description Room-shell boundary fallback when an overhead cabinet shadows the upper backsplash of an outer wall. */
+function boundaryWallGap(map: VoxelMap, surface: Pick<RawSurface, 'z' | 'bbox'>, edge: WallEdge, maxGapM: number): number | null {
+  const { bbox, z } = surface;
+  const horiz = edge === 'north' || edge === 'south';
+  const dir = edge === 'north' || edge === 'east' ? 1 : -1;
+  const edgePos = edge === 'north' ? bbox.maxY : edge === 'south' ? bbox.minY : edge === 'east' ? bbox.maxX : bbox.minX;
+  const shellPlane = edge === 'north' ? map.bounds.maxY - map.res : edge === 'south' ? map.bounds.minY + map.res : edge === 'east' ? map.bounds.maxX - map.res : map.bounds.minX + map.res;
+  const gap = dir * (shellPlane - edgePos);
+  if (gap > maxGapM + 1e-9) return null;
+  const wallCoord = shellPlane + dir * (map.res * 0.5);
+  const spanMin = horiz ? bbox.minX : bbox.minY;
+  const spanMax = horiz ? bbox.maxX : bbox.maxY;
+  let total = 0; let walled = 0;
+  for (let p = spanMin + map.res * 0.5; p <= spanMax - map.res * 0.5 + 1e-9; p += map.res) {
+    const [i, j] = map.toCell(horiz ? [p, wallCoord, z] : [wallCoord, p, z]);
+    if (i < 0 || j < 0 || i >= map.nx || j >= map.ny) continue;
+    total += 1;
+    const col = j * map.nx + i;
+    if (isWallColumn(map, i, j, z) || (Number.isFinite(map.topZ[col]) && map.topZ[col] >= z + 0.05)) walled += 1;
+  }
+  const needed = Math.max(2, Math.ceil(total * 0.4));
+  return total >= 2 && walled >= needed ? Math.round(Math.max(0, gap) * 1000) / 1000 : null;
+}
+
+/** @description Nearest gap (m) from one cardinal edge of a surface to a mapped tall wall within `maxGapM`, or null. */
+function edgeWallGap(map: VoxelMap, surface: Pick<RawSurface, 'z' | 'bbox'>, edge: WallEdge, maxGapM: number): number | null {
+  const { bbox, z } = surface;
+  const horiz = edge === 'north' || edge === 'south';
+  const spanMin = horiz ? bbox.minX : bbox.minY;
+  const spanMax = horiz ? bbox.maxX : bbox.maxY;
+  const edgePos = edge === 'north' ? bbox.maxY : edge === 'south' ? bbox.minY : edge === 'east' ? bbox.maxX : bbox.minX;
+  const dir = edge === 'north' || edge === 'east' ? 1 : -1;
+  const samples: number[] = [];
+  for (let p = spanMin + map.res * 0.5; p <= spanMax - map.res * 0.5 + 1e-9; p += map.res) samples.push(p);
+  if (samples.length < 2) return null;
+  const needed = Math.max(2, Math.ceil(samples.length * 0.4));
+  // Start one cell inward so a wall cell included in bbox still registers at gap 0.
+  for (let d = -map.res * 0.5; d <= maxGapM + map.res * 0.5 + 1e-9; d += map.res) {
+    const probe = edgePos + dir * d;
+    let wallCols = 0;
+    for (const s of samples) {
+      const [i, j] = map.toCell(horiz ? [s, probe, z] : [probe, s, z]);
+      if (isWallColumn(map, i, j, z)) wallCols += 1;
+    }
+    if (wallCols >= needed) return Math.round(Math.max(0, d - map.res * 0.5) * 1000) / 1000;
+  }
+  return boundaryWallGap(map, surface, edge, maxGapM);
+}
+
+/**
+ * @description Determine from the occupancy map alone whether an elevated surface sits within
+ * `maxGapM` (default 15 cm) of any tall vertical wall (BACKLOG B10).
+ * @param map - The discovered voxel map.
+ * @param surface - Surface plane height and bounding box.
+ * @param maxGapM - Wall-adjacency threshold in metres (default {@link WALL_ADJACENCY_M}).
+ * @returns Wall-adjacency metadata with deterministic edge ordering.
+ */
+export function surfaceWallAdjacency(map: VoxelMap, surface: Pick<RawSurface, 'z' | 'bbox'>, maxGapM = WALL_ADJACENCY_M): WallAdjacency {
+  if (surface.z <= WALL_FLOOR_MAX_Z) return { nearWall: false, wallEdges: [], wallGapM: null };
+  const wallEdges: WallEdge[] = [];
+  let minGap = Number.POSITIVE_INFINITY;
+  for (const edge of WALL_EDGES) {
+    const gap = edgeWallGap(map, surface, edge, maxGapM);
+    if (gap !== null && gap <= maxGapM + 1e-9) {
+      wallEdges.push(edge);
+      if (gap < minGap) minGap = gap;
+    }
+  }
+  return { nearWall: wallEdges.length > 0, wallEdges, wallGapM: wallEdges.length ? minGap : null };
 }

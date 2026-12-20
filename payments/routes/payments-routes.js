@@ -62,6 +62,7 @@ const connector_tenancy_1 = require("@/app/routes/connector-tenancy");
 const explicit_write_confirmation_1 = require("@/shared/security/explicit-write-confirmation");
 const stripe_rail_1 = require("./stripe-rail");
 const stripe_routes_1 = require("./stripe-routes");
+const history_export_1 = require("./history-export");
 const logger = (0, logger_1.createChildLogger)({ module: 'payments-routes' });
 /** Package install dir — set by the loader on the context; env fallback for tool-style callers. */
 let packageDir = process.env.OSHAL_APP_PACKAGE_DIR || '';
@@ -276,8 +277,8 @@ function createPaymentsRoutes(ctx, options = {}) {
             res.status(500).json({ error: err.message });
         }
     });
+    (0, history_export_1.registerPaymentHistoryExportRoutes)(router, ctx, { callerSub, ensurePaymentsSchema });
     (0, stripe_routes_1.mountStripeRoutes)(router, ctx, transportFor, ensurePaymentsSchema);
     return router;
 }
-
 //# sourceMappingURL=payments-routes.js.map

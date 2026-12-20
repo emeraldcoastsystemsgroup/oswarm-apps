@@ -20,6 +20,7 @@ import { BotNodeClient, createRegistryEndpointResolver } from '@/features/agent-
 import { executeBotOrInline } from '@/app/routes/inline-bot-execution';
 import { KERNEL_TOKEN, connectionUsable, isNotConnected, isStorageNotConnected, kernelEgress, readConnections, usableProviders } from './kernel-egress';
 import { NoteError, WHERE as NOTE_WHERE, listLocal, readNote, removeNote, saveNote, uploadFile } from './local-notes';
+import { registerLocalInventoryExportRoutes } from './local-inventory-export';
 
 /** Load-time-only fallback for frameworks predating ctx.appPackageDir (D10). */
 const LOAD_TIME_PACKAGE_DIR = process.env.OSHAL_APP_PACKAGE_DIR || '';
@@ -551,6 +552,15 @@ export function createStorageRoutes(ctx: AppContext): Router {
       res.status(msg === 'file not found' ? 404 : 400).json({ error: msg });
     }
   });
+
+  registerLocalInventoryExportRoutes(
+    router,
+    {
+      listForCaller: (sub) => listLocalFiles(ctx, sub),
+      readNoteForCaller: (sub, name) => readNote(ctx, sub, name, legacyLocalDir),
+    },
+    LOCAL_LIMIT_BYTES,
+  );
 
   return router;
 }

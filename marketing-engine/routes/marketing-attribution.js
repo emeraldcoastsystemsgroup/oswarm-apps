@@ -7,12 +7,15 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.ensureAttributionSchema = ensureAttributionSchema;
 exports.recordSignupFirstTouchConversion = recordSignupFirstTouchConversion;
 exports.getAttributionFunnel = getAttributionFunnel;
+exports.getAttributionRoi = getAttributionRoi;
+exports.getAttributionRoiCsv = getAttributionRoiCsv;
 exports.recordConversion = recordConversion;
 exports.recordDeliveryEvent = recordDeliveryEvent;
 exports.registerAttributionRoutes = registerAttributionRoutes;
 const database_1 = require("@/shared/services/database");
 const marketing_audience_model_1 = require("./marketing-audience-model");
 const marketing_attribution_model_1 = require("./marketing-attribution-model");
+const marketing_roi_model_1 = require("./marketing-roi-model");
 const marketing_support_1 = require("./marketing-support");
 /** Lazy-DDL mirror of migrations/010-marketing-attribution.sql. */
 const ATTRIBUTION_TABLE_DDL = [
@@ -127,6 +130,19 @@ async function recordSignupFirstTouchConversion(pool, sub, input) {
         return null;
     }
 }
+/** Load owner-scoped campaigns, events, conversions, deliveries, and spend actuals. */
+async function loadAttributionDataset(pool, sub, includeActuals) {
+    const [campaigns, events, conversions, deliveries, actuals] = await Promise.all([
+        (0, marketing_support_1.safeRows)(pool, 'SELECT campaign_id, slug, name, status FROM oshal_marketing_campaigns WHERE user_sub = $1 ORDER BY updated_at DESC LIMIT 200', [sub]),
+        (0, marketing_support_1.safeRows)(pool, 'SELECT source, campaign_slug, medium, event, value, ts FROM oshal_marketing_events WHERE user_sub = $1 ORDER BY ts DESC LIMIT 20000', [sub]),
+        (0, marketing_support_1.safeRows)(pool, `SELECT conversion_id, contact_id, campaign_slug, medium, source, kind, amount_cents, reference_id, utm, occurred_at FROM oshal_marketing_conversions WHERE owner_sub = $1 ORDER BY occurred_at DESC LIMIT 10000`, [sub]),
+        (0, marketing_support_1.safeRows)(pool, `SELECT d.delivery_id, d.status, d.clicked_at, d.bounced_at, d.complained_at, d.unsubscribed_at, d.created_at, m.campaign_id, c.slug AS campaign_slug FROM oshal_marketing_deliveries d JOIN oshal_marketing_messages m ON m.message_id = d.message_id AND m.owner_sub = d.owner_sub LEFT JOIN oshal_marketing_campaigns c ON c.campaign_id = m.campaign_id AND c.user_sub = m.owner_sub WHERE d.owner_sub = $1 ORDER BY d.created_at DESC LIMIT 20000`, [sub]),
+        includeActuals
+            ? (0, marketing_support_1.safeRows)(pool, `SELECT actual_id, campaign_id, source, channel, amount_cents, occurred_on, created_at FROM oshal_marketing_campaign_actuals WHERE owner_sub = $1 ORDER BY occurred_on DESC LIMIT 10000`, [sub])
+            : Promise.resolve([]),
+    ]);
+    return { campaigns, events, conversions, deliveries, actuals };
+}
 /**
  * @description GET /attribution/funnel — read-only per-campaign attribution funnel and
  * email/SMS engagement scorecard.
@@ -135,30 +151,66 @@ async function getAttributionFunnel(ctx, sub, req, res) {
     const filterCampaign = typeof req.query?.campaign === 'string' && req.query.campaign.trim()
         ? (0, marketing_attribution_model_1.sanitizeCampaignSlug)(req.query.campaign)
         : null;
-    const [campaigns, events, conversions, deliveries] = await Promise.all([
-        (0, marketing_support_1.safeRows)(ctx.pool, 'SELECT campaign_id, slug, name, status FROM oshal_marketing_campaigns WHERE user_sub = $1 ORDER BY updated_at DESC LIMIT 200', [sub]),
-        (0, marketing_support_1.safeRows)(ctx.pool, 'SELECT source, campaign_slug, medium, event, value FROM oshal_marketing_events WHERE user_sub = $1 ORDER BY ts DESC LIMIT 20000', [sub]),
-        (0, marketing_support_1.safeRows)(ctx.pool, `SELECT conversion_id, contact_id, campaign_slug, medium, source, kind, amount_cents, reference_id, utm, occurred_at
-         FROM oshal_marketing_conversions
-        WHERE owner_sub = $1
-        ORDER BY occurred_at DESC
-        LIMIT 10000`, [sub]),
-        (0, marketing_support_1.safeRows)(ctx.pool, `SELECT d.delivery_id, d.status, d.clicked_at, d.bounced_at, d.complained_at, d.unsubscribed_at,
-              m.campaign_id, c.slug AS campaign_slug
-         FROM oshal_marketing_deliveries d
-         JOIN oshal_marketing_messages m
-           ON m.message_id = d.message_id AND m.owner_sub = d.owner_sub
-         LEFT JOIN oshal_marketing_campaigns c
-           ON c.campaign_id = m.campaign_id AND c.user_sub = m.owner_sub
-        WHERE d.owner_sub = $1
-        ORDER BY d.created_at DESC
-        LIMIT 20000`, [sub]),
-    ]);
-    const funnel = (0, marketing_attribution_model_1.buildAttributionFunnel)({ campaigns, events, conversions, deliveries });
+    const data = await loadAttributionDataset(ctx.pool, sub, false);
+    const funnel = (0, marketing_attribution_model_1.buildAttributionFunnel)(data);
     if (filterCampaign) {
         funnel.campaigns = funnel.campaigns.filter((c) => c.campaignSlug === filterCampaign);
     }
     res.json(funnel);
+}
+/** Compute an owner-scoped channel & campaign ROI report from query parameters. */
+async function resolveAttributionRoiReport(ctx, sub, req) {
+    const from = (0, marketing_roi_model_1.parseDateBoundary)(req.query?.from, false);
+    const to = (0, marketing_roi_model_1.parseDateBoundary)(req.query?.to, true);
+    if (!from.ok || !to.ok) {
+        return { ok: false, error: 'invalid_date_range', message: 'from and to must be valid YYYY-MM-DD or ISO-8601 dates.' };
+    }
+    if (from.ms !== null && to.ms !== null && from.ms > to.ms) {
+        return { ok: false, error: 'invalid_date_range', message: 'from date must not be after to date.' };
+    }
+    const filterCampaign = typeof req.query?.campaign === 'string' && req.query.campaign.trim()
+        ? (0, marketing_attribution_model_1.sanitizeCampaignSlug)(req.query.campaign)
+        : null;
+    const data = await loadAttributionDataset(ctx.pool, sub, true);
+    const report = (0, marketing_roi_model_1.buildChannelRoiBreakdown)({
+        ...data,
+        fromIso: from.iso,
+        toIso: to.iso,
+        fromMs: from.ms,
+        toMs: to.ms,
+    });
+    if (filterCampaign) {
+        report.campaigns = report.campaigns.filter((c) => c.campaignSlug === filterCampaign);
+    }
+    return { ok: true, report };
+}
+/**
+ * @description GET /attribution/roi — read-only per-channel & per-campaign ROI, CAC, ROAS,
+ * and first-touch vs last-touch attribution breakdown over an optional date window.
+ */
+async function getAttributionRoi(ctx, sub, req, res) {
+    const result = await resolveAttributionRoiReport(ctx, sub, req);
+    if (!result.ok) {
+        res.status(400).json({ error: result.error, message: result.message });
+        return;
+    }
+    res.json(result.report);
+}
+/**
+ * @description GET /attribution/roi.csv — formula-safe RFC-4180 CSV export of channel &
+ * campaign ROI rows over an optional date window.
+ */
+async function getAttributionRoiCsv(ctx, sub, req, res) {
+    const result = await resolveAttributionRoiReport(ctx, sub, req);
+    if (!result.ok) {
+        res.status(400).json({ error: result.error, message: result.message });
+        return;
+    }
+    const csv = (0, marketing_roi_model_1.renderAttributionRoiCsv)(result.report);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="marketing-attribution-roi.csv"');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(csv);
 }
 /** Resolve an optional owner-scoped contactId from explicit contactId or email lookup. */
 async function resolveOwnedContactId(pool, sub, contactId, email) {
@@ -280,6 +332,8 @@ async function recordDeliveryEvent(ctx, sub, req, res) {
 function registerAttributionRoutes(router, ctx) {
     ensureAttributionSchema(ctx.pool).catch((err) => marketing_support_1.logger.error({ err }, 'Failed to ensure marketing-engine attribution schema'));
     router.get('/attribution/funnel', (0, marketing_support_1.authed)(ctx, getAttributionFunnel));
+    router.get('/attribution/roi', (0, marketing_support_1.authed)(ctx, getAttributionRoi));
+    router.get('/attribution/roi.csv', (0, marketing_support_1.authed)(ctx, getAttributionRoiCsv));
     router.post('/attribution/conversions', (0, marketing_support_1.authed)(ctx, recordConversion));
     router.post('/deliveries/:deliveryId/event', (0, marketing_support_1.authed)(ctx, recordDeliveryEvent));
 }

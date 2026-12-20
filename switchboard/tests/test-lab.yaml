@@ -338,3 +338,157 @@ cases:
     limits:
       timeoutMs: 120000
     installation: never
+  - id: phone-taps-surfaces
+    name: Switchboard phone touch targets across five surfaces
+    purpose: Verify Compose, Stage, Inbox, Streams, and Workspaces phone controls meet >= 44px height with zero horizontal overflow at 412x915 and 1440x900.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-taps-surfaces.test.cjs
+    expected:
+      - At 412x915 phone, .wsel, #wsnote a, #refreshBtn, #newBtn, #qbox, #wsfilter, .btn.sm, and .noacct a measure >= 44px tall with zero horizontal overflow and zero page errors.
+      - At 1440x900 desktop, all five surfaces render cleanly with zero horizontal overflow and zero page errors.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: scheduled-publish-optin
+    name: Dual fail-closed scheduled-publish opt-in and content-bound pre-approval
+    purpose: 'Marketing Suite P3: prove due scheduled posts in Calendar and Streams publish ONLY when both SWITCHBOARD_PUBLISH_EXECUTOR and the owner opt-in row (oshal_switchboard_publish_policy) are enabled and the exact platform + body copy is pre-approved (oshal_switchboard_post_approvals), with 428 confirm-gated arming, instant disarm, edit invalidation, and two-owner isolation.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/switchboard-scheduled-publish-optin.test.js
+    expected:
+      - Deployment switch OFF + owner opt-in ON blocks Calendar and Streams due-post publishing (0 published).
+      - Deployment switch ON + owner opt-in OFF blocks Calendar and Streams due-post publishing (0 published).
+      - Both ON + unapproved or edited Calendar post is blocked; both ON + pre-approved post publishes cleanly.
+      - PUT /publish-policy enforces 400 on non-boolean opt-in and 428 without confirm:true; POST /publish-policy/disarm immediately disarms without confirm; owners are strictly isolated.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: scheduled-publish-browser
+    name: Switchboard Calendar auto-publish opt-in and pre-approval E2E in Chromium
+    purpose: 'Marketing Suite P3: drive tools/switchboard-calendar.html over compiled createCalendarRoutes in headless Chromium at 1440x900 desktop and 412x915 phone to prove deployment + owner opt-in badges, inline confirm-gated arming, post pre-approval, instant Disarm, >= 44px phone tap targets, zero overflow, and zero errors.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/switchboard-scheduled-publish-browser.test.mjs
+    expected:
+      - Desktop 1440x900 confirms Enable auto-publish (PUT /publish-policy), pre-approves a post in the modal (POST /posts/:id/approve), shows the Approved pill, and immediately disarms via Disarm (POST /publish-policy/disarm).
+      - Phone 412x915 measures >= 44px height on #toggleAutoPublishBtn and #confirmArmBtn with zero horizontal overflow and zero console/page errors on both viewports.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 90000
+    installation: never
+  - id: media-video-linkedin
+    name: X short MP4 video upload, LinkedIn asset registration, and ADR-139 artifact manifest contract
+    purpose: 'Marketing Suite P3: verify X chunked v2 tweet_video MP4 upload (under 1 MiB per body with STATUS poll and 15 MB cap), LinkedIn digitalmedia IMAGE & VIDEO asset registration + PUT upload + UGC media post (and zero-post refusal on 403/502 while preserving kernel 501), and oshal-app.yaml artifacts.accepts.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/switchboard-media-video-linkedin.test.js
+    expected:
+      - X uploads video/mp4 under tweet_video in <= 1 MiB bodies, polls STATUS, and posts media_ids; > 15 MB refuses 413.
+      - LinkedIn registers feedshare-image / feedshare-video assets, PUTs raw bytes, and publishes UGC media posts; 403 posts nothing; native kernel preserves 501.
+      - switchboard/oshal-app.yaml declares artifacts.accepts for PNG, JPEG, WEBP, GIF, and MP4.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: media-compose-browser
+    name: Switchboard Compose MP4/image attachment and ADR-139 artifact intake E2E in Chromium
+    purpose: 'Marketing Suite P3: drive tools/switchboard-compose.html in headless Chromium at 1440x900 and 412x915 proving ?artifact= MP4 intake, #mediaFileInput PNG upload, #attachVideo/#attachThumb previews, mediaRef sent on X and LinkedIn publish while Facebook stays text-only, >= 44px phone tap targets, and zero overflow or errors.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/switchboard-media-compose-browser.test.mjs
+    expected:
+      - Desktop 1440x900 attaches MP4 via ?artifact=, previews in #attachVideo, sends mediaRef on LinkedIn/X publish, keeps Facebook text-only, and swaps to PNG via #mediaFileInput.
+      - Phone 412x915 measures >= 44px height on #mediaUploadLabel and #attachRemove with zero horizontal overflow and zero console/page errors.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 90000
+    installation: never
+  - id: streams-export
+    name: Streams pipeline summary and formula-safe CSV/JSON native export routes
+    purpose: "Verify GET/HEAD /streams/summary and GET/HEAD /streams/posts/export enforce 401 anonymous refusal, 400 strict query allowlist/filter/format refusal, owner-scoped isolation, Cache-Control private no-store, X-Export-Count, Content-Disposition attachment, HEAD empty body with Content-Length, schema-versioned credential-free JSON, and spreadsheet formula neutralization."
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/switchboard-streams-export.test.js
+    expected:
+      - Anonymous callers receive 401 and unknown/array query params or invalid format/state/workspace inputs receive 400.
+      - Summary counts, platform totals, upcoming scheduled count, and average judge score isolate strictly by caller sub with X-Export-Count and HEAD parity.
+      - CSV export neutralizes leading =, +, -, @, tab, and CR cells and quotes RFC-4180 delimiters cleanly; JSON export emits oshal.switchboard.streams.v1 without owner secrets.
+      - HEAD /summary and HEAD /posts/export return 200 with X-Export-Count, Content-Length, and empty bodies.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: streams-export-browser
+    name: Streams pipeline summary chips, keyboard reset, and Export CSV/JSON E2E in Chromium
+    purpose: "Drive tools/switchboard-streams.html against compiled createStreamsRoutes in headless Chromium at 1440x900 desktop and 412x915 phone to verify .skip-link, #streamSummaryChips, #clearStreamFilters and Escape reset, filter-synced Export CSV/JSON links, native browser downloads with formula neutralization, >= 44px touch targets, zero overflow, and zero errors."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/switchboard-streams-export-browser.test.cjs
+    expected:
+      - Desktop 1440x900 renders .skip-link and #streamSummaryChips, filters by state and search query, updates #expStreamsCsv and #expStreamsJson hrefs, supports Escape/Clear reset, and completes native downloads with formula neutralization and zero console errors.
+      - Phone 412x915 verifies #clearStreamFilters, #expStreamsCsv, and #expStreamsJson measure >= 44px height with zero horizontal overflow and completes a native CSV download.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 90000
+    installation: never

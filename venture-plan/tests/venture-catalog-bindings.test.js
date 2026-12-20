@@ -22,7 +22,7 @@ test('every literal route in src-routes is served by a manifest mount and matche
   assert.deepEqual(mounts.map((entry) => entry.mountPath),
     ['/api/venture-plan/home-summary', '/api/venture-plan/_smoke', '/api/venture', '/api/venture-rebaseline']);
   const literal = bindings.routeSources().flatMap((file) => bindings.literalRoutesIn(file));
-  assert.equal(literal.length, 55, `the enumerator reads every route registration (read ${literal.length})`);
+  assert.equal(literal.length, 61, `the enumerator reads every route registration (read ${literal.length})`);
   const mounted = new Set(bindings.mountedRoutes().map((row) => `${row.file}|${row.method}|${row.pattern}`));
   const orphans = literal.filter((row) => !mounted.has(`${row.file}|${row.method}|${row.pattern}`));
   assert.deepEqual(orphans, [], 'a route registered in a source no manifest module reaches is never mounted and never checked');
@@ -37,7 +37,8 @@ test('every literal route in src-routes is served by a manifest mount and matche
 test('every http binding serves a registered route, so a renamed route cannot leave a stale binding behind', () => {
   const used = new Set(bindings.resolvedRoutes().flatMap((row) => row.matches.map((match) => match.id)));
   const http = bindings.catalogBindings('http');
-  assert.equal(http.length, 53, `read ${http.length} http bindings`);
+  assert.equal(http.length, 59, `read ${http.length} http bindings`);
+  assert.ok(http.length <= 256, `http bindings (${http.length}) stay strictly under oshald 256 cap`);
   assert.equal(new Set(http.map((binding) => binding.id)).size, http.length, 'binding ids are unique');
   assert.deepEqual(http.filter((binding) => !used.has(binding.id)).map((binding) => binding.id), []);
 });
@@ -62,11 +63,20 @@ test('exactly the routes that can reach a bot need venture.execute, the download
   const http = bindings.catalogBindings('http');
   assert.deepEqual(http.filter((b) => b.allOf.includes('venture.execute')).map((b) => b.id).sort(),
     SPENDING.map((entry) => entry[3]).sort(), 'a new spending route is bound to venture.execute deliberately, here');
-  assert.deepEqual(http.filter((b) => b.allOf.includes('venture.export')).map((b) => b.path).sort(),
-    ['/ventures/:id/export/bundle.zip', '/ventures/:id/export/deck.pptx', '/ventures/:id/export/model.xlsx', '/ventures/:id/export/plan.docx']);
+  assert.deepEqual(http.filter((b) => b.allOf.includes('venture.export')).map((b) => `${b.method} ${b.path}`).sort(),
+    [
+      'GET /ventures/:id/assumptions/export.csv',
+      'GET /ventures/:id/assumptions/export.json',
+      'GET /ventures/:id/export/bundle.zip',
+      'GET /ventures/:id/export/deck.pptx',
+      'GET /ventures/:id/export/model.xlsx',
+      'GET /ventures/:id/export/plan.docx',
+      'HEAD /ventures/:id/assumptions/export.csv',
+      'HEAD /ventures/:id/assumptions/export.json',
+    ]);
   const { permissions } = bindings.catalogVocabulary();
-  const writesOnGet = http.filter((b) => b.method === 'GET' && b.allOf.some((p) => !['read', 'export'].includes(permissions[p].effect)));
-  assert.deepEqual(writesOnGet.map((b) => b.id), [], 'a GET is bound only to read or export permissions');
+  const writesOnReadMethod = http.filter((b) => (b.method === 'GET' || b.method === 'HEAD') && b.allOf.some((p) => !['read', 'export'].includes(permissions[p].effect)));
+  assert.deepEqual(writesOnReadMethod.map((b) => b.id), [], 'a GET/HEAD is bound only to read or export permissions');
 });
 
 test('the rebaseline tick: one jobs binding under the full schedule id, needing exactly what the schedule requires, granted by no role', () => {

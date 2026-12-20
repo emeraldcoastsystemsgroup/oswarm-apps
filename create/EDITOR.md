@@ -81,6 +81,162 @@ draft stays in the current canvas. Reopen the saved project or use **Save a copy
 Network failures stop automatic retries until another edit or an explicit Save
 (the Save button returns beside the caption after a failed save).
 
+## Blend modes and layer effects (1.20.13)
+
+Paint layers (`image`, `text`, `rect`, `ellipse`, `freehand`, `path`) and `group` layers accept optional `blendMode` (`normal`, `multiply`, `screen`, `overlay`, `darken`, `lighten`, `color-dodge`, `color-burn`, `hard-light`, `soft-light`, `difference`, `exclusion`) plus `shadow` (`{ color, opacity, blur, offsetX, offsetY }`) and outer `glow` (`{ color, opacity, blur }`). Canonical `normal` and unset effects are omitted from normalized JSON; using non-normal blend modes or effects upgrades the document to version 4 and enforces the aggregate bounded effect pixel budget. Adjustment layers refuse blend modes, shadows and glow; groups must clear `blendMode`, `shadow` and `glow` before ungrouping.
+
+- **On screen:** Select any unlocked paint or group layer to pick **Blend mode**, toggle **Shadow**, and toggle **Outer glow** (color, opacity, blur) in the Format inspector, all routed through validated undo/redo and autosave history.
+- **By concierge tool and exports:** `create-apply-edits` accepts `blendMode`, `shadow`, and `glow` in `add` and `update` patches (`'normal'`/`null` clears them). Canvas2D preview and PNG/JPEG export composite isolated layers with the exact W3C `globalCompositeOperation` blend mode and drop-shadow/outer-glow passes; SVG export emits `style="mix-blend-mode:<mode>"` groups and `<feDropShadow>` definitions. Read-only editor context exposes active `blendMode`, `shadow`, and `glow`. No route, permission, migration, or `authorization.yaml` change is introduced.
+
+## More color controls (1.20.14)
+
+Both `image` layers and `adjustment` layers accept bounded `hue` (`-180..180°`), `vibrance` (`-100..100%`), `temperature` (`-100..100`, positive warm / negative cool), and `sharpen` (`0..100%`). Neutral `0` values are omitted from normalized JSON so untouched projects preserve their exact prior schema and serialization.
+
+- **On screen:** Select any unlocked image or adjustment layer to drag **Hue**, **Vibrance**, **Temperature**, and **Sharpen** sliders (with live numeric readouts) inside the Format inspector, routed through validated undo/redo and autosave history.
+- **By concierge tool and exports:** `create-apply-edits` accepts `hue`, `vibrance`, `temperature`, and `sharpen` on `add` and `update` patches for image and adjustment layers (`0` clears them). Canvas2D preview and PNG/JPEG export share deterministic pixel processing (`applyColorControls` in `tools/editor/renderer.mjs`) applied in one fixed order (temperature, HSL hue rotation, chroma-weighted vibrance, and alpha-aware unsharp sharpening). Read-only editor context exposes non-zero color controls on selected image or adjustment layers. No route, permission, migration, or `authorization.yaml` change is introduced.
+
+## Touch pinch-to-zoom, two-finger pan & phone pass (1.20.32)
+
+Navigate large canvases smoothly on phones and tablets without stray layer moves or page scroll:
+
+- **Two-finger touch gestures:** Pinch two fingers apart or together anywhere inside `#canvasViewport` (`tools/editor/touch-viewport.mjs` + `editor-interactions.mjs`) to smoothly zoom (`10%..800%`) around the pinch midpoint while panning with two fingers simultaneously. When a second finger lands while a single-finger drag or edit has started, the single-finger gesture cancels and reverts immediately so layers never stray and undo history stays untouched.
+- **Live zoom readout & desktop wheel:** Continuous zoom levels appear as a live custom percentage on `#zoom` (`#zoomCustomOption`) and snap cleanly back to `Fit` or any preset (`25%`, `50%`, `100%`, `200%`). On desktop, `Ctrl/Cmd + wheel` zooms around the cursor. `.canvas-viewport` enforces `touch-action: none; overscroll-behavior: contain` and `html, body` clip horizontal overflow so `412px` phone editing (pinch, pan, image placement, text editing, PNG export) stays free of horizontal page scroll. Zero route, permission, migration, or `authorization.yaml` changes.
+
+## Generative region edit through the concierge (1.20.33)
+
+Ask the `create-editor` concierge to regenerate a selected region ("replace this cup with a plant") with the exact same cost disclosure and before/after safety as the on-screen **Change a region** panel:
+
+- **Explicit cost consent first:** The concierge calls read-only `create-region-edit-provider` (`GET /api/create/region-edit-provider`) before proposing anything, states the configured service and cost class (`free` or `paid`) clearly in the approval card, and passes matching `maxCostClass` into approval-held `create-propose-region-edit` (`POST /api/create/projects/:id/region-edits`). If the provider changes cost class or is unavailable, generation is refused (`region_edit_cost_cap_exceeded` / `region_edit_provider_unavailable`) with zero provider calls and zero spend.
+- **Active drawn region & unchanged until accepted:** Regions drawn on screen sync automatically to `PUT /api/create/projects/:id/active-region` so `create-propose-region-edit` can target the drawn outline directly via `useActiveRegion: true` (or accept an explicit `selection` from `create-select-region`). Read-only `create-read-region-edit` inspects candidate status and before/after assets while the saved project remains untouched at its prior revision until the person explicitly approves `create-accept-region-edit` (or discards via `create-reject-region-edit` / `create-cancel-region-edit`). All six tools reuse existing `project.view`, `project.read`, `project.change`, and `project.generate` permissions in `authorization.yaml`.
+
+## Generative expand & text-to-image cost disclosure (1.20.34)
+
+Extend any design outward with AI fill or add a generated picture layer while seeing the provider and cost class up front, with single-step Undo:
+
+- **Expand canvas (AI fill):** Inside Format → More tools (`#expandCanvasPanel`) or via concierge tool `create-expand-canvas` (`POST /api/create/projects/:id/expand-canvas`), enter positive pixel margins on `top`, `right`, `bottom`, and/or `left` (`0..2048` px per side, bounded by `8192 px / 32 MP`). `#expandCost` (and `create-region-edit-provider`) disclose the configured image service and cost class (`free` or `paid`) before sending; `maxCostClass` is mandatory and refuses silent cost escalation (`409 region_edit_cost_cap_exceeded`). All existing root layers shift cleanly by `(+left, +top)` over the newly generated backdrop layer so every photo, text, vector, and nested group stays editable and **Undo** (or `create-restore-revision`) restores the exact prior canvas in one step.
+- **Generate an image with cost disclosure:** `#generateImagePanel` now displays `#generateCost` before clicking **Generate image**, matching concierge `create-generate-image` (`POST /api/create/generated-images`, free provider only) and landing the picture as a new undoable layer.
+
+## Licensed stock images & attribution (1.20.35)
+
+Search and place curated CC0 1.0 Public Domain visuals directly onto any canvas with source and licence metadata stored permanently on the owned asset:
+
+- **On screen:** Press **Stock images** (`#browseStock` in Insert tools or **Open… → Stock images…** `#browseStockMenu`) to open `#stockDialog`, filter by keyword or category (`Landscapes`, `Backgrounds`, `Business`, `Abstract`, `Textures`, `Icons`), inspect previews and licence badges (`CC0-1.0`), and press **Place on canvas**. The server rasterizes the stock asset into your private asset library (`/api/create/project-assets/<uuid>`) and commits one undoable revision. Every placed stock layer displays a compact licence badge right on its `#layers` row and full **Source & licence** credit (`#imageAttribution`) in Format → Image properties across reloads, copy/paste, and multi-format resizes.
+- **By concierge tool:** Read-only `create-search-stock` (`GET /api/create/stock`, `auto`, `[project.view]`) searches the curated stock catalog and returns each item's `id`, dimensions, and licence attribution; approval-held `create-place-stock` (`POST /api/create/projects/{input.id}/place-stock`, `ask`, reusing `[project.view, project.read, project.change]`) stores and places the stock image as an owned layer with persisted attribution in one immutable revision.
+
+## Consent-gated visual readability & layout inspection (1.20.36)
+
+Let Create inspect the actual rendered pixels of your current project — with your explicit consent — to check headline contrast over photos, detect clipping, and measure dominant colours:
+
+- **On screen:** Inside Format → More tools (**Visual readability check**, `#visualInspectPanel`), tick the opt-in consent box (`#visualInspectConsent`, unchecked by default), optionally enter a question (such as `"Is the headline readable over the photo?"`), and press **Inspect picture & readability** (`#runVisualInspect`). The server renders a bounded (`<= 512 px`) owner-only composite plus each visible text layer's exact underlying backdrop via `sharp`, measures W3C WCAG 2.1 contrast (mean + worst-decile contrast), and shows a clear readable/low-contrast verdict, preview thumbnail, per-layer contrast breakdown, and dominant colour swatches without modifying your project.
+- **By concierge tool:** Approval-held `create-inspect-visual` (`POST /api/create/projects/{input.id}/visual-inspect`, `ask`, reusing `[project.view, project.read]` permissions only) requires `consent: true` on every call and returns the exact pixel-measured WCAG contrast findings, grounded plain-language answer, dominant colour palette, and bounded owner-only PNG render snapshot (`<= 512 px`) so the assistant accurately distinguishes legible from illegible layouts.
+
+## Font library & custom font upload (1.20.31)
+
+Choose from a 24-font curated catalog across sans, serif, display, handwriting, and monospace styles, or upload your own licensed TrueType (`.ttf`), OpenType (`.otf`), WOFF (`.woff`), or WOFF2 (`.woff2`) font files up to `2 MiB` (max 64 custom fonts per person):
+
+- **On screen:** Open **Fonts & upload…** (`#manageFonts` → `#fontsDialog`) in the Format inspector to browse the curated catalog, confirm that you have the right to use a font file, and upload it into your private owner-scoped library. Uploaded fonts immediately register via browser `FontFace`, appear at the top of the Format **Font** picker (`<name> · uploaded`), render in Canvas2D preview and PNG/JPEG/WebP exports, and can be removed at any time.
+- **By concierge tool:** Read-only `create-list-fonts` (`GET /api/create/fonts`, `auto`, `[project.view, project.read]`) returns both the 24 curated built-in families and every custom font the person uploaded so the concierge can set any available font by exact name via `create-apply-edits` (`fontFamily`). Storage uses chunked immutable `create_fonts` + `create_font_parts` (`migrations/007-create-fonts.sql` with `FORCE ROW LEVEL SECURITY` and `migrations/native/004-create-fonts.sql`), bound in `authorization.yaml` reusing existing `[project.view, project.read, project.change, project.delete]` permissions only.
+
+## Selections as a tool (1.20.30)
+
+Read the exact region outline currently drawn in the editor, create geometric selections programmatically, or mask a drawn/computed region through the concierge with exact pixel parity with on-screen controls:
+
+- **Active drawn region sync:** When the editor is connected to the live server (`GET /api/create/permissions` reports `activeRegion: true`), drawing or clearing a Lasso, Rectangle, Ellipse, Whole image, or Tap select outline syncs the validated source-pixel selection to owner-scoped `PUT`/`DELETE /api/create/projects/:id/active-region` (never exposing raw outline points on the passive `editor-context.mjs` surface bridge).
+- **By concierge tool:** Read-only `create-read-region` (`GET /api/create/projects/{input.id}/active-region`, `auto`, `[project.view, project.read]`) inspects the active drawn region's exact validated points, bounds, and readiness; `create-select-region` (`POST /api/create/projects/{input.id}/select-region`, `auto`) now supports `box`, `ellipse` (64 vertices), `lasso`, and `whole` in source or `normalized: true` coordinates alongside `subject` and `point`; and approval-held `create-mask-region` (`POST /api/create/projects/{input.id}/mask-region`, `ask`, `[project.view, project.read, project.change]`) applies the active drawn region (`useActiveRegion: true`) or an explicit selection with `action` (`replace`, `add`, `subtract`, `intersect`), `feather` (`0..64`), and `inverted`, matching on-screen **Mask from selected region** and **Apply region to mask** pixel-for-pixel as a new immutable revision.
+
+## Skew, perspective & warp (1.20.28)
+
+Tilt any paint layer or group with horizontal/vertical skew, bend it into 4-corner projective perspective, or curve it with an Arc, Flag, Bulge, or Wave warp while keeping the original uploaded image and vector/text source completely intact:
+
+- **On screen:** Select any unlocked paint or group layer and expand **Skew, perspective & warp** (`#transformControls`) in the Format inspector. Adjust **Skew X / Skew Y** (`-60..60°`), toggle **Perspective handles** (`#perspectiveMode`) to drag any of the four cyan corner handles directly on `#artboard` (or type exact `%` corner offsets), pick a **Warp style** (`arc`, `flag`, `bulge`, `wave`) with **Warp bend** (`-100..100%`), or press **Reset transform** (`#resetTransform`). Every change commits as one undoable step, survives save and reopen, and keeps original uploaded images untouched.
+- **By concierge tool & exports:** Approval-held `create-transform-layer` (`POST /api/create/projects/{input.id}/transform-layer`, `ask`, reusing `[project.view, project.read, project.change]`) or `create-apply-edits` `update` applies `skewX`, `skewY`, `perspective`, `warp`, or `reset: true` as a new immutable revision. Canvas2D preview/export (`renderer.mjs`) and server `sharp` raster export (`create-raster-export.ts`) share `tools/editor/transform-warp.mjs` so browser and server PNG/JPEG/WebP/TIFF exports match identically, and SVG export emits `skewX`/`skewY` transforms.
+
+## Spot heal and clone stamp retouch (1.20.27)
+
+Remove small blemishes, specks, or unwanted objects — or duplicate clean texture from another part of the photo — completely locally with zero external image provider required, while keeping the original uploaded image untouched:
+
+- **On screen:** Select any unlocked image layer and open **Retouch** inside `#imageProperties`. Choose **Spot heal** or **Clone stamp** in `#retouchTool` and adjust **Brush radius** (`#retouchRadius`, `1..128` source pixels, default `18`). With **Spot heal**, brush directly over a blemish to fill it smoothly from surrounding pixels via harmonic boundary inpainting. With **Clone stamp**, `Alt`-click the image (or enter **Source X / Y** in `#retouchSourceX`/`#retouchSourceY`) to set the sample anchor, then brush to stamp soft-feathered pixels from that offset. Every stroke commits as one undoable edit (`Undo` or **Clear retouch** `#clearRetouch` restores the untouched source immediately; `Esc` exits retouch mode).
+- **By concierge tool & server export:** Approval-held `create-retouch-image` (`POST /api/create/projects/{input.id}/retouch`, `ask`, reusing `[project.view, project.read, project.change]`) applies `action: 'heal'`, `action: 'clone'` (with `source`), or `action: 'clear'` in source pixels (or `normalized: true` `0..1` fractions) as a new immutable revision. Browser Canvas2D (`renderer.mjs`) and server `sharp` export (`create-raster-export.ts`) execute the exact same shared `applyRetouchStrokes` engine (`tools/editor/retouch.mjs`) before mask, crop, and transform so on-screen PNG/JPEG/WebP exports and concierge PNG/JPEG/WebP/TIFF exports render identical retouched pixels.
+
+## Export formats, output size, quality, PDF 1.4 & layered PSD export (1.20.26 – 1.20.29)
+
+Export finished raster images, print-ready single-page PDF 1.4 documents, and layered Photoshop PSD v1 files at the exact size, format, and compression quality you need — both from the editor Export menu and through the concierge:
+
+- **On screen:** Open **Export** (`#exportMenu`, or **Image menu → Export…** on a phone) to choose **PNG image** (`#exportPng`), **JPEG image** (`#exportJpeg`), **WebP image** (`#exportWebp`), **PDF document** (`#exportPdf`), or **Photoshop PSD** (`#exportPsd`) alongside **Output size** (`#exportScale`: `0.5×`, `1×`, `2×`, or `Custom width` `#exportWidth` `1..8192` px, aspect-preserving up to 32 MP; PSD capped at `2048 px` / `4 MP`) and **Quality (%)** (`#exportQuality`, `10..100`, default `92`, applied to JPEG, WebP, and PDF). PNG, WebP, and PSD preserve transparency; JPEG and PDF flatten transparent pixels onto white.
+- **By concierge tool & server download:** Read-only `create-export-image` (`POST /api/create/projects/{input.id}/export-image`, `auto`, reusing `[project.view, project.read, project.export]`) renders finished `png`, `jpeg`, `webp`, `tiff`, `pdf` (PDF 1.4), or `psd` (layered 8-bit RGB PackBits PSD v1 preserving layer order, Unicode names, bounds, opacity, visibility, lock state, and blend mode keys) at the requested `scale` (`0.25..4`) or `width`/`height` (`1..8192`, max 32 MP; `2048 px` for PSD) and `quality` (`10..100`), returning exact dimensions, byte count, SHA-256 digest, and authenticated binary `downloadPath` (`GET /api/create/projects/:id/export-image`). Exported `.psd` files round-trip directly through Create's own binary `psd-reader.mjs` parser.
+
+## Automatic selection — Tap select & Select subject (1.20.25)
+
+Select a distinct object or foreground subject in one tap without tracing a lasso by hand:
+
+- **On screen:** Enable **Select** (`#regionMode`), choose **Tap select** (`wand`) in `#regionShape` (optionally adjusting **Tolerance** `1..100`, default `32`), and click or tap any object on the image — or press **Select subject** (`#selectSubject`) to automatically outline the main foreground subject. Both produce a standard validated Create region (`kind: 'wand'`) displayed on the `#selection` overlay canvas, ready immediately for **Mask from selected region**, **Apply region to mask** (`add`/`subtract`/`intersect`), or **Change a region**.
+- **By concierge tool:** Read-only `create-select-region` (`POST /api/create/projects/{input.id}/select-region`, `auto`, reusing `[project.view, project.read]`) runs the exact same shared `extractRegionAtPoint` (`mode: 'point'` with source pixel or `normalized: true` coordinates) and `extractSubjectMask` (`mode: 'subject'`) segmentation over the owner's uploaded asset via `sharp`, returning the validated `selection` and `summary` bounds ready to inspect or pass directly into `create-apply-edits` `mask`.
+
+## Remove background in one action (1.20.24)
+
+Isolate a foreground subject from a plain or lightly shaded background in one step while keeping the original uploaded image untouched via a non-destructive polygon mask:
+
+- **On screen:** Select any unlocked image layer, optionally tune **Background tolerance** (`#bgTolerance`, `1..100`, default `32`) inside **Image mask**, and press **Remove background** (`#removeBackground`). The mask attaches as a single undoable edit compatible with feather, invert, mask brush, disable/remove mask, save/reopen, and transparent PNG export; **Undo** restores the unmasked original immediately.
+- **By concierge tool:** `create-remove-background` (`POST /api/create/projects/{input.id}/remove-background`, held for approval, reusing `project.view` + `project.read` + `project.change`) runs the exact same shared `extractSubjectMask` segmentation over the owner's uploaded asset via `sharp`, attaches the polygon mask as a new immutable revision (auto-selecting the sole unlocked image layer when `layerId` is omitted), and refreshes live in the editor; `create-restore-revision` or `clearMask` restores the original.
+
+## Concierge file tools (1.20.23)
+
+Manage saved Create project files through the concierge with the exact same guards, immutability, and refusal rules as the editor's document menu:
+
+- **Save a copy:** `create-save-copy` (`POST /api/create/projects/{input.id}/copy`, held for approval, reusing `project.view` + `project.read` + `project.create`) clones an owned project into an independent new project with an optional new title while preserving every layer, mask, effect, group, and canonical owned `/api/create/project-assets/<uuid>` reference.
+- **Delete a project:** `create-delete-project` (`DELETE /api/create/projects/{input.id}`, held for approval, reusing `project.view` + `project.delete`) permanently removes an owned project and its revisions only when explicitly confirmed with the exact current `baseRevision` (stale revisions return `409 project_revision_conflict`).
+- **Import editable project JSON:** `create-import-project` (`POST /api/create/projects/import`, held for approval, reusing `project.view` + `project.create`) validates an exported Create project JSON document and creates a new owned project, verifying any referenced assets belong to the signed-in owner and refusing external URLs or inline data URIs.
+- **Export standalone SVG:** `create-export-svg` (`GET /api/create/projects/{input.id}/export-svg`, read-only, reusing `project.view` + `project.read` + `project.export`) runs the exact shared `exportVectorSvg` exporter for vector, shape, text, and group projects (refusing raster image or adjustment layers honestly with `400 svg_export_unsupported`, matching `#exportSvg`).
+
+## Owned uploaded images for the concierge and editor (1.20.22)
+
+Browse and place any image you have already uploaded in Create both from the editor and through the concierge:
+
+- **By concierge tool:** `create-list-images` (`GET /api/create/project-assets`, read-only, reusing `project.view` + `project.read`) lists the signed-in person's own uploaded images newest first. `create-place-image` (`POST /api/create/projects/{input.id}/place-image`, held for approval, reusing `project.view` + `project.read` + `project.change`) places an owned uploaded image onto a project canvas (`contain`, `cover`, or `natural` fit, or explicit `x`/`y`/`w`/`h`/`opacity`), reuses existing canonical `/api/create/project-assets/<uuid>` entries without re-uploading, and saves a new immutable revision that refreshes live in the open editor.
+- **On screen:** Open **Image menu → Open… → My uploaded images…** (`#myUploadedImages`) to open `#myImagesDialog` showing thumbnails and dimensions newest first, and press **Place on canvas** to insert an image as a single undoable layer.
+
+## Templates for the concierge (1.20.20)
+
+Start any of Create's eight built-in editable templates (`square-announcement`, `story-promo`, `presentation-title`, `video-thumbnail`, `event-flyer`, `quote-card`, `product-card`, `profile-banner`) directly through the concierge as well as the on-screen **Templates** gallery:
+
+- **List & start:** `create-list-templates` (`GET /api/create/templates`) lists all eight templates with descriptions, categories, and dimensions. `create-from-template` (`POST /api/create/templates/{input.id}/projects`, held for approval, reusing existing `create` and optional `brand.read` permissions) creates an owned saved project using the exact same `createTemplate` / `createBrandedTemplate` builders in `tools/editor/templates.mjs` — dressing the design automatically in the person's personal brand kit when one exists (unless `applyBrand: false` is passed) and matching the on-screen template layer-for-layer.
+
+## Resize one design to many formats (1.20.19)
+
+Create independent resized project copies from an open design in one action, keeping typography and layout legible inside each target canvas:
+
+- **On screen:** Open **Image menu → Resize to formats…** (`#resizeFormats`) to open `#resizeFormatsDialog`. Choose any combination of presets (**Square** `1080 × 1080`, **Story** `1080 × 1920`, **Banner** `1920 × 1080`, **Portrait** `1080 × 1350`, **Landscape** `1200 × 628`) and/or a custom size (`1..8192` px), then press **Create resized copies**. Full-bleed backgrounds and edge-to-edge bands adapt to the new frame, circles/images/groups preserve aspect ratios, owned `/api/create/project-assets/<uuid>` image references stay shared without re-uploading, and every text layer is reflowed and bounded strictly inside `[0, width] × [0, height]` — each newly created copy gets a direct **Open** button right in the dialog and appears in **My projects**.
+- **By concierge tool:** `create-resize-formats` (`POST /api/create/projects/{input.id}/resize-formats`, held for approval, reusing existing `read` and `create` permissions) creates `1..8` resized project copies in one approval, and `create-apply-edits` accepts `{ type: 'resize', width, height, name? }` to reflow a single project in place using the exact same `resizeProjectDocument` engine in `tools/editor/model.mjs`.
+
+## Copy and paste layers across projects (1.20.18)
+
+Copy one or more selected layers — including masked images, blend modes, shadows, outer glow, vector paths, ready-made shapes, text styling, and nested groups — and paste them into the same project or another project without re-uploading owned images:
+
+- **On screen:** Press **Cmd/Ctrl+C** (or **Arrange → Copy layer**, `#copyLayer`), then press **Cmd/Ctrl+V** (or **Arrange → Paste layer**, `#pasteLayer`) in the same project (`+16 px` offset) or after opening another project (`0 px` offset so masked layers land at their exact source coordinates). Pasting commits as **one single undo step** via `commitDocument` while reusing the exact canonical `/api/create/project-assets/<uuid>` owned image reference; pasting an external raster image from the system clipboard continues to upload it as a new image layer.
+- **By concierge tool:** `create-apply-edits` accepts `{ type: 'paste', layers, images, offset? }` using the same `pasteLayerClipboard` validator in `tools/editor/model.mjs`, remapping IDs, group children and clipped adjustment targets while refusing inline or foreign image URLs. No route, permission, migration, or `authorization.yaml` change is introduced.
+
+## Select and move several layers together (1.20.17)
+
+Select multiple unlocked root layers at once and transform them as one single undoable step:
+
+- **Selecting multiple layers:** **Shift-click** layers directly on the canvas or in the **Layers** list, **drag a marquee selection box** across empty canvas space, or check multiple **Arrange** checkboxes in the **Layers** list (including inside the phone **Layers** drawer).
+- **Moving, resizing, nudging, grouping and deleting together:** Drag any selected layer to move every selected layer together with live user-guide and smart-guide snapping on their combined bounding box; drag the combined bounding box's bottom-right corner handle to resize all selected layers proportionally; press **Arrow** / **Shift+Arrow** to nudge all selected layers by 1 or 10 pixels; or press **Delete** / **Group** to act across the selection. Each completed action commits through `commitDocument` as **one single undo/redo step**, and marquee/selection overlays stay strictly on `#selection` outside exported PNG, JPEG, and SVG files. No route, permission, migration, or `authorization.yaml` change is introduced.
+
+## Rulers, guides and smart guides (1.20.16)
+
+Toggle **Rulers** (`#toggleRulers`) in the canvas bar to display zoom-calibrated horizontal and vertical pixel rulers aligned 1:1 with the artboard at any zoom level.
+
+- **Drag from rulers & reposition:** Drag downward from the horizontal ruler (`#rulerX`) to place a horizontal guide, or right from the vertical ruler (`#rulerY`) to place a vertical guide. Drag an existing cyan guide line directly on the canvas to reposition it, or drag it past the canvas edge to remove it.
+- **Arrange controls & keyboard/phone entry:** Inside **Arrange**, toggle **Smart guides** (`#smartGuides`), enter an exact pixel coordinate with **Guide axis** + **Position (px)** + **Add guide** (`#addGuide`), or clear all guides at once with **Clear guides** (`#clearGuides`).
+- **Snapping & export isolation:** Moving any unlocked root layer snaps its left/center/right and top/middle/bottom edges to user guides, canvas edges/center, and visible sibling layers' edges/centers (`snapLayerToGuides` in `tools/editor/group-geometry.mjs`), flashing cyan user-guide and magenta smart-guide alignment lines strictly on the `#selection` overlay canvas. Rulers and guides live in workspace UI state only and never enter exported PNG, JPEG, SVG, or saved project files. No route, permission, migration, or `authorization.yaml` change is introduced.
+
+## Ready-made shapes (1.20.15)
+
+`rect` and `ellipse` shape layers accept `shape` values `rectangle`, `rounded-rectangle` (`radius` `0..4096`), `ellipse`, `triangle`, `diamond`, `line` (stroked horizontal segment across the layer centerline), `arrow`, `polygon` (`sides` `3..24`, default `6`), and `star` (`starPoints` `3..24` default `5`, `innerRadius` `0.1..0.9` default `0.45`).
+
+- **On screen:** Insert **Rounded rect**, **Line**, **Arrow**, **Polygon**, or **Star** directly from the Insert rail (desktop) or Add sheet (phone), then adjust **Shape**, **Corner radius**, **Sides**, **Points**, **Inner radius**, fill, outline, blend mode, shadow, and outer glow in the Format inspector with single-step undo/redo and autosave.
+- **By concierge tool and exports:** `create-apply-edits` accepts all nine shapes and their bounded parameters on `add` and `update` patches. Shared `shapeVertices` geometry in `tools/editor/vector-geometry.mjs` keeps Canvas2D preview, PNG/JPEG export, SVG export (`<line>`, `<polygon>`, `<rect rx>`), and exact pointer hit-testing aligned. Read-only editor context reports active shape fields. No route, permission, migration, or `authorization.yaml` change is introduced.
+
 ## Text styling and in-place canvas typing (1.20.4)
 
 Text layers support optional bounded styling properties alongside `shadow` (from version 4 appearance):

@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "automatedRetrieval": {
+    "enabled": false,
+    "vendor": "McMaster-Carr",
+    "reason": "Customer-approved API requires a business account, client certificate, and per-product subscription; manual person-downloaded STEP upload is used instead."
+  },
+  "parts": [
+    {
+      "id": "bearing-608-2rs",
+      "kind": "bought",
+      "category": "bearing",
+      "name": "608-2RS Deep-Groove Ball Bearing (8x22x7 mm)",
+      "dimensionsMm": {
+        "outerDiameter": 22,
+        "innerDiameter": 8,
+        "width": 7
+      },
+      "massG": 12,
+      "approxUsd": 2.45,
+      "source": "ISO 15 / 608-2RS shielded bearing datasheet (McMaster-Carr 60355K505 reference)",
+      "sourceUrl": "https://www.mcmaster.com/60355K505/"
+    },
+    {
+      "id": "shaft-8mm-100mm",
+      "kind": "bought",
+      "category": "shaft",
+      "name": "8 mm Rotary Shaft, 100 mm Length (303 Stainless)",
+      "dimensionsMm": {
+        "diameter": 8,
+        "length": 100
+      },
+      "massG": 39.5,
+      "approxUsd": 9.8,
+      "source": "McMaster-Carr 1327K64 reference dimensions; mass computed from 303 stainless density 8.0 g/cm3",
+      "sourceUrl": "https://www.mcmaster.com/1327K64/"
+    },
+    {
+      "id": "screw-m3x12-shcs",
+      "kind": "bought",
+      "category": "fastener",
+      "name": "M3 x 12 mm Socket Head Cap Screw (ISO 4762)",
+      "dimensionsMm": {
+        "threadDiameter": 3,
+        "length": 12,
+        "headDiameter": 5.5,
+        "headHeight": 3
+      },
+      "massG": 1.1,
+      "approxUsd": 0.14,
+      "source": "ISO 4762 / DIN 912 M3x12 standard (McMaster-Carr 91290A115 reference)",
+      "sourceUrl": "https://www.mcmaster.com/91290A115/"
+    },
+    {
+      "id": "insert-m3x5-brass",
+      "kind": "bought",
+      "category": "fastener",
+      "name": "M3 x 5.7 mm Heat-Set Threaded Brass Insert",
+      "dimensionsMm": {
+        "threadDiameter": 3,
+        "outerDiameter": 4.6,
+        "length": 5.7
+      },
+      "massG": 0.45,
+      "approxUsd": 0.18,
+      "source": "McMaster-Carr 94180A333 tapered heat-set insert datasheet for 3D-printed thermoplastics",
+      "sourceUrl": "https://www.mcmaster.com/94180A333/"
+    },
+    {
+      "id": "coupler-5to8-flex",
+      "kind": "bought",
+      "category": "coupling",
+      "name": "5 mm to 8 mm Flexible Jaw Shaft Coupling",
+      "dimensionsMm": {
+        "outerDiameter": 19,
+        "length": 25,
+        "boreAMm": 5,
+        "boreBMm": 8
+      },
+      "massG": 14,
+      "approxUsd": 8.5,
+      "source": "Standard D19 L25 aluminum 5mm-to-8mm flexible coupler (McMaster-Carr 6208K421 reference)",
+      "sourceUrl": "https://www.mcmaster.com/6208K421/"
+    }
+  ]
+}

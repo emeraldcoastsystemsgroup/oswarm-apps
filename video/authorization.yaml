@@ -110,6 +110,12 @@ bindings:
     - { id: editor-media-cleanup, method: POST, path: /editor/media/cleanup, allOf: [editor.view, editor.delete] }
     - { id: editor-media-delete, method: DELETE, path: '/editor/media/:id', allOf: [editor.view, editor.delete] }
     - { id: editor-projects, method: GET, path: /editor/projects, allOf: [editor.view, editor.read] }
+    - { id: editor-catalog-summary, method: GET, path: /editor/catalog/summary, allOf: [editor.view, editor.read] }
+    - { id: editor-catalog-summary-head, method: HEAD, path: /editor/catalog/summary, allOf: [editor.view, editor.read] }
+    - { id: editor-catalog-export-json, method: GET, path: /editor/catalog/export.json, allOf: [editor.view, editor.read] }
+    - { id: editor-catalog-export-json-head, method: HEAD, path: /editor/catalog/export.json, allOf: [editor.view, editor.read] }
+    - { id: editor-catalog-export-md, method: GET, path: /editor/catalog/export.md, allOf: [editor.view, editor.read] }
+    - { id: editor-catalog-export-md-head, method: HEAD, path: /editor/catalog/export.md, allOf: [editor.view, editor.read] }
     - { id: editor-project-create, method: POST, path: /editor/projects, allOf: [editor.view, editor.create] }
     - { id: editor-project, method: GET, path: '/editor/projects/:id', allOf: [editor.view, editor.read] }
     - { id: editor-project-delete, method: DELETE, path: '/editor/projects/:id', allOf: [editor.view, editor.delete] }
@@ -123,6 +129,10 @@ bindings:
     - { id: editor-export-cancel, method: POST, path: '/editor/exports/:id/cancel', allOf: [editor.view, editor.export] }
     - { id: editor-export-download, method: GET, path: '/editor/exports/:id/download', allOf: [editor.view, editor.read, editor.export] }
     - { id: editor-auto-captions, method: POST, path: /editor/auto-captions, allOf: [editor.view, editor.read] }
+    - { id: editor-captions-json, method: GET, path: '/editor/projects/:id/captions', allOf: [editor.view, editor.read] }
+    - { id: editor-captions-srt-get, method: GET, path: '/editor/projects/:id/captions.srt', allOf: [editor.view, editor.read] }
+    - { id: editor-captions-srt-head, method: HEAD, path: '/editor/projects/:id/captions.srt', allOf: [editor.view, editor.read] }
+    - { id: editor-captions-srt-import, method: POST, path: '/editor/projects/:id/captions/import-srt', allOf: [editor.view, editor.read, editor.change] }
     - { id: editor-voice, method: POST, path: /editor/voice, allOf: [editor.view] }
     - { id: editor-sound-library, method: GET, path: /editor/sound-library, allOf: [editor.view] }
     - { id: editor-sound-preview, method: GET, path: '/editor/sound-library/:itemId/preview', allOf: [editor.view] }
@@ -148,3 +158,5 @@ bindings:
     - { id: video-list-media, allOf: [editor.view, editor.read] }
     - { id: video-list-revisions, allOf: [editor.view, editor.read] }
     - { id: video-restore-revision, allOf: [editor.view, editor.read, editor.change] }
+    - { id: video-export-captions-srt, allOf: [editor.view, editor.read] }
+    - { id: video-import-captions-srt, allOf: [editor.view, editor.read, editor.change] }

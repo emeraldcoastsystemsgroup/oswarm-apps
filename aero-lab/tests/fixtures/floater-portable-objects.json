@@ -1,0 +1,527 @@
+{
+  "schema": "oshal.portable-object/1",
+  "generatedBy": "aero-lab/routes/floater-parts.js",
+  "kind": "solar-dynastat",
+  "designVectorFingerprint": "5f30cbcbbf3d2fad0561c37c5784f3a0b852677b13fb239f0e7ae3ae3fd04ca7",
+  "objects": [
+    {
+      "schema": "oshal.portable-object/1",
+      "identity": {
+        "lab": "aero-lab",
+        "kind": "solar-dynastat",
+        "partId": "pod-shell",
+        "name": "Avionics & battery pod shell",
+        "engine": {
+          "id": "aero-lab-parts",
+          "version": "1.4.13"
+        },
+        "designVectorFingerprint": "5f30cbcbbf3d2fad0561c37c5784f3a0b852677b13fb239f0e7ae3ae3fd04ca7",
+        "provenance": {
+          "source": "computed",
+          "basis": "Under-hull pod enclosure sized for Pack A (8x18650), Matek F405-WING, and 10 mm carbon boom from BOM.csv."
+        }
+      },
+      "geometry": {
+        "form": "cad-program",
+        "units": "mm",
+        "program": {
+          "base": {
+            "kind": "box",
+            "sizeX": 180,
+            "sizeY": 74,
+            "sizeZ": 54
+          },
+          "features": [
+            {
+              "id": "pod-cavity",
+              "type": "shell",
+              "params": {
+                "thickness": 2,
+                "openFace": "top"
+              },
+              "label": "Hollow pod cavity"
+            },
+            {
+              "id": "boom-bore",
+              "type": "hole",
+              "params": {
+                "diameter": 10.4,
+                "axis": "x",
+                "y": 0,
+                "z": 42,
+                "through": true
+              },
+              "label": "10 mm carbon boom bore"
+            }
+          ]
+        }
+      },
+      "massProperties": {
+        "mass": {
+          "valueKg": 0.034,
+          "provenance": {
+            "source": "estimate",
+            "basis": "2 mm PETG shell volume estimate inside the 59.3 g pod+boom budget in BOM.csv"
+          }
+        },
+        "centreOfMass": {
+          "valueMm": [
+            0,
+            0,
+            24
+          ],
+          "provenance": {
+            "source": "computed",
+            "basis": "geometric centroid of the CAD Studio parametric envelope"
+          }
+        },
+        "inertia": {
+          "aboutCentreOfMassKgMm2": [
+            [
+              23.78,
+              0,
+              0
+            ],
+            [
+              0,
+              100.06,
+              0
+            ],
+            [
+              0,
+              0,
+              107.32
+            ]
+          ],
+          "provenance": {
+            "source": "computed",
+            "basis": "principal rigid-body inertia tensor of the parametric bounding envelope"
+          }
+        }
+      },
+      "attachmentFrame": {
+        "convention": "right-handed, Z up, millimetres; the footprint is centred on X = Y = 0, the part rests on Z = 0, the front faces −Y",
+        "origin": "bottom centre of the pod floor",
+        "axes": {
+          "x": "fore-aft (+X nose)",
+          "y": "port-starboard",
+          "z": "up toward hull boom"
+        },
+        "points": [
+          {
+            "name": "boom-clamp",
+            "positionMm": [
+              0,
+              0,
+              42
+            ],
+            "axis": [
+              1,
+              0,
+              0
+            ],
+            "why": "10 mm OD carbon pod boom pass-through"
+          }
+        ]
+      },
+      "forceModel": null
+    },
+    {
+      "schema": "oshal.portable-object/1",
+      "identity": {
+        "lab": "aero-lab",
+        "kind": "solar-dynastat",
+        "partId": "motor-firewall",
+        "name": "Outrunner motor firewall mount",
+        "engine": {
+          "id": "aero-lab-parts",
+          "version": "1.4.13"
+        },
+        "designVectorFingerprint": "5f30cbcbbf3d2fad0561c37c5784f3a0b852677b13fb239f0e7ae3ae3fd04ca7",
+        "provenance": {
+          "source": "computed",
+          "basis": "19 mm / 16 mm cross-mount bulkhead for the 100 W outrunner on the 10 mm pod boom."
+        }
+      },
+      "geometry": {
+        "form": "cad-program",
+        "units": "mm",
+        "program": {
+          "base": {
+            "kind": "cylinder",
+            "diameter": 42,
+            "height": 8
+          },
+          "features": [
+            {
+              "id": "shaft-bore",
+              "type": "hole",
+              "params": {
+                "diameter": 10.2,
+                "axis": "z",
+                "x": 0,
+                "y": 0,
+                "through": true
+              },
+              "label": "Motor shaft clearance"
+            },
+            {
+              "id": "bolt-1",
+              "type": "hole",
+              "params": {
+                "diameter": 3.2,
+                "axis": "z",
+                "x": 9.5,
+                "y": 0,
+                "through": true
+              },
+              "label": "M3 mount bolt +X"
+            },
+            {
+              "id": "bolt-2",
+              "type": "hole",
+              "params": {
+                "diameter": 3.2,
+                "axis": "z",
+                "x": -9.5,
+                "y": 0,
+                "through": true
+              },
+              "label": "M3 mount bolt -X"
+            },
+            {
+              "id": "bolt-3",
+              "type": "hole",
+              "params": {
+                "diameter": 3.2,
+                "axis": "z",
+                "x": 0,
+                "y": 8,
+                "through": true
+              },
+              "label": "M3 mount bolt +Y"
+            },
+            {
+              "id": "bolt-4",
+              "type": "hole",
+              "params": {
+                "diameter": 3.2,
+                "axis": "z",
+                "x": 0,
+                "y": -8,
+                "through": true
+              },
+              "label": "M3 mount bolt -Y"
+            }
+          ]
+        }
+      },
+      "massProperties": {
+        "mass": {
+          "valueKg": 0.0115,
+          "provenance": {
+            "source": "estimate",
+            "basis": "42 mm x 8 mm PETG-CF bulkhead volume estimate at 40% infill"
+          }
+        },
+        "centreOfMass": {
+          "valueMm": [
+            0,
+            0,
+            4
+          ],
+          "provenance": {
+            "source": "computed",
+            "basis": "geometric centroid of the CAD Studio parametric envelope"
+          }
+        },
+        "inertia": {
+          "aboutCentreOfMassKgMm2": [
+            [
+              1.33,
+              0,
+              0
+            ],
+            [
+              0,
+              1.33,
+              0
+            ],
+            [
+              0,
+              0,
+              2.54
+            ]
+          ],
+          "provenance": {
+            "source": "computed",
+            "basis": "principal rigid-body inertia tensor of the parametric bounding envelope"
+          }
+        }
+      },
+      "attachmentFrame": {
+        "convention": "right-handed, Z up, millimetres; the footprint is centred on X = Y = 0, the part rests on Z = 0, the front faces −Y",
+        "origin": "rear face centre resting on boom collar",
+        "axes": {
+          "x": "horizontal bolt axis",
+          "y": "vertical bolt axis",
+          "z": "thrust axis (+Z forward)"
+        },
+        "points": [
+          {
+            "name": "thrust-line",
+            "positionMm": [
+              0,
+              0,
+              8
+            ],
+            "axis": [
+              0,
+              0,
+              1
+            ],
+            "why": "propeller hub thrust centreline"
+          }
+        ]
+      },
+      "forceModel": null
+    },
+    {
+      "schema": "oshal.portable-object/1",
+      "identity": {
+        "lab": "aero-lab",
+        "kind": "solar-dynastat",
+        "partId": "spar-joiner-collar",
+        "name": "Wing spar centre joiner collar",
+        "engine": {
+          "id": "aero-lab-parts",
+          "version": "1.4.13"
+        },
+        "designVectorFingerprint": "5f30cbcbbf3d2fad0561c37c5784f3a0b852677b13fb239f0e7ae3ae3fd04ca7",
+        "provenance": {
+          "source": "computed",
+          "basis": "Central joiner sleeve coupling two 10 mm OD carbon spar tubes for the 2.5 m wing span."
+        }
+      },
+      "geometry": {
+        "form": "cad-program",
+        "units": "mm",
+        "program": {
+          "base": {
+            "kind": "cylinder",
+            "diameter": 16,
+            "height": 90
+          },
+          "features": [
+            {
+              "id": "spar-bore",
+              "type": "hole",
+              "params": {
+                "diameter": 10.2,
+                "axis": "z",
+                "x": 0,
+                "y": 0,
+                "through": true
+              },
+              "label": "10 mm main spar bore"
+            }
+          ]
+        }
+      },
+      "massProperties": {
+        "mass": {
+          "valueKg": 0.0138,
+          "provenance": {
+            "source": "estimate",
+            "basis": "16 mm OD x 10.2 mm ID x 90 mm PETG-CF sleeve estimate"
+          }
+        },
+        "centreOfMass": {
+          "valueMm": [
+            0,
+            0,
+            45
+          ],
+          "provenance": {
+            "source": "computed",
+            "basis": "geometric centroid of the CAD Studio parametric envelope"
+          }
+        },
+        "inertia": {
+          "aboutCentreOfMassKgMm2": [
+            [
+              9.54,
+              0,
+              0
+            ],
+            [
+              0,
+              9.54,
+              0
+            ],
+            [
+              0,
+              0,
+              0.44
+            ]
+          ],
+          "provenance": {
+            "source": "computed",
+            "basis": "principal rigid-body inertia tensor of the parametric bounding envelope"
+          }
+        }
+      },
+      "attachmentFrame": {
+        "convention": "right-handed, Z up, millimetres; the footprint is centred on X = Y = 0, the part rests on Z = 0, the front faces −Y",
+        "origin": "centre of left sleeve end face",
+        "axes": {
+          "x": "chordwise",
+          "y": "vertical",
+          "z": "spanwise spar axis"
+        },
+        "points": [
+          {
+            "name": "spar-axis",
+            "positionMm": [
+              0,
+              0,
+              45
+            ],
+            "axis": [
+              0,
+              0,
+              1
+            ],
+            "why": "30% chord main wing spar centreline"
+          }
+        ]
+      },
+      "forceModel": null
+    },
+    {
+      "schema": "oshal.portable-object/1",
+      "identity": {
+        "lab": "aero-lab",
+        "kind": "solar-dynastat",
+        "partId": "wing-rib-jig",
+        "name": "Wing rib profile & alignment guide (208 mm chord)",
+        "engine": {
+          "id": "aero-lab-parts",
+          "version": "1.4.13"
+        },
+        "designVectorFingerprint": "5f30cbcbbf3d2fad0561c37c5784f3a0b852677b13fb239f0e7ae3ae3fd04ca7",
+        "provenance": {
+          "source": "computed",
+          "basis": "Parametric rib envelope at chord 208 mm (designVector.planform.chord_m) matching ribs.dxf and airfoil_template.dxf."
+        }
+      },
+      "geometry": {
+        "form": "cad-program",
+        "units": "mm",
+        "program": {
+          "base": {
+            "kind": "box",
+            "sizeX": 208,
+            "sizeY": 3.2,
+            "sizeZ": 25
+          },
+          "features": [
+            {
+              "id": "spar-pass",
+              "type": "hole",
+              "params": {
+                "diameter": 10.3,
+                "axis": "y",
+                "x": -42,
+                "z": 13,
+                "through": true
+              },
+              "label": "30% chord spar pass-through"
+            }
+          ]
+        }
+      },
+      "massProperties": {
+        "mass": {
+          "valueKg": 0.0073,
+          "provenance": {
+            "source": "estimate",
+            "basis": "LW-PLA rib mass scaled linearly with chord inside the 738 g wing structure budget in BOM.csv"
+          }
+        },
+        "centreOfMass": {
+          "valueMm": [
+            0,
+            0,
+            12.5
+          ],
+          "provenance": {
+            "source": "computed",
+            "basis": "geometric centroid of the CAD Studio parametric envelope"
+          }
+        },
+        "inertia": {
+          "aboutCentreOfMassKgMm2": [
+            [
+              0.39,
+              0,
+              0
+            ],
+            [
+              0,
+              26.7,
+              0
+            ],
+            [
+              0,
+              0,
+              26.33
+            ]
+          ],
+          "provenance": {
+            "source": "computed",
+            "basis": "principal rigid-body inertia tensor of the parametric bounding envelope"
+          }
+        }
+      },
+      "attachmentFrame": {
+        "convention": "right-handed, Z up, millimetres; the footprint is centred on X = Y = 0, the part rests on Z = 0, the front faces −Y",
+        "origin": "mid-chord bottom edge resting on Z = 0",
+        "axes": {
+          "x": "chordwise (+X trailing edge)",
+          "y": "spanwise thickness",
+          "z": "profile thickness (+Z upper surface)"
+        },
+        "points": [
+          {
+            "name": "spar-30pct",
+            "positionMm": [
+              -42,
+              0,
+              13
+            ],
+            "axis": [
+              0,
+              1,
+              0
+            ],
+            "why": "30% chord 10 mm main spar pass-through"
+          }
+        ]
+      },
+      "forceModel": {
+        "id": "aerosurface",
+        "label": "Lifting surface (engine/aerosim/vehicle/aerosurface.py)",
+        "requires": [
+          "densityKgM3",
+          "dynamicViscosityPaS",
+          "gravityMps2"
+        ],
+        "validIn": [
+          "air"
+        ],
+        "declared": true
+      }
+    }
+  ]
+}

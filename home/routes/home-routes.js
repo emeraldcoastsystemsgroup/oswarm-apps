@@ -71,6 +71,7 @@ const home_operations_guide_1 = require("./home-operations-guide");
 const home_local_swarm_1 = require("./home-local-swarm");
 const fridge_weekly_assessment_1 = require("./fridge-weekly-assessment");
 const home_lan_devices_1 = require("./home-lan-devices");
+const home_inventory_export_1 = require("./home-inventory-export");
 /** Load-time-only fallback for frameworks predating ctx.appPackageDir (D10). */
 const LOAD_TIME_PACKAGE_DIR = process.env.OSHAL_APP_PACKAGE_DIR || '';
 const logger = (0, logger_1.createChildLogger)({ module: 'home-routes' });
@@ -414,6 +415,12 @@ function createHomeRoutes(ctx) {
     const router = (0, express_1.Router)();
     registerLocalSwarmRoutes(router, ctx);
     (0, home_lan_devices_1.registerLanDeviceRoutes)(router, callerSub);
+    (0, home_inventory_export_1.registerHomeExportRoutes)(router, {
+        callerSub,
+        readDeviceIndex,
+        readScenes: (sub) => readStore(sub, 'scenes.json', { scenes: [] }).scenes || [],
+        readOperationsGuide: home_operations_guide_1.readOperationsGuide,
+    });
     router.get('/home-summary', (req, res) => {
         const oidc = req.oidc, sub = oidc?.user?.sub || oidc?.user?.oid;
         if (!sub || oidc?.isAuthenticated?.() !== true) {
@@ -733,6 +740,26 @@ function createHomeRoutes(ctx) {
             return;
         }
         res.json({ ok: true, entry: updated.entry, guide: updated.guide, summary: (0, home_operations_guide_1.buildOperationsGuideSummary)(sub) });
+    });
+    router.delete('/operations-guide/:id', (req, res) => {
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        const sub = callerSub(req);
+        if (!sub) {
+            res.status(401).json({ error: 'not_authenticated' });
+            return;
+        }
+        if (['x-oshal-tenant-id', 'x-tenant-id', 'x-oshal-owner', 'x-oshal-principal-id'].some((k) => req.headers[k] != null)) {
+            res.status(400).json({ ok: false, error: 'caller_override_refused' });
+            return;
+        }
+        const removed = (0, home_operations_guide_1.deleteOperationsGuideEntry)(sub, req.params.id);
+        if (!removed.ok) {
+            const status = removed.error === 'entry_not_found' ? 404 : 400;
+            res.status(status).json({ ok: false, error: removed.error });
+            return;
+        }
+        res.json({ ok: true, deletedId: removed.deletedId, guide: removed.guide, summary: (0, home_operations_guide_1.buildOperationsGuideSummary)(sub) });
     });
     /** GET /api/home/scenes — the caller's bot-owned scenes. Cheap read (no LLM). */
     router.get('/scenes', (req, res) => {

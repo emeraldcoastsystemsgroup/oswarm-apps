@@ -60,6 +60,9 @@ const logger_1 = require("@/shared/logger");
 const trading_routes_helpers_1 = require("@/app/routes/trading-routes-helpers");
 const authz_1 = require("@/shared/middleware/authz");
 const sports_ledger_1 = require("./sports-ledger");
+const sports_ledger_export_1 = require("./sports-ledger-export");
+const sports_follow_export_1 = require("./sports-follow-export");
+const sports_slate_export_1 = require("./sports-slate-export");
 const sports_store_1 = require("./sports-store");
 const sports_espn_1 = require("./sports-espn");
 const sports_refresh_1 = require("./sports-refresh");
@@ -129,6 +132,11 @@ function createSportsEdgeRoutes(ctx) {
         res.setHeader('content-type', 'application/javascript; charset=utf-8');
         res.setHeader('cache-control', 'no-store');
         res.sendFile(path.join(toolsDir, 'concierge.js'));
+    });
+    router.get('/slate-export-ui.js', (_req, res) => {
+        res.setHeader('content-type', 'application/javascript; charset=utf-8');
+        res.setHeader('cache-control', 'no-store');
+        res.sendFile(path.join(toolsDir, 'slate-export-ui.js'));
     });
     registerTeamRoutes(router, pool);
     registerGameRoutes(router, pool);
@@ -201,6 +209,31 @@ function registerLineRoutes(router, pool) {
  * @param pool - Postgres pool.
  * @returns Nothing.
  */
+function sendProtectedExport(res, opts) {
+    const bytes = Buffer.byteLength(opts.body, 'utf8');
+    res.setHeader('cache-control', 'private, no-store');
+    res.setHeader('x-content-type-options', 'nosniff');
+    if (opts.filename)
+        res.setHeader('content-disposition', `attachment; filename="${opts.filename}"`);
+    if (opts.count !== undefined)
+        res.setHeader('x-export-count', String(opts.count));
+    res.setHeader('content-length', String(bytes));
+    res.type(opts.contentType);
+    if (opts.headOnly) {
+        if (typeof res.end === 'function') {
+            res.status(200).end('');
+            return;
+        }
+        res.status(200).send('');
+        return;
+    }
+    res.status(200).send(opts.body);
+}
+function registerGetAndHead(router, routePath, handler) {
+    router.get(routePath, handler);
+    if (typeof router.head === 'function')
+        router.head(routePath, handler);
+}
 function registerTeamRoutes(router, pool) {
     router.get('/teams', async (req, res) => {
         if (!requireSub(req, res))
@@ -217,6 +250,35 @@ function registerTeamRoutes(router, pool) {
             res.status(502).json({ error: 'could not reach the schedule service' });
         }
     });
+    const handleFollowExport = (kind) => async (req, res) => {
+        const sub = requireSub(req, res);
+        if (!sub)
+            return;
+        const parsed = (0, sports_follow_export_1.parseFollowExportQuery)(req.query);
+        if ('error' in parsed) {
+            res.status(400).json({ error: parsed.error });
+            return;
+        }
+        const headOnly = String(req.method || 'GET').toUpperCase() === 'HEAD';
+        try {
+            const teams = await (0, sports_store_1.listFollowed)(pool, sub);
+            const payload = (0, sports_follow_export_1.buildFollowedTeamsJsonExport)(teams, parsed.filter);
+            const body = kind === 'csv' ? (0, sports_follow_export_1.followedTeamsToCsv)(teams, parsed.filter) : JSON.stringify(payload, null, 2);
+            sendProtectedExport(res, {
+                body,
+                contentType: kind === 'csv' ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8',
+                filename: `sports-edge-followed-teams.${kind}`,
+                count: payload.matched,
+                headOnly,
+            });
+        }
+        catch (err) {
+            log.error({ err, kind }, 'followed teams export failed');
+            res.status(500).json({ error: 'could not export followed teams' });
+        }
+    };
+    registerGetAndHead(router, '/follow/export.csv', (req, res) => void handleFollowExport('csv')(req, res));
+    registerGetAndHead(router, '/follow/export.json', (req, res) => void handleFollowExport('json')(req, res));
     router.get('/follow', async (req, res) => {
         const sub = requireSub(req, res);
         if (!sub)
@@ -324,7 +386,51 @@ const NEXT_GAME_LOOKAHEAD_DAYS = 35;
  * @param pool - Postgres pool.
  * @returns Nothing.
  */
+async function handleGamesExport(pool, req, res, mode) {
+    const sub = requireSub(req, res);
+    if (!sub)
+        return;
+    const parsed = (0, sports_slate_export_1.parseSlateExportQuery)(req.query);
+    if (!parsed.ok) {
+        res.status(400).json({ error: parsed.error });
+        return;
+    }
+    const headOnly = String(req.method || 'GET').toUpperCase() === 'HEAD';
+    const horizonDays = parsed.filter.days ?? sports_refresh_1.FOLLOWED_GAMES_HORIZON_DAYS;
+    try {
+        const followed = await (0, sports_store_1.listFollowed)(pool, sub);
+        const { rows, upstreamOk } = followed.length
+            ? await (0, sports_refresh_1.followedGames)(pool, followed, horizonDays)
+            : { rows: [], upstreamOk: true };
+        const rawRows = rows;
+        const filtered = (0, sports_slate_export_1.filterSlateGames)(rawRows, parsed.filter);
+        if (mode === 'summary') {
+            const body = JSON.stringify({ summary: (0, sports_slate_export_1.summarizeSlateGames)(rawRows, filtered, parsed.filter, horizonDays, upstreamOk) });
+            sendProtectedExport(res, { body, contentType: 'application/json; charset=utf-8', count: filtered.length, headOnly });
+            return;
+        }
+        if (mode === 'csv') {
+            sendProtectedExport(res, {
+                body: (0, sports_slate_export_1.slateGamesToCsv)(filtered), contentType: 'text/csv; charset=utf-8',
+                filename: 'sports-edge-games-slate.csv', count: filtered.length, headOnly,
+            });
+            return;
+        }
+        const body = JSON.stringify((0, sports_slate_export_1.buildSlateJsonExport)(rawRows, filtered, parsed.filter, horizonDays, upstreamOk), null, 2);
+        sendProtectedExport(res, {
+            body, contentType: 'application/json; charset=utf-8',
+            filename: 'sports-edge-games-slate.json', count: filtered.length, headOnly,
+        });
+    }
+    catch (err) {
+        log.error({ err, sub, mode }, 'games slate export failed');
+        res.status(500).json({ error: 'could not export upcoming games slate' });
+    }
+}
 function registerGameRoutes(router, pool) {
+    registerGetAndHead(router, '/games/summary', (req, res) => void handleGamesExport(pool, req, res, 'summary'));
+    registerGetAndHead(router, '/games/export.csv', (req, res) => void handleGamesExport(pool, req, res, 'csv'));
+    registerGetAndHead(router, '/games/export.json', (req, res) => void handleGamesExport(pool, req, res, 'json'));
     router.get('/games', async (req, res) => {
         const sub = requireSub(req, res);
         if (!sub)
@@ -407,51 +513,105 @@ function registerGameRoutes(router, pool) {
         }
     });
 }
+function resolveOptionalLeague(raw, res) {
+    if (raw === undefined || raw === '' || raw === 'all')
+        return undefined;
+    return parseLeague(raw, res);
+}
+async function handleScorecard(pool, req, res) {
+    if (!requireSub(req, res))
+        return;
+    const filterLeague = resolveOptionalLeague(req.query.league, res);
+    if (filterLeague === null)
+        return;
+    try {
+        const rows = await (0, sports_store_1.gradedRows)(pool);
+        const scoped = filterLeague ? rows.filter((r) => r.league === filterLeague) : rows;
+        res.json({ ...(0, sports_ledger_1.scorecardFromRows)(rows, filterLeague), calibration: (0, sports_ledger_export_1.calibrationDiagnostics)(scoped) });
+    }
+    catch (err) {
+        log.error({ err }, 'scorecard failed');
+        res.status(500).json({ error: 'could not read the scorecard' });
+    }
+}
+async function handleScorecardExport(pool, req, res, kind) {
+    if (!requireSub(req, res))
+        return;
+    const filterLeague = resolveOptionalLeague(req.query.league, res);
+    if (filterLeague === null)
+        return;
+    const headOnly = String(req.method || 'GET').toUpperCase() === 'HEAD';
+    try {
+        const rows = await (0, sports_store_1.gradedRows)(pool);
+        const card = (0, sports_ledger_1.scorecardFromRows)(rows, filterLeague);
+        if (kind === 'csv') {
+            sendProtectedExport(res, {
+                body: (0, sports_ledger_export_1.scorecardToCsv)(card), contentType: 'text/csv; charset=utf-8',
+                filename: 'sports-edge-scorecard.csv', count: card.verdicts.length, headOnly,
+            });
+            return;
+        }
+        const scoped = filterLeague ? rows.filter((r) => r.league === filterLeague) : rows;
+        const body = JSON.stringify((0, sports_slate_export_1.buildScorecardJsonExport)(card, (0, sports_ledger_export_1.calibrationDiagnostics)(scoped), filterLeague), null, 2);
+        sendProtectedExport(res, {
+            body, contentType: 'application/json; charset=utf-8',
+            filename: 'sports-edge-scorecard.json', count: card.verdicts.length, headOnly,
+        });
+    }
+    catch (err) {
+        log.error({ err, kind }, 'scorecard export failed');
+        res.status(500).json({ error: 'could not export the scorecard' });
+    }
+}
+async function handleLedger(pool, req, res, mode) {
+    if (!requireSub(req, res))
+        return;
+    const parsed = (0, sports_ledger_export_1.parseLedgerFilters)(req.query);
+    if ('error' in parsed) {
+        res.status(400).json({ error: parsed.error });
+        return;
+    }
+    const filters = parsed.filters;
+    const headOnly = String(req.method || 'GET').toUpperCase() === 'HEAD';
+    try {
+        const q = (0, sports_ledger_export_1.ledgerSqlQuery)(filters);
+        const r = await pool.query(q.sql, q.params);
+        if (mode === 'csv') {
+            sendProtectedExport(res, {
+                body: (0, sports_ledger_export_1.ledgerRowsToCsv)(r.rows), contentType: 'text/csv; charset=utf-8',
+                filename: 'sports-edge-ledger.csv', count: r.rows.length, headOnly,
+            });
+            return;
+        }
+        if (mode === 'json') {
+            sendProtectedExport(res, {
+                body: JSON.stringify((0, sports_follow_export_1.buildLedgerJsonExport)(r.rows, filters), null, 2),
+                contentType: 'application/json; charset=utf-8',
+                filename: 'sports-edge-ledger.json', count: r.rows.length, headOnly,
+            });
+            return;
+        }
+        res.json({ rows: r.rows, filters });
+    }
+    catch (err) {
+        log.error({ err, mode }, mode === 'view' ? 'ledger failed' : 'ledger export failed');
+        res.status(500).json({ error: mode === 'view' ? 'could not read the ledger' : 'could not export the ledger' });
+    }
+}
 /**
- * @description The record — the scorecard's verdicts and the raw ledger. These are the routes that
- * make the package answerable rather than merely opinionated.
+ * @description The record — the scorecard's verdicts, calibration diagnostics, and the raw ledger.
+ * These are the routes that make the package answerable rather than merely opinionated.
  * @param router - Router to extend.
  * @param pool - Postgres pool.
  * @returns Nothing.
  */
 function registerRecordRoutes(router, pool) {
-    router.get('/scorecard', async (req, res) => {
-        if (!requireSub(req, res))
-            return;
-        try {
-            const rows = await (0, sports_store_1.gradedRows)(pool);
-            const byStrategy = new Map();
-            for (const r of rows) {
-                if (!byStrategy.has(r.strategy))
-                    byStrategy.set(r.strategy, []);
-                byStrategy.get(r.strategy).push(r);
-            }
-            const verdicts = [...byStrategy.entries()]
-                .map(([strategy, rs]) => (0, sports_ledger_1.classify)((0, sports_ledger_1.rollup)(strategy, rs)))
-                .sort((a, b) => a.rollup.brier - b.rollup.brier);
-            res.json({ verdicts, settledCalls: rows.length });
-        }
-        catch (err) {
-            log.error({ err }, 'scorecard failed');
-            res.status(500).json({ error: 'could not read the scorecard' });
-        }
-    });
-    router.get('/ledger', async (req, res) => {
-        if (!requireSub(req, res))
-            return;
-        const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500);
-        try {
-            const r = await pool.query(`SELECT strategy, league, event_id, game_date, home_team, away_team, market, side, selection,
-                model_prob, market_prob, edge, price_at_pick, stake_fraction, settled, won, brier,
-                market_brier, clv, pnl_units, graded_at, created_at
-         FROM sports_predictions ORDER BY created_at DESC LIMIT $1`, [limit]);
-            res.json({ rows: r.rows });
-        }
-        catch (err) {
-            log.error({ err }, 'ledger failed');
-            res.status(500).json({ error: 'could not read the ledger' });
-        }
-    });
+    router.get('/scorecard', (req, res) => void handleScorecard(pool, req, res));
+    registerGetAndHead(router, '/scorecard.csv', (req, res) => void handleScorecardExport(pool, req, res, 'csv'));
+    registerGetAndHead(router, '/scorecard.json', (req, res) => void handleScorecardExport(pool, req, res, 'json'));
+    router.get('/ledger', (req, res) => void handleLedger(pool, req, res, 'view'));
+    registerGetAndHead(router, '/ledger.csv', (req, res) => void handleLedger(pool, req, res, 'csv'));
+    registerGetAndHead(router, '/ledger.json', (req, res) => void handleLedger(pool, req, res, 'json'));
 }
 /**
  * @description Settings, split by scope: cadence knobs are operator-only because one refresh

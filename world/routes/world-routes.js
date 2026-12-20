@@ -17,6 +17,7 @@ const world_types_1 = require("@/features/world-data/world-types");
 const outlet_ratings_1 = require("@/features/world-data/outlet-ratings");
 const news_fetcher_1 = require("@/features/world-data/news-fetcher");
 const world_app_html_1 = require("./world-app-html");
+const world_export_1 = require("./world-export");
 const logger = (0, logger_1.createChildLogger)({ module: 'world-routes' });
 const WORLD_TOKEN_HEADER = 'x-world-ingest-token';
 /** Compare credentials without a content-dependent equality branch. */
@@ -50,6 +51,116 @@ function retryColdRead(read, operation) {
         logger.warn({ operation }, 'World archive read timed out on a cold read; retrying once');
         return read();
     });
+}
+function registerGetAndHead(router, path, handler) {
+    router.get(path, handler);
+    if (typeof router.head === 'function') {
+        router.head(path, handler);
+    }
+}
+function sendReadOnlyPayload(req, res, opts) {
+    const bytes = Buffer.byteLength(opts.body, 'utf8');
+    res.setHeader('Content-Type', opts.contentType);
+    if (opts.disposition)
+        res.setHeader('Content-Disposition', opts.disposition);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Content-Length', String(bytes));
+    if (req.method === 'HEAD') {
+        res.status(200).end();
+        return;
+    }
+    res.status(200).send(opts.body);
+}
+function mountNeighborsExportRoutes(router, svc) {
+    const handle = (format) => (req, res) => {
+        const overrideErr = (0, world_export_1.rejectWorldOverrideHeaders)(req.headers);
+        if (overrideErr) {
+            res.status(400).json({ error: overrideErr.error, message: overrideErr.message });
+            return;
+        }
+        if (!svc) {
+            res.status(503).json({ error: 'world intelligence disabled' });
+            return;
+        }
+        const parsed = (0, world_export_1.parseWorldNeighborsExportQuery)(req.query);
+        if (!parsed.ok) {
+            res.status(400).json({ error: parsed.error, message: parsed.message });
+            return;
+        }
+        retryColdRead(() => svc.neighbors(parsed.id, parsed.depth), `neighbors-export-${format}`)
+            .then((rows) => {
+            const filename = `world-neighbors-${(0, world_export_1.safeEntitySlug)(parsed.id)}-d${parsed.depth}.${format}`;
+            const list = rows;
+            const body = format === 'csv'
+                ? (0, world_export_1.neighborsToCsv)(list, parsed)
+                : JSON.stringify((0, world_export_1.buildNeighborsJsonExport)(parsed, list), null, 2);
+            sendReadOnlyPayload(req, res, {
+                contentType: format === 'csv' ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8',
+                disposition: `attachment; filename="${filename}"`,
+                body,
+            });
+        })
+            .catch((e) => {
+            logger.error({ err: e }, `world neighbors ${format} export failed`);
+            if (archiveTimedOut(e)) {
+                res.status(503).json({ error: 'archive_unavailable', message: 'The World archive did not answer in time. Try again in a moment.' });
+                return;
+            }
+            res.status(500).json({ error: 'read failed' });
+        });
+    };
+    registerGetAndHead(router, '/neighbors/export.csv', handle('csv'));
+    registerGetAndHead(router, '/neighbors/export.json', handle('json'));
+}
+function mountEntitiesExportRoutes(router, svc) {
+    const handle = (mode) => (req, res) => {
+        const overrideErr = (0, world_export_1.rejectWorldOverrideHeaders)(req.headers);
+        if (overrideErr) {
+            res.status(400).json({ error: overrideErr.error, message: overrideErr.message });
+            return;
+        }
+        if (!svc) {
+            res.status(503).json({ error: 'world intelligence disabled' });
+            return;
+        }
+        const parsed = (0, world_export_1.parseWorldEntitiesExportQuery)(req.query);
+        if (!parsed.ok) {
+            res.status(400).json({ error: parsed.error, message: parsed.message });
+            return;
+        }
+        retryColdRead(() => svc.listEntities(parsed.limit), `entities-${mode}`)
+            .then((rows) => {
+            const list = rows;
+            const suffix = parsed.kind ? `-${parsed.kind}` : '';
+            if (mode === 'summary') {
+                sendReadOnlyPayload(req, res, {
+                    contentType: 'application/json; charset=utf-8',
+                    body: JSON.stringify((0, world_export_1.buildWorldEntitiesSummary)(parsed, list)),
+                });
+                return;
+            }
+            const body = mode === 'csv'
+                ? (0, world_export_1.entitiesToCsv)(list, parsed)
+                : JSON.stringify((0, world_export_1.buildWorldEntitiesJsonExport)(parsed, list), null, 2);
+            sendReadOnlyPayload(req, res, {
+                contentType: mode === 'csv' ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8',
+                disposition: `attachment; filename="world-subjects${suffix}.${mode}"`,
+                body,
+            });
+        })
+            .catch((e) => {
+            logger.error({ err: e }, `world entities ${mode} failed`);
+            if (archiveTimedOut(e)) {
+                res.status(503).json({ error: 'archive_unavailable', message: 'The World archive did not answer in time. Try again in a moment.' });
+                return;
+            }
+            res.status(500).json({ error: 'read failed' });
+        });
+    };
+    registerGetAndHead(router, '/entities/summary', handle('summary'));
+    registerGetAndHead(router, '/entities/export.csv', handle('csv'));
+    registerGetAndHead(router, '/entities/export.json', handle('json'));
 }
 function createWorldRoutes() {
     const router = (0, express_1.Router)();
@@ -208,6 +319,74 @@ function createWorldRoutes() {
             res.status(500).json({ error: 'read failed' });
         });
     });
+    /** GET/HEAD /api/world/sentiment/export.csv — formula-safe RFC 4180 CSV attachment of observed-rating sentiment by source. */
+    registerGetAndHead(router, '/sentiment/export.csv', (req, res) => {
+        const overrideErr = (0, world_export_1.rejectWorldOverrideHeaders)(req.headers);
+        if (overrideErr) {
+            res.status(400).json({ error: overrideErr.error, message: overrideErr.message });
+            return;
+        }
+        if (!svc) {
+            res.status(503).json({ error: 'world intelligence disabled' });
+            return;
+        }
+        const parsed = (0, world_export_1.parseWorldExportQuery)(req.query);
+        if (!parsed.ok) {
+            res.status(400).json({ error: parsed.error, message: parsed.message });
+            return;
+        }
+        retryColdRead(() => svc.sentimentBreakdown(parsed.entity, parsed.days), 'sentiment-export-csv')
+            .then((r) => {
+            const filename = `world-sentiment-${(0, world_export_1.safeEntitySlug)(parsed.entity)}-${parsed.days}d.csv`;
+            sendReadOnlyPayload(req, res, {
+                contentType: 'text/csv; charset=utf-8',
+                disposition: `attachment; filename="${filename}"`,
+                body: (0, world_export_1.sentimentToCsv)(r, parsed),
+            });
+        })
+            .catch((e) => {
+            logger.error({ err: e }, 'world sentiment csv export failed');
+            if (archiveTimedOut(e)) {
+                res.status(503).json({ error: 'archive_unavailable', message: 'The World archive did not answer in time. Try again in a moment.' });
+                return;
+            }
+            res.status(500).json({ error: 'read failed' });
+        });
+    });
+    /** GET/HEAD /api/world/sentiment/export.json — allowlisted JSON attachment of observed-rating sentiment breakdown. */
+    registerGetAndHead(router, '/sentiment/export.json', (req, res) => {
+        const overrideErr = (0, world_export_1.rejectWorldOverrideHeaders)(req.headers);
+        if (overrideErr) {
+            res.status(400).json({ error: overrideErr.error, message: overrideErr.message });
+            return;
+        }
+        if (!svc) {
+            res.status(503).json({ error: 'world intelligence disabled' });
+            return;
+        }
+        const parsed = (0, world_export_1.parseWorldExportQuery)(req.query);
+        if (!parsed.ok) {
+            res.status(400).json({ error: parsed.error, message: parsed.message });
+            return;
+        }
+        retryColdRead(() => svc.sentimentBreakdown(parsed.entity, parsed.days), 'sentiment-export-json')
+            .then((r) => {
+            const filename = `world-sentiment-${(0, world_export_1.safeEntitySlug)(parsed.entity)}-${parsed.days}d.json`;
+            sendReadOnlyPayload(req, res, {
+                contentType: 'application/json; charset=utf-8',
+                disposition: `attachment; filename="${filename}"`,
+                body: JSON.stringify((0, world_export_1.buildSentimentJsonExport)(parsed, r), null, 2),
+            });
+        })
+            .catch((e) => {
+            logger.error({ err: e }, 'world sentiment json export failed');
+            if (archiveTimedOut(e)) {
+                res.status(503).json({ error: 'archive_unavailable', message: 'The World archive did not answer in time. Try again in a moment.' });
+                return;
+            }
+            res.status(500).json({ error: 'read failed' });
+        });
+    });
     /** GET /api/world/pulls?entity=&days= — pull-rate accounting: per source, fetched vs unique vs new. */
     router.get('/pulls', (req, res) => {
         if (!svc) {
@@ -266,6 +445,7 @@ function createWorldRoutes() {
             .then((neighbors) => res.json({ neighbors }))
             .catch((e) => { logger.error({ err: e }, 'world neighbors read failed'); res.status(500).json({ error: 'read failed' }); });
     });
+    mountNeighborsExportRoutes(router, svc);
     /** GET /api/world/entities?limit= — the catalog of tracked subjects (for the surface + tool). */
     router.get('/entities', (req, res) => {
         if (!svc) {
@@ -277,10 +457,10 @@ function createWorldRoutes() {
             .then((entities) => res.json({ entities }))
             .catch((e) => { logger.error({ err: e }, 'world entities read failed'); res.status(500).json({ error: 'read failed' }); });
     });
+    mountEntitiesExportRoutes(router, svc);
     /** GET /api/world/app — the cockpit World Intelligence surface (read-only dashboard). */
     router.get('/app', (_req, res) => {
         res.type('html').send(world_app_html_1.WORLD_APP_HTML);
     });
     return router;
 }
-//# sourceMappingURL=world-routes.js.map

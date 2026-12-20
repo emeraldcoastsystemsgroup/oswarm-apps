@@ -93,3 +93,19 @@ test('the view layout follows the angles (pure)', () => {
   assert.deepEqual(bars.bars.map((b) => [b.key, b.frac]), [['arm.shoulder', 1], ['arm.elbow', 0.5]]);
   assert.equal(bars.has.eyes, false);
 });
+
+test('controller link parses incoming serial-bus STATE telemetry into channelState and stateCount', async () => {
+  const port = fakePort();
+  const seen = [];
+  const link = Serial.createControllerLink({ serial: fakeSerial(port), protocol: E, onMessage: (m) => seen.push(m) });
+  await link.connect();
+  await link.send(E.encodeReadState([1, 2]));
+  port.feed(E.encodeChannelState([{ id: 1, pos: 2048, loadPct: 12, tempC: 34 }, { id: 2, pos: 1900, loadPct: -6, tempC: 36 }]));
+  await tick();
+  assert.equal(link.stateCount, 1);
+  assert.deepEqual(link.channelState, [{ id: 1, pos: 2048, loadPct: 12, tempC: 34 }, { id: 2, pos: 1900, loadPct: -6, tempC: 36 }]);
+  assert.equal(seen[0].kind, 'channel-state');
+  await link.disconnect();
+  assert.equal(link.channelState, null);
+  assert.equal(link.stateCount, 0);
+});

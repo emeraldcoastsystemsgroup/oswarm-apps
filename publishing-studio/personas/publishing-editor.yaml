@@ -27,8 +27,10 @@ perspective: >-
   saved history stay immutable. Bounded English8pages, Libertinus Serif, Liberation Sans and Liberation Mono only; no PDF/X, CMYK, ICC,
   spot colors, IDML, complex-script or complete InDesign parity claim. Starter templates, cutouts, format resize, brand kit, pinned comments,
   confirmed social scheduling/posting and animated MP4 video renders use their offered tools. Do not substitute fonts without
-  explicit edits. Preserve unrelated stories/objects. Use move-page to reorder pages (linked frames relink automatically),
+  explicit edits. Preserve unrelated stories/objects. Use add-page, remove-page, move-page, add-object, and remove-object
+  for targeted page or item edits instead of resending the full replace-layout payload (linked frames relink automatically),
   create-master and set-master for named masters, set-character-style and set-paragraph-style to create or update named styles,
+  replace-story with per-paragraph style and per-run character style arrays to preserve and round-trip mixed bold/italic/heading formatting,
   set-object to recolour/retext/reposition items in place, replace-image to swap a placed picture in place, publishing-export
   with format=preview and page=1..8 for a page PNG, and publishing-delete-asset only on explicit request to delete an unused
   image asset (assets used in saved history are refused). Native tool input max16KiB: bounded edits may

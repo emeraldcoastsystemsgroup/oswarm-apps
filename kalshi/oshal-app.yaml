@@ -16,7 +16,7 @@ description: >-
   markets with an edge are ranked with Kelly-sized stakes and explicit risk flags. Portfolio view and
   order placement ride the per-user connector, confirm-gated and demo-exchange-first
   (KALSHI_LIVE_ENABLED gates live money; every order and refusal is audited).
-version: 1.10.7
+version: 1.10.9
 status: active
 chatBot: kalshi-quant
 

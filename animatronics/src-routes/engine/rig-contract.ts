@@ -35,6 +35,18 @@ export class ContractError extends Error {
   constructor(message: string, public readonly field: string) { super(message); this.name = 'ContractError'; }
 }
 
+/** @description Optional mechanical load on a servo horn (BACKLOG B5 dynamics). */
+export interface ChannelLoad {
+  /** Rotational inertia about the servo horn in kg·cm² (0…5000). */
+  inertiaKgCm2: number;
+  /** Peak gravity / static lever torque in kg·cm (0…200). */
+  gravityKgCm: number;
+  /** Mechanism angle (deg) at which gravity torque peaks (cos(deg - gravityPeakDeg); default 0). */
+  gravityPeakDeg: number;
+  /** Hobby servo dead-band in degrees (0…5; default 0.5). */
+  deadbandDeg: number;
+}
+
 /** @description One servo output with its calibration and software limits (mechanism degrees). */
 export interface ServoChannel {
   id: string;
@@ -49,6 +61,7 @@ export interface ServoChannel {
   minUs: number;
   maxUs: number;
   maxDegPerS: number;
+  load?: ChannelLoad;
 }
 
 /** @description A named group of roles bound to channels. */
@@ -56,7 +69,7 @@ export interface Mechanism { id: string; kind: string; axes: Record<string, stri
 /** @description The actuator supply. */
 export interface Supply { volts: number; amps: number; source: (typeof SUPPLY_SOURCES)[number] }
 /** @description The motion controller the frames go to. */
-export interface Controller { board: string; transport: (typeof TRANSPORTS)[number]; baud: number }
+export interface Controller { board: string; transport: (typeof TRANSPORTS)[number]; baud: number; endpoint?: string }
 /** @description The whole rig as stored. */
 export interface RigSpec { channels: ServoChannel[]; mechanisms: Mechanism[]; supply: Supply; controller: Controller }
 
@@ -97,10 +110,22 @@ export function pulseFor(ch: ServoChannel, deg: number): number {
   return Math.round(ch.centerUs + (ch.reversed ? -1 : 1) * (deg - ch.neutralDeg) * ch.usPerDeg);
 }
 
+/** @description Validate optional mechanical load parameters for B5 dynamics rehearsal. */
+export function validateChannelLoad(input: unknown, field = 'channel.load'): ChannelLoad {
+  const l = obj(input, field);
+  rejectUnknown(l, ['inertiaKgCm2', 'gravityKgCm', 'gravityPeakDeg', 'deadbandDeg'], field);
+  return {
+    inertiaKgCm2: num(l.inertiaKgCm2, `${field}.inertiaKgCm2`, 0, 5000, 0),
+    gravityKgCm: num(l.gravityKgCm, `${field}.gravityKgCm`, 0, 200, 0),
+    gravityPeakDeg: num(l.gravityPeakDeg, `${field}.gravityPeakDeg`, -180, 180, 0),
+    deadbandDeg: num(l.deadbandDeg, `${field}.deadbandDeg`, 0, 5, 0.5),
+  };
+}
+
 /** @description Validate one channel; the pulses at both software limits must sit inside the hard clamps. */
 export function validateChannel(input: unknown, field = 'channel'): ServoChannel {
   const c = obj(input, field);
-  rejectUnknown(c, ['id', 'channel', 'model', 'centerUs', 'usPerDeg', 'reversed', 'neutralDeg', 'minDeg', 'maxDeg', 'minUs', 'maxUs', 'maxDegPerS'], field);
+  rejectUnknown(c, ['id', 'channel', 'model', 'centerUs', 'usPerDeg', 'reversed', 'neutralDeg', 'minDeg', 'maxDeg', 'minUs', 'maxUs', 'maxDegPerS', 'load'], field);
   const ch: ServoChannel = {
     id: id(c.id, `${field}.id`),
     channel: num(c.channel, `${field}.channel`, 0, 253),
@@ -115,6 +140,7 @@ export function validateChannel(input: unknown, field = 'channel'): ServoChannel
     maxUs: num(c.maxUs, `${field}.maxUs`, LIMITS.minUs, LIMITS.maxUs, 2500),
     maxDegPerS: num(c.maxDegPerS, `${field}.maxDegPerS`, 10, 3000, 400),
   };
+  if (c.load !== undefined && c.load !== null) ch.load = validateChannelLoad(c.load, `${field}.load`);
   if (typeof c.reversed !== 'undefined' && typeof c.reversed !== 'boolean') throw new ContractError(`${field}.reversed must be true or false`, `${field}.reversed`);
   if (!Number.isInteger(ch.channel)) throw new ContractError(`${field}.channel must be an integer`, `${field}.channel`);
   if (ch.minUs >= ch.maxUs) throw new ContractError(`${field}.minUs must be below maxUs`, `${field}.minUs`);
@@ -155,11 +181,33 @@ export function validateSupply(input: unknown, field = 'supply'): Supply {
   return { source, volts: num(s.volts, `${field}.volts`, 3, 30, source === 'usb' ? 5 : 6), amps: num(s.amps, `${field}.amps`, 0.1, 100, source === 'usb' ? 0.5 : 3) };
 }
 
+const WIFI_ENDPOINT = /^(ws|wss|tcp):\/\/([a-zA-Z0-9.-]+|\[[0-9a-fA-F:]+\]):(\d{1,5})(\/[a-zA-Z0-9._~/-]*)?$/;
+
+/** @description Validate a Wi-Fi controller endpoint (`ws://`, `wss://`, or `tcp://` host:port, no credentials). */
+export function validateWifiEndpoint(value: unknown, field = 'controller.endpoint'): string {
+  if (typeof value !== 'string') throw new ContractError(`${field} must be a ws://, wss://, or tcp:// host:port URL`, field);
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 200) throw new ContractError(`${field} must be 1..200 characters`, field);
+  const m = WIFI_ENDPOINT.exec(trimmed);
+  if (!m) throw new ContractError(`${field} must match ws://, wss://, or tcp://host:port (no credentials or query)`, field);
+  const port = Number(m[3]);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new ContractError(`${field} port must be between 1 and 65535`, field);
+  return trimmed;
+}
+
 /** @description Validate the controller. */
 export function validateController(input: unknown, field = 'controller'): Controller {
   const c = obj(input ?? {}, field);
-  rejectUnknown(c, ['board', 'transport', 'baud'], field);
-  return { board: oneOf(c.board, Object.keys(CONTROLLER_BOARDS), `${field}.board`, 'pca9685'), transport: oneOf(c.transport, TRANSPORTS, `${field}.transport`, 'web-serial'), baud: num(c.baud, `${field}.baud`, 9600, 2_000_000, 115_200) };
+  rejectUnknown(c, ['board', 'transport', 'baud', 'endpoint'], field);
+  const out: Controller = {
+    board: oneOf(c.board, Object.keys(CONTROLLER_BOARDS), `${field}.board`, 'pca9685'),
+    transport: oneOf(c.transport, TRANSPORTS, `${field}.transport`, 'web-serial'),
+    baud: num(c.baud, `${field}.baud`, 9600, 2_000_000, 115_200),
+  };
+  if (c.endpoint !== undefined && c.endpoint !== null && String(c.endpoint).trim() !== '') {
+    out.endpoint = validateWifiEndpoint(c.endpoint, `${field}.endpoint`);
+  }
+  return out;
 }
 
 /**
@@ -221,7 +269,8 @@ export function describeRigContract(): Record<string, unknown> {
     controllerBoards: CONTROLLER_BOARDS,
     transports: TRANSPORTS,
     supplySources: SUPPLY_SOURCES,
-    channel: { id: 'kebab-case', channel: 'integer output on the board', model: 'servo catalog id', centerUs: 'pulse at neutralDeg (400–2800)', usPerDeg: 'microseconds per mechanism degree (1–40)', reversed: 'true flips the direction', neutralDeg: 'rest angle', minDeg: 'software limit', maxDeg: 'software limit', minUs: 'hard clamp', maxUs: 'hard clamp', maxDegPerS: 'the servo speed the rehearsal assumes' },
+    channel: { id: 'kebab-case', channel: 'integer output on the board', model: 'servo catalog id', centerUs: 'pulse at neutralDeg (400–2800)', usPerDeg: 'microseconds per mechanism degree (1–40)', reversed: 'true flips the direction', neutralDeg: 'rest angle', minDeg: 'software limit', maxDeg: 'software limit', minUs: 'hard clamp', maxUs: 'hard clamp', maxDegPerS: 'the servo speed the rehearsal assumes', load: 'optional {inertiaKgCm2, gravityKgCm, gravityPeakDeg?, deadbandDeg?} for dynamics rehearsal' },
+    electricalCompanion: { package: 'circuit-lab', part: 'servo', note: 'Circuit Lab models the electrical servo rail, driver voltage drop, and decoupling.' },
     axisKey: '<mechanism id>.<role>',
   };
 }

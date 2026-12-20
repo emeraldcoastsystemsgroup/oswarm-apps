@@ -269,7 +269,10 @@
   svg#canvas text.title { font-size: 10px; font-weight: 600; }
   svg#canvas .glow { fill: #ff4040; opacity: 0; }
   svg#canvas .grid { stroke: var(--cl-line); stroke-width: .5; opacity: .5; }
-  svg[hidden], p[hidden] { display: none !important; }
+  [hidden] { display: none !important; }
+  .cl-skip-link { position: fixed; top: 8px; left: 8px; z-index: 9999; display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 8px; background: var(--cl-panel); color: var(--cl-text); border: 2px solid var(--cl-accent); font-weight: 600; text-decoration: none; }
+  .cl-skip-link:where(:not(:focus-within, :active)) { clip-path: inset(50%); height: 1px; min-height: 0; overflow: hidden; position: absolute; white-space: nowrap; width: 1px; padding: 0; border: 0; }
+  :where(a:any-link, button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--cl-accent); outline-offset: 2px; }
   .views { display: flex; gap: 4px; margin: 0 0 6px; }
   svg#board { width: 100%; height: 288px; border-radius: 8px; border: 1px solid var(--cl-line); background: var(--cl-panel2); display: block; touch-action: none; user-select: none; }
   svg#board .bboard { fill: #e9e3d3; stroke: #b9b19b; }
@@ -317,9 +320,15 @@
   .bridge-notice { padding: 8px 12px; border-radius: 8px; background: var(--cl-panel2); border: 1px solid var(--cl-accent); font-size: 13px; }
   .bridge-notice-warn { border-color: var(--cl-warn); } .bridge-notice-error { border-color: var(--cl-danger); } .bridge-notice-success { border-color: var(--cl-ok); }
   @media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } aside, aside.right { border: 0; border-bottom: 1px solid var(--cl-line); } }
+  @media (max-width: 760px) {
+    header { flex-wrap: wrap; gap: 8px; }
+    header select, header button, #design-list button { min-height: 44px; }
+    #example-select { flex: 1 1 200px; max-width: 100%; }
+  }
 </style>
 </head>
 <body>
+<a class="cl-skip-link" href="#circuit-workspace">Skip to circuit workspace</a>
 <header>
   <h1>Circuit Lab</h1>
   <span class="muted small">parts + wires → ngspice → waveforms · motors and gears solve in the same run</span>
@@ -331,9 +340,10 @@
 </header>
 <div class="layout">
   <aside>
+    <div id="designExportMount"></div>
     <div id="design-list"></div>
   </aside>
-  <main>
+  <main id="circuit-workspace" tabindex="-1">
     <div id="engine-banner" class="banner" hidden>
       <strong>The circuit engine container is not answering.</strong>
       <div id="engine-reason" class="small"></div>

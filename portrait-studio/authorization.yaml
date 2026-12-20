@@ -89,6 +89,7 @@ bindings:
       method: GET
       path: /capture-module
       allOf: [portrait.view]
+    - { id: gallery-tools-module, method: GET, path: /gallery-tools-module, allOf: [portrait.view] }
     - { id: face-module, method: GET, path: /face-module, allOf: [portrait.view] }
     - { id: face-worker, method: GET, path: /face-worker, allOf: [portrait.view] }
     - { id: face-cascade, method: GET, path: /face-cascade, allOf: [portrait.view] }
@@ -113,6 +114,12 @@ bindings:
       method: GET
       path: /portraits
       allOf: [portrait.view, portrait.read]
+    - { id: gallery-summary, method: GET, path: /gallery/summary, allOf: [portrait.view, portrait.read] }
+    - { id: gallery-summary-head, method: HEAD, path: /gallery/summary, allOf: [portrait.view, portrait.read] }
+    - { id: export-gallery-csv, method: GET, path: /gallery/export.csv, allOf: [portrait.view, portrait.read] }
+    - { id: export-gallery-csv-head, method: HEAD, path: /gallery/export.csv, allOf: [portrait.view, portrait.read] }
+    - { id: export-gallery-json, method: GET, path: /gallery/export.json, allOf: [portrait.view, portrait.read] }
+    - { id: export-gallery-json-head, method: HEAD, path: /gallery/export.json, allOf: [portrait.view, portrait.read] }
     - id: list-artifacts
       method: GET
       path: /artifacts

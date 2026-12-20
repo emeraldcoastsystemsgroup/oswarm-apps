@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { startApi, requireCore, express, packageRoot } from './project-api.fixture.mjs';
 const { Pool } = requireCore('pg');
+const platformRoot = resolve(process.env.OSHAL_PLATFORM_ROOT || resolve(packageRoot, '../../oshal-kernel/platform'));
 export async function psdBrowserFixture(t) {
   const raw = process.env.OSHAL_SHARED_TEST_POSTGRES_URL ?? (await readFile('/tmp/oshal-motion-disposable-pg-url', 'utf8')).trim(), url = new URL(raw);
   if (url.hostname !== '127.0.0.1' || url.port !== '35689') throw new Error('PSD browser requires shared disposable127.0.0.1:35689');
@@ -21,6 +22,7 @@ export async function psdBrowserFixture(t) {
     app.get('/shared/ui/css/surface-themes.css', (_req, res) => res.type('text/css').send(''));
     app.get('/shared/ui/js/surface-theme.js', (_req, res) => res.type('application/javascript').send(''));
     app.get('/api/artifacts/picker.js', (_req, res) => res.type('application/javascript').send(''));
+    app.use('/shared/ui', express.static(resolve(platformRoot, 'src/shared/ui')));
   } });
   return api;
 }

@@ -19,7 +19,14 @@ const REPLACED={approved:'Replaced by a newer approval before it started. Nothin
 const pressedSubmit=run=>Boolean(run.submittedAt||run.submittedBy||run.pressedByCareer||run.confirmationFile);
 /** @description Whether a newer approval of other documents replaces this holding run. @param {object} run @returns {boolean} */
 const replaceable=run=>Object.hasOwn(REPLACED,run.status)&&!pressedSubmit(run);
-const PATCH=['status','reason','nativeTicketId','live','keptCards','bankedAttempts','receiptFile','pictures','confirmationFile','confirmationSha256','confirmationText','submittedAt','changes','attemptWork','submittedBy','pressedByCareer'];
+const PATCH=['status','reason','nativeTicketId','live','keptCards','bankedAttempts','receiptFile','pictures','confirmationFile','confirmationSha256','confirmationText','submittedAt','changes','attemptWork','submittedBy','pressedByCareer','heldFor','stoppedByYou','lostWork','postingNote','lastSeen'];
+const noteOf=value=>typeof value==='string'&&value.trim()?value.trim().slice(0,300):null;
+const validSeen=value=>{
+ if(value===null)return true;
+ if(!value||typeof value!=='object'||Array.isArray(value))return false;
+ if(typeof value.url!=='string'||value.url.length>300||typeof value.heading!=='string'||value.heading.length>200||!Array.isArray(value.buttons)||value.buttons.length>50)return false;
+ return value.buttons.every(b=>b&&typeof b==='object'&&!Array.isArray(b)&&typeof b.label==='string'&&b.label.length<=120&&(!('enabled' in b)||typeof b.enabled==='boolean')&&(!('auto' in b)||(typeof b.auto==='string'&&b.auto.length<=120)));
+};
 const fail=(code,message,status=409)=>{throw new queue.SubmissionError(code,message,status);};
 /**
  * @description Whether one record is a whole run kept under its own id, as apply-runs.json and its archive hold them.
@@ -44,7 +51,7 @@ function read(dir){
 function write(dir,state){
  const bytes=JSON.stringify(state)+'\n';if(Buffer.byteLength(bytes)>MAX_BYTES)fail('runs_full','Assisted application history is full.');
  const file=path.join(dir,FILE),temp=file+'.'+crypto.randomUUID()+'.tmp';
- try{fs.writeFileSync(temp,bytes,{mode:0o600,flag:'wx'});const fd=fs.openSync(temp,'r');try{fs.fsyncSync(fd);}finally{fs.closeSync(fd);}fs.renameSync(temp,file);}
+ try{const fd=fs.openSync(temp,'wx',0o600);try{fs.writeFileSync(fd,bytes);fs.fsyncSync(fd);}finally{fs.closeSync(fd);}fs.renameSync(temp,file);}
  finally{try{fs.unlinkSync(temp);}catch(error){if(error.code!=='ENOENT')throw error;}}
 }
 /** @description One run, or a 404. @param {string} dir @param {string} id @returns {object} */
@@ -56,7 +63,11 @@ function mutate(dir,id,change,now=Date.now()){
  write(dir,state);return run;
 }
 /** Who an approval may name besides the person's own press: their Apply for me setting. */
-const BY=new Set(['apply-for-me']),AGAIN=new Set(['answers']);
+/**
+ * Who approved a run: the person themselves on the job's page or the concierge's card (you), or Career on its own (its
+ * Fill in several queue, Answers to review's put-back, the person's Apply for me setting). Only you may first start from Go on.
+ */
+const BY=new Set(['you','fill-in-several','answers-to-review','apply-for-me','answers-refresh']),AGAIN=new Set(['answers','stop']);
 /**
  * @description Stop a holding run that a newer approval replaces, with its reason, and record the event: the run and its
  * stopped event name the newer run (replacedBy), so the job's history says what replaced it. @param {object} run
@@ -149,30 +160,82 @@ function makeRoom(dir,state,room,now){
  * on its approved event, the job's history. room: the person's job rows and fill-in queue, which runs may move (archivable).
  * @returns {{run:object,deduped:boolean}} A run that replaced another names it (replaces).
  */
-function approve(dir,built,posting,now=Date.now(),{by,again,room}={}){
+/** @description The answer ids an approval made again changed (career-apply-again.js), each a question id, at most twenty. */
+const answersChanged=list=>(Array.isArray(list)?list:[]).filter(id=>typeof id==='string'&&/^question:[a-f0-9]{64}$/.test(id)).slice(0,20);
+function applyPostingNote(run,note){
+ if(note===undefined)return false;
+ if(note){if(run.postingNote===note)return false;run.postingNote=note;return true;}
+ if(!('postingNote' in run))return false;delete run.postingNote;return true;
+}
+/**
+ * @description Read-only pre-check that an approval can succeed (valid by/again, no unreplaceable active run, and room
+ * within MAX_RUNS even after archivable runs move) without writing to apply-runs.json or the archive.
+ * @returns {void}
+ */
+function assertCanApprove(dir,built,now=Date.now(),{by,again,room}={}){
  if(by!==undefined&&!BY.has(by)||again!==undefined&&!AGAIN.has(again))fail('invalid_run_update','Unsupported approval.');
  const state=read(dir),postingId=built.task.postingId;
  const holding=Object.values(state.runs).find(run=>run.postingId===postingId&&HOLDING.has(run.status)&&Date.parse(run.expiresAt)>now);
- if(holding&&holding.packetDigest===built.packetDigest)return {run:holding,deduped:true};
+ if(holding&&holding.packetDigest===built.packetDigest)return;
  if(holding&&!replaceable(holding))fail('run_conflict','Career is already filling in this job’s form with other documents. Stop it before approving these.');
- if(full(state))makeRoom(dir,state,room,now);
+ const count=Object.keys(state.runs).length;
+ if(count>=MAX_RUNS){
+  const movable=room?toMove(state,archivable(state,room,now)).length:0;
+  if(count-movable>=MAX_RUNS)fail('runs_full','Assisted application history is full.');
+ }
+}
+function approve(dir,built,posting,now=Date.now(),{by,again,changed,room,postingNote}={}){
+ if(by!==undefined&&!BY.has(by)||again!==undefined&&!AGAIN.has(again))fail('invalid_run_update','Unsupported approval.');
+ const state=read(dir),postingId=built.task.postingId,note=postingNote===undefined?undefined:noteOf(postingNote);
+ const holding=Object.values(state.runs).find(run=>run.postingId===postingId&&HOLDING.has(run.status)&&Date.parse(run.expiresAt)>now);
+ if(holding&&holding.packetDigest===built.packetDigest){
+  const noteChanged=applyPostingNote(holding,note);
+  // The person's own approval of the very packet a run holds ends a hold for their card (heldFor) or their Stop (stoppedByYou).
+  if(by==='you'&&(holding.heldFor||holding.stoppedByYou)){delete holding.heldFor;delete holding.stoppedByYou;if(holding.approvedBy==='you'){write(dir,state);return {run:holding,deduped:true};}}
+  // The person approving on a card the very packet Career approved makes the run theirs (takenOver); nothing else changes.
+  if(by==='you'&&holding.approvedBy!=='you'){
+   const at=new Date(now).toISOString();
+   Object.assign(holding,{approvedBy:'you',updatedAt:at});holding.events.push({at,kind:'approved',by:'you'});holding.events=holding.events.slice(-60);
+   write(dir,state);return {run:holding,deduped:true,takenOver:true};
+  }
+  if(noteChanged)write(dir,state);
+  return {run:holding,deduped:true};
+ }
+ if(holding&&!replaceable(holding))fail('run_conflict','Career is already filling in this job’s form with other documents. Stop it before approving these.');
+ if(full(state)){
+  const count=Object.keys(state.runs).length;
+  if(count>=MAX_RUNS){
+   const movable=room?toMove(state,archivable(state,room,now)).length:0;
+   if(count-movable>=MAX_RUNS)fail('runs_full','Assisted application history is full.');
+  }
+  makeRoom(dir,state,room,now);
+ }
  if(Object.keys(state.runs).length>=MAX_RUNS)fail('runs_full','Assisted application history is full.');
  const id=crypto.randomUUID(),at=new Date(now).toISOString();
  if(holding)replace(holding,id,at);
  state.runs[id]={id,postingId,url:built.task.url,origin:new URL(built.task.url).origin,site:built.site.id,title:String(posting.title||'').slice(0,300),
-  company:String(posting.company||'').slice(0,300),packetDigest:built.packetDigest,status:'approved',reason:'',approvedAt:at,createdAt:at,updatedAt:at,
-  expiresAt:new Date(now+DAY).toISOString(),attempts:[],nativeTicketId:null,links:built.links,keptCards:[],...(holding?{replaces:holding.id}:{}),
-  ...(by?{approvedBy:by}:{}),...(again?{approvedAgain:again}:{}),events:[{at,kind:'approved',...(by?{by}:{}),...(again?{again}:{})}]};
+  company:String(posting.company||'').slice(0,300),packetDigest:built.packetDigest,submit:String(built.task.flags?.submit||''),status:'approved',reason:'',approvedAt:at,createdAt:at,updatedAt:at,
+  expiresAt:new Date(now+DAY).toISOString(),attempts:[],nativeTicketId:null,links:built.links,keptCards:[],...(holding?{replaces:holding.id}:{}),...(note?{postingNote:note}:{}),
+  ...(by?{approvedBy:by}:{}),...(again?{approvedAgain:again}:{}),...(answersChanged(changed).length?{changedAnswers:answersChanged(changed)}:{}),
+  events:[{at,kind:'approved',...(by?{by}:{}),...(again?{again}:{}),...(answersChanged(changed).length?{changed:answersChanged(changed)}:{})}]};
  write(dir,state);return {run:state.runs[id],deduped:false};
 }
 const inputFile=(dir,id,n)=>path.join(dir,'apply-'+id+'-'+n+'.json');
+/**
+ * @description Check a frozen input's serialized byte size before writing any approval or archive state.
+ * @param {object} input career-apply-packet input() output. @returns {string} Serialized JSON bytes.
+ */
+function checkInputBytes(input){
+ const bytes=JSON.stringify(input);
+ if(Buffer.byteLength(bytes)>MAX_INPUT)fail('packet_too_large','These documents are too large to send to your computer (1 MB in all).');
+ return bytes;
+}
 /**
  * @description Publish one attempt's frozen input before anything starts it. @param {string} dir @param {string} id
  * @param {object} input career-apply-packet input() output. @returns {object} The run.
  */
 function publish(dir,id,input){
- const n=input.attempt,name=inputFile(dir,id,n),bytes=JSON.stringify(input);
- if(Buffer.byteLength(bytes)>MAX_INPUT)fail('packet_too_large','These documents are too large to send to your computer (1 MB in all).');
+ const n=input.attempt,name=inputFile(dir,id,n),bytes=checkInputBytes(input);
  return mutate(dir,id,run=>{
   if(run.attempts.some(attempt=>attempt.n===n))return;
   if(n!==run.attempts.length+1||n>MAX_ATTEMPTS)fail('attempt_out_of_order','This application cannot start again now.');
@@ -180,6 +243,16 @@ function publish(dir,id,input){
   try{fs.writeFileSync(temp,bytes,{mode:0o600,flag:'wx'});fs.renameSync(temp,name);}finally{try{fs.unlinkSync(temp);}catch(error){if(error.code!=='ENOENT')throw error;}}
   run.attempts.push({n,requestDigest:input.requestDigest,workId:null,startedAt:null});
  });
+}
+/**
+ * @description Publish a paused or failed run's next attempt exactly as Go on does: its last attempt's frozen input with the next
+ * number, so a Go on whose answer was lost (its work on the run's own ticket) is named by the very bytes it started.
+ * @param {string} dir @param {string} id @returns {number} The next attempt's number.
+ */
+function publishNext(dir,id){
+ const last=get(dir,id).attempts.at(-1),{requestDigest,...bound}=snapshot(dir,id,last.n),next={...bound,attempt:last.n+1};
+ publish(dir,id,{...next,requestDigest:queue.jsonDigest(next)});
+ return last.n+1;
 }
 /**
  * @description One attempt's input exactly as approved, refused when the file or its digest changed.
@@ -200,10 +273,21 @@ function snapshot(dir,id,n){
 function update(dir,id,patch,now=Date.now()){
  if(Object.keys(patch).some(key=>!PATCH.includes(key)))fail('invalid_run_update','Unsupported assisted application update.');
  if(patch.status&&!STATUSES.has(patch.status))fail('invalid_run_update','Unsupported assisted application state.');
+ if('heldFor' in patch&&patch.heldFor!==null&&!(typeof patch.heldFor?.at==='string'&&typeof patch.heldFor.question==='string'&&Object.keys(patch.heldFor).length===2))
+  fail('invalid_run_update','Unsupported assisted application hold.');
+ if('lostWork' in patch&&patch.lostWork!==true)fail('invalid_run_update','Unsupported assisted application work.');
+ if('stoppedByYou' in patch&&patch.stoppedByYou!==null&&!(typeof patch.stoppedByYou?.at==='string'&&Object.keys(patch.stoppedByYou).length===1))
+  fail('invalid_run_update','Unsupported assisted application stop.');
+ if('postingNote' in patch&&patch.postingNote!==null&&typeof patch.postingNote!=='string')
+  fail('invalid_run_update','Unsupported assisted application posting note.');
+ if('lastSeen' in patch&&!validSeen(patch.lastSeen))
+  fail('invalid_run_update','Unsupported assisted application page summary.');
  return mutate(dir,id,run=>{
   if(['submitted','stopped'].includes(run.status)&&patch.status&&patch.status!==run.status)fail('run_finished','This application has ended.');
   if(patch.nativeTicketId&&(!ID.test(patch.nativeTicketId)||run.nativeTicketId&&run.nativeTicketId!==patch.nativeTicketId))fail('native_binding_changed','The application’s ticket changed.');
-  const {attemptWork,...rest}=patch;
+  const {attemptWork,postingNote,lastSeen,...rest}=patch;
+  if('postingNote' in patch)applyPostingNote(run,noteOf(postingNote));
+  if('lastSeen' in patch){if(lastSeen===null)delete run.lastSeen;else run.lastSeen=lastSeen;}
   if(attemptWork){const attempt=run.attempts.find(item=>item.n===attemptWork.n);if(!attempt||attempt.workId&&attempt.workId!==attemptWork.workId||!ID.test(attemptWork.workId||''))
    fail('native_binding_changed','The application’s work reference changed.');attempt.workId=attemptWork.workId;attempt.startedAt=attempt.startedAt||new Date(now).toISOString();}
   Object.assign(run,rest);
@@ -221,11 +305,13 @@ const newestFirst=(a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt));
  * copy first when both hold one. An archive file that cannot be read is logged and the record's runs are listed.
  * @param {string} dir @param {number} postingId @param {object} log The caller's log. @returns {object[]}
  */
-function listed(dir,postingId,log){
- const own=Object.values(read(dir).runs).filter(run=>run.postingId===postingId),seen=new Set(own.map(run=>run.id));
+function listed(dir,postingId,log,{strict=false,state=null}={}){
+ // state (1.82.3): apply-runs.json as a caller already read it, so one read serves many jobs.
+ const own=Object.values((state||read(dir)).runs).filter(run=>run.postingId===postingId),seen=new Set(own.map(run=>run.id));
  let old=[];
  try{old=archive.forJob(dir,postingId,{valid:validRun}).filter(run=>!seen.has(run.id));}
- catch(error){log.error({err:error,postingId},'apply runs archive of a job unreadable; its runs are listed without it');}
+ // strict (1.82.2): a caller that must not decide without the archive (how the person last approved Submit) is told instead.
+ catch(error){if(strict)throw error;log.error({err:error,postingId},'apply runs archive of a job unreadable; its runs are listed without it');}
  return own.concat(old).sort(newestFirst);
 }
 /**
@@ -252,4 +338,4 @@ function find(dir,id,log){
  if(!run)fail('run_not_found','This assisted application was not found.',404);
  return run;
 }
-module.exports={HOLDING,REPLACED,KEEP_RUNS,KEEP_TO,MAX_RUNS,replaceable,read,get,find,listed,recent,approve,publish,snapshot,update,publicRun};
+module.exports={HOLDING,REPLACED,KEEP_RUNS,KEEP_TO,MAX_RUNS,replaceable,stillOpen,pressedSubmit,changedAt,read,get,find,listed,recent,assertCanApprove,approve,checkInputBytes,publish,publishNext,snapshot,update,publicRun};

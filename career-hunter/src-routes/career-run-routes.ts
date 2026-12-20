@@ -108,6 +108,20 @@ function corpusFreshAt(userSub: string): string | null {
   } finally { db.close(); }
 }
 
+/** The kernel's closed causes of a failed pull (crates/oshald career_ingest_runs.rs CAUSES). */
+const PULL_CAUSES = new Set(['page_reader_deadline', 'no_readable_sources', 'ran_past_ceiling', 'interrupted', 'engine_failed']);
+
+/** The kernel's failure counts since the last publication: closed numbers and a closed cause, or null. */
+function pullFailures(raw: unknown, instant: (value: unknown) => string | null): Record<string, unknown> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const data = raw as Record<string, unknown>;
+  const count = (value: unknown): number => Number.isSafeInteger(value) && Number(value) >= 0 ? Number(value) : 0;
+  if (!Number.isSafeInteger(data.sincePublication)) return null;
+  return { sincePublication: count(data.sincePublication), nights: count(data.nights), complete: data.complete !== false,
+    lastFinishedAt: instant(data.lastFinishedAt),
+    lastCause: data.lastCause == null ? null : PULL_CAUSES.has(String(data.lastCause)) ? String(data.lastCause) : 'unknown' };
+}
+
 /** Project only the kernel's safe operational fields, never operator errors or paths. */
 function nativeCorpusObservation(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -138,6 +152,7 @@ function nativeCorpusObservation(value: unknown): Record<string, unknown> | null
     counts: counts(publication.counts, ['new', 'refreshed', 'closed']),
     sources: counts(publication.sources, ['confirmed', 'unconfirmed']),
   } : null;
+  out.failures = pullFailures(data.failures, instant);
   return out;
 }
 
@@ -147,7 +162,7 @@ async function getRefresh(ctx: AppContext, req: Request, res: Response): Promise
   if (process.env.OSHAL_EGRESS === 'kernel') {
     const base = { running: null, corpusFreshAt: null, lastCompletedAt: null,
       observationAvailable: false, status: 'unavailable',
-      manualRefreshAvailable: false, refreshMode: 'installation-managed' };
+      manualRefreshAvailable: false, careerAdministrator: isCareerAdmin(userSub), refreshMode: 'installation-managed' };
     const native = ctx as unknown as { intent?: (name: string, input: object) => Promise<unknown> };
     try {
       const observed = native.intent ? nativeCorpusObservation(await native.intent('career.corpus_status', {})) : null;

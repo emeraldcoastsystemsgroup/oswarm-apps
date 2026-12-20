@@ -5,6 +5,8 @@ import { Router, type Request, type RequestHandler, type Response } from 'expres
 import { createChildLogger } from '@/shared/logger';
 import { AeroEngineAdapter, AeroEngineError, type AeroEngineAdapterOptions } from './engine-adapter';
 import type { NativeExchange } from './engine-channel';
+import { hashExportArtifacts } from './floater-record';
+import { mountCertificationRoutes } from './build-certification';
 
 const logger = createChildLogger({ module: 'aero-lab-routes' });
 
@@ -573,6 +575,7 @@ export function createAeroLabRoutes(arg: AeroLabRouteOpts | Record<string, unkno
   router.get('/app', serveFile(surfaceHtml(appPackageDir, 'aero-lab.html')));
   router.get('/geometry.js', serveFile(surfaceHtml(appPackageDir, 'aero-lab-geometry.js')));
   router.get('/app.js', serveFile(surfaceHtml(appPackageDir, 'aero-lab.js')));
+  router.get('/cert-ui.js', serveFile(surfaceHtml(appPackageDir, 'aero-cert-ui.js')));
 
   /** GET /capabilities — honest presence + per-module flags. 200 even when absent: the
    * surface's first paint renders these flags; absence is data, not an error. */
@@ -646,8 +649,10 @@ export function createAeroLabRoutes(arg: AeroLabRouteOpts | Record<string, unkno
             res.status(500).json({ error: 'engine export returned no files' });
             return;
           }
-          exports.set(exportId, { dir: path.join(adapter.workDir, 'exports', exportId), files });
-          res.json({ exportId, files });
+          const exportDir = path.join(adapter.workDir, 'exports', exportId);
+          exports.set(exportId, { dir: exportDir, files });
+          const manifest = hashExportArtifacts(exportDir, files);
+          res.json({ exportId, files, design: v.design, ...manifest });
           return;
         }
         res.json(result);
@@ -690,6 +695,7 @@ export function createAeroLabRoutes(arg: AeroLabRouteOpts | Record<string, unkno
 
   /** POST /export {design} — generate the build package; files download individually. */
   router.post('/export', (req: Request, res: Response) => runEngine('export', req, res));
+  mountCertificationRoutes(router, { adapter, engineErrorTo });
 
   /** GET /export/:exportId/:file — stream one recorded file. `:file` is validated
    * against the export's recorded list — never path-joined raw (§2a). */

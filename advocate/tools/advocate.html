@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Business Advocate</title>
+  <link rel="stylesheet" href="/api/advocate/ui/advocate.css">
+  <script type="module" src="/api/advocate/ui/advocate.js"></script>
+</head>
+<body>
+  <a class="skip-link" id="skip-advocate" href="#main-content">Skip to main content</a>
+  <header class="topbar">
+    <div>
+      <h1>Business Advocate</h1>
+      <p class="subtitle">Goal-keeping loop · Hard $0 autonomous spend · Owner gates</p>
+    </div>
+    <div class="actions">
+      <select id="charter-select" class="ctrl" aria-label="Active charter" hidden></select>
+      <button type="button" class="btn btn-secondary" id="btn-new-charter">New Charter</button>
+      <button type="button" class="btn btn-secondary" id="btn-seed">Seed Sample Charter</button>
+      <button type="button" class="btn btn-secondary" id="btn-cycle">Run Wake Cycle</button>
+      <button type="button" class="btn" id="btn-report">Generate Report</button>
+      <a class="btn btn-secondary" id="btn-export-csv" href="#" hidden>Export Briefs CSV</a>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <p id="status-banner" role="status" aria-live="polite" class="status-banner" hidden></p>
+
+    <section id="new-charter-panel" class="form-card" aria-labelledby="new-charter-heading" hidden>
+      <h2 id="new-charter-heading">Create custom charter</h2>
+      <p class="subtitle">Autonomous spend cap is fixed at $0.00. Every gate and dollar requires owner approval.</p>
+      <form id="new-charter-form" class="stack">
+        <label class="field"><span>Charter title</span><input id="nc-title" required maxlength="160" placeholder="Regional Service Launch"></label>
+        <label class="field"><span>Goal statement</span><textarea id="nc-goal" rows="2" required maxlength="1200" placeholder="Reach profitable recurring operations with verified books and $0 autonomous spend."></textarea></label>
+        <label class="field"><span>Stage gates (optional, one per line: Name | Exit criterion)</span><textarea id="nc-gates" rows="3" placeholder="Scope & Discovery | Problem & constraints documented&#10;Build & Proof | Staging verification recorded"></textarea></label>
+        <div class="actions">
+          <label class="chk"><input type="checkbox" id="nc-confirm" required> Confirm creating charter ($0 spend cap)</label>
+          <button type="submit" class="btn" id="nc-submit">Create Charter</button>
+          <button type="button" class="btn btn-secondary" id="nc-cancel">Cancel</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="summary-strip" id="portfolio-summary" aria-label="Portfolio summary" hidden>
+      <div class="summary-cards" id="portfolio-summary-cards"></div>
+      <div class="actions">
+        <a class="btn btn-secondary" id="btn-export-charters-csv" href="/api/advocate/exports/charters?format=csv">Export Charters CSV</a>
+        <a class="btn btn-secondary" id="btn-export-charters-json" href="/api/advocate/exports/charters?format=json">Export Charters JSON</a>
+        <a class="btn btn-secondary" id="btn-export-charters-md" href="/api/advocate/exports/charters?format=md">Brief (.md)</a>
+      </div>
+    </section>
+
+    <section class="charter-head" id="charter-head"></section>
+
+    <div class="tabs">
+      <div class="tablist" role="tablist" aria-label="Advocate sections">
+        <button type="button" role="tab" id="tab-briefs" aria-selected="true" data-panel="panel-briefs">Pending Briefs</button>
+        <button type="button" role="tab" id="tab-gates" aria-selected="false" data-panel="panel-gates">Gates</button>
+        <button type="button" role="tab" id="tab-workspace" aria-selected="false" data-panel="panel-workspace">Workspace</button>
+        <button type="button" role="tab" id="tab-reports" aria-selected="false" data-panel="panel-reports">Reports &amp; Cycles</button>
+      </div>
+
+      <section id="panel-briefs" role="tabpanel" aria-labelledby="tab-briefs" tabindex="0">
+        <div class="panel-inner">
+          <div class="section-bar">
+            <h2 class="section-title">Spend &amp; decision briefs</h2>
+            <button type="button" class="btn btn-secondary" id="btn-toggle-brief-form">Queue Brief</button>
+          </div>
+          <form id="brief-form" class="form-card stack" hidden>
+            <div class="field-row">
+              <label class="field"><span>Kind</span><select id="bf-kind"><option value="spend">Spend</option><option value="decision">Decision</option><option value="gate_review">Gate review</option></select></label>
+              <label class="field grow"><span>Title</span><input id="bf-title" required maxlength="200" placeholder="Register domain name"></label>
+              <label class="field"><span>One-time ($)</span><input id="bf-onetime" type="number" min="0" step="0.01" value="0"></label>
+              <label class="field"><span>Monthly ($)</span><input id="bf-monthly" type="number" min="0" step="0.01" value="0"></label>
+            </div>
+            <label class="field"><span>Unbiased recommendation</span><textarea id="bf-rec" rows="2" required maxlength="1500" placeholder="Compare costs and tradeoffs clearly for owner approval."></textarea></label>
+            <div class="actions">
+              <label class="chk"><input type="checkbox" id="bf-confirm" required> Queue as pending owner approval</label>
+              <button type="submit" class="btn">Submit Brief</button>
+            </div>
+          </form>
+          <div id="briefs-list"></div>
+        </div>
+      </section>
+
+      <section id="panel-gates" role="tabpanel" aria-labelledby="tab-gates" hidden>
+        <div class="panel-inner" id="gates-list"></div>
+      </section>
+
+      <section id="panel-workspace" role="tabpanel" aria-labelledby="tab-workspace" hidden>
+        <div class="panel-inner stack">
+          <form id="workspace-form" class="form-card stack">
+            <h2 class="section-title">Add workspace item</h2>
+            <div class="field-row">
+              <label class="field"><span>Kind</span><select id="ws-kind"><option value="evidence">Evidence</option><option value="task">Task</option><option value="blocker">Blocker</option><option value="note">Note</option></select></label>
+              <label class="field"><span>Gate</span><select id="ws-gate"></select></label>
+              <label class="field grow"><span>Exit criterion (optional)</span><input id="ws-criterion" list="ws-criteria-list" maxlength="200" placeholder="Matches gate exit criterion"></label>
+              <datalist id="ws-criteria-list"></datalist>
+            </div>
+            <div class="field-row">
+              <label class="field grow"><span>Title</span><input id="ws-title" required maxlength="200" placeholder="Staging verification passed"></label>
+              <label class="field grow"><span>Detail (optional)</span><input id="ws-detail" maxlength="1500" placeholder="Link or summary of verification"></label>
+            </div>
+            <div class="actions">
+              <label class="chk"><input type="checkbox" id="ws-confirm" required> Confirm adding workspace record</label>
+              <button type="submit" class="btn">Add Item</button>
+            </div>
+          </form>
+
+          <div class="filter-bar" role="search" aria-label="Filter and export workspace items">
+            <div class="chip-row" id="ws-kind-chips" role="group" aria-label="Filter workspace by kind"></div>
+            <div class="field-row">
+              <label class="field grow"><span>Search workspace</span><input id="ws-filter-q" type="search" maxlength="120" placeholder="Filter by title, criterion, or detail"></label>
+              <label class="field"><span>Kind</span><select id="ws-filter-kind"><option value="">All kinds</option><option value="evidence">Evidence</option><option value="task">Task</option><option value="blocker">Blocker</option><option value="note">Note</option></select></label>
+              <label class="field"><span>Status</span><select id="ws-filter-status"><option value="">All statuses</option><option value="open">Open</option><option value="in_progress">In progress</option><option value="done">Done</option><option value="blocked">Blocked</option></select></label>
+            </div>
+            <div class="section-bar">
+              <span id="ws-filter-count" class="subtitle" aria-live="polite"></span>
+              <div class="actions">
+                <a class="btn btn-secondary" id="btn-export-ws-csv" href="#">Export Workspace CSV</a>
+                <a class="btn btn-secondary" id="btn-export-ws-json" href="#">Export Workspace JSON</a>
+                <a class="btn btn-secondary" id="btn-export-ws-md" href="#">Brief (.md)</a>
+              </div>
+            </div>
+            <div class="empty-bar" id="ws-empty-bar" role="status" aria-live="polite" hidden>
+              <span id="ws-empty-text">No workspace items match the current filters.</span>
+              <button type="button" class="btn btn-secondary" id="btn-ws-clear-filters">Clear filters</button>
+            </div>
+          </div>
+
+          <div tabindex="0" role="region" aria-label="Shared workspace items" class="table-wrapper">
+            <table>
+              <thead><tr><th>Kind</th><th>Title</th><th>Exit Criterion</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody id="workspace-body"></tbody>
+            </table>
+          </div>
+
+          <section class="form-card stack" aria-label="Swarm resource and fix requests">
+            <h2 class="section-title">Swarm requests</h2>
+            <form id="request-form" class="stack">
+              <div class="field-row">
+                <label class="field"><span>Kind</span><select id="rq-kind"><option value="resource">Resource</option><option value="fix">Fix</option><option value="capability">Capability</option><option value="bot">Bot</option></select></label>
+                <label class="field"><span>Priority</span><select id="rq-priority"><option value="normal">Normal</option><option value="high">High</option><option value="low">Low</option></select></label>
+                <label class="field grow"><span>Title</span><input id="rq-title" required maxlength="200" placeholder="Need staging webhook verification"></label>
+              </div>
+              <label class="field"><span>Detail</span><input id="rq-detail" required maxlength="1500" placeholder="Describe what is blocked and what evidence unblocks it."></label>
+              <div class="actions">
+                <label class="chk"><input type="checkbox" id="rq-confirm" required> Confirm logging Swarm request</label>
+                <button type="submit" class="btn btn-secondary">Log Request</button>
+              </div>
+            </form>
+            <ul id="requests-list" class="plain-list"></ul>
+          </section>
+        </div>
+      </section>
+
+      <section id="panel-reports" role="tabpanel" aria-labelledby="tab-reports" hidden>
+        <div class="panel-inner" id="reports-list"></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

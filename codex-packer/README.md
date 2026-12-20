@@ -13,6 +13,8 @@ drafts `<name>/oshal-app.yaml` and `<name>/personas/<name>.yaml`.
   preview and install it from App Loader (which shows its permissions first).
 - Drafted bots reason over what their ticket or conversation gives them; they cannot run commands
   or hold credentials.
+- **1.3.3:** The native Bot Forge workspace (`/api/codex-packer/app`) uses pure DOM rendering (zero `innerHTML`, zero client blob URLs), adds a filterable **Starter Blueprints** gallery with 1-click Load into the editor and OIDC-authenticated native attachment exports (`GET`/`HEAD /api/codex-packer/blueprints/summary`, `/blueprints/export.csv`, `/blueprints/export.json` with `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, and RFC 4180 formula neutralization), and adds search and `Live`/`Draft` status filtering on **Your Authored Bots**. Proven by `tests/forge-exports.test.cjs` and `tests/forge-exports-browser.test.cjs`.
+- **1.3.4:** Added OIDC-authenticated Markdown brief attachment export (`GET`/`HEAD /api/codex-packer/blueprints/export.md`, `bot-forge-blueprints.md`, `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, exact `Content-Length`), full 7-header caller-override refusal, array query rejection, token scrubbing (`scrubForgeText`), keyboard skip-to-editor link (`#skipForge`), clickable approval summary chips (`#blueprint-approval-chips`), and native **Brief (.md)** link (`#blueprints-export-md`). Proven by `tests/forge-brief-browser.test.cjs`.
 
 <!-- oshal-rating:start -->
 ## Models and requirements

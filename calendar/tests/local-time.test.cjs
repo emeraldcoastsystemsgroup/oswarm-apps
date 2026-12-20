@@ -20,10 +20,13 @@ function load(file, deps) {
 }
 const logger = { createChildLogger: () => ({ error() {}, info() {}, warn() {} }) };
 const time = load('event-time.js', {});
+const ical = load('ical-export.js', {});
+const freeSlots = load('free-slots.js', {});
+const agendaSummary = load('agenda-summary.js', { './free-slots': freeSlots });
 const sync = load('sync.js', { express, '@/shared/logger': logger });
 const google = load('google-events.js', { express, crypto: require('node:crypto'), '@/shared/logger': logger, './event-time': time });
 const live = load('google-live.js', { '@/shared/logger': logger, './google-events': google, './event-time': time, './sync': sync });
-const own = load('own-events.js', { express, crypto: require('node:crypto'), '@/shared/logger': logger, './event-time': time, './google-live': live });
+const own = load('own-events.js', { express, crypto: require('node:crypto'), '@/shared/logger': logger, './event-time': time, './google-live': live, './ical-export': ical, './free-slots': freeSlots, './agenda-summary': agendaSummary });
 const summary = load('home-summary.js', { express, '@/shared/logger': logger, './own-events': own, './google-live': live, './event-time': time });
 
 /** One person's calendar_own_events rows, answering exactly the statements the routes send. */
@@ -55,7 +58,7 @@ async function serve(p) {
   app.use(express.json());
   app.use((req, _res, next) => { req.oidc = { user: { sub: 'sweep10-person' }, isAuthenticated: () => true }; next(); });
   app.get('/api/calendar/review', (_req, res) => res.sendFile(path.join(ROOT, 'tools', 'review.html')));
-  app.get(['/api/calendar/review/calendar-workspace.mjs', '/api/calendar/review/calendar-event-view.mjs', '/api/calendar/review/calendar-workspace.css'], (req, res) => res.sendFile(path.join(ROOT, 'tools', path.basename(req.path))));
+  app.get(['/api/calendar/review/calendar-workspace.mjs', '/api/calendar/review/calendar-event-view.mjs', '/api/calendar/review/calendar-free-slots.mjs', '/api/calendar/review/calendar-summary-dialog.mjs', '/api/calendar/review/calendar-workspace.css'], (req, res) => res.sendFile(path.join(ROOT, 'tools', path.basename(req.path))));
   app.use('/api/calendar/events', own.createOwnEventsRoutes({ pool: p }));
   app.use('/api/calendar/home-summary', summary.createHomeSummaryRoutes({ pool: p }));
   app.get('/api/calendar/meeting-briefs', (_req, res) => res.json({ briefs: [] }));

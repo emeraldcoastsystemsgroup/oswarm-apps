@@ -157,6 +157,7 @@ cases:
       - On a phone the list starts within the top 30% of the screen (it was 264 px, 29%) and the one-line explanation is not drawn; the note and both tabs still show.
       - Nothing scrolls sideways and nothing to tap is under the floating Jarvis button at the end; the desktop keeps the explanation.
       - The only write on open is taking printed documents in (refused in the fixture); no page error.
+      - At 412x915 both tabs, input.title-edit and Approve/Reject actions are each at least 44px tall with zero horizontal overflow.
     prerequisites:
       - runner:node-test
       - runtime:store-pinned-toolchain
@@ -214,4 +215,32 @@ cases:
       cleanup: Close both browser sessions and retire the database, session journal, and loopback inference process.
     limits:
       timeoutMs: 125000
+    installation: never
+  - id: inbox-export
+    name: Owner-scoped Print Inbox summary, filtering, and formula-safe CSV export
+    purpose: Verify compiled GET/HEAD /documents/summary and GET/HEAD /documents/export.csv routes, query filter validation, owner isolation, RFC-4180 formula neutralization, authorization.yaml bindings, and desktop (1440x900) + phone (412x915) Chromium filter/export UX.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/print-export.test.cjs
+        - tests/print-export-browser.test.cjs
+    expected:
+      - Unauthenticated callers receive 401 with private, no-store, invalid/unknown/array query filters and all 6 caller-override headers receive 400.
+      - GET/HEAD /documents/summary returns schema oshal.print-ingest.summary.v1 owner-scoped totals with Cache-Control private, no-store, X-Content-Type-Options nosniff, X-Export-Count, and Content-Length.
+      - GET/HEAD /documents/export.csv and /documents/export.json stream NUL/whitespace-safe RFC-4180 CSV and credential-free schema oshal.print-ingest.documents.v1 JSON attachments with Content-Disposition attachment, private, no-store, X-Content-Type-Options nosniff, and X-Export-Count.
+      - authorization.yaml binds all seven export and UI module endpoints to app.open and intake.read without widening permissions.
+      - Print Inbox in Chromium at 1440x900 and 412x915 renders skip-link, pure-DOM summary chips, live source/search filters, Clear filters + Escape-to-clear, and native CSV/JSON links with >= 44px phone touch targets, zero overflow, and zero console errors.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+      - fixture:store-toolchain
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close headless Chromium contexts and local loopback fixture server cleanly.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
     installation: never

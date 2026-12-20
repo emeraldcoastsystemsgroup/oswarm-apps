@@ -48,9 +48,16 @@ function serveStudioAsset(pkgDir, toolsDir, req, res) {
 function sendBlobWithRange(req, res, blob, mimeType) {
   const buf = blob.data;
   const total = buf.length;
-  res.setHeader('Content-Type', mimeType || blob.mimeType || 'audio/wav');
+  const resolvedMime = mimeType || blob.mimeType || 'audio/wav';
+  res.setHeader('Content-Type', resolvedMime);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Accept-Ranges', 'bytes');
   res.setHeader('Cache-Control', 'private, max-age=3600');
+  if (req.query?.download === '1') {
+    const ext = resolvedMime === 'audio/mpeg' ? 'mp3' : 'wav';
+    res.setHeader('Content-Disposition', `attachment; filename="audio-master.${ext}"`);
+    res.setHeader('Cache-Control', 'no-store');
+  }
   const rangeHeader = req.headers?.range;
   if (typeof rangeHeader === 'string' && rangeHeader.startsWith('bytes=')) {
     const [startStr, endStr] = rangeHeader.slice(6).split('-');

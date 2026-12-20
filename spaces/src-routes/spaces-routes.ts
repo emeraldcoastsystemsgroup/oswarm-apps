@@ -31,6 +31,7 @@ import { insertCliToken } from '@/app/routes/cli-token-routes';
 import { buildEmbodiedScene, sceneOptionsFromQuery, sceneSourcePage, EMBODIED_SCENE_TYPE } from './embodied-scene';
 import { createGatedDiskStorage, importTooLargeBody, ImportTooLargeError } from './import-upload-gate';
 import { createNativeCaptureRoutes, nativeCaptureRoot } from './native-capture-routes';
+import { mountScanCatalogRoutes } from './scan-catalog-export';
 
 const logger = createChildLogger({ module: 'spaces-routes' });
 
@@ -480,6 +481,15 @@ export function createSpacesRoutes(ctx: AppContext): Router {
       logger.error({ err }, 'list scans failed');
       res.status(500).json({ error: 'failed to list scans' });
     }
+  });
+
+  mountScanCatalogRoutes(router, {
+    resolveCaller: (req) => callerSub(req),
+    listScans: async (sub) => (await service.listScans(sub)) as unknown as Record<string, unknown>[],
+    onError: (err, res, kind) => {
+      logger.error({ err, kind }, 'export scans failed');
+      res.status(500).json({ error: 'failed to export scans' });
+    },
   });
 
   router.get('/scans/:id', async (req: Request, res: Response) => {

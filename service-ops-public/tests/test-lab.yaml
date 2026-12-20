@@ -1,0 +1,29 @@
+version: 1
+cases:
+  - id: service-ops-public-routes
+    name: Public quote links refuse bad tokens and escape what they show
+    purpose: >-
+      Load the public route module with a stand-in pool: a malformed token answers 404 and a quote title holding markup is shown escaped, never as markup.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/public-routes.test.cjs] }
+    expected:
+      - 'A token that is not 64 characters answers 404.'
+      - 'A valid token answers 200 and a script tag in the title appears only as escaped text.'
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: service-ops-public-surface-browser
+    name: Customer quote, invoice, and visit-report Playwright verification
+    purpose: Render all three anonymous token views in headless Chromium at 1440x900 desktop and 412x915 phone.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/public-surface-browser.test.cjs] }
+    expected:
+      - 'Untrusted markup renders escaped with zero script elements and zero console/page errors.'
+      - 'Native Download JSON link meets >= 44px height with zero horizontal overflow at 1440x900 and 412x915.'
+    prerequisites: [runner:node-test, runner:playwright]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000, maxMemoryMb: 512 }
+    installation: never

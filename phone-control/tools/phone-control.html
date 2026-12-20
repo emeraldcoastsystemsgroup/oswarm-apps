@@ -36,6 +36,20 @@
             <input id="deviceSearch" type="search" placeholder="Device or program name" autocomplete="off" />
             <button id="deviceSearchClear" class="pc-tertiary-btn" type="button" aria-label="Clear device search" hidden>Clear</button>
           </div>
+          <div class="pc-overview-tools">
+            <select id="deviceStatusFilter" aria-label="Filter devices by state">
+              <option value="">All states</option>
+              <option value="connected">Connected</option>
+              <option value="offline">Not connected</option>
+              <option value="control-on">Control on</option>
+              <option value="control-off">Control off</option>
+            </select>
+            <a id="exportDevicesCsv" class="ks-btn pc-export-link" href="/api/phone-control/exports/devices.csv">Export devices CSV</a>
+            <a id="exportDevicesJson" class="ks-btn pc-export-link" href="/api/phone-control/exports/devices.json">Export devices JSON</a>
+            <a id="exportHistoryCsv" class="ks-btn pc-export-link" href="/api/phone-control/exports/history.csv">Export history CSV</a>
+            <a id="exportHistoryJson" class="ks-btn pc-export-link" href="/api/phone-control/exports/history.json">Export history JSON</a>
+          </div>
+          <div id="deviceSummaryChips" class="pc-summary-chips" role="status" aria-live="polite"></div>
           <p id="deviceSearchStatus" class="ks-help" role="status" aria-live="polite"></p>
         </div>
         <h2 class="pc-rail-title">Computers</h2>

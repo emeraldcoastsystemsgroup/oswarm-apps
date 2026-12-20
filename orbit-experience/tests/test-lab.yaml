@@ -94,3 +94,46 @@ cases:
       timeoutMs: 90000
       maxMemoryMb: 512
     installation: never
+  - id: experience-hardening
+    name: Orbit fail-closed authorization, HTTP security headers, and catalog closure
+    purpose: Verify authorizeExperienceAccess, createExperienceRoutes port checks, GET/HEAD private no-store + nosniff asset headers, <= 256 bindings.http ceiling, and role closure.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/experience-hardening.test.cjs
+    expected:
+      - Malformed or non-own authorization inputs and missing activation ports fail closed.
+      - Declared GET/HEAD assets emit private no-store + nosniff; undeclared paths and POST return 404.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 128
+    installation: never
+  - id: experience-surface-browser
+    name: Orbit desktop and phone Playwright surface verification
+    purpose: Render Orbit assets served by compiled experience.js in headless Chromium at 1440x900 and 412x915.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/experience-surface-browser.test.cjs
+    expected:
+      - Desktop 1440x900 and phone 412x915 render with zero overflow and zero console/page errors.
+      - Phone interactive controls meet >= 44px touch targets and >= 16px input font size.
+    prerequisites:
+      - runner:node-test
+      - runner:playwright
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never

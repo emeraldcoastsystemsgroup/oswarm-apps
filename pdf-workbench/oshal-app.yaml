@@ -4,7 +4,7 @@ displayName: PDF Workbench
 description: >-
   Select and edit actual PDF text, images and shapes in a shared document workspace. Owned
   source assets, page organization, forms, annotations, history and native PDF exports.
-version: 0.4.8
+version: 0.4.12
 runtime: process
 lastingStorage: true
 status: active
@@ -937,6 +937,101 @@ tools:
       - pdf
       - document
       - navigation
+    skills:
+      - pdf-editing
+    tags:
+      - route-backed
+  - name: pdf-search-text
+    displayName: Search PDF text
+    type: api
+    category: creative
+    description: >-
+      Search selectable text across all pages of an owned PDF document and return bounded match
+      excerpts, 1-based page numbers, and guarded page-jump links.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/pdf-workbench/documents/{input.id}/search?q={input.q}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        q:
+          type: string
+          minLength: 1
+          maxLength: 128
+        caseSensitive:
+          type: boolean
+        wholeWord:
+          type: boolean
+        revision:
+          type: integer
+          minimum: 1
+          maximum: 100
+      required:
+        - id
+        - q
+    usageInstructions: >-
+      Search an owned PDF's selectable text across every page without reading page text chunk by chunk.
+      Returns totalMatches, matchedPages, and bounded excerpts with 1-based page numbers and openUrl links.
+    routingTags:
+      - pdf
+      - document
+      - search
+    skills:
+      - pdf-editing
+    tags:
+      - route-backed
+  - name: pdf-annotations-summary
+    displayName: Summarize PDF annotations
+    type: api
+    category: creative
+    description: >-
+      Return a credential-free summary of an owned PDF document's annotations grouped by kind and
+      page, with optional kind and text filters.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/pdf-workbench/documents/{input.id}/annotations/summary
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        kind:
+          type: string
+          enum:
+            - text
+            - highlight
+            - underline
+            - strikethrough
+            - ink
+        q:
+          type: string
+          minLength: 1
+          maxLength: 128
+        revision:
+          type: integer
+          minimum: 1
+          maximum: 100
+      required:
+        - id
+    usageInstructions: >-
+      Summarize an owned PDF's notes, highlights, underlines, strikethroughs, and ink strokes
+      grouped by kind and 1-based page number without reading individual annotation parts one by one.
+    routingTags:
+      - pdf
+      - document
+      - annotations
     skills:
       - pdf-editing
     tags:

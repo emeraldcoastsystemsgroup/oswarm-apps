@@ -65,15 +65,29 @@ const employersOf=list=>[...new Set((Array.isArray(list)?list:[]).filter(key=>ty
 function answerOf(item){
  const out={id:item.id,text:clean(item.text,MAX_TEXT),type:clean(item.type,40),value:clean(item.value,MAX_VALUE),source:SOURCES.has(item.source)?item.source:'settings',savedAt:clean(item.savedAt,40),
   ...(KEY.test(item.key||'')?{key:item.key}:{}),...(alsoOf(item).length?{also:alsoOf(item)}:{}),...(jobsOf(item.jobs).length?{jobs:jobsOf(item.jobs)}:{}),
-  ...(employersOf(item.employers).length?{employers:employersOf(item.employers)}:{})};
+  ...(employersOf(item.employers).length?{employers:employersOf(item.employers)}:{}),...(item.widened===true?{widened:true}:{})};
  return {...out,scope:require('./career-answers-meaning').scopeOf(out)};
+}
+/** A work-history date box: one role's start or end month or year, never one answer for every role. */
+const HISTORY_BOX=/^(?:start|end|from|to)(?:\s+date)?\s+(?:month|year)$/i;
+/** @description Whether a kept answer answers a work-history date box, which no kept answer may. @param {object} item @returns {boolean} */
+const historyBox=item=>HISTORY_BOX.test(clean(item?.text,MAX_TEXT));
+/** @description Which forms a kept answer goes to now, and whether the person may widen it. */
+function reachOf(item,auto){
+ const written=require('./career-apply-written'),own=written.jobOwn(item)&&!written.widened(item);
+ // A check is never typed on a form (career-apply-packet.js answers), whatever the entry says.
+ if(require('./career-answers-check').isCheck(item.text))return {keptFor:'never',widenable:false};
+ const jobs=own||written.writtenAnswer(item)&&!auto,widenable=own&&!written.payAnswer(item)&&!written.writtenAnswer(item);
+ return {keptFor:jobs?'jobs':item.scope==='employer'&&(item.employers||[]).length?'employers':'every',widenable};
 }
 function read(dir){
  const {raw,text}=load(dir),standing={},revision=revisionOf(text),last=lastSave(dir),flags=flagsOf.read(raw);
  for(const [key,field] of STANDING){const value=raw[field];standing[key]=typeof value==='boolean'?(value?'Yes':'No'):clean(value,MAX_VALUE);}
- const answers=(Array.isArray(raw.answers)?raw.answers:[]).filter(item=>ID.test(item?.id||'')&&clean(item.text,MAX_TEXT)&&clean(item.value,MAX_VALUE)).map(answerOf);
+ const auto=raw.written_answers?.auto===true;
+ const answers=(Array.isArray(raw.answers)?raw.answers:[]).filter(item=>ID.test(item?.id||'')&&clean(item.text,MAX_TEXT)&&clean(item.value,MAX_VALUE)&&!historyBox(item)).map(answerOf)
+  .map(item=>({...item,...reachOf(item,auto)}));
  const attest=Object.fromEntries(ATTEST.map(([key,field])=>[key,raw.attest?.[field]===true]));
- return {revision,standing,answers,attest,flags,help:helpOf.read(raw),written:{auto:raw.written_answers?.auto===true},applyForMe:forMe.read(raw),paused:paused.read(raw),undo:last?.after===revision?last.before:null};
+ return {revision,standing,answers,attest,flags,help:helpOf.read(raw),written:{auto},applyForMe:forMe.read(raw),paused:paused.read(raw),undo:last?.after===revision?last.before:null};
 }
 function writeAtomic(file,bytes){
  const temp=file+'.'+crypto.randomUUID()+'.tmp';
@@ -94,6 +108,7 @@ function keepBackup(dir,before,after){
  for(const [name] of kept.slice(KEEP_BACKUPS))fs.unlinkSync(path.join(folder,name));
 }
 function save(dir,raw){
+ if(Array.isArray(raw.answers))raw.answers=raw.answers.filter(item=>!historyBox(item));
  const file=path.join(dir,FILE),bytes=JSON.stringify(raw,null,2)+'\n',before=load(dir).text;
  if(Buffer.byteLength(bytes)>MAX_BYTES)fail('answers_full','Saved answers are full. Remove some before keeping more.');
  keepBackup(dir,before,bytes);writeAtomic(file,bytes);
@@ -175,7 +190,7 @@ function keepOne(list,item){
  if(found&&Date.parse(found.savedAt)>Date.parse(at))return 0;
  const entry={id:item.questionId,text:clean(item.question,MAX_TEXT),type:found?.type||'',value,source:'card',savedAt:at,...(job.length?{jobs:job}:{}),...(place.length?{employers:place}:{})};
  // Other words are approved for this job and this employer alone.
- if(found){Object.assign(found,entry);if(!job.length)delete found.jobs;if(!place.length)delete found.employers;}else list.push(entry);
+ if(found){Object.assign(found,entry);if(!job.length)delete found.jobs;if(!place.length)delete found.employers;delete found.widened;}else list.push(entry);
  return 1;
 }
 /**
@@ -217,7 +232,8 @@ function saveReviewed(dir,{ids,text,value,key,source='review',jobs=[],employers=
  const approved=jobsOf([...earlier.flatMap(item=>jobsOf(item.jobs)),...jobsOf(jobs)]);
  const own=scopeOf({id:wanted[0],text:words,value:answer})==='employer';
  const places=own?employersOf([...earlier.flatMap(item=>employersOf(item.employers)),...(Array.isArray(employers)?employers:[]).map(employerOf).filter(Boolean)]):[];
- kept.push({id:wanted[0],text:words,type:'',value:answer,source,key,also:wanted.slice(1,1+MAX_ALSO),...(approved.length?{jobs:approved}:{}),...(places.length?{employers:places}:{}),savedAt:new Date().toISOString()});
+ const wide=earlier.some(item=>item.widened===true&&clean(item.text,MAX_TEXT)===words);
+ kept.push({id:wanted[0],text:words,type:'',value:answer,source,key,also:wanted.slice(1,1+MAX_ALSO),...(approved.length?{jobs:approved}:{}),...(places.length?{employers:places}:{}),...(wide?{widened:true}:{}),savedAt:new Date().toISOString()});
  if(kept.length>MAX_ANSWERS)fail('answers_full','Saved answers are full. Remove some before keeping more.');
  raw.answers=kept;return save(dir,raw);
 }
@@ -268,6 +284,38 @@ function attachJobs(dir,key,jobs){
 function setPaused(dir,revision,values){
  const raw=current(dir,revision);
  raw[paused.FIELD]=paused.change(paused.read(raw),values);return save(dir,raw);
+}
+/** @description Set Applications paused directly on the current file with backup. */
+function switchPaused(dir,values){
+ const {raw}=load(dir);
+ raw[paused.FIELD]=paused.change(paused.read(raw),values);save(dir,raw);
+ return paused.read(raw);
+}
+/** What widen() refuses, in the person's words. */
+const WIDEN_WORDS=Object.freeze({
+ check:'This question checks that a person is applying, so Career never uses an answer to it on another form.',
+ pay:'A pay answer is kept for the jobs you gave it for only, so Career never uses it on another form.',
+ written:'A written answer goes to the jobs you approved it for, unless Answer written questions without my review is on.',
+ plain:'This answer is already used on every form that asks these exact words.',
+ changed:'The words of this question changed since the page showed them. Read Saved answers again.',
+});
+/**
+ * @description Use one kept uncertain saved answer on every form that asks its exact words (explicit Saved answers press).
+ * @param {string} dir @param {string} revision @param {{id:string,text:string}} values @returns {object}
+ */
+function widen(dir,revision,values){
+ if(!values||typeof values!=='object'||Array.isArray(values)||Object.keys(values).sort().join()!=='id,text'||!ID.test(values.id||'')||typeof values.text!=='string')
+  fail('answers_invalid','Choose one saved answer and send the words the page showed.',400);
+ const raw=current(dir,revision),found=(Array.isArray(raw.answers)?raw.answers:[]).find(item=>item?.id===values.id);
+ if(!found)fail('answer_not_found','That answer is not saved.',404);
+ const words=clean(found.text,MAX_TEXT),written=require('./career-apply-written'),check=require('./career-answers-check');
+ if(words!==values.text)fail('answer_words_changed',WIDEN_WORDS.changed);
+ const kind=check.classOf(words),item={...found,text:words};
+ if(kind==='check')fail('check_never_widened',WIDEN_WORDS.check);
+ if(written.payAnswer(item))fail('pay_per_job',WIDEN_WORDS.pay);
+ if(written.writtenAnswer(item))fail('written_per_job',WIDEN_WORDS.written);
+ if(kind!=='uncertain')fail('already_every_form',WIDEN_WORDS.plain);
+ found.widened=true;return save(dir,raw);
 }
 /**
  * @description Undo: put the Saved answers back as they were before the last save, only while nothing changed after it.
@@ -321,4 +369,4 @@ const standingFacts=saved=>({heard:saved.standing.heard,phoneType:saved.standing
  disabilityStatus:saved.standing.disabilityStatus,citizenship:saved.standing.citizenship,gender:saved.standing.gender,
  hispanicLatino:saved.standing.hispanicLatino,race:saved.standing.race,
  mayContactEmployer:saved.standing.mayContactEmployer,missingDay:saved.standing.missingDay});
-module.exports={FILE,questionId,read,setStanding,addOwn,setAttest,setFlags,setHelp,setWritten,setApplyForMe,setPaused,saveReviewed,attachJobs,undo,remove,keep,standingFacts,employerOf};
+module.exports={FILE,questionId,read,setStanding,addOwn,setAttest,setFlags,setHelp,setWritten,setApplyForMe,setPaused,switchPaused,saveReviewed,attachJobs,undo,remove,keep,widen,standingFacts,employerOf,WIDEN_WORDS};

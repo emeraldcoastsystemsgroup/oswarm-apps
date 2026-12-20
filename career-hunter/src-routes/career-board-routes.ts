@@ -31,6 +31,7 @@ const applicationWorkflow = require('../lib/career-application-workflow');
 const manualSubmission = require('../lib/career-manual-submission');
 const feedback = require('../lib/career-job-feedback');
 const experienceBank = require('../lib/career-experience-bank');
+const firstStart = require('../lib/career-apply-first-start');
 import {createCareerToolFileHandler} from './career-surface-routes';
 import {registerCareerProgressRoutes} from './career-progress';
 const pay = require('../lib/career-pay');
@@ -511,7 +512,7 @@ async function applyStatus(ctx: AppContext, req: Request, res: Response, db: Non
     res.status(409).json({error:'A submitted application cannot return to document preparation.'}); return;
   }
   if (status === 'applied' && !await recordApplied(ctx,db,userSub,postingId)) { res.status(404).json({error:'job signal not found'}); return; }
-  if (status === 'applied') coverLetter.refreshCoverBeforeApplied({ db, userDir: userPaths(userSub).userDir, postingId, boardState, resolveContainedRegularFile });
+  if (status === 'applied') { try { coverLetter.refreshCoverBeforeApplied({ db, userDir: userPaths(userSub).userDir, postingId, boardState, resolveContainedRegularFile }); } catch (err) { logger.warn({ err, postingId }, 'cover letter date refresh before applied skipped'); } }
   if(status==='dismissed'){
     const changed=db.prepare("UPDATE user_signals SET status='dismissed' WHERE posting_id=?").run(postingId);
     if(!changed.changes)db.prepare("INSERT INTO user_signals(posting_id,status)VALUES(?,'dismissed')").run(postingId);
@@ -524,8 +525,12 @@ async function applyStatus(ctx: AppContext, req: Request, res: Response, db: Non
   }
   const userDir = userPaths(userSub).userDir;
   const result=persistStatus(db,userDir,postingId,status,favorite,interviewAt,pinned);
-  const submission=status==='applied'?await submitArchive.recordManualSubmission({ctx,tenant:careerTenant(),userSub,userDir,postingId,posting,signal,boardState,resolveContainedRegularFile}):null;
-  const preparation=(favorite===true||status==='promoted')?await workflowRoutes.prepareSaved(ctx,userSub,[postingId],runCareerCliAsync):null;
+  // Career 1.86.6/1.90.0: post-commit hooks never convert a committed status save into >= 400 under kernelWriteRule.
+  if(['applied','interview','offer','rejected'].includes(status)){try{await firstStart.endOpenApprovals(userDir,postingId,logger,{tickets:ctx.ticketService,sub:userSub});}catch(err){logger.warn({err,postingId},'endOpenApprovals after status save failed');}}
+  let submission: Record<string, unknown> | null = null;
+  if(status==='applied'){try{submission=await submitArchive.recordManualSubmission({ctx,tenant:careerTenant(),userSub,userDir,postingId,posting,signal,boardState,resolveContainedRegularFile});}catch(err){logger.warn({err,postingId},'manual submission archive after status save failed');}}
+  let preparation: Record<string, unknown> | null = null;
+  if(favorite===true||status==='promoted'){try{preparation=await workflowRoutes.prepareSaved(ctx,userSub,[postingId],runCareerCliAsync);}catch(err){logger.warn({err,postingId},'prepareSaved after status save failed');}}
   res.json({...result,...(submission?submission:{}),...(preparation?{preparation}:{})});
 }
 
@@ -641,6 +646,22 @@ async function generatePacket(ctx: AppContext, req: Request, res: Response): Pro
   await generateFor(ctx, userSub, postingId, { body: req.body }, res);
 }
 
+/** Capture pre-generation draft files so a refused engine start restores zero store mutations under kernelWriteRule. */
+function captureDraftFiles(userDir: string): Array<[string, Buffer | null]> {
+  return ['job-board-state.json', 'experience-choice.json'].map((name) => {
+    const file = path.join(userDir, name);
+    try { return [file, fs.existsSync(file) ? fs.readFileSync(file) : null]; } catch { return [file, null]; }
+  });
+}
+function restoreDraftFiles(snap: Array<[string, Buffer | null]>): void {
+  for (const [file, bytes] of snap) {
+    try {
+      if (bytes === null) { if (fs.existsSync(file)) fs.unlinkSync(file); }
+      else fs.writeFileSync(file, bytes, { mode: 0o600 });
+    } catch { /* best-effort rollback before >= 400 refusal */ }
+  }
+}
+
 /** POST /jobs/:id/generate for one job of an authenticated caller: the draft writer, then the engine's prepare-job. */
 async function generateFor(ctx: AppContext, userSub: string, postingId: number, req: { body?: Record<string, any> }, res: Response): Promise<void> {
   const userDir = userPaths(userSub).userDir;
@@ -674,6 +695,7 @@ async function generateFor(ctx: AppContext, userSub: string, postingId: number, 
   // The person's own text from the posting: untrusted, private, never logged.
   const pasted=pastedDetails.read(req.body?.jobDescription);
   if(pasted.error){res.status(400).json({error:pasted.error,code:'pasted_details_invalid'});return;}
+  let draftSnap: Array<[string, Buffer | null]> = [];
   try{
     const db=openUserDb(userSub);if(!db){res.status(404).json({error:'Upload a résumé first.'});return;}
     let job: Record<string, any>,needed=false;
@@ -686,8 +708,10 @@ async function generateFor(ctx: AppContext, userSub: string, postingId: number, 
     }finally{db.close();}
     if(jobAge.isArchivedByAge(job)){res.status(410).json({error:jobAge.ARCHIVED_BY_AGE_MESSAGE,code:jobAge.ARCHIVED_BY_AGE_CODE});return;}
     if(needed){res.status(409).json({error:pastedDetails.NEEDED,code:'job_details_needed'});return;}
+    if(req.body?.asyncQueue!==true&&await careerRunInFlight(userSub)){rejectEngineStart(res,{started:false,limitReason:'inflight'},'tailor');return;}
     const chosenFlag = useSaved ? (savedDraft?.experienceChosen === true) : (req.body?.experienceChosen === true);
     const revArg = req.body?.draftRevision ?? (useSaved ? savedDraft?.revision : undefined);
+    draftSnap = captureDraftFiles(userDir);
     applicationDraft.begin(userDir,postingId,job,{revision:revArg,guidance,experienceIds,experienceRevision:bank.revision,experienceChosen:chosenFlag},requestId,documents);
   }catch(error){res.status((error as {status?:number}).status||503).json({error:(error as Error).message});return;}
   const started = await runCareerCliAsync(ctx.pool, userSub, ['prepare-job'], {
@@ -710,7 +734,7 @@ async function generateFor(ctx: AppContext, userSub: string, postingId: number, 
       }
     }catch(err){logger.warn({err,postingId},'async regenerate fallback failed');}
   }
-  if(!started.started&&documents)applicationDraft.refused(userPaths(userSub).userDir,postingId,requestId);
+  if(!started.started){restoreDraftFiles(draftSnap);}
   if (rejectEngineStart(res, started, 'tailor')) return;
   res.status(202).json({ ok: true, status: req.body?.documents === false ? 'scoring' : 'generating', requestId });
 }
@@ -889,7 +913,9 @@ function resolveJobUpdate(req:Request,res:Response):void{
   const db=openUserDb(sub,false);
   if(!db){res.status(404).json({error:'Your application list is unavailable.'});return;}
   try{
-    const result=emailUpdates.resolve(userPaths(sub).userDir,db,req.body?.messageId,req.body?.postingId);
+    const dir=userPaths(sub).userDir;
+    const result=req.body?.notReply===true?emailUpdates.setAside(dir,db,req.body?.messageId)
+      :emailUpdates.resolve(dir,db,req.body?.messageId,req.body?.postingId);
     res.status(result.status).json(result.mail||{error:result.error});
   }catch(_){res.status(500).json({error:'Could not file the application reply.'});}
   finally{db.close();}
@@ -897,7 +923,7 @@ function resolveJobUpdate(req:Request,res:Response):void{
 
 /** Preserve the explicit email check and reconciliation under the existing admitted owner's store. */
 async function checkJobUpdates(ctx:AppContext,req:Request,res:Response):Promise<void>{
-  const deadline=performance.now()+45000;
+  const startedMs=performance.now(),deadline=startedMs+45000;
   const sub=callerSub(req);
   if(!sub){res.status(401).json({error:'unauthorized'});return;}
   const db=openUserDb(sub,false);
@@ -905,8 +931,16 @@ async function checkJobUpdates(ctx:AppContext,req:Request,res:Response):Promise<
   try{
     const userDir = userPaths(sub).userDir;
     historyArchive.sweepNinetyDayArchive(userDir, db);
+    const reconcileStarted=performance.now();
     const submissionReconciliation=await require('../lib/career-submission-routes').reconcileCareerSubmissions(ctx,sub);
-    res.json({...await emailUpdates.check(userDir,db,undefined,undefined,{deadline}),submissionReconciliation});
+    const reconciliationMs=Math.round(performance.now()-reconcileStarted);
+    const mailBudgetRemainingMs=Math.max(0,Math.round(deadline-performance.now()));
+    const mailStarted=performance.now();
+    const mail=await emailUpdates.check(userDir,db,undefined,undefined,{deadline});
+    const mailCheckMs=Math.round(performance.now()-mailStarted);
+    const timing={reconciliationMs,mailCheckMs,mailBudgetRemainingMs,totalMs:Math.round(performance.now()-startedMs)};
+    logger.info({sub,status:mail.status,skippedCount:mail.skippedCount||0,...timing},'career job updates check finished');
+    res.json({...mail,submissionReconciliation,timing});
   }catch(_){res.status(500).json({error:'Application email check failed'});}
   finally{db.close();}
 }

@@ -1,6 +1,6 @@
 import {
   demand, exactObject, integer, plainText, EXPORT_PROFILES, LIMITS, validateTimelineSources, validateAspectRatio,
-  clipDurationFrames, validateSpeed, validateLook, validateStabilize, validateChromaKey, validateRemoveBg, validateStickers,
+  clipDurationFrames, validateSpeed, validateLook, validateStabilize, validateChromaKey, validateRemoveBg, validateStickers, validateTextStyle,
 } from './timeline-validation.mjs';
 const ID = /^[a-z][a-z0-9-]{0,31}$/;
 const ranges = { x: [-100, 100], y: [-100, 100], scale: [10, 200], opacity: [0, 100], volume: [0, 200] };
@@ -45,11 +45,12 @@ function clip(value, source, kind) {
 function textTrack(value, total, maximum) {
   demand(Array.isArray(value) && value.length <= maximum, 'Too many timed text entries'); const ids = new Set();
   return value.map(entry => {
-    exactObject(entry, ['id', 'text', 'start', 'end', 'position', 'size'], 'Timed text');
+    exactObject(entry, ['id', 'text', 'start', 'end', 'position', 'size', 'font', 'color', 'background'], 'Timed text');
     const key = id(entry.id); demand(!ids.has(key), 'Timed text IDs must be unique'); ids.add(key);
     const start = integer(entry.start, 0, Math.max(0, total - 1), 'Text start'), end = integer(entry.end, start + 1, total, 'Text end');
     demand(['top', 'center', 'bottom'].includes(entry.position) && ['small', 'medium', 'large'].includes(entry.size), 'Unsupported text style');
-    return { id: key, text: plainText(entry.text, 240, 'Text'), start, end, position: entry.position, size: entry.size };
+    return { id: key, text: plainText(entry.text, 240, 'Text'), start, end, position: entry.position, size: entry.size,
+      ...validateTextStyle(entry, 'Timed text') };
   }).sort((a, b) => a.start - b.start);
 }
 

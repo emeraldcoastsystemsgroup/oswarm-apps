@@ -4,7 +4,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const yaml = require(path.resolve(__dirname, '../../scripts/toolchain/node_modules/js-yaml'));
+const toolchainRoot = process.env.STORE_CI_TOOLCHAIN
+  ? path.join(process.env.STORE_CI_TOOLCHAIN, 'node_modules')
+  : path.resolve(__dirname, '../../scripts/toolchain/node_modules');
+const yaml = require(fs.existsSync(path.join(toolchainRoot, 'js-yaml')) ? path.join(toolchainRoot, 'js-yaml') : 'js-yaml');
 
 const PKG = path.resolve(__dirname, '..');
 

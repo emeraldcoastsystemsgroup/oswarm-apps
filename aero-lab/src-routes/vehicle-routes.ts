@@ -5,10 +5,12 @@ import { Router, type Request, type Response } from 'express';
 import { createChildLogger } from '@/shared/logger';
 import type { AppContext } from '@/app/composition/app-context';
 import { engineBuildFiles, engineBuildHash } from './engine-build-hash';
-import { FLOATER_KIND, FABRICABLE_SENTENCE, STAGES, firstEvaluation, floaterSeed, loadReferenceDesign, stageOf, type EvaluationLike, type StageView } from './floater-record';
+import { FLOATER_KIND, FABRICABLE_SENTENCE, STAGES, exportEvaluation, firstEvaluation, floaterSeed, loadReferenceDesign, stageOf, type EvaluationLike, type ExportEvaluationInput, type ReferenceFile, type StageView } from './floater-record';
+import { floaterPartsModel, type PrintedPart } from './floater-parts';
+import { floaterDesignMarkdown, type FloaterBudgetLike } from './floater-design-markdown';
 import { FORCE_MODEL_ENVELOPES_SCHEMA, MEDIA_KNOWN, MediumRefusal, listEnvelopes, requireModelValidIn } from './force-model-envelopes';
 import {
-  findVehicleByName, getVehicle, insertEvaluation, insertVehicle, listEvaluations, listVehicles, updateDesignVector,
+  findVehicleByName, getVehicle, insertEvaluation, insertNextEvaluation, insertVehicle, listEvaluations, listVehicles, updateDesignVector,
   type EvaluationRow, type Pool, type VehicleRow,
 } from './vehicle-store';
 
@@ -17,6 +19,37 @@ const logger = createChildLogger({ module: 'aero-lab-vehicle-routes' });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 /** The largest design vector a person may post, bytes of JSON. */
 const MAX_VECTOR_BYTES = 64 * 1024;
+/** The largest export-evaluation payload a caller may post, bytes of JSON. */
+const MAX_EVALUATION_BYTES = 512 * 1024;
+const EXPORT_ID_RE = /^[A-Za-z0-9._-]{1,128}$/;
+
+function parseExportEvaluationBody(raw: unknown, fallbackVector: Record<string, unknown>): { input: ExportEvaluationInput } | { error: string } {
+  const b = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const exportId = typeof b.exportId === 'string' ? b.exportId.trim() : '';
+  if (!EXPORT_ID_RE.test(exportId)) return { error: 'exportId (1..128 safe characters) is required' };
+  const vector = b.designVector === undefined ? fallbackVector : b.designVector;
+  if (!vector || typeof vector !== 'object' || Array.isArray(vector) || Object.keys(vector).length === 0) {
+    return { error: 'designVector must be a non-empty object' };
+  }
+  if (!Array.isArray(b.artifacts) || b.artifacts.length === 0 || b.artifacts.length > 256) {
+    return { error: 'artifacts must be a non-empty array (1..256 hashed files)' };
+  }
+  const artifacts: ReferenceFile[] = [];
+  for (let i = 0; i < b.artifacts.length; i += 1) {
+    const a = b.artifacts[i] && typeof b.artifacts[i] === 'object' ? (b.artifacts[i] as Record<string, unknown>) : {};
+    const name = typeof a.name === 'string' ? a.name : '';
+    const bytes = Number(a.bytes);
+    const sha256 = typeof a.sha256 === 'string' ? a.sha256 : '';
+    if (!name || path.basename(name) !== name || name.length > 160) return { error: `artifacts[${i}].name must be a valid basename` };
+    if (!Number.isInteger(bytes) || bytes < 0) return { error: `artifacts[${i}].bytes must be a non-negative integer` };
+    if (!SHA256_HEX.test(sha256)) return { error: `artifacts[${i}].sha256 must be a 64-hex sha256 digest` };
+    artifacts.push({ name, bytes, sha256 });
+  }
+  const snapshot = b.snapshot && typeof b.snapshot === 'object' && !Array.isArray(b.snapshot) ? (b.snapshot as Record<string, unknown>) : null;
+  const validators = b.validators && typeof b.validators === 'object' && !Array.isArray(b.validators) ? (b.validators as Record<string, unknown>) : {};
+  const figures = b.figures && typeof b.figures === 'object' && !Array.isArray(b.figures) ? (b.figures as Record<string, unknown>) : undefined;
+  return { input: { exportId, designVector: vector as Record<string, unknown>, artifacts, snapshot, validators, ...(figures ? { figures } : {}) } };
+}
 
 /** @description The signed-in caller, the way the framework stamps a request (oidc sub or oid, or the trusted service sub). @param req - The request. @returns The sub, or null. */
 export function callerSub(req: Request): string | null {
@@ -239,5 +272,149 @@ export function createAeroVehicleRoutes(arg: AppContext | { ctx: AppContext }): 
     })();
   });
 
+  /** POST /:id/evaluations — record an export run as evaluation N with verified hashes and ADR-160 D5 engine fingerprints (BACKLOG F). */
+  router.post('/:id/evaluations', (req: Request, res: Response) => {
+    const sub = withSub(req, res); if (!sub) return;
+    const id = String(req.params.id);
+    if (!UUID.test(id)) { res.status(404).json({ error: 'vehicle_not_found' }); return; }
+    if (Buffer.byteLength(JSON.stringify(req.body ?? {}), 'utf8') > MAX_EVALUATION_BYTES) {
+      res.status(413).json({ error: `evaluation payload exceeds ${MAX_EVALUATION_BYTES} bytes` });
+      return;
+    }
+    const engine = engineSnapshot(packageDir);
+    if (!engine.snapshot) {
+      res.status(503).json({ error: 'run_unfingerprinted', missing: engine.missing, message: 'this package cannot name its own version or engine tree, so no evaluation may be recorded (ADR-160 D5)' });
+      return;
+    }
+    const snap = engine.snapshot;
+    void (async (): Promise<void> => {
+      try {
+        const row = await getVehicle(pool, sub, id);
+        if (!row) { res.status(404).json({ error: 'vehicle_not_found' }); return; }
+        const parsed = parseExportEvaluationBody(req.body, row.design_vector);
+        if ('error' in parsed) { res.status(400).json({ error: parsed.error }); return; }
+        const draft = exportEvaluation(parsed.input, snap);
+        const inserted = await insertNextEvaluation(pool, sub, id, { ...draft, engineFingerprints: { ...draft.engineFingerprints } });
+        const evaluations = await listEvaluations(pool, sub, id);
+        const published = evaluations.map(publishEvaluation);
+        const latest = publishEvaluation(inserted);
+        logger.info({ vehicleId: id, sequence: inserted.sequence, exportId: parsed.input.exportId, files: parsed.input.artifacts.length }, 'POST /vehicles/:id/evaluations done');
+        res.status(201).json({
+          ...publishVehicle(row, evaluations),
+          evaluation: latest.displayable ? latest.evaluation : null,
+          evaluations: published.filter((e) => e.displayable).map((e) => (e as { evaluation: Record<string, unknown> }).evaluation),
+          withheld: published.filter((e) => !e.displayable).map((e) => (e as { withheld: Record<string, unknown> }).withheld),
+        });
+      } catch (err) {
+        logger.error({ err, stack: (err as Error).stack, id }, 'POST /vehicles/:id/evaluations failed');
+        res.status(500).json({ error: 'evaluation not recorded' });
+      }
+    })();
+  });
+
+  registerPartsRoutes(router, pool, packageDir, withSub);
+  registerDesignDocRoute(router, pool, packageDir, withSub);
   return router;
+}
+
+function printedPartSummary(p: PrintedPart): Record<string, unknown> {
+  const { geometry, portableObject, ...rest } = p;
+  return {
+    ...rest,
+    program: { baseKind: String(geometry.program.base.kind || ''), features: geometry.program.features.length },
+    attachmentPoints: portableObject.attachmentFrame.points.map((pt) => pt.name),
+    forceModel: portableObject.forceModel,
+    opensInCadStudio: true,
+  };
+}
+
+function cadStudioBody(row: VehicleRow, part: PrintedPart): Record<string, unknown> {
+  return {
+    title: `${part.name} — ${row.name}`,
+    base: part.geometry.program.base,
+    features: part.geometry.program.features,
+    settings: { densityGcm3: part.densityGcm3 },
+    source: { package: 'aero-lab', kind: FLOATER_KIND.id, vehicleId: row.vehicle_id, partId: part.id, qty: part.qty, material: part.material, portableObject: part.portableObject },
+  };
+}
+
+function registerPartsRoutes(router: Router, pool: Pool, packageDir: string, withSub: (req: Request, res: Response) => string | null): void {
+  router.get('/:id/parts', (req: Request, res: Response) => {
+    const sub = withSub(req, res); if (!sub) return;
+    const id = String(req.params.id);
+    if (!UUID.test(id)) { res.status(404).json({ error: 'vehicle_not_found' }); return; }
+    void (async (): Promise<void> => {
+      try {
+        const row = await getVehicle(pool, sub, id);
+        if (!row) { res.status(404).json({ error: 'vehicle_not_found' }); return; }
+        const evaluations = await listEvaluations(pool, sub, id);
+        const version = manifestVersion(packageDir) || '1.4.12';
+        const parts = floaterPartsModel(packageDir, row.design_vector, version);
+        const published = publishVehicle(row, evaluations);
+        const budget = evaluations.map((e) => (e.result as Record<string, unknown>).budget).find(Boolean) ?? null;
+        res.json({
+          vehicleId: row.vehicle_id, stage: published.stage, fabricable: FABRICABLE_SENTENCE,
+          schema: parts.schema, engine: parts.engine, vectorFingerprint: parts.vectorFingerprint,
+          printed: parts.printed.map(printedPartSummary), bought: parts.bought,
+          totals: parts.totals, fabrication: parts.fabrication, budget, notes: parts.notes,
+        });
+      } catch (err) {
+        logger.error({ err, stack: (err as Error).stack, id }, 'GET /vehicles/:id/parts failed');
+        res.status(500).json({ error: 'parts model unavailable' });
+      }
+    })();
+  });
+
+  router.get('/:id/parts/:partId', (req: Request, res: Response) => {
+    const sub = withSub(req, res); if (!sub) return;
+    const id = String(req.params.id);
+    if (!UUID.test(id)) { res.status(404).json({ error: 'vehicle_not_found' }); return; }
+    void (async (): Promise<void> => {
+      try {
+        const row = await getVehicle(pool, sub, id);
+        if (!row) { res.status(404).json({ error: 'vehicle_not_found' }); return; }
+        const version = manifestVersion(packageDir) || '1.4.12';
+        const parts = floaterPartsModel(packageDir, row.design_vector, version);
+        const partId = String(req.params.partId);
+        const printed = parts.printed.find((p) => p.id === partId);
+        if (printed) {
+          res.json({ vehicleId: row.vehicle_id, part: { ...printedPartSummary(printed), portableObject: printed.portableObject }, fabricable: FABRICABLE_SENTENCE, cadStudio: cadStudioBody(row, printed) });
+          return;
+        }
+        const bought = parts.bought.find((b) => b.id === partId);
+        if (bought) {
+          res.json({ vehicleId: row.vehicle_id, part: bought, fabricable: FABRICABLE_SENTENCE, cadStudio: null });
+          return;
+        }
+        res.status(404).json({ error: 'unknown_part', parts: [...parts.printed.map((p) => p.id), ...parts.bought.map((b) => b.id)] });
+      } catch (err) {
+        logger.error({ err, stack: (err as Error).stack, id }, 'GET /vehicles/:id/parts/:partId failed');
+        res.status(500).json({ error: 'part unavailable' });
+      }
+    })();
+  });
+}
+
+function registerDesignDocRoute(router: Router, pool: Pool, packageDir: string, withSub: (req: Request, res: Response) => string | null): void {
+  router.get('/:id/design.md', (req: Request, res: Response) => {
+    const sub = withSub(req, res); if (!sub) return;
+    const id = String(req.params.id);
+    if (!UUID.test(id)) { res.status(404).json({ error: 'vehicle_not_found' }); return; }
+    void (async (): Promise<void> => {
+      try {
+        const row = await getVehicle(pool, sub, id);
+        if (!row) { res.status(404).json({ error: 'vehicle_not_found' }); return; }
+        const evaluations = await listEvaluations(pool, sub, id);
+        const version = manifestVersion(packageDir) || '1.4.12';
+        const parts = floaterPartsModel(packageDir, row.design_vector, version);
+        const published = publishVehicle(row, evaluations);
+        const budget = (evaluations.map((e) => (e.result as Record<string, unknown>).budget).find(Boolean) ?? null) as FloaterBudgetLike | null;
+        res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+        res.send(floaterDesignMarkdown({ name: row.name, vehicleId: row.vehicle_id, stage: published.stage, parts, budget, evaluationsCount: evaluations.length }));
+      } catch (err) {
+        logger.error({ err, stack: (err as Error).stack, id }, 'GET /vehicles/:id/design.md failed');
+        res.status(500).json({ error: 'design document unavailable' });
+      }
+    })();
+  });
 }

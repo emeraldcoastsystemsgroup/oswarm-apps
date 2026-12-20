@@ -533,3 +533,73 @@ cases:
     limits:
       timeoutMs: 120000
     installation: never
+  - id: eats-history-export
+    name: Owner-scoped Eats hand-off history analytics and CSV export
+    purpose: Verify parseEatsHistoryFilters, summarizeEatsHistory, filterEatsHistory, formula-safe ordersToCsv, and compiled GET /orders/summary and GET /orders/export.csv enforce auth, exact-owner scoping, fail-closed query validation, and attachment headers.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/eats-history-export.test.cjs
+        - tests/eats-routes-harness.js
+    expected:
+      - Unauthenticated GET /orders/summary and GET /orders/export.csv return 401; invalid days or repeatOnly return 400.
+      - Repeat-spot counts and filters isolate strictly to user_sub and never invent prices.
+      - CSV neutralizes leading formula prefixes with attachment and nosniff headers.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/eats-routes-harness.js
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: eats-history-export-browser
+    name: Eats Opened-in-Uber-Eats history stats, filters, and direct CSV download E2E
+    purpose: Run real headless Chromium at 1440x900 desktop and 412x915 touch phone against compiled Eats routes verifying DOM-only stats, repeat toggle, keyword filter, direct CSV download, >= 44px controls, and zero horizontal overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/eats-history-export-browser.test.cjs
+        - tests/eats-routes-harness.js
+    expected:
+      - Saved Uber Eats handoffs render DOM-only stats, repeat toggle, and keyword filter with zero innerHTML and zero page or console errors.
+      - Direct /orders/export.csv link mirrors active filters and returns formula-safe attachment CSV with nosniff.
+      - Filter input, repeat toggle, CSV export link, and Open again links measure >= 44px height with zero overflow at 1440x900 and 412x915.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/eats-routes-harness.js
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: eats-brief-export-browser
+    name: Eats Markdown dining brief export, time-window chips, and skip-link E2E
+    purpose: Verify GET/HEAD /orders/export.md enforces auth, strict unknown-query and caller-override header rejection, owner scoping, and token scrubbing while #handoffWindowChips, #exportEatsMd, and .skip-link pass at 1440x900 and 412x915.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/eats-brief-export-browser.test.cjs
+        - tests/eats-routes-harness.js
+    expected:
+      - Unauthenticated callers receive 401, unknown query params and caller-override headers receive 400, and tokens/cross-owner orders never leak.
+      - Clicking #handoffWindowChips filters hand-off history, syncs #exportEatsMd, focuses .skip-link on Tab, keeps >= 44px controls, and produces zero overflow or browser errors at 1440x900 and 412x915.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/eats-routes-harness.js
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never

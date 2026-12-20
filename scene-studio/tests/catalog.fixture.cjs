@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const PKG = path.resolve(__dirname, '..');
-const ROUTE_CALL = /\brouter\.(get|post|put|delete|patch)\(\s*(['"`])([^'"`]*)\2/g;
+const ROUTE_CALL = /\brouter\.(get|head|post|put|delete|patch)\(\s*(['"`])([^'"`]*)\2/g;
 const RELATIVE_IMPORT = /(?:from\s*|require\()\s*(['"])(\.\/[^'"]+)\1/g;
 
 /** @description A top-level YAML block's lines (from `key:` to the next top-level key). @param {string} text @param {string} key @param {number} indent @returns {string[]} */

@@ -64,6 +64,7 @@ const database_1 = require("@/shared/services/database");
 const connectors_routes_1 = require("@/app/routes/connectors-routes");
 const tmdb_client_1 = require("./tmdb-client");
 const movies_envelope_1 = require("./movies-envelope");
+const watchlist_export_1 = require("./watchlist-export");
 const concierge_store_1 = require("@/app/routes/concierge-store");
 const logger = (0, logger_1.createChildLogger)({ module: 'movies-routes' });
 /** The movies-concierge agent (seeded by migration 049; inline bot run via the orchestrator). */
@@ -339,19 +340,22 @@ function createMoviesRoutes(ctx) {
         const rows = (await pool.query(`SELECT * FROM movies_watchlist WHERE user_sub = $1 ORDER BY created_at DESC`, [sub])).rows;
         res.json({ items: rows });
     }));
+    (0, watchlist_export_1.registerWatchlistExportRoutes)(router, pool, viewer);
     // ── Profile ────────────────────────────────────────────────────────────────
     router.get('/profile', viewer(async (_req, res, sub) => { res.json({ profile: await loadProfile(pool, sub) }); }));
     router.post('/profile', viewer(async (req, res, sub) => {
         const b = req.body || {};
+        const genres = Array.isArray(b.favoriteGenres) ? b.favoriteGenres.map((x) => String(x || '').trim()).filter(Boolean).slice(0, 20) : null;
+        const services = Array.isArray(b.services) ? b.services.map((x) => String(x || '').trim()).filter(Boolean).slice(0, 20) : null;
         const r = await pool.query(`INSERT INTO movies_profile (user_sub, display_name, favorite_genres, services, notes, onboarded, updated_at)
        VALUES ($1,$2,$3,$4,$5,COALESCE($6,false),NOW())
        ON CONFLICT (user_sub) DO UPDATE SET
          display_name=COALESCE(EXCLUDED.display_name, movies_profile.display_name),
-         favorite_genres=COALESCE(EXCLUDED.favorite_genres, movies_profile.favorite_genres),
-         services=COALESCE(EXCLUDED.services, movies_profile.services),
+         favorite_genres=COALESCE($7, movies_profile.favorite_genres),
+         services=COALESCE($8, movies_profile.services),
          notes=COALESCE(EXCLUDED.notes, movies_profile.notes),
          onboarded=(EXCLUDED.onboarded OR movies_profile.onboarded), updated_at=NOW()
-       RETURNING *`, [sub, b.displayName ?? null, b.favoriteGenres ?? null, b.services ?? null, b.notes ?? null, b.onboarded ?? null]);
+       RETURNING *`, [sub, b.displayName ?? null, genres ?? [], services ?? [], b.notes ?? null, b.onboarded ?? null, genres, services]);
         res.json({ profile: r.rows[0] });
     }));
     // ── Taste notes: what the concierge keeps about this viewer (the one chat window's read-movie-taste and remember-movie-taste) ──

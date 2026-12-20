@@ -89,6 +89,7 @@ Object.defineProperty(exports, "RUN_DRAFT", { enumerable: true, get: function ()
 Object.defineProperty(exports, "RUN_PAID", { enumerable: true, get: function () { return payroll_schema_1.RUN_PAID; } });
 Object.defineProperty(exports, "ensurePayrollSchema", { enumerable: true, get: function () { return payroll_schema_1.ensurePayrollSchema; } });
 const payroll_engine_1 = require("./payroll-engine");
+const payroll_local_tax_1 = require("./payroll-local-tax");
 const payroll_garnish_1 = require("./payroll-garnish");
 const payroll_tax_tables_1 = require("./payroll-tax-tables");
 /** Thrown when approval is refused because a line cannot be paid. */
@@ -122,7 +123,7 @@ const FILING_STATUSES = ['single', 'married', 'hoh'];
 exports.VOID_NEGATED_COLUMNS = Object.freeze([
     'bonus_cents', 'tips_cents', 'reimbursement_cents', 'gross_cents', 'qualified_ot_cents',
     'fit_taxable_cents', 'fica_taxable_cents', 'ss_taxable_cents', 'fit_cents', 'supplemental_fit_cents',
-    'supplemental_taxable_cents', 'ss_cents', 'medicare_cents', 'addl_medicare_cents', 'state_cents',
+    'supplemental_taxable_cents', 'ss_cents', 'medicare_cents', 'addl_medicare_cents', 'state_cents', 'local_tax_cents',
     'k401_cents', 'deferral_cents', 'health_cents', 'roth_cents', 'pretax_cents', 'posttax_cents',
     'net_cents', 'er_ss_cents', 'er_medicare_cents', 'futa_cents', 'suta_cents', 'garnishment_cents',
     'disposable_cents',
@@ -140,7 +141,7 @@ const EMPLOYEE_COLUMNS = Object.freeze([
     'prior_ytd_year', 'prior_ytd_taxable_wages_cents', 'prior_ytd_ss_taxable_cents', 'prior_ytd_deferral_cents',
     'prior_ytd_supplemental_cents', 'prior_ytd_gross_cents', 'prior_ytd_fit_cents', 'prior_ytd_ss_cents',
     'prior_ytd_medicare_cents', 'prior_ytd_state_cents', 'status',
-    'occupation', 'name_prefix', 'address_line1', 'address_line2', 'city', 'postal_code',
+    'occupation', 'name_prefix', 'address_line1', 'address_line2', 'city', 'postal_code', 'local_jurisdictions',
 ]);
 /** Company columns writable through the API. FROZEN — same rule. */
 const COMPANY_COLUMNS = Object.freeze([
@@ -362,7 +363,7 @@ const EMPLOYEE_FIELD_OF_COLUMN = {
     prior_ytd_fit_cents: 'priorYtdFitCents', prior_ytd_ss_cents: 'priorYtdSsCents',
     prior_ytd_medicare_cents: 'priorYtdMedicareCents', prior_ytd_state_cents: 'priorYtdStateCents',
     status: 'status', occupation: 'occupation', name_prefix: 'namePrefix', address_line1: 'addressLine1',
-    address_line2: 'addressLine2', city: 'city', postal_code: 'postalCode',
+    address_line2: 'addressLine2', city: 'city', postal_code: 'postalCode', local_jurisdictions: 'localJurisdictions',
 };
 /** 29 CFR 516.2(a)(4): "sex may be indicated by use of the prefixes Mr., Mrs., Miss., or Ms." */
 const NAME_PREFIXES = ['', 'Mr.', 'Mrs.', 'Miss', 'Ms.'];
@@ -412,6 +413,7 @@ function employeeColsFull(b) {
         address_line2: String(b.addressLine2 || '').trim().slice(0, 200),
         city: String(b.city || '').trim().slice(0, 100),
         postal_code: String(b.postalCode || '').trim().slice(0, 20),
+        local_jurisdictions: JSON.stringify((0, payroll_local_tax_1.parseJurisdictionList)(b.localJurisdictions)),
     };
 }
 /** Insert an employee from an allowlisted column map. */
@@ -456,6 +458,7 @@ function rowToComp(e, year) {
             manualRatePct: num(e.state_rate_pct),
             allowances: num(e.state_allowances),
         },
+        localJurisdictions: (0, payroll_local_tax_1.parseJurisdictionList)(e.local_jurisdictions),
         w4: {
             filingStatus: FILING_STATUSES.includes(e.filing_status) ? e.filing_status : 'single',
             step2: e.w4_step2 === true,
@@ -509,7 +512,7 @@ exports.LINE_COLUMNS = Object.freeze([
     'hours', 'ot_hours', 'bonus_cents', 'tips_cents', 'reimbursement_cents', 'prorate_pct', 'bonus_method',
     'ot_flsa_qualified', 'bonus_is_discretionary', 'gross_cents', 'qualified_ot_cents', 'fit_taxable_cents', 'fica_taxable_cents',
     'ss_taxable_cents', 'fit_cents', 'supplemental_fit_cents', 'supplemental_taxable_cents', 'ss_cents', 'medicare_cents',
-    'addl_medicare_cents', 'state_cents', 'k401_cents', 'deferral_cents', 'health_cents', 'roth_cents',
+    'addl_medicare_cents', 'state_cents', 'local_tax_cents', 'local_tax_breakdown', 'k401_cents', 'deferral_cents', 'health_cents', 'roth_cents',
     'pretax_cents', 'posttax_cents', 'net_cents', 'er_ss_cents', 'er_medicare_cents', 'futa_cents',
     'suta_cents', 'garnishment_cents', 'disposable_cents', 'computed', 'warnings',
 ]);
@@ -522,7 +525,7 @@ function lineValues(inputs, c) {
         inputs.bonusIsDiscretionary === true,
         c.grossCents, c.qualifiedOvertimeCents, c.fitTaxableCents, c.ficaTaxableCents,
         c.ssTaxableCents, c.fitCents, c.supplementalFitCents, c.supplementalTaxableCents, c.ssCents, c.medicareCents,
-        c.addlMedicareCents, c.stateCents, c.k401Cents, c.k401Cents + c.rothCents, c.healthCents, c.rothCents,
+        c.addlMedicareCents, c.stateCents, c.localTaxCents, JSON.stringify(c.localTaxes || []), c.k401Cents, c.k401Cents + c.rothCents, c.healthCents, c.rothCents,
         c.healthCents + c.k401Cents, c.rothCents + c.otherPostTaxCents + c.garnishmentCents, c.netCents,
         c.employer.ssCents, c.employer.medicareCents, c.employer.futaCents, c.employer.sutaCents,
         c.garnishmentCents, c.disposableEarningsCents,
@@ -623,7 +626,7 @@ async function recomputeLineOn(pool, sub, run, emp, inputs) {
     }
     const ytd = await ytdBefore(pool, sub, emp, payDate, String(run.run_id));
     const stateCode = String(emp.state_code || company.state_code || '');
-    const check = (0, payroll_engine_1.computePaycheck)(rowToComp(emp, year), inputs, periods, ytd, {
+    const check = (0, payroll_engine_1.computePaycheck)({ ...rowToComp(emp, year), payDate }, inputs, periods, ytd, {
         sutaRatePct: num(company.suta_rate_pct, payroll_tax_tables_1.DEFAULT_SUTA_RATE_PCT),
         sutaWageBaseCents: money(company.suta_wage_base_cents, payroll_tax_tables_1.DEFAULT_SUTA_WAGE_BASE_CENTS),
         futaCreditReductionPct: num(company.futa_credit_reduction_pct),
@@ -682,8 +685,8 @@ async function storeGarnishmentRows(q, sub, run, employeeId, rows) {
  * @param note - Operator's reason.
  * @returns The created void run row.
  */
-async function createVoidRun(pool, sub, original, payDate, approvedBy, note) {
-    return withTransaction(pool, (q) => insertVoid(q, sub, original, payDate, approvedBy, note));
+async function createVoidRun(pool, sub, original, payDate, approvedBy, note, hooks = {}) {
+    return withTransaction(pool, (q) => insertVoid(q, sub, original, payDate, approvedBy, note, hooks));
 }
 /**
  * @description Run `fn` inside a transaction when the pool can check out a
@@ -717,7 +720,7 @@ async function withTransaction(pool, fn) {
     }
 }
 /** Insert the void run and its negated lines. Must run inside one transaction. */
-async function insertVoid(q, sub, original, payDate, approvedBy, note) {
+async function insertVoid(q, sub, original, payDate, approvedBy, note, hooks = {}) {
     const runId = crypto.randomUUID();
     const inserted = await q.query(`INSERT INTO payroll_runs (run_id, user_sub, period_start, period_end, pay_date, pay_frequency,
         status, kind, corrects_run_id, approved_by, approved_at, note)
@@ -731,6 +734,7 @@ async function insertVoid(q, sub, original, payDate, approvedBy, note) {
      SELECT $1, employee_id, user_sub, -hours, -ot_hours, prorate_pct, bonus_method,
         ${signed.map((c) => `-${c}`).join(', ')}, now()
        FROM payroll_run_lines WHERE run_id = $2 AND user_sub = $3`, [runId, original.run_id, sub]);
+    if (hooks.rollbackBalances)
+        await hooks.rollbackBalances(q, String(original.run_id), runId);
     return inserted.rows[0];
 }
-//# sourceMappingURL=payroll-store.js.map

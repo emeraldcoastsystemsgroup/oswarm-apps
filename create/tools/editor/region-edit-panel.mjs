@@ -4,7 +4,7 @@ import { serializeProject } from './model.mjs';
 import { resolveSelection, selectionSummary } from './region-select.mjs';
 
 const panel = { edit: null, provider: null, providerError: '', timer: null, busy: false, accepted: null };
-const KIND = { lasso: 'Lasso region', box: 'Box region', layer: 'Whole image' };
+const KIND = { lasso: 'Lasso region', box: 'Box region', wand: 'Selected region', layer: 'Whole image' };
 const FAILURES = {
   region_edit_provider_failed: 'The image service could not regenerate this region. Your project is unchanged.',
   region_edit_provider_timeout: 'The image service took too long. Your project is unchanged.',

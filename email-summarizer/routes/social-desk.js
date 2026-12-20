@@ -9,6 +9,7 @@ const path = require('path');
 const logger_1 = require('@/shared/logger');
 const store = require('./social-store.js');
 const channels = require('./social-channels.js');
+const exporter = require('./social-export.js');
 const logger = (0, logger_1.createChildLogger)({ module: 'email-social-desk' });
 
 /** The event destinations the Go Live planner offers: where a person streams, with the page that starts a stream there. */
@@ -374,6 +375,97 @@ function updateEventRoute(ctx) {
   };
 }
 
+/** Send a private, no-store native attachment response for GET or HEAD. */
+function sendExportAttachment(res, format, filenameBase, body, count, isHead) {
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Type', format === 'csv' ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${filenameBase}.${format}"`);
+  res.setHeader('X-Export-Count', String(count));
+  res.setHeader('Content-Length', String(Buffer.byteLength(body, 'utf8')));
+  if (isHead) return res.status(200).end();
+  return res.status(200).send(body);
+}
+
+/** Owner-scoped summary metrics across posts and Go Live events (GET and HEAD). */
+function summaryRoute(ctx, forceHead) {
+  return async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    const sub = callerSub(req);
+    if (!sub) return res.status(401).json({ error: 'not_authenticated' });
+    const parsed = exporter.validateSocialExportQuery(req.query, { allowStatus: true, allowChannel: true });
+    if (!parsed.ok) return res.status(400).json({ error: parsed.code, message: parsed.message });
+    try {
+      const [allPosts, events] = await Promise.all([store.listPosts(ctx.pool, sub), store.listEvents(ctx.pool, sub)]);
+      const filtered = exporter.filterSocialPosts(allPosts, { status: parsed.status, channel: parsed.channel, q: parsed.q });
+      const payload = { generatedAt: new Date().toISOString(), ...exporter.summarizeSocialDesk(filtered, events) };
+      const body = JSON.stringify(payload);
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('X-Export-Count', String(filtered.length));
+      res.setHeader('Content-Length', String(Buffer.byteLength(body, 'utf8')));
+      if (forceHead || req.method === 'HEAD') return res.status(200).end();
+      return res.json(payload);
+    } catch (err) {
+      return fail(res, err, 'social summary failed');
+    }
+  };
+}
+
+/** Owner-scoped native CSV/JSON attachment export for Social desk posts. */
+function postsExportRoute(ctx, forceHead) {
+  return async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    const sub = callerSub(req);
+    if (!sub) return res.status(401).json({ error: 'not_authenticated' });
+    const parsed = exporter.validateSocialExportQuery(req.query, { allowFormat: true, allowStatus: true, allowChannel: true });
+    if (!parsed.ok) return res.status(400).json({ error: parsed.code, message: parsed.message });
+    try {
+      const allPosts = await store.listPosts(ctx.pool, sub);
+      const filtered = exporter.filterSocialPosts(allPosts, { status: parsed.status, channel: parsed.channel, q: parsed.q });
+      const body = parsed.format === 'csv'
+        ? exporter.socialPostsToCsv(filtered)
+        : JSON.stringify(exporter.buildSocialPostsJsonExport(filtered, parsed), null, 2);
+      return sendExportAttachment(res, parsed.format, 'social-posts', body, filtered.length, forceHead || req.method === 'HEAD');
+    } catch (err) {
+      return fail(res, err, 'social posts export failed');
+    }
+  };
+}
+
+/** Owner-scoped native CSV/JSON attachment export for Go Live events. */
+function eventsExportRoute(ctx, forceHead) {
+  return async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    const sub = callerSub(req);
+    if (!sub) return res.status(401).json({ error: 'not_authenticated' });
+    const parsed = exporter.validateSocialExportQuery(req.query, { allowFormat: true });
+    if (!parsed.ok) return res.status(400).json({ error: parsed.code, message: parsed.message });
+    try {
+      const [events, posts] = await Promise.all([store.listEvents(ctx.pool, sub), store.listPosts(ctx.pool, sub)]);
+      const enriched = exporter.filterSocialEvents(events, parsed.q).map((e) => ({ ...e, posts: posts.filter((p) => p.eventId === e.id) }));
+      const body = parsed.format === 'csv'
+        ? exporter.socialEventsToCsv(enriched)
+        : JSON.stringify(exporter.buildSocialEventsJsonExport(enriched, parsed), null, 2);
+      return sendExportAttachment(res, parsed.format, 'social-events', body, enriched.length, forceHead || req.method === 'HEAD');
+    } catch (err) {
+      return fail(res, err, 'social events export failed');
+    }
+  };
+}
+
+/** Register owner-scoped GET/HEAD /summary and GET/HEAD /posts/export + /events/export routes. */
+function registerSummaryAndExportRoutes(router, ctx) {
+  if (typeof router.head === 'function') router.head('/summary', summaryRoute(ctx, true));
+  router.get('/summary', summaryRoute(ctx, false));
+  if (typeof router.head === 'function') router.head('/posts/export', postsExportRoute(ctx, true));
+  router.get('/posts/export', postsExportRoute(ctx, false));
+  if (typeof router.head === 'function') router.head('/events/export', eventsExportRoute(ctx, true));
+  router.get('/events/export', eventsExportRoute(ctx, false));
+}
+
 /**
  * @description Build the Social desk router. The manifest mounts it at /api/email-social (auth: oidc, requiresContext).
  * @param {object} ctx - The application context: pool (admitted SQL), intent (connectors.metadata), appPackageDir.
@@ -396,6 +488,7 @@ function createSocialDeskRoutes(ctx) {
   }));
   router.get('/settings', auth(async (sub, _req, res) => res.json(await store.readSettings(ctx.pool, sub))));
   router.put('/settings', auth(async (sub, req, res) => res.json(await store.writeSettings(ctx.pool, sub, req.body || {}))));
+  registerSummaryAndExportRoutes(router, ctx);
   router.get('/posts', auth(async (sub, req, res) => res.json({ posts: await store.listPosts(ctx.pool, sub, req.query?.status ? String(req.query.status) : undefined) })));
   router.post('/posts', createPostRoute(ctx));
   router.patch('/posts/:id', patchPostRoute(ctx));

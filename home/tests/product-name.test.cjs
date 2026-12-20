@@ -14,6 +14,7 @@ const ALLOWED_IDENTIFIERS = [
   /https?:\/\/\S+/gi,
   /\$?OSHAL_[A-Z0-9_]+\b/g,
   /--oshal-[a-z0-9-]+/gi,
+  /\bx-oshal-[a-z0-9-]+\b/gi,
   /\bcom\.oshal\.[a-z0-9_.]+\b/g,
   /\/app\/scripts\/oshal-[\w.-]+/g,
   /\.local\/share\/oshal-phone-bridge\/oshal_phone_bridge\.py/g,

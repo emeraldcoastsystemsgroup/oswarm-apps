@@ -39,6 +39,7 @@ const fs = __importStar(require("node:fs"));
 const path = __importStar(require("node:path"));
 const express_1 = require("express");
 const render_auth_1 = require("./render-auth");
+const render_export_1 = require("./render-export");
 const render_ffmpeg_1 = require("./render-ffmpeg");
 const render_store_1 = require("./render-store");
 const render_types_1 = require("./render-types");
@@ -193,6 +194,8 @@ function createReviewRoutes(ctx) {
     router.get('/brand-kit', wrap((req, res) => handleGetBrandKit(ctx, req, res)));
     router.put('/brand-kit', parseJson, wrap((req, res) => handleSaveBrandKit(ctx, req, res)));
     router.get('/renders', wrap((req, res) => handleListRenders(ctx, req, res)));
+    router.get('/render-summary', wrap((req, res) => (0, render_export_1.handleRenderSummary)(ctx, req, res)));
+    router.get('/render-export', wrap((req, res) => (0, render_export_1.handleRenderExport)(ctx, req, res)));
     router.post('/renders', parseJson, wrap((req, res) => handleCreateRender(ctx, req, res)));
     router.get('/renders/:id', wrap((req, res) => handleGetRender(ctx, req, res)));
     router.get('/renders/:id/download', wrap((req, res) => handleDownloadRender(ctx, req, res)));

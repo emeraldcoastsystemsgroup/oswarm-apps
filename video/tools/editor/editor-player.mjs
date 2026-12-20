@@ -25,17 +25,44 @@ function activeVisualLayers(doc, at, total) {
   return hits;
 }
 
+const FONT_STACKS = Object.freeze({
+  sans: '',
+  serif: 'Georgia, "DejaVu Serif", "Liberation Serif", serif',
+  mono: '"DejaVu Sans Mono", "Liberation Mono", ui-monospace, monospace',
+});
+
+function hexToRgba(hex, alpha) {
+  const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+function paintTextOverlay(node, entry, dimensions, scale) {
+  node.textContent = entry.text;
+  node.dataset.position = entry.position;
+  node.dataset.size = entry.size;
+  node.dataset.font = entry.font ?? 'sans';
+  node.style.fontSize = `${titleFontSize(entry.text, entry.size, dimensions.width, dimensions.height) * scale}px`;
+  node.style.fontFamily = FONT_STACKS[entry.font ?? 'sans'] ?? '';
+  node.style.color = entry.color ?? '#ffffff';
+  if (entry.background && entry.background !== 'none') {
+    node.dataset.hasBackground = 'true';
+    node.style.backgroundColor = hexToRgba(entry.background, 0.75);
+  } else {
+    delete node.dataset.hasBackground;
+    node.style.backgroundColor = '';
+  }
+}
+
 function renderOverlays(nodes, doc, at) {
   const dimensions = aspectDimensions('preview', resolveAspectRatio(doc));
   const scale = (nodes.screen?.clientWidth || dimensions.width) / dimensions.width;
-  const font = (node, text) => { node.style.fontSize = `${titleFontSize(text.text, text.size, dimensions.width, dimensions.height) * scale}px`; };
   const title = doc.titles.find(item => at >= item.start && at < item.end);
   nodes.overlay.hidden = !title;
-  if (title) { nodes.overlay.textContent = title.text; nodes.overlay.dataset.position = title.position; nodes.overlay.dataset.size = title.size; font(nodes.overlay, title); }
+  if (title) paintTextOverlay(nodes.overlay, title, dimensions, scale);
   if (nodes.captions) {
     const cue = doc.captions?.find(item => at >= item.start && at < item.end);
     nodes.captions.hidden = !cue;
-    if (cue) { nodes.captions.textContent = cue.text; nodes.captions.dataset.position = cue.position; nodes.captions.dataset.size = cue.size; font(nodes.captions, cue); }
+    if (cue) paintTextOverlay(nodes.captions, cue, dimensions, scale);
   }
   if (nodes.stickers) {
     const active = (doc.stickers ?? []).filter(st => at >= st.start && at < st.end);

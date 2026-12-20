@@ -87,7 +87,7 @@ function loadRoute(file) {
     if (name === 'express') return { Router: stubRouter };
     if (name === '@/shared/logger') return LOGGER;
     if (name === 'node:fs' || name === 'node:path') return require(name);
-    if (name === './engine' || name === './plan-store') return require(path.join(ROUTES, name));
+    if (name === './engine' || name === './plan-store' || name === './plan-export') return require(path.join(ROUTES, name));
     if (name === './plan-routes') return loadRoute('plan-routes.js');
     throw new assert.AssertionError({ message: 'unexpected import in ' + file + ': ' + name });
   };
@@ -310,7 +310,7 @@ test('the surface script\x27s one start path is gated: under the view it reads a
   const steps = SCRIPT.split('\n').filter((line) => /^  [^\s/}*]/.test(line) && !/^  (function |async function |const |let |var |'use strict')/.test(line));
   assert.deepEqual(steps, ['  ' + GATE + 'boot().catch(fail);'], 'boot is the only top-level statement that runs anything, and it carries the gate');
   assert.deepEqual(await runSurface('company'), { reads: [], listeners: [] });
-  const full = { reads: ['GET /api/drone-relay/capabilities', 'GET ' + PLANS], listeners: ['click', 'click', 'click', 'click', 'click', 'click', 'click', 'click', 'click', 'input', 'click', 'click', 'click', 'click'] }; // UX audit 2026-11-06: + Cancel delete, Plan and Simulate tabs
+  const full = { reads: ['GET /api/drone-relay/capabilities', 'GET ' + PLANS], listeners: ['click', 'click', 'click', 'click', 'click', 'click', 'click', 'click', 'click', 'click', 'change', 'click', 'input', 'click', 'click', 'click', 'click', 'click', 'click', 'click', 'click', 'click', 'change', 'input'] }; // + #draft-drone-ops, #fd-build, #fd-send, #fd-close (0.5.7 B6), #probe-compare (0.5.9 B2), #plans-topology-filter, #plans-search (0.5.10)
   assert.deepEqual(await runSurface(null), full);
   assert.deepEqual(await runSurface(null, { kit: false }), full, 'a core without the kit runs the full page');
   assert.deepEqual(await runSurface('company', { source: SCRIPT.replace(GATE, '') }), full, 'without the gate the view would boot the full page too: this test goes red');

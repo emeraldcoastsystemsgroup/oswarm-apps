@@ -7,6 +7,8 @@ exports.SERVICE_MODEL_MAX_BYTES = void 0;
 exports.choosePrinter = choosePrinter;
 exports.autoStartForReply = autoStartForReply;
 exports.autoStartNow = autoStartNow;
+exports.modelFromBytes = modelFromBytes;
+exports.printPostedModel = printPostedModel;
 exports.createPrintServiceRouter = createPrintServiceRouter;
 const express_1 = require("express");
 const node_async_hooks_1 = require("node:async_hooks");
@@ -76,18 +78,27 @@ async function autoStartForReply(deps, sub, printerId) {
 function autoStartNow(deps, sub, printerId) {
     return () => (0, job_store_1.getPrinterAutoStart)(deps.pool, sub, printerId);
 }
-/** @description The model a posted file represents, with a name unique on the printer's storage. */
-function modelOf(file) {
-    const original = String(file.originalname || 'model');
+/**
+ * @description Build a {@link PrintModel} from raw bytes and an original filename, assigning a unique printer-storage name.
+ * @param bytes - Raw `.stl`, `.gcode.3mf`, or `.gcode` bytes.
+ * @param originalName - Original filename used to detect model kind and build the unique printer filename.
+ * @returns The validated PrintModel, or null when the extension is unsupported.
+ */
+function modelFromBytes(bytes, originalName) {
+    const original = String(originalName || 'model');
     const name = `${original.replace(/\.(gcode\.3mf|stl|gcode|gco|g|bgcode|3mf)$/i, '').slice(0, 64)}-${(0, node_crypto_1.randomBytes)(6).toString('hex')}`;
     if (/\.gcode\.3mf$/i.test(original))
-        return { kind: 'gcode.3mf', bytes: new Uint8Array(file.buffer), name };
+        return { kind: 'gcode.3mf', bytes, name };
     const kind = (0, printer_adapters_1.fileKindOf)(original);
     if (kind === 'stl')
-        return { kind: 'stl', bytes: new Uint8Array(file.buffer), name };
+        return { kind: 'stl', bytes, name };
     if (kind === 'gcode')
-        return { kind: 'gcode', bytes: new Uint8Array(file.buffer), name: (0, print_service_1.printerFileName)(name, original.slice(original.lastIndexOf('.')).toLowerCase()) };
+        return { kind: 'gcode', bytes, name: (0, print_service_1.printerFileName)(name, original.slice(original.lastIndexOf('.')).toLowerCase()) };
     return null;
+}
+/** @description The model a posted multipart file represents, with a name unique on the printer's storage. */
+function modelOf(file) {
+    return modelFromBytes(new Uint8Array(file.buffer), String(file.originalname || 'model'));
 }
 /** @description Slice a posted STL into G-code for an HTTP printer via command or engine. */
 async function slicePostedStl(deps, printer, model) {
@@ -261,6 +272,27 @@ function registerJobPrint(router, deps) {
         }
     }, 'write', 'print.send'));
 }
+/**
+ * @description Send a posted model (multipart upload or package tool) to a loaded printer, record the submission
+ * as `requestedBy: 'service'`, and return the canonical reply payload with `ok` and `status`.
+ */
+async function printPostedModel(deps, sub, printer, model, sourceName) {
+    const outcome = await sendModel(deps, sub, printer, model);
+    const fileKind = printer.row.kind === printer_adapters_1.BAMBU_KIND ? 'gcode.3mf' : model.kind === 'stl' ? 'gcode' : model.kind;
+    const submission = outcome.status === 409 ? null : await (0, print_service_1.recordAttempt)(deps.pool, sub, {
+        jobId: null,
+        sourceName: String(sourceName || 'model').slice(0, 200),
+        printer,
+        fileKind,
+        outcome,
+        requestedBy: 'service',
+    });
+    const failed = outcome.status >= 400
+        ? { error: 'print_not_sent', message: outcome.message, ...(outcome.installHint ? { installHint: outcome.installHint } : {}) }
+        : {};
+    const payload = { ...failed, ...answer(outcome, printer, submission, await autoStartForReply(deps, sub, printer.row.printer_id)) };
+    return { ...payload, ok: outcome.status < 400, status: outcome.status };
+}
 /** @description Print a posted model file (multipart field `model`). */
 function registerFilePrint(router, deps) {
     const upload = (0, multer_1.default)({ storage: multer_1.default.memoryStorage(), limits: { fileSize: exports.SERVICE_MODEL_MAX_BYTES, files: 1 } });
@@ -286,11 +318,8 @@ function registerFilePrint(router, deps) {
                 res.status(404).json({ error: 'printer_not_found' });
                 return;
             }
-            const outcome = await sendModel(deps, sub, printer, model);
-            const fileKind = printer.row.kind === printer_adapters_1.BAMBU_KIND ? 'gcode.3mf' : model.kind === 'stl' ? 'gcode' : model.kind;
-            const submission = outcome.status === 409 ? null : await (0, print_service_1.recordAttempt)(deps.pool, sub, { jobId: null, sourceName: String(req.file.originalname || 'model').slice(0, 200), printer, fileKind, outcome, requestedBy: 'service' });
-            const failed = outcome.status >= 400 ? { error: 'print_not_sent', message: outcome.message, ...(outcome.installHint ? { installHint: outcome.installHint } : {}) } : {};
-            res.status(outcome.status).json({ ...failed, ...answer(outcome, printer, submission, await autoStartForReply(deps, sub, printer.row.printer_id)) });
+            const { ok: _ok, status: httpStatus, ...payload } = await printPostedModel(deps, sub, printer, model, String(req.file.originalname || 'model'));
+            res.status(httpStatus).json(payload);
         }
         catch (error) {
             if (error instanceof RangeError) {

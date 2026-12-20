@@ -171,22 +171,25 @@ function placeTitles(document, titles) {
 }
 
 /** @description Add a timed title on the one title track; it may not overlap another title.
- * @param {object} document Document. @param {{text:string,start:number,end:number,position?:string,size?:string}} title Title.
+ * @param {object} document Document. @param {{text:string,start:number,end:number,position?:string,size?:string,font?:string,color?:string,background?:string}} title Title.
  * @returns {{document:object,id:string}} New document and the title ID. */
 export function addTitle(document, title) {
   const id = nextId(new Set(document.titles.map(item => item.id)), 't');
   const entry = { id, text: plainText(title.text, LIMITS.titleText, 'Title text'), start: title.start, end: title.end,
-    position: title.position ?? TITLE_POSITIONS[2], size: title.size ?? TITLE_SIZES[1] };
+    position: title.position ?? TITLE_POSITIONS[2], size: title.size ?? TITLE_SIZES[1],
+    ...(title.font !== undefined ? { font: title.font } : {}),
+    ...(title.color !== undefined ? { color: title.color } : {}),
+    ...(title.background !== undefined ? { background: title.background } : {}) };
   return { document: placeTitles(document, [...document.titles, entry]), id };
 }
 
-/** @description Change a title's text, timing, position or size.
+/** @description Change a title's text, timing, position, size, font, colour or background in place.
  * @param {object} document Document. @param {string} id Title. @param {object} changes Fields to replace.
  * @returns {object} New document. */
 export function updateTitle(document, id, changes) {
   const index = document.titles.findIndex(title => title.id === id);
   demand(index >= 0, 'That title is not on the timeline');
-  const allowed = ['text', 'start', 'end', 'position', 'size'];
+  const allowed = ['text', 'start', 'end', 'position', 'size', 'font', 'color', 'background'];
   demand(Object.keys(changes ?? {}).every(name => allowed.includes(name)), 'That title change is not supported');
   const titles = [...document.titles];
   titles[index] = { ...titles[index], ...changes, id };

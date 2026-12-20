@@ -254,6 +254,7 @@
 </main>
 <iframe id="host" title="" allow="microphone; camera; fullscreen"></iframe>
 <script src="/api/career-hunter/static/career-stages.js"></script>
+<script src="/api/career-hunter/static/career-pull-health.js"></script>
 <script src="/api/career-hunter/static/career-today.js"></script>
 <script src="/api/career-hunter/static/career-mail-review.js"></script>
 <script src="/api/career-hunter/static/career-submit.js"></script>
@@ -338,7 +339,7 @@
     $('todayTitle').textContent = plan.firstRun ? 'Start here' : 'Today';
     $('purpose').hidden = !plan.firstRun;
     $('calm').hidden = plan.steps.length > 0;
-    $('today').innerHTML = plan.steps.map((step) => '<li class="card step" data-step="' + esc(step.id) + '" data-first="' + (step.first ? 'yes' : 'no') + '">'
+    $('today').innerHTML = plan.steps.map((step) => '<li class="card step" data-step="' + esc(step.id) + '" data-first="' + (step.first ? 'yes' : 'no') + '"' + (step.alert ? ' role="alert"' : '') + '>'
       + '<span class="mark" aria-hidden="true">' + (step.number ? step.number : mark(step.kind)) + '</span>'
       + '<span><strong>' + esc(step.title) + '</strong>' + (step.detail ? '<p>' + esc(step.detail) + '</p>' : '')
       + (step.lines ? '<ul>' + step.lines.map((line) => '<li>' + esc(line.text) + '</li>').join('') + '</ul>' : '') + '</span>'
@@ -550,7 +551,7 @@
   /** Paint real Career facts independently; an unrelated slow read never holds another card. */
   function day() {
     const C = '/api/career-hunter', input = { resume: null, counts: null, applied: [], saved: [], recruiters: [] };
-    let entries = null, pending = 8, resumeRead = false, live = true;
+    let entries = null, pending = 9, resumeRead = false, live = true;
     const settled = new Set();
     const progressSequence = goalSequence;
     window.addEventListener('pagehide', () => { live = false; }, { once: true });
@@ -583,6 +584,7 @@
     read('updates', C + '/jobs/updates', (value) => { mailReview?.update(value?.reviews); return value; });
     read('applied', C + '/jobs?status=tracked&page=1&per=50', (value) => value?.jobs || []);
     read('saved', C + '/jobs?status=saved&page=1&per=6', (value) => { const jobs = value?.jobs || []; jobRows(jobs); return jobs; });
+    read('pullLine', C + '/run/refresh', (value) => window.CareerPullHealth ? window.CareerPullHealth.line(value, Date.now()) : null);
     read('progress', C + '/jobs/progress', (value) => { if (goalSequence === progressSequence) showGoal(value); return value; });
     stageCounts(input, () => { if (live) { stageCards(input.counts); paint(); } });
     $('recordInterviewForm')?.addEventListener('submit', async (ev) => {

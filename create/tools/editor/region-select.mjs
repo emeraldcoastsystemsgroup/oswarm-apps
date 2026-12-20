@@ -5,7 +5,7 @@ import { worldToLayer } from './hit-test.mjs';
 /** @description Region selection ceilings: outline points, smallest usable area (source px²) and inward feather (source px).
  * @returns {object} Immutable limits. */
 export const REGION_LIMITS = Object.freeze({ points: 2000, minArea: 64, feather: 32 });
-const KINDS = new Set(['lasso', 'box', 'layer']);
+const KINDS = new Set(['lasso', 'box', 'layer', 'wand']);
 const FIELDS = ['version', 'kind', 'layerId', 'assetId', 'sourceWidth', 'sourceHeight', 'feather', 'points'];
 const round = value => Math.round(value * 100) / 100;
 
@@ -177,6 +177,19 @@ export function selectionFromCanvas(project, layerId, canvasPoints, options = {}
     ? [canvasPoints[0], { x: canvasPoints[1].x, y: canvasPoints[0].y }, canvasPoints[1], { x: canvasPoints[0].x, y: canvasPoints[1].y }]
     : canvasPoints;
   return fromSourceOutline(kind, layer, asset, outline.map(point => canvasToSource(layer, asset, point)), options.feather ?? 0);
+}
+
+/** @description Turn source-pixel contour points (e.g. Tap Select / Subject Select) into a validated region clipped to what the layer shows.
+ * @param {object} project Layered project.
+ * @param {string} layerId Target image layer.
+ * @param {{x:number,y:number}[]} sourcePoints Closed contour vertices in source pixels.
+ * @param {{kind?:string,feather?:number}} [options] Region kind (default wand) and inward feather.
+ * @returns {object} Validated selection clipped to visibleSourceRect. */
+export function selectionFromSourcePoints(project, layerId, sourcePoints, options = {}) {
+  const kind = options.kind ?? 'wand', current = validateProject(project), { layer, asset } = editableImage(current, layerId);
+  demand(KINDS.has(kind), 'Unsupported region selection kind');
+  demand(Array.isArray(sourcePoints) && sourcePoints.length >= 3, 'Automatic selection needs at least 3 outline points');
+  return fromSourceOutline(kind, layer, asset, sourcePoints, options.feather ?? 0);
 }
 
 /** @description Select everything an image layer currently shows (object selection).

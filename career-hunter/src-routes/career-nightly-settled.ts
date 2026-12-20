@@ -16,7 +16,7 @@ export const NIGHTLY_RUN_SECONDS = 1200;
 export const NIGHTLY_MIN_RUN_SECONDS = 120;
 
 /** The settings' defaults: the limit comes from the measured seconds a job (docs/settled-scoring-measurement.md). */
-export const NIGHTLY_SETTLED_DEFAULTS = Object.freeze({ limit: 400, concurrency: 3, band: 6, budgetMinutes: 60 });
+export const NIGHTLY_SETTLED_DEFAULTS = Object.freeze({ limit: 400, concurrency: 3, band: 6, budgetMinutes: 150 });
 const BOUNDS = Object.freeze({ limit: [1, 2000], concurrency: [1, 3], band: [0, 15], budgetMinutes: [5, 240] });
 
 export interface NightlySettledSettings { limit: number; concurrency: number; band: number; budgetSeconds: number }

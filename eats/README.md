@@ -1,5 +1,13 @@
 # Eats — OSHAL app package
 
+1.5.13 adds strict unknown-query and caller-override header rejection, bearer/token scrubbing, owner-scoped Markdown dining hand-off brief export (`GET`/`HEAD /api/eats/orders/export.md` with `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `Content-Disposition: attachment`), clickable time-window chips (`#handoffWindowChips`), direct **Brief (.md)** link (`#exportEatsMd`), and keyboard `.skip-link`/`:focus-visible` in `tools/eats-app.html`. Proven by `tests/eats-brief-export-browser.test.cjs` (Test Lab case `eats-brief-export-browser`).
+
+1.5.11 adds owner-scoped hand-off history analytics (`GET /api/eats/orders/summary`), formula-safe CSV export
+(`GET /api/eats/orders/export.csv`), and a DOM-only search, repeat-spot toggle, stats strip, and direct CSV download
+link inside the **Opened in Uber Eats** panel in `tools/eats-app.html` (keeping the initial boot fetch set and phone
+first-screen layout unchanged). Proven by `tests/eats-history-export.test.cjs` and
+`tests/eats-history-export-browser.test.cjs`.
+
 1.5.8 gives the one chat window's replies the after-check the page's own chat gave its replies. `replyCheck`
 (`{path, label, unavailable}`) names `POST /api/eats/reply-check`, Eats' own reply check, mounted on its own
 (`createEatsReplyCheckRoutes`) so the route is exact: a kernel that reads it calls it as the person, read only, after
@@ -142,6 +150,12 @@ Registered in `tests/test-lab.yaml`.
   guards, the allergen guard and the concierge-note suites.
 - `OSHAL_CORE_DIR=<core checkout> node --test tests/surface.core.spec.mjs` is the 390 x 844 Chromium
   smoke over the compiled router; the framework-coupled gate discovers it.
+
+### 1.5.12 History JSON Export & Dining Preferences Editor
+
+- Added credential-free owner-scoped `GET`/`HEAD /orders/export.json` attachment export (`eats-opened-history.json`), `Cache-Control: private, no-store` + `X-Content-Type-Options: nosniff` headers across `/orders/summary`, `/orders/export.csv`, and `/orders/export.json`, and fail-closed rejection of array query parameters.
+- Added a time-window filter (`#handoffDays`: All time / 7 / 30 / 90 days) and native `Export JSON` link (`#exportEatsJson`) alongside `Export CSV` in Opened in Uber Eats.
+- Added an inline **Edit dining preferences** form (`#profileEditBox`) inside Settings so diners can update favorite cuisines, dietary/allergies, and per-order budget directly with `>= 44px` phone touch targets and `16px` mobile inputs.
 
 <!-- oshal-rating:start -->
 ## Models and requirements

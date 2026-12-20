@@ -16,3 +16,49 @@ cases:
     limits:
       timeoutMs: 15000
     installation: safe-smoke
+  - id: system-hub-contract
+    name: System Hub catalog, manifest, and mode-filter contract
+    purpose: Verify system/oshal-app.yaml declares System Hub beside Identity Hub, Storage, and Cloud Accounts, target URLs match the optional packages' manifests, and SystemHub filtering, summaries, and readiness classification behave deterministically.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/system-hub.test.cjs
+    expected:
+      - system/oshal-app.yaml declares system-hub (/apps/system/ui/index.html) as defaultView alongside system-identity, system-storage, and system-cloud while keeping oshal-assistant as concierge.
+      - Every System Hub launch URL matches a declared surface in identity, storage, or cloud (or /utilities).
+      - Category filters, search queries, summary counts, and HTTP probe status codes classify accurately without network or database access.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: system-hub-browser
+    name: System Hub launcher screen in desktop and phone Chromium
+    purpose: Render system/ui/index.html over loopback HTTP in headless Chromium at 1440x900 and 412x915, verifying category filtering, search reset, on-demand HEAD install status detection, summary counts, >= 44px controls, zero horizontal overflow, and zero console errors.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/system-hub-browser.test.cjs
+    expected:
+      - Identity Hub, Storage, and Cloud Accounts cards render with direct launch links at 1440x900 and 412x915.
+      - Category chips, search input, and Reset filters update visible cards and the summary status line accurately.
+      - Clicking Check installed apps issues same-origin HEAD probes, classifies ready/auth/missing states, and replaces missing 404 apps with an Install in App Store action.
+      - Every visible interactive control meets >= 44px touch target height with zero horizontal overflow and zero console/page errors.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the loopback HTTP server and headless Chromium browser cleanly.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never

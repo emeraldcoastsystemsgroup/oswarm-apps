@@ -29,6 +29,10 @@ Base: `/api/pdf-workbench`. Authenticated current original owner only. No query/
 | GET `/documents/:id/revisions/:n/content` | export | Current guarded complete PDF<=4MiB |
 | POST `/documents/:id/export` | export | `{revision?}` guarded download link receipt (`downloadUrl`, `filename`, `bytes`, `sha256`) |
 | GET `/documents/:id/navigate?page=n` | read | Validated 1-based page jump receipt (`openUrl` with `?page=n` and `pdf:go-to-page` `surfaceOp`) |
+| GET `/documents/:id/search?q=term&caseSensitive=0\|1&wholeWord=0\|1` | read | Full-document selectable-text search returning bounded match excerpts, 1-based page numbers, and `openUrl` jump links |
+| GET / HEAD `/documents/:id/annotations.csv?revision=n&kind=...` | export | Formula-safe RFC-4180 CSV attachment of saved revision annotations with optional kind/text filter (`Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`) |
+| GET `/documents/:id/annotations/summary?revision=n&kind=...&q=...` | read | Credential-free owner-scoped annotation counts grouped by kind and 1-based page with optional kind/text filtering (`pdf-annotations-summary`) |
+| GET / HEAD `/documents/:id/annotations.json?revision=n&kind=...` | export | Credential-free UTF-8 JSON attachment of saved revision annotations and summary counts (`Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`) |
 | DELETE `/documents/:id` | delete | Delete derivative history, retain originals |
 
 Tool POST bodies may include `id`, which must exactly match the path and is removed before model validation. Unknown fields refuse. Repeated same key and identical intent return the same source/document/job receipt; differing intent refuses409. A delayed revision cannot overwrite a newer head. A confirmed failed/cancelled intent needs a fresh key for explicit retry. Job state is queued/rendering/ready/failed/cancelled; ready alone proves committed output. Terminal receipts are bounded16/owner; evicted old job refs are unavailable. Document history remains intact.

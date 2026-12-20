@@ -223,3 +223,108 @@ cases:
       cleanup: Close Chromium, servers, pools, and the disposable PostgreSQL container.
     limits: {timeoutMs: 180000, maxMemoryMb: 2048}
     installation: never
+  - id: phone-taps-hidden
+    name: Creative Studio phone layout, hidden cascade, and select height
+    purpose: Verify Creative Studio honors [hidden] on #sourceUrl, keeps #customStoryShape >= 44px, and collapses .layout cleanly with zero horizontal overflow at 412x915 and 1440x900.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/phone-taps-hidden.test.cjs]}
+    expected:
+      - At 412x915 phone and 1440x900 desktop, #sourceUrl[hidden] computes display none, #customStoryShape measures >= 44px tall, and horizontal overflow and page errors are zero.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: {mode: none}
+    limits: {timeoutMs: 60000}
+    installation: never
+  - id: review-and-options
+    name: Pre-render scene review, approval, and voice/captions/music/language parity
+    purpose: >-
+      Verify CREATE-TOOL-CREATIVE-STUDIO-06 (stage scenes for review without spending render quota,
+      edit scenes on screen or via concierge, then approve via POST /stories/jobs/:id/approve /
+      creative_approve_story) and CREATE-TOOL-CREATIVE-STUDIO-08 (voice, captions, music, and language
+      choices reflected in form, tools, worker dispatch, and FFmpeg/ffprobe MP4 builds) across
+      PostgreSQL 16 forced RLS and Chromium at 1440x900 and 412x915 touch.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/review-and-options.test.mjs]
+    expected:
+      - "Staging with reviewBeforeRender: true creates editable storyboard scenes and dispatches zero worker tasks even when a Vids worker is online."
+      - "Editing scenes and approving via POST /stories/jobs/:id/approve (creative_approve_story) saves a new immutable revision, dispatches edited scenes and production options to an online worker, enforces owner RLS, and refuses duplicate approvals with 409."
+      - "Rendered FFmpeg storyboard MP4 builds reflect chosen captions, synthesized music audio track, and ISO 639-2 language/comment metadata verified via ffprobe."
+      - "Chromium 1440x900 and 412x915 touch verify voice/captions/music/language selects, >= 44px phone targets, and zero horizontal overflow with the review panel open."
+    prerequisites: [runner:node, browser:chromium, runtime:canonical-store-toolchain, service:docker-local-postgres16, source:kernel-shared-ui]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures: [tests/fixtures/editor-source-postgres.fixture.mjs]
+      cleanup: Close Chromium, servers, pools, temporary package data directory, and disposable PostgreSQL container.
+    limits: {timeoutMs: 180000, maxMemoryMb: 2048}
+    installation: never
+  - id: story-video-handoff
+    name: Open finished story in Video Studio with per-scene clips and editable captions
+    purpose: >-
+      Verify CREATE-TOOL-CREATIVE-STUDIO-07: POST /stories/jobs/:id/video-package renders a clean 30 fps
+      H.264/AAC MP4 clip (verified via ffprobe), enforces owner RLS across actors, builds Video Studio v1
+      timeline documents passing video/tools/editor/timeline-validation.mjs validateTimeline() with separate
+      per-scene segments and editable captions, and opens cleanly from Chromium at 1440x900 and 412x915.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/story-video-handoff.test.mjs]
+    expected:
+      - Story video handoff documents pass Video Studio's live validateTimeline() with separate per-scene segments (s1..sN) and editable captions (c1..cN) when captions are enabled, omitting captions when off.
+      - POST /stories/jobs/:id/video-package and GET /stories/jobs/:id/video-package/clip.mp4 enforce owner RLS, return private no-store and nosniff headers, and stream genuine 30 fps H.264 MP4 bytes verified by ffprobe.
+      - At 1440x900 and 412x915, clicking Edit in Video Studio uploads the clip, creates a validated Video Studio project with separate scene clips and editable captions, and renders a target _top open link with >= 44px touch targets and zero overflow or console errors.
+    prerequisites: [runner:node, browser:chromium, runtime:canonical-store-toolchain, service:docker-local-postgres16, source:kernel-shared-ui]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      fixtures: [tests/fixtures/editor-source-postgres.fixture.mjs]
+      cleanup: Close Chromium, servers, pools, temporary package data directory, and disposable PostgreSQL container.
+    limits: {timeoutMs: 180000, maxMemoryMb: 2048}
+    installation: never
+  - id: source-export
+    name: Owner-scoped source project summary and GET/HEAD JSON, CSV, and Markdown exports
+    purpose: >-
+      Verify GET /api/creative-studio/source-projects/summary (creative-studio-source-summary) and
+      native GET/HEAD /source-projects/export.{json,csv,md} attachment routes: strict query allowlist
+      validation, owner isolation, formula-safe RFC-4180 CSV escaping, exact Content-Length, private
+      no-store and nosniff headers, and 400/403 refusals.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/source-export.test.mjs]
+    expected:
+      - Unknown or scope-spoofing query parameters return 400 source_invalid_query and denied callers return 403.
+      - Summary and exports include only the caller's owned projects with accurate scene and duration totals.
+      - GET and HEAD JSON, CSV, and Markdown attachment responses match exact Content-Length, private no-store, nosniff, and neutralize CSV formulas.
+    prerequisites: [runner:node, runtime:canonical-store-toolchain]
+    sideEffects: none
+    isolation: {mode: none}
+    limits: {timeoutMs: 15000, maxMemoryMb: 256}
+    installation: never
+  - id: source-export-browser
+    name: Saved source projects toolbar, skip-link, filter chips, and native attachment downloads
+    purpose: >-
+      Verify keyboard .skip-link, Saved source projects summary counts, clickable aspect-ratio chips,
+      live search with Clear/Escape reset, and native Chromium JSON/CSV/Markdown downloads at 1440x900
+      desktop and 412x915 touch phone with zero horizontal overflow or console errors.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/source-export-browser.test.mjs]
+    expected:
+      - Tab focuses the >= 44px keyboard .skip-link to #briefPanel at both 1440x900 and 412x915.
+      - Summary chips, search input, Escape/Clear reset, and native JSON/CSV/Markdown downloads carry active filters and neutralize CSV formulas.
+      - Zero horizontal overflow and zero console or page errors occur on desktop and phone.
+    prerequisites: [runner:node, browser:chromium, runtime:canonical-store-toolchain, source:kernel-shared-ui]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the browser context and loopback server after each viewport test.
+    limits: {timeoutMs: 90000, maxMemoryMb: 1024}
+    installation: never

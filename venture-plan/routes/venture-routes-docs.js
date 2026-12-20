@@ -39,6 +39,7 @@ const venture_store_1 = require("./venture-store");
 const venture_store_outputs_1 = require("./venture-store-outputs");
 const venture_http_1 = require("./venture-http");
 const venture_docx_stamp_1 = require("./venture-docx-stamp");
+const venture_register_export_1 = require("./venture-register-export");
 const log = (0, logger_1.createChildLogger)({ module: 'venture-routes-docs' });
 /** Resolve venture + latest snapshot, or reply 404/409 and return null. */
 async function docContext(pool, sub, ventureId, res) {
@@ -397,8 +398,83 @@ function officeExport(pool, format, mime) {
         }
     });
 }
-/** Register the four export endpoints. Each refuses without a computed model. */
+function sendPrivateText(req, res, mime, body, forceHead, attachment) {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Type', mime);
+    if (attachment)
+        res.setHeader('Content-Disposition', `attachment; filename="${attachment}"`);
+    res.setHeader('Content-Length', String(Buffer.byteLength(body, 'utf8')));
+    if (forceHead || String(req.method || 'GET').toUpperCase() === 'HEAD') {
+        if (typeof res.end === 'function')
+            res.status(200).end();
+        else
+            res.status(200).send('');
+        return;
+    }
+    res.status(200).send(body);
+}
+/** Serve filtered, owner-scoped assumption register summary with private no-store headers and HEAD parity. */
+function assumptionRegisterSummary(pool, forceHead) {
+    return (0, venture_http_1.guarded)('summary assumptions', async (req, res) => {
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        const sub = (0, venture_http_1.requireSub)(req, res);
+        if (!sub)
+            return;
+        const parsed = (0, venture_register_export_1.parseRegisterExportQuery)(req.query);
+        if ('error' in parsed) {
+            res.status(400).json({ error: parsed.error });
+            return;
+        }
+        const venture = await (0, venture_store_1.getVenture)(pool, sub, String(req.params.id));
+        if (!venture) {
+            res.status(404).json({ error: 'not found' });
+            return;
+        }
+        const assumptions = await (0, venture_store_1.liveAssumptions)(pool, sub, venture.id);
+        const body = JSON.stringify((0, venture_register_export_1.buildAssumptionsSummary)(venture.name, assumptions, parsed.filter));
+        sendPrivateText(req, res, 'application/json; charset=utf-8', body, forceHead);
+    });
+}
+/** Serve filtered, owner-scoped assumption register exports as native CSV or JSON attachments. */
+function assumptionRegisterExport(pool, kind, forceHead) {
+    return (0, venture_http_1.guarded)(`export assumptions ${kind}`, async (req, res) => {
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        const sub = (0, venture_http_1.requireSub)(req, res);
+        if (!sub)
+            return;
+        const parsed = (0, venture_register_export_1.parseRegisterExportQuery)(req.query);
+        if ('error' in parsed) {
+            res.status(400).json({ error: parsed.error });
+            return;
+        }
+        const venture = await (0, venture_store_1.getVenture)(pool, sub, String(req.params.id));
+        if (!venture) {
+            res.status(404).json({ error: 'not found' });
+            return;
+        }
+        const assumptions = await (0, venture_store_1.liveAssumptions)(pool, sub, venture.id);
+        const filename = `${safeName(venture.name)}-assumptions.${kind}`;
+        const mime = kind === 'csv' ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8';
+        const body = kind === 'csv'
+            ? (0, venture_register_export_1.assumptionsToCsv)(assumptions, parsed.filter)
+            : JSON.stringify((0, venture_register_export_1.buildAssumptionsJsonExport)(venture.name, assumptions, parsed.filter), null, 2);
+        sendPrivateText(req, res, mime, body, forceHead, filename);
+    });
+}
+/** Register the export endpoints. Office/bundle routes refuse without a computed model; assumption register exports read the live ledger. */
 function registerExportRoutes(router, pool) {
+    router.get('/ventures/:id/assumptions/summary', assumptionRegisterSummary(pool, false));
+    if (typeof router.head === 'function')
+        router.head('/ventures/:id/assumptions/summary', assumptionRegisterSummary(pool, true));
+    router.get('/ventures/:id/assumptions/export.csv', assumptionRegisterExport(pool, 'csv', false));
+    if (typeof router.head === 'function')
+        router.head('/ventures/:id/assumptions/export.csv', assumptionRegisterExport(pool, 'csv', true));
+    router.get('/ventures/:id/assumptions/export.json', assumptionRegisterExport(pool, 'json', false));
+    if (typeof router.head === 'function')
+        router.head('/ventures/:id/assumptions/export.json', assumptionRegisterExport(pool, 'json', true));
     router.get('/ventures/:id/export/plan.docx', officeExport(pool, 'docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'));
     router.get('/ventures/:id/export/model.xlsx', officeExport(pool, 'xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'));
     router.get('/ventures/:id/export/deck.pptx', officeExport(pool, 'pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'));
@@ -453,4 +529,3 @@ function registerDocumentRoutes(router, ctx, pool) {
     registerDocActionRoutes(router, ctx, pool);
     registerExportRoutes(router, pool);
 }
-//# sourceMappingURL=venture-routes-docs.js.map

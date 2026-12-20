@@ -148,7 +148,7 @@
       }
       removeBtn.disabled = true;
       try {
-        const res = await projApi('/projects/' + encodeURIComponent(projectId) + '/actuals/' + encodeURIComponent(actual.actualId), { method: 'DELETE' });
+        const res = await projApi('/projects/' + encodeURIComponent(projectId) + '/actuals/' + encodeURIComponent(actual.actualId) + '?confirm=true', { method: 'DELETE' });
         setStatus('Actual removed.', false);
         renderDetail(res.summary);
         await refreshList(projectId);
@@ -179,9 +179,18 @@
     list.replaceChildren(...summary.actuals.map((a) => buildActualRow(a, lineNames, cur, summary.project.projectId)));
   }
 
+  /** Reset two-click delete confirmation state for the selected project. */
+  function resetProjectDelete() {
+    const delBtn = byId('projectDeleteBtn');
+    const cancelBtn = byId('projectDeleteCancelBtn');
+    if (delBtn) { delBtn.dataset.confirming = ''; delBtn.className = 'btn ghost'; delBtn.textContent = 'Delete project'; delBtn.disabled = false; }
+    if (cancelBtn) cancelBtn.hidden = true;
+  }
+
   /** Render the selected project detail panel. */
   function renderDetail(summary) {
     const detail = byId('projectDetail');
+    resetProjectDelete();
     if (!summary) { detail.hidden = true; return; }
     detail.hidden = false;
     byId('projectDetailTitle').textContent = summary.project.name;
@@ -325,11 +334,40 @@
     });
   }
 
+  /** Bind two-click in-page confirmation for deleting the selected project. */
+  function bindProjectDelete() {
+    const delBtn = byId('projectDeleteBtn');
+    const cancelBtn = byId('projectDeleteCancelBtn');
+    if (!delBtn || !cancelBtn) return;
+    cancelBtn.addEventListener('click', resetProjectDelete);
+    delBtn.addEventListener('click', async () => {
+      if (!selectedId) return;
+      if (delBtn.dataset.confirming !== '1') {
+        delBtn.dataset.confirming = '1';
+        delBtn.className = 'btn danger';
+        delBtn.textContent = 'Confirm delete';
+        cancelBtn.hidden = false;
+        return;
+      }
+      delBtn.disabled = true;
+      try {
+        await projApi('/projects/' + encodeURIComponent(selectedId) + '?confirm=true', { method: 'DELETE' });
+        selectedId = null;
+        setStatus('Project deleted.', false);
+        await refreshList(null);
+      } catch (err) {
+        setStatus(err.message, true);
+        delBtn.disabled = false;
+      }
+    });
+  }
+
   /** Bind form submissions for project creation, line allocation, and actual entry. */
   function bindForms() {
     bindProjectForm();
     bindLineForm();
     bindActualForm();
+    bindProjectDelete();
   }
 
   bindForms();

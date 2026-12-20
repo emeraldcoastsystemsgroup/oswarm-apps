@@ -14,3 +14,7 @@ export * from './tree-sim';
 export * from './fleet-draft';
 export * from './lattice';
 export * from './lattice-sim';
+export * from './loss-model';
+export * from './leg-exponents';
+export * from './dual-radio';
+export * from './link-transport';

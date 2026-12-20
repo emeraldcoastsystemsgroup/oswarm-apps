@@ -10,17 +10,26 @@
 <main>
   <div class="fr-head">
     <div><h1>Goals</h1><p class="fr-sub">Recorded in Finance. No money moved.</p></div>
-    <div class="fr-actions"><button type="button" class="fr-primary" id="frAddOpen">Add a goal</button></div>
+    <div class="fr-actions"><a class="fr-link" id="frExportCsv" href="#" hidden>Export CSV</a><a class="fr-link" id="frExportJson" href="#" hidden>Export JSON</a><button type="button" class="fr-primary" id="frAddOpen">Add a goal</button></div>
   </div>
   <div id="frNotice" class="fr-notice" hidden role="status" aria-live="polite"></div>
   <section class="fr-card" id="frAdd" hidden aria-labelledby="frAddH">
     <h2 id="frAddH">Add a goal</h2>
     <div class="fr-form">
       <label>What it is for<input id="frName" placeholder="Emergency fund"></label>
+      <label>Type<select id="frKind"><option value="save-up">Save up</option><option value="pay-down">Pay down</option><option value="allowance">Allowance</option></select></label>
       <label>Target (optional)<input id="frTarget" inputmode="decimal" placeholder="6,000.00"></label>
       <label>By (optional)<input type="date" id="frBy"></label>
       <label>Each month (optional)<input id="frMonthly" inputmode="decimal" placeholder="250.00"></label>
       <button type="button" id="frSave">Add the goal</button>
+    </div>
+  </section>
+  <section class="fr-card" id="frSummaryCard" hidden aria-labelledby="frSummaryH">
+    <h2 id="frSummaryH">Progress summary</h2>
+    <div class="fr-actions" id="frSummary"></div>
+    <div class="fr-form" style="margin-top:12px">
+      <label>Filter type<select id="frKindFilter"><option value="all">All types</option><option value="save-up">Save up</option><option value="pay-down">Pay down</option><option value="allowance">Allowance</option></select></label>
+      <label>Search goals<input type="search" id="frSearch" placeholder="Filter by goal name" maxlength="80"></label>
     </div>
   </section>
   <section class="fr-card"><ul class="fr-list" id="frList"><li class="fr-empty">Reading your goals…</li></ul></section>
@@ -78,21 +87,66 @@
     ]);
   }
 
+  function buildQuery() {
+    var q = new URLSearchParams({ today: F.today() });
+    var kind = $('frKindFilter') ? $('frKindFilter').value : 'all';
+    if (kind && kind !== 'all') q.set('kind', kind);
+    var search = $('frSearch') ? $('frSearch').value.trim() : '';
+    if (search) q.set('q', search);
+    return q;
+  }
+
+  function formatSummaryFigure(fig, fallback) {
+    if (!fig || typeof fig.cents !== 'number' || !fig.currency) return fallback;
+    return F.money(fig);
+  }
+
+  function paintSummary(summary, hasFilter) {
+    var total = summary ? summary.totalCount : 0;
+    $('frSummaryCard').hidden = !total && !hasFilter;
+    var items = [];
+    if (summary && summary.mixedCurrency) {
+      items.push(el('div', { class: 'fr-sub', text: 'Mixed or unknown currencies: monetary totals withheld (' + total + ' goal' + (total === 1 ? '' : 's') + ').' }));
+    } else if (summary && total > 0) {
+      items.push(
+        el('div', {}, [el('small', { text: 'Total saved' }), el('div', { class: 'fr-amount', text: formatSummaryFigure(summary.saved, 'Not known yet') })]),
+        el('div', {}, [el('small', { text: 'Left to target' }), el('div', { class: 'fr-amount', text: formatSummaryFigure(summary.leftToTarget, 'No target set') })]),
+        el('div', {}, [el('small', { text: 'Set aside this month' }), el('div', { class: 'fr-amount', text: formatSummaryFigure(summary.setAsideThisMonth, 'Not known yet') })]),
+        el('div', {}, [el('small', { text: 'Matching goals' }), el('div', { class: 'fr-amount', text: summary.openCount + ' open · ' + summary.closedCount + ' closed' + (summary.reachedCount ? ' · ' + summary.reachedCount + ' reached' : '') })]),
+      );
+    } else if (hasFilter) {
+      items.push(el('div', { class: 'fr-sub', text: 'No goals match this filter.' }));
+    }
+    $('frSummary').replaceChildren.apply($('frSummary'), items);
+  }
+
   function load() {
-    return F.api('/goals?today=' + F.today()).then(function (r) {
-      var goals = (r.goals || []).filter(function (g) { return g.state === 'open'; }), closed = (r.goals || []).filter(function (g) { return g.state === 'closed'; });
-      $('frList').replaceChildren.apply($('frList'), goals.length ? goals.map(row) : [el('li', { class: 'fr-empty', text: 'No goal yet. Add what you are saving for.' })]);
+    var q = buildQuery();
+    var hasFilter = q.has('kind') || q.has('q');
+    return F.api('/goals?' + q.toString()).then(function (r) {
+      var all = r.goals || [];
+      var goals = all.filter(function (g) { return g.state === 'open'; }), closed = all.filter(function (g) { return g.state === 'closed'; });
+      paintSummary(r.summary, hasFilter);
+      var emptyMsg = hasFilter ? 'No open goals match this filter.' : 'No goal yet. Add what you are saving for.';
+      $('frList').replaceChildren.apply($('frList'), goals.length ? goals.map(row) : [el('li', { class: 'fr-empty', text: emptyMsg })]);
       $('frClosedCard').hidden = !closed.length;
       $('frClosed').replaceChildren.apply($('frClosed'), closed.map(closedRow));
+      var hasAny = all.length > 0;
+      $('frExportCsv').href = '/api/finance/goals/export.csv?' + q.toString();
+      $('frExportCsv').hidden = !hasAny;
+      $('frExportJson').href = '/api/finance/goals/export.json?' + q.toString();
+      $('frExportJson').hidden = !hasAny;
     }).catch(function (err) { F.say(err.message, true); });
   }
 
+  $('frKindFilter').addEventListener('change', load);
+  $('frSearch').addEventListener('input', load);
   $('frAddOpen').addEventListener('click', function () { $('frAdd').hidden = !$('frAdd').hidden; });
   $('frSave').addEventListener('click', function () {
     var button = $('frSave');
     F.press(button, function () {
       var name = $('frName').value.trim(); if (!name) throw new Error('Give the goal a name.');
-      var body = { name: name, today: F.today() };
+      var body = { name: name, kind: $('frKind') ? $('frKind').value : 'save-up', today: F.today() };
       if ($('frTarget').value.trim()) { body.targetCents = F.centsOf($('frTarget').value); if (body.targetCents === null) throw new Error('Type the target as an amount, for example 6,000.00.'); }
       if ($('frBy').value) body.targetDate = $('frBy').value;
       if ($('frMonthly').value.trim()) { body.monthlyCents = F.centsOf($('frMonthly').value); if (body.monthlyCents === null) throw new Error('Type the monthly amount, for example 250.00.'); }

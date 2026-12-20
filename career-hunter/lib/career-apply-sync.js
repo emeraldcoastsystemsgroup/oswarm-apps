@@ -23,6 +23,42 @@ const REASONS={'sign-in':'Waiting for you to sign in','code':'Waiting for you to
 const fail=(code,message,status=409)=>{throw new queue.SubmissionError(code,message,status);};
 const words=(value,limit=500)=>typeof value==='string'?value.replace(/[\u0000-\u001f\u007f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,limit):'';
 const list=(value,limit)=>(Array.isArray(value)?value:[]).filter(item=>item&&typeof item==='object'&&!Array.isArray(item)).slice(0,limit);
+/** @description Strip query, fragment, and userinfo from an http(s) page address, bounded to 300 chars. Pure. */
+function seenUrl(raw){
+ const bare=words(raw,2000).split(/[?#]/)[0].trim();if(!bare)return '';
+ try{const u=new URL(bare);if(u.protocol!=='http:'&&u.protocol!=='https:')return '';return `${u.protocol}//${u.hostname.toLowerCase()}${u.port?':'+u.port:''}${u.pathname}`.slice(0,300);}
+ catch{return '';}
+}
+/** @description Sanitize bounded zero-PII WaitSeen evidence ({url, heading, buttons}) from the kernel; never keeps form input values. Pure. */
+function seenOf(raw){
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
+ const url=seenUrl(raw.url),heading=words(raw.heading,200);
+ const buttons=list(raw.buttons,50).map(item=>{
+  const label=words(item.label,120),auto=words(item.auto,120);
+  if(!label&&!auto)return null;
+  return {label,...(typeof item.enabled==='boolean'?{enabled:item.enabled}:{}),...(auto?{auto}:{})};
+ }).filter(Boolean);
+ return url||heading||buttons.length?{url,heading,buttons}:null;
+}
+/** @description Sanitize one hand-back record including optional bounded WaitSeen evidence. Pure. */
+function handBackOf(item){
+ const seen=seenOf(item?.seen);
+ return {reason:words(item?.reason,40),text:words(item?.text,500),at:words(item?.at,40),endedAt:words(item?.endedAt,40),...(seen?{seen}:{})};
+}
+/** @description Latest valid WaitSeen entry across a list of hand-backs (handles both newest-first work rows and chronological receipts). Pure. */
+function latestSeenOf(items,newestFirst=false){
+ const entries=list(items,60);
+ let best=null,bestTime=-Infinity;
+ for(let i=0;i<entries.length;i+=1){
+  const item=entries[i],s=seenOf(item?.seen);if(!s)continue;
+  const t=Date.parse(item?.at||'');
+  if(Number.isFinite(t)){if(!best||t>bestTime||(t===bestTime&&!newestFirst)){best=s;bestTime=t;}}
+  else if(!best||(!Number.isFinite(bestTime)&&!newestFirst)){best=s;}
+ }
+ return best;
+}
+/** @description Latest valid WaitSeen across a work row, optional answer data, and the existing run record. Pure. */
+const bestSeen=(row,data,run)=>latestSeenOf(data?.handBacks,false)||seenOf(row?.apply?.reason?.seen)||latestSeenOf(row?.apply?.handBacks,true)||seenOf(run?.live?.reason?.seen)||latestSeenOf(run?.live?.handBacks,true)||seenOf(run?.lastSeen)||null;
 
 /**
  * @description One page's line: "My Experience: 2 fixed, 1 added". @param {object} page {label, fixed, filled, added, deleted, answered}
@@ -44,7 +80,8 @@ function live(row){
   :state==='opening'?'Opening the form':state==='uploading'?'Uploading your résumé':state==='confirming'?'Career pressed Submit; waiting for the employer’s confirmation'
   :words(apply.page?.label,80)||'Filling in the form';
  const cards=(Array.isArray(apply.cards)?apply.cards:[]).filter(id=>typeof id==='string'&&/^apply-[a-f0-9]{32}$/.test(id)).slice(0,20);
- return {status,live:{line,reason:reason?{kind:reason,text:words(apply.reason.text,2000)}:null,page:words(apply.page?.label,80),pages,ready:words(apply.ready,600)||null,...(cards.length?{cards}:{})}};
+ const seen=seenOf(apply.reason?.seen),handBacks=list(apply.handBacks,20).map(handBackOf).filter(item=>item.reason||item.text||item.seen);
+ return {status,live:{line,reason:reason?{kind:reason,text:words(apply.reason.text,2000),...(seen?{seen}:{})}:null,page:words(apply.page?.label,80),pages,ready:words(apply.ready,600)||null,...(cards.length?{cards}:{}),...(handBacks.length?{handBacks}:{})}};
 }
 const MONTH_NAMES=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
 /**
@@ -226,7 +263,7 @@ function writeReceipt(dir,run,n,answer,pictures,folder){
   documents:input.task.documents.map(({id,name,sha256})=>({id,name,sha256})),
   uploads:list(data.uploads,10).map(item=>({document:words(item.document,40),field:words(item.field,200),page:words(item.page,80),name:words(item.name,200),size:Number.isSafeInteger(item.size)?item.size:null,sha256:HASH.test(item.sha256||'')?item.sha256:null})),
   changes:list(data.changes,400).map(change),questions:list(data.questions,100).map(asked),
-  handBacks:list(data.handBacks,60).map(item=>({reason:words(item.reason,40),text:words(item.text,500),at:words(item.at,40),endedAt:words(item.endedAt,40)})),
+  handBacks:list(data.handBacks,60).map(handBackOf),
   handed:list(data.handed,60).map(item=>({field:words(item.field,200),words:words(item.words,300)})).filter(item=>item.field||item.words),
   pictures:pictures.map(({file,sha256,page})=>({file,sha256,page})),notes:(Array.isArray(data.notes)?data.notes:[]).slice(0,20).map(note=>words(note,300)).filter(Boolean)};
  const target=folder||dir,name=folder?'apply-receipt.json':'apply-'+run.id+'-receipt.json',file=path.join(target,name);
@@ -253,7 +290,8 @@ function acceptedAnswer(run,attempt,accepted){
 async function ended(dir,run,attempt,row,tickets,writers){
  const accepted=await tickets.getAcceptedWork(run.nativeTicketId,row.id);if(!accepted)fail('result_unavailable','The application’s result is not available yet.',503);
  const answer=acceptedAnswer(run,attempt,accepted),data=answer.data,pictures=[...(run.pictures||[]).filter(item=>item.attempt!==attempt.n),...await retainPictures(dir,run,attempt.n,data,tickets,row.id)];
- const patch={status:OUTCOMES[answer.outcome],reason:words(data.reason,500),pictures,live:null,pressedByCareer:answer.outcome==='submit_not_seen'};
+ const lastSeen=bestSeen(row,data,run);
+ const patch={status:OUTCOMES[answer.outcome],reason:words(data.reason,500),pictures,live:null,pressedByCareer:answer.outcome==='submit_not_seen',...(lastSeen?{lastSeen}:{})};
  patch.receiptFile=writeReceipt(dir,run,attempt.n,answer,pictures.filter(item=>item.attempt===attempt.n),writers.folder());
  if(CONFIRMED.includes(answer.outcome)){
   patch.submittedBy=answer.outcome==='submitted_by_career'?'career':'you';
@@ -266,20 +304,27 @@ async function ended(dir,run,attempt,row,tickets,writers){
  // What the person kept on this attempt's cards is banked here, after its end is kept, with no page open.
  return {...patch,...await bank(dir,run.id,attempt.n,data,writers)};
 }
+/** @description Extract the kernel's own words for how a completed ticket without a v2 receipt ended. */
+function kernelEndReason(row,ticket,run){
+ const raw=[row?.apply?.reason?.text,row?.reason,row?.error,row?.summary,ticket?.reason,ticket?.error,ticket?.summary,ticket?.result,run?.live?.reason?.text,run?.live?.line]
+  .map(value=>words(typeof value==='string'?value:'',500)).find(Boolean);
+ return raw||'This application ended in the background without a final receipt. Check your Chrome window or the employer’s site before trying again.';
+}
 /**
  * @description A run whose ticket ended while its work cannot be read (a Stop while the run waited on the person leaves the
- * work completed with no answer, or gone): the run ends with its ticket, so the job can be approved again. Its attempt
- * has no answer to read for kept answers, so it is marked read.
+ * work completed with no answer, or gone; a kernel-ended completed ticket leaves no v2 receipt): the run ends with its
+ * ticket, carrying the kernel's own words, so the job never stays stuck in waiting and can be approved again.
  * @param {string} dir The person's store. @param {string} id The run. @param {object} run The run's record.
- * @param {object} tickets The package ticket port. @param {Error} error What the read said.
+ * @param {object} tickets The package ticket port. @param {Error} error What the read said. @param {object|null} [row]
  * @returns {Promise<object|null>} The run as its owner reads it, or null when the ticket has not ended.
  */
-async function endedWithTicket(dir,id,run,tickets,error){
+async function endedWithTicket(dir,id,run,tickets,error,row=null){
  logger.error({err:error,runId:id,ticketId:run.nativeTicketId},'apply run work read failed');
  const ticket=typeof tickets.getTicket==='function'?await tickets.getTicket(run.nativeTicketId).catch(()=>null):null;
- const state=String(ticket?.status||ticket?.state||''),last=run.attempts.at(-1),bankedAttempts=last?readTo(run,last.n):bankedOf(run);
- if(state==='cancelled')return runs.publicRun(runs.update(dir,id,{status:'stopped',live:null,reason:'You stopped it. Nothing was submitted.',bankedAttempts}));
- if(state==='failed')return runs.publicRun(runs.update(dir,id,{status:'failed',live:null,reason:'Your computer stopped before the form reached Review. Nothing was submitted.',bankedAttempts}));
+ const state=String(ticket?.status||ticket?.state||''),last=run.attempts.at(-1),bankedAttempts=last?readTo(run,last.n):bankedOf(run),lastSeen=bestSeen(row,null,run);
+ if(state==='cancelled'){runs.update(dir,id,{bankedAttempts,...(lastSeen?{lastSeen}:{})});return runs.publicRun(stopping().kernelStop(dir,id));}
+ if(state==='failed')return runs.publicRun(runs.update(dir,id,{status:'failed',live:null,reason:'Your computer stopped before the form reached Review. Nothing was submitted.',bankedAttempts,...(lastSeen?{lastSeen}:{})}));
+ if(state==='completed')return runs.publicRun(runs.update(dir,id,{status:'failed',live:null,reason:kernelEndReason(row,ticket,run),bankedAttempts,...(lastSeen?{lastSeen}:{})}));
  return null;
 }
 /**
@@ -304,16 +349,22 @@ async function syncRun(dir,id,tickets,writers){
  try{rows=await tickets.getTicketWork(run.nativeTicketId);}
  catch(error){const gone=await endedWithTicket(dir,id,run,tickets,error);if(gone)return gone;throw error;}
  if(!Array.isArray(rows)||rows.length>MAX_ROWS)fail('native_binding_changed','The application has unexpected work references.');
- const row=rows.find(item=>item?.id===attempt.workId);if(!row)return runs.publicRun(run);
+ const row=rows.find(item=>item?.id===attempt.workId);
+ if(!row){const gone=await endedWithTicket(dir,id,run,tickets,Error('apply run work missing'));return gone||runs.publicRun(run);}
  if(row.executor!==EXECUTOR)fail('native_binding_changed','The application’s work reference changed.');
  let patch;
  if(row.state==='completed'){
   try{patch=await ended(dir,run,attempt,row,tickets,writers);}
-  catch(error){const gone=await endedWithTicket(dir,id,run,tickets,error);if(gone)return gone;throw error;}
+  catch(error){const gone=await endedWithTicket(dir,id,run,tickets,error,row);if(gone)return gone;throw error;}
  }
- else if(['failed','unknown','cancelled'].includes(row.state))patch={status:row.state==='cancelled'?'stopped':'failed',live:null,bankedAttempts:readTo(run,attempt.n),
-  reason:row.state==='cancelled'?'You stopped it. Nothing was submitted.':'Your computer stopped before the form reached Review. Nothing was submitted.'};
- else{const now=live(row);patch={status:now.status,live:now.live};}
+ // A cancelled work is the person's Stop (the kernel's confirmed cancel is made only in their own session): the run ends with true
+ // words (never "Nothing was submitted" for one set to press Submit) and the job is held for them (career-apply-stop.js kernelStop).
+ else if(row.state==='cancelled'){const lastSeen=bestSeen(row,null,run);runs.update(dir,id,{bankedAttempts:readTo(run,attempt.n),...(lastSeen?{lastSeen}:{})});return runs.publicRun(stopping().kernelStop(dir,id));}
+ else if(['failed','unknown'].includes(row.state)){const lastSeen=bestSeen(row,null,run);patch={status:'failed',live:null,bankedAttempts:readTo(run,attempt.n),...(lastSeen?{lastSeen}:{}),
+  reason:'Your computer stopped before the form reached Review. Nothing was submitted.'};}
+ else{const now=live(row),lastSeen=bestSeen(row,null,run);patch={status:now.status,live:now.live,...(lastSeen?{lastSeen}:{})};}
  return runs.publicRun(runs.update(dir,id,patch));
 }
-module.exports={EXECUTOR,pageLine,live,monthOf,monthEdit,keepCards,cardId,keptOf,acceptedAnswer,sync};
+/** @description The Stop module, read at call time: it reads modules that read this one. */
+const stopping=()=>require('./career-apply-stop');
+module.exports={EXECUTOR,pageLine,live,seenUrl,seenOf,handBackOf,monthOf,monthEdit,keepCards,cardId,keptOf,acceptedAnswer,sync};

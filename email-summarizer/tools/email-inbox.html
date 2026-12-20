@@ -55,11 +55,11 @@
   .list-head h2 { font-size:15px; margin:0; font-weight:600; }
   .list-head .count { color:var(--muted); font-size:12px; }
   .refresh { margin-left:auto; background:var(--panel2); border:1px solid var(--line); color:var(--text); border-radius:10px; padding:0 14px; min-height:44px; cursor:pointer; font-size:14px; }
-  #refresh { width:44px; min-width:44px; flex:0 0 44px; padding:0; font-size:18px; }
+  #refresh, #watchesBtn { width:44px; min-width:44px; flex:0 0 44px; padding:0; font-size:18px; }
   .list-head .mailbox { min-width:0; }
   .refresh:hover { color:var(--text); }
   .list-head .mailbox { margin-left:auto; }
-  .list-head .mailbox + .refresh { margin-left:6px; }
+  .list-head .mailbox + .refresh, .list-head .refresh + .refresh { margin-left:6px; }
   .item { padding:12px 16px; border-bottom:1px solid var(--line); cursor:pointer; }
   .item:hover { background:var(--panel2); }
   .item.active { background:var(--panel2); border-left:3px solid var(--accent); padding-left:13px; }
@@ -122,11 +122,33 @@
   .store-search input { flex:1; min-width:0; min-height:44px; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:0 12px; font:inherit; font-size:14px; }
   .store-search input:disabled, .store-search button:disabled { opacity:1; color:var(--ds-ink-disabled, var(--muted)); background:var(--ds-surface-2, var(--panel2)); cursor:default; }
   .search-help { margin:6px 16px 0; color:var(--ds-ink-2, var(--muted)); font-size:13px; }
-  .search-help[hidden], #provider[hidden], #refresh[hidden], .store-search[hidden], .store-line[hidden] { display:none; }
+  .search-help[hidden], #provider[hidden], #refresh[hidden], #watchesBtn[hidden], .store-search[hidden], .store-line[hidden] { display:none; }
   .store-search .refresh { margin-left:0; }
   .store-line { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:8px 16px 10px; color:var(--muted); font-size:12px; border-bottom:1px solid var(--line); }
   .store-line span { flex:1 1 100%; }
   .store-line .refresh { margin-left:0; }
+  dialog.watches-sheet { width:min(640px, calc(100% - 32px)); max-height:86vh; overflow-y:auto; padding-bottom:20px; }
+  .watches-body { padding:0 20px; display:flex; flex-direction:column; gap:14px; }
+  .watches-bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  .watches-bar .btn, .watch-action, .watch-form .btn { min-height:44px; display:inline-flex; align-items:center; justify-content:center; text-decoration:none; }
+  .watches-status { margin:0; font-size:13px; color:var(--muted); min-height:18px; }
+  .watches-sec h4 { margin:0 0 8px; font-size:13px; text-transform:uppercase; letter-spacing:.4px; color:var(--muted); }
+  .watch-card, .hit-row { border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:var(--panel2); margin-bottom:8px; }
+  .watch-head, .hit-top { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+  .watch-title, .hit-subj { font-size:14px; font-weight:600; word-break:break-word; }
+  .watch-query { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; color:var(--muted); margin:4px 0; word-break:break-word; }
+  .watch-meta, .hit-meta, .hit-when, .hit-snip, .watch-empty { font-size:12px; color:var(--muted); margin:3px 0 0; word-break:break-word; }
+  .watch-acts { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+  .watch-badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; text-transform:uppercase; background:var(--panel); border:1px solid var(--line); }
+  .watch-badge.on, .watch-badge.cat-armed { color:var(--accent2); }
+  .watch-badge.cat-alarm, .watch-badge.cat-trouble { color:var(--status-error, #e05252); }
+  .watch-form { display:grid; gap:8px; }
+  .watch-form input { width:100%; min-height:44px; padding:0 12px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--text); font:inherit; font-size:14px; }
+  @media (max-width:640px) {
+    dialog.watches-sheet { width:100%; max-width:none; max-height:90vh; }
+    .watches-body { padding:0 14px; }
+    .watch-form input { font-size:16px; }
+  }
   @media (max-width:640px) {
     .reader { padding:12px 14px 24px; }
     .reader .rsubj { font-size:17px; }
@@ -141,7 +163,7 @@
 <body>
   <div class="wrap">
     <div class="list">
-      <div class="list-head"><h2>📥 Inbox</h2><span class="count" id="count"></span><select class="refresh mailbox" id="provider" aria-label="Mailbox" hidden><option value="">Any mailbox</option><option value="google">Google</option><option value="outlook">Outlook</option></select><button class="refresh" id="refresh" type="button" aria-label="Refresh" title="Refresh" hidden>↻</button></div>
+      <div class="list-head"><h2>📥 Inbox</h2><span class="count" id="count"></span><select class="refresh mailbox" id="provider" aria-label="Mailbox" hidden><option value="">Any mailbox</option><option value="google">Google</option><option value="outlook">Outlook</option></select><button class="refresh" id="watchesBtn" type="button" aria-label="Mailbox watches" title="Mailbox watches &amp; security alerts" hidden>🔔</button><button class="refresh" id="refresh" type="button" aria-label="Refresh" title="Refresh" hidden>↻</button></div>
       <form class="store-search" id="storeSearch" role="search" hidden><input type="search" id="storeQuery" placeholder="Search Gmail · last 30 days" aria-label="Search Gmail · last 30 days" aria-describedby="searchHelp" maxlength="300" /><button class="refresh" id="searchGo" type="submit">Search</button></form>
       <div class="search-help" id="searchHelp" hidden></div>
       <div class="store-line" id="storeLine" role="status" hidden></div>
@@ -150,6 +172,35 @@
     </div>
     <div class="reader" id="readerPane"><button type="button" class="back" id="backToList" aria-label="Back to Inbox">‹ Inbox</button><div id="reader"><div class="empty">Select a message to read it.</div></div></div>
   </div>
+  <dialog id="watchesSheet" class="connect-sheet watches-sheet" aria-label="Mailbox watches and security alerts">
+    <div class="handle" aria-hidden="true"></div>
+    <div class="sheet-head"><h3>Mailbox watches &amp; alerts</h3><button type="button" class="sheet-done" id="watchesClose">Done</button></div>
+    <div class="watches-body">
+      <div class="watches-bar">
+        <button type="button" class="btn" id="watchesCheckNow">Check now</button>
+        <a class="btn secondary" id="watchesExportCsv" href="/api/email-watches/hits.csv">Export alerts CSV</a>
+        <div id="watchesPresets" class="watches-bar"></div>
+      </div>
+      <p class="watches-status" id="watchesStatus" role="status"></p>
+      <section class="watches-sec" aria-label="Configured watches">
+        <h4>Active &amp; saved watches</h4>
+        <div id="watchesList"></div>
+      </section>
+      <section class="watches-sec" aria-label="Add custom watch">
+        <h4>Add a mailbox watch</h4>
+        <form id="watchCreateForm" class="watch-form">
+          <input type="text" id="watchLabel" maxlength="120" placeholder="Label (e.g. Security alerts or Invoice receipts)" aria-label="Watch label" />
+          <input type="text" id="watchQuery" maxlength="400" required placeholder="Gmail query (e.g. from:alarmnet.com OR subject:invoice)" aria-label="Watch Gmail query" />
+          <input type="text" id="watchAccount" maxlength="160" placeholder="Account note (optional)" aria-label="Watch account note" />
+          <button type="submit" class="btn secondary" id="watchSaveBtn">Save watch</button>
+        </form>
+      </section>
+      <section class="watches-sec" aria-label="Recent matched alerts">
+        <h4>Recent matched alerts</h4>
+        <div id="watchesHits"></div>
+      </section>
+    </div>
+  </dialog>
 
 <script>
 const items = document.getElementById('items');
@@ -261,11 +312,13 @@ const MAILBOX_NAME = { google: ' · Google', outlook: ' · Outlook', yahoo: ' ·
 let paging = { next: null, loaded: 0, source: '', store: null, reach: null, busy: false, token: 0 };
 const wrap = document.querySelector ? document.querySelector('.wrap') : null;
 const refreshBtn = document.getElementById('refresh');
+const watchesBtn = document.getElementById('watchesBtn');
 const searchForm = document.getElementById('storeSearch');
 const storeLineEl = document.getElementById('storeLine');
 function setMailboxChrome(connected){
   window.__mailboxConnected = connected;
   providerEl.hidden = !connected;
+  if (watchesBtn) watchesBtn.hidden = !connected;
   if (refreshBtn) refreshBtn.hidden = !connected;
   if (searchForm) searchForm.hidden = !connected;
   if (!connected && storeLineEl) { storeLineEl.innerHTML = ''; storeLineEl.hidden = true; }
@@ -441,6 +494,7 @@ providerEl.onchange = () => { rememberProvider(providerEl.value); load(); };
 load();
 </script>
 <script src="/api/email/email-store.js"></script>
+<script src="/api/email-watches/ui.js"></script>
 <script src="/api/artifacts/send-to.js"></script>
 </body>
 </html>

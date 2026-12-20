@@ -169,8 +169,8 @@ function runDashboard(activeView, search) {
 
 test('under an audience view the List start does not run; without a view, and without the kit, it makes its one readiness read first', () => {
   assert.deepEqual(runDashboard('family', '?view=lists&audience=family'), { views: [], fetched: [] });
-  assert.deepEqual(runDashboard(null, '?view=lists'), { views: [], fetched: ['/api/purchasing/deals?feed=rollback'] });
-  assert.deepEqual(runDashboard(undefined, ''), { views: [], fetched: ['/api/purchasing/deals?feed=rollback'] }, 'a core without the kit runs the List screen');
+  assert.deepEqual(runDashboard(null, '?view=lists'), { views: [], fetched: ['/api/purchasing/config'] });
+  assert.deepEqual(runDashboard(undefined, ''), { views: [], fetched: ['/api/purchasing/config'] }, 'a core without the kit runs the List screen');
   assert.match(html, /if \(!window\.AppView \|\| !AppView\.active\(\)\) start\(\);/, 'the start is gated on the kit');
 });
 

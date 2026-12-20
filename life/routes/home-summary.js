@@ -14,7 +14,7 @@ exports.NOTES = Object.freeze([
     'Partly without a connection: the concierges of Order Food, Shopping and Travel work; restaurant search and checkout need an Uber Eats rail, products and deals a Walmart rail, and flight, hotel and car search a Duffel rail. Each screen says when this installation has none.',
     'Needs a connection first: Movies & TV (a TMDB key on the Connections page), Music (your Spotify account) and Payments (your Stripe key on the Connections page).',
     'AI Bake-Off needs no connection, but bots that each declare their own harness and provider; its screen says Not available here when every bot answers through one inference rail.',
-    'Whether a part is connected on this installation is shown on its own tab (Not connected, Not configured or Unavailable when it is not).',
+    'Overview gathers all eight Life apps with honest setup notes; whether a part is connected on this installation is shown on its own tab (Not connected, Not configured or Unavailable when it is not).',
 ]);
 /**
  * @description Life's Home summary: notes saying which parts work without a connection and what the rest need. Life is a launcher

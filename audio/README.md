@@ -2,6 +2,8 @@
 
 **Audio Studio** (`suite: ai-creative`) is an `oshal` personal-scope multitrack digital audio workstation, stem processor, 5-stage DSP mixing console, and broadcast loudness mastering workbench with Jarvis and Cockpit concierge integration.
 
+**1.3.1:** Adds owner-scoped mastering summary (`GET`/`HEAD /api/audio/editor/catalog/summary`), filtered saved-sessions catalog attachment export (`GET`/`HEAD /api/audio/editor/catalog/export.json`), explicit HTTP `HEAD` parity across Mix Sheet CSV, Mixdowns CSV, and Session Report JSON exports (all explicitly bound in `authorization.yaml`), plus live sessions catalog summary/export and WAV/MP3 Rendered masters filtering in the Studio UI (`tests/audio-catalog-summary-head.test.cjs`).
+
 ---
 
 ## 1. Package Layout
@@ -51,7 +53,15 @@ audio/
 
 ---
 
-## 3. Running Verification
+## 3. Rendered Masters Vault & Native Session Exports (1.3.0)
+
+- **Saved session filter & zero-`innerHTML` table hardening:** Filter owned projects live (`#input-project-filter`) with safe DOM construction in `#projects-tbody` and `#stems-tbody`.
+- **Rendered masters vault & native exports:** View each saved session's rendered WAV/MP3 masters with integrated LUFS and true-peak dBTP metrics (`#mixdown-history-box`), re-download any rendered master via `GET /api/audio/blobs/:hash?download=1`, and export formula-safe `GET /api/audio/editor/projects/:id/mix-sheet.csv`, `GET /api/audio/editor/projects/:id/mixdowns.csv`, and credential-free `GET /api/audio/editor/projects/:id/report.json` (all bound in `authorization.yaml` under `editor.view` + `editor.read`).
+- **Guard:** `tests/audio-mixdown-history-export-browser.test.cjs` (unit, RBAC/owner-isolation route suite, and headless Chromium at `1440x900` and `412x915`, registered in `tests/test-lab.yaml`).
+
+---
+
+## 4. Running Verification
 
 ```bash
 cd audio && node --test "tests/*.test.cjs"

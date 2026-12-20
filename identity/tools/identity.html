@@ -542,7 +542,7 @@
     background:none; color:var(--identity-muted); font:inherit; font-size:14px; font-weight:700; cursor:pointer; }
   .view-tab[aria-selected="true"] { color:var(--identity-text); border-bottom-color:var(--identity-accent); }
   .view-tab:focus-visible { outline:2px solid var(--identity-accent); outline-offset:-2px; }
-  .view[hidden] { display:none !important; }
+  [hidden], .view[hidden] { display:none !important; }
   .view-head { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-bottom:16px; }
   .view-head .actions { margin-left:auto; }
   .meta-line { margin:0; color:var(--identity-muted); font-size:14px; }
@@ -562,6 +562,28 @@
   .empty-accounts .codicon { font-size:48px; color:var(--identity-muted); }
   .empty-accounts h2 { margin:12px 0 6px; font-size:18px; }
   .empty-accounts p { margin:0; color:var(--identity-muted); font-size:14px; }
+  .accounts-tools {
+    display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:14px;
+    padding:10px 12px; border:1px solid var(--identity-line); border-radius:10px;
+    background:var(--identity-panel);
+  }
+  .accounts-tools input[type="search"] {
+    flex:2 1 180px; min-width:0; min-height:44px; padding:0 12px;
+    border:1px solid var(--identity-line); border-radius:8px;
+    background:var(--bg-primary, #0a1420); color:var(--identity-text); font:inherit; font-size:14px;
+  }
+  .accounts-tools select {
+    flex:1 1 150px; min-width:0; min-height:44px; padding:0 12px;
+    border:1px solid var(--identity-line); border-radius:8px;
+    background:var(--bg-primary, #0a1420); color:var(--identity-text); font:inherit; font-size:14px;
+  }
+  .accounts-count { color:var(--identity-muted); font-size:13px; margin-right:auto; white-space:nowrap; }
+  .accounts-tools input:focus-visible, .accounts-tools select:focus-visible, .accounts-tools .btn:focus-visible { outline:2px solid var(--identity-accent); outline-offset:2px; }
+  .accounts-summary-chips { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 12px; }
+  .accounts-summary-chip { display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border:1px solid var(--identity-line); border-radius:999px; background:var(--identity-panel); color:var(--identity-muted); font-size:12px; font-weight:600; }
+  .accounts-summary-chip strong { color:var(--identity-text); }
+  .skip-link { position:absolute; left:-9999px; top:8px; z-index:120; min-height:44px; padding:10px 16px; border-radius:8px; border:2px solid var(--identity-accent); background:var(--bg-primary, #0a1420); color:var(--identity-text); font-size:13px; font-weight:700; text-decoration:none; }
+  .skip-link:focus { left:12px; outline:2px solid var(--identity-accent); outline-offset:2px; }
   @media (max-width: 900px) { .toolbar { grid-template-columns:1fr 1fr; } .toolbar .search { grid-column:1 / -1; } }
   @media (max-width: 640px) {
     .page { padding-bottom:calc(88px + env(safe-area-inset-bottom, 0px)); }
@@ -574,12 +596,14 @@
     .view-tab[aria-selected="true"] { border-top-color:var(--identity-accent); }
     .view-head .actions { margin-left:0; width:100%; flex-wrap:wrap; }
     .view-head .actions .btn.primary { flex:1 1 100%; }
+    .btn, .btn.sm, input, select { min-height:44px; }
     .toolbar { grid-template-columns:1fr; }
   }
 </style>
   <link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
 </head>
 <body>
+<a class="skip-link" href="#view-accounts">Skip to main content</a>
 <div class="page">
   <!-- Two views, one job each (UX audit 2026-11-06, SPLIT): Your accounts launches and repairs what is already
        authorized; the Connector catalog finds and sets up a new one. Desktop: a tab row; phone: a bottom bar. -->
@@ -597,6 +621,20 @@
       </div>
     </div>
     <div id="review"></div>
+    <div id="accountsTools" class="accounts-tools" hidden aria-label="Filter and export connected accounts">
+      <input id="accountsSearch" type="search" placeholder="Filter connected accounts…" autocomplete="off" aria-label="Filter connected accounts" />
+      <select id="accountsStatus" aria-label="Filter connected accounts by status">
+        <option value="all">All accounts</option>
+        <option value="needs-attention">Needs attention</option>
+        <option value="expiring">Expiring soon</option>
+        <option value="healthy">Healthy</option>
+      </select>
+      <span id="accountsCount" class="accounts-count" role="status"></span>
+      <button id="accountsClear" class="btn ghost" type="button" hidden>Clear filters</button>
+      <a id="identityExportCsv" class="btn ghost" href="/api/identity/inventory/export.csv">CSV</a>
+      <a id="identityExportJson" class="btn ghost" href="/api/identity/inventory/export.json">JSON</a>
+    </div>
+    <div id="accountsSummaryChips" class="accounts-summary-chips" hidden role="status" aria-live="polite" aria-label="Connected account health counts"></div>
     <div id="accounts"><div class="spin"><span class="dot"></span> Loading your accounts…</div></div>
   </section>
   <section class="view" id="view-catalog" role="tabpanel" aria-labelledby="tab-catalog" hidden>
@@ -626,11 +664,21 @@ const metrics = $('identityMetrics');
 const searchInput = $('identitySearch');
 const filters = $('identityFilters');
 const accountsBox = $('accounts');
+const accountsTools = $('accountsTools');
+const accountsSearch = $('accountsSearch');
+const accountsStatus = $('accountsStatus');
+const accountsCount = $('accountsCount');
+const accountsClear = $('accountsClear');
+const accountsSummaryChips = $('accountsSummaryChips');
+const identityExportCsv = $('identityExportCsv');
+const identityExportJson = $('identityExportJson');
 const categorySelect = $('identityCategory');
 const unavailableSwitch = $('identityUnavailable');
 const moreButton = $('catalogMore');
 let allProviders = [];
 let activeFilter = 'all';
+let accountStatusFilter = 'all';
+let accountQueryFilter = '';
 /** The open view ('accounts' or 'catalog'), the catalog's category, its "Show unavailable" switch and its page size. */
 let activeView = 'accounts';
 let activeCategory = '';
@@ -1084,13 +1132,106 @@ function accountRows(providers) {
     .sort((a, b) => (rank(a) - rank(b)) || String(a.label || a.id).localeCompare(String(b.label || b.id)));
 }
 
+function accountStatusOf(p) {
+  if (needsAttention(p)) return 'needs-attention';
+  if ((p.connections || []).some((c) => !!c.expiring) || p.status === 'expiring') return 'expiring';
+  return 'healthy';
+}
+
+function accountExportHref(kind) {
+  const params = [];
+  if (accountStatusFilter && accountStatusFilter !== 'all') {
+    params.push('status=' + encodeURIComponent(accountStatusFilter));
+  }
+  if (accountQueryFilter) {
+    params.push('q=' + encodeURIComponent(accountQueryFilter));
+  }
+  return '/api/identity/inventory/export.' + kind + (params.length ? '?' + params.join('&') : '');
+}
+
+function accountMatchesFilter(p) {
+  if (accountStatusFilter !== 'all' && accountStatusOf(p) !== accountStatusFilter) return false;
+  if (!accountQueryFilter) return true;
+  const needle = accountQueryFilter.toLowerCase();
+  const hay = [
+    p.id, p.label, p.category, p.auth,
+    ...(p.connections || []).map((c) => c.label || c.account || ''),
+  ].filter(Boolean).join(' ').toLowerCase();
+  return hay.includes(needle);
+}
+
+function appendAccountSummaryChip(host, label, count) {
+  const chip = document.createElement('span');
+  chip.className = 'accounts-summary-chip';
+  const lbl = document.createElement('span');
+  lbl.textContent = label + ': ';
+  const val = document.createElement('strong');
+  val.textContent = String(count);
+  chip.appendChild(lbl);
+  chip.appendChild(val);
+  host.appendChild(chip);
+}
+
+function renderAccountSummaryChips(visibleRows, totalCount) {
+  if (!accountsSummaryChips || typeof document.createElement !== 'function') return;
+  accountsSummaryChips.hidden = totalCount === 0;
+  while (accountsSummaryChips.firstChild) accountsSummaryChips.removeChild(accountsSummaryChips.firstChild);
+  if (totalCount === 0) return;
+  let healthy = 0, expiring = 0, attention = 0, shared = 0;
+  for (const p of visibleRows) {
+    const st = accountStatusOf(p);
+    if (st === 'needs-attention') attention += 1;
+    else if (st === 'expiring') expiring += 1;
+    else healthy += 1;
+    if ((p.connections || []).some((c) => Boolean(c.tenantId))) shared += 1;
+  }
+  appendAccountSummaryChip(accountsSummaryChips, 'Healthy', healthy);
+  appendAccountSummaryChip(accountsSummaryChips, 'Expiring', expiring);
+  appendAccountSummaryChip(accountsSummaryChips, 'Needs attention', attention);
+  if (shared > 0) appendAccountSummaryChip(accountsSummaryChips, 'Shared', shared);
+}
+
+function syncAccountTools(totalCount, shownCount, visibleRows) {
+  if (accountsTools) accountsTools.hidden = totalCount === 0;
+  if (accountsClear) accountsClear.hidden = !(accountQueryFilter || accountStatusFilter !== 'all');
+  if (identityExportCsv && identityExportCsv.setAttribute) {
+    identityExportCsv.setAttribute('href', accountExportHref('csv'));
+  }
+  if (identityExportJson && identityExportJson.setAttribute) {
+    identityExportJson.setAttribute('href', accountExportHref('json'));
+  }
+  if (accountsCount) {
+    accountsCount.textContent = shownCount === totalCount
+      ? (totalCount + ' account' + (totalCount === 1 ? '' : 's'))
+      : ('Showing ' + shownCount + ' of ' + totalCount + ' accounts');
+  }
+  renderAccountSummaryChips(visibleRows || [], totalCount);
+}
+
 /** Render Your accounts, or its empty state when nothing is connected (the one primary stays Add a connection). */
 function renderAccounts() {
   if (!accountsBox) return;
   const rows = accountRows(allProviders);
-  accountsBox.innerHTML = rows.length
-    ? `<div class="grid">${rows.map(cardFor).join('')}</div>`
-    : '<div class="empty-card empty-accounts"><span class="codicon codicon-account"></span><h2>No accounts connected yet</h2><p>Add a connection to open it from here.</p></div>';
+  if (!rows.length) {
+    syncAccountTools(0, 0, []);
+    accountsBox.innerHTML = '<div class="empty-card empty-accounts"><span class="codicon codicon-account"></span><h2>No accounts connected yet</h2><p>Add a connection to open it from here.</p></div>';
+    wire(accountsBox);
+    return;
+  }
+  const visible = rows.filter(accountMatchesFilter);
+  syncAccountTools(rows.length, visible.length, visible);
+  if (!visible.length) {
+    if (typeof document.createElement === 'function' && accountsBox.replaceChildren) {
+      const card = document.createElement('div');
+      card.className = 'empty-card';
+      card.textContent = 'No connected accounts match this filter.';
+      accountsBox.replaceChildren(card);
+    } else {
+      accountsBox.innerHTML = '<div class="empty-card">No connected accounts match this filter.</div>';
+    }
+    return;
+  }
+  accountsBox.innerHTML = `<div class="grid">${visible.map(cardFor).join('')}</div>`;
   wire(accountsBox);
 }
 
@@ -1198,6 +1339,21 @@ $('addBtn').onclick = () => { setView('catalog'); if (searchInput && searchInput
 /** A changed search or filter starts the catalog at its first page again. */
 const refilter = () => { catalogLimit = CATALOG_PAGE; renderProviders(); };
 searchInput?.addEventListener('input', refilter);
+function clearAccountFilters() {
+  accountQueryFilter = '';
+  accountStatusFilter = 'all';
+  if (accountsSearch) accountsSearch.value = '';
+  if (accountsStatus) accountsStatus.value = 'all';
+  renderAccounts();
+}
+accountsSearch?.addEventListener('input', () => { accountQueryFilter = (accountsSearch.value || '').trim(); renderAccounts(); });
+accountsSearch?.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || (!accountQueryFilter && accountStatusFilter === 'all')) return;
+  if (typeof e.preventDefault === 'function') e.preventDefault();
+  clearAccountFilters();
+});
+accountsStatus?.addEventListener('change', () => { accountStatusFilter = accountsStatus.value || 'all'; renderAccounts(); });
+accountsClear?.addEventListener('click', clearAccountFilters);
 categorySelect?.addEventListener('change', () => { activeCategory = categorySelect.value || ''; refilter(); });
 unavailableSwitch?.addEventListener('change', () => { showUnavailable = !!unavailableSwitch.checked; refilter(); });
 if (moreButton) moreButton.onclick = () => { catalogLimit += CATALOG_PAGE; renderProviders(); };

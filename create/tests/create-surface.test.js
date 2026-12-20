@@ -109,7 +109,7 @@ test('every inline script in create-home.html parses', () => {
 
 test('the surface wears the bundled skin and never a hardcoded page palette', () => {
   const source = html();
-  assert.match(source, /<html lang="en" data-theme="create">/);
+  assert.match(source, /<html lang="en" data-theme="create" data-ds-skin="pro">/);
   assert.match(source, /href="\/api\/create\/theme\/create\.css"/);
   // Aliases derive from framework tokens (the skin defines them); the hex after the comma is a fallback only.
   for (const token of ['--bg-primary', '--bg-card-hover', '--text-primary', '--accent-primary', '--accent-gradient', '--border-color']) {

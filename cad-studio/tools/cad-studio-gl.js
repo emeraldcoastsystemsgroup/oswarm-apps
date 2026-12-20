@@ -290,6 +290,36 @@
     return hud;
   }
 
+  function normalToAxisAndFace(normal) {
+    const nx = Number(normal?.[0]) || 0, ny = Number(normal?.[1]) || 0, nz = Number(normal?.[2]) || 0;
+    const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz);
+    if (ax >= ay && ax >= az) return { axis: 'x', face: nx >= 0 ? 'right' : 'left' };
+    if (ay >= ax && ay >= az) return { axis: 'y', face: ny >= 0 ? 'back' : 'front' };
+    return { axis: 'z', face: nz >= 0 ? 'top' : 'bottom' };
+  }
+
+  function formatPickResult(hit) {
+    if (!hit || !Array.isArray(hit.point) || !Array.isArray(hit.normal)) return null;
+    const { axis, face } = normalToAxisAndFace(hit.normal);
+    return { point: hit.point.slice(0, 3), normal: hit.normal.slice(0, 3), axis, face };
+  }
+
+  function drawPlacePickHud(ctx, state, mvp, w, h, pill) {
+    if (!state.placePick) return;
+    const pt = projectPt(mvp, state.placePick.point, w, h);
+    if (!pt) return;
+    ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(pt.x, pt.y, 7, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(pt.x - 11, pt.y); ctx.lineTo(pt.x + 11, pt.y);
+    ctx.moveTo(pt.x, pt.y - 11); ctx.lineTo(pt.x, pt.y + 11);
+    ctx.stroke();
+    ctx.fillStyle = '#f59e0b'; ctx.beginPath(); ctx.arc(pt.x, pt.y, 2.5, 0, Math.PI * 2); ctx.fill();
+    const p = state.placePick.point;
+    const f = (n) => (Math.abs(n) < 0.005 ? '0.0' : Number(n).toFixed(1));
+    pill(pt.x, pt.y - 6, `(${f(p[0])}, ${f(p[1])}, ${f(p[2])}) mm · ${state.placePick.face}`);
+  }
+
   function drawHud(hud, state, mvp, w, h) {
     if (!hud) return;
     const dpr = window.devicePixelRatio || 1;
@@ -299,14 +329,17 @@
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    if (!state.triangles || state.measureMode === 'off') return;
+    if (!state.triangles) return;
     const fmtU = (mm) => { const v = convertFromMm(mm, state.unit); return v.toFixed(state.unit === 'in' ? 3 : 2) + ' ' + state.unit; };
     const pill = (x, y, text) => {
       ctx.font = '600 12px system-ui, sans-serif';
       const tw = ctx.measureText(text).width + 14;
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)'; ctx.fillRect(x - tw / 2, y - 24, tw, 22);
-      ctx.fillStyle = '#38bdf8'; ctx.fillText(text, x - tw / 2 + 7, y - 9);
+      const cx = Math.max(tw / 2 + 4, Math.min(w - tw / 2 - 4, x));
+      const cy = Math.max(26, y);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)'; ctx.fillRect(cx - tw / 2, cy - 24, tw, 22);
+      ctx.fillStyle = '#38bdf8'; ctx.fillText(text, cx - tw / 2 + 7, cy - 9);
     };
+    if (state.measureMode === 'off') { drawPlacePickHud(ctx, state, mvp, w, h, pill); return; }
     if (state.measureMode === 'bbox') {
       const [x0, y0, z0] = state.lo, [x1, y1, z1] = state.hi;
       const c = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
@@ -379,6 +412,33 @@
     state.onMeasure(measureDistance(state.pickA.point, state.pickB.point, u));
   }
 
+  function handleSurfaceTap(canvas, state, ev, invalidate) {
+    if (!state.lastMvp || !state.positions) return null;
+    const rect = canvas.getBoundingClientRect();
+    const lx = ev.clientX - rect.left, ly = ev.clientY - rect.top;
+    const w = rect.width || 300, h = rect.height || 300;
+    if (state.measureMode !== 'off' && state.measureMode !== 'bbox') {
+      if (state.measureMode === 'edge') {
+        state.selectedEdge = pickSharpEdge(state.edges, state.lastMvp, lx, ly, w, h);
+        emitMeasure(state); invalidate();
+      } else {
+        const hit = raycastPositions(state.positions, state.lastMvp, lx, ly, w, h, state.radius * 0.04);
+        if (hit) {
+          if (!state.pickA || state.pickB) { state.pickA = hit; state.pickB = null; } else state.pickB = hit;
+          emitMeasure(state); invalidate();
+        }
+      }
+      return null;
+    }
+    const picked = formatPickResult(raycastPositions(state.positions, state.lastMvp, lx, ly, w, h, 0));
+    if (picked) {
+      state.placePick = picked;
+      state.onPick?.(picked);
+      invalidate();
+    }
+    return picked;
+  }
+
   function bindControls(canvas, state, invalidate) {
     const listeners = [], pointers = new Map();
     const on = (t, ev, fn, op) => { t.addEventListener(ev, fn, op); listeners.push(() => t.removeEventListener(ev, fn, op)); };
@@ -404,19 +464,7 @@
     });
     on(canvas, 'pointerup', (ev) => {
       pointers.delete(ev.pointerId);
-      if (drag && drag.moved < 5 && !drag.pan && state.measureMode !== 'off' && state.measureMode !== 'bbox' && state.lastMvp && state.positions) {
-        const rect = canvas.getBoundingClientRect(), lx = ev.clientX - rect.left, ly = ev.clientY - rect.top;
-        if (state.measureMode === 'edge') {
-          state.selectedEdge = pickSharpEdge(state.edges, state.lastMvp, lx, ly, rect.width || 300, rect.height || 300);
-          emitMeasure(state); invalidate();
-        } else {
-          const hit = raycastPositions(state.positions, state.lastMvp, lx, ly, rect.width || 300, rect.height || 300, state.radius * 0.04);
-          if (hit) {
-            if (!state.pickA || state.pickB) { state.pickA = hit; state.pickB = null; } else state.pickB = hit;
-            emitMeasure(state); invalidate();
-          }
-        }
-      }
+      if (drag && drag.moved < 5 && !drag.pan) handleSurfaceTap(canvas, state, ev, invalidate);
       drag = null;
     });
     on(canvas, 'pointercancel', (ev) => { pointers.delete(ev.pointerId); drag = null; });
@@ -434,6 +482,7 @@
       triangles: 0, gridCount: 0, positions: null, edges: [], lo: [0, 0, 0], hi: [0, 0, 0],
       center: [0, 0, 0], radius: 50, yaw: -0.6, pitch: -1.1, dist: 3, pan: [0, 0], activeView: 'iso',
       measureMode: 'off', unit: 'mm', pickA: null, pickB: null, selectedEdge: null,
+      placeMode: false, placePick: null, onPick: null,
       onMeasure: null, onViewChange: null, lastMvp: null, dirty: false, frame: 0, disposed: false,
     };
 
@@ -476,7 +525,7 @@
       state.radius = mesh.triangles ? Math.max(1, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2) : 50;
       state.triangles = mesh.triangles; state.positions = mesh.positions;
       state.edges = mesh.triangles <= 25000 ? extractFeatureEdges(mesh.positions) : [];
-      state.pickA = null; state.pickB = null; state.selectedEdge = null;
+      state.pickA = null; state.pickB = null; state.selectedEdge = null; state.placePick = null;
       gl.bindBuffer(gl.ARRAY_BUFFER, bufs.p); gl.bufferData(gl.ARRAY_BUFFER, mesh.positions, gl.STATIC_DRAW);
       gl.bindBuffer(gl.ARRAY_BUFFER, bufs.n); gl.bufferData(gl.ARRAY_BUFFER, mesh.normals, gl.STATIC_DRAW);
       const grid = gridLines(state.radius * 2);
@@ -487,13 +536,31 @@
       return { triangles: mesh.triangles, size: [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]] };
     }
 
-    function clear() { state.triangles = 0; state.gridCount = 0; state.positions = null; state.edges = []; state.pickA = null; state.pickB = null; state.selectedEdge = null; invalidate(); }
+    function syncCursor() {
+      canvas.style.cursor = state.placeMode || (state.measureMode !== 'off' && state.measureMode !== 'bbox') ? 'crosshair' : '';
+    }
+    function clear() { state.triangles = 0; state.gridCount = 0; state.positions = null; state.edges = []; state.pickA = null; state.pickB = null; state.selectedEdge = null; state.placePick = null; invalidate(); }
     function setView(name) { const v = VIEW_PRESETS[name]; if (!v) return; state.yaw = v[0]; state.pitch = v[1]; state.pan = [0, 0]; state.activeView = name; state.onViewChange?.(name); invalidate(); }
     function fitToView() { state.dist = 2.8; state.pan = [0, 0]; invalidate(); }
-    function setMeasureMode(mode) { state.measureMode = mode || 'off'; state.pickA = null; state.pickB = null; state.selectedEdge = null; canvas.style.cursor = state.measureMode !== 'off' && state.measureMode !== 'bbox' ? 'crosshair' : ''; emitMeasure(state); invalidate(); }
+    function setMeasureMode(mode) { state.measureMode = mode || 'off'; if (state.measureMode !== 'off') state.placeMode = false; state.pickA = null; state.pickB = null; state.selectedEdge = null; syncCursor(); emitMeasure(state); invalidate(); }
     function setUnit(unit) { state.unit = unit === 'in' ? 'in' : 'mm'; emitMeasure(state); invalidate(); }
     function clearMeasure() { state.pickA = null; state.pickB = null; state.selectedEdge = null; emitMeasure(state); invalidate(); }
-    function setCallbacks(cb) { if (cb.onMeasure !== undefined) state.onMeasure = cb.onMeasure; if (cb.onViewChange !== undefined) state.onViewChange = cb.onViewChange; }
+    function setPlaceMode(active) { state.placeMode = Boolean(active); syncCursor(); invalidate(); }
+    function clearPick() { state.placePick = null; invalidate(); }
+    function getLastPick() { return state.placePick ? { point: state.placePick.point.slice(), normal: state.placePick.normal.slice(), axis: state.placePick.axis, face: state.placePick.face } : null; }
+    function pickAt(clientX, clientY) {
+      if (!state.lastMvp) draw();
+      if (!state.lastMvp || !state.positions) return null;
+      const rect = canvas.getBoundingClientRect();
+      const picked = formatPickResult(raycastPositions(state.positions, state.lastMvp, clientX - rect.left, clientY - rect.top, rect.width || 300, rect.height || 300, 0));
+      if (picked) { state.placePick = picked; state.onPick?.(picked); invalidate(); }
+      return picked;
+    }
+    function setCallbacks(cb) {
+      if (cb.onMeasure !== undefined) state.onMeasure = cb.onMeasure;
+      if (cb.onViewChange !== undefined) state.onViewChange = cb.onViewChange;
+      if (cb.onPick !== undefined) state.onPick = cb.onPick;
+    }
     const unbind = bindControls(canvas, state, invalidate);
     function dispose() {
       if (state.disposed) return;
@@ -502,12 +569,12 @@
       gl.deleteProgram(prog); gl.useProgram(null); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     }
     invalidate();
-    return { load, clear, resize: invalidate, parseStl, dispose, setView, fitToView, setMeasureMode, setUnit, clearMeasure, setCallbacks };
+    return { load, clear, resize: invalidate, parseStl, dispose, setView, fitToView, setMeasureMode, setUnit, clearMeasure, setPlaceMode, clearPick, getLastPick, pickAt, setCallbacks };
   }
 
   window.CadStudioViewer = {
     mount: (canvas) => coreSharedViewer().mount(canvas),
     parseStl: (buffer) => coreSharedViewer().parseStl(buffer),
   };
-  window.CadStudioGl = { mount, parseStl, convertFromMm, measureDistance, extractFeatureEdges };
+  window.CadStudioGl = { mount, parseStl, convertFromMm, measureDistance, extractFeatureEdges, raycastPositions, projectPt, normalToAxisAndFace, formatPickResult };
 })();

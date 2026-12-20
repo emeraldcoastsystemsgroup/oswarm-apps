@@ -32,6 +32,7 @@ __exportStar(require("./raster/fiducial"), exports);
 __exportStar(require("./grid/views"), exports);
 __exportStar(require("./grid/occupancy-grid"), exports);
 __exportStar(require("./grid/silhouette-carver"), exports);
+__exportStar(require("./grid/reconciliation"), exports);
 __exportStar(require("./grid/depth-carver"), exports);
 __exportStar(require("./grid/depth-reproject"), exports);
 __exportStar(require("./grid/depth-decode"), exports);

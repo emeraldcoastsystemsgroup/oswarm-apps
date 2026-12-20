@@ -3,10 +3,12 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.KINETIC_STALL_KGCM = exports.EMBODIED_VOCABULARY_MODULE = exports.PROP_VOCABULARY_OWNER = exports.PROP_KIND = void 0;
+exports.KINETIC_STALL_KGCM = exports.EMBODIED_VOCABULARY_MODULE = exports.PROP_VOCABULARY_EXPORT = exports.PROP_VOCABULARY_OWNER = exports.PROP_KIND = void 0;
+exports.nativePropVocabularyReader = nativePropVocabularyReader;
 exports.defaultPackagesRoot = defaultPackagesRoot;
 exports.loadPropVocabulary = loadPropVocabulary;
 exports.capabilityManifestFor = capabilityManifestFor;
+exports.capabilityManifestFromBinding = capabilityManifestFromBinding;
 const node_fs_1 = __importDefault(require("node:fs"));
 const node_path_1 = __importDefault(require("node:path"));
 /** @description The kind name a rig enrols under. */
@@ -18,6 +20,43 @@ exports.PROP_KIND = 'prop';
  * change them is there.
  */
 exports.PROP_VOCABULARY_OWNER = 'embodied';
+/** @description The exact data export Embodied admits for Animatronics. */
+exports.PROP_VOCABULARY_EXPORT = 'prop-vocabulary';
+function names(value) {
+    return Array.isArray(value) && value.length <= 64
+        && value.every((entry) => typeof entry === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(entry))
+        && new Set(value).size === value.length;
+}
+function nativeBinding(value, module) {
+    const failure = { ok: false, reason: 'Embodied returned an invalid prop vocabulary.', module };
+    if (typeof value !== 'object' || value === null || Array.isArray(value))
+        return failure;
+    const { senses, acts, minSafetyClass, confirmExempt } = value;
+    if (!names(senses) || !names(acts) || !names(confirmExempt)
+        || !senses.length || !acts.length || (minSafetyClass !== 1 && minSafetyClass !== 2)
+        || confirmExempt.some((act) => !acts.includes(act)))
+        return failure;
+    const row = Object.freeze({ senses: Object.freeze([...senses]), acts: Object.freeze([...acts]), minSafetyClass });
+    return { ok: true, row, confirmExempt: new Set(confirmExempt), module };
+}
+/** @description Native host calls recheck the current actor. A refusal never falls back to a sibling module. */
+function nativePropVocabularyReader(host) {
+    const intent = host.intent;
+    if (typeof intent !== 'function')
+        return undefined;
+    const module = exports.PROP_VOCABULARY_OWNER + ':' + exports.PROP_VOCABULARY_EXPORT;
+    return async () => {
+        try {
+            const value = await intent.call(host, 'package.data.read', {
+                provider: exports.PROP_VOCABULARY_OWNER, name: exports.PROP_VOCABULARY_EXPORT,
+            });
+            return nativeBinding(value, module);
+        }
+        catch {
+            return { ok: false, reason: 'Embodied did not provide the prop vocabulary for this session.', module };
+        }
+    };
+}
 /** @description The owner's compiled vocabulary module, relative to the packages root. */
 exports.EMBODIED_VOCABULARY_MODULE = 'routes/engine/nodes/capability-manifest.js';
 /**
@@ -95,14 +134,17 @@ exports.KINETIC_STALL_KGCM = 10;
  * @returns The manifest, or null when the vocabulary's owner is not installed.
  */
 function capabilityManifestFor(nodeId, rig, stallKgCm, packagesRoot) {
-    const binding = loadPropVocabulary(packagesRoot);
-    if (!binding.ok)
+    return capabilityManifestFromBinding(nodeId, rig, stallKgCm, loadPropVocabulary(packagesRoot));
+}
+/** @description Build a manifest from the vocabulary already admitted to this call. */
+function capabilityManifestFromBinding(nodeId, rig, stallKgCm, binding) {
+    if (!binding?.ok)
         return null;
     return {
         nodeId,
         kind: exports.PROP_KIND,
         model: `${rig.controller.board}/${rig.channels.length}ch`,
-        safetyClass: stallKgCm >= exports.KINETIC_STALL_KGCM ? 2 : 1,
+        safetyClass: binding.row.minSafetyClass === 2 || stallKgCm >= exports.KINETIC_STALL_KGCM ? 2 : 1,
         senses: [...binding.row.senses],
         acts: [...binding.row.acts],
         envelope: {

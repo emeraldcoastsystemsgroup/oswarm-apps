@@ -39,6 +39,12 @@
   .ar-jobs a:hover { border-color: var(--ds-accent); }
   .ar-jobs b { font-weight: 700; }
   .ar-live { color: var(--ds-ok, #1d7a3a); font-weight: 700; font-size: 12px; }
+  .ar-ends { margin: 0 0 10px; padding: 0 0 0 18px; color: var(--ds-ink-2); font-size: 13px; line-height: 20px; }
+  .ar-ends b { color: var(--ds-ink); font-weight: 700; }
+  .ar-held { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+  .ar-held li { padding: 10px 12px; border: 1px solid var(--ds-line-control); border-radius: var(--ds-radius-xl); }
+  .ar-held a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
+  .ar-held p { margin: 4px 0 0; color: var(--ds-ink-2); font-size: 13px; line-height: 18px; }
   .ar-asked { flex-basis: 100%; color: var(--ds-ink-2); font-size: 13px; line-height: 18px; }
   .ar-also { margin: -4px 0 12px; padding: 10px 14px; border: 1px solid var(--ds-hairline); border-radius: var(--ds-radius-m); background: var(--ds-surface-2); font-size: 14px; line-height: 20px; }
   .ar-also-head { margin: 0 0 6px; color: var(--ds-ink-2); }
@@ -102,6 +108,21 @@
   blockquote.ar-posting { margin: 0; padding: 8px 12px; border-left: 4px solid var(--ds-accent); border-radius: var(--ds-radius-m); background: var(--ds-surface); }
   blockquote.ar-posting em { color: var(--ds-ink-2); }
   .ar-check { color: var(--ds-ink); font-size: 14px; line-height: 20px; }
+  .ar-check-jobs { margin: 12px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+  .ar-check-job { padding: 10px 12px; border: 1px solid var(--ds-hairline); border-radius: var(--ds-radius-m); }
+  .ar-check-who { margin: 0 0 6px; font-size: 14px; overflow-wrap: anywhere; }
+  .ar-kept { margin: 0 0 8px; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+  .ar-check-asked { margin: 0 0 6px; font-size: 13px; line-height: 18px; color: var(--ds-ink-2); overflow-wrap: anywhere; }
+  .ar-check-entry { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+  .ar-check-entry > label[for] { flex: 1 1 100%; font-weight: 600; font-size: 14px; }
+  .ar-check-entry > fieldset { flex: 1 1 100%; }
+  .ar-check-entry input[type=text][data-ar-check-box] { flex: 1 1 14rem; min-width: 0; min-height: 48px; padding: 10px 14px; border: 1px solid var(--ds-line-control);
+    border-radius: var(--ds-radius-m); font: inherit; background: var(--ds-surface); color: var(--ds-ink); }
+  .ar-check-entry input[type=text][data-ar-check-box]:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
+  .ar-check-entry > button { min-height: 48px; }
+  .ar-check-said { margin: 6px 0 0; font-weight: 600; }
+  .ar-check-said:empty { display: none; }
+  .ar-check-said[data-bad] { color: var(--ds-bad); }
   .ar-reading { margin: 4px 0 0; }
   .ar-reading-head { margin: 0 0 6px; font-size: 13px; line-height: 18px; font-weight: 700; color: var(--ds-ink-2); }
   .ar-evidence { margin: 4px 0 0; padding: 0 0 0 18px; font-size: 14px; line-height: 20px; }
@@ -119,6 +140,7 @@
     .ar-card { padding: 14px; }
     .ar-q { font-size: 17px; line-height: 24px; }
     .ar-actions > * { flex: 1 1 100%; min-height: 48px; }
+    .ar-check-entry > * { flex: 1 1 100%; }
   }
 </style>
 <link rel="stylesheet" href="/api/career-hunter/static/career-frame.css"><script src="/api/career-hunter/static/career-frame.js"></script></head>
@@ -133,6 +155,11 @@
     <h2 id="codeTitle">Codes a site sent you</h2>
     <p class="ar-sub">After Career pressed Submit, the employer’s site asked for a code it sent you, and Career could not read it from your mail. Type it here and Career enters it for you. Career never keeps a code.</p>
     <div class="ar-list" id="codes"></div>
+  </section>
+  <section id="heldSection" aria-labelledby="heldTitle" hidden>
+    <h2 id="heldTitle">Waiting for your approval</h2>
+    <p class="ar-sub">You answered what these jobs asked. Your last approval of each said Career presses Submit, so Career does not put it back by itself. Open the job and approve it on its own card or page: with Submit, or to stop before Submit.</p>
+    <ul class="ar-held" id="held"></ul>
   </section>
   <section id="writtenSection" aria-labelledby="writtenTitle" hidden>
     <h2 id="writtenTitle">Written questions</h2>

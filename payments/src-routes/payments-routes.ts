@@ -27,6 +27,7 @@ import { accessibleConnections } from '@/app/routes/connector-tenancy';
 import { confirmationRequiredPayload, hasExplicitWriteConfirmation } from '@/shared/security/explicit-write-confirmation';
 import { stripeStatus } from './stripe-rail';
 import { defaultStripeTransport, mountStripeRoutes, stripeProvider, stripeUnavailable, type PaymentsRouteOptions } from './stripe-routes';
+import { registerPaymentHistoryExportRoutes } from './history-export';
 
 const logger = createChildLogger({ module: 'payments-routes' });
 
@@ -211,6 +212,7 @@ export function createPaymentsRoutes(ctx: AppContext, options: PaymentsRouteOpti
     }
   });
 
+  registerPaymentHistoryExportRoutes(router, ctx, { callerSub, ensurePaymentsSchema });
   mountStripeRoutes(router, ctx, transportFor, ensurePaymentsSchema);
   return router;
 }

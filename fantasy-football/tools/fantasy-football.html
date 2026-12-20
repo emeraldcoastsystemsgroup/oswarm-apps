@@ -77,6 +77,22 @@
   table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; } th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
   th { color: var(--dim); font-weight: 600; font-size: 12px; line-height: 16px; } td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   .pos { color: var(--green); } .neg { color: var(--red); } .lines { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .scroller { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+  .outcome-win { color: var(--green); font-weight: 600; } .outcome-loss { color: var(--red); font-weight: 600; } .outcome-tie { color: var(--amber); font-weight: 600; }
+  .opp-grade-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 10px; }
+  .opp-grade-form .mf { flex: 1 1 130px; }
+  .week-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+  .week-tools input[type="search"] { flex: 2 1 160px; min-width: 0; }
+  .week-tools select { flex: 1 1 130px; min-width: 0; }
+  .week-count { color: var(--dim); font-size: 12px; margin-right: auto; white-space: nowrap; }
+  .bye-outlook { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .bye-outlook h3 { margin: 0 0 6px; font-size: 15px; line-height: 20px; font-weight: 600; }
+  .bye-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+  .bye-list li { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px; line-height: 18px; }
+  .ff-skip-link { position: fixed; top: 8px; left: 8px; z-index: 9999; display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 10px; background: var(--panel); color: var(--text); border: 2px solid var(--blue); font: 600 15px/22px inherit; text-decoration: none; }
+  .ff-skip-link:where(:not(:focus-within, :active)) { clip-path: inset(50%); height: 1px; min-height: 0; overflow: hidden; position: absolute; white-space: nowrap; width: 1px; padding: 0; border: 0; }
+  :where(a:any-link, button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  a.ghost-link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--ds-line-control, var(--border)); border-radius: 10px; color: var(--text); text-decoration: none; font: 600 15px/22px inherit; background: var(--ds-surface-2, var(--panel)); box-sizing: border-box; }
   .linebox { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
   .linebox .k { color: var(--dim); font-size: 12px; line-height: 16px; text-transform: uppercase; letter-spacing: .4px; }
   .linebox .v { font-size: 24px; line-height: 32px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
@@ -117,12 +133,13 @@
 <script src="/api/fantasy-football/concierge.js" defer></script>
 </head>
 <body>
+<a class="ff-skip-link" href="#fantasyBody">Skip to fantasy workspace</a>
 <div class="ff-workspace">
 <header class="ff-topbar" data-no-glass>
   <span class="ff-topbar-label">Lineup &middot; Waivers &middot; Matchup Quant</span>
   <button type="button" class="concierge-toggle" id="conciergeToggle" aria-expanded="true" aria-controls="conciergeRail"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Concierge</span></button>
 </header>
-<main data-ds-work><div id="fantasyBody" class="muted">loading&hellip;</div></main>
+<main data-ds-work><div id="fantasyBody" class="muted" tabindex="-1">loading&hellip;</div></main>
 </div>
 
 <!-- The kernel's one chat window as Fantasy Quant's concierge (concierge.js mounts it here and it fills the rail). -->
@@ -471,7 +488,7 @@ function renderLineup(d) {
 
 function recordHtml(d) {
   var r = d.record;
-  var html = '<div class="card"><h2>Start/sit record</h2>';
+  var html = '<div class="card" id="fantasyRecordCard"><h2>Start/sit record</h2>';
   if (r.graded) {
     html += '<div class="lines">' + box('Graded calls', r.graded) +
       box('Actually gained', (r.actualPoints > 0 ? '+' : '') + r.actualPoints.toFixed(1)) +
@@ -483,8 +500,8 @@ function recordHtml(d) {
   } else {
     html += '<p class="muted">Nothing graded yet &mdash; calls are graded once the week finishes.</p>';
   }
-  return html + weeksHtml(d.weeks) + '<table style="margin-top:12px"><tr><th>Wk</th><th>Start</th><th>Sit</th>' +
-    '<th class="num">Projected</th><th class="num">Actual</th></tr>' +
+  return html + weeksHtml(d.weeks) + '<div class="scroller"><table style="margin-top:12px"><tr><th scope="col">Wk</th><th scope="col">Start</th><th scope="col">Sit</th>' +
+    '<th scope="col" class="num">Projected</th><th scope="col" class="num">Actual</th></tr>' +
     (d.calls || []).slice(0, 25).map(function (c) {
       var act = c.settled
         ? (Number(c.actual_gain) > 0
@@ -494,23 +511,231 @@ function recordHtml(d) {
       return '<tr><td>' + esc(c.week) + '</td><td>' + esc(c.start_player_name) + '</td>' +
         '<td>' + esc(c.sit_player_name) + '</td>' +
         '<td class="num">+' + Number(c.projected_gain).toFixed(1) + '</td><td class="num">' + act + '</td></tr>';
-    }).join('') + '</table></div>';
+    }).join('') + '</table></div></div>';
+}
+
+function outcomeBadgeHtml(outcome) {
+  if (outcome === 'win') return '<span class="outcome-win">Win</span>';
+  if (outcome === 'loss') return '<span class="outcome-loss">Loss</span>';
+  if (outcome === 'tie') return '<span class="outcome-tie">Tie</span>';
+  return '<span class="muted">\u2014</span>';
+}
+
+function calibrationBoxesHtml(w) {
+  if (!w.outcomesGraded) return '';
+  var rec = w.advisedWins + '-' + w.advisedLosses + (w.advisedTies ? '-' + w.advisedTies : '');
+  var realPct = w.realisedWinRate === null || w.realisedWinRate === undefined ? '\u2014' : (Number(w.realisedWinRate) * 100).toFixed(0) + '%';
+  var claimPct = w.claimedWinRate === null || w.claimedWinRate === undefined ? '\u2014' : (Number(w.claimedWinRate) * 100).toFixed(0) + '%';
+  var out = box('Realised win rate', realPct + ' (' + rec + ')') + box('Claimed P(win)', claimPct);
+  if (w.calibrationDelta !== null && w.calibrationDelta !== undefined) {
+    var pts = Math.round(Number(w.calibrationDelta) * 100);
+    var deltaStr = (pts > 0 ? '+' : '') + pts + ' pts';
+    var brier = w.brierScore === null || w.brierScore === undefined ? '' : ' \u00b7 Brier ' + Number(w.brierScore).toFixed(2);
+    out += box('Calibration', deltaStr + brier);
+  }
+  return out;
+}
+
+function opponentGradeFormHtml(w) {
+  var gradedRows = (w.rows || []).filter(function (r) { return r.graded; });
+  if (!gradedRows.length) return '';
+  var opts = gradedRows.map(function (r) {
+    return '<option value="' + esc(r.season) + ':' + esc(r.week) + '">Week ' + esc(r.week) + (r.opponent_name ? ' vs ' + esc(r.opponent_name) : '') + '</option>';
+  }).join('');
+  return '<form class="opp-grade-form" id="oppGradeForm" novalidate>' +
+    '<label class="mf">Graded week<select id="oppGradeWeek">' + opts + '</select></label>' +
+    '<label class="mf">Opponent actual pts<input id="oppGradePts" type="number" step="0.1" min="-100" max="500" placeholder="e.g. 112.4"></label>' +
+    '<button type="submit" class="ghost" id="oppGradeSave">Record opponent score</button>' +
+    '<span class="muted" id="oppGradeStatus" role="status" aria-live="polite"></span></form>';
 }
 
 // The week ledger: the lineup advised against the lineup actually started, once each week is over,
-// beside the win probability that was claimed for it before kickoff.
+// beside the win probability that was claimed for it before kickoff and the realised win rate.
 function weeksHtml(w) {
   if (!w || !w.weeks) return '';
+  var pct = function (p) { return p === null || p === undefined ? '\u2014' : (Number(p) * 100).toFixed(0) + '%'; };
+  var note = w.graded && !w.outcomesGraded
+    ? '<p class="muted" style="margin:8px 0 0">Realised win rate compares against claimed P(win) once each graded week has an opponent score.</p>' : '';
   return '<h2 style="margin-top:14px">Week by week</h2><div class="lines">' + box('Weeks graded', w.graded + ' / ' + w.weeks) +
     box('Advice vs what was started', (w.actualGain > 0 ? '+' : '') + Number(w.actualGain).toFixed(1)) +
-    box('Weeks with a variance swap', w.varianceWeeks) + '</div>' +
-    '<table style="margin-top:8px"><tr><th>Wk</th><th class="num">Win chance claimed</th><th class="num">Safest lineup claimed</th><th class="num">Advised scored</th><th class="num">Started scored</th></tr>' +
+    box('Weeks with a variance swap', w.varianceWeeks) + calibrationBoxesHtml(w) + '</div>' + note +
+    '<div id="weekRecordToolsHost"></div>' +
+    '<div class="scroller"><table id="weekRecordTable" style="margin-top:8px"><thead><tr><th scope="col">Wk</th><th scope="col">Opponent</th><th scope="col" class="num">Win chance claimed</th>' +
+    '<th scope="col" class="num">Safest lineup claimed</th><th scope="col" class="num">Advised scored</th><th scope="col" class="num">Started scored</th>' +
+    '<th scope="col" class="num">Opponent scored</th><th scope="col">Result</th></tr></thead><tbody id="weekRecordTbody">' +
     (w.rows || []).slice(0, 18).map(function (r) {
-      var pct = function (p) { return p === null || p === undefined ? '\u2014' : (Number(p) * 100).toFixed(0) + '%'; };
-      return '<tr><td>' + esc(r.week) + '</td><td class="num">' + pct(r.win_probability) + '</td><td class="num">' + pct(r.mean_win_probability) + '</td>' +
+      var oppPts = r.actual_opponent === null || r.actual_opponent === undefined ? '<span class="muted">\u2014</span>' : Number(r.actual_opponent).toFixed(1);
+      return '<tr><td>' + esc(r.week) + '</td><td>' + esc(r.opponent_name || '\u2014') + '</td>' +
+        '<td class="num">' + pct(r.win_probability) + '</td><td class="num">' + pct(r.mean_win_probability) + '</td>' +
         '<td class="num">' + (r.graded ? Number(r.actual_advised).toFixed(1) : '<span class="muted">pending</span>') + '</td>' +
-        '<td class="num">' + (r.graded ? Number(r.actual_started).toFixed(1) : '<span class="muted">pending</span>') + '</td></tr>';
-    }).join('') + '</table>';
+        '<td class="num">' + (r.graded ? Number(r.actual_started).toFixed(1) : '<span class="muted">pending</span>') + '</td>' +
+        '<td class="num">' + (r.graded ? oppPts : '<span class="muted">pending</span>') + '</td>' +
+        '<td>' + (r.graded ? outcomeBadgeHtml(r.advised_outcome) : '<span class="muted">pending</span>') + '</td></tr>';
+    }).join('') + '</tbody></table></div>' + opponentGradeFormHtml(w);
+}
+
+function makeNode(tag, cls, text) {
+  var node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function buildWeekExportHref(kind, filter) {
+  var params = [];
+  var key = recordLeagueKey();
+  if (key) params.push('leagueKey=' + encodeURIComponent(key));
+  if (filter.status && filter.status !== 'all') params.push('status=' + encodeURIComponent(filter.status));
+  if (filter.outcome && filter.outcome !== 'all') params.push('outcome=' + encodeURIComponent(filter.outcome));
+  if (filter.q) params.push('q=' + encodeURIComponent(filter.q));
+  if (filter.sort && filter.sort !== 'week_desc') params.push('sort=' + encodeURIComponent(filter.sort));
+  return API + '/record/export.' + kind + (params.length ? '?' + params.join('&') : '');
+}
+
+function makeWeekSelect(id, label, pairs) {
+  var sel = document.createElement('select');
+  sel.id = id;
+  sel.setAttribute('aria-label', label);
+  pairs.forEach(function (pair) {
+    var opt = makeNode('option', '', pair[1]);
+    opt.value = pair[0];
+    sel.appendChild(opt);
+  });
+  return sel;
+}
+
+function sortWeekRows(rows, sort) {
+  var copy = rows.slice();
+  var weekDesc = function (a, b) { return (Number(b.season) || 0) - (Number(a.season) || 0) || (Number(b.week) || 0) - (Number(a.week) || 0); };
+  if (sort === 'week_asc') return copy.sort(function (a, b) { return -weekDesc(a, b); });
+  if (sort === 'gain_desc') {
+    return copy.sort(function (a, b) {
+      var ga = a.graded ? (Number(a.actual_advised) || 0) - (Number(a.actual_started) || 0) : -Infinity;
+      var gb = b.graded ? (Number(b.actual_advised) || 0) - (Number(b.actual_started) || 0) : -Infinity;
+      return gb === ga ? weekDesc(a, b) : gb - ga;
+    });
+  }
+  if (sort === 'pwin_desc') {
+    return copy.sort(function (a, b) {
+      var pa = a.win_probability === null || a.win_probability === undefined ? -1 : Number(a.win_probability);
+      var pb = b.win_probability === null || b.win_probability === undefined ? -1 : Number(b.win_probability);
+      return pb === pa ? weekDesc(a, b) : pb - pa;
+    });
+  }
+  return copy.sort(weekDesc);
+}
+
+function renderWeekRowNode(r) {
+  var pct = function (p) { return p === null || p === undefined ? '\u2014' : (Number(p) * 100).toFixed(0) + '%'; };
+  var tr = document.createElement('tr');
+  tr.appendChild(makeNode('td', '', r.week));
+  tr.appendChild(makeNode('td', '', r.opponent_name || '\u2014'));
+  tr.appendChild(makeNode('td', 'num', pct(r.win_probability)));
+  tr.appendChild(makeNode('td', 'num', pct(r.mean_win_probability)));
+  if (r.graded) {
+    tr.appendChild(makeNode('td', 'num', Number(r.actual_advised).toFixed(1)));
+    tr.appendChild(makeNode('td', 'num', Number(r.actual_started).toFixed(1)));
+    var oppTd = makeNode('td', 'num');
+    if (r.actual_opponent === null || r.actual_opponent === undefined) oppTd.appendChild(makeNode('span', 'muted', '\u2014'));
+    else oppTd.textContent = Number(r.actual_opponent).toFixed(1);
+    tr.appendChild(oppTd);
+    var resTd = document.createElement('td');
+    var out = r.advised_outcome;
+    if (out === 'win') resTd.appendChild(makeNode('span', 'outcome-win', 'Win'));
+    else if (out === 'loss') resTd.appendChild(makeNode('span', 'outcome-loss', 'Loss'));
+    else if (out === 'tie') resTd.appendChild(makeNode('span', 'outcome-tie', 'Tie'));
+    else resTd.appendChild(makeNode('span', 'muted', '\u2014'));
+    tr.appendChild(resTd);
+  } else {
+    for (var k = 0; k < 4; k++) {
+      var td = makeNode('td', k < 3 ? 'num' : '');
+      td.appendChild(makeNode('span', 'muted', 'pending'));
+      tr.appendChild(td);
+    }
+  }
+  return tr;
+}
+
+function wireWeekRecordTools(w) {
+  var host = el('weekRecordToolsHost');
+  var tbody = el('weekRecordTbody');
+  if (!host || !tbody || !w || !Array.isArray(w.rows) || !w.rows.length) return;
+  var filter = { status: 'all', outcome: 'all', q: '', sort: 'week_desc' };
+  var bar = makeNode('div', 'week-tools');
+  bar.id = 'weekRecordTools';
+  bar.setAttribute('aria-label', 'Filter and export week record');
+
+  var statusSel = makeWeekSelect('weekStatusFilter', 'Filter weeks by grading status', [['all', 'All weeks'], ['graded', 'Graded'], ['pending', 'Pending']]);
+  var outcomeSel = makeWeekSelect('weekOutcomeFilter', 'Filter weeks by outcome', [['all', 'All outcomes'], ['win', 'Wins'], ['loss', 'Losses'], ['tie', 'Ties']]);
+  var sortSel = makeWeekSelect('weekSort', 'Sort weeks', [
+    ['week_desc', 'Newest week'], ['week_asc', 'Oldest week'], ['gain_desc', 'Biggest gain'], ['pwin_desc', 'Highest P(win)']
+  ]);
+  var search = document.createElement('input');
+  search.type = 'search';
+  search.id = 'weekSearch';
+  search.placeholder = 'Filter by opponent or week\u2026';
+  search.setAttribute('aria-label', 'Filter weeks by opponent or week');
+  var countEl = makeNode('span', 'week-count');
+  countEl.id = 'weekFilterCount';
+  countEl.setAttribute('role', 'status');
+  var csvLink = makeNode('a', 'ghost-link', 'CSV');
+  csvLink.id = 'weekExportCsv';
+  var jsonLink = makeNode('a', 'ghost-link', 'JSON');
+  jsonLink.id = 'weekExportJson';
+  [statusSel, outcomeSel, sortSel, search, countEl, csvLink, jsonLink].forEach(function (n) { bar.appendChild(n); });
+  host.replaceChildren(bar);
+
+  function sync() {
+    var needle = filter.q.toLowerCase();
+    var matched = sortWeekRows(w.rows.filter(function (r) {
+      if (filter.status === 'graded' && !r.graded) return false;
+      if (filter.status === 'pending' && r.graded) return false;
+      if (filter.outcome !== 'all' && String(r.advised_outcome || '').toLowerCase() !== filter.outcome) return false;
+      if (!needle) return true;
+      var hay = ('week ' + (r.week || '') + ' ' + (r.season || '') + ' ' + (r.opponent_name || '') + ' ' + (r.advised_outcome || '')).toLowerCase();
+      return hay.indexOf(needle) >= 0;
+    }), filter.sort);
+    csvLink.setAttribute('href', buildWeekExportHref('csv', filter));
+    jsonLink.setAttribute('href', buildWeekExportHref('json', filter));
+    countEl.textContent = matched.length === w.rows.length
+      ? (w.rows.length + ' week' + (w.rows.length === 1 ? '' : 's'))
+      : ('Showing ' + matched.length + ' of ' + w.rows.length + ' weeks');
+    if (!matched.length) {
+      var tr = document.createElement('tr');
+      var td = makeNode('td', 'muted', 'No weeks match this filter.');
+      td.colSpan = 8;
+      tr.appendChild(td);
+      tbody.replaceChildren(tr);
+      return;
+    }
+    tbody.replaceChildren.apply(tbody, matched.slice(0, 18).map(renderWeekRowNode));
+  }
+
+  statusSel.addEventListener('change', function () { filter.status = statusSel.value || 'all'; sync(); });
+  outcomeSel.addEventListener('change', function () { filter.outcome = outcomeSel.value || 'all'; sync(); });
+  sortSel.addEventListener('change', function () { filter.sort = sortSel.value || 'week_desc'; sync(); });
+  search.addEventListener('input', function () { filter.q = search.value.trim(); sync(); });
+  sync();
+}
+
+function wireOpponentGradeForm() {
+  var form = el('oppGradeForm');
+  if (!form) return;
+  form.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var key = recordLeagueKey();
+    var pick = String(el('oppGradeWeek').value || '').split(':');
+    var pts = Number(el('oppGradePts').value);
+    var status = el('oppGradeStatus');
+    if (!key || pick.length !== 2 || !Number.isFinite(pts)) { status.textContent = 'Enter a numeric opponent score.'; return; }
+    status.textContent = 'Saving\u2026';
+    jbody('POST', API + '/grade', { season: Number(pick[0]), leagueKey: key, week: Number(pick[1]), opponentPoints: pts }).then(function () {
+      status.textContent = 'Saved.';
+      loadFantasyRecord();
+    }).catch(function (err) {
+      status.textContent = (err && err.message) || 'Could not record opponent score.';
+    });
+  });
 }
 
 // The record under a board is that league's own: its ledger key is the ESPN league id or manual:<id>.
@@ -526,7 +751,11 @@ function loadFantasyRecord() {
   jget(API + '/record?limit=50&leagueKey=' + encodeURIComponent(key)).then(function (d) {
     if (seq !== boardSeq || key !== recordLeagueKey()) return;
     if (!d.record.graded && !(d.calls || []).length && !(d.weeks && d.weeks.weeks)) return;
+    var existing = el('fantasyRecordCard');
+    if (existing) existing.remove();
     el('lineupBody').insertAdjacentHTML('beforeend', recordHtml(d));
+    wireWeekRecordTools(d.weeks);
+    wireOpponentGradeForm();
   }).catch(function () { /* the record is additive; its absence must not blank the lineup */ });
 }
 
@@ -584,9 +813,14 @@ function loadBoard(source, season, id, kind) {
 // used as a rate. A number built on an assumption must never read as one built on data.
 function provenance(d) {
   var w = d.weeks || {};
-  return '<p class="muted" style="margin:9px 0 0">Weeks ' + esc((w.fromFeed || []).join(', ') || 'none') +
-    ' priced from their own weekly projection; weeks ' + esc((w.fromRate || []).join(', ') || 'none') +
-    ' from this week’s projection used as a rate' + (d.byesKnown ? '' : ', with bye weeks not known for those weeks') +
+  var feedList = w.fromFeed || [], rateList = w.fromRate || [];
+  var lead = rateList.length
+    ? 'Weeks ' + esc(feedList.join(', ') || 'none') + ' priced from their own weekly projection; weeks ' +
+      esc(rateList.join(', ')) + ' from this week’s projection used as a rate' +
+      (d.byesKnown ? '' : ', with bye weeks not known for those weeks')
+    : 'All remaining weeks (' + esc(feedList.join(', ') || 'none') + ') priced from their own weekly projection' +
+      (d.byesKnown ? ', with bye weeks accounted for' : '');
+  return '<p class="muted" style="margin:9px 0 0">' + lead +
     (w.playoffStart ? '. Playoff weeks from ' + esc(w.playoffStart) + ' count extra.' : '.') +
     (d.projectionFeed && d.projectionFeed.source === 'stale-cache'
       ? ' This week’s projection is an older copy: the feed could not be refreshed (' + esc(d.projectionFeed.reason || 'no reason given') + ').' : '') + '</p>';
@@ -615,6 +849,37 @@ function playoffCell(r) {
   var d = Number(r.playoffDelta || 0), cls = d > 0 ? ' pos' : d < 0 ? ' neg' : '';
   return '<td class="num' + cls + '">' + (r.playoffProbWith * 100).toFixed(1) + '% (' + (d >= 0 ? '+' : '') + (d * 100).toFixed(1) + ' pp)</td>';
 }
+function renderSeasonByeOutlook(bs) {
+  if (typeof document.createElement !== 'function') return;
+  var host = el('seasonByeOutlook');
+  if (!host || typeof host.replaceChildren !== 'function') return;
+  var wrap = makeNode('div', 'bye-outlook');
+  wrap.appendChild(makeNode('h3', '', 'Upcoming bye-week exposure'));
+  if (!bs || !bs.known) {
+    wrap.appendChild(makeNode('p', 'muted', 'Bye weeks are not yet known for rate-priced weeks \u2014 enter pro-team byes in a hand-typed league or load multi-week projections.'));
+    host.replaceChildren(wrap);
+    return;
+  }
+  var weeks = Array.isArray(bs.byWeek) ? bs.byWeek : [];
+  if (!weeks.length) {
+    wrap.appendChild(makeNode('p', 'muted', 'None of your rostered players have an upcoming bye in this plan.'));
+    host.replaceChildren(wrap);
+    return;
+  }
+  var summary = bs.affectedWeeks + (bs.affectedWeeks === 1 ? ' bye week affects' : ' bye weeks affect') +
+    ' your roster \u00b7 Peak ' + bs.maxPlayersOut + ' player' + (bs.maxPlayersOut === 1 ? '' : 's') + ' out.';
+  wrap.appendChild(makeNode('p', 'muted', summary));
+  var ul = makeNode('ul', 'bye-list');
+  weeks.forEach(function (entry) {
+    var names = (entry.players || []).map(function (p) {
+      return p.name + (p.proTeamId ? ' (' + proTeamName(p.proTeamId) + ')' : '');
+    }).join(', ');
+    ul.appendChild(makeNode('li', '', 'Week ' + entry.week + ' (' + (entry.players || []).length + ' out): ' + names));
+  });
+  wrap.appendChild(ul);
+  host.replaceChildren(wrap);
+}
+
 function renderSeason(d) {
   if (boardFeedFailure(d, 'rest of season')) return;
   var pBox = d.playoffs && d.playoffs.available ? box('Playoff chance', (d.playoffs.baselineProb * 100).toFixed(1) + '%') : '';
@@ -622,7 +887,8 @@ function renderSeason(d) {
     box('Season value', d.total.toFixed(1)) + pBox + box('Weeks left', (d.byWeek || []).length) +
     box('Cheapest to drop', d.drop ? esc(d.drop.name) + ' (' + d.drop.cost.toFixed(1) + ')' : '—') +
     '</div><p class="muted" style="margin:10px 0 0">The points your best legal starting lineup scores in every week that remains, under your league’s rules. Every waiver claim and trade below is priced as the change in this number.</p>' +
-    playoffNote(d.playoffs) + provenance(d) + '</div>';
+    playoffNote(d.playoffs) + provenance(d) + '<div id="seasonByeOutlook"></div></div>';
+  if (d.byeSchedule) renderSeasonByeOutlook(d.byeSchedule);
 }
 function renderWaivers(d) {
   if (boardFeedFailure(d, 'waiver board')) return;

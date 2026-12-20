@@ -26,15 +26,14 @@ cases:
       files:
         - tests/package-contract.test.cjs
     expected:
-      - Commons owns one configuration and uses existing shared rendering and transport.
-      - The single reviewed member template includes all 39 product components and exact ordinary role unions.
-      - Host roles grant no business or tenant relationship.
+      - Commons owns one configuration and uses existing shared rendering and transport with private, no-store and nosniff headers.
+      - The single reviewed member template includes all 40 product components (58 role bindings), shares parity across all four layouts, and validates member catalog roles and HTTP binding caps.
+      - Host roles grant no business or tenant relationship and remain strictly <= 256 HTTP bindings.
     prerequisites:
       - runner:node-test
-      - fixture:core-source
     sideEffects: none
     isolation:
-      mode: disposable
+      mode: none
     limits:
       timeoutMs: 30000
       maxMemoryMb: 128
@@ -93,4 +92,27 @@ cases:
     limits:
       timeoutMs: 90000
       maxMemoryMb: 512
+    installation: never
+  - id: commons-surface-browser
+    name: Commons experience surface, security headers, and phone layout browser E2E
+    purpose: Serve the real compiled Commons routes and CSS assets over loopback HTTP and verify entry/asset security headers, config load, admitted shelf rendering, fail-closed ungranted withholding, inert XSS escaping, >= 44px phone controls, and zero overflow at 1440x900 desktop and 412x915 phone.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/commons-surface-browser.test.mjs
+    expected:
+      - Real GET /app and /assets/* routes respond 200 with Cache-Control private, no-store and X-Content-Type-Options nosniff, and /_smoke reports commons-experience ready.
+      - Unadmitted applications never render on the shelf and hostile notice text renders strictly as inert literal text.
+      - Every visible interactive control measures >= 44px tall on phone with zero horizontal overflow and zero console or page errors at 1440x900 and 412x915.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
     installation: never

@@ -117,3 +117,27 @@ cases:
     limits:
       timeoutMs: 15000
     installation: never
+  - id: home-attention-browser
+    name: Home attention panel and owned assets in desktop and phone Chromium
+    purpose: Serve the compiled Home experience router over loopback HTTP in headless Chromium at 1440x900 and 412x915, verifying Top Items Today ordering, status breakdown summary, XSS escaping, partial-source truth, >= 44px touch targets, zero horizontal overflow, and zero console errors.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/home-attention-browser.test.cjs
+    expected:
+      - Top Items Today orders verified tickets newest-first with escaped titles, exact /cockpit/?ticket= links, and a concise status breakdown line.
+      - Unsafe non-local links qualify partial state without producing a false all-clear, while a genuine empty feed shows 0 tickets cleanly.
+      - Every attention action button/link meets >= 44px touch target height at 1440x900 and 412x915 with zero horizontal overflow and zero console errors.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the loopback Express server and headless Chromium browser cleanly.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never

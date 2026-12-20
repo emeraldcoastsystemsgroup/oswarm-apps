@@ -70,6 +70,7 @@ test('every workflow pins actions and the security gate contains no advisory byp
     'security-extended',
     'check-codeql-sarif.mjs',
     'check-store-security.mjs',
+    'check-auth-migration-parity.mjs',
     'check-store-test-discovery.mjs',
     'run-store-security-tests.mjs',
     'validate-package-audits.mjs',
@@ -742,4 +743,23 @@ test('route parser carries existing Vids named reads without consuming following
     ['      - method: GET\n        path: /:token/video.mp4', ''],
   ]) assert.throws(() => parseManifestRoutes(source.replace(before, after), 'mutation.yaml'));
   assert.throws(() => parseManifestRoutes(source.replace('  - module: routes/private.js', '    anonymousRoutes:\n      - method: HEAD\n        path: /video.mp4\n  - module: routes/private.js'), 'duplicate.yaml'));
+});
+
+test('route parser accepts canonical HTTP methods on routes and rejects invalid methods', () => {
+  const eatsRoutes = parseManifestRoutes(readFileSync('eats/oshal-app.yaml', 'utf8'), 'eats/oshal-app.yaml');
+  const replyCheck = eatsRoutes.find((row) => row.mountPath === '/api/eats/reply-check');
+  assert.deepEqual(replyCheck, {
+    module: 'routes/eats-routes.js',
+    factory: 'createEatsReplyCheckRoutes',
+    mountPath: '/api/eats/reply-check',
+    auth: 'oidc',
+    method: 'POST',
+  });
+  const base = 'routes:\n  - module: routes/check.js\n    factory: createCheck\n    mountPath: /api/check\n    method: POST\n    auth: oidc\n';
+  for (const valid of ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) {
+    assert.equal(parseManifestRoutes(base.replace('method: POST', `method: ${valid}`), 'valid.yaml')[0].method, valid);
+  }
+  for (const invalid of ['post', 'BOGUS', 'GET POST', 'CONNECT', 'TRACE']) {
+    assert.throws(() => parseManifestRoutes(base.replace('method: POST', `method: ${invalid}`), 'invalid.yaml'), /unsupported method/);
+  }
 });

@@ -1235,3 +1235,777 @@ cases:
     isolation: { mode: disposable, cleanup: Close the exact browser and loopback fixture; synthetic documents only. }
     limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
     installation: never
+
+  - id: create-blend-effects
+    name: Blend modes and layer effects model, adapter, agent and SVG contracts
+    purpose: Verify CREATE-TOOL-CREATE-11 (12 blend modes, drop shadow and outer glow) across model validation, group transforms, Format inspector adapter, concierge apply-edits, read-only editor context and SVG export without a browser.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-blend-effects.test.js]
+    expected:
+      - All 12 blend modes and outer glow validate within bounds, omit canonical normal/unset defaults, upgrade projects to version 4, enforce the bounded effect pixel budget, and refuse adjustments and ungrouping with active group effects.
+      - Format inspector adapter and concierge create-apply-edits set, update and clear blendMode, shadow and glow with undo/redo, lock enforcement and read-only editor context reporting.
+      - SVG export emits mix-blend-mode wrappers and centered feDropShadow glow filters matching Canvas2D compositing order.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+
+  - id: editor-blend-effects-browser
+    name: Blend modes and drop shadow / outer glow in Chromium
+    purpose: Prove CREATE-TOOL-CREATE-11 end-to-end in real Chromium at 1440x900 and 412x915 — set Multiply, Shadow and Outer glow from Format controls, verify exact analytic Multiply/Screen PNG pixels and SVG markup, persist across save/reload, round-trip via concierge operations, and verify single-step undo/redo.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-blend-effects-proof.mjs]
+    expected:
+      - Setting Multiply via Format inspector composites overlapping layers to exact analytic Multiply RGB within +/-2/255 in exported PNG bytes and emits mix-blend-mode:multiply in SVG export.
+      - Enabling Outer glow and Drop shadow produces visible halo and offset shadow pixels outside layer bounds in exported PNG and feDropShadow filters in SVG, surviving autosave and reload.
+      - Concierge apply-edits switches blendMode to Screen (verified against exact analytic Screen RGB within +/-2/255) and updates glow; undo/redo restores cleanly; desktop 1440x900 and phone 412x915 layouts have zero horizontal overflow and zero page errors.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close the exact browser and loopback fixture; synthetic documents only. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: create-color-controls
+    name: Hue, vibrance, temperature and sharpen model, pixel math, agent and context contracts
+    purpose: Verify CREATE-TOOL-CREATE-17 (hue, vibrance, temperature, sharpen on image and adjustment layers) across model validation, neutral-default omission, analytic pixel math, concierge apply-edits and read-only editor context without a browser.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-color-controls.test.js]
+    expected:
+      - Hue (-180..180), vibrance (-100..100), temperature (-100..100) and sharpen (0..100) validate cleanly on image and adjustment layers, omit neutral 0 values from canonical JSON, and refuse out-of-range values and non-image/non-adjustment layers.
+      - Analytic pixel proofs verify exact primary hue rotation (+120deg red to green, -120deg red to blue), warm/cool gray temperature shifts, muted-weighted vibrance boost, and step-edge sharpening with flat-region and transparent-edge preservation.
+      - Concierge create-apply-edits and read-only editorSnapshot accept and expose hue, vibrance, temperature and sharpen on both image and adjustment layers.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+
+  - id: editor-color-controls-browser
+    name: Hue, vibrance, temperature and sharpen in Chromium (desktop and phone)
+    purpose: Prove CREATE-TOOL-CREATE-17 end-to-end in real Chromium at 1440x900 and 412x915 — adjust Hue, Vibrance, Temperature and Sharpen sliders on image and adjustment layers, verify exact exported PNG pixels, survive autosave/reload, round-trip via concierge operations, and verify single-step undo/redo.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-color-controls-proof.mjs]
+    expected:
+      - Image layer sliders rotate pure red to green (+120deg hue), shift gray warmly (+100 temperature), boost muted chroma (vibrance) and sharpen vertical step edges in exported PNG bytes, surviving autosave and reload.
+      - Concierge apply-edits adds a stack adjustment layer with hue, temperature and sharpen; adjustment sliders update pixels (hue -120deg red to exact blue) and undo/redo restores cleanly.
+      - Desktop 1440x900 and phone 412x915 layouts work with zero horizontal overflow, zero console errors and zero page errors.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close the exact browser and loopback fixture; synthetic documents only. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: create-ready-shapes
+    name: Ready-made shapes model, geometry, hit-testing, adapter, agent and SVG contracts
+    purpose: Verify CREATE-TOOL-CREATE-20 (rounded-rectangle, line, arrow, polygon, star) across model validation, shared shapeVertices geometry, pointer hit-testing, Format inspector adapter, concierge apply-edits, read-only editor context and SVG export without a browser.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-ready-shapes.test.js]
+    expected:
+      - All five ready-made shapes validate bounded parameters (radius 0..4096, sides 3..24, starPoints 3..24, innerRadius 0.1..0.9), upgrade to v4, round-trip JSON cleanly, and refuse invalid inputs.
+      - Shared shapeVertices geometry and hitTest match exact arrow cutouts, concave star valleys, regular polygons and stroked line segments.
+      - Format inspector adapter, read-only context, concierge create-apply-edits and SVG export (<line>, <polygon>, <rect rx>) support all five shapes with undo/redo and lock checks.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+
+  - id: editor-ready-shapes-browser
+    name: Ready-made shapes in Chromium (desktop and phone)
+    purpose: Prove CREATE-TOOL-CREATE-20 end-to-end in real Chromium at 1440x900 and 412x915 — insert Rounded rectangle, Line, Arrow, Polygon and Star from Insert tools and concierge apply-edits, edit shape parameters in Format inspector, verify exact exported PNG pixels and SVG markup, persist across reload, and verify undo/redo.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-ready-shapes-proof.mjs]
+    expected:
+      - Clicking Rounded rect, Line, Arrow, Polygon and Star inserts editable v4 shape layers whose exported PNG pixels and SVG markup match exact geometry (rounded corners, stroked centerline, arrow cutouts, octagon and star spikes).
+      - Parameters persist across autosave and reload, undo/redo reverts cleanly, and concierge apply-edits adds a gold star rendered in exported PNG.
+      - Desktop 1440x900 and phone 412x915 layouts keep zero horizontal overflow, zero console errors and zero page errors.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close the exact browser and loopback fixture; synthetic documents only. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: create-rulers-guides
+    name: Rulers tick spacing, bounded guide lists and smart-guide snapping
+    purpose: Verify CREATE-TOOL-CREATE-24 (zoom-calibrated ruler ticks, bounded guide helpers and user/smart guide layer snapping) without a browser.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-rulers-guides.test.js]
+    expected:
+      - rulerTickStep selects readable major and minor canvas-pixel intervals across display scales; guide list helpers round, bound, deduplicate, sort, cap and hit-test guides cleanly.
+      - snapLayerToGuides snaps moving root layer left/center/right and top/middle/bottom edges to user guides, canvas edges/center and visible sibling layers while preferring user guides on tie.
+      - Hidden layers, adjustment layers and grouped children stay excluded, and disabling smart guides preserves user-guide snapping.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+
+  - id: editor-rulers-guides-browser
+    name: Rulers, draggable guides and smart guides in Chromium (desktop and phone)
+    purpose: Prove CREATE-TOOL-CREATE-24 end-to-end in real Chromium at 1440x900 and 412x915 — toggle rulers, drag guides from horizontal and vertical rulers, snap layers to dragged guides and sibling edges, and verify guides stay out of PNG and SVG exports.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-rulers-guides-proof.mjs]
+    expected:
+      - Toggling Rulers displays aligned horizontal and vertical rulers; dragging directly from each ruler creates user guides that snap moving layers to exact coordinates.
+      - Dragging a layer near a sibling layer snaps to the sibling edge via smart guides; exported PNG bytes and SVG markup contain zero guide pixels or guide lines.
+      - Desktop 1440x900 and phone 412x915 Arrange guide controls add and clear guides cleanly with zero horizontal overflow, zero console errors and zero page errors.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close the exact browser and loopback fixture; synthetic documents only. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: create-multi-select
+    name: Multi-layer marquee selection, combined bounds and single-step move/resize patches
+    purpose: Verify CREATE-TOOL-CREATE-15 (marquee intersection, combined selection bounds, multi-layer translate/resize patch builders, single-step undo history and multi-ID smart-guide snapping) without a browser.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-multi-select.test.js]
+    expected:
+      - layersInMarquee selects intersecting visible unlocked root layers and excludes locked, hidden, adjustment and grouped child layers.
+      - multiMovePatches and multiResizePatches transform multiple layers together and commit as one single undo step; snapLayerToGuides excludes all moving IDs from sibling targets.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+
+  - id: editor-multi-select-browser
+    name: Multi-layer Shift-click, marquee box, move and resize in Chromium (desktop and phone)
+    purpose: Prove CREATE-TOOL-CREATE-15 end-to-end in real Chromium at 1440x900 and 412x915 — Shift-click and drag marquee selection of three layers, single-drag move, corner resize and Shift+Arrow nudge each reverting in one Undo step, PNG pixel verification with zero overlay bleed, and mobile Layers multi-select.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-multi-select-proof.mjs]
+    expected:
+      - Desktop 1440x900 Shift-click and drag marquee select three layers; one drag, corner resize or Shift+Arrow nudge transforms all three together and one Undo restores all three; exported PNG pixels reflect moved positions with zero marquee bleed.
+      - Phone 412x915 Layers checkboxes multi-select three layers, drag them together with canvas-center smart-guide snap, and undo cleanly with zero horizontal overflow, zero console errors and zero page errors.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close the exact browser and loopback fixture; synthetic documents only. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: create-copy-paste
+    name: Layer clipboard export/paste across projects, groups, masks and owned image refs
+    purpose: Verify CREATE-TOOL-CREATE-16 (exportLayerClipboard, pasteLayerClipboard and concierge paste operation preserving masks, effects, nested groups, clipped adjustments and canonical owned image references while refusing forged URLs) without a browser.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-copy-paste.test.js]
+    expected:
+      - Copying a masked image layer and pasting into another project generates a fresh ID, preserves mask/blendMode/glow and reuses the exact owned /api/create/project-assets reference.
+      - Nested groups, clipped adjustments and asset key collisions remap cleanly; inline data URLs and remote URLs are refused by both pasteLayerClipboard and concierge paste.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+
+  - id: editor-copy-paste-browser
+    name: Copy and paste masked image layers across projects in Chromium (desktop and phone)
+    purpose: Prove CREATE-TOOL-CREATE-16 end-to-end in real Chromium at 1440x900 and 412x915 — copy a masked image layer from Project A (Ctrl+C on desktop, Arrange buttons on phone), paste into Project B, verify pixel-identical masked PNG rendering and exact shared owned image asset reference, verify single-step undo/redo and concierge paste.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-copy-paste-proof.mjs]
+    expected:
+      - Desktop 1440x900 Ctrl+C in Project A and Ctrl+V in Project B paste the masked image layer with a fresh ID, identical mask, exact shared owned image reference, pixel-identical PNG export and single-step undo/redo; concierge paste succeeds identically.
+      - Phone 412x915 Arrange Copy layer and Paste layer copy a masked image across projects with zero horizontal overflow, zero console errors and zero page errors.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close the exact browser and loopback fixture; synthetic documents only. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: create-resize-formats
+    name: Multi-format resize across all 8 templates, groups, masks and concierge tools
+    purpose: Verify CREATE-TOOL-CREATE-18 (RESIZE_FORMAT_PRESETS, resizeProjectDocument, resizeProjectToFormats across all eight templates at square/story/banner with zero text outside canvas, group aspect preservation, owned image/mask preservation, bounds refusal, concierge resize and create-resize-formats manifest/persona registration) without a browser.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-resize-formats.test.js]
+    expected:
+      - All 8 templates resize to Square (1080x1080), Story (1080x1920) and Banner (1920x1080) with every text layer bounded inside [0, width] x [0, height].
+      - Groups preserve exact baseWidth/baseHeight aspect ratio, masks and owned image refs stay intact, invalid sizes/presets are refused, and concierge create-resize-formats and apply-edits resize are wired.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+
+  - id: editor-resize-formats-browser
+    name: Resize to formats dialog and multi-project creation in Chromium (desktop and phone)
+    purpose: Prove CREATE-TOOL-CREATE-18 end-to-end in real Chromium at 1440x900 and 412x915 — open a template, invoke Image menu -> Resize to formats, create Square, Story and Banner copies in one action, verify 3 new projects saved with exact dimensions and zero text outside canvas, open a resized copy, export PNG cleanly, and verify concierge POST /projects/:id/resize-formats.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-resize-formats-proof.mjs]
+    expected:
+      - Desktop 1440x900 creates Square (1080x1080), Story (1080x1920) and Banner (1920x1080) copies in one action with zero text outside canvas, opens Banner, exports a 1920x1080 PNG, and verifies POST /projects/:id/resize-formats.
+      - Phone 412x915 Document sheet -> Resize to formats creates 3 copies from profile-banner and opens Square cleanly with zero horizontal overflow, zero console errors and zero page errors.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close the exact browser and loopback fixture; synthetic documents only. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: create-templates-concierge
+    name: Concierge template listing and branded template creation parity across all 8 templates
+    purpose: Verify CREATE-TOOL-CREATE-06 (listTemplatesForAgent, templateProjectForAgent unbranded and branded parity against on-screen createTemplate/createBrandedTemplate across all 8 templates, custom title, untrusted ID refusal, and manifest/persona tool wiring) without a browser.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-templates-concierge.test.js]
+    expected:
+      - All 8 templates produce exact layer-for-layer parity between on-screen template builders and concierge templateProjectForAgent in both unbranded and personal brand-kit modes.
+      - Unknown and prototype template IDs are refused, and create-list-templates and create-from-template are wired in oshal-app.yaml and personas/create-editor.yaml.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+
+  - id: editor-templates-parity-browser
+    name: Concierge template creation vs on-screen Templates gallery parity in Chromium (desktop and phone)
+    purpose: Prove CREATE-TOOL-CREATE-06 end-to-end in real Chromium at 1440x900 and 412x915 — list 8 templates via GET /api/create/templates, start a branded event-flyer via POST /api/create/templates/event-flyer/projects, compare layer-for-layer against the on-screen Templates gallery, reopen the created project and export a 1080x1350 PNG cleanly.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-templates-parity-proof.mjs]
+    expected:
+      - Desktop 1440x900 and phone 412x915 prove on-screen branded event-flyer matches POST /api/create/templates/event-flyer/projects layer-for-layer, exports a 1080x1350 PNG, with zero horizontal overflow, zero console errors and zero page errors.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close the exact browser and loopback fixture; synthetic documents only. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: create-owned-images-concierge
+    name: Concierge owned image listing and placement bounds/parity
+    purpose: Verify CREATE-TOOL-CREATE-01 (placeOwnedImageForAgent contain/cover/natural/explicit bounds, canonical owned asset reuse, remote/inline URL refusal, editingContract ownedImages conventions, and manifest/persona/authorization tool wiring) without a browser.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-owned-images-concierge.test.js]
+    expected:
+      - placeOwnedImageForAgent fits large images into 80% centered contain box, preserves small images naturally, supports cover/natural/explicit dimensions and reuses existing canonical owned asset keys.
+      - Remote URLs, inline data URIs and out-of-range bounds are refused; create-list-images and create-place-image are bound in oshal-app.yaml, personas/create-editor.yaml and authorization.yaml.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+
+  - id: editor-owned-images-browser
+    name: Owned uploaded image listing and canvas placement in Chromium (desktop and phone)
+    purpose: Prove CREATE-TOOL-CREATE-01 end-to-end in real Chromium at 1440x900 and 412x915 — upload two synthetic photos, verify GET /api/create/project-assets orders newest first, place the latest photo via concierge POST /api/create/projects/:id/place-image, reload and verify rendered pixels, then place the older photo via Open -> My uploaded images dialog and verify overlay pixels and Undo.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-owned-images-proof.mjs]
+    expected:
+      - Desktop 1440x900 and phone 412x915 prove concierge placement and Open -> My uploaded images dialog render exact uploaded pixels, undo cleanly, and produce zero console errors, zero page errors and zero horizontal overflow.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close the exact browser and loopback fixture; synthetic documents only. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: create-file-tools-concierge
+    name: Concierge file tools (save copy, delete, project JSON import, SVG export)
+    purpose: Verify CREATE-TOOL-CREATE-26 (copyProjectForAgent, importProjectForAgent, exportProjectSvgForAgent vector/shape/text export + raster refusal, editingContract fileTools conventions, and manifest/persona/authorization tool wiring) without a browser.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-file-tools-concierge.test.js]
+    expected:
+      - Save-copy preserves layers and owned image refs, project JSON import refuses inline/remote assets, SVG export produces standalone SVG for shapes/text while refusing raster/adjustment layers, and all four tools are wired in oshal-app.yaml, personas/create-editor.yaml and authorization.yaml.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+
+  - id: editor-file-tools-browser
+    name: Concierge file tools round-trip (copy, SVG export, JSON import, delete) in Chromium (desktop and phone)
+    purpose: Prove CREATE-TOOL-CREATE-26 end-to-end in real Chromium at 1440x900 and 412x915 — copy an owned project, export standalone SVG and verify browser importVectorSvg round-trip, import editable JSON and render live canvas pixels, and enforce baseRevision conflict before deleting from My projects.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-file-tools-proof.mjs]
+    expected:
+      - Desktop 1440x900 and phone 412x915 prove copy, SVG export round-trip, JSON import pixel render, stale 409 delete guard, and clean My projects removal with zero console errors, zero page errors and zero horizontal overflow.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close the exact browser and loopback fixture; synthetic documents only. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: create-remove-background
+    name: One-action non-destructive background removal segmentation and agent contract
+    purpose: Verify CREATE-TOOL-CREATE-05 (extractSubjectMask portrait contour extraction, enclosed interior color preservation, target scaling, flat-image refusal, removeBackgroundForAgent auto-select / explicit layerId / lock / ambiguity guards, and manifest/persona/authorization/route-allowlist wiring) without a browser.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-remove-background.test.js]
+    expected:
+      - extractSubjectMask excludes plain/shaded wall borders while retaining head, shoulders, and enclosed light spots inside the polygon mask and scaling to full source coordinates.
+      - removeBackgroundForAgent auto-targets the sole unlocked image layer, preserves canonical owned assets, refuses locked layers/ancestors and multi-image ambiguity, and matches manifest/persona/authorization/route wiring.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+
+  - id: editor-remove-background-browser
+    name: One-action background removal PNG export and undo in Chromium (desktop and phone)
+    purpose: Prove CREATE-TOOL-CREATE-05 end-to-end in real Chromium at 1440x900 and 412x915 — export a synthetic portrait on a plain wall as a transparent-background PNG (wall alpha === 0, subject alpha === 255) via both on-screen #removeBackground (with Undo restoring opaque wall) and concierge POST /api/create/projects/:id/remove-background.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-remove-background-proof.mjs]
+    expected:
+      - Desktop 1440x900 and phone 412x915 prove on-screen Remove background, single-step Undo restoration, and concierge remove-background route export exact transparent-background PNG pixels with zero console errors, zero page errors, and zero horizontal overflow.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close the exact browser and loopback fixture; synthetic documents only. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: create-auto-select
+    name: Automatic Tap Select / Magic Wand and Subject Select unit and contract proof
+    purpose: Verify CREATE-TOOL-CREATE-12 (extractRegionAtPoint object isolation & target scaling, selectionFromSourcePoints crop clipping & wand validation, selectRegionForAgent point/normalized/subject modes & lock guards, and manifest/persona/authorization/HTML wiring) without a browser.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-auto-select.test.js]
+    expected:
+      - extractRegionAtPoint isolates only the tapped object, scales cleanly to target dimensions, and clips to visibleSourceRect via selectionFromSourcePoints.
+      - selectRegionForAgent returns validated wand regions usable directly with applyAgentOperations mask, enforces locked layers, and matches manifest/persona/authorization/HTML wiring.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+
+  - id: editor-auto-select-browser
+    name: Automatic Tap Select, Select subject, mask conversion and concierge select-region in Chromium (desktop and phone)
+    purpose: Prove CREATE-TOOL-CREATE-12 end-to-end in real Chromium at 1440x900 and 412x915 — tap a crimson circle in Tap select mode, mask from region and prove exact transparent PNG pixels (circle opaque, blue square & backdrop transparent), Undo, run Select subject, and run concierge POST /projects/:id/select-region targeting the blue square -> apply mask -> prove exact PNG pixels.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-auto-select-proof.mjs]
+    expected:
+      - Desktop 1440x900 and phone 412x915 prove on-screen Tap select + Mask from selected region + Undo + Select subject and concierge create-select-region + mask export exact object-isolated PNG pixels with zero console errors, zero page errors, and zero horizontal overflow.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close the exact browser and loopback fixture; synthetic documents only. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: create-export-image
+    name: Export formats (PNG/JPEG/WebP/TIFF), output size, quality, and concierge export-image unit proof
+    purpose: Verify CREATE-TOOL-CREATE-07 & CREATE-TOOL-CREATE-23 (resolveExportDimensions, parseExportImageOptions, renderProjectRaster across PNG/JPEG/WebP/TIFF, quality byte-size sensitivity, scaling, masked image layer composition, and manifest/persona/authorization/HTML wiring) without a browser.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-export-image.test.js]
+    expected:
+      - resolveExportDimensions and parseExportImageOptions enforce 0.25..4 scale, 1..8192 px, 32 MP pixel ceiling, and 10..100 quality identically on client and server.
+      - renderProjectRaster produces valid sharp-verified PNG, JPEG (quality 40 smaller than quality 95), WebP, and TIFF at requested dimensions across vector and masked raster-image compositions, matching manifest/persona/authorization/HTML wiring.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+
+  - id: editor-export-image-browser
+    name: WebP/PNG/JPEG/TIFF export, output scale/width, quality, and concierge export-image in Chromium (desktop and phone)
+    purpose: Prove CREATE-TOOL-CREATE-07 & CREATE-TOOL-CREATE-23 end-to-end in real Chromium at 1440x900 and 412x915 — export on-screen WebP at 0.5x and custom width, verify JPEG quality 40% vs 95% byte size, compare on-screen PNG export RGB pixels directly against concierge POST/GET /api/create/projects/:id/export-image (PNG + TIFF), and verify zero console errors, zero page errors, and zero horizontal overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-export-image-proof.mjs]
+    expected:
+      - Desktop 1440x900 and phone 412x915 prove on-screen WebP/JPEG/PNG export at 0.5x/1x/custom width and quality 40% vs 95% plus concierge POST/GET /api/create/projects/:id/export-image (matching PNG pixels & SHA-256 plus valid TIFF) with zero console errors, zero page errors, and zero horizontal overflow.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close the exact browser and loopback fixture; synthetic documents only. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: create-retouch
+    name: Non-destructive Spot Heal and Clone Stamp pixel engine, model, agent, raster export and wiring proof
+    purpose: Verify CREATE-TOOL-CREATE-14 (applyRetouchStrokes blemish inpainting & clone transfer, model-validation retouch bounds & source-image containment, retouchImageForAgent heal/clone/clear/normalized/lock guards, renderProjectRaster server PNG parity, and manifest/persona/authorization/HTML/create-routes allowlist wiring) without a browser.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-retouch.test.js]
+    expected:
+      - Spot Heal replaces a contrasting blemish with surrounding background color and Clone Stamp copies a remote patch cleanly without modifying original pixels outside the stroke.
+      - Model validation, retouchImageForAgent, renderProjectRaster server export, authorization.yaml, oshal-app.yaml, persona, HTML controls, and create-routes /editor/retouch.mjs allowlist stay cleanly aligned.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+
+  - id: editor-retouch-browser
+    name: On-screen Spot Heal, Clone Stamp, Undo/Clear retouch and concierge retouch + server export parity in Chromium (desktop and phone)
+    purpose: Prove CREATE-TOOL-CREATE-14 end-to-end in real Chromium at 1440x900 and 412x915 — brush Spot Heal over a red blemish on a sky-blue photo and assert exported PNG is sky-blue, Undo to restore red blemish, apply Clone Stamp from a green patch to a lower region and assert exported PNG is green, apply concierge POST /projects/:id/retouch heal -> reload -> assert browser PNG matches server GET /projects/:id/export-image PNG with zero console errors, zero page errors, and zero horizontal overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-retouch-proof.mjs]
+    expected:
+      - Desktop 1440x900 and phone 412x915 prove on-screen Spot Heal, single-step Undo restoration, on-screen Clone Stamp, and concierge POST /projects/:id/retouch matching browser and server exported PNG pixels with zero console errors, zero page errors, and zero horizontal overflow.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close the exact browser and loopback fixture; synthetic documents only. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: create-transform-warp
+    name: Non-destructive Skew, Perspective and Warp pixel engine, model, hit-test, agent, raster export and wiring proof
+    purpose: Verify CREATE-TOOL-CREATE-25 (applyLayerTransformWarp 4-corner inverse-homography perspective & arc/flag/bulge/wave warps, model-validation skew/perspective/warp convexity & adjustment refusal, worldToLayer skew inversion, transformLayerForAgent, exportVectorSvg skew transforms, renderProjectRaster server PNG parity, and manifest/persona/authorization/HTML/create-routes allowlist wiring) without a browser.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-transform-warp.test.js]
+    expected:
+      - Perspective trapezoid distortion and Arc/Flag/Bulge/Wave warps produce exact transparent/opaque pixel shifts in both applyLayerTransformWarp and server renderProjectRaster exports without mutating source assets.
+      - Model validation, hit-test skew inversion, transformLayerForAgent, SVG export, authorization.yaml, oshal-app.yaml, persona, HTML controls, and create-routes /editor/transform-warp.mjs allowlist stay cleanly aligned.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+
+  - id: editor-transform-warp-browser
+    name: On-screen perspective corner dragging, Skew, Arc Warp, Undo and concierge transform-layer + server export parity in Chromium (desktop and phone)
+    purpose: Prove CREATE-TOOL-CREATE-25 end-to-end in real Chromium at 1440x900 and 412x915 — drag a cyan perspective corner handle on canvas to turn a square image into a trapezoid, Undo to restore corners, apply Skew X and Arc Warp on screen, apply concierge POST /projects/:id/transform-layer -> reload -> assert browser PNG matches server GET /projects/:id/export-image PNG with zero console errors, zero page errors, and zero horizontal overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-transform-warp-proof.mjs]
+    expected:
+      - Desktop 1440x900 and phone 412x915 prove interactive canvas perspective corner dragging, single-step Undo restoration, on-screen Skew X + Arc Warp, and concierge POST /projects/:id/transform-layer matching browser and server exported PNG pixels with zero console errors, zero page errors, and zero horizontal overflow.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close the exact browser and loopback fixture; synthetic documents only. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: create-export-pdf-psd
+    name: PDF 1.4 and layered Photoshop PSD v1 export encoder, Poppler/psd-reader round-trip, server raster export and wiring proof
+    purpose: Verify CREATE-TOOL-CREATE-23 completion (encodePsdRow PackBits inverse of decodePsdRow, buildPdfFromJpeg verified with Poppler pdfinfo/pdftoppm, buildPsdFromLayers round-tripping through psd-reader.mjs readPsd & psdDocument with exact layer order/Unicode names/opacity/bounds/pixels, server renderProjectRaster PDF/PSD output & 2048px PSD ceiling, and manifest/persona/HTML/create-routes wiring) without a browser.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-export-pdf-psd.test.js]
+    expected:
+      - Exported PDF 1.4 passes Poppler pdfinfo/pdftoppm validation at exact output dimensions and JPEG quality.
+      - Exported layered PSD v1 round-trips cleanly through psd-reader.mjs readPsd and psdDocument with editable true, flattenable true, preserved bottom-to-top layer order, Unicode names, opacity, visibility, lock state, and RGBA pixel data.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+
+  - id: editor-export-pdf-psd-browser
+    name: On-screen PDF 1.4 and layered Photoshop PSD export and concierge parity in Chromium (desktop and phone)
+    purpose: Prove CREATE-TOOL-CREATE-23 PDF and PSD export end-to-end in real Chromium at 1440x900 and 412x915 — download PDF via #exportPdf (0.5x scale) and verify via Poppler pdfinfo/pdftoppm, download layered PSD via #exportPsd and verify exact layer stack/Unicode names/opacity/pixels via psd-reader.mjs readPsd, compare directly against concierge POST/GET /api/create/projects/:id/export-image (pdf & psd), and assert zero console errors, zero page errors, and zero horizontal overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-export-pdf-psd-proof.mjs]
+    expected:
+      - Desktop 1440x900 and phone 412x915 prove on-screen #exportPdf and #exportPsd downloads plus concierge POST/GET /api/create/projects/:id/export-image (pdf & psd) decoded independently via Poppler and psd-reader.mjs with zero console errors, zero page errors, and zero horizontal overflow.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close the exact browser and loopback fixture; synthetic documents only. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: create-region-tools
+    name: Selections as a tool — geometric select-region, maskRegionForAgent, active-region routes, server PNG parity and wiring proof
+    purpose: Verify CREATE-TOOL-CREATE-27 (selectRegionForAgent box/ellipse/lasso/whole in source and normalized coordinates, maskRegionForAgent replace/add/subtract/intersect/feather/inverted and lock refusals, server renderProjectRaster masked PNG pixels, and manifest/persona/authorization/compiled region-tools route wiring) without a browser.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-region-tools.test.js]
+    expected:
+      - selectRegionForAgent produces exact validated source-pixel outlines for box, 64-vertex ellipse, lasso, and cropped whole modes and refuses locked targets or malformed bounds.
+      - maskRegionForAgent matches on-screen Mask from selected region / Apply region to mask identically across replace, add, subtract, intersect, feather, and invert, and server renderProjectRaster exports opaque inside and transparent outside.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+
+  - id: editor-region-tools-browser
+    name: On-screen drawn region sync, Mask from selected region vs concierge create-mask-region pixel parity and geometric ellipse mask in Chromium (desktop and phone)
+    purpose: Prove CREATE-TOOL-CREATE-27 end-to-end in real Chromium at 1440x900 and 412x915 — draw a box selection on an image layer, confirm owner-scoped PUT/GET /projects/:id/active-region receives exact validated points, mask on screen via #maskFromRegion and export PNG A, Undo, call concierge POST /projects/:id/mask-region with useActiveRegion true and assert reloaded PNG B matches PNG A pixel-for-pixel, then select & mask an ellipse via concierge POST /select-region + POST /mask-region and assert opaque center and transparent corners with zero console errors, zero page errors, and zero horizontal overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-region-tools-proof.mjs]
+    expected:
+      - Desktop 1440x900 and phone 412x915 prove drawn selection sync to /active-region, pixel-for-pixel parity between on-screen #maskFromRegion and concierge POST /projects/:id/mask-region (useActiveRegion true), and geometric ellipse selection/masking with zero console errors, zero page errors, and zero horizontal overflow.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close the exact browser and loopback fixture; synthetic documents only. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: create-fonts
+    name: Curated font library, binary TTF/OTF/WOFF/WOFF2 validation, FORCE RLS migration and concierge wiring proof
+    purpose: Verify CREATE-TOOL-CREATE-19 (24-font FONT_CATALOG, normalizeFontFamilyName injection refusal, validateUploadedFontBytes magic/SFNT/size validation, formatCanvasFontFamily quoting, migrations 007-create-fonts.sql & native/004-create-fonts.sql parity, and authorization/manifest/persona/create-routes allowlist wiring) without a browser.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-fonts.test.js]
+    expected:
+      - Valid TTF, OTF, WOFF, and WOFF2 binaries pass validation while fake SVG/PNG, corrupt SFNT tables, oversized files, generic CSS families, and CSS-injection names are refused.
+      - Migrations 007-create-fonts.sql (FORCE RLS) and native/004-create-fonts.sql, authorization.yaml, oshal-app.yaml, persona, and create-routes /editor/font-library.mjs allowlist stay cleanly aligned.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+
+  - id: editor-fonts-browser
+    name: Custom TrueType font upload, picker selection, PNG pixel rendering, and concierge apply-by-name in Chromium (desktop and phone)
+    purpose: Prove CREATE-TOOL-CREATE-19 end-to-end in real Chromium at 1440x900 and 412x915 — upload a real minimal TrueType (.ttf) block font via #manageFonts -> #fontsDialog with rights confirmation, assert it loads into document.fonts and appears in the Format Font picker, apply it to a text layer and assert exported PNG pixels match the uploaded font's distinctive solid block glyph (visibly distinct from sans-serif), then call concierge GET /api/create/fonts + POST /api/create/projects/:id/operations setting a second text layer by exact uploaded font name -> reload -> assert PNG renders the custom font with zero console errors, zero page errors, and zero horizontal overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-fonts-proof.mjs]
+    expected:
+      - Desktop 1440x900 and phone 412x915 prove real TrueType font upload with rights confirmation, picker presence, real Canvas2D/PNG custom-font pixel rendering, and concierge GET /fonts + apply-edits by name with zero console errors, zero page errors, and zero horizontal overflow.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close the exact browser and loopback fixture; synthetic documents only. }
+    limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: create-touch-viewport
+    name: Touch pinch-to-zoom, two-finger pan, and wheel-zoom math and asset wiring
+    purpose: Verify CREATE-TOOL-CREATE-13 deterministic pinch-to-zoom, two-finger pan, wheel-zoom, fit-scale, and single-pointer cancellation math in tools/editor/touch-viewport.mjs plus route allowlist and touch-action CSS parity without a browser.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-touch-viewport.test.js]
+    expected:
+      - Midpoint-anchored pinch zoom, pure two-finger pan, bounds clamping (0.1x..8x), and single-pointer cancellation compute exact scales and scroll offsets.
+      - create-routes.ts/.js, renderer-fixture.mjs, and editor.css expose touch-viewport.mjs and touch-action:none with overscroll containment.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 20000, maxMemoryMb: 256 }
+    installation: never
+
+  - id: editor-touch-viewport-browser
+    name: Touch pinch-to-zoom, two-finger pan, and full 412px phone editing workflow in Chromium
+    purpose: Prove CREATE-TOOL-CREATE-13 end-to-end in real Chromium at 412x915 phone (two-finger pinch-to-zoom and two-finger pan over a layer with zero stray layer move or undo entry, Fit restore, place image, edit text via phone drawers, export PNG, zero horizontal page scroll) and 1440x900 desktop (Ctrl+wheel zoom).
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-touch-viewport-proof.mjs]
+    expected:
+      - Phone 412x915 proves pinch, pan, image upload, text edit, and PNG export with zero stray layer move, zero horizontal page scroll, and zero console/page errors.
+      - Desktop 1440x900 proves Ctrl+wheel zoom around cursor with zero stray edits and zero console/page errors.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close browser context and loopback fixture cleanly in finally. }
+    limits: { timeoutMs: 90000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: create-region-edit-concierge
+    name: Generative region edit concierge tools, cost-consent caps, active region targeting, and accept/reject/cancel lifecycle
+    purpose: Verify CREATE-TOOL-CREATE-09 manifest/authorization/persona/contract parity for all six region-edit concierge tools plus full compiled-route lifecycle (provider cost check, useActiveRegion targeting, unchanged project before accept, cost-cap refusal, reject, cancel, and pixel-exact region acceptance) over the deterministic fixture image provider.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-region-edit-concierge.test.js]
+    expected:
+      - All six region-edit concierge tools match their HTTP route bindings in authorization.yaml and create-propose-region-edit requires explicit maxCostClass (free|paid).
+      - Proposing over the active drawn region leaves the project unchanged until accepted, cost-cap refusal/reject/cancel keep revision 1 intact, and accept updates only pixels inside the selected region as revision 2.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Ephemeral loopback Express server and temporary asset directory closed in test teardown. }
+    limits: { timeoutMs: 30000, maxMemoryMb: 512 }
+    installation: never
+
+  - id: editor-region-edit-concierge-browser
+    name: Generative region edit concierge workflow with drawn region sync and cost disclosure in Chromium (desktop and phone)
+    purpose: Prove CREATE-TOOL-CREATE-09 end-to-end in real Chromium at 1440x900 desktop and 412x915 phone — draw a box selection on screen, confirm automatic PUT/GET /active-region sync and provider cost banner, run concierge provider check -> propose (useActiveRegion true + maxCostClass) -> verify unchanged before accept -> reject second candidate -> accept first candidate -> reload editor and verify pixels change only inside the drawn region while manual headline text stays intact.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-region-edit-concierge-proof.mjs]
+    expected:
+      - Desktop 1440x900 and phone 412x915 verify drawn-region sync, paid cost disclosure, unchanged project prior to acceptance, reject leaving revision 1, accept updating only in-region pixels upon editor reload, zero console/page errors, and zero horizontal overflow.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close browser context, browser, loopback Express server, and temporary asset directory cleanly in finally. }
+    limits: { timeoutMs: 90000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: create-expand-canvas
+    name: Generative canvas expansion, mandatory cost consent, root-layer shift, and single-step undo proof
+    purpose: Verify CREATE-TOOL-CREATE-21 manifest/authorization/persona/contract parity for create-expand-canvas plus compiled POST /projects/:id/expand-canvas and POST /generated-images routes (permissions, validation, cost-cap refusal, exact root-layer shift preserving nested group children, backdrop PNG pixels, canonical cost capture, and revision restore undo).
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-expand-canvas.test.js]
+    expected:
+      - create-expand-canvas matches POST /projects/:id/expand-canvas [project.view, project.read, project.change, project.generate] in authorization.yaml and enforces mandatory maxCostClass (free|paid).
+      - Expanding shifts root layers by (+left, +top) while preserving nested group child coordinates, writes the exact expanded backdrop PNG, refuses free caps against paid providers with zero calls, and restores exact original dimensions on undo.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Ephemeral loopback Express server and temporary asset directory closed in test teardown. }
+    limits: { timeoutMs: 30000, maxMemoryMb: 512 }
+    installation: never
+
+  - id: editor-expand-canvas-browser
+    name: Generative expand canvas and text-to-image cost disclosure + Undo in Chromium (desktop and phone)
+    purpose: Prove CREATE-TOOL-CREATE-21 end-to-end in real Chromium at 1440x900 desktop and 412x915 phone — verify #generateCost and #expandCost disclose provider & cost before sending, expand 320x240 to 410x290 with AI-filled margins while keeping interior photo pixels & text intact, restore 320x240 in one Undo click, and generate a new image layer + Undo with zero console errors and zero horizontal overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-expand-canvas-proof.mjs]
+    expected:
+      - Desktop 1440x900 and phone 412x915 prove cost disclosure before sending, generative expand pixel containment, single-step Undo restore, text-to-image layer addition + Undo, zero console/page errors, and zero horizontal overflow.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close browser context, browser, loopback Express server, and temporary asset directory cleanly in finally. }
+    limits: { timeoutMs: 90000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: create-stock-images
+    name: Licensed CC0 stock catalog search, sandboxed SVG preview, owner-scoped placement, and attribution persistence
+    purpose: Verify CREATE-TOOL-CREATE-22 manifest/authorization/persona/contract parity for create-search-stock and create-place-stock, 18-item CC0 catalog validation/clipboard/resize preservation, compiled GET /stock, GET /stock/:stockId/preview, and POST /projects/:id/place-stock routes, owner isolation, single-step undo, and raster PNG export.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-stock-images.test.js]
+    expected:
+      - create-search-stock and create-place-stock match GET /stock and POST /projects/:id/place-stock in authorization.yaml reusing existing permissions only.
+      - Placing a stock image stores an owner-scoped PNG asset with persisted CC0 attribution surviving save/reopen/clipboard/resize, enforces permission and owner isolation, exports real pixels, and restores on undo.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Ephemeral loopback Express server and temporary asset directory closed in test teardown. }
+    limits: { timeoutMs: 30000, maxMemoryMb: 512 }
+    installation: never
+
+  - id: editor-stock-images-browser
+    name: Licensed stock library search, owned placement, layer licence display, Undo/Redo, and reload in Chromium (desktop and phone)
+    purpose: Prove CREATE-TOOL-CREATE-22 end-to-end in real Chromium at 1440x900 desktop and 412x915 phone — open Stock images dialog, search "coastline", place Sunrise Coastline as an owned layer, verify CC0-1.0 licence pill on the layer row and full attribution in #imageAttribution, verify rendered canvas pixels, verify Undo/Redo and reload persistence with zero console errors and zero horizontal overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-stock-images-proof.mjs]
+    expected:
+      - Desktop 1440x900 and phone 412x915 search, place an attributed stock layer, display the licence on both the layer row and Format inspector, undo/redo, persist across reload, and render with zero console errors and zero horizontal overflow.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close browser context, browser, loopback Express server, and temporary asset directory cleanly in finally. }
+    limits: { timeoutMs: 90000, maxMemoryMb: 1536 }
+    installation: never
+
+  - id: create-visual-inspect
+    name: Consent-gated visual readability inspection, WCAG contrast over photos, owner isolation, and bounded PNG render
+    purpose: Verify CREATE-TOOL-CREATE-28 manifest/authorization/persona/contract parity for create-inspect-visual plus compiled POST /projects/:id/visual-inspect route — explicit consent refusal without consent:true, owner and permission isolation, deterministic contrast flipping between legible (white on dark photo) and illegible (light gray on bright photo) fixtures, clipping detection, and bounded <=512px PNG render snapshot.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/create-visual-inspect.test.js]
+    expected:
+      - create-inspect-visual matches POST /projects/:id/visual-inspect [project.view, project.read] in authorization.yaml and refuses any call without consent: true.
+      - Asked "is the headline readable over the photo?", the response answers Yes (headlineReadable=true, WCAG AA pass) on the legible fixture and No (headlineReadable=false, WCAG AA fail) on the illegible fixture, returning a bounded <=512px owner-only PNG render.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Ephemeral loopback Express server and temporary asset directory closed in test teardown. }
+    limits: { timeoutMs: 30000, maxMemoryMb: 512 }
+    installation: never
+
+  - id: editor-visual-inspect-browser
+    name: Consent-gated visual readability check panel across illegible and legible photo fixtures in Chromium (desktop and phone)
+    purpose: Prove CREATE-TOOL-CREATE-28 end-to-end in real Chromium at 1440x900 desktop and 412x915 phone — confirm #runVisualInspect stays disabled until #visualInspectConsent is ticked, inspect an illegible light-headline-over-bright-photo fixture (verifying "No" + low-contrast verdict), inspect a legible white-headline-over-dark-photo fixture (verifying "Yes" + AA Pass verdict and preview thumbnail), with zero console errors and zero horizontal overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/browser/create-visual-inspect-proof.mjs]
+    expected:
+      - Desktop 1440x900 and phone 412x915 enforce consent gating, accurately flip readability verdicts between illegible and legible photo fixtures, display preview thumbnails and dominant colour swatches, and render with zero console errors and zero horizontal overflow.
+    prerequisites: [runner:node, browser:chromium, source:core-dependencies]
+    sideEffects: fixture-write
+    isolation: { mode: disposable, cleanup: Close browser context, browser, loopback Express server, and temporary asset directory cleanly in finally. }
+    limits: { timeoutMs: 90000, maxMemoryMb: 1536 }
+    installation: never

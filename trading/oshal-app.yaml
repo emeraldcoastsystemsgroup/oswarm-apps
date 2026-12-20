@@ -40,7 +40,7 @@ description: >-
   against the S&P 500; research stocks; and test strategies in a separate paper book,
   with a decision trail from signals to orders. Trading actions follow the connected
   account's supported controls. Cash equities. No crypto.
-version: 1.62.12
+version: 1.63.1
 lastingStorage: true
 status: active
 

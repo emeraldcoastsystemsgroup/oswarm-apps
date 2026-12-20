@@ -168,3 +168,53 @@ cases:
       cleanup: Close all browser contexts and retire the fixture connection, database and local egress replacement.
     limits: { timeoutMs: 120000 }
     installation: never
+  - id: feeds-filter-export-browser
+    name: Feeds triage filtering, hot-area/topic drill-down, and read-only CSV/JSON exports
+    purpose: Verify formula-safe CSV and credential-free JSON digest exports, 401/400/409 read-only route guards, and interactive channel/type/mood/keyword filtering in Chromium at 1440x900 and 412x915.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/feeds-filter-export-browser.test.cjs]
+    expected:
+      - GET /api/feeds/export.csv neutralizes spreadsheet formulas, strips Slack markup, enforces 401/400/409 guards, and never triggers writes or leaks tokens.
+      - GET /api/feeds/export.json serves a bounded digest matching active filters with native attachment headers.
+      - At 1440x900 and 412x915, disconnected users see only Connect Slack, connected users filter by channel/type/mood/keyword/topic with >= 44x44 controls, zero overflow, and zero page errors.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: feeds-summary-browser
+    name: Feeds channel activity summary API, channel CSV attachment, and skip-link a11y
+    purpose: Verify owner-scoped channel activity summary aggregation, formula-safe channel CSV attachment headers (GET and HEAD), 401/400/409 read-only guards, skip-to-content focus, inert XSS rendering, and pure-DOM summary updates in Chromium at 1440x900 and 412x915.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/feeds-summary-browser.test.cjs]
+    expected:
+      - GET /api/feeds/summary and GET/HEAD /api/feeds/channels/export.csv enforce 401/400/409 read-only guards, private no-store and nosniff headers, formula neutralization, and strict owner isolation with zero token leakage.
+      - At 1440x900 and 412x915, skip-to-content becomes visible on keyboard focus (>= 44x44), XSS channel/message payloads stay inert, disconnected state withholds summary/export controls, and connected filtering syncs Channels CSV with zero overflow or console errors.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: feeds-voices-export-browser
+    name: Feeds top voices summary/exports, channels JSON export, and clickable pure-DOM voice drill-down
+    purpose: Verify all 9 caller-override header refusals, array query parameter rejection, GET/HEAD parity with explicit Content-Length across /channels/export.json and /voices/{summary,export.csv,export.json}, pure-DOM stream and Top voices rendering, inert XSS handling, and Chromium 1440x900/412x915 verification.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/feeds-voices-export-browser.test.cjs]
+    expected:
+      - All 9 caller-override headers and array/unknown query parameters are refused with 400; unauthenticated calls return 401 and disconnected accounts return 409.
+      - GET and HEAD summary/export routes emit private, no-store, nosniff, exact Content-Length, attachment dispositions, formula-safe CSV, empty HEAD bodies, and zero cross-user/token/userId leakage.
+      - At 1440x900 and 412x915, Top voices and Live stream render via pure DOM with inert XSS handling, clickable >= 44x44 voice filter buttons sync Channels JSON and Voices CSV/JSON export links, with zero horizontal overflow or console errors.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never

@@ -4,6 +4,7 @@ import { formatFixed } from '../geometry/format-number';
 import { type Mask, maskStats } from '../raster/raster-types';
 import { type Axis, type ViewName, VIEW_FRAMES, viewExtent } from '../grid/views';
 import type { DimensionSource } from '../grid/silhouette-carver';
+import type { MeasurementReconciliation } from '../grid/reconciliation';
 import { loopsToPath, traceContours } from './contours';
 
 /** @description What the sheet is drawn from. */
@@ -32,6 +33,8 @@ export interface DrawingInput {
   generatedAt: string;
   /** Numbered notes; the generator adds the dimension-source note first. */
   notes: string[];
+  /** Optional measurement reconciliation distinguishing requested/nominal vs actual exported mesh bounds. */
+  reconciliation?: MeasurementReconciliation;
 }
 
 /** @description A3 landscape, millimetres. */
@@ -131,17 +134,28 @@ function dimensionV(y1: number, y2: number, xLine: number, xFrom: number, label:
   ].join('');
 }
 
+/** @description Dimension label for one axis: exact value when reconciled, or actual mesh vs requested when mismatched. */
+function axisDimensionLabel(input: DrawingInput, axis: Axis): string {
+  const mm = (v: number): string => formatFixed(v, 1);
+  const rec = input.reconciliation;
+  const row = rec?.axes.find((a) => a.axis === axis);
+  if (rec?.requiresReview && row?.mismatch) {
+    const req = row.requestedMm ?? row.nominalMm;
+    return `${mm(row.actualMeshMm)} mesh (req ${mm(req)})`;
+  }
+  return mm(input.sizeMm[axis]);
+}
+
 /** @description Overall dimensions: width and height on the front view, depth on the top view. */
 function renderDimensions(input: DrawingInput, placed: Partial<Record<ViewName, Placed>>): string {
   const parts: string[] = [];
-  const mm = (v: number): string => formatFixed(v, 1);
   const front = placed.front;
   if (front) {
-    parts.push(dimensionH(front.x1, front.x2, front.y2 + 6, front.y2 + 1, mm(input.sizeMm.x)));
-    parts.push(dimensionV(front.y1, front.y2, front.x2 + 6, front.x2 + 1, mm(input.sizeMm.z)));
+    parts.push(dimensionH(front.x1, front.x2, front.y2 + 6, front.y2 + 1, axisDimensionLabel(input, 'x')));
+    parts.push(dimensionV(front.y1, front.y2, front.x2 + 6, front.x2 + 1, axisDimensionLabel(input, 'z')));
   }
   const top = placed.top;
-  if (top) parts.push(dimensionV(top.y1, top.y2, top.x2 + 6, top.x2 + 1, mm(input.sizeMm.y)));
+  if (top) parts.push(dimensionV(top.y1, top.y2, top.x2 + 6, top.x2 + 1, axisDimensionLabel(input, 'y')));
   return parts.join('');
 }
 
@@ -200,18 +214,32 @@ function titleBlock(input: DrawingInput, scale: number): string {
   ].join('');
 }
 
-/** @description Numbered notes, bottom left, dimension provenance first. */
+/** @description Numbered notes, bottom left, dimension provenance and actual mesh reconciliation first. */
 function notesBlock(input: DrawingInput): string {
   const x = SHEET.margin;
   const y = SHEET.height - SHEET.margin - SHEET.titleHeight;
   const width = SHEET.width - 2 * SHEET.margin - SHEET.titleWidth;
-  const provenance = `Extents: X ${formatFixed(input.sizeMm.x, 1)} (${input.sources.x}), Y ${formatFixed(input.sizeMm.y, 1)} (${input.sources.y}), Z ${formatFixed(input.sizeMm.z, 1)} (${input.sources.z}).`;
-  const lines = [provenance, ...input.notes].slice(0, 6).map((n, i) => `${i + 1}. ${n.length > 150 ? `${n.slice(0, 147)}…` : n}`);
+  const rec = input.reconciliation;
+  const meshSuffix = rec
+    ? ` Actual mesh: X ${formatFixed(rec.actualMeshMm.x, 1)}, Y ${formatFixed(rec.actualMeshMm.y, 1)}, Z ${formatFixed(rec.actualMeshMm.z, 1)} mm.`
+    : '';
+  const provenance = `Extents: X ${formatFixed(input.sizeMm.x, 1)} (${input.sources.x}), Y ${formatFixed(input.sizeMm.y, 1)} (${input.sources.y}), Z ${formatFixed(input.sizeMm.z, 1)} (${input.sources.z}).${meshSuffix}`;
+  const headerNotes = rec?.requiresReview
+    ? [provenance, `REVIEW REQUIRED (not a manufacturing accuracy claim): requested/nominal ${formatFixed(rec.nominalMm.x, 1)} x ${formatFixed(rec.nominalMm.y, 1)} x ${formatFixed(rec.nominalMm.z, 1)} mm vs actual mesh ${formatFixed(rec.actualMeshMm.x, 1)} x ${formatFixed(rec.actualMeshMm.y, 1)} x ${formatFixed(rec.actualMeshMm.z, 1)} mm.`]
+    : [provenance];
+  const dedupedNotes = input.notes.filter((n) => !rec?.requiresReview || n !== rec.summary);
+  const lines = [...headerNotes, ...dedupedNotes].slice(0, 6).map((n, i) => `${i + 1}. ${n.length > 150 ? `${n.slice(0, 147)}…` : n}`);
   return [
     `<rect x="${x}" y="${y}" width="${width}" height="${SHEET.titleHeight}" class="frame"/>`,
     `<text x="${x + 2}" y="${y + 5}" class="tbk">NOTES</text>`,
     ...lines.map((line, i) => `<text x="${x + 2}" y="${y + 10.5 + i * 5}" class="note">${esc(line)}</text>`),
   ].join('');
+}
+
+/** @description Top-of-sheet banner when measurement reconciliation requires review. */
+function reviewBanner(input: DrawingInput): string {
+  if (!input.reconciliation?.requiresReview) return '';
+  return `<text x="${SHEET.width - SHEET.margin - 2}" y="${SHEET.margin + 4}" class="review" text-anchor="end">REVIEW REQUIRED — REQUESTED VS ACTUAL MESH MISMATCH (NOT A MANUFACTURING ACCURACY CLAIM)</text>`;
 }
 
 /** @description The stylesheet. Line weights follow the usual 0.35 / 0.18 mm split. */
@@ -220,6 +248,7 @@ const STYLE = [
   '.ext,.dim{stroke:#000;stroke-width:0.18}', '.arrow{fill:#000;stroke:none}', '.sym{fill:none;stroke:#000;stroke-width:0.25}',
   '.label{font:3.2px sans-serif;fill:#000}', '.muted{fill:#888}', '.dimtext{font:2.8px sans-serif;fill:#000}',
   '.tb{font:2.6px sans-serif;fill:#000}', '.tbk{font:2.6px sans-serif;font-weight:bold;fill:#000}', '.note{font:2.4px sans-serif;fill:#000}',
+  '.review{font:2.6px sans-serif;font-weight:bold;fill:#b91c1c}',
 ].join('');
 
 /**
@@ -236,6 +265,7 @@ export function renderEngineeringDrawing(input: DrawingInput): string {
     `<style>${STYLE}</style>`,
     `<rect x="0" y="0" width="${SHEET.width}" height="${SHEET.height}" fill="#fff"/>`,
     `<rect x="${SHEET.margin}" y="${SHEET.margin}" width="${SHEET.width - 2 * SHEET.margin}" height="${SHEET.height - 2 * SHEET.margin}" class="frame"/>`,
+    reviewBanner(input),
     views.svg,
     renderDimensions(input, views.placed),
     notesBlock(input),

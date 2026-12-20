@@ -10,6 +10,8 @@ const marine_1 = require("./engine/marine");
 const geometry_1 = require("./engine/geometry");
 const logger_1 = require("@/shared/logger");
 const harvest_routes_1 = require("./harvest-routes");
+const blade_attachment_1 = require("./blade-attachment");
+const physics_export_csv_1 = require("./physics-export-csv");
 const surface_files_1 = require("./surface-files");
 const logger = (0, logger_1.createChildLogger)({ module: 'rotor-routes' });
 /**
@@ -789,6 +791,43 @@ function handleExport(req, res) {
     res.json(renderExport(blade, format, sectionPoints, name));
 }
 /**
+ * @description POST /export-csv { blade, flow, options? } — solve BEMT for the posted rotor and
+ * stream the spanwise annular-element table as an RFC 4180 CSV attachment.
+ * @param req - Express request carrying the posted blade, flow and optional BEMT options.
+ * @param res - Express response.
+ * @returns Nothing; responds with `text/csv; charset=utf-8` or throws RotorInputError.
+ */
+function sendBladeCsv(req, res, body) {
+    const blade = parseBlade(body.blade);
+    const flow = parseFlow(body.flow);
+    const options = parseBemtOptions(body.options, blade.stations.length, 1);
+    const bemt = (0, rotor_design_1.solveBemt)(blade, flow, options);
+    const csv = (0, physics_export_csv_1.bladeStationsToCsv)(blade, bemt);
+    const filename = `ocean-blade-R${Math.round(blade.tipRadiusM * 1000)}mm-B${blade.bladeCount}-stations.csv`;
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Ocean-Lab-Rows', String(bemt.elements.length));
+    if (req.method === 'HEAD')
+        res.status(200).end();
+    else
+        res.status(200).send(csv);
+}
+function handleExportCsv(req, res) {
+    sendBladeCsv(req, res, asRecord(req.body, 'body'));
+}
+function handleExportCsvGet(req, res) {
+    let body;
+    try {
+        body = (0, blade_attachment_1.parseBladeCsvQuery)((req.query || {}));
+    }
+    catch (err) {
+        bad(err.message);
+    }
+    sendBladeCsv(req, res, body);
+}
+/**
  * @description POST /harvest { blade, flow, site, loads, storage, drivetrain?, options? } — the
  * whole point of this router, and the one place the rotor-design and marine slices are allowed to
  * meet. Solves the blade, substitutes the resulting Cp for the marine turbine's hand-typed
@@ -925,6 +964,8 @@ function createRotorRoutes(opts = {}) {
     router.post('/solve', guard, rotorRoute('solve', handleSolve));
     router.post('/cp-curve', guard, rotorRoute('cp-curve', handleCpCurve));
     router.post('/export', guard, rotorRoute('export', handleExport));
+    router.get('/export-csv', guard, rotorRoute('export-csv', handleExportCsvGet));
+    router.post('/export-csv', guard, rotorRoute('export-csv', handleExportCsv));
     router.post('/harvest', guard, rotorRoute('harvest', handleHarvest));
     return router;
 }

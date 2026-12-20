@@ -363,3 +363,27 @@ test('MEDIA-AUDIO-IMPORT-RECOVERY-001 names a refused file in Sources and retrie
     assert.equal(await phone.locator('.track-card').count(), 2);
   } finally { await context.close(); }
 });
+
+test('desktop skin: one app row, and the transport, macros and track controls are 24px with 12px type', { timeout: 60000 }, async t => {
+  const { page } = await open(t);
+  await page.locator('#track-list .track-card').first().waitFor();
+  const seen = await page.evaluate(() => {
+    const drawn = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+    const centre = el => { const b = el.getBoundingClientRect(); return Math.round(b.top + b.height / 2); };
+    const head = ['select-project-list', 'input-project-title', 'btn-save-project', 'btn-render-mixdown', 'btn-export-wav', 'btn-nav-concierge-toggle'].map(id => centre(document.getElementById(id)));
+    const stage = [...document.querySelectorAll('.transport-bar .btn, .macro-strip .btn, .track-head .btn, .track-head input[type="number"]')].filter(drawn);
+    const worded = [...document.querySelectorAll('body *')].filter(el => drawn(el) && [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()));
+    const small = worded.filter(el => parseFloat(getComputedStyle(el).fontSize) < 12).map(el => `${el.tagName.toLowerCase()}.${el.className} ${getComputedStyle(el).fontSize}`);
+    const macroRows = new Set([...document.querySelectorAll('.macro-strip > *')].map(centre)).size;
+    return { head: [...new Set(head)], bar: Math.round(document.querySelector('.wb-bar').getBoundingClientRect().height), count: stage.length, macroRows,
+      heights: [...new Set(stage.map(el => Math.round(el.getBoundingClientRect().height)))], sizes: [...new Set(stage.map(el => getComputedStyle(el).fontSize))], small: [...new Set(small)] };
+  });
+  t.diagnostic(JSON.stringify(seen));
+  assert.ok(seen.count >= 12, `the transport, the macros and a track's controls are on the page (${seen.count})`);
+  assert.equal(seen.head.length, 1, `the session picker, its name, Save Revision, Render Master, Export WAV and Concierge are one row: ${seen.head}`);
+  assert.ok(seen.bar <= 40, `the app row is one slim row: ${seen.bar}px`);
+  assert.equal(seen.macroRows, 1, 'the label and the six formula macros are one row');
+  assert.deepEqual(seen.heights, [24], 'the stage controls are 24px');
+  assert.deepEqual(seen.sizes, ['12px'], 'with 12px type');
+  assert.deepEqual(seen.small, [], 'no text is under 12px');
+});

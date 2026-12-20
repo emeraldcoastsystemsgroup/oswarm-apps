@@ -82,3 +82,7 @@ test('every bar, sheet and menu the page added is opaque: the theme card tone ov
   assert.match(html, /\.view-bar, \.setup, \.cams, \.menu\[popover\], dialog#help, \.toast \{ background: linear-gradient\(var\(--em-panel\), var\(--em-panel\)\), var\(--em-bg\); \}/);
   assert.match(html, /\.sheet\.open \{ background: linear-gradient\(var\(--em-panel\)/);
 });
+
+test('phone-only header controls center their text vertically inside the 44px touch target', () => {
+  assert.match(html, /\.phone-only \{ display: inline-flex !important; align-items: center; justify-content: center; \}/);
+});

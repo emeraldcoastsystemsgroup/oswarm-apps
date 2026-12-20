@@ -418,6 +418,46 @@ bindings:
         - document.view
         - document.read
         - job.manage
+    - id: publishing-route-41
+      method: GET
+      path: /catalog/summary
+      allOf:
+        - document.view
+        - document.read
+    - id: publishing-route-42
+      method: HEAD
+      path: /catalog/summary
+      allOf:
+        - document.view
+        - document.read
+    - id: publishing-route-43
+      method: GET
+      path: /catalog/export.csv
+      allOf:
+        - document.view
+        - document.read
+        - document.export
+    - id: publishing-route-44
+      method: HEAD
+      path: /catalog/export.csv
+      allOf:
+        - document.view
+        - document.read
+        - document.export
+    - id: publishing-route-45
+      method: GET
+      path: /catalog/export.json
+      allOf:
+        - document.view
+        - document.read
+        - document.export
+    - id: publishing-route-46
+      method: HEAD
+      path: /catalog/export.json
+      allOf:
+        - document.view
+        - document.read
+        - document.export
   tools:
     - id: publishing-editing-contract
       allOf:

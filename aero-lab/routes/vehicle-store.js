@@ -6,6 +6,7 @@ exports.findVehicleByName = findVehicleByName;
 exports.listVehicles = listVehicles;
 exports.updateDesignVector = updateDesignVector;
 exports.insertEvaluation = insertEvaluation;
+exports.insertNextEvaluation = insertNextEvaluation;
 exports.listEvaluations = listEvaluations;
 const VEHICLE_COLUMNS = 'vehicle_id, owner_sub, kind, name, design_vector, provenance, created_at, updated_at';
 const EVALUATION_COLUMNS = 'evaluation_id, vehicle_id, owner_sub, sequence, medium_id, vector_fingerprint, engine_fingerprints, result, created_at';
@@ -43,6 +44,14 @@ async function updateDesignVector(pool, sub, vehicleId, designVector) {
 async function insertEvaluation(pool, sub, vehicleId, draft) {
     const r = await pool.query(`INSERT INTO aero_lab_vehicle_evaluation (vehicle_id, owner_sub, sequence, medium_id, vector_fingerprint, engine_fingerprints, result)
        VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb) RETURNING ${EVALUATION_COLUMNS}`, [vehicleId, sub, draft.sequence, draft.mediumId, draft.vectorFingerprint, JSON.stringify(draft.engineFingerprints), JSON.stringify(draft.result)]);
+    return r.rows[0];
+}
+/** @description Record the next evaluation against a vehicle atomically (sequence = MAX + 1), owner-scoped. */
+async function insertNextEvaluation(pool, sub, vehicleId, draft) {
+    const r = await pool.query(`INSERT INTO aero_lab_vehicle_evaluation (vehicle_id, owner_sub, sequence, medium_id, vector_fingerprint, engine_fingerprints, result)
+       SELECT $1, $2, COALESCE(MAX(sequence), 0) + 1, $3, $4, $5::jsonb, $6::jsonb
+         FROM aero_lab_vehicle_evaluation WHERE vehicle_id = $1
+     RETURNING ${EVALUATION_COLUMNS}`, [vehicleId, sub, draft.mediumId, draft.vectorFingerprint, JSON.stringify(draft.engineFingerprints), JSON.stringify(draft.result)]);
     return r.rows[0];
 }
 /** @description Every evaluation of a vehicle, in sequence, owner-scoped. @param pool - The pool. @param sub - Owner. @param vehicleId - The vehicle. @returns The rows. */

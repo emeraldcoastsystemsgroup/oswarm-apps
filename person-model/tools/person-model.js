@@ -106,16 +106,102 @@ function renderSingleBusinessCard(c) {
     + `<button type="button" class="btn small ghost" data-delete-card="${esc(c.cardId)}">Remove</button></div></article>`;
 }
 
+function syncRelationshipFilterOptions(cards) {
+  const sel = $('cards-relationship');
+  if (!sel) return;
+  const previous = sel.value || 'all';
+  const relMap = new Map();
+  for (const c of (Array.isArray(cards) ? cards : [])) {
+    const label = String(c.relationship || 'Contact').trim() || 'Contact';
+    const key = label.toLowerCase();
+    if (!relMap.has(key)) relMap.set(key, label);
+  }
+  const options = [document.createElement('option')];
+  options[0].value = 'all';
+  options[0].textContent = 'All relationships';
+  for (const label of [...relMap.values()].sort((a, b) => a.localeCompare(b))) {
+    const opt = document.createElement('option');
+    opt.value = label;
+    opt.textContent = label;
+    options.push(opt);
+  }
+  sel.replaceChildren(...options);
+  sel.value = [...options].some((o) => o.value === previous) ? previous : 'all';
+}
+
+function syncCardsExportLinks() {
+  const qs = new URLSearchParams();
+  const rel = $('cards-relationship')?.value || 'all';
+  const com = $('cards-commitments')?.value || 'all';
+  const q = ($('cards-filter')?.value || '').trim();
+  if (rel && rel !== 'all') qs.set('relationship', rel);
+  if (com && com !== 'all') qs.set('commitments', com);
+  if (q) qs.set('q', q);
+  const tail = qs.toString();
+  const csvLink = $('cards-export-csv');
+  const jsonLink = $('cards-export-json');
+  const mdLink = $('cards-export-md');
+  const clearBtn = $('cards-clear-filters');
+  if (csvLink) csvLink.setAttribute('href', `${PKG_API}/profile-cards/export.csv${tail ? '?' + tail : ''}`);
+  if (jsonLink) jsonLink.setAttribute('href', `${PKG_API}/profile-cards/export.json${tail ? '?' + tail : ''}`);
+  if (mdLink) mdLink.setAttribute('href', `${PKG_API}/profile-cards/export.md${tail ? '?' + tail : ''}`);
+  if (clearBtn) clearBtn.hidden = !(q || rel !== 'all' || com !== 'all');
+}
+
+function appendCardsSummaryChip(host, label, value) {
+  const chip = document.createElement('span');
+  chip.className = 'cards-summary-chip';
+  const lbl = document.createElement('span');
+  lbl.textContent = `${label}: `;
+  const strong = document.createElement('strong');
+  strong.textContent = value;
+  chip.appendChild(lbl);
+  chip.appendChild(strong);
+  host.appendChild(chip);
+}
+
+function renderCardsSummaryChips(totalCards, filteredCards) {
+  const host = $('cards-summary-chips');
+  if (!host) return;
+  while (host.firstChild) host.removeChild(host.firstChild);
+  const openCount = filteredCards.filter((c) => Array.isArray(c.openCommitments) && c.openCommitments.length > 0).length;
+  const rels = new Set(filteredCards.map((c) => String(c.relationship || 'Contact').trim() || 'Contact'));
+  const utterances = filteredCards.reduce((sum, c) => sum + (Number(c.utterances) || 0), 0);
+  appendCardsSummaryChip(host, 'Showing', `${filteredCards.length}/${totalCards}`);
+  appendCardsSummaryChip(host, 'Open commitments', String(openCount));
+  appendCardsSummaryChip(host, 'Relationships', String(rels.size));
+  appendCardsSummaryChip(host, 'Utterances', String(utterances));
+}
+
 function renderBusinessCardsGrid(cards) {
   const grid = $('business-cards-grid');
+  const allCards = Array.isArray(cards) ? cards : [];
+  syncRelationshipFilterOptions(allCards);
+  syncCardsExportLinks();
   const filter = ($('cards-filter')?.value || '').trim().toLowerCase();
-  const filtered = filter
-    ? cards.filter((c) => JSON.stringify(c).toLowerCase().includes(filter))
-    : cards;
+  const rel = ($('cards-relationship')?.value || 'all').toLowerCase();
+  const com = ($('cards-commitments')?.value || 'all').toLowerCase();
+  const filtered = allCards.filter((c) => {
+    const cardRel = String(c.relationship || 'Contact').trim().toLowerCase();
+    if (rel !== 'all' && cardRel !== rel) return false;
+    if (com === 'open' && !(Array.isArray(c.openCommitments) && c.openCommitments.length > 0)) return false;
+    if (!filter) return true;
+    const hay = [
+      c.name, c.role, c.organization, c.relationship,
+      ...(Array.isArray(c.topics) ? c.topics : []),
+      ...(Array.isArray(c.openCommitments) ? c.openCommitments : []),
+    ].filter(Boolean).join(' ').toLowerCase();
+    return hay.includes(filter);
+  });
   const badge = $('cards-count-badge');
   if (badge) badge.textContent = `${filtered.length} card${filtered.length === 1 ? '' : 's'}`;
+  renderCardsSummaryChips(allCards.length, filtered);
   if (!filtered.length) {
-    grid.innerHTML = '<div class="note" data-testid="cards-empty">No matching business cards found.</div>';
+    const empty = document.createElement('div');
+    empty.className = 'note';
+    empty.setAttribute('data-testid', 'cards-empty');
+    empty.textContent = 'No matching business cards found.';
+    grid.replaceChildren(empty);
     return;
   }
   grid.innerHTML = filtered.map((c) => renderSingleBusinessCard(c)).join('');
@@ -577,6 +663,31 @@ async function loadProjectionStatus() {
   }
 }
 
+function clearCardsFilters() {
+  if ($('cards-filter')) $('cards-filter').value = '';
+  if ($('cards-relationship')) $('cards-relationship').value = 'all';
+  if ($('cards-commitments')) $('cards-commitments').value = 'all';
+  renderBusinessCardsGrid(cachedProfileStore.cards || []);
+}
+
+function wireTabKeyboard() {
+  const tabList = document.querySelector('.tabs');
+  if (!tabList) return;
+  tabList.addEventListener('keydown', (e) => {
+    const tabs = [...tabList.querySelectorAll('[data-tab]')];
+    const idx = tabs.indexOf(e.target.closest('[data-tab]'));
+    if (idx < 0 || !tabs.length) return;
+    let next = -1;
+    if (e.key === 'ArrowRight') next = (idx + 1) % tabs.length;
+    else if (e.key === 'ArrowLeft') next = (idx - 1 + tabs.length) % tabs.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = tabs.length - 1;
+    if (next < 0) return;
+    e.preventDefault();
+    tabs[next].focus();
+  });
+}
+
 function wireProfileCardsControls() {
   $('teach-fact-btn').onclick = () => void teachFact();
   $('teach-fact-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') void teachFact(); });
@@ -587,12 +698,22 @@ function wireProfileCardsControls() {
   $('card-cancel-btn').onclick = () => { $('upsert-card-form').hidden = true; };
   $('upsert-card-form').addEventListener('submit', (e) => void saveBusinessCard(e));
   $('cards-filter').addEventListener('input', () => renderBusinessCardsGrid(cachedProfileStore.cards || []));
+  $('cards-filter').addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (!$('cards-filter').value && $('cards-relationship')?.value === 'all' && $('cards-commitments')?.value === 'all') return;
+    e.preventDefault();
+    clearCardsFilters();
+  });
+  $('cards-relationship')?.addEventListener('change', () => renderBusinessCardsGrid(cachedProfileStore.cards || []));
+  $('cards-commitments')?.addEventListener('change', () => renderBusinessCardsGrid(cachedProfileStore.cards || []));
+  $('cards-clear-filters')?.addEventListener('click', clearCardsFilters);
   const openCardsBtn = $('open-cards-tab-btn');
   if (openCardsBtn) openCardsBtn.onclick = () => showTab('cards');
 }
 
 function bootAmbientRecall() {
   document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+  wireTabKeyboard();
   $('go').onclick = () => void recall();
   $('q').addEventListener('keydown', (e) => { if (e.key === 'Enter') void recall(); });
   $('asks-load').onclick = () => void loadAsks();

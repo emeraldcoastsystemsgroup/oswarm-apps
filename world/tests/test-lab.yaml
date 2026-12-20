@@ -214,6 +214,7 @@ cases:
     expected:
       - 30 d, 90 d, 1 y and All are the only window control.
       - world:ticker:nvda reads NVDA and the subject list shows no raw id.
+      - Phone media query keeps header .ops, .th-sort and .more at 44px across both source and compiled HTML copies.
     prerequisites:
       - runner:node-test
     sideEffects: none
@@ -245,4 +246,103 @@ cases:
       mode: disposable
     limits:
       timeoutMs: 15000
+    installation: never
+  - id: world-phone-ux-browser
+    name: World header ops link and By source sort buttons meet 44px phone targets in Chromium
+    purpose: >-
+      In Chromium at 412x915 (touch) and 1440x900 prove #ops-link and By source .th-sort column headers are at least 44px tall on phones with zero horizontal overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/world-phone-ux-browser.test.mjs
+    expected:
+      - At 412x915 #ops-link and all By source .th-sort buttons are each at least 44px tall.
+      - Neither 412x915 nor 1440x900 overflows horizontally.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: world-export-browser
+    name: World By source filter and native CSV/JSON sentiment exports in Chromium
+    purpose: >-
+      Verify formula-safe observed-rating CSV/JSON export helpers, compiled GET /sentiment/export.{csv,json} query validation and cold-read retry, and Chromium 1440x900 and 412x915 By source search, rating-status filtering, and dynamic native attachment downloads.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/world-export-browser.test.mjs
+    expected:
+      - CSV cells neutralize spreadsheet formula prefixes and leave lean and reliability blank for insufficient-data sources; unsupported query parameters including token are rejected with 400.
+      - Compiled export routes retry a cold archive timeout once and return native Content-Disposition attachments with nosniff and no-store headers.
+      - At 1440x900 and 412x915, By source search and rating-status filters update visible rows and native CSV/JSON export links with >= 44px phone targets, zero horizontal overflow, and zero console/page errors.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: world-neighbors-export
+    name: World Entity graph filter and native CSV/JSON co-mention exports in Chromium
+    purpose: >-
+      Verify formula-safe co-mention CSV/JSON export helpers, compiled GET /neighbors/export.{csv,json} query validation and cold-read retry, and Chromium 1440x900 and 412x915 Entity graph search, type filtering, inert XSS escaping, and dynamic native attachment downloads.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/world-neighbors-export.test.mjs
+    expected:
+      - CSV cells neutralize spreadsheet formula prefixes and unsupported query parameters including token are rejected with 400.
+      - Compiled neighbor export routes retry a cold archive timeout once and return native Content-Disposition attachments with nosniff and no-store headers.
+      - At 1440x900 and 412x915, Entity graph search and type filters update visible co-mention chips and native CSV/JSON export links with inert XSS handling, >= 44px phone targets, zero horizontal overflow, and zero console/page errors.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: world-entities-export-browser
+    name: World tracked subjects catalog summary, pure-DOM rail, and native CSV/JSON exports in Chromium
+    purpose: >-
+      Verify 6-header caller-override rejection, GET/HEAD /entities/{summary,export.csv,export.json} parity with cold-read retry and explicit Content-Length, and Chromium 1440x900 and 412x915 pure-DOM subject rail filtering, keyboard skip-link, inert XSS handling, and synced CSV/JSON exports.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/world-entities-export-browser.test.mjs
+    expected:
+      - All 6 caller-override headers and invalid/array query parameters are refused with 400; disabled service returns 503.
+      - GET and HEAD summary/export routes emit private, no-store, nosniff, exact Content-Length, attachment dispositions, and empty HEAD bodies.
+      - At 1440x900 and 412x915, tracked subjects render via pure DOM with inert XSS handling, visible >= 44px skip-link on focus, synced summary and CSV/JSON export links, >= 44px touch targets, zero horizontal overflow, and zero console/page errors.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
     installation: never

@@ -12,8 +12,10 @@ const ICONS = {
   find: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>',
 };
 let FRIDGE_TELEMETRY = null, SAVED_TVS = [], TV_PAGE_READY = false, CONNECTED = { tvs: [], phones: [], computers: [] }, DEVICE_LINK = DEVICES_PAGE, PAGE_OPENED_HERE = false;
-let HOME_QUERY = '', HOME_SELECTED = '', HOME_ENTRIES = [], HOME_READ_AT = null;
+let HOME_QUERY = '', HOME_CATEGORY = 'all', HOME_ROOM = '', HOME_SELECTED = '', HOME_ENTRIES = [], HOME_READ_AT = null;
+let HOME_RUNBOOK_QUERY = '', HOME_RUNBOOK_GUIDE = null, HOME_RUNBOOK_CONFIRM_ID = '';
 let CONNECTED_DONE = false, CONNECTED_READ_FAILED = false;
+const GROUP_LABELS = { all: 'All', kitchen: 'Kitchen', tvs: 'TVs', devices: 'Lights & switches', phones: 'Phones', computers: 'Computers' };
 
 /** The page the address names, or '' for Home. */
 function currentPage() {
@@ -59,15 +61,119 @@ document.addEventListener('click', (event) => {
   }
 });
 $('homeSearch').addEventListener('input', (event) => { HOME_QUERY = event.target.value.trim().toLowerCase(); renderTiles(); });
-$('homeSearchClear').addEventListener('click', () => { HOME_QUERY = ''; $('homeSearch').value = ''; renderTiles(); $('homeSearch').focus(); });
+$('homeSearchClear').addEventListener('click', () => {
+  HOME_QUERY = ''; HOME_CATEGORY = 'all'; HOME_ROOM = '';
+  $('homeSearch').value = '';
+  if ($('homeRoomFilter')) $('homeRoomFilter').value = '';
+  renderTiles(); $('homeSearch').focus();
+});
 
 /** No absent or malformed value becomes an Off state or an invented midpoint. */
 function switchKnown(d) { return d.switch === 'on' || d.switch === 'off'; }
 function switchSupported(d) { return (d.capabilities || []).includes('switch'); }
 function reportedLevel(d) { return typeof d.level === 'number' && Number.isFinite(d.level) && d.level >= 0 && d.level <= 100 ? d.level : null; }
 function deviceState(d) { return switchKnown(d) ? d.switch === 'on' ? 'On' : 'Off' : 'State not reported'; }
-function homeMatches(d) { return !HOME_QUERY || [d.name, d.kind, d.room].filter(Boolean).join(' ').toLowerCase().includes(HOME_QUERY); }
+function homeMatches(d) {
+  const group = d.group || 'devices';
+  if (HOME_CATEGORY !== 'all' && group !== HOME_CATEGORY) return false;
+  if (HOME_ROOM && String(d.room || '').trim().toLowerCase() !== HOME_ROOM.toLowerCase()) return false;
+  return !HOME_QUERY || [d.name, d.kind, d.room].filter(Boolean).join(' ').toLowerCase().includes(HOME_QUERY);
+}
 function hasConnectedDevices() { return SAVED_TVS.length + CONNECTED.tvs.length + CONNECTED.phones.length + CONNECTED.computers.length > 0; }
+
+function ensureFilterControls() {
+  const top = $('homeOverviewTop');
+  if (!top || $('homeFilterBar')) return;
+  const bar = document.createElement('div');
+  bar.id = 'homeFilterBar'; bar.className = 'home-filter-bar';
+  const chips = document.createElement('div');
+  chips.id = 'homeCategoryChips'; chips.className = 'home-filter-chips';
+  chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Filter devices by category');
+  const roomWrap = document.createElement('label');
+  roomWrap.id = 'homeRoomWrap'; roomWrap.className = 'home-room-filter'; roomWrap.hidden = true;
+  const roomSpan = document.createElement('span'); roomSpan.textContent = 'Room';
+  const roomSel = document.createElement('select'); roomSel.id = 'homeRoomFilter'; roomSel.className = 'sel';
+  roomSel.addEventListener('change', (e) => { HOME_ROOM = e.target.value; renderTiles(); });
+  roomWrap.append(roomSpan, roomSel);
+  const exports = document.createElement('div');
+  exports.id = 'homeExportActions'; exports.className = 'home-export-actions';
+  const csvLink = document.createElement('a');
+  csvLink.id = 'homeExportCsv'; csvLink.className = 'home-export-link';
+  csvLink.href = '/api/home/export/inventory.csv'; csvLink.setAttribute('download', 'smart-home-inventory.csv');
+  csvLink.textContent = 'Export inventory (.csv)';
+  const diagLink = document.createElement('a');
+  diagLink.id = 'homeExportDiag'; diagLink.className = 'home-export-link';
+  diagLink.href = '/api/home/export/diagnostics.json'; diagLink.setAttribute('download', 'smart-home-diagnostics.json');
+  diagLink.textContent = 'Export diagnostics (.json)';
+  const runbookLink = document.createElement('a');
+  runbookLink.id = 'homeExportRunbook'; runbookLink.className = 'home-export-link';
+  runbookLink.href = '/api/home/export/runbook.md'; runbookLink.setAttribute('download', 'smart-home-runbook.md');
+  runbookLink.textContent = 'Export runbook (.md)';
+  exports.append(csvLink, diagLink, runbookLink);
+  bar.append(chips, roomWrap, exports);
+  const strip = document.createElement('div');
+  strip.id = 'homeSummaryStrip'; strip.className = 'home-summary-strip';
+  strip.setAttribute('role', 'status'); strip.hidden = true;
+  top.insertBefore(bar, $('homeInventoryState'));
+  top.insertBefore(strip, $('homeInventoryState'));
+}
+
+function renderSummaryStrip(visible) {
+  const strip = $('homeSummaryStrip');
+  if (!strip) return;
+  if (!HOME_ENTRIES.length) { strip.hidden = true; strip.replaceChildren(); return; }
+  strip.hidden = false;
+  const onCount = visible.filter((d) => (d.raw && d.raw.switch === 'on') || d.on === true).length;
+  const roomCount = new Set(visible.map((d) => String(d.room || '').trim()).filter(Boolean)).size;
+  const tvCount = visible.filter((d) => d.group === 'tvs').length;
+  const pills = [{ label: `${visible.length} ${visible.length === 1 ? 'device' : 'devices'}`, on: false }];
+  if (onCount > 0) pills.push({ label: `${onCount} on`, on: true });
+  if (roomCount > 0) pills.push({ label: `${roomCount} ${roomCount === 1 ? 'room' : 'rooms'}`, on: false });
+  if (tvCount > 0) pills.push({ label: `${tvCount} ${tvCount === 1 ? 'TV' : 'TVs'}`, on: false });
+  strip.replaceChildren(...pills.map((p) => {
+    const span = document.createElement('span');
+    span.className = p.on ? 'home-summary-pill on' : 'home-summary-pill';
+    span.textContent = p.label;
+    return span;
+  }));
+}
+
+function renderFilterBar(groups) {
+  ensureFilterControls();
+  const chips = $('homeCategoryChips');
+  if (!chips) return;
+  const keys = ['all', ...Object.keys(groups).filter((k) => groups[k].length > 0)];
+  if (!keys.includes(HOME_CATEGORY)) HOME_CATEGORY = 'all';
+  chips.replaceChildren(...keys.map((key) => {
+    const count = key === 'all' ? HOME_ENTRIES.length : groups[key].length;
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'home-filter-chip';
+    btn.dataset.homeCategory = key;
+    btn.setAttribute('aria-pressed', String(HOME_CATEGORY === key));
+    btn.textContent = key === 'all' ? `All (${count})` : `${GROUP_LABELS[key] || key} (${count})`;
+    btn.addEventListener('click', () => { HOME_CATEGORY = key; renderTiles(); });
+    return btn;
+  }));
+  const rooms = Array.from(new Set(HOME_ENTRIES.map((e) => String(e.room || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b));
+  const roomWrap = $('homeRoomWrap'), roomSel = $('homeRoomFilter');
+  if (roomWrap && roomSel) {
+    if (HOME_ROOM && !rooms.some((r) => r.toLowerCase() === HOME_ROOM.toLowerCase())) HOME_ROOM = '';
+    roomWrap.hidden = rooms.length === 0;
+    const opts = [['', 'All rooms'], ...rooms.map((r) => [r, r])].map(([val, label]) => {
+      const opt = document.createElement('option'); opt.value = val; opt.textContent = label;
+      opt.selected = val.toLowerCase() === HOME_ROOM.toLowerCase();
+      return opt;
+    });
+    roomSel.replaceChildren(...opts);
+  }
+  const csvLink = $('homeExportCsv');
+  if (csvLink) {
+    const qs = new URLSearchParams();
+    if (HOME_ROOM) qs.set('room', HOME_ROOM);
+    if (HOME_QUERY) qs.set('q', HOME_QUERY);
+    csvLink.href = qs.toString() ? `/api/home/export/inventory.csv?${qs.toString()}` : '/api/home/export/inventory.csv';
+  }
+}
 
 /** One tile: a picture, a name and a line of state. It opens a page here, or the device in Phone & Device Control. */
 function tileHtml(t) {
@@ -87,11 +193,13 @@ function fridgeWords(d) {
 function renderTiles() {
   if (!$('tiles-kitchen')) return;
   const groups = homeGroups(); HOME_ENTRIES = Object.values(groups).flat();
+  renderFilterBar(groups);
   const visible = HOME_ENTRIES.filter(homeMatches);
+  renderSummaryStrip(visible);
   if (!visible.some(d => d.id === HOME_SELECTED)) HOME_SELECTED = '';
   const kitchen = groups.kitchen.filter(homeMatches), tvs = groups.tvs.filter(homeMatches);
-  const find = { open: 'tvs', icon: 'find', kind: 'TV', name: 'Find TVs', state: 'Look for TVs and streaming sticks on this network' };
-  if (TV_PAGE_READY && (!HOME_QUERY || homeMatches(find))) tvs.push(find);
+  const find = { open: 'tvs', icon: 'find', kind: 'TV', group: 'tvs', name: 'Find TVs', state: 'Look for TVs and streaming sticks on this network' };
+  if (TV_PAGE_READY && (!HOME_QUERY && !HOME_ROOM && (HOME_CATEGORY === 'all' || HOME_CATEGORY === 'tvs') || homeMatches(find))) tvs.push(find);
   const phones = groups.phones.filter(homeMatches), computers = groups.computers.filter(homeMatches);
   for (const [group, list, tiles] of [['grp-kitchen', 'tiles-kitchen', kitchen], ['grp-tv', 'tiles-tv', tvs], ['grp-phones', 'tiles-phones', phones], ['grp-computers', 'tiles-computers', computers]]) {
     $(list).innerHTML = tiles.map(tileHtml).join('');
@@ -100,20 +208,21 @@ function renderTiles() {
   const plain = groups.devices.filter(homeMatches);
   $('grid').innerHTML = plain.map(d => cardHtml(d.raw)).join('');
   $('devicesSection').hidden = AUTOMATIONS_VIEW || !plain.length;
-  $('homeSearchClear').hidden = !HOME_QUERY;
-  $('homeSearchStatus').textContent = HOME_QUERY ? visible.length ? `${visible.length} matching device${visible.length === 1 ? '' : 's'}` : 'No matching devices. Try another name or room.' : '';
+  const filtered = Boolean(HOME_QUERY || HOME_CATEGORY !== 'all' || HOME_ROOM);
+  $('homeSearchClear').hidden = !filtered;
+  $('homeSearchStatus').textContent = filtered ? visible.length ? `${visible.length} matching device${visible.length === 1 ? '' : 's'}` : 'No matching devices. Try another name, category or room.' : '';
   renderHomeSelection(visible.find(d => d.id === HOME_SELECTED)); layout();
 }
 
 function homeGroups() {
-  const hub = d => ({ id: `hub:${d.key}`, source: 'hub', raw: d, name: deviceName(d), room: d.room, state: deviceState(d),
+  const hub = (d, group) => ({ id: `hub:${d.key}`, group, source: 'hub', raw: d, name: deviceName(d), room: d.room, state: deviceState(d),
     kind: d.category || ((d.capabilities || []).includes('thermostat') ? 'Thermostat' : 'Home device') });
-  const linked = (d, icon) => ({ ...d, href: DEVICE_LINK, icon });
+  const linked = (d, icon, group) => ({ ...d, group, href: DEVICE_LINK, icon });
   return {
-    kitchen: DEVICES.filter(isFridgeDevice).map(d => ({ ...hub(d), open: 'fridge', icon: 'fridge', kind: 'Refrigerator', state: fridgeWords(d) })),
-    devices: DEVICES.filter(isPlainDevice).map(hub),
-    tvs: [...SAVED_TVS.map(d => ({ ...d, id: `tv:${d.id}`, open: 'tvs', icon: 'tv', kind: 'TV', source: 'tv', state: 'Open the remote' })), ...CONNECTED.tvs.map(d => linked(d, 'tv'))],
-    phones: CONNECTED.phones.map(d => linked(d, 'phone')), computers: CONNECTED.computers.map(d => linked(d, 'computer'))
+    kitchen: DEVICES.filter(isFridgeDevice).map(d => ({ ...hub(d, 'kitchen'), open: 'fridge', icon: 'fridge', kind: 'Refrigerator', state: fridgeWords(d) })),
+    devices: DEVICES.filter(isPlainDevice).map(d => hub(d, 'devices')),
+    tvs: [...SAVED_TVS.map(d => ({ ...d, id: `tv:${d.id}`, group: 'tvs', open: 'tvs', icon: 'tv', kind: 'TV', source: 'tv', state: 'Open the remote' })), ...CONNECTED.tvs.map(d => linked(d, 'tv', 'tvs'))],
+    phones: CONNECTED.phones.map(d => linked(d, 'phone', 'phones')), computers: CONNECTED.computers.map(d => linked(d, 'computer', 'computers'))
   };
 }
 
@@ -256,3 +365,109 @@ function mountHomeTvNavigation() {
   setTimeout(() => homeTvFocusables()[0]?.focus(), 600);
 }
 mountHomeTvNavigation();
+
+function syncRunbookExportLink() {
+  const link = $('runbookExportMd');
+  if (!link) return;
+  const q = HOME_RUNBOOK_QUERY.trim();
+  link.href = q ? `/api/home/export/runbook.md?q=${encodeURIComponent(q)}` : '/api/home/export/runbook.md';
+}
+
+function ensureRunbookTools() {
+  const host = $('runbookEntries');
+  if (!host || !host.parentElement || $('runbookTools')) return;
+  const bar = document.createElement('div');
+  bar.id = 'runbookTools'; bar.className = 'runbook-tools';
+  const input = document.createElement('input');
+  input.id = 'runbookSearch'; input.type = 'search'; input.className = 'tin';
+  input.placeholder = 'Filter saved notes…'; input.setAttribute('aria-label', 'Filter saved notes');
+  input.addEventListener('input', (e) => {
+    HOME_RUNBOOK_QUERY = e.target.value;
+    syncRunbookExportLink();
+    renderHomeRunbookEntries(HOME_RUNBOOK_GUIDE);
+  });
+  const mdLink = document.createElement('a');
+  mdLink.id = 'runbookExportMd'; mdLink.className = 'home-export-link';
+  mdLink.href = '/api/home/export/runbook.md'; mdLink.setAttribute('download', 'smart-home-runbook.md');
+  mdLink.textContent = 'Export runbook (.md)';
+  bar.append(input, mdLink);
+  host.parentElement.insertBefore(bar, host);
+}
+
+async function deleteRunbookEntry(entryId) {
+  try {
+    const res = await fetch(`/api/home/operations-guide/${encodeURIComponent(entryId)}`, {
+      method: 'DELETE', credentials: 'include', headers: { Accept: 'application/json' },
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+    HOME_RUNBOOK_CONFIRM_ID = '';
+    if (body && body.guide) renderHomeRunbookEntries(body.guide);
+    else if (typeof loadOperationsGuide === 'function') await loadOperationsGuide();
+    if (typeof toast === 'function') toast('Note removed');
+  } catch (err) {
+    if (typeof toast === 'function') toast(`Could not remove note: ${err.message}`);
+  }
+}
+
+function buildRunbookEntryCard(entry) {
+  const card = document.createElement('div');
+  card.className = 'runbook-entry'; card.dataset.entryId = String(entry.id || '');
+  const head = document.createElement('div'); head.className = 'runbook-entry-head';
+  const meta = document.createElement('div'); meta.className = 'runbook-entry-meta';
+  const strong = document.createElement('strong'); strong.textContent = String(entry.title || 'Operational note');
+  meta.appendChild(strong);
+  if (entry.device) {
+    const pill = document.createElement('span'); pill.className = 'pill'; pill.textContent = String(entry.device);
+    meta.appendChild(pill);
+  }
+  const actions = document.createElement('div'); actions.className = 'runbook-actions';
+  if (entry.id) {
+    if (HOME_RUNBOOK_CONFIRM_ID === entry.id) {
+      const confirmBtn = document.createElement('button');
+      confirmBtn.type = 'button'; confirmBtn.className = 'btn danger';
+      confirmBtn.dataset.runbookConfirm = entry.id; confirmBtn.textContent = 'Confirm remove';
+      confirmBtn.addEventListener('click', () => deleteRunbookEntry(entry.id));
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button'; cancelBtn.className = 'btn';
+      cancelBtn.dataset.runbookCancel = entry.id; cancelBtn.textContent = 'Cancel';
+      cancelBtn.addEventListener('click', () => { HOME_RUNBOOK_CONFIRM_ID = ''; renderHomeRunbookEntries(HOME_RUNBOOK_GUIDE); });
+      actions.append(confirmBtn, cancelBtn);
+    } else {
+      const rmBtn = document.createElement('button');
+      rmBtn.type = 'button'; rmBtn.className = 'btn';
+      rmBtn.dataset.runbookRemove = entry.id; rmBtn.textContent = 'Remove';
+      rmBtn.setAttribute('aria-label', `Remove note ${String(entry.title || '')}`);
+      rmBtn.addEventListener('click', () => { HOME_RUNBOOK_CONFIRM_ID = entry.id; renderHomeRunbookEntries(HOME_RUNBOOK_GUIDE); });
+      actions.appendChild(rmBtn);
+    }
+  }
+  head.append(meta, actions);
+  const body = document.createElement('div'); body.className = 'runbook-entry-body';
+  body.textContent = String(entry.content || '');
+  card.append(head, body);
+  return card;
+}
+
+function renderHomeRunbookEntries(guide) {
+  HOME_RUNBOOK_GUIDE = guide || { entries: [] };
+  const host = $('runbookEntries');
+  if (!host) return;
+  ensureRunbookTools();
+  syncRunbookExportLink();
+  const entries = Array.isArray(HOME_RUNBOOK_GUIDE.entries) ? HOME_RUNBOOK_GUIDE.entries : [];
+  const q = HOME_RUNBOOK_QUERY.trim().toLowerCase();
+  const visible = q
+    ? entries.filter((e) => [e.title, e.device, e.category, e.content].filter(Boolean).join(' ').toLowerCase().includes(q))
+    : entries;
+  if (!visible.length) {
+    const empty = document.createElement('p');
+    empty.className = 'dim';
+    empty.textContent = entries.length ? 'No saved notes match this filter.' : 'No saved notes yet.';
+    host.replaceChildren(empty);
+    return;
+  }
+  host.replaceChildren(...visible.map(buildRunbookEntryCard));
+}
+
+window.renderHomeRunbookEntries = renderHomeRunbookEntries;

@@ -51,3 +51,29 @@ cases:
     isolation: { mode: none }
     limits: { timeoutMs: 15000 }
     installation: never
+  - id: gcp-projects-export
+    name: GCP project billing summary, allowlisted filters, and GET/HEAD CSV & JSON exports
+    purpose: 'Verify GET/HEAD /api/cloud/gcp/projects/{summary,export.csv,export.json} enforce OIDC auth, kernel egress, strict query allowlist (status, q, account), RFC-4180 formula neutralization, and credential-free JSON attachments without sending direct Authorization headers, plus CloudHome summary and export URL helpers.'
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/gcp-projects-export.test.cjs] }
+    expected:
+      - 'Unauthenticated callers receive 401, unknown/scope-override or invalid filters receive 400, off-kernel calls receive 503, and disconnected accounts map cleanly to 409 connect.'
+      - 'Exported CSV and JSON neutralize formulas, honor status/account/search filters, and carry Cache-Control: private, no-store, X-Content-Type-Options: nosniff, X-Export-Count, Content-Length, and HEAD parity.'
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: cloud-accounts-browser
+    name: Cloud Accounts browser billing accounts, project filters, summary chips, and CSV/JSON export E2E
+    purpose: 'Verify Cloud Accounts renders billing accounts, summary chips, status/account/keyword filters, synced Export CSV & Export JSON links, Clear filters reset, and Refresh with >= 44px controls, zero overflow, and zero console errors at 1440x900 desktop and 412x915 phone.'
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/cloud-accounts-browser.test.cjs] }
+    expected:
+      - Billing accounts, summary chips, and active projects render cleanly on both 1440x900 desktop and 412x915 phone with zero horizontal overflow.
+      - Status, account, and search filters narrow the project list, sync Export CSV and Export JSON attachment URLs, Clear filters resets cleanly, and all interactive controls measure >= 44px tall.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never

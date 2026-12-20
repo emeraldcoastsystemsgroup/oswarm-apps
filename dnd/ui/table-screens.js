@@ -235,10 +235,51 @@ function confirmLeaveCampaign(campaignId, name) {
     banner('You left the campaign. Its character is now an AI Companion.'); void showGameMenu();
   };
 }
+function characterLibraryToolsMarkup() {
+  if (!savedCharacters.length) return '';
+  const classes = [...new Set(savedCharacters.map((row) => String(row.sheet.class || '').trim()).filter(Boolean))].sort();
+  const opts = ['<option value="">All classes</option>'].concat(classes.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`)).join('');
+  return `<div class="library-tools">
+    <input id="charLibrarySearch" type="search" placeholder="Filter characters by name, race, or class…" aria-label="Filter saved characters">
+    <select id="charLibraryClass" aria-label="Filter characters by class">${opts}</select>
+    <a id="charExportCsv" class="big ghost" href="${API}/characters/export.csv">Export CSV</a>
+    <a id="charExportJson" class="big ghost" href="${API}/characters/export.json">Export JSON</a>
+  </div><p id="charFilterCount" class="library-filter-note" role="status" aria-live="polite"></p>`;
+}
+function wireCharacterLibraryTools() {
+  const search = $('charLibrarySearch'), clsSel = $('charLibraryClass');
+  if (!search || !clsSel) return;
+  const apply = () => {
+    const q = search.value.trim().toLowerCase(), cls = clsSel.value.trim().toLowerCase();
+    let shown = 0;
+    document.querySelectorAll('#overlayCard .herogrid .herocard').forEach((card) => {
+      const okClass = !cls || String(card.dataset.charClass || '').toLowerCase() === cls;
+      const okQ = !q || String(card.dataset.charSearch || '').toLowerCase().includes(q);
+      const match = okClass && okQ;
+      card.hidden = !match;
+      if (match) shown += 1;
+    });
+    const note = $('charFilterCount');
+    if (note) note.textContent = (q || cls) ? `Showing ${shown} of ${savedCharacters.length} saved characters` : '';
+    const qs = new URLSearchParams();
+    if (clsSel.value.trim()) qs.set('class', clsSel.value.trim());
+    if (search.value.trim()) qs.set('q', search.value.trim());
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    if ($('charExportCsv')) $('charExportCsv').href = `${API}/characters/export.csv${suffix}`;
+    if ($('charExportJson')) $('charExportJson').href = `${API}/characters/export.json${suffix}`;
+  };
+  search.oninput = apply;
+  clsSel.onchange = apply;
+}
 function showCharacterLibrary() {
   // One action per card, Use in new game; View sheet and Delete wait in the card's ⋯ menu.
-  const cards = savedCharacters.length ? savedCharacters.map((row) => heroCard(row.sheet, `<div class="seat-tag mine">Saved character</div><div class="campaign-actions" style="margin-top:7px"><button data-use-character="${esc(row.character_id)}">Use in new game</button><details class="row-more"><summary aria-label="More for ${esc(row.sheet.name)}" title="More">⋯</summary><div class="row-more-menu" role="menu"><button data-view-character="${esc(row.character_id)}">View sheet</button><button class="leave" data-delete-character="${esc(row.character_id)}">Delete</button></div></details></div>`)).join('') : '<div class="library-empty">No saved characters yet. Import a D&amp;D Beyond PDF/JSON or enter one by hand.</div>';
-  overlay(`<h1>My Characters</h1><p>These belong to your account, not to one campaign. Starting a game copies a character into that campaign, so the saved original remains here.</p><div class="herogrid">${cards}</div><div class="library-actions"><button class="big" id="libraryImport">＋ Import Character</button><button class="big ghost" id="libraryBack">Back to My Games</button></div>`, 'character-library');
+  const cards = savedCharacters.length ? savedCharacters.map((row) => {
+    const card = heroCard(row.sheet, `<div class="seat-tag mine">Saved character</div><div class="campaign-actions" style="margin-top:7px"><button data-use-character="${esc(row.character_id)}">Use in new game</button><details class="row-more"><summary aria-label="More for ${esc(row.sheet.name)}" title="More">⋯</summary><div class="row-more-menu" role="menu"><button data-view-character="${esc(row.character_id)}">View sheet</button><button class="leave" data-delete-character="${esc(row.character_id)}">Delete</button></div></details></div>`);
+    const searchVal = esc([row.sheet.name, row.sheet.race, row.sheet.class].filter(Boolean).join(' '));
+    return card.replace('<div class="herocard">', `<div class="herocard" data-char-class="${esc(row.sheet.class || '')}" data-char-search="${searchVal}">`);
+  }).join('') : '<div class="library-empty">No saved characters yet. Import a D&amp;D Beyond PDF/JSON or enter one by hand.</div>';
+  overlay(`<h1>My Characters</h1><p>These belong to your account, not to one campaign. Starting a game copies a character into that campaign, so the saved original remains here.</p>${characterLibraryToolsMarkup()}<div class="herogrid">${cards}</div><div class="library-actions"><button class="big" id="libraryImport">＋ Import Character</button><button class="big ghost" id="libraryBack">Back to My Games</button></div>`, 'character-library');
+  wireCharacterLibraryTools();
   document.querySelectorAll('[data-use-character]').forEach((button) => { button.onclick = () => {
     const row = savedCharacters.find((item) => item.character_id === button.dataset.useCharacter); if (!row) return;
     const defaults = (content.defaultParty || content.heroes.slice(0, 4).map((hero) => hero.id)).filter((id) => id !== row.sheet.id).slice(0, 3);

@@ -8,6 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { startApp } = require('./core.fixture.js');
+const E = require('../routes/engine/index.js');
 
 // ── The app on loopback (compiled routes, in-memory pool — see core.fixture.js) ──
 let app; let base; let pool;
@@ -192,4 +193,44 @@ test('owner scoping, the manifest route, the Home summary and deletion', async (
   assert.equal(del.status, 200); assert.equal(del.json.deleted, rigId);
   assert.equal((await call('GET', `/api/animatronics/rigs/${rigId}`)).status, 404);
   assert.equal(pool.tables.animatronic_run.length, 0, 'runs cascade');
+});
+
+test('B7 serial-bus rig emits P frames, LB clamps, and records owner-scoped channel-state telemetry', async () => {
+  const created = await call('POST', '/api/animatronics/rigs', {
+    title: 'Bus Eyes',
+    rig: {
+      channels: [
+        { id: 'eye-pan', channel: 1, model: 'feetech-sts3215', centerUs: 1500, usPerDeg: 5.56, reversed: false, neutralDeg: 0, minDeg: -45, maxDeg: 45, minUs: 500, maxUs: 2500, maxDegPerS: 270 },
+        { id: 'eye-tilt', channel: 2, model: 'feetech-sts3215', centerUs: 1500, usPerDeg: 5.56, reversed: false, neutralDeg: 0, minDeg: -30, maxDeg: 30, minUs: 500, maxUs: 2500, maxDegPerS: 270 },
+      ],
+      mechanisms: [{ id: 'eyes', kind: 'eye-gimbal', axes: { pan: 'eye-pan', tilt: 'eye-tilt' } }],
+      supply: { volts: 7.4, amps: 6, source: 'bench' },
+      controller: { board: 'serial-bus', transport: 'web-serial', baud: 115200 },
+    },
+    poses: { RIGHT: { 'eyes.pan': 30 } },
+    scenarios: { GLANCE: { steps: [{ kind: 'move', pose: 'RIGHT', ms: 200, ease: 'linear' }] } },
+  });
+  assert.equal(created.status, 201);
+  const busId = created.json.rig.rig_id;
+  const reh = await call('POST', `/api/animatronics/rigs/${busId}/rehearse`, { scenario: 'GLANCE' });
+  assert.equal(reh.status, 200);
+  assert.ok(Array.isArray(reh.json.frames.busPositions));
+  assert.equal(E.parseLine(reh.json.lines[0]).kind, 'bus-frame');
+  const armed = await call('POST', `/api/animatronics/rigs/${busId}/arm`, { confirm: true });
+  assert.equal(armed.status, 200);
+  assert.deepEqual(armed.json.lines.map((l) => E.parseLine(l).kind), ['hello', 'bus-limits', 'bus-limits', 'bus-frame', 'query-state']);
+  const played = await call('POST', `/api/animatronics/rigs/${busId}/play`, { scenario: 'GLANCE' });
+  assert.equal(played.status, 200);
+  assert.ok(played.json.lines.every((l) => E.parseLine(l).kind === 'bus-frame'));
+  const before = await call('GET', `/api/animatronics/rigs/${busId}/channel-state`);
+  assert.equal(before.status, 200); assert.equal(before.json.supported, true); assert.equal(before.json.channelState, null);
+  const line = E.encodeChannelState([{ id: 1, pos: 2389, loadPct: 16, tempC: 39 }, { id: 2, pos: 2048, loadPct: 4, tempC: 35 }]);
+  const posted = await call('POST', `/api/animatronics/rigs/${busId}/channel-state`, { line });
+  assert.equal(posted.status, 200);
+  assert.equal(posted.json.channelState.sense, 'channel-state');
+  assert.equal(posted.json.channelState.channels[0].axis, 'eyes.pan');
+  assert.equal((await call('GET', `/api/animatronics/rigs/${busId}/channel-state`)).json.channelState.channels.length, 2);
+  assert.equal((await call('POST', `/api/animatronics/rigs/${busId}/channel-state`, { line: 'STATE 1=2048:0:30*00' })).status, 400);
+  assert.equal((await call('GET', `/api/animatronics/rigs/${busId}/channel-state`, undefined, BOB)).status, 404);
+  assert.equal((await call('DELETE', `/api/animatronics/rigs/${busId}`)).status, 200);
 });

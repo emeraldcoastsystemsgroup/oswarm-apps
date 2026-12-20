@@ -136,9 +136,23 @@ window.DesignStudioFabricate = (function fabricate() {
   function openSendDialog(set, printer) {
     const sel = $('send-file'); sel.textContent = '';
     for (const f of set.manifest.files.filter((x) => x.kind === 'stl')) { const o = document.createElement('option'); o.value = f.file; o.textContent = `${f.file} (${Math.round(f.bytes / 1024)} KB)`; sel.append(o); }
-    $('send-what').textContent = `One file at a time to ${printer.label || printer.printerId} (${printer.kind || 'printer'}${printer.autoStart ? ', auto-start on' : ', auto-start off: the file waits on the printer for you to start it'}) through the print service, the way print-to-3d-printer sends a scan job. It asks first, as that tool does.`;
-    $('send-plate').checked = false;
-    return new Promise((resolve) => { const d = $('send-dialog'); const onClose = () => { d.removeEventListener('close', onClose); resolve(d.returnValue === 'send' && $('send-plate').checked ? sel.value : null); }; d.addEventListener('close', onClose); d.showModal(); });
+    $('send-what').textContent = `One file at a time to ${printer.label || printer.printerId} (${printer.kind || 'printer'}${printer.autoStart ? ', auto-start on' : ', auto-start off: the file waits on the printer for you to start it'}) through the print service — the same path print-to-3d-printer uses for scan jobs, posted models, and Design Studio print-set artifacts. Confirm the build plate is clear first.`;
+    const plate = $('send-plate');
+    const submit = $('send-submit');
+    plate.checked = false;
+    const syncSubmit = () => { if (submit) submit.disabled = !plate.checked; };
+    syncSubmit();
+    plate.addEventListener('change', syncSubmit);
+    return new Promise((resolve) => {
+      const d = $('send-dialog');
+      const onClose = () => {
+        d.removeEventListener('close', onClose);
+        plate.removeEventListener('change', syncSubmit);
+        resolve(d.returnValue === 'send' && plate.checked ? sel.value : null);
+      };
+      d.addEventListener('close', onClose);
+      d.showModal();
+    });
   }
 
   return { partsOf, makePrintSet, sendToPrinter, openMakeDialog, finishMakeDialog, openSendDialog, ensureCadModel };

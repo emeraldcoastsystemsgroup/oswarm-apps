@@ -160,3 +160,46 @@ test('APP-TRAVEL-SEARCH-ORDER-001 an older response cannot replace the newer Tra
     await context.close();
   }
 });
+
+test('412x915: trip tabs, flight form fields, Search flights and Stop watching meet 44px phone touch targets', { timeout: 60000 }, async () => {
+  const reads = {
+    ...READS,
+    '/api/travel/watches': {
+      items: [{
+        watch_id: 'w-touch-1',
+        kind: 'flight',
+        status: 'active',
+        last_price: 212,
+        query: { origin: 'TPA', destination: 'DCA', departDate: '2026-12-20', cabin: 'economy' },
+      }],
+    },
+  };
+  const { context, frame, writes, errors } = await openInToday(browser, { width: 412, height: 915 }, {
+    url: '/api/travel/app', files: { '/api/travel/app': PAGE }, reads, scripts: SCRIPTS,
+    ready: (f) => f.waitForSelector('#watched button.ghost', { state: 'visible', timeout: 15000 }),
+  });
+  try {
+    const selectors = [
+      '.tab[data-kind="flight"]',
+      '.tab[data-kind="hotel"]',
+      '.tab[data-kind="car"]',
+      '#f_origin',
+      '#f_dest',
+      '#f_depart',
+      '#f_return',
+      '#f_cabin',
+      '#searchForm button[type="submit"]',
+      '#watched button.ghost',
+    ];
+    for (const sel of selectors) {
+      const box = await frame.locator(sel).boundingBox();
+      assert.ok(box && box.height >= 44, `phone ${sel} height >= 44px (got ${box ? Math.round(box.height) : 'null'})`);
+    }
+    const fit = await sideways(frame);
+    assert.ok(fit.scrollWidth <= fit.clientWidth, `no horizontal overflow (${fit.offenders.join(', ')})`);
+    assert.deepEqual(writes, []);
+    assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+});

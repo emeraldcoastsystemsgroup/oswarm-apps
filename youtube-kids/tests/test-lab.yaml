@@ -142,3 +142,58 @@ cases:
     isolation: { mode: disposable, cleanup: Erase the disposable Native workspace and database with the fixture profiles and history. }
     limits: { timeoutMs: 180000, maxMemoryMb: 1024 }
     installation: never
+  - id: phone-taps
+    name: Kid Lens phone Dropbox and profile picker touch targets
+    purpose: Verify Kid Lens #childPickerBtn and #dbxBtn meet >= 44px height with zero horizontal overflow at 412x915 phone and 1440x900 desktop.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/phone-taps.test.cjs] }
+    expected:
+      - At 412x915 phone, #childPickerBtn and #dbxBtn measure >= 44px tall with zero horizontal overflow and zero page errors.
+      - At 1440x900 desktop, Kid Lens renders cleanly with zero horizontal overflow and zero page errors.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: kid-lens-export
+    name: Owner-scoped Kid Lens top-channel explorer and CSV/Markdown exports
+    purpose: Verify parseChannelFilters, filterTopChannels, formula-safe channelsToCsv, briefToMarkdown, and compiled GET /channels, GET /channels/export.csv, and GET /brief/export.md enforce auth, owner isolation, read-only queries, fail-closed validation, and attachment headers.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/kid-lens-export.test.cjs] }
+    expected:
+      - Unauthenticated requests return 401; invalid childId or bounds return 400; foreign childId or missing brief returns 404.
+      - All export routes stay strictly read-only and isolate records to user_sub.
+      - CSV neutralizes leading formula prefixes with attachment and nosniff headers; Markdown brief export includes metadata and brief text with attachment and nosniff headers.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: kid-lens-export-browser
+    name: Kid Lens top channels explorer and direct CSV/Markdown downloads E2E
+    purpose: Run real headless Chromium at 1440x900 desktop and 412x915 touch phone against compiled Kid Lens routes verifying on-demand top channels explorer, keyword/min-count filtering, direct .csv and .md downloads, >= 44px controls, and zero overflow.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/kid-lens-export-browser.test.cjs] }
+    expected:
+      - Clicking Inspect top channels loads ranked channels and sample titles with zero innerHTML and zero console or page errors.
+      - Filtering by keyword and minimum watch count narrows rows and updates the direct /channels/export.csv link; both /channels/export.csv and /brief/export.md return valid attachments with nosniff.
+      - All channel explorer controls and export links measure >= 44px height with zero horizontal overflow at 1440x900 and 412x915.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Close loopback Express server and headless Chromium contexts; synthetic read-only SQL stub only." }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never
+  - id: kid-lens-summary-browser
+    name: Kid Lens per-child summary endpoint, privacy/header guards, and min-watch filter chips E2E
+    purpose: Verify scrubKidLensText, summarizeChildChannels, strict query allowlist, 7-header caller-override refusal, read-only SQL, and all 4 child-privacy headers on GET/HEAD /channels/summary and export endpoints, plus headless Chromium 1440x900 and 412x915 E2E for keyboard skip link, summary strip, and clickable min-watch chips.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/kid-lens-summary-browser.test.cjs] }
+    expected:
+      - Unauthenticated callers receive 401; all 7 caller-override headers return 400 caller_override_refused; unknown query keys return 400 unsupported_query_param; foreign childId returns 404.
+      - GET and HEAD /api/youtube-kids/channels/summary and export endpoints scrub tokens/keys, stay strictly read-only, and return private no-store, nosniff, no-referrer, and noindex headers.
+      - At 1440x900 desktop and 412x915 phone, initial load makes zero extra channel fetches, Tab focuses #skipBrief, clickable #channelMinChips sync #channelMinCount, #channelsSummaryStrip, and export links, and all controls measure >= 44px with zero overflow or errors.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Close loopback Express server and headless Chromium contexts; synthetic read-only SQL stub only." }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never

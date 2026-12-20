@@ -21,12 +21,45 @@ function setShellOrbHidden(hidden) {
   }
 }
 
+function hasVisibleConcierge() {
+  if (app.state.notAllowed) return false;
+  if (app.state.connectOpen && Boolean(byId('connectConciergeDetails')?.open)) return true;
+  if (app.state.mode === 'session') {
+    if (app.state.sessionSheetOpen) return true;
+    const sv = byId('sessionView');
+    const pane = byId('railConciergePane');
+    if (sv && !sv.hidden && !sv.hasAttribute('data-concierge') && pane && !pane.hidden) return true;
+  }
+  return false;
+}
+
+function syncHostConcierge(forceClear = false) {
+  const active = !forceClear && hasVisibleConcierge();
+  const seen = new Set([window]);
+  for (const win of [window.parent, window.top]) {
+    if (!win || seen.has(win)) continue;
+    seen.add(win);
+    try {
+      const root = win.document?.documentElement;
+      if (!root) continue;
+      if (active) {
+        root.setAttribute('data-pc-concierge-host', '');
+        root.setAttribute('data-ef-concierge', 'open');
+      } else if (root.hasAttribute('data-pc-concierge-host')) {
+        root.removeAttribute('data-pc-concierge-host');
+        root.removeAttribute('data-ef-concierge');
+      }
+    } catch { /* cross-origin frame */ }
+  }
+}
+
 function showNotAllowed(app) {
   app.state.notAllowed = true;
   app.state.connectOpen = false;
   app.state.sessionSheetOpen = false;
   app.state.selected = null;
   setShellOrbHidden(false);
+  syncHostConcierge(true);
   byId('notAllowed').hidden = false;
   byId('devicesView').hidden = true;
   byId('sessionView').hidden = true;
@@ -98,9 +131,11 @@ const app = {
   },
   listeners: [],
   onChange(listener) { app.listeners.push(listener); },
+  syncHostConcierge,
   emit() {
     if (app.state.notAllowed) return;
     setShellOrbHidden(false);
+    syncHostConcierge();
     for (const listener of app.listeners) listener();
     surface?.emitContext?.(buildPhoneControlContextSnapshot(contextState()));
   },
@@ -204,7 +239,8 @@ function wireLayers() {
     if (app.state.sessionSheetOpen) { app.closeSessionSheet?.(false); return; }
     if (app.state.connectOpen) app.closeConnect(false);
   });
-  window.addEventListener('pagehide', () => setShellOrbHidden(false));
+  byId('connectConciergeDetails')?.addEventListener('toggle', () => syncHostConcierge());
+  window.addEventListener('pagehide', () => { setShellOrbHidden(false); syncHostConcierge(true); });
 }
 
 function start() {

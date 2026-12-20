@@ -116,3 +116,61 @@ test('the body contract of a generated plant publishes the actuators from the ro
   const refusedCert = buildBodyContract(project, { simulate: { ...bindings.simulate, artifact: { engine: 'embodied', kind: 'plant', read: { ...read, certificate: { ...read.certificate, ok: false } } } } });
   assert.equal(refusedCert.body.walker.kind, 'none'); assert.ok(refusedCert.required.some((m) => /^walker:/.test(m)));
 });
+
+test('B8: reach and swing task kinds parse from briefs, validate by field, and compose into plant specs', () => {
+  const fromLine = (line) => MM.taskFromBrief({ what: 'arm', requirements: [line], targets: {} });
+  assert.deepEqual(MM.TASK_KINDS, ['lift', 'reach', 'swing']);
+  assert.deepEqual(fromLine('reaches (180, -40, 220) mm in 3 s'), { kind: 'reach', line: 'reaches (180, -40, 220) mm in 3 s', targetMm: [180, -40, 220], deltaMm: [180, -40, 220], timeS: 3, loadKg: null });
+  assert.deepEqual(fromLine('moves 750 g to x=15, y=0, z=20 cm in 4 s'), { kind: 'reach', line: 'moves 750 g to x=15, y=0, z=20 cm in 4 s', targetMm: [150, 0, 200], deltaMm: [150, 0, 200], timeS: 4, loadKg: 0.75 });
+  assert.deepEqual(fromLine('swings 90 deg in 2 s'), { kind: 'swing', line: 'swings 90 deg in 2 s', angleDeg: 90, angleRad: 1.5708, jointId: null, timeS: 2, loadKg: null });
+  assert.deepEqual(fromLine('rotates 1.2 kg by -45° in 1.5 seconds'), { kind: 'swing', line: 'rotates 1.2 kg by -45° in 1.5 seconds', angleDeg: -45, angleRad: -0.7854, jointId: null, timeS: 1.5, loadKg: 1.2 });
+  assert.equal(refused(() => MM.validateTask({ kind: 'spin', timeS: 2 })).field, 'task.kind');
+  assert.equal(refused(() => MM.validateTask({ kind: 'reach', targetMm: [0, 0, 0], timeS: 2 })).field, 'task.targetMm');
+  assert.equal(refused(() => MM.validateTask({ kind: 'swing', angleDeg: 0, timeS: 2 })).field, 'task.angleDeg');
+  assert.equal(refused(() => MM.validateTask({ kind: 'swing', angleDeg: 400, timeS: 2 })).field, 'task.angleDeg');
+  const armBase = {
+    parts: [{ id: 'stand', name: 'Stand' }, { id: 'arm', name: 'Arm' }],
+    base: 'stand',
+    joints: [{ id: 'arm-hinge', parent: 'stand', child: 'arm', type: 'hinge', axis: [0, 1, 0], rangeRad: [-1.57, 1.57], originMm: [0, 0, 120], drivenBy: 'sts3215-12v', gearRatio: 10 }],
+    motors: [{ rowId: 'sts3215-12v', source: 'embodied' }],
+    payload: { massKg: 0.5, attachedTo: 'arm' },
+  };
+  const swingOk = MM.validateMechanism({ ...armBase, task: { kind: 'swing', angleDeg: 90, jointId: 'arm-hinge', timeS: 2 } }, null);
+  assert.equal(swingOk.task.jointId, 'arm-hinge'); assert.equal(swingOk.task.angleRad, 1.5708);
+  const badJoint = refused(() => MM.validateMechanism({ ...armBase, task: { kind: 'swing', angleDeg: 90, jointId: 'missing-hinge', timeS: 2 } }, null));
+  assert.equal(badJoint.field, 'task.jointId'); assert.equal(badJoint.status, 422);
+  const slideTarget = refused(() => MM.validateMechanism({ ...lift(), task: { kind: 'swing', angleDeg: 45, jointId: 'carriage-slide', timeS: 2 } }, null));
+  assert.equal(slideTarget.field, 'task.jointId', 'a slide joint cannot be named as a swing hinge');
+  const reads = [{ id: 'stand', massG: 300, extentsMm: [100, 100, 120] }, { id: 'arm', massG: 120, extentsMm: [200, 30, 30] }];
+  const motors = [{ rowId: 'sts3215-12v', source: 'embodied', stallNm: 2.942, noLoadRadS: 4.7166, continuousNm: 1.471 }];
+  const swingSpec = MM.plantSpecFrom(swingOk, reads, motors);
+  assert.deepEqual(swingSpec.task, { kind: 'swing', angleDeg: 90, angleRad: 1.5708, joint: 'arm-hinge', timeS: 2, loadKg: 0.5, line: null });
+  const reachOk = MM.validateMechanism({ ...armBase, task: { kind: 'reach', targetMm: [180, -40, 220], timeS: 3, loadKg: 0.75 } }, null);
+  const reachSpec = MM.plantSpecFrom(reachOk, reads, motors);
+  assert.deepEqual(reachSpec.task, { kind: 'reach', targetM: [0.18, -0.04, 0.22], deltaM: [0.18, -0.04, 0.22], timeS: 3, loadKg: 0.75, line: null });
+});
+
+test('B8: partOriginAnchors extracts 6 bounding faces, center, and active CAD holes while skipping disabled or failed holes', () => {
+  const part = {
+    id: 'stand',
+    report: { extentsMm: { min: [-50, -40, 0], max: [50, 40, 120] } },
+    features: [
+      { id: 'pivot-bore', type: 'hole', params: { diameter: 8, axis: 'y', x: 10, z: 95, from: 'front' } },
+      { id: 'top-dowel', type: 'hole', params: { diameter: 6, axis: 'z', x: -15, y: 5 } },
+      { id: 'disabled-bore', type: 'hole', enabled: false, params: { diameter: 5, axis: 'z', x: 0, y: 0 } },
+      { id: 'failed-bore', type: 'hole', params: { diameter: 5, axis: 'z', x: 20, y: 0 } },
+      { id: 'pocket-1', type: 'pocket', params: { width: 20, depth: 10 } },
+    ],
+    feature_status: [{ id: 'failed-bore', ok: false, error: 'outside solid' }],
+  };
+  const anchors = MM.partOriginAnchors(part);
+  assert.deepEqual(anchors.find((a) => a.id === 'face:top').originMm, [0, 0, 120]);
+  assert.deepEqual(anchors.find((a) => a.id === 'face:bottom').originMm, [0, 0, 0]);
+  assert.deepEqual(anchors.find((a) => a.id === 'face:right').originMm, [50, 0, 60]);
+  assert.deepEqual(anchors.find((a) => a.id === 'center').originMm, [0, 0, 60]);
+  assert.deepEqual(anchors.find((a) => a.id === 'hole:pivot-bore'), { id: 'hole:pivot-bore', kind: 'hole', label: 'Hole pivot-bore (Ø8 mm, y-axis)', originMm: [10, 40, 95], axis: [0, 1, 0] });
+  assert.deepEqual(anchors.find((a) => a.id === 'hole:top-dowel').originMm, [-15, 5, 120]);
+  assert.equal(anchors.find((a) => a.id === 'hole:disabled-bore'), undefined, 'disabled hole excluded');
+  assert.equal(anchors.find((a) => a.id === 'hole:failed-bore'), undefined, 'failed hole excluded');
+  assert.deepEqual(MM.partOriginAnchors({}), [], 'part without geometry produces no anchors');
+});

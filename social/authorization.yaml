@@ -1,0 +1,86 @@
+version: 1
+resources:
+  linkedin-queue: { scopes: [own] }
+permissions:
+  app.open: { resource: linkedin-queue, effect: read, minimumTier: viewer }
+  content.write: { resource: linkedin-queue, effect: write, minimumTier: editor }
+  queue.write: { resource: linkedin-queue, effect: write, minimumTier: editor }
+roles:
+  member:
+    tier: editor
+    grants:
+      - { permission: app.open, scope: own }
+      - { permission: content.write, scope: own }
+      - { permission: queue.write, scope: own }
+bindings:
+  http:
+    - { id: home-summary, method: GET, path: /api/social/home-summary, allOf: [app.open] }
+    - { id: package-smoke, method: GET, path: /api/social/_smoke, allOf: [app.open] }
+    - { id: workspace, method: GET, path: /api/social/workspace, allOf: [app.open] }
+    - { id: composer, method: GET, path: /api/social/composer, allOf: [app.open] }
+    - { id: facebook, method: GET, path: /api/social/facebook, allOf: [app.open] }
+    - { id: signals-page, method: GET, path: /api/social/signals/ui, allOf: [app.open] }
+    - { id: profiles, method: GET, path: /api/social/profiles, allOf: [app.open] }
+    - { id: readiness, method: GET, path: /api/social/readiness, allOf: [app.open] }
+    - { id: facebook-pages, method: GET, path: /api/social/facebook/pages, allOf: [app.open] }
+    - { id: facebook-feed, method: GET, path: /api/social/facebook/pages/:id/feed, allOf: [app.open] }
+    - { id: signals, method: GET, path: /api/social/signals, allOf: [app.open] }
+    - { id: twitter-timeline, method: GET, path: /api/social/twitter/timeline, allOf: [app.open] }
+    - { id: content-focus, method: GET, path: /api/social/content/focus, allOf: [app.open] }
+    - { id: content-settings, method: GET, path: /api/social/content/settings, allOf: [app.open] }
+    - { id: content-topics, method: GET, path: /api/social/content/topics, allOf: [app.open] }
+    - { id: content-signals, method: GET, path: /api/social/content/signals, allOf: [app.open] }
+    - { id: content-drafts, method: GET, path: /api/social/content/drafts, allOf: [app.open] }
+    - { id: content-drafts-summary, method: GET, path: /api/social/content/drafts/summary, allOf: [app.open] }
+    - { id: content-drafts-export, method: GET, path: /api/social/content/drafts/export.csv, allOf: [app.open] }
+    - { id: content-drafts-export-json, method: GET, path: /api/social/content/drafts/export.json, allOf: [app.open] }
+    - { id: content-drafts-export-md, method: GET, path: /api/social/content/drafts/export.md, allOf: [app.open] }
+    - { id: queue-page, method: GET, path: /api/social/linkedin-content-queue/panel, allOf: [app.open] }
+    - { id: queue-list, method: GET, path: /api/social/linkedin-content-queue, allOf: [app.open] }
+    - { id: queue-request, method: GET, path: /api/social/linkedin-content-queue/requests/:id, allOf: [app.open] }
+    - { id: queue-result, method: GET, path: /api/social/linkedin-content-queue/requests/:id/result, allOf: [app.open] }
+    - { id: home-summary-head, method: HEAD, path: /api/social/home-summary, allOf: [app.open] }
+    - { id: package-smoke-head, method: HEAD, path: /api/social/_smoke, allOf: [app.open] }
+    - { id: workspace-head, method: HEAD, path: /api/social/workspace, allOf: [app.open] }
+    - { id: composer-head, method: HEAD, path: /api/social/composer, allOf: [app.open] }
+    - { id: facebook-head, method: HEAD, path: /api/social/facebook, allOf: [app.open] }
+    - { id: signals-page-head, method: HEAD, path: /api/social/signals/ui, allOf: [app.open] }
+    - { id: profiles-head, method: HEAD, path: /api/social/profiles, allOf: [app.open] }
+    - { id: readiness-head, method: HEAD, path: /api/social/readiness, allOf: [app.open] }
+    - { id: facebook-pages-head, method: HEAD, path: /api/social/facebook/pages, allOf: [app.open] }
+    - { id: facebook-feed-head, method: HEAD, path: /api/social/facebook/pages/:id/feed, allOf: [app.open] }
+    - { id: signals-head, method: HEAD, path: /api/social/signals, allOf: [app.open] }
+    - { id: twitter-timeline-head, method: HEAD, path: /api/social/twitter/timeline, allOf: [app.open] }
+    - { id: content-focus-head, method: HEAD, path: /api/social/content/focus, allOf: [app.open] }
+    - { id: content-settings-head, method: HEAD, path: /api/social/content/settings, allOf: [app.open] }
+    - { id: content-topics-head, method: HEAD, path: /api/social/content/topics, allOf: [app.open] }
+    - { id: content-signals-head, method: HEAD, path: /api/social/content/signals, allOf: [app.open] }
+    - { id: content-drafts-head, method: HEAD, path: /api/social/content/drafts, allOf: [app.open] }
+    - { id: content-drafts-summary-head, method: HEAD, path: /api/social/content/drafts/summary, allOf: [app.open] }
+    - { id: content-drafts-export-head, method: HEAD, path: /api/social/content/drafts/export.csv, allOf: [app.open] }
+    - { id: content-drafts-export-json-head, method: HEAD, path: /api/social/content/drafts/export.json, allOf: [app.open] }
+    - { id: content-drafts-export-md-head, method: HEAD, path: /api/social/content/drafts/export.md, allOf: [app.open] }
+    - { id: queue-page-head, method: HEAD, path: /api/social/linkedin-content-queue/panel, allOf: [app.open] }
+    - { id: queue-list-head, method: HEAD, path: /api/social/linkedin-content-queue, allOf: [app.open] }
+    - { id: queue-request-head, method: HEAD, path: /api/social/linkedin-content-queue/requests/:id, allOf: [app.open] }
+    - { id: queue-result-head, method: HEAD, path: /api/social/linkedin-content-queue/requests/:id/result, allOf: [app.open] }
+    - { id: draft, method: POST, path: /api/social/draft, allOf: [content.write] }
+    - { id: publish, method: POST, path: /api/social/post, allOf: [content.write] }
+    - { id: signals-organize, method: POST, path: /api/social/signals/organize, allOf: [content.write] }
+    - { id: twitter-follow, method: POST, path: /api/social/twitter/follow, allOf: [content.write] }
+    - { id: facebook-publish, method: POST, path: /api/social/facebook/pages/:id/post, allOf: [content.write] }
+    - { id: content-focus-save, method: POST, path: /api/social/content/focus, allOf: [content.write] }
+    - { id: content-settings-save, method: POST, path: /api/social/content/settings, allOf: [content.write] }
+    - { id: content-dismiss, method: POST, path: /api/social/content/dismiss, allOf: [content.write] }
+    - { id: content-draft, method: POST, path: /api/social/content/draft, allOf: [content.write] }
+    - { id: content-refine, method: POST, path: /api/social/content/refine, allOf: [content.write] }
+    - { id: content-note, method: POST, path: /api/social/content/note, allOf: [content.write] }
+    - { id: content-drafts-save, method: POST, path: /api/social/content/drafts, allOf: [content.write] }
+    - { id: content-drafts-delete, method: DELETE, path: /api/social/content/drafts/:draftId, allOf: [content.write] }
+    - { id: queue-submit, method: POST, path: /api/social/linkedin-content-queue, allOf: [queue.write] }
+    - { id: queue-start, method: POST, path: /api/social/linkedin-content-queue/requests/:id/start, allOf: [queue.write] }
+    - { id: queue-draft-save, method: POST, path: /api/social/linkedin-content-queue/requests/:id/draft, allOf: [queue.write] }
+    - { id: queue-approve, method: POST, path: /api/social/linkedin-content-queue/requests/:id/approve, allOf: [queue.write] }
+    - { id: queue-publish-review, method: POST, path: /api/social/linkedin-content-queue/requests/:id/publish-review, allOf: [queue.write] }
+  bots:
+    - { id: a0000000-0000-0000-0000-000000000040, allOf: [content.write] }

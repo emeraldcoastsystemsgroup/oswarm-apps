@@ -1,5 +1,9 @@
 # Intelligent Processing
 
+1.1.5 hardens the read-only queue endpoints (`GET/HEAD /api/intelligent-processing/queue`, `/summary`, `/export.csv`, `/export.json`, `/export.md`) with strict `403 caller_override_refused` across all caller-identity override headers, strict allowlisted query pollution rejection (`400`), leading-whitespace/NUL/NBSP/ZWSP/BOM CSV formula neutralization, credential scrubbing, exact `GET`/`HEAD` `Content-Length` parity, and pure-DOM `ui/index.html` + `ui/queue-export.js` polish (zero `innerHTML`, `.skip-link` to `<main id="processing-main" tabindex="-1">`, `:focus-visible`, `prefers-reduced-motion`, filter-synced Markdown export, Clear filters toolbar/empty-state focus recovery, and `Escape` search clear). Proven by `tests/queue-export.test.cjs` and `tests/queue-export-browser.test.cjs` (`1440×900` & `412×915` Chromium).
+
+1.1.4 adds read-only caller-scoped **Queue Summary & Formula-Safe CSV/JSON Exports** (`GET/HEAD /api/intelligent-processing/queue/summary`, `GET/HEAD /api/intelligent-processing/queue/export.csv`, `GET/HEAD /api/intelligent-processing/queue/export.json` over the kernel ticket port with `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`, plus the DOM-only alert search and export bar `ui/queue-export.js`). Proven by `tests/queue-export.test.cjs` and `tests/queue-export-browser.test.cjs` (`1440×900` & `412×915` Chromium).
+
 A queue for self-monitoring alerts that need a root cause. A ticket of type
 `intelligent-processing` runs the same three phases as Intelligent Operations (investigate, review,
 revise) on Intelligent Operations' own bots, which this package imports

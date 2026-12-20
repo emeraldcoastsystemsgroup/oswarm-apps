@@ -118,3 +118,75 @@ cases:
       cleanup: Close the browser and retire the disposable runtime, index, test proxy and fixture identities.
     limits: { timeoutMs: 75000 }
     installation: never
+  - id: phone-taps
+    name: Phone 412x915 and desktop 1440x900 Developer Workspace Index touch targets
+    purpose: Verify Developer Workspace Index controls (#on, #off, #q, #go) meet >= 44px touch targets at 412x915 and 1440x900 with zero horizontal overflow and zero page errors.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/phone-taps.test.cjs]
+    expected:
+      - At 412x915 phone and 1440x900 desktop, #on, #off, #q, and #go measure >= 44px tall with zero horizontal overflow and zero page errors.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: "Close headless Chromium contexts; all requests intercepted in memory."
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never
+  - id: dev-workspace-export
+    name: Guarded document catalog filter and native CSV/JSON export contract
+    purpose: Verify GET /documents and GET/HEAD /export enforce the four-condition super-admin dev-mode gate, reject invalid filters and formats, neutralize spreadsheet formulas, and emit no-store attachment headers.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/dev-workspace-export.test.js]
+    expected:
+      - Anonymous callers receive 401, non-super-admin and dev-mode-off callers receive 403, and invalid source/format parameters receive 400.
+      - GET and HEAD /export emit Content-Disposition attachment, Cache-Control no-store, and X-Content-Type-Options nosniff, neutralizing leading formula characters in CSV.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Removes temporary index directories in finally blocks.
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+  - id: dev-workspace-export-browser
+    name: Developer Workspace catalog filter and native CSV export in Chromium
+    purpose: "Drive Developer Workspace Index in Chromium at 1440x900 and 412x915: toggle dev mode on, filter indexed documents by source, verify >=44px controls and zero overflow, and download the native CSV attachment."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/dev-workspace-export-browser.test.cjs]
+    expected:
+      - Super-admin enables dev mode, filters the indexed catalog by source, and downloads a formula-safe dev-workspace-index.csv attachment at 1440x900 and 412x915.
+      - All interactive controls meet >=44px touch targets with zero horizontal overflow and zero console/page errors.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Closes loopback HTTP server, Chromium contexts, and temporary index files in finally blocks.
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never
+  - id: dev-workspace-brief-browser
+    name: Developer Workspace summary, Markdown brief export, and source chips E2E
+    purpose: Verify scrubWorkspaceText, strict query allowlist, 7-header caller-override refusal, GET/HEAD /summary and /export?format=md private no-store + nosniff headers, authorization.yaml bindings (<= 256), plus Playwright Chromium 1440x900 and 412x915 E2E for #skipWorkspace, clickable #srcChips, and #expMd.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/dev-workspace-brief-browser.test.cjs]
+    expected:
+      - Unauthenticated/non-super-admin/dev-mode-off callers receive 401/403; all 7 caller-override headers return 400 caller_override_refused; unknown query keys return 400.
+      - GET and HEAD /summary and /export?format=md scrub tokens, emit private no-store + nosniff + attachment headers, and bind under workspace.read within 256 bindings.
+      - At 1440x900 desktop and 412x915 phone, Tab focuses #skipWorkspace, clickable #srcChips sync #src and #expMd, and all controls measure >= 44px with zero overflow or errors.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Closes loopback HTTP server, Chromium contexts, and temporary index files in finally blocks.
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never

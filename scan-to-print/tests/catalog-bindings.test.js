@@ -14,13 +14,14 @@ test('every literal route under every manifest mount matches exactly one http bi
   assert.deepEqual(mounts, MOUNTS);
   const rows = mountedRoutes().map((row) => ({ ...row, relative: relativeToMount(row.request, mounts) }))
     .map((row) => ({ ...row, matches: matchBindings(catalog.http, row.method, row.relative) }));
-  assert.equal(rows.length, 52, 'six print service routes, Home, the smoke, the app, four scripts, capabilities, artifacts, markers, 25 object/share routes and 9 printer routes');
+  assert.equal(rows.length, 58, 'six print service routes, Home, the smoke, the app, four scripts, capabilities, artifacts, markers, 29 object/summary/export/share routes and 11 printer/print-prep routes');
   const describe = (row) => `${row.method} ${row.request} (${row.file} "${row.pattern}") -> ${row.relative}`;
   assert.deepEqual(rows.filter((row) => row.matches.length === 0).map(describe), [], 'an unbound route is denied authorization_operation_unbound');
   assert.deepEqual(rows.filter((row) => row.matches.length > 1).map(describe), [], 'two matching bindings deny the request');
   const used = new Set(rows.map((row) => row.matches[0].id));
   assert.deepEqual(catalog.http.filter((binding) => !used.has(binding.id)).map((binding) => binding.id), [], 'a binding no route serves is a typo');
-  assert.equal(catalog.http.length, 47);
+  assert.equal(catalog.http.length, 53);
+  assert.ok(catalog.http.length <= 256, 'bindings.http stays within oshald authorization_parser cap');
   const root = rows.filter((row) => row.relative === '/');
   assert.deepEqual(root.map((row) => row.mount).sort(), ['/api/scan-to-print/_smoke', '/api/scan-to-print/home-summary']);
   const shared = rows.filter((row) => row.mount === '/api/scan-to-print/service' && rows.some((other) => other.mount === '/api/scan-to-print' && other.method === row.method && other.relative === row.relative));
@@ -38,6 +39,10 @@ test('opening needs app.open, source changes scan.source.change, reconstruction 
   assert.deepEqual(need('GET', '/api/scan-to-print/assets/scan-to-print-tools.js'), ['app.open']);
   assert.deepEqual(need('GET', '/api/scan-to-print/artifacts'), ['scan.read']);
   assert.deepEqual(need('GET', '/api/scan-to-print/markers'), ['scan.read']);
+  assert.deepEqual(need('GET', '/api/scan-to-print/summary'), ['scan.read']);
+  assert.deepEqual(need('HEAD', '/api/scan-to-print/summary'), ['scan.read']);
+  assert.deepEqual(need('GET', '/api/scan-to-print/exports/jobs'), ['scan.read']);
+  assert.deepEqual(need('HEAD', '/api/scan-to-print/exports/jobs'), ['scan.read']);
   assert.deepEqual(need('POST', `/api/scan-to-print/jobs/${id}/mesh/crop`), ['scan.edit']);
   assert.deepEqual(need('POST', `/api/scan-to-print/jobs/${id}/mesh/transform`), ['scan.edit']);
   assert.deepEqual(need('POST', `/api/scan-to-print/jobs/${id}/shares`), ['scan.edit']);
@@ -53,6 +58,8 @@ test('opening needs app.open, source changes scan.source.change, reconstruction 
   assert.deepEqual(need('GET', `/api/scan-to-print/printers/${id}/status`), ['scan.read']);
   assert.deepEqual(need('GET', `/api/scan-to-print/service/printers/${id}/status`), ['scan.read']);
   assert.deepEqual(need('POST', `/api/scan-to-print/jobs/${id}/print`), ['print.send']);
+  assert.deepEqual(need('GET', `/api/scan-to-print/jobs/${id}/print-prep`), ['scan.read']);
+  assert.deepEqual(need('PUT', `/api/scan-to-print/jobs/${id}/print-prep`), ['scan.edit']);
   assert.deepEqual(need('POST', `/api/scan-to-print/service/jobs/${id}/print`), ['print.send']);
   assert.deepEqual(need('POST', '/api/scan-to-print/service/print'), ['print.send']);
   assert.deepEqual(need('GET', `/api/scan-to-print/jobs/${id}/artifacts/..`), [], 'a dot segment never matches a parameter');

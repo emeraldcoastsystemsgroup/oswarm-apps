@@ -17,7 +17,7 @@ description: >-
   trace, polar, drag buildup, margins), and download the build package
   (STL / DXF / BOM). A design concierge turns plain language into a design
   vector; the deterministic engine is the only source of numbers.
-version: 1.4.8
+version: 1.4.13
 status: active
 
 source:
@@ -43,7 +43,7 @@ dependencies:
     tools: []
     connectors: []
   optional:
-    apps: []
+    apps: [cad-studio]   # Open in CAD Studio POSTs each printed part's program to it; absent, the button reports it and nothing else changes
     tools: []
     connectors: []
 

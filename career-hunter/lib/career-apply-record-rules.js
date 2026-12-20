@@ -79,9 +79,11 @@ const NOT_RECORDED=['start date','date available','available to start','availabi
 /** Planned time off: the person's standing answer when they gave one, else never by rule. */
 const TIME_OFF=['time off','paid time off','vacation','vacations','pto','planned leave','planned absence','planned absences','leave of absence','days off','day off'];
 const OFF_DAYS=/\b(days?|weeks?) (scheduled |planned |booked |taken )?off\b/;
+const CHECK_BOXES=/^(?:please )?(?:check|select|choose|pick) (?:one|all)(?: of the (?:boxes|options|choices|items))?(?: below)?$/;
 /** A check that a person is human, or a fact no record holds: never answered by rule, so the card stays the person's. */
 function never(q,options,p){
- if(/\b\d+\s*(\+|-|x|×|\*|\/|plus|minus|times)\s*\d+\b/.test(q)||check.human(p.question)||check.challenge(p.question))return {rule:'never-bot-check',none:true};
+ if(/\b\d+\s*(\+|-|x|×|\*|\/|plus|minus|times)\s*\d+\b/.test(q)||check.isCheck(p.question))return {rule:'never-bot-check',none:true};
+ if(check.classOf(p.question)!=='plain'&&!(CHECK_BOXES.test(q)&&!check.disguised(p.question)&&byChoices(options)))return {rule:'never-not-plain',none:true};
  if(any(q,NOT_RECORDED))return {rule:'never-not-in-record',none:true};
  if(any(q,TIME_OFF)||OFF_DAYS.test(q))return plannedOff(q,options,p)||{rule:'never-not-in-record',none:true};
  return null;
@@ -662,10 +664,21 @@ function workPattern(q,options,p){
  const place=q.replace(/\b(public|elected|political|government|governmental) office\b|\boffice (of|holder|holders)\b/g,' ');
  const relocate=/relocat|\b(move|moving) to\b/.test(q),office=OFFICE.test(place)&&(any(q,['willing','able','available','open','comfortable','agree','can you','are you','do you'])||officeDays(place));
  if(!relocate&&!office)return null;
- if(relocate&&MOVE_HELP.test(q))return p.home?yesNo(options,false,'location-relocation-assistance'):null;
+ if(relocate)return moving(q,options,p);
  const near=nearJob(p);
- if(near===null)return relocate&&p.home?yesNo(options,false,'location-relocation'):null;
- return yesNo(options,near,relocate?'location-relocation':'location-office');
+ return near===null?null:yesNo(options,near,'location-office');
+}
+/**
+ * @description Relocating, for a person with a Matching area: No, a job inside the area included, since the person's Matching
+ * area is where they work and they move for no job; relocation assistance is No too. A question that offers commuting as the
+ * other way ("live within commuting distance or willing to relocate?") is Yes for a job inside the area. Without a Matching area
+ * it is the person's to answer. @returns {object|null}
+ */
+function moving(q,options,p){
+ if(!p.home)return null;
+ if(MOVE_HELP.test(q))return yesNo(options,false,'location-relocation-assistance');
+ if(/\b(commut\w*|live (within|near|in)|reside (within|near|in)|local to)\b/.test(q)&&nearJob(p)===true)return yesNo(options,true,'location-commute');
+ return yesNo(options,false,'location-relocation');
 }
 /** "If you are a resident of the European Union (EU), United Kingdom (UK), or the state of California, please check this box." */
 const RESIDENT_BOX=/\bresident (of|in)\b.*\b(check|tick|select|mark)\b.*\bbox\b/;

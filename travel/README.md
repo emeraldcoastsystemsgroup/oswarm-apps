@@ -35,7 +35,13 @@ Carved out of OSHAL core 2026-07-19 (ADR-085 Wave 3, "skill with a surface"):
 
 | Tile | URL | What |
 |---|---|---|
-| Travel | `/api/travel/app` | Concierge surface — search, price read, watches, chat (self-served by this package) |
+| Travel | `/api/travel/app` | Concierge surface — search, price read, watches, budget summary, CSV/`.ics` export, chat (self-served by this package) |
+
+## Recent trip searches and fare-watch exports (1.3.11 – 1.3.13)
+
+Version `1.3.13` adds strict unknown-query and caller-override header rejection, bearer/Duffel/booking-token scrubbing, owner-scoped structured JSON and Markdown brief exports (`GET`/`HEAD /api/travel/watches/export.json` and `GET`/`HEAD /api/travel/watches/export.md` with `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `Content-Disposition: attachment`), clickable trip-type chips (`#watchKindChips`), direct JSON/Brief links, and keyboard `.skip-link`/`:focus-visible` (guard: `tests/travel-watch-brief-browser.test.cjs`).
+
+Saved fare watches surface a DOM-only budget summary strip (`Matching watches`, `Target total`, `Last seen total`, `At/under target`, `Next trip`), trip-type/status/keyword filters, and direct server attachment exports (`GET /api/travel/watches/summary`, `GET /api/travel/watches/export.csv`, and `GET /api/travel/watches/export.ics`), all strictly owner-scoped by `user_sub`. Version `1.3.12` adds owner-scoped recent trip search history (`GET /api/travel/searches`, `GET /api/travel/searches/export.csv`) and a pure-DOM Recent trip searches strip with keyword filtering, native CSV export, and one-tap `Fill form` replay. Guards: `tests/travel-export.test.cjs`, `tests/travel-export-browser.test.cjs`, `tests/travel-searches.test.cjs`, and `tests/travel-searches-browser.test.cjs`.
 
 ## The Travel Concierge is the one chat window (1.3.5)
 

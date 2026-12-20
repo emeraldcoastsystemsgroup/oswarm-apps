@@ -8,8 +8,9 @@ tables, tier-1 RLS applied at table creation, `guestTier: blocked`).
 
 > **Open Swarm computes payroll and produces the artifacts; your bank and the tax agencies execute
 > them.** It holds no funds, and it **transmits nothing** — no e-file, no EFTPS, no upload happens
-> from here. You get the ACH file, the checks, the 941/940/RT-6 worksheets, the W-2s and the SSA
-> EFW2 submission, and you send them.
+> from here. You get the ACH file, the checks, the 941/940/RT-6 and multi-state quarterly
+> (all 50 US states + DC — 51/51 verified 2026 jurisdictions alongside FL RT-6) worksheets, the W-2s
+> and the SSA EFW2 submission, and you send them.
 
 ## What it does
 
@@ -32,7 +33,12 @@ tables, tier-1 RLS applied at table creation, `guestTier: blocked`).
   issues its own W-2.
 - **Pay stubs** — printable per employee per run, with year-to-date.
 - **Reports** — payroll register, quarterly tax liability (941-style, both FICA halves plus
-  FUTA/SUTA/state), and a per-employee **W-2 preview** including box 12 codes D / TT / TP and box 14b.
+  FUTA/SUTA/state), a per-employee **W-2 preview** including box 12 codes D / TT / TP and box 14b,
+  the **FLSA payroll record** (29 CFR 516.2), and the per-order **Garnishment remittance** schedule
+  (`GET /reports/garnishment-remittance`) listing withheld amounts per pay date with payee, case
+  number, per-order totals, voided-run filtering, and CSV copy (while voiding a paid run restores
+  every deduction election's YTD, lifetime, and arrears balances atomically; see
+  [item 7 in the package backlog](BACKLOG.md)).
 
 ## The tax engine — deterministic by design
 
@@ -63,13 +69,25 @@ mandatory 37% above $1M; and employer FICA/FUTA/SUTA including a configurable FU
 | Outcome | States | Behavior |
 |---|---|---|
 | No wage income tax | AK, FL, NH, NV, SD, TN, TX, WA, WY | Withholds a **known** zero. |
-| Verified flat | PA 3.07%; IL 4.95% less $2,925/allowance; KY 3.5% after a $3,360 deduction | From the verified table. |
-| Verified progressive | MO — eight brackets, whole-dollar rounding | From the verified schedule. |
-| **No verified table** | everything else | Falls back to the operator's rate **and warns**. A zero rate produces a louder warning. |
+| Verified flat | AZ 2.0% (Form A-4 statutory default); CO 4.40% ($5.5k/$11k std deduction, whole dollar); GA 4.99% ($30k/$15k std deduction, $5,000/dep); IA 3.80% ($13k/$19.5k/$26k deduction, $40/allowance credit); ID 5.3% (over $16.1k/$32.2k, whole dollar); IL 4.95% ($2,925/allowance); IN 2.95% ($1,000/WH-4 ex + mandatory county tax warning); KY 3.5% ($3,360 deduction); LA 3.09% ($12,875/$25,750 std deduction); MI 4.25% ($5,900/exemption); NC 4.09% ($12,750/$19,125 std deduction, $2,500/allowance, whole dollar); PA 3.07%; UT 4.45% (minus $485/$970 phased base credit at 1.3% over $9,348/$18,696) | From the verified 2026 state table. |
+| Verified progressive | AL (2%–5%, FIT subtraction, stepped std ded); AR (0%–3.7% + recapture, $29 credit); CA (1.1%–14.63% Method B, $168.30 credit); CT (2.0%–6.99% TPG-211 Tables A–E); DC (4.0%–10.75% FR-230, $4,300/allow); DE (0%–6.60%, $110 credit); HI (1.4%–11.0%, $4,350 lump-sum + $1,144/allow); KS (5.20%/5.58%); MA (5.0%/9.0% Circular M >$1,107,750, $2k FICA cap, $120 HoH credit); MD (2.0%–6.50%, $3,400 ded, $3,200/ex + mandatory county tax warning); ME (5.80%–7.15% + 2% surcharge); MN (5.35%–9.85%); MO (0%–4.70%); MS (0%/4.0%); MT (4.70%/5.65%); ND (0%/1.95%/2.50%); NE (0%–4.60% Circular EN); NJ (1.5%–11.8% NJ-WT A/B); NM (1.5%–5.9% FYI-104); NY (Method II + Method III top flat); OH (1.60%/2.99%/3.40% HB 96); OK (0%–4.5%); OR (4.75%–9.90% 150-206-436, phased $8,750 FIT sub, $263 credit); RI (3.75%–5.99%); SC (0%/3%/6%); VA (2%–5.75%); VT (3.35%–8.75%); WI (3.54%–7.65%); WV (2.11%–4.58% one-/two-earner) | From the verified 2026 schedule. |
+| **No verified table** | territories (e.g. PR) or custom codes | Falls back to the operator's rate **and warns**. A zero rate produces a louder warning. |
 
-Indiana and North Carolina are deliberately absent with reasons recorded in `KNOWN_UNSUPPORTED`.
-Local/city taxes, state disability and paid-leave contributions, reciprocity, and multi-state
-allocation are not modelled — see [the package backlog](BACKLOG.md).
+All **50 US states + DC (`51/51`)** ship verified 2026 state withholding rules (`IN` and `MD` also
+emit non-silent warnings for mandatory county taxes when no county code is attached; Puerto Rico
+`PR` stays recorded in `KNOWN_UNSUPPORTED` under Title 13 Hacienda). **Reports → State withholding
+tables & preview** lists all 51 verified jurisdictions with primary-source citations, CSV copy, and
+a read-only `POST /api/payroll/states/preview` estimator. **Reports → Local, SDI & PFML tax tables
+& preview** covers **265 primary-source verified 2026 jurisdictions** — all 16 mandatory US state
+SDI/TDI/DBL/PFML/LTC programs, **7 complete local-tax states** (all **4/4 active Colorado OPT
+cities** + CO FAMLI, **1/1 Delaware** Wilmington, all **92/92 Indiana counties**, all **24/24
+Maryland counties + Baltimore City + MD Special Nonresident**, all **24/24 Michigan Uniform City
+Income Tax Act cities**, **2/2 Missouri** Kansas City & St. Louis, and **2/2 New York** NYC &
+Yonkers), Oregon Statewide Transit Tax (`0.10%`), Portland Metro SHS, Multnomah County PFA, PA Act 7
+Local Services Tax (`$52/yr`), plus major AL, OH, PA, and KY municipalities — with complete-state coverage
+filter pills, live state/type/text filtering (`GET /api/payroll/local-taxes?state=&category=&q=`), and native
+formula-safe CSV downloads (`GET`/`HEAD /api/payroll/local-taxes/csv`). Smaller unlisted
+municipalities, reciprocity, and multi-state allocation remain tracked in [the package backlog](BACKLOG.md).
 
 ## Tax year 2026 (OBBBA)
 
@@ -239,7 +257,10 @@ open. Every value named here was read from the primary document cited beside it 
   **refused in words** (which table, which year, which years it holds) instead of being computed.
   Creating a pay run now checks the pay date against the Federal Reserve calendar rather than the
   weekend only, so a pay date on a Reserve Bank holiday (Friday, December 25, 2026) moves to the
-  banking day before and the run screen says why. The rules in 5 U.S.C. § 6103(a) and D.C. Code
+  banking day before and the run screen says why. Version 2.4.5 adds `GET /calendar/schedule` and
+  **Settlement → Banking calendar → Preview year paydays**, previewing an entire year's scheduled
+  paydays, Federal Reserve funding shifts, IRS deposit due dates, and Fed-vs-IRS divergence dates
+  (such as `2026-07-03`) with formula-safe CSV copy. The rules in 5 U.S.C. § 6103(a) and D.C. Code
   § 28-2701 are kept only as cross-checks the tests run against the tables.
 - **Deposit schedule and due dates ([backlog item 8](BACKLOG.md)).** **Pay & file → Federal tax
   deposits** lists what each deposit period owes and the day it is due. Paydays are grouped the way 26
@@ -249,8 +270,13 @@ open. Every value named here was read from the primary document cited beside it 
   accumulated in the period, as the regulation says, rather than on one payday. A monthly depositor who
   reaches $100,000 is told it is semiweekly from the next day for the rest of the year and all of the
   next. Each quarter says whether its taxes may be paid with Form 941 instead (the $2,500 rule,
-  §31.6302-1(f)(4)). **Settings → Monthly or semiweekly?** works out the depositor status from the four
-  Form 941 line 12 amounts of the lookback period (Publication 15 (2026), section 11, Table 1).
+  §31.6302-1(f)(4)). Version 2.4.5 adds the quarterly **FUTA deposit schedule** (26 CFR 31.6302(c)-3,
+  $500 cumulative threshold with holiday-rolled due dates), manual **EFTPS deposit confirmation**
+  recording (`POST /deposits/confirm` and `DELETE /deposits/confirm/:filingId`, confirm-gated and
+  audited inside `payroll_filings`) with paid-vs-owed status badges (`paid`, `partial`, `overdue`,
+  `due-soon`, `upcoming`) and KPI totals, plus formula-safe CSV copy. **Settings → Monthly or
+  semiweekly?** works out the depositor status from the four Form 941 line 12 amounts of the lookback
+  period (Publication 15 (2026), section 11, Table 1).
 
 - **Multiple garnishment orders ([backlog item 7](BACKLOG.md)).** **Employees → orders** holds each
   garnishment order with the facts its limit and priority depend on. One allocator applies them under
@@ -268,8 +294,57 @@ open. Every value named here was read from the primary document cited beside it 
   **Workweek begins on** and **at**), counting hours an earlier check paid in a workweek this period
   splits (29 CFR 778.104). **Reports → FLSA payroll record** shows, for an employee and date range,
   every item 29 CFR 516.2(a) asks an employer to keep, read from the stored pay runs, names anything not
-  on file, and gives each period's keep-until date (29 CFR 516.5, 516.6). The employee form asks for the
+  on file, gives each period's keep-until date (29 CFR 516.5, 516.6), and (as of v2.4.7) includes period
+  summary KPI totals and formula-safe CSV audit copy. The employee form asks for the
   title, occupation and home address the record needs.
+
+- **Florida RT-6 quarterly return workbench ([backlog item 16](BACKLOG.md)).** **Pay & file → Tax forms →
+  FL RT-6** builds Lines 2–9b with per-employee `$7,000` taxable wage caps and reconciles against accrued
+  SUTA. Version 2.4.7 adds **Line 1 monthly covered employment** (distinct workers paid for the period
+  containing the 12th of each month in the quarter), interactive late-filing penalty (`$25`/30-day block)
+  and 11% daily-factor interest (`RT-6 filed on`), the **Q1–Q3 quarterly installment schedule** (`$5`
+  Line 8 fee; Q4 refused with warning), formula-safe **RT-6A CSV copy**, and confirm-gated manual Florida
+  DOR filing confirmations (`POST /forms/rt6/record` and `DELETE /forms/rt6/record/:filingId`, audited in
+  `payroll_filings` with zero outbound transmission). Also declares `migrations/004-payroll-garnishment-remittance.sql`
+  in `oshal-app.yaml`.
+
+- **Overpayment repayments across tax years ([backlog item 6](BACKLOG.md)).** Version 2.4.8 adds
+  **Pay & file → Overpayment repayments & Form W-2c** backed by forced-RLS `payroll_repayments`
+  (`migrations/005-payroll-repayments.sql`). Same-year repayments collect net wages and reduce current-year
+  W-2 Boxes 1–6 directly; prior-year repayments respect constructive receipt under IRS Publication 15 § 13
+  by holding **Box 1 and Box 2 strictly unchanged**, adjusting **Boxes 3–6** on a Form W-2c worksheet
+  (`GET /repayments/:id/w2c`), tracking the written employee FICA statement (`26 CFR 31.6413(a)-1`), and
+  producing an IRC § 1341 claim-of-right repayment receipt.
+
+- **PTO/sick leave accrual ledger and 1099-NEC contractor payments ([backlog item 9](BACKLOG.md)).**
+  Version 2.4.9 adds **Reports → PTO & sick leave accrual ledger** (`payroll_leave_policies`,
+  `payroll_leave_ledger`) with per-hour or per-period accrual rules, annual and carryover balance caps,
+  idempotent carry-forward from paid runs (`POST /leave/sync-run/:runId`), manual accrual/usage/adjustment
+  entries, and synchronized employee balances; plus **Pay & file → Contractor 1099-NEC payments & annual
+  worksheet** (`payroll_contractor_payments`, `migrations/006-payroll-leave-and-contractors.sql`) enforcing
+  the `1099` worker-class gate, `$600` Box 1 reporting threshold (`26 U.S.C. § 6041A`), Box 4 backup
+  withholding (`26 U.S.C. § 3406`), payment-card 1099-K exclusion (`26 U.S.C. § 6050W`), W-9 readiness
+  warnings, immutable voiding, and formula-safe CSV copy.
+
+- **Employer 401(k) match, benefit premiums & workers' compensation ([backlog item 9](BACKLOG.md)).**
+  Version 2.4.10 closes Item 9 by adding forced-RLS `payroll_employer_benefit_plans`
+  (`migrations/007-payroll-employer-benefits.sql`) and **Reports → Employer benefits, 401(k) match &
+  workers' comp** (`GET /reports/employer-benefits`, confirm-gated `POST/DELETE /employer-benefits/plans`)
+  computing two-tier employer 401(k) matching (`26 U.S.C. § 401(k)(12)(B)`), per-period employer benefit
+  premiums, and NCCI workers' compensation class-code audit schedules (`NCCI Basic Manual Rule 2-C-2`
+  overtime half-time premium exclusion and experience mod) with formula-safe CSV copy.
+
+- **Local, county, city, SDI & PFML withholding ([backlog item 2](BACKLOG.md)).** Version 2.4.19 adds
+  `src-routes/payroll-local-tax.ts` and `migrations/008-payroll-local-taxes.sql` (persisting per-employee
+  `local_jurisdictions` and per-line `local_tax_cents`/`local_tax_breakdown`, negated on void runs and
+  deducted from CCPA disposable earnings and net pay). Ships **30 primary-source verified 2026
+  jurisdictions** covering all 11 mandatory US SDI/PFML/LTC programs (`CA_SDI`, `NY_DBL`, `NY_PFL`,
+  `NJ_TDI`, `NJ_FLI`, `WA_PFML`, `WA_CARES`, `MA_PFML`, `CT_PFML`, `OR_PFML`, `CO_FAMLI`) plus 19 major
+  local/county/city income taxes across `NY` (NYC Method II, Yonkers), `MD` (5 major counties), `IN`
+  (Marion, Allen, Lake, Hamilton), `PA` (Philadelphia with July 1, 2026 rate switch), `MI` (Detroit),
+  and `OH` (Columbus, Cleveland, Cincinnati), with YTD wage-base/annual-cap enforcement, non-silent
+  warnings for unmodelled jurisdictions, `GET /local-taxes`, `POST /local-taxes/preview`, Employee wizard
+  jurisdiction picker, and **Reports → Local, SDI & PFML tax tables & preview**.
 
 ## AI Test Lab registration
 
@@ -290,6 +365,18 @@ Payroll vectors use synthetic identities and versioned tax/calendar tables. Arti
 Payroll 2.3.3 loads the shared theme bootstrap (`/shared/ui/css/surface-themes.css` + `/shared/ui/js/surface-theme.js`) in `tools/payroll.html` and derives its palette from the framework tokens with the previous colors as fallbacks, so the surface follows the operator's chosen cockpit or experience skin whether embedded or opened standalone. No route, data or permission change.
 
 Payroll 2.3.5 runs the lazy schema bootstrap (`ensurePayrollSchema`, called by every guarded route) under a package-owned Postgres advisory lock, `PAYROLL_SCHEMA_LOCK_KEY` = 47120123 in `src-routes/payroll-schema.ts`, outside the kernel's own `SCHEMA_LOCK_KEYS` block. Before it, the parallel first reads of a fresh database each ran the same `CREATE TABLE IF NOT EXISTS`, which Postgres does not make race-safe: the loser failed with a duplicate key on `pg_type_typname_nsp_index` and its request returned 500. The kernel now applies the statements in one transaction behind the lock, so concurrent bootstraps run one at a time. [tests/payroll-schema-lock.test.mjs](tests/payroll-schema-lock.test.mjs) fails if the key is removed or changed; it asserts the call on the compiled module and does not contact a database.
+
+### Employee self-service — 2.4.22 (item 5 in [BACKLOG.md](BACKLOG.md))
+
+Payroll 2.4.22 closes item 5 in [BACKLOG.md](BACKLOG.md) with isolated per-employee self-service backed by `migrations/009-payroll-self-service.sql` (`ENABLE + FORCE ROW LEVEL SECURITY` with separated `FOR SELECT` vs. employer-only write policies across `payroll_self_service_grants`, `payroll_self_service_stubs`, and `payroll_self_service_w2`). Employers invite, sync, or revoke employees under **Employees → Employee self-service** (428 confirm-gated `POST /self-service/grants` and `DELETE /self-service/grants/:grantId`), publishing strictly secret-scrubbed pay stubs and masked-SSN W-2 snapshots automatically on run approve and void. Pure invited employee accounts receive `403 employee_self_service_only` on every company-level route and open directly into a read-only **My pay stubs & W-2** portal (`GET /my/profile`, `/my/stubs`, `/my/stubs/:stubId`, `/my/w2`), proven by `tests/payroll-self-service.test.mjs` and `tests/payroll-self-service-browser.mjs`.
+
+### Statutory garnishment priority waterfall & itemized stubs — 2.4.23 (item 7 in [BACKLOG.md](BACKLOG.md))
+
+Payroll 2.4.23 adds `src-routes/payroll-garnish-waterfall.ts` (`explainGarnishmentWaterfall`, `formatStubGarnishments`) and `POST /employees/:id/orders/preview` so employers can preview exact statutory priority execution order (`15 U.S.C. § 1673`, `29 CFR § 870.11`, `31 CFR § 285.11(i)`, `42 U.S.C. § 666(b)(7)`, `26 U.S.C. § 6334(a)(8)`, IRS Pub 1494 Rev. 12-2025), cumulative ceiling headroom, per-order arrears shortfalls, and any `409` approval refusals directly inside **Employees → Garnishment orders** before running payroll. `GET /stub/:runId/:employeeId`, `GET /runs/:id`, and published employee self-service stubs now return itemized per-order garnishment breakdowns (payee, case number, withheld, capped/arrears status) alongside local/SDI/PFML taxes, proven by `tests/payroll-garnish-waterfall.test.mjs` and `tests/payroll-garnish-waterfall-browser.mjs`.
+
+### Annual employer tax reconciliation — 2.4.27 (item 16 in [BACKLOG.md](BACKLOG.md))
+
+Payroll 2.4.27 adds `src-routes/payroll-annual-reconciliation.ts`, `GET /forms/annual-reconciliation`, native `GET`/`HEAD` `GET /forms/annual-reconciliation/csv` (`Content-Disposition: attachment`, formula-injection-safe CSV), and the zero-`innerHTML` **Pay & file → Tax forms → Annual reconciliation** workbench. It reconciles all four quarters of Form 941 against Form W-3 Boxes 1–7 under IRS/SSA Combined Annual Wage Reporting (IRS Pub. 15 § 12), ties out Form 940 FUTA including Schedule A credit reduction, rolls up every active US jurisdiction across all 51 states & DC with per-employee YTD carry-forward wage bases and recorded filing confirmation counts, flags any unassigned/territory work state rather than silently dropping wages, and aligns multi-state quarterly SQL queries cleanly to `payroll_employees.state_code`. Proven by `tests/payroll-annual-reconciliation.test.mjs` and `tests/payroll-annual-reconciliation-browser.mjs`.
 
 <!-- oshal-rating:start -->
 ## Models and requirements

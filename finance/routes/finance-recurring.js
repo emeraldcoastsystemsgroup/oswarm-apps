@@ -13,8 +13,9 @@ const finance_ledger_store_1 = require("./finance-ledger-store");
 const finance_day_model_1 = require("./finance-day-model");
 const finance_day_kit_1 = require("./finance-day-kit");
 const finance_bills_1 = require("./finance-bills");
+const finance_export_csv_1 = require("./finance-export-csv");
 /** How many months of transactions the repeating payments are worked out from. */
-exports.RECURRING_MONTHS = 7;
+exports.RECURRING_MONTHS = 14;
 /** Charges a year, by how often a payment repeats. */
 exports.PER_YEAR = Object.freeze({ weekly: 52, 'every-two-weeks': 26, monthly: 12, quarterly: 4, yearly: 1 });
 /** The answers a person can give. */
@@ -82,6 +83,24 @@ function totals(list, reviews, today) {
     const asOf = counted.map((s) => s.last.date).sort().slice(-1)[0] || today, label = 'Worked out from your transactions';
     return { monthly: (0, finance_ledger_store_1.figure)(Math.round(yearly / 12), currency, label, 'derived', asOf, 'estimate'), yearly: (0, finance_ledger_store_1.figure)(yearly, currency, label, 'derived', asOf, 'estimate') };
 }
+/** Estimated monthly and annual savings for payments marked to cancel (null when empty or mixed currencies). */
+function cancelSavings(list, reviews, today) {
+    const marked = list.filter((s) => exports.PER_YEAR[s.cadence] && reviews.get(s.key)?.answer === 'cancel');
+    if (!marked.length)
+        return null;
+    const currencies = new Set(marked.map((s) => s.last.currency).filter(Boolean));
+    if (currencies.size !== 1)
+        return null;
+    const currency = [...currencies][0];
+    const yearly = marked.reduce((sum, s) => sum + s.amountCents * exports.PER_YEAR[s.cadence], 0);
+    const asOf = marked.map((s) => s.last.date).sort().slice(-1)[0] || today;
+    const label = 'Estimated savings if you cancel marked payments';
+    return {
+        count: marked.length,
+        monthly: (0, finance_ledger_store_1.figure)(Math.round(yearly / 12), currency, label, 'derived', asOf, 'estimate'),
+        yearly: (0, finance_ledger_store_1.figure)(yearly, currency, label, 'derived', asOf, 'estimate'),
+    };
+}
 /**
  * @description Every repeating payment in the person's own records, with their answers and the totals.
  * @param db - The pool.
@@ -94,7 +113,15 @@ async function readRecurring(db, sub, bookId, today) {
     const list = await repeating(db, sub, bookId, today), reviews = new Map((await listReviews(db, sub, bookId)).map((r) => [r.seriesKey, r]));
     const bills = await (0, finance_bills_1.listBills)(db, sub, bookId);
     const items = list.map((s) => itemOf(sub, bookId, s, reviews.get(s.key), bills));
-    return { book: bookId, asOf: today, items, toReview: items.filter((i) => !i.review).length, totals: totals(list, reviews, today), note: exports.RECURRING_NOTE };
+    return {
+        book: bookId,
+        asOf: today,
+        items,
+        toReview: items.filter((i) => !i.review).length,
+        totals: totals(list, reviews, today),
+        cancelSavings: cancelSavings(list, reviews, today),
+        note: exports.RECURRING_NOTE,
+    };
 }
 /** The repeating payment an id names, or a refusal in words. */
 async function needSeries(db, sub, bookId, today, seriesId) {
@@ -158,6 +185,33 @@ function createFinanceRecurringRoutes(ctx) {
     const db = ctx.pool;
     /** GET / — every repeating payment with what it costs a year, the person's answers and the totals. */
     router.get('/', (0, finance_day_kit_1.route)('recurring', (sub, req) => readRecurring(db, sub, (0, finance_day_kit_1.bookOf)(req), (0, finance_day_kit_1.dayOf)(req))));
+    /** GET /export.csv — formula-safe RFC 4180 CSV download of the caller's repeating payments. */
+    router.get('/export.csv', async (req, res) => {
+        const sub = (0, finance_day_kit_1.callerSub)(req);
+        if (!sub) {
+            res.status(401).json({ error: 'not_authenticated' });
+            return;
+        }
+        try {
+            const bookId = (0, finance_day_kit_1.bookOf)(req), today = (0, finance_day_kit_1.dayOf)(req);
+            const data = await readRecurring(db, sub, bookId, today);
+            const items = Array.isArray(data.items) ? data.items : [];
+            const slug = bookId.replace(/[^a-z0-9_-]/gi, '') || 'home';
+            res.setHeader('Cache-Control', 'private, no-store');
+            res.setHeader('X-Content-Type-Options', 'nosniff');
+            res.setHeader('X-Export-Count', String(items.length));
+            res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+            res.setHeader('Content-Disposition', `attachment; filename="finance-recurring-${slug}-${today}.csv"`);
+            res.send((0, finance_export_csv_1.recurringToCsv)(items));
+        }
+        catch (err) {
+            if (err instanceof finance_ledger_store_1.LedgerRefusal) {
+                res.status(err.status).json({ error: err.code, message: err.message });
+                return;
+            }
+            res.status(500).json({ error: 'finance_unavailable', message: 'Finance could not export your repeating payments just now. Try again.' });
+        }
+    });
     /** POST /:seriesId/answer — Keep, Track as a bill (confirm: true) or Mark to cancel. Nothing is cancelled. */
     router.post('/:seriesId/answer', (0, finance_day_kit_1.route)('recurring.answer', (sub, req) => answerSeries(db, sub, (0, finance_day_kit_1.bookOf)(req), String(req.params.seriesId), (0, finance_day_kit_1.bodyOf)(req), (0, finance_day_kit_1.dayOf)(req))));
     /** POST /:seriesId/clear — take the answer back, so the payment is reviewed again. */
@@ -171,4 +225,3 @@ function createFinanceRecurringRoutes(ctx) {
     }));
     return router;
 }
-//# sourceMappingURL=finance-recurring.js.map

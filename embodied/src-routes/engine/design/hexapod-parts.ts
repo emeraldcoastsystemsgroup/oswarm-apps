@@ -8,9 +8,15 @@ import { CONTINUOUS_FRACTION, type ServoSpec } from './servos';
 /** @description Which link a printed part moves with: the body, one of the three leg links, or the jump module. */
 export type HexapodLink = 'body' | 'coxa' | 'femur' | 'tibia' | 'jump';
 
-/** @description A hexapod printed part: the drone's PrintedPart shape plus the link it rides on and, for the jump module, the option it belongs to. */
+/** @description A hexapod printed part: the drone's PrintedPart shape plus the link it rides on, explicit print settings (orientation, layer height, supports), and, for the jump module, the option it belongs to. */
 export interface HexapodPrintedPart extends PrintedPart {
   link: HexapodLink;
+  /** Bed orientation for slicing, matching the part's print notes. */
+  orientation: string;
+  /** Target FDM layer height in millimetres. */
+  layerHeightMm: number;
+  /** Whether slicing requires bed/bridge supports in this orientation. */
+  supports: boolean;
   /** Present only for parts that exist under one jump option; absent for the base machine. */
   option?: JumpOption;
 }
@@ -120,9 +126,11 @@ export const boxCm3 = (x: number, y: number, z: number): number => (x * y * z) /
  * @param o - Identity, link, material, print notes, the program, the net volume (cm³) and the fill.
  * @returns The part.
  */
-export function printed(o: { id: string; name: string; qty: number; material: string; printNotes: string; link: HexapodLink; option?: JumpOption; cad: CadProgram; netCm3: number; fill: number }): HexapodPrintedPart {
+export function printed(o: { id: string; name: string; qty: number; material: string; orientation: string; layerHeightMm: number; supports: boolean; printNotes: string; link: HexapodLink; option?: JumpOption; cad: CadProgram; netCm3: number; fill: number }): HexapodPrintedPart {
   return {
-    id: o.id, name: o.name, qty: o.qty, material: o.material, printNotes: o.printNotes,
+    id: o.id, name: o.name, qty: o.qty, material: o.material,
+    orientation: o.orientation, layerHeightMm: o.layerHeightMm, supports: o.supports,
+    printNotes: o.printNotes,
     massEachG: Math.max(1, printedMassG(o.netCm3, o.fill)), link: o.link, ...(o.option ? { option: o.option } : {}), cad: o.cad,
   };
 }
@@ -229,6 +237,7 @@ export function coxaBracket(l: HexapodLayout, s: ServoSpec): HexapodPrintedPart 
   const ribs = 2 * boxCm3(10, 2 * strapInner, WALL_MM);
   return printed({
     id: 'coxa-bracket', name: 'Coxa bracket (C around the body, femur servo straps)', qty: 6, material: 'PETG', link: 'coxa',
+    orientation: 'arms down on one face', layerHeightMm: 0.2, supports: true,
     printNotes: 'arms down on one face, 6 walls, solid; the femur servo drops between the straps from above and is held by the femur\'s own root bosses and a zip tie through the window lightening. Nothing of the bracket stands above or below the femur axis beyond the straps, so the femur swings through horizontal to the other side: inverted, the same leg.',
     cad: { base: { kind: 'box', sizeX, sizeY, sizeZ }, features }, netCm3: arms + posts + straps + ribs, fill: WALL_FILL,
   });
@@ -272,6 +281,7 @@ export function femur(l: HexapodLayout, s: ServoSpec): HexapodPrintedPart {
   const cradle = boxCm3(cradleOut - cradleIn, 2 * cradleHalfY, sizeZ) - boxCm3(pocket[0], pocket[1], sizeZ - WALL_MM) - boxCm3(30, 20, WALL_MM) - 2 * cylinderCm3(ROOT_WINDOW_MM, WALL_MM);
   return printed({
     id: 'femur', name: 'Femur (root cheeks, tibia servo cradle at the knee)', qty: 6, material: 'PETG', link: 'femur',
+    orientation: 'on its side (a cheek on the bed)', layerHeightMm: 0.2, supports: true,
     printNotes: 'on its side (a cheek on the bed), 6 walls, 20 % gyroid in the cradle walls; the tibia servo drops into the knee cradle from the +z face',
     cad: { base: { kind: 'box', sizeX, sizeY, sizeZ }, features }, netCm3: cheeks + cradle + rootPivotCm3(s, inner), fill: WALL_FILL,
   });
@@ -322,6 +332,7 @@ export function tibia(l: HexapodLayout, s: ServoSpec): HexapodPrintedPart {
   const shaft = boxCm3(shaftEnd - SHAFT_START_MM, TIBIA_SHAFT_W, TIBIA_SHAFT_D) - boxCm3(hollowLen, TIBIA_SHAFT_W - 2 * WALL_MM, TIBIA_SHAFT_D - 2 * WALL_MM) + cylinderCm3(PEG_MM, FOOT_CAP_MM / 2);
   return printed({
     id: 'tibia', name: 'Tibia (symmetric shaft, foot peg)', qty: 6, material: 'PETG', link: 'tibia',
+    orientation: 'on its side', layerHeightMm: 0.2, supports: true,
     printNotes: 'on its side, 6 walls, 20 % gyroid; symmetric about its axis, so the foot is the same foot when the leg is swung to the other side',
     cad: { base: { kind: 'box', sizeX, sizeY, sizeZ }, features }, netCm3: cheeks + shaft + rootPivotCm3(s, inner), fill: WALL_FILL,
   });
@@ -336,6 +347,7 @@ export function foot(l: HexapodLayout): HexapodPrintedPart {
   const d = 2 * l.footRadiusMm;
   return printed({
     id: 'foot', name: 'Foot cap', qty: 6, material: 'TPU 95A', link: 'tibia',
+    orientation: 'bore up', layerHeightMm: 0.2, supports: false,
     printNotes: 'bore up, 100 % infill; press on the tibia peg with a drop of CA',
     cad: { base: { kind: 'cylinder', diameter: d, height: FOOT_CAP_MM }, features: [
       hole('bore', 'z', [0, 0, 0], PEG_MM + 0.4, 'the tibia peg', FOOT_CAP_MM / 2),
@@ -389,6 +401,7 @@ function springHousing(l: HexapodLayout, spring: JumpSpringSpec, option: JumpOpt
   const bolts = [90, 210, 330].map((deg, i) => hole(`bolt-${i}`, 'z', [HOUSING_BOLT_RADIUS_MM * Math.cos((deg * Math.PI) / 180), HOUSING_BOLT_RADIUS_MM * Math.sin((deg * Math.PI) / 180), 0], M3_MM, 'to the plates, through both flanges'));
   return printed({
     id: 'spring-housing', name: 'Spring housing (through both plates, flanged on their inner faces)', qty: 1, material: 'PETG', link: 'jump', option,
+    orientation: 'upright', layerHeightMm: 0.2, supports: true,
     printNotes: 'upright, 6 walls, solid; the tube passes through the plates\' housing holes and each flange bolts to a plate from inside the gap',
     cad: { base: { kind: 'cylinder', diameter: HOUSING_OD_MM, height: g.housingLengthMm }, features: [
       { id: 'flange-low', type: 'boss', params: { diameter: flangeD, height: FLANGE_MM, axis: 'z', x: 0, y: 0, from: housingMid - l.plateGapMm / 2 }, label: 'flange on one plate\'s inner face' },
@@ -405,6 +418,7 @@ function piston(l: HexapodLayout, spring: JumpSpringSpec, option: JumpOption): H
   const g = jumpGeometry(l, spring);
   return printed({
     id: 'piston', name: 'Piston (double-ended rod with the spring collar)', qty: 1, material: 'PETG (or an 8 mm carbon tube with printed ends)', link: 'jump', option,
+    orientation: 'on its side', layerHeightMm: 0.2, supports: true,
     printNotes: 'on its side, solid; the collar is both springs\' seat and what the latch holds',
     cad: { base: { kind: 'cylinder', diameter: PISTON_ROD_MM, height: g.rodLengthMm }, features: [
       { id: 'collar', type: 'boss', params: { diameter: HOUSING_BORE_MM - 1, height: 6, axis: 'z', x: 0, y: 0, from: g.rodLengthMm / 2 - 3 }, label: 'spring seat and latch collar' },
@@ -420,6 +434,7 @@ function windingDrum(s: ServoSpec, spring: JumpSpringSpec, option: JumpOption): 
   const cordRadius = windDrumRadiusMm(s, spring);
   return printed({
     id: 'cam', name: 'Winding drum on the wind servo horn', qty: 1, material: 'PETG', link: 'jump', option,
+    orientation: 'flange down', layerHeightMm: 0.16, supports: false,
     printNotes: 'flange down, solid; the cord radius is what the servo\'s continuous torque winds the spring at full stroke with',
     cad: { base: { kind: 'cylinder', diameter: s.hornDiscMm + 12, height: 3 }, features: [
       { id: 'drum', type: 'boss', params: { diameter: 2 * cordRadius, height: 10, axis: 'z', x: 0, y: 0, from: 3 }, label: `cord drum, radius ${cordRadius} mm` },
@@ -435,6 +450,7 @@ function windingDrum(s: ServoSpec, spring: JumpSpringSpec, option: JumpOption): 
 function latchPawl(option: JumpOption): HexapodPrintedPart {
   return printed({
     id: 'latch', name: 'Latch pawl', qty: 1, material: 'PETG', link: 'jump', option,
+    orientation: 'flat', layerHeightMm: 0.16, supports: false,
     printNotes: 'flat, solid; pivots on an M3, tripped by the wind servo past its detent',
     cad: { base: { kind: 'box', sizeX: 30, sizeY: 10, sizeZ: 6 }, features: [
       hole('pivot', 'z', [-11, 0, 0], M3_MM, 'pivot'),
@@ -449,6 +465,7 @@ function latchPawl(option: JumpOption): HexapodPrintedPart {
 function pistonFoot(option: JumpOption): HexapodPrintedPart {
   return printed({
     id: 'piston-foot', name: 'Piston foot', qty: 2, material: 'TPU 95A', link: 'jump', option,
+    orientation: 'bore up', layerHeightMm: 0.2, supports: false,
     printNotes: 'bore up, 100 % infill; one on each end of the rod',
     cad: { base: { kind: 'cylinder', diameter: 20, height: 14 }, features: [
       hole('bore', 'z', [0, 0, 0], PISTON_ROD_MM + 0.4, 'the rod end', 8),

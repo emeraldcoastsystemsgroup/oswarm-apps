@@ -165,6 +165,18 @@ download their original file and use **Open a file** rather than regenerating th
 
 
 
+### Excel lookup/multi-criteria formulas (40 functions) and reviewed CSV import — 2.20.28
+
+AI Office 2.20.28 expands the bounded no-eval Excel workbook calculator (`tools/office/formulas.mjs` + `tools/office/formula-lookups.mjs`) from 30 to 40 functions by adding `VLOOKUP`, `HLOOKUP`, `INDEX`, `MATCH`, `AVERAGEIF`, `SUMIFS`, `COUNTIFS`, `SUBSTITUTE`, `FIND`, and `TEXTJOIN`, and adds reviewed RFC-4180 CSV workbook import (`routes/office-editor/csv.mjs`, `importers.mjs`, `store.mjs`, `tools/office/editor.html`, `tools/office/files.mjs`) over the existing `/import/inspect` and `/import` endpoints (retaining the exact original `.csv` file, neutralizing untrusted leading-`=` cells to literal text with explicit conversion findings, and rejecting binary/invalid-UTF-8/oversized inputs without widening `authorization.yaml` bindings). Proven by `tests/office/workbook-lookups-csv-import.test.mjs` and `tests/office/workbook-lookups-csv-import-browser.test.mjs` at `1440x900` and `412x915`.
+
+### Excel workbook formulas (30 functions) and formula-safe CSV export — 2.20.27
+
+AI Office 2.20.27 expands the bounded Excel workbook formula engine (`tools/office/formulas.mjs`) from 12 to 30 functions (`IFERROR`, `SUMIF`, `COUNTIF`, `MEDIAN`, `INT`, `MOD`, `SQRT`, `POWER`, `ROUNDUP`, `ROUNDDOWN`, `LEN`, `LEFT`, `RIGHT`, `MID`, `TRIM`, `UPPER`, `LOWER`, and `CONCAT` alongside the original 12) and adds evaluated, spreadsheet-injection-safe RFC-4180 CSV export (`routes/office-editor/csv.mjs`) for Excel workbooks through the existing permission-guarded export routes (`GET /api/presentations/editor/documents/:id/export?revision=N&format=csv&sheet=...` and `/revisions/:revision/content?format=csv`), the **Export → CSV (.csv)** button for workbooks (`tools/office/design.mjs`, hidden on Word and PowerPoint), and `office-export-document` (`format: "csv"`). Proven by `tests/office/workbook-formulas-csv.test.mjs` and `tests/office/workbook-csv-browser.test.mjs` at `1440x900` and `412x915`.
+
+### Full-screen slide presenter mode — 2.20.26 (`CREATE-TOOL-PRESENTATIONS-10`)
+
+AI Office 2.20.26 adds full-screen Presenter Mode (`tools/office/present-ui.mjs`) for PowerPoint presentations, reachable from **Present** on desktop, **Present slideshow** in the Document and More menus, or directly via `?document=<id>&present=1&slide=<n>`. It renders a scaled read-only slide stage with keyboard navigation (`ArrowLeft`/`ArrowRight`/`Home`/`End`/`N`/`Escape`), horizontal touch swipe on phones, a collapsible **Speaker notes** drawer with an **Up next** slide preview, and a pause/reset elapsed timer without mutating document state. The read-only concierge tool `office-present-deck` (`GET /api/presentations/editor/documents/:id/present`, bound under existing `[document.view, document.read]`) returns the validated slide count, speaker-notes flags, and `presentUrl` link while refusing Word and Excel documents. Proven by `tests/office/presenter-mode.test.mjs` and `tests/office/presenter-mode-browser.test.mjs` at `1440x900` and `412x915`.
+
 ### A page that frames the editor (2.20.4, 2.20.6)
 
 A page that frames `/api/presentations/editor/app` may own two things on its screen. With `?assistant=host` the page's

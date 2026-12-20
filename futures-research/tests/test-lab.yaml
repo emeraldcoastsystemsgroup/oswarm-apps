@@ -47,7 +47,7 @@ cases:
     level: browser
     runner: { kind: node-test, scope: package, files: [tests/futures-research-surface.test.cjs] }
     expected:
-      - Unauthenticated GETs to /overview, /home-summary, and /app return 401 with Cache-Control no-store.
+      - Unauthenticated GETs to /overview, /home-summary, and /app return 401 with Cache-Control private, no-store.
       - Authenticated renders at 412x915 and 1440x900 wear light-blue, paint opaque cards with >=44px controls, do not overflow horizontally, and show honest empty and populated study/review/forward states.
     prerequisites: [runner:node-test, browser:chromium]
     sideEffects: none
@@ -56,4 +56,21 @@ cases:
       fixtures: [tests/futures-research-surface.test.cjs]
       cleanup: Loopback Express servers and headless Chromium contexts are closed in finally blocks.
     limits: { timeoutMs: 45000 }
+    installation: never
+  - id: filter-and-export
+    name: Research queue filter, native CSV/JSON export, and interactive Chromium proof
+    purpose: Verify /overview status and search filters, GET and HEAD /export native CSV/JSON attachments with spreadsheet formula neutralization and fail-closed auth/validation, and interactive root/status/search filtering and downloads in Chromium at 1440x900 and 412x915.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/filter-and-export.test.cjs] }
+    expected:
+      - GET and HEAD /overview and /export reject anonymous requests with 401, reject unknown or array query parameters and all 6 caller-override headers with 400, and return Cache-Control private, no-store with X-Content-Type-Options nosniff, X-Export-Count, and Content-Length.
+      - CSV export neutralizes leading spreadsheet formula characters (=, +, -, @) and JSON export emits schema oshal.futures-research.queue.v1 with research-only executionAuthorized=false metadata.
+      - Interactive root chips (with Arrow keyboard roving), queue status filter, search input (with Escape-to-clear), DOM-only summary chips, skip-link, Clear filters, and native CSV/JSON downloads work in Chromium at 1440x900 and 412x915 with >=44px touch targets and zero horizontal overflow.
+    prerequisites: [runner:node-test, browser:chromium]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures: [tests/filter-and-export.test.cjs]
+      cleanup: Loopback Express servers and headless Chromium contexts are closed in finally blocks.
+    limits: { timeoutMs: 60000 }
     installation: never

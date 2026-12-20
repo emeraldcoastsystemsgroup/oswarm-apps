@@ -6,6 +6,7 @@ exports.rosterIds = rosterIds;
 exports.chainOrderTo = chainOrderTo;
 exports.simulate = simulate;
 const chain_1 = require("./chain");
+const loss_model_1 = require("./loss-model");
 const node_policy_1 = require("./node-policy");
 const path_1 = require("./path");
 const spec_error_1 = require("./spec-error");
@@ -41,7 +42,8 @@ function validateScenario(input, plan) {
             throw new spec_error_1.SpecError(`events[${i}].drone`, `unknown drone "${drone}" (roster: ${[...roster].join(', ')})`);
         return { atS: (0, spec_error_1.numberIn)(ev.atS, `events[${i}].atS`, 0, durationS, 0), kind: 'fail', drone };
     });
-    return { durationS, dtS, sampleS, startDeployed, events: events.sort((a, b) => a.atS - b.atS) };
+    const lossModel = (0, loss_model_1.validateLossModel)(m.lossModel);
+    return { durationS, dtS, sampleS, startDeployed, events: events.sort((a, b) => a.atS - b.atS), ...(lossModel ? { lossModel } : {}) };
 }
 /**
  * @description The drone ids a plan carries: flying relays r1..rN, ground nodes g1..gK (placed, not flown), spares s1..sM, and the tip.
@@ -134,8 +136,9 @@ function linkPass(w) {
     let reachable = true;
     for (const d of members(w)) {
         const dist = (0, path_1.distance)((0, path_1.pointAt)(w.spec.path, prevS), (0, path_1.pointAt)(w.spec.path, d.s));
-        const margin = (0, chain_1.hopMarginDb)(w.spec, w.plan, dist);
-        const ok = dist <= w.plan.hardRangeM;
+        const margin = (0, chain_1.hopMarginDb)(w.spec, w.plan, dist, prevS, d.s);
+        const edgeM = (0, chain_1.hardRangeBetween)(w.spec, w.plan, prevS, d.s);
+        const ok = w.channel ? w.channel.deliver(prevId, d.id, margin) : dist <= edgeM;
         hops.push({ from: prevId, to: d.id, distanceM: round1(dist), marginDb: margin, ok });
         d.innerLinkOk = ok;
         reachable = reachable && ok;
@@ -195,7 +198,7 @@ function controllerTargets(w) {
         // on the pad; a ground node is in the chain the moment the chain reaches it.
         const inChain = list.filter((d) => d.reachable && d.s >= w.plan.hopM / 2).length + w.drones.filter((d) => d.role === 'ground' && d.state === 'active' && d.reachable).length;
         w.tipTargetS = (0, chain_1.allowedTipS)(w.spec, w.plan, inChain);
-        const elastic = ground.length ? (0, chain_1.elasticTargetsAround)(w.tipTargetS, k, ground) : (0, chain_1.elasticTargets)(w.tipTargetS, k);
+        const elastic = ground.length ? (0, chain_1.elasticTargetsAround)(w.tipTargetS, k, ground) : (0, chain_1.elasticTargetsForSpec)(w.spec, w.plan, w.tipTargetS, k);
         elastic.forEach((s, i) => targets.set(list[i].id, s));
         return targets;
     }
@@ -330,7 +333,10 @@ function motionPass(w, targets, dt) {
         const outerS = i + 1 < list.length && list[i + 1].innerLinkOk ? list[i + 1].s : null;
         const step = Math.max(-w.spec.cruiseMps * dt, Math.min(w.spec.cruiseMps * dt, target - d.s));
         const before = d.s;
-        d.s = (0, chain_1.guardMove)(d.s + step, innerS, outerS, w.plan.hardRangeM);
+        const guardRange = w.spec.legExponents
+            ? Math.min((0, chain_1.hardRangeBetween)(w.spec, w.plan, innerS, d.s), outerS !== null ? (0, chain_1.hardRangeBetween)(w.spec, w.plan, d.s, outerS) : Number.POSITIVE_INFINITY)
+            : w.plan.hardRangeM;
+        d.s = (0, chain_1.guardMove)(d.s + step, innerS, outerS, guardRange);
         d.moving = Math.abs(d.s - before) > 1e-6;
     });
 }
@@ -378,6 +384,7 @@ function accountPass(w, hops, dt) {
     if (!reach && w.awaitingGapDetect && w.outageStart !== null && w.t - w.outageStart >= knownWindowS(w)) {
         w.awaitingGapDetect = false;
         w.metrics.gapDetectedAtS.push(round1(w.t));
+        w.channel?.noteStaleness(w.metrics.failures);
         log(w, 'gap-detected', 'controller: the tip is stale — chain broken');
     }
     if (reach && w.outageStart !== null) {
@@ -436,12 +443,14 @@ function simulate(spec, plan, scenario) {
         spec, plan, drones: initDrones(spec, plan, scenario), t: 0, events: [], frames: [], tipTargetS: scenario.startDeployed ? plan.pathLengthM : 0, lastLaunchS: -LAUNCH_INTERVAL_S,
         outageStart: null, awaitingRestore: false, awaitingGapDetect: false,
         metrics: { durationS: scenario.durationS, tipReachableS: 0, tipOutageS: 0, outages: [], gapDetectedAtS: [], reconnectedAtS: [], restoredAtS: [], minHopMarginDb: null, sparesLaunched: 0, swaps: 0, forcedReturns: 0, landings: 0, failures: 0, longestOutageS: 0, tipBufferKB: 0, drainS: 0, verdict: 'held' },
+        channel: scenario.lossModel ? (0, loss_model_1.createLossChannel)(scenario.lossModel, spec.heartbeatS) : null,
     };
     const dt = scenario.dtS;
     let nextSample = 0;
     const steps = Math.round(scenario.durationS / dt);
     for (let step = 0; step <= steps; step += 1) {
         w.t = round3(step * dt);
+        w.channel?.beginTick(w.t);
         applyEvents(w, scenario, dt);
         const hops = linkPass(w);
         const targets = controllerTargets(w);
@@ -462,6 +471,8 @@ function simulate(spec, plan, scenario) {
     w.metrics.tipOutageS = round1(w.metrics.tipOutageS);
     storeAndForward(w);
     w.metrics.verdict = verdict(w);
+    if (w.channel)
+        w.metrics.loss = w.channel.snapshot();
     return { scenario, events: w.events, metrics: w.metrics, frames: w.frames, final: w.drones };
 }
 function round1(v) {

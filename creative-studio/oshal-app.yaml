@@ -15,7 +15,8 @@ description: "Edit and save story briefs and selectable storyboard scenes, with 
 scope: public
 ticketType: creative-story
 theme: amber
-version: 1.5.3
+version: 1.5.8
+runtime: process
 lastingStorage: true
 authorization:
   version: 1
@@ -105,6 +106,34 @@ tools:
       additionalProperties: false
     usageInstructions: Read the source-contract and source-read first. Use returned IDs and revision, copy requestKey from the just-read source-contract response for each exact edit intent, and retry an uncertain result with the identical requestKey and body. A conflict changes nothing; reread before proposing changes. The browser saves before assistant handoff and refreshes only when its draft is unchanged.
     routingTags: [creative, editing, storyboard, source]
+  - name: creative-studio-source-summary
+    displayName: Source Summary
+    type: api
+    category: creative
+    description: Return a credential-free summary of this owner's saved Creative Studio briefs and storyboard scenes with optional aspectRatio and text filtering.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/creative-studio/source-projects/summary
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        aspectRatio:
+          type: string
+          enum: ['16:9', '9:16', '1:1', '4:5']
+        q:
+          type: string
+          minLength: 1
+          maxLength: 128
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 64
+      required: []
+      additionalProperties: false
+    usageInstructions: Summarize saved source briefs, scene counts, durations, and aspect-ratio distributions without reading each project individually.
+    routingTags: [creative, editing, storyboard, source, summary]
   - name: creative-studio-source-contract
     displayName: Source Contract
     type: api
@@ -204,6 +233,25 @@ tools:
           type: string
           enum: ["16:9", "9:16", "1:1"]
           description: "Optional video aspect shape: 16:9, 9:16, or 1:1."
+        voice:
+          type: string
+          enum: ["narrator-warm", "storyteller-bright", "calm-classic", "playful-kid"]
+          description: "Optional narration voice preset."
+        captions:
+          type: string
+          enum: ["off", "standard", "bold-highlight", "top-banner"]
+          description: "Optional caption style (off, standard, bold-highlight, top-banner)."
+        music:
+          type: string
+          enum: ["none", "gentle-adventure", "whimsical-piano", "cozy-lullaby", "upbeat-wonder"]
+          description: "Optional background music track."
+        language:
+          type: string
+          enum: ["en", "es", "fr", "de", "pt", "it", "ja"]
+          description: "Optional narration and caption language code."
+        reviewBeforeRender:
+          type: boolean
+          description: "Optional: when true, stages editable storyboard scenes for review and approval without spending render quota."
         recordOnly:
           type: boolean
           description: "Optional: when true, records the next story as a storyboard draft even if no Vids worker is online."
@@ -270,14 +318,137 @@ tools:
           type: string
           enum: ["16:9", "9:16", "1:1"]
           description: "Video aspect shape: 16:9, 9:16, or 1:1."
+        voice:
+          type: string
+          enum: ["narrator-warm", "storyteller-bright", "calm-classic", "playful-kid"]
+          description: "Optional narration voice preset."
+        captions:
+          type: string
+          enum: ["off", "standard", "bold-highlight", "top-banner"]
+          description: "Optional caption style (off, standard, bold-highlight, top-banner)."
+        music:
+          type: string
+          enum: ["none", "gentle-adventure", "whimsical-piano", "cozy-lullaby", "upbeat-wonder"]
+          description: "Optional background music track."
+        language:
+          type: string
+          enum: ["en", "es", "fr", "de", "pt", "it", "ja"]
+          description: "Optional narration and caption language code."
+        reviewBeforeRender:
+          type: boolean
+          description: "Optional: when true, stages editable storyboard scenes for review and approval without dispatching to the render worker."
       required: []
       additionalProperties: false
     usageInstructions: >-
       Call creative-studio-library first when choosing from the library, then call
       creative_produce with story (slug or title) or with custom title, script,
-      sceneCount (1..12), and shape (16:9, 9:16, or 1:1). Never claim a finished video
-      rendered when status is awaiting_worker.
+      sceneCount (1..12), shape (16:9, 9:16, or 1:1), and optional voice, captions,
+      music, language, and reviewBeforeRender. Set reviewBeforeRender: true when
+      the person wants to inspect or edit scenes before any render spends quota,
+      then call creative_approve_story after review. Never claim a finished video
+      rendered when status is awaiting_worker or draft_recorded.
     routingTags: [creative, story, video]
+    tags: [creative-studio, route-backed, approval-required]
+
+  - name: creative_approve_story
+    displayName: Approve staged story for rendering
+    cardText: Approves the reviewed storyboard scenes and queues the story for rendering with the chosen voice, captions, music, and language.
+    type: api
+    category: creative
+    description: >-
+      Approve a staged Creative Studio story draft (after inspecting or editing its
+      scenes) and dispatch it to an online Vids render worker, or record it as
+      awaiting_worker when no worker is online. Accepts optional updated scenes,
+      title, script, voice, captions, music, and language. Held for approval.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/creative-studio/stories/jobs/{input.id}/approve
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+          description: "Owned staged story job UUID from creative_produce or creative_list."
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: "Optional updated story title."
+        script:
+          type: string
+          minLength: 1
+          maxLength: 4000
+          description: "Optional updated narration script."
+        scenes:
+          type: array
+          minItems: 1
+          maxItems: 12
+          items:
+            type: object
+            properties:
+              id: {type: string, minLength: 36, maxLength: 36}
+              title: {type: string, minLength: 1, maxLength: 120}
+              text: {type: string, minLength: 0, maxLength: 2000}
+              duration: {type: integer, minimum: 1, maximum: 120}
+            required: [title, text]
+            additionalProperties: false
+          description: "Optional edited scene list to save before dispatching."
+        voice:
+          type: string
+          enum: ["narrator-warm", "storyteller-bright", "calm-classic", "playful-kid"]
+        captions:
+          type: string
+          enum: ["off", "standard", "bold-highlight", "top-banner"]
+        music:
+          type: string
+          enum: ["none", "gentle-adventure", "whimsical-piano", "cozy-lullaby", "upbeat-wonder"]
+        language:
+          type: string
+          enum: ["en", "es", "fr", "de", "pt", "it", "ja"]
+      required: [id]
+      additionalProperties: false
+    usageInstructions: >-
+      Use after creative_produce or creative_produce_next staged a story with
+      reviewBeforeRender: true and the person reviewed or edited its scenes. Pass
+      the staged job UUID and any final scene/option updates; report queued vs
+      awaiting_worker honestly.
+    routingTags: [creative, story, approve, review]
+    tags: [creative-studio, route-backed, approval-required]
+
+  - name: creative_prepare_video_edit
+    displayName: Prepare story for Video Studio editing
+    cardText: Prepares a 30 fps story clip with separate per-scene timeline ranges and editable captions for Video Studio.
+    type: api
+    category: creative
+    description: >-
+      Prepare an owned Creative Studio story job for editing in Video Studio by
+      rendering a 30 fps H.264/AAC MP4 clip (without baked captions when captions
+      are enabled) and returning exact per-scene clip segments and editable caption
+      cues. Held for approval.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/creative-studio/stories/jobs/{input.id}/video-package
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+          description: "Owned story job UUID from creative_list."
+      required: [id]
+      additionalProperties: false
+    usageInstructions: >-
+      Call after creative_list returns an owned story job UUID when the person wants
+      to open and edit the story in Video Studio with separate scene clips and
+      editable captions.
+    routingTags: [creative, story, video, edit]
     tags: [creative-studio, route-backed, approval-required]
 
   - name: creative_list

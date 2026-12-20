@@ -25,6 +25,13 @@ Requires core `experience`, `experience-roles`, and migration 185. Review named 
 
 The registered source checks run without deployment data. Source release does not claim installed acceptance.
 
+## 1.1.9 Hardening
+
+- Exported fail-closed `authorizeExperienceAccess` helper and tightened activation port checks in `routes/experience.js`.
+- Added `X-Content-Type-Options: nosniff` alongside `Cache-Control: private, no-store` on every declared `GET`/`HEAD` Orbit asset route.
+- Raised `<= 720px` phone interactive controls (`action`, `nav-button`, `filter-chip`, `suite-chip`, `quiet-link`, `segmented button`, `layout-picker`, `icon-button`, `pin-button`) to `>= 44px` touch targets with `16px` mobile inputs in `ui/full-swarm.css`.
+- Registered unit, HTTP header, catalog closure, and headless Chromium (`1440x900` & `412x915`) tests in `tests/test-lab.yaml`.
+
 <!-- oshal-rating:start -->
 ## Models and requirements
 

@@ -29,6 +29,7 @@ import type { AppContext } from '@/app/composition/app-context';
 import { getTrustedServiceUserSub, getCaller, isOperatorIdentity, hasValidServiceSecret } from '@/shared/middleware/authz';
 import { BotNodeClient, createRegistryEndpointResolver } from '@/features/agent-management';
 import { executeBotOrInline } from '@/app/routes/inline-bot-execution';
+import { registerPumpkinResponsesExportRoutes } from './pumpkin-responses-export';
 import {
   PumpkinPresetService,
   PumpkinResponseService,
@@ -665,6 +666,11 @@ export function createPumpkinRoutes(ctx: AppContext): Router {
   router.get('/responses', withSub(async (_req, res, sub) => {
     res.json({ responses: await responseSvc.list(sub) });
   }));
+  registerPumpkinResponsesExportRoutes(router, {
+    withSub,
+    listOwnerResponses: (sub) => responseSvc.list(sub),
+    resolveToolFile: (filename) => surfaceHtml(ctx.appPackageDir, filename),
+  });
   router.post('/responses', withSub(async (req, res, sub) => {
     const saved = await responseSvc.record(sub, { ...(req.body ?? {}), source: 'manual' });
     if (!saved) { res.status(400).json({ error: 'text required' }); return; }

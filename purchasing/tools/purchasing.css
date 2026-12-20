@@ -118,7 +118,7 @@ body { margin: 0; font-family: Inter, system-ui, -apple-system, Segoe UI, sans-s
   /* Prevent any overflow from wide fixed elements */
   .view { padding: 12px; }
   .primary { width: 100%; text-align: center; }
-  .list-head .primary { width: auto; }
+  .list-head .primary, .add-item .primary { width: auto; flex: 0 0 auto; }
 }
 
 @media (max-width: 480px) {

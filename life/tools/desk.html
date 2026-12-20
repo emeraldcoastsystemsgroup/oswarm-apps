@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en" data-theme="sakura" data-ds-category="collection" data-ds-first-action="tap">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Life Overview</title>
+<script>try{if(window.parent!==window)document.documentElement.setAttribute('data-framed','');}catch(_){document.documentElement.setAttribute('data-framed','');}</script>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css" />
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
+<script src="/shared/ui/js/surface-theme.js"></script>
+<link rel="stylesheet" href="/api/life/desk/desk.css" />
+</head>
+<body>
+<a class="life-skip" href="#lifeGrid">Skip to Life applications</a>
+<main class="life-wrap">
+  <header class="life-own-tab">
+    <a href="/cockpit/" target="_top">All apps</a>
+    <h1>Life</h1>
+  </header>
+  <section class="life-head">
+    <div>
+      <p class="life-kicker">Open Swarm · Life</p>
+      <h2>Everyday apps in one desk</h2>
+      <p class="life-sub">Each app keeps its own saved work and connection state on its own tab. Filter by what works right away or jump straight in.</p>
+    </div>
+    <div class="life-actions">
+      <a class="life-btn" id="lifeExportCsv" href="/api/life/desk/directory.csv" download="life-apps-directory.csv">Export directory (.csv)</a>
+      <a class="life-btn" id="lifeExportJson" href="/api/life/desk/directory.json" download="life-apps-directory.json">Export directory (.json)</a>
+      <a class="life-btn" id="lifeExportMd" href="/api/life/desk/directory.md" download="life-apps-directory.md">Export directory (.md)</a>
+    </div>
+  </section>
+
+  <section class="life-summary" id="lifeSummaryStrip" aria-label="Readiness overview"></section>
+
+  <section class="life-controls" aria-label="Filter Life apps">
+    <div class="life-search-row">
+      <label class="life-field" for="lifeSearch">
+        <span>Find an app</span>
+        <input id="lifeSearch" type="search" autocomplete="off" placeholder="Name, category, or setup requirement" />
+      </label>
+      <label class="life-field" for="lifeReadiness">
+        <span>Readiness</span>
+        <select id="lifeReadiness">
+          <option value="all">All apps</option>
+          <option value="ready">Works right away</option>
+          <option value="partial">Concierge works right away</option>
+          <option value="connection-needed">Needs a connection first</option>
+          <option value="harness-needed">Needs multi-harness bots</option>
+        </select>
+      </label>
+      <button type="button" class="life-btn" id="lifeClearBtn" hidden>Clear</button>
+    </div>
+    <div class="life-chips" id="lifeCategoryChips" role="group" aria-label="Filter by category"></div>
+    <p class="life-status" id="lifeStatus" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="life-grid" id="lifeGrid" data-ds-work aria-label="Life applications"></section>
+</main>
+<script type="module" src="/api/life/desk/desk.mjs"></script>
+</body>
+</html>

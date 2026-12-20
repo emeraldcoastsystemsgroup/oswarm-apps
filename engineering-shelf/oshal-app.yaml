@@ -1,7 +1,7 @@
 name: engineering-shelf
 displayName: Engineering shelf
 description: One role for the engineering applications. Assigning its Engineer role at Access gives a person Design Studio, CAD Studio, Circuit Lab, Embodied Swarm and Scan to Print together, each on the person's own work. It has no screen of its own.
-version: 1.0.0
+version: 1.0.3
 status: active
 suite: ai-engineering   # ADR-097: primary catalog shelf
 hidden: true

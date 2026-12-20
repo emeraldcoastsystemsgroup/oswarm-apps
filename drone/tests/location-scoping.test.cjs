@@ -62,6 +62,7 @@ function load(located) {
   };
   const req = (name) => {
     if (name === 'express') return { Router: () => router };
+    if (name === './drone-missions-export') return require(path.join(ROOT, 'routes', 'drone-missions-export.js'));
     if (['path', 'fs', 'crypto'].includes(name)) return require(name);
     assert.ok(Object.prototype.hasOwnProperty.call(stubs, name), 'unexpected import: ' + name);
     return stubs[name];

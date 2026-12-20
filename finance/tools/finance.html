@@ -83,7 +83,7 @@ function financeTransactionCoverage(a) {
     return fetch('/api/finance' + path, opt).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.message || j.error || ('HTTP ' + r.status)); e.code = j.error; e.status = r.status; throw e; } return j; }); });
   }
   function openFull() { window.location.assign(window.location.pathname); }
-  function syncAction(ctx) { return { label: 'Sync accounts', onClick: function () { call('/sync', {}).then(ctx.refresh, function (e) { alert(e.message); }); } }; }
+  function syncAction(ctx) { return { label: 'Sync accounts', onClick: function () { call('/sync', {}).then(ctx.refresh, function (e) { if (ctx && typeof ctx.say === 'function') ctx.say(e.message, true); else console.error(e); }); } }; }
   function monthLabel(m) { var d = new Date(String(m).length === 7 ? m + '-01T00:00:00' : m); return isNaN(d) ? String(m) : d.toLocaleDateString(undefined, { month: 'short', year: '2-digit' }); }
   /** The shared read: status first, then the aggregate; a not-linked or not-synced answer becomes a model instead of an error. */
   function picture(ctx, audience) {
@@ -165,6 +165,7 @@ function financeTransactionCoverage(a) {
     --danger: var(--status-error, #ff8b8b);
   }
   * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
   html, body { overscroll-behavior:contain; min-height:100dvh; }
   body { margin:0; font-family:system-ui,-apple-system,Segoe UI,sans-serif; font-size:15px; line-height:22px; background:var(--bg); color:var(--text); }
   .page { max-width:880px; margin:0 auto; padding:24px 24px 70px; }
@@ -325,7 +326,11 @@ function financeTransactionCoverage(a) {
           <h3 id="projectDetailTitle" style="margin:0;font-size:17px"></h3>
           <div id="projectDetailMeta" class="proj-actual-meta"></div>
         </div>
-        <span id="projectOverBadge" class="proj-badge over" hidden>Over budget</span>
+        <div class="proj-actions-inline">
+          <span id="projectOverBadge" class="proj-badge over" hidden>Over budget</span>
+          <button class="btn ghost" id="projectDeleteBtn" type="button">Delete project</button>
+          <button class="btn ghost" id="projectDeleteCancelBtn" type="button" hidden>Cancel</button>
+        </div>
       </div>
       <div class="stats" id="projectSummaryCards"></div>
       <div class="proj-subpanel">
@@ -435,24 +440,33 @@ function renderConnect(status) {
   if (demo) $('demoBtn').onclick = demoConnect;
 }
 
-/** Open Plaid Link for a real institution. */
-async function startLink() {
+/** Open Plaid Link for a new institution, or reconnect an existing item in Update Mode when itemId is provided. */
+async function startLink(itemId) {
+  const targetId = typeof itemId === 'string' && itemId.trim() ? itemId.trim() : null;
   const msg = linkMsg();
   msg.className = ''; msg.style.color = 'var(--muted)'; msg.innerHTML = '<span class="dot"></span> Preparing secure link…';
   try {
-    const { linkToken } = await api('/link-token', { method: 'POST' });
+    const reqInit = targetId
+      ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ itemId: targetId }) }
+      : { method: 'POST' };
+    const { linkToken, updateMode } = await api('/link-token', reqInit);
     saveLinkToken(linkToken);
-    await openLink(linkToken, null, msg);
+    await openLink(linkToken, null, msg, Boolean(updateMode));
   } catch (e) { msg.className = 'err'; msg.textContent = e.message; }
 }
 
 /** Open Link; with receivedRedirectUri it resumes an OAuth bank's redirect back to this page. */
-async function openLink(token, receivedRedirectUri, msg) {
+async function openLink(token, receivedRedirectUri, msg, updateMode = false) {
   await ensurePlaidScript();
   const handler = window.Plaid.create({
     token, ...(receivedRedirectUri ? { receivedRedirectUri } : {}),
     onSuccess: async (publicToken) => {
       takeLinkToken();
+      if (updateMode) {
+        msg.style.color = 'var(--accent2)'; msg.textContent = 'Connection refreshed. Syncing…';
+        try { await doSync(); } catch (e) { msg.className = 'err'; msg.textContent = e.message; }
+        return;
+      }
       msg.innerHTML = '<span class="dot"></span> Linking…';
       try { const r = await api('/exchange', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ publicToken }) });
         msg.style.color = 'var(--accent2)'; msg.textContent = 'Linked ' + r.institution + '. Syncing…'; await afterConnect();
@@ -485,9 +499,24 @@ async function loadLinks() {
   const items = Array.isArray(st.items) ? st.items.filter(Boolean) : [];
   const freshness = st.syncedAt && fmtDate(st.syncedAt) !== 'Date unknown' ? 'Last synced ' + escapeHtml(fmtDate(st.syncedAt)) + '.' : 'Not synced yet.';
   host.innerHTML = `<div class="panel"><div class="snapshot-head"><h2>Bank connections</h2><span class="snapshot-source">${sourceLabel(st.env)}</span></div><p class="sub">${items.length} saved institution link${items.length === 1 ? '' : 's'}. ${freshness} Sync accounts checks for newer data.</p><table><tbody>` +
-    items.map((it) => `<tr><td>${escapeHtml(it.institution)}</td><td class="sub">Linked ${escapeHtml(fmtDate(it.linkedAt))}</td><td class="num"><button class="btn ghost" data-item="${escapeHtml(it.itemId)}" data-name="${escapeHtml(it.institution)}">Disconnect</button></td></tr>`).join('') +
-    `</tbody></table><div id="lmsg" role="status" style="margin-top:10px;font-size:13px"></div><div class="foot">Add account links another bank or brokerage through Plaid, or signs in again to reconnect a bank whose login expired.</div></div>`;
+    items.map((it) => `<tr><td>${escapeHtml(it.institution)}</td><td class="sub">Linked ${escapeHtml(fmtDate(it.linkedAt))}</td><td class="num" style="display:flex;gap:8px;justify-content:flex-end"><button class="btn ghost" data-reconnect="${escapeHtml(it.itemId)}">Reconnect</button><button class="btn ghost" data-item="${escapeHtml(it.itemId)}" data-name="${escapeHtml(it.institution)}">Disconnect</button></td></tr>`).join('') +
+    `</tbody></table><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">${items.length ? '<button class="btn ghost" id="bridgeLedgerBtn" type="button">Copy snapshot to personal records</button>' : ''}</div><div id="lmsg" role="status" style="margin-top:10px;font-size:13px"></div><div class="foot">Reconnect refreshes an existing bank login in place without losing history; Add account links another bank or brokerage through Plaid; Copy snapshot brings saved balances and transactions into your editable records.</div></div>`;
+  host.querySelectorAll('button[data-reconnect]').forEach((b) => { b.onclick = () => startLink(b.dataset.reconnect); });
   host.querySelectorAll('button[data-item]').forEach((b) => { b.onclick = () => disconnect(b.dataset.item, b.dataset.name); });
+  const bridgeBtn = $('bridgeLedgerBtn');
+  if (bridgeBtn) {
+    bridgeBtn.onclick = async () => {
+      const msg = linkMsg();
+      if (bridgeBtn.dataset.ask !== '1') { bridgeBtn.dataset.ask = '1'; bridgeBtn.textContent = 'Confirm copy to personal records'; return; }
+      bridgeBtn.disabled = true;
+      msg.className = ''; msg.style.color = 'var(--muted)'; msg.textContent = 'Copying saved snapshot into personal records…';
+      try {
+        const r = await api('/sync-to-ledger', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: true }) });
+        msg.style.color = 'var(--accent2)'; msg.textContent = `Copied ${r.accounts || 0} account(s) and ${r.addedTransactions || 0} new transaction(s) into personal records.`;
+      } catch (e) { msg.className = 'err'; msg.textContent = e.message; }
+      bridgeBtn.dataset.ask = ''; bridgeBtn.textContent = 'Copy snapshot to personal records'; bridgeBtn.disabled = false;
+    };
+  }
 }
 
 /** Disconnect one institution at Plaid, asking in the page first (DS-30: never window.confirm), then re-sync what remains. */
@@ -616,7 +645,7 @@ async function loadPayHistory() {
 function renderPayHistory(payments) {
   if (!Array.isArray(payments) || !payments.length) return '';
   return `<div><h2 style="font-size:14px">Recent transfers</h2><table data-sortable><thead><tr><th>Date</th><th>To</th><th class="num">Amount</th><th>Status</th></tr></thead><tbody>` +
-    payments.map((p) => `<tr><td>${fmtDate(p.created_at)}</td><td>${p.payee || p.description || '—'}</td><td class="num">${money((p.amount_cents||0)/100)}</td><td>${p.status}${p.test_mode ? ' <span class="sub">(test)</span>' : ''}</td></tr>`).join('') +
+    payments.map((p) => `<tr><td>${escapeHtml(fmtDate(p.created_at))}</td><td>${escapeHtml(p.payee || p.description || '—')}</td><td class="num">${money((p.amount_cents||0)/100)}</td><td>${escapeHtml(p.status || '')}${p.test_mode ? ' <span class="sub">(test)</span>' : ''}</td></tr>`).join('') +
     `</tbody></table></div>`;
 }
 
@@ -736,7 +765,7 @@ if (!window.AppView || !AppView.active()) (async function init() {
     if (startScreen(st) === 'dashboard') await renderDashboard();
     else renderConnect(st);
   } catch (e) {
-    main.innerHTML = '<div class="notice err">Could not load: ' + e.message + '</div>';
+    main.innerHTML = '<div class="notice err">Could not load: ' + escapeHtml(e && e.message ? e.message : String(e)) + '</div>';
   }
 })();
 </script>

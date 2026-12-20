@@ -1,5 +1,9 @@
 # finance ("Finance") — an OSHAL app package
 
+Finance 1.9.5 adds read-only Goals progress filtering (`state`, `kind`, `q`) and single-currency-honest integer-cent summary totals (`GET`/`HEAD /api/finance/goals/summary`, withholding monetary totals on mixed or missing currencies), scope-override `400` refusals, native `GET`/`HEAD` formula-safe RFC 4180 CSV (`/api/finance/goals/export.csv`) and credential-free JSON (`/api/finance/goals/export.json`) attachment exports (`Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store`), `[hidden]` CSS enforcement in `tools/finance-records.css`, and `#frSummaryCard` + `#frKindFilter` + `#frSearch` + `#frExportCsv`/`#frExportJson` on `tools/finance-goals.html`. Proven by `tests/finance-goals-export.test.cjs` and `tests/finance-goals-export-browser.test.cjs` (`1440×900` & `412×915` Chromium).
+
+Finance 1.9.4 adds an estimated **Marked to cancel** monthly and annual savings summary (`cancelSavings`, integer cents, omitted on mixed currencies or zero marked items) on `GET /api/finance/recurring`, owner-scoped formula-safe RFC 4180 CSV export (`GET /api/finance/recurring/export.csv`, `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store`), and `#frExportCsv` + `#frCancelSavings` on `tools/finance-recurring.html`. Proven by `tests/finance-recurring-export.test.cjs` and `tests/finance-recurring-export-browser.test.cjs` (`1440×900` & `412×915` Chromium).
+
 Finance 1.8.9 keeps keyboard focus on the current tab or its More summary. Escape closes More.
 The signed-in Test Lab case `finance-member-native-browser` covers the full and restricted
 member roles and tests the navigation on phone and desktop.

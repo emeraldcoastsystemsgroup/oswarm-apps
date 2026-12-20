@@ -183,7 +183,7 @@
   .organized h3 { margin:0 0 8px; font-size:13px; }
   .pubhelp { color:var(--muted); font-size:12.5px; margin-top:6px; }
   .pubhelp:empty { display:none; }
-  .saved .more { margin-left:8px; background:transparent; border:1px solid var(--line); color:var(--text); border-radius:8px; min-width:36px; min-height:32px; cursor:pointer; font-size:16px; line-height:1; }
+  .saved .more { margin-left:8px; background:transparent; border:1px solid var(--line); color:var(--text); border-radius:8px; min-width:44px; min-height:44px; cursor:pointer; font-size:16px; line-height:1; }
   .rowmenu { margin:0; inset:auto; position:fixed; min-width:200px; padding:6px 0; border:1px solid var(--line); border-radius:14px; background:var(--ds-surface, var(--bg)); color:var(--text); box-shadow:0 2px 6px rgb(0 0 0 / .08), 0 12px 32px rgb(0 0 0 / .16); }
   .rowmenu button { display:flex; width:100%; min-height:44px; align-items:center; padding:0 16px; border:0; background:transparent; color:var(--text); font-size:14px; text-align:left; cursor:pointer; }
   .rowmenu button:hover { background:var(--panel2); }
@@ -199,6 +199,8 @@
     .art .dismiss { top:2px; right:2px; width:44px; height:44px; padding:0; font-size:16px; }
     .saved .more { min-width:44px; min-height:44px; }
     .lbl .ref { display:inline-flex; align-items:center; min-height:44px; padding:0 6px; }
+    .focusrow input { min-height:44px; font-size:16px; }
+    .focusrow button { min-height:44px; min-width:44px; }
   }
   @media (max-width: 640px) {
     /* Phone: one view at a time, chosen from a bottom bar: Feed · Engage · Saved · Compose. */
@@ -240,16 +242,36 @@
     .feedhead .lbl { order: 2; margin: 0; font-size: 0; gap: 0; }
     .feedhead .lbl .ref { font-size: 0; margin: 0; min-width: 44px; justify-content: center; }
     .feedhead .lbl .ref::before { content: "↻"; font-size: 20px; line-height: 1; }
+    .saved-controls { grid-template-columns: 1fr; }
+    .saved-controls input, .saved-controls select { font-size: 16px; }
   }
+  [hidden] { display: none !important; }
+  .skip-link { position: absolute; left: -9999px; top: auto; width: 1px; height: 1px; overflow: hidden; }
+  .skip-link:focus { position: fixed; left: 8px; top: 8px; width: auto; height: auto; padding: 10px 14px; border-radius: 8px; background: var(--accent); color: var(--on-accent, #fff); font-weight: 700; text-decoration: none; z-index: 999; min-height: 44px; display: inline-flex; align-items: center; }
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .saved-tools { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); display: grid; gap: 8px; }
+  .saved-tools[hidden] { display: none; }
+  .saved-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .saved-stat { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); min-width: 0; }
+  .saved-stat b { display: block; font-size: 14px; }
+  .saved-stat span { display: block; font-size: 11px; color: var(--muted); }
+  .saved-controls { display: grid; grid-template-columns: minmax(120px, 160px) minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+  .saved-controls select, .saved-controls input { min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+  .saved-exports { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .saved-export { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 14px; text-decoration: none; white-space: nowrap; }
+  .saved-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .saved-chip { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--text); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .saved-chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent, #fff); }
 </style>
   <link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
 </head>
 <body>
+  <a class="skip-link" id="skipWorkspace" href="#mainWorkspace">Skip to main workspace</a>
   <div class="top">
     <h1>✍️ Social Workspace</h1>
     <div class="accounts" id="accounts"><span class="spin">Checking accounts…</span></div>
   </div>
-  <div class="split">
+  <div class="split" id="mainWorkspace" tabindex="-1">
     <div class="pane left">
       <div class="tabs">
         <button class="tab sel" data-view="feed" id="tabFeed">📰 Feed</button>
@@ -284,6 +306,7 @@
       <!-- SAVED: draft history -->
       <div class="view" id="savedView">
         <div class="lbl">📁 Saved drafts <span class="ref" id="refreshSaved">↻ refresh</span></div>
+        <div id="savedTools" class="saved-tools" hidden></div>
         <div id="saved"><span class="spin">Loading your saved drafts…</span></div>
       </div>
     </div>
@@ -508,23 +531,173 @@ async function draftFromSignal(sig, btn){
 }
 
 // ── SAVED: draft history (/api/social/content/drafts) ───────────────────────────────
-async function loadSaved(){
-  $('saved').innerHTML='<span class="spin">Loading your saved drafts…</span>';
-  let r; try { r = await fetch('/api/social/content/drafts'); } catch { $('saved').innerHTML='<div class="empty">Couldn\'t load drafts.</div>'; return; }
-  const j = await r.json().catch(()=>({}));
-  const drafts = Array.isArray(j.drafts) ? j.drafts : [];
-  if (!drafts.length){ $('saved').innerHTML='<div class="empty">No saved drafts yet — write one and hit 💾 Save.</div>'; return; }
-  $('saved').innerHTML = drafts.map((d,i)=>`
-    <div class="saved">
-      <div class="stop"><b>${esc(d.topic||'Untitled')}</b><span class="sdate">${esc(Object.hasOwn(NAMES,d.target) ? NAMES[d.target] : 'Network not set')} · ${esc(fmtDate(d.created_at))}</span></div>
-      <div class="sbody">${esc((d.draft||'').slice(0,170))}${(d.draft||'').length>170?'…':''}</div>
-    </div>`).join('');
-  $('saved').querySelectorAll('.saved .stop').forEach((row,i)=>{ const b=document.createElement('button'); b.type='button'; b.className='more'; b.textContent='⋯'; b.setAttribute('aria-haspopup','menu'); b.setAttribute('aria-label','More for '+(drafts[i].topic||'Untitled')); b.onclick=()=>draftMenu(b, drafts[i]); row.appendChild(b); });
+let SAVED_DRAFTS = [];
+const SAVED_FILTER = { target: 'all', q: '' };
+function savedTargetKey(t) { return Object.hasOwn(NAMES, t) ? t : 'unset'; }
+function filteredSavedDrafts() {
+  const needle = SAVED_FILTER.q.trim().toLowerCase();
+  return SAVED_DRAFTS.filter((d) => {
+    const t = savedTargetKey(d.target);
+    if (SAVED_FILTER.target !== 'all' && t !== SAVED_FILTER.target) return false;
+    if (!needle) return true;
+    return [d.topic, d.take, d.draft, t].filter(Boolean).join(' ').toLowerCase().includes(needle);
+  });
 }
-/** A saved draft's ⋯ menu in the top layer: Open (into Compose) and Copy. */
+function savedExportHref(ext) {
+  const qs = new URLSearchParams();
+  if (SAVED_FILTER.target !== 'all') qs.set('target', SAVED_FILTER.target);
+  if (SAVED_FILTER.q.trim()) qs.set('q', SAVED_FILTER.q.trim());
+  const text = qs.toString();
+  return '/api/social/content/drafts/export.' + (ext || 'csv') + (text ? '?' + text : '');
+}
+function ensureSavedTools(host) {
+  if (!host || host.dataset.wired === '1') return;
+  host.dataset.wired = '1';
+  const stats = document.createElement('div'); stats.className = 'saved-stats'; stats.id = 'savedStats';
+  const chips = document.createElement('div'); chips.className = 'saved-chips'; chips.id = 'savedDraftsNetworkChips';
+  chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Filter saved drafts by network');
+  const bar = document.createElement('div'); bar.className = 'saved-controls';
+  const sel = document.createElement('select'); sel.id = 'savedNetFilter'; sel.setAttribute('aria-label', 'Filter by network');
+  for (const [valOpt, label] of [['all','All networks'],['linkedin','LinkedIn'],['twitter','X'],['facebook','Facebook'],['unset','Network not set']]) {
+    const opt = document.createElement('option'); opt.value = valOpt; opt.textContent = label;
+    if (valOpt === SAVED_FILTER.target) opt.selected = true;
+    sel.appendChild(opt);
+  }
+  sel.addEventListener('change', () => { SAVED_FILTER.target = sel.value; renderSavedDrafts(); });
+  const search = document.createElement('input'); search.type = 'search'; search.id = 'savedSearch';
+  search.placeholder = 'Filter saved drafts'; search.maxLength = 120; search.setAttribute('aria-label', 'Filter saved drafts');
+  search.addEventListener('input', () => { SAVED_FILTER.q = search.value; renderSavedDrafts(); });
+  const exportsWrap = document.createElement('div'); exportsWrap.className = 'saved-exports';
+  const csv = document.createElement('a'); csv.id = 'exportDraftsCsv'; csv.className = 'btn ghost saved-export';
+  csv.textContent = 'Export CSV'; csv.href = savedExportHref('csv');
+  const json = document.createElement('a'); json.id = 'exportDraftsJson'; json.className = 'btn ghost saved-export';
+  json.textContent = 'Export JSON'; json.href = savedExportHref('json');
+  const md = document.createElement('a'); md.id = 'exportDraftsMd'; md.className = 'btn ghost saved-export';
+  md.textContent = 'Brief (.md)'; md.href = savedExportHref('md');
+  exportsWrap.append(csv, json, md);
+  bar.append(sel, search, exportsWrap);
+  host.replaceChildren(stats, chips, bar);
+}
+function renderSavedNetworkChips(counts) {
+  const chips = $('savedDraftsNetworkChips');
+  if (!chips) return;
+  const defs = [
+    ['all', 'All', SAVED_DRAFTS.length],
+    ['linkedin', 'LinkedIn', counts.linkedin],
+    ['twitter', 'X', counts.twitter],
+    ['facebook', 'Facebook', counts.facebook],
+    ['unset', 'Unassigned', counts.unset],
+  ];
+  chips.replaceChildren();
+  for (const [key, label, count] of defs) {
+    if (key === 'unset' && count === 0 && SAVED_FILTER.target !== 'unset') continue;
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'saved-chip';
+    btn.dataset.target = key;
+    btn.setAttribute('aria-pressed', SAVED_FILTER.target === key ? 'true' : 'false');
+    btn.textContent = label + ' (' + count + ')';
+    btn.addEventListener('click', () => {
+      SAVED_FILTER.target = key;
+      const sel = $('savedNetFilter');
+      if (sel) sel.value = key;
+      renderSavedDrafts();
+    });
+    chips.appendChild(btn);
+  }
+}
+function renderSavedStats() {
+  const stats = $('savedStats');
+  if (!stats) return;
+  const counts = { linkedin: 0, twitter: 0, facebook: 0, unset: 0 };
+  for (const d of SAVED_DRAFTS) counts[savedTargetKey(d.target)] += 1;
+  stats.replaceChildren();
+  for (const [label, value] of [['Saved', SAVED_DRAFTS.length], ['LinkedIn', counts.linkedin], ['X', counts.twitter], ['Facebook', counts.facebook]]) {
+    const box = document.createElement('div'); box.className = 'saved-stat';
+    const b = document.createElement('b'); const s = document.createElement('span');
+    b.textContent = String(value); s.textContent = label;
+    box.append(b, s); stats.append(box);
+  }
+  renderSavedNetworkChips(counts);
+}
+function renderSavedDrafts() {
+  const host = $('saved');
+  const tools = $('savedTools');
+  if (tools) {
+    tools.hidden = !SAVED_DRAFTS.length;
+    if (SAVED_DRAFTS.length) {
+      ensureSavedTools(tools);
+      renderSavedStats();
+      const csv = $('exportDraftsCsv');
+      if (csv) csv.href = savedExportHref('csv');
+      const json = $('exportDraftsJson');
+      if (json) json.href = savedExportHref('json');
+      const md = $('exportDraftsMd');
+      if (md) md.href = savedExportHref('md');
+    }
+  }
+  host.replaceChildren();
+  if (!SAVED_DRAFTS.length) {
+    const empty = document.createElement('div'); empty.className = 'empty';
+    empty.textContent = 'No saved drafts yet — write one and hit 💾 Save.';
+    host.append(empty);
+    return;
+  }
+  const visible = filteredSavedDrafts();
+  if (!visible.length) {
+    const empty = document.createElement('div'); empty.className = 'empty';
+    empty.textContent = 'No saved drafts match that filter.';
+    host.append(empty);
+    return;
+  }
+  for (const d of visible) {
+    const card = document.createElement('div'); card.className = 'saved';
+    const top = document.createElement('div'); top.className = 'stop';
+    const title = document.createElement('b'); title.textContent = d.topic || 'Untitled';
+    const meta = document.createElement('span'); meta.className = 'sdate';
+    meta.textContent = (Object.hasOwn(NAMES, d.target) ? NAMES[d.target] : 'Network not set') + ' · ' + fmtDate(d.created_at);
+    const more = document.createElement('button'); more.type = 'button'; more.className = 'more'; more.textContent = '⋯';
+    more.setAttribute('aria-haspopup', 'menu'); more.setAttribute('aria-label', 'More for ' + (d.topic || 'Untitled'));
+    more.onclick = () => draftMenu(more, d);
+    top.append(title, meta, more);
+    const body = document.createElement('div'); body.className = 'sbody';
+    const text = String(d.draft || '');
+    body.textContent = text.slice(0, 170) + (text.length > 170 ? '…' : '');
+    card.append(top, body);
+    host.append(card);
+  }
+}
+async function loadSaved(){
+  const host = $('saved');
+  const spin = document.createElement('span'); spin.className = 'spin'; spin.textContent = 'Loading your saved drafts…';
+  host.replaceChildren(spin);
+  let r; try { r = await fetch('/api/social/content/drafts'); } catch {
+    const e = document.createElement('div'); e.className = 'empty'; e.textContent = "Couldn't load drafts."; host.replaceChildren(e); return;
+  }
+  const j = await r.json().catch(()=>({}));
+  SAVED_DRAFTS = Array.isArray(j.drafts) ? j.drafts : [];
+  renderSavedDrafts();
+}
+async function deleteSavedDraft(d) {
+  if (!d || !d.draft_id) return;
+  if (typeof confirm === 'function' && !confirm(`Delete saved draft "${d.topic || 'Untitled'}"?`)) return;
+  try {
+    const r = await fetch('/api/social/content/drafts/' + encodeURIComponent(d.draft_id), { method: 'DELETE' });
+    if (!r.ok) { res('Could not delete draft.', false); return; }
+    SAVED_DRAFTS = SAVED_DRAFTS.filter((x) => x.draft_id !== d.draft_id);
+    renderSavedDrafts();
+    res('Deleted saved draft.', true);
+  } catch { res('Could not delete draft.', false); }
+}
+/** A saved draft's ⋯ menu in the top layer: Open (into Compose), Copy, and Delete. */
 function draftMenu(trigger, d){
   const m=$('rowMenu');
-  m.innerHTML='<button type="button" role="menuitem" data-m="open">Open</button><button type="button" role="menuitem" data-m="copy">Copy</button>';
+  const makeItem = (key, label) => {
+    const btn = document.createElement('button'); btn.type = 'button'; btn.setAttribute('role', 'menuitem');
+    btn.dataset.m = key; btn.textContent = label; return btn;
+  };
+  const items = [makeItem('open', 'Open'), makeItem('copy', 'Copy')];
+  if (d.draft_id) items.push(makeItem('delete', 'Delete'));
+  m.replaceChildren(...items);
   m.onclick=(e)=>{ const b=e.target.closest('[data-m]'); if(!b) return; if (m.hidePopover) m.hidePopover();
     if (b.dataset.m==='open'){
       clearArticle();
@@ -534,9 +707,10 @@ function draftMenu(trigger, d){
       showRefine();
       toCompose('text');
     }
+    else if (b.dataset.m==='delete'){ void deleteSavedDraft(d); }
     else { try { navigator.clipboard.writeText(d.draft||''); res('Copied the draft.', true); } catch { res('Could not copy.', false); } } };
   if (m.showPopover) m.showPopover();
-  const r=trigger.getBoundingClientRect(), w=m.offsetWidth||200, h=m.offsetHeight||96;
+  const r=trigger.getBoundingClientRect(), w=m.offsetWidth||200, h=m.offsetHeight||132;
   m.style.left=Math.max(8, Math.min(r.right-w, innerWidth-w-8))+'px';
   m.style.top=(r.bottom+4+h>innerHeight ? Math.max(8, r.top-h-4) : r.bottom+4)+'px';
 }

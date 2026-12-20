@@ -51,6 +51,12 @@ It arms nothing. Every outward action still belongs to its member app and its ga
 consent that defaults OFF, a daily cap, an explicit confirm, and a run ledger that records refusals
 as well as sends.
 
+## Verification (`tests/test-lab.yaml`)
+
+- **`toolbar-contract` (`tests/toolbar.test.cjs`):** Verifies the group carries zero executable code or executable directories on disk, matches `audits/marketing-suite.json` and `marketplace.json` versions, pins `ribbon.defaultView: marketing-engine`, keeps Monday review `tickets` visible, borrows unique non-deprecated same-origin surfaces from all six required members, enforces member `authorization.yaml` `<= 256` HTTP bindings with zero collisions, wires every Setup step to a declared readiness probe and borrowed fix surface, and keeps `optional.connectors` equal to the exact member union.
+- **`marketing-ribbon-browser` (`tests/marketing-ribbon-browser.test.cjs`):** Real-Chromium Playwright E2E at `1440×900` desktop and `412×915` phone verifying `.skip-link` -> `<main tabindex="-1">`, default Marketing Engine launch, clickable `>= 44px` band summary chips, filtered-empty Clear filters recovery, `Escape` mobile drawer focus restore, XSS-inert destination search, `private, no-store`/`nosniff` member headers, navigation across Create/Publish/Listen/bottom tray surfaces, Setup readiness jumps, `>= 44px` controls, and zero horizontal overflow.
+- **`native-member-views-browser` (`tests/native-member-views-browser.mjs`):** Signed-in Native multi-actor access proof across member grants and outside-actor refusal.
+
 <!-- oshal-rating:start -->
 ## Models and requirements
 

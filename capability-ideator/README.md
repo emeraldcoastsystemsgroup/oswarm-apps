@@ -1,5 +1,7 @@
 # Capability Ideator
 
+1.1.14 enforces `403 caller_override_refused` across all 12 caller-override headers (`Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`), rejects array/object query pollution, hardens leading-whitespace/NUL/NBSP/ZWSP/BOM/newline CSV formula neutralization & credential scrubbing, adds operator/`@app-admin` `GET`/`HEAD /api/capability-ideator/review/summary` and native `GET`/`HEAD /api/capability-ideator/review/export.md` Markdown briefs, fixes the `412x915` phone Directory horizontal overflow on `.dir-toggle`, and adds `.skip-link`/`<main tabindex="-1">`, clickable `>= 44px` status summary chips, and filtered-empty Clear filters controls in `tools/review.html`.
+
 <!-- oshal-rating:start -->
 ## Models and requirements
 

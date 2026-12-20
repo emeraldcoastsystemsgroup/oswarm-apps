@@ -1,5 +1,9 @@
 # Intelligent Operations
 
+1.9.26 hardens the owner-scoped investigations read and export routes (`GET/HEAD /api/intelligent-operations/investigations/summary`, `/export.csv`, `/export.json`, and new `/export.md`, explicitly bound under existing `app.open` at `194 <= 256` HTTP bindings) with strict `403 caller_override_refused` across all caller-identity override headers, strict allowlisted query pollution rejection (`400`), leading-whitespace/NUL/NBSP/ZWSP/BOM CSV formula neutralization, credential scrubbing, exact `GET`/`HEAD` `Content-Length` parity, plus pure-DOM RCA library polish (`experience/investigations-export.js` Markdown link, Clear filters toolbar/empty-state focus recovery, `Escape` closing the RCA detail sheet with focus restore, `.skip-link`, `>= 44px` controls, and `prefers-reduced-motion`). Proven by `tests/investigations-export.test.cjs` and `tests/investigations-export-browser.test.cjs` (`1440×900` & `412×915` Chromium).
+
+1.9.25 adds owner-scoped **Investigations Summary & Formula-Safe CSV/JSON Exports** (`src-routes/investigations-export.ts`, `GET/HEAD /api/intelligent-operations/investigations/summary`, `GET/HEAD /api/intelligent-operations/investigations/export.csv`, `GET/HEAD /api/intelligent-operations/investigations/export.json`, and the DOM-only RCA library export bar at `/api/intelligent-operations/assets/investigations-export.js`, explicitly bound under existing `app.open` within the `<= 256` HTTP binding cap). Proven by `tests/investigations-export.test.cjs` and `tests/investigations-export-browser.test.cjs` (`1440×900` & `412×915` Chromium).
+
 **The design, page by page:** [operations-design.pdf](design/operations-design.pdf) (21 pages) and the same drawing as an editable
 Visio file, [operations-design.vsdx](design/operations-design.vsdx). It shows the design as of October 2026; pages and notes for
 what is proposed or unfinished say so.

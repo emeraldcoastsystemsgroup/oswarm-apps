@@ -37,7 +37,8 @@ window.HOMEBASE_PRESETS = {
     ],
     "featured": [
       "little-monsters",
-      "games"
+      "presentations",
+      "circuit-lab"
     ],
     "peopleKicker": "CLASS COMMUNITY",
     "appsHeading": "Applications",

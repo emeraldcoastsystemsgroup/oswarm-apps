@@ -29,6 +29,28 @@ function fakePool(seed = {}) {
     async query(sql, params = []) {
       const s = String(sql).replace(/\s+/g, ' ').trim();
       if (/^SELECT \* FROM movies_profile WHERE user_sub = \$1/.test(s)) return { rows: t.profiles[params[0]] ? [t.profiles[params[0]]] : [] };
+      if (/^INSERT INTO movies_profile/.test(s)) {
+        const [user_sub, display_name, insertGenres, insertServices, notes, onboarded, updGenres, updServices] = params;
+        if (insertGenres == null || insertServices == null) throw new Error('null value in column favorite_genres/services violates not-null constraint');
+        const prev = t.profiles[user_sub];
+        const row = prev ? {
+          ...prev,
+          display_name: display_name ?? prev.display_name ?? null,
+          favorite_genres: updGenres ?? prev.favorite_genres ?? [],
+          services: updServices ?? prev.services ?? [],
+          notes: notes ?? prev.notes ?? null,
+          onboarded: Boolean(onboarded || prev.onboarded),
+        } : {
+          user_sub,
+          display_name: display_name ?? null,
+          favorite_genres: insertGenres,
+          services: insertServices,
+          notes: notes ?? null,
+          onboarded: Boolean(onboarded),
+        };
+        t.profiles[user_sub] = row;
+        return { rows: [row], rowCount: 1 };
+      }
       if (/^SELECT \* FROM movies_watchlist WHERE user_sub = \$1/.test(s)) return { rows: t.watchlist.filter((r) => r.user_sub === params[0]) };
       if (/^SELECT title FROM movies_watchlist WHERE user_sub = \$1/.test(s)) return { rows: t.watchlist.filter((r) => r.user_sub === params[0]).map((r) => ({ title: r.title })) };
       if (/^INSERT INTO movies_watchlist/.test(s)) {
@@ -41,6 +63,12 @@ function fakePool(seed = {}) {
       if (/^DELETE FROM movies_watchlist WHERE row_id = \$1 AND user_sub = \$2/.test(s)) {
         t.watchlist = t.watchlist.filter((r) => !(r.row_id === params[0] && r.user_sub === params[1]));
         return { rows: [], rowCount: 1 };
+      }
+      if (/^UPDATE movies_watchlist SET status = \$1 WHERE row_id = \$2 AND user_sub = \$3/.test(s)) {
+        const hit = t.watchlist.find((r) => r.row_id === params[1] && r.user_sub === params[2]);
+        if (!hit) return { rows: [], rowCount: 0 };
+        hit.status = params[0];
+        return { rows: [{ row_id: hit.row_id }], rowCount: 1 };
       }
       return { rows: [] };
     },
@@ -59,11 +87,12 @@ function title(id, name, year, mediaType = 'movie') {
  */
 function loadRoutes(opts = {}) {
   FakeConciergeStore.notes = [...(opts.notes || [])];
-  const handlers = { get: new Map(), post: new Map(), delete: new Map() };
+  const handlers = { get: new Map(), post: new Map(), patch: new Map(), delete: new Map() };
   const pool = opts.pool || fakePool();
   const router = {
     get(p, h) { handlers.get.set(p, h); return this; },
     post(p, h) { handlers.post.set(p, h); return this; },
+    patch(p, h) { handlers.patch.set(p, h); return this; },
     delete(p, h) { handlers.delete.set(p, h); return this; },
     use() { return this; },
   };
@@ -88,6 +117,7 @@ function loadRoutes(opts = {}) {
     '@/app/routes/connectors-routes': { getValidAccessToken: async () => null },
     './tmdb-client': tmdb,
     './movies-envelope': require(path.join(PKG, 'routes', 'movies-envelope.js')),
+    './watchlist-export': require(path.join(PKG, 'routes', 'watchlist-export.js')),
     '@/app/routes/concierge-store': { ConciergeStore: FakeConciergeStore },
   };
   const shimRequire = (request) => {
@@ -103,8 +133,11 @@ function loadRoutes(opts = {}) {
 
 /** A recording response. */
 function fakeRes() {
+  const headers = {};
   return {
-    statusCode: 200, body: undefined,
+    statusCode: 200, body: undefined, headers,
+    setHeader(k, v) { headers[String(k).toLowerCase()] = String(v); return this; },
+    type(v) { headers['content-type'] = String(v); return this; },
     status(c) { this.statusCode = c; return this; },
     json(b) { this.body = b; return this; },
     send(b) { this.body = b; return this; },

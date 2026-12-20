@@ -80,7 +80,7 @@ export function mountToday(app,{platform,apps,person=PERSON}){
  * @param {object} page The Today page. @returns {Array<{name:string,locator:object}>} The entries, in that order.
  */
 export function conciergeEntries(page){
- const screen=page.frameLocator('.tool-view-container > iframe');
+ const screen=page.frameLocator('.tool-view-container > iframe:not([data-outgoing-frame])');
  return[{name:'the bar\'s Concierge',locator:page.locator('.tool-view-header [data-tool-view-concierge]')},
   {name:'the floating ball',locator:page.locator('#jarvisOrbFab')},
   {name:'the screen\'s own Concierge',locator:screen.locator('.ef-shell').getByRole('button',{name:'Concierge',exact:true})}];
@@ -106,7 +106,7 @@ export async function openWindows(page){
  const rail=await page.evaluate(()=>{const panel=document.getElementById('chatPanel'),frame=document.getElementById('chatWorkspaceFrame');
   return panel&&frame&&!panel.classList.contains('collapsed')&&frame.getClientRects().length?frame.getAttribute('src')||'':'';});
  if(rail)found.push(rail);
- const inner=page.frameLocator('.tool-view-container > iframe').locator('iframe.jarvis-chat-frame');
+ const inner=page.frameLocator('.tool-view-container > iframe:not([data-outgoing-frame])').locator('iframe.jarvis-chat-frame');
  for(let i=0,n=await inner.count().catch(()=>0);i<n;i++)if(await inner.nth(i).isVisible().catch(()=>false))found.push(await inner.nth(i).getAttribute('src')||'');
  return found;
 }

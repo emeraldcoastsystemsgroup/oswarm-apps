@@ -20,7 +20,7 @@ description: >-
   works with no ESPN connection at all. Your team, your leagues and your ledger are yours alone: no
   other user, operator included, can see them. Every lineup is recorded before kickoff and graded
   against what was actually started. It advises; you act.
-version: 0.4.5
+version: 0.5.2
 status: active
 chatBot: fantasy-quant
 
@@ -278,6 +278,7 @@ migrations:
   - migrations/001-fantasy-football.sql
   - migrations/002-fantasy-manual-and-weeks.sql
   - migrations/native/001-fantasy-football.sql
+  - migrations/003-fantasy-week-outcomes.sql
 nativeMigrations:
   - id: migrations/001-fantasy-football.sql
     native: skip
@@ -301,6 +302,7 @@ ribbon:
     - addressbook
     - logs
     - operations
+  hideAssistant: true
   defaultView: fantasy-football
 
 surface:

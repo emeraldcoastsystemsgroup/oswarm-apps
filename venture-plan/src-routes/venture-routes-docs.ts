@@ -37,6 +37,12 @@ import { documentHistory, getDocument, latestModel, listDocuments } from './vent
 import type { ModelSnapshot, StoredDocument, Venture } from './venture-types';
 import { guarded, requireSub } from './venture-http';
 import { stampVentureDocx } from './venture-docx-stamp';
+import {
+  assumptionsToCsv,
+  buildAssumptionsJsonExport,
+  buildAssumptionsSummary,
+  parseRegisterExportQuery,
+} from './venture-register-export';
 
 const log = createChildLogger({ module: 'venture-routes-docs' });
 
@@ -381,8 +387,73 @@ function officeExport(pool: Pool, format: 'docx' | 'xlsx' | 'pptx', mime: string
   });
 }
 
-/** Register the four export endpoints. Each refuses without a computed model. */
+function sendPrivateText(
+  req: Request,
+  res: Response,
+  mime: string,
+  body: string,
+  forceHead: boolean,
+  attachment?: string,
+): void {
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Type', mime);
+  if (attachment) res.setHeader('Content-Disposition', `attachment; filename="${attachment}"`);
+  res.setHeader('Content-Length', String(Buffer.byteLength(body, 'utf8')));
+  if (forceHead || String(req.method || 'GET').toUpperCase() === 'HEAD') {
+    if (typeof res.end === 'function') res.status(200).end();
+    else res.status(200).send('');
+    return;
+  }
+  res.status(200).send(body);
+}
+
+/** Serve filtered, owner-scoped assumption register summary with private no-store headers and HEAD parity. */
+function assumptionRegisterSummary(pool: Pool, forceHead: boolean) {
+  return guarded('summary assumptions', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    const sub = requireSub(req, res);
+    if (!sub) return;
+    const parsed = parseRegisterExportQuery(req.query as Record<string, unknown>);
+    if ('error' in parsed) { res.status(400).json({ error: parsed.error }); return; }
+    const venture = await getVenture(pool, sub, String(req.params.id));
+    if (!venture) { res.status(404).json({ error: 'not found' }); return; }
+    const assumptions = await liveAssumptions(pool, sub, venture.id);
+    const body = JSON.stringify(buildAssumptionsSummary(venture.name, assumptions, parsed.filter));
+    sendPrivateText(req, res, 'application/json; charset=utf-8', body, forceHead);
+  });
+}
+
+/** Serve filtered, owner-scoped assumption register exports as native CSV or JSON attachments. */
+function assumptionRegisterExport(pool: Pool, kind: 'csv' | 'json', forceHead: boolean) {
+  return guarded(`export assumptions ${kind}`, async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    const sub = requireSub(req, res);
+    if (!sub) return;
+    const parsed = parseRegisterExportQuery(req.query as Record<string, unknown>);
+    if ('error' in parsed) { res.status(400).json({ error: parsed.error }); return; }
+    const venture = await getVenture(pool, sub, String(req.params.id));
+    if (!venture) { res.status(404).json({ error: 'not found' }); return; }
+    const assumptions = await liveAssumptions(pool, sub, venture.id);
+    const filename = `${safeName(venture.name)}-assumptions.${kind}`;
+    const mime = kind === 'csv' ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8';
+    const body = kind === 'csv'
+      ? assumptionsToCsv(assumptions, parsed.filter)
+      : JSON.stringify(buildAssumptionsJsonExport(venture.name, assumptions, parsed.filter), null, 2);
+    sendPrivateText(req, res, mime, body, forceHead, filename);
+  });
+}
+
+/** Register the export endpoints. Office/bundle routes refuse without a computed model; assumption register exports read the live ledger. */
 function registerExportRoutes(router: Router, pool: Pool): void {
+  router.get('/ventures/:id/assumptions/summary', assumptionRegisterSummary(pool, false));
+  if (typeof router.head === 'function') router.head('/ventures/:id/assumptions/summary', assumptionRegisterSummary(pool, true));
+  router.get('/ventures/:id/assumptions/export.csv', assumptionRegisterExport(pool, 'csv', false));
+  if (typeof router.head === 'function') router.head('/ventures/:id/assumptions/export.csv', assumptionRegisterExport(pool, 'csv', true));
+  router.get('/ventures/:id/assumptions/export.json', assumptionRegisterExport(pool, 'json', false));
+  if (typeof router.head === 'function') router.head('/ventures/:id/assumptions/export.json', assumptionRegisterExport(pool, 'json', true));
   router.get('/ventures/:id/export/plan.docx', officeExport(pool, 'docx',
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document'));
   router.get('/ventures/:id/export/model.xlsx', officeExport(pool, 'xlsx',

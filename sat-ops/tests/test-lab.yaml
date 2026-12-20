@@ -136,6 +136,7 @@ cases:
     expected:
       - The handoff dock is position static and moved into #right.
       - The controls btnAutoRot, btnFrame, catAdd and Remove are 44px under coarse pointers.
+      - Header #btnHelp meets the 44x44px touch target under narrow viewports (<=1080px).
     prerequisites:
       - runner:node-test
     sideEffects: none
@@ -164,4 +165,70 @@ cases:
       mode: none
     limits:
       timeoutMs: 15000
+    installation: never
+  - id: pass-export
+    name: Satellite pass schedule CSV and iCalendar export contract
+    purpose: Verify formula-safe RFC 4180 CSV formatting, RFC 5545 CRLF iCalendar export with UTF-8 75-octet folding, 400 validation refusals, and 200 attachment headers on POST /passes/export.csv and POST /passes/export.ics.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/pass-export.test.cjs
+    expected:
+      - CSV cells neutralize leading spreadsheet formula characters and carry ISO-8601 UTC pass instants.
+      - iCalendar export emits RFC 5545 CRLF VEVENT blocks with AOS/LOS timestamps and folded lines <= 75 octets.
+      - Missing TLE or ambiguous startUtc refuses with HTTP 400; valid requests return 200 text/csv and text/calendar attachments.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: pass-export-browser
+    name: Sat Ops Pass windows CSV and iCalendar export at desktop and phone widths
+    purpose: Drive Sat Ops in Chromium at 1440x900 and 412x915 to verify #passExportActions starts hidden, custom horizon/mask values post to /passes, Export CSV and Export .ics download valid schedules, and all phone controls meet >= 44px with zero overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/pass-export-browser.test.cjs
+    expected:
+      - Before prediction #passExportActions is hidden; after prediction Export CSV and Export .ics return valid CSV and VCALENDAR payloads.
+      - At 412x915 phone and 1440x900 desktop, pass controls and export buttons meet >= 44px with zero overflow and zero page errors.
+    prerequisites:
+      - runner:node-test
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: catalog-export
+    name: Orbit catalog and fleet summary, filtering, and formula-safe CSV/JSON exports
+    purpose: Verify compiled GET/HEAD /catalog/{summary,export.csv,export.json} routes, strict query allowlisting, TLE orbital regime parsing, RFC-4180 formula neutralization, credential-free JSON snapshots, and Orbit catalog filter/summary/export UX with .skip-link and keyboard reset in desktop (1440x900) and phone (412x915) Chromium.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/catalog-export.test.cjs
+        - tests/catalog-export-browser.test.cjs
+    expected:
+      - Unknown or array query parameters and invalid regime/linked filters return 400; valid GET/HEAD /catalog/summary requests return regime, linked, online, and ADCS mode totals with private no-store, nosniff, X-Export-Count, and Content-Length headers.
+      - GET/HEAD /catalog/export.csv and /catalog/export.json stream formula-neutralized RFC-4180 CSV and schema-versioned credential-free JSON attachments with Content-Disposition attachment, private no-store, nosniff, X-Export-Count, Content-Length, and empty HEAD bodies.
+      - Orbit catalog toolbar at 1440x900 and 412x915 displays summary chips, filters rows live, syncs native CSV and JSON links, supports Clear and Escape reset plus .skip-link keyboard navigation, meets >= 44px phone touch targets with zero overflow, and logs zero console errors.
+    prerequisites:
+      - runner:node-test
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close headless Chromium contexts and local loopback fixture server cleanly.
+    limits:
+      timeoutMs: 60000
     installation: never

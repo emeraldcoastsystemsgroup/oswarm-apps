@@ -176,6 +176,12 @@ bindings:
         - document.view
         - document.export
         - document.read
+    - id: office-route-present
+      method: GET
+      path: /api/presentations/editor/documents/:id/present
+      allOf:
+        - document.view
+        - document.read
     - id: office-route-16
       method: GET
       path: /api/presentations/sections/ui
@@ -398,6 +404,8 @@ bindings:
       allOf: [document.view, document.read, document.change]
     - id: office-revoke-share
       allOf: [document.view, document.read, document.change]
+    - id: office-present-deck
+      allOf: [document.view, document.read]
   bots:
     - id: a0000000-0000-0000-0000-000000000042
       allOf:

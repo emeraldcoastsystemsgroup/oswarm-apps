@@ -3,6 +3,7 @@
  * @module marketing-sms-model
  */
 
+import * as crypto from 'node:crypto';
 import { hashAddress, normalizeUtm } from './marketing-audience-model';
 
 /** @description Strict E.164 pattern: + followed by country code 1-9 and 7..14 more digits. */
@@ -24,6 +25,9 @@ export const SMS_STOP_KEYWORDS = new Set([
 
 /** @description CTIA mandatory HELP family keywords (case-insensitive). */
 export const SMS_HELP_KEYWORDS = new Set(['HELP', 'INFO']);
+
+/** @description CTIA re-opt-in START family keywords (case-insensitive). */
+export const SMS_START_KEYWORDS = new Set(['START', 'UNSTOP', 'YES']);
 
 /** @description NANP (US/Canada) area code groups mapped to canonical IANA timezones. */
 const NANP_ZONE_GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
@@ -110,9 +114,10 @@ export interface SmsSendGateDecision {
 
 /** @description Deterministic inbound CTIA keyword classification result. */
 export interface InboundSmsKeywordResult {
-  action: 'stop' | 'help' | 'none';
+  action: 'stop' | 'help' | 'start' | 'none';
   keyword: string | null;
   suppress: boolean;
+  resubscribe?: boolean;
   replyText: string | null;
 }
 
@@ -415,7 +420,8 @@ export function evaluateSmsSendGate(input: {
 
 /**
  * @description Pure deterministic CTIA inbound keyword classifier matching STOP family
- * (STOP/STOPALL/UNSUBSCRIBE/CANCEL/END/QUIT, any case) and HELP family (HELP/INFO, any case).
+ * (STOP/STOPALL/UNSUBSCRIBE/CANCEL/END/QUIT), HELP family (HELP/INFO), and START family
+ * (START/UNSTOP/YES), case-insensitive with trailing punctuation stripped.
  */
 export function classifyInboundSmsKeyword(body: unknown, programName = 'Open Swarm Alerts'): InboundSmsKeywordResult {
   if (typeof body !== 'string') return { action: 'none', keyword: null, suppress: false, replyText: null };
@@ -439,5 +445,75 @@ export function classifyInboundSmsKeyword(body: unknown, programName = 'Open Swa
       replyText: `${prog} SMS support: Reply STOP to opt out at any time. Msg & data rates may apply.`,
     };
   }
+  if (SMS_START_KEYWORDS.has(token)) {
+    return {
+      action: 'start',
+      keyword: token,
+      suppress: false,
+      resubscribe: true,
+      replyText: `${prog}: You have been re-subscribed to SMS alerts. Reply STOP to opt out, HELP for support. Msg & data rates may apply.`,
+    };
+  }
   return { action: 'none', keyword: null, suppress: false, replyText: null };
+}
+
+/**
+ * @description Compute Twilio's canonical X-Twilio-Signature HMAC-SHA1 base64 digest over the
+ * webhook URL and alphabetically sorted form parameters.
+ */
+export function computeTwilioSignature(
+  authToken: string,
+  webhookUrl: string,
+  params: Record<string, unknown> = {},
+): string {
+  const sortedKeys = Object.keys(params).sort();
+  let payload = webhookUrl;
+  for (const key of sortedKeys) {
+    const val = params[key];
+    if (val !== undefined && val !== null) payload += key + String(val);
+  }
+  return crypto.createHmac('sha1', authToken).update(payload, 'utf8').digest('base64');
+}
+
+/**
+ * @description Constant-time verification of a Twilio X-Twilio-Signature header. Fails closed on
+ * empty authToken, missing/forged signature, non-http(s) webhookUrl, or digest length mismatch.
+ */
+export function verifyTwilioSignature(input: {
+  authToken: unknown;
+  signature: unknown;
+  webhookUrl: unknown;
+  params?: Record<string, unknown>;
+}): { ok: boolean; reason?: string } {
+  const token = typeof input.authToken === 'string' ? input.authToken.trim() : '';
+  if (!token) return { ok: false, reason: 'missing_auth_token' };
+  const sig = typeof input.signature === 'string' ? input.signature.trim() : '';
+  if (!sig) return { ok: false, reason: 'missing_signature' };
+  const url = typeof input.webhookUrl === 'string' ? input.webhookUrl.trim() : '';
+  if (!/^https?:\/\/\S+$/i.test(url)) return { ok: false, reason: 'invalid_webhook_url' };
+  const expected = computeTwilioSignature(token, url, input.params ?? {});
+  const a = Buffer.from(sig, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return { ok: false, reason: 'signature_mismatch' };
+  }
+  return { ok: true };
+}
+
+function escapeXml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+/**
+ * @description Build a valid, XML-escaped TwiML MessagingResponse for inbound SMS compliance replies.
+ */
+export function buildTwimlReply(replyText: string | null | undefined): string {
+  const clean = typeof replyText === 'string' ? replyText.trim() : '';
+  if (!clean) return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
+  return `<?xml version="1.0" encoding="UTF-8"?><Response><Message>${escapeXml(clean)}</Message></Response>`;
 }

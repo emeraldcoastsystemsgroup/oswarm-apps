@@ -192,3 +192,108 @@ cases:
     limits:
       timeoutMs: 15000
     installation: never
+  - id: spaces-phone-ux
+    name: Phone media query keeps Spaces inputs and buttons at 44px
+    purpose: Verify tools/spaces.html enforces 44px minimum height on text/file inputs and buttons at <=720px.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/spaces-phone-ux.test.js
+    expected:
+      - The <=720px media query sets min-height 44px on text/file inputs and buttons.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: spaces-phone-ux-browser
+    name: Spaces scan inputs and action buttons meet 44px phone targets in Chromium
+    purpose: >-
+      In Chromium at 412x915 (touch) and 1440x900 prove #title, #video, #submit-btn, #guide-btn, #model, #import-btn and #drone-scan-btn are at least 44px tall on phones with zero overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/browser/spaces-phone-ux.test.mjs
+    expected:
+      - At 412x915 all seven scan inputs and action buttons are each at least 44px tall.
+      - Neither 412x915 nor 1440x900 overflows horizontally.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: capture-phone-taps
+    name: Spaces guided capture buttons and live-capture link touch targets
+    purpose: Verify spaces-capture.html #prev/#next and spaces.html #live-capture meet >= 44px height with zero horizontal overflow at 412x915 phone and 1440x900 desktop.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/capture-phone-taps.test.cjs
+    expected:
+      - At 412x915 phone and 1440x900 desktop, #prev and #next measure >= 44px tall, #live-capture measures >= 44px tall on phone, and horizontal overflow and page errors are zero.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: spaces-scan-export
+    name: Spaces scan catalog summary, filtering, and native CSV/JSON/Markdown export routes
+    purpose: Verify allowlisted query validation, leading-whitespace/NUL RFC 4180 formula neutralization, owner-free projection, strict 403 caller-override refusal, and compiled NativeCaptureRoutes 401/403/400/200 owner isolation with GET/HEAD Content-Length parity across /api/spaces/scans/summary and /scans/export.{csv,json,md}.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/spaces-scan-export.test.cjs
+    expected:
+      - Caller-override headers return strict 403, invalid query keys/values fail closed with 400, unauthenticated requests answer 401, formula-leading titles are neutralized, and GET/HEAD exports match Content-Length without crossing owner directories.
+    prerequisites:
+      - runner:node-test
+    sideEffects: temp-files
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: spaces-scan-export-browser
+    name: Spaces scan filter bar, Clear controls, native CSV/JSON/Markdown exports, and accessibility at desktop and phone widths
+    purpose: Verify in headless Chromium at 1440x900 and 412x915 that .skip-link, #scan-search, #scan-status, #scan-filter-clear/#scan-empty-clear, native #scan-export-csv/#scan-export-json/#scan-export-md links, Escape focus restore on #evidenceReview, and a.ghost controls work with >= 44px phone targets, zero innerHTML, and zero overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/browser/spaces-scan-export-browser.test.cjs
+    expected:
+      - Filtering updates visible scan cards and CSV/JSON/Markdown export hrefs, Clear filters restores cards and focus to #scan-search, Escape closes #evidenceReview and restores focus, phone controls measure >= 44px tall, and overflow and page errors are zero.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: temp-files
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never

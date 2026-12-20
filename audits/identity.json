@@ -1,7 +1,7 @@
 {
   "profileVersion": 1,
   "app": "identity",
-  "version": "1.2.10",
+  "version": "1.2.14",
   "sourceSha": "0000000000000000000000000000000000000000",
   "status": "pending",
   "auditedAt": null,

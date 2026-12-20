@@ -4,7 +4,7 @@ displayName: Publishing Studio
 description: >-
   Original-owned bounded English print and animated layouts, starter templates, linked stories,
   styles, masters, subject cutouts, comments, social scheduling and native Typst PDF/PNG/MP4 output.
-version: 0.5.18
+version: 0.5.22
 runtime: process
 lastingStorage: true
 status: active
@@ -482,8 +482,9 @@ tools:
         - operationsJson
     usageInstructions: >-
       Read publishing-editing-contract first for complete per-operation JSON schemas. Supply
-      operationsJson as a JSON array of exact canonical operations (raw null allowed), never code.
-      Explain edits and hold approval; latest baseRevision CAS. Native total input <=16KiB,
+      operationsJson as a JSON array of exact canonical operations (prefer page-scoped add-page,
+      remove-page, move-page, add-object, remove-object over full replace-layout; raw null allowed),
+      never code. Explain edits and hold approval; latest baseRevision CAS. Native total input <=16KiB,
       including escaping. Saving appends immutable history; rendering is separate. Preserve every
       unaffected story/object.
     routingTags:

@@ -8,5 +8,6 @@ description = "Exact self-identifying synthetic placeholders only"
 regexes = [
   '''AKIAIOSFODNN7EXAMPLE''',
   '''replace-with-[a-z0-9-]+''',
-  '''SESSION_SECRET=\s*$'''
+  '''SESSION_SECRET=\s*$''',
+  '''^uploadToLinkedIn$'''
 ]

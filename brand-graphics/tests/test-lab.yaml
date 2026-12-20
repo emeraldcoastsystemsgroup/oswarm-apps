@@ -227,3 +227,74 @@ cases:
       timeoutMs: 180000
       maxMemoryMb: 1024
     installation: never
+  - id: phone-layout-hidden
+    name: Phone 412x915 and desktop 1440x900 Brand Graphics hidden fields, controls and layout
+    purpose: Verify Brand Graphics honors [hidden] on #sourceUrl and #mode, keeps all visible selects/inputs >= 44px, and collapses .layout cleanly on 412x915 phones with zero horizontal overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-layout-hidden.test.cjs
+    expected:
+      - At 412x915 phone and 1440x900 desktop, #sourceUrl and #mode measure 0x0 when [hidden] is set, all visible inputs/selects/buttons are >= 44px tall, and zero horizontal overflow occurs.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: "Close headless Chromium contexts; all requests intercepted in memory."
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: render-motion-browser
+    name: Decoded kinetic clip motion and browser render workflow
+    purpose: >-
+      Verify MEDIA-BRAND-MOTION-001 end-to-end: multi-scene clips show kinetic entrance, held scene plateau, and
+      stepped progress bar transition; single-scene clips animate across opening entrance and closing callout beat;
+      and Chromium at 1440x900 and 412x915 renders, previews, and downloads a visibly moving MP4 with >= 44px phone controls.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/render-motion-browser.test.mjs
+    expected:
+      - Multi-scene and single-scene clips show independently decoded RGB frame motion (> 200 changed pixels between 0.4s and 3.9s) while preserving held scene plateaus (<= 25 changed pixels between 1.6s and 1.9s).
+      - Chromium desktop (1440x900) and phone (412x915) create, preview, and download a moving MP4 with zero horizontal overflow and >= 44px phone controls.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: "Close temporary server, temp render directory, and headless Chromium contexts."
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: render-export
+    name: Owner-scoped render summary, filtering, and formula-safe CSV/JSON export
+    purpose: >-
+      Verify compiled GET/HEAD /render-summary and /render-export routes, owner isolation, strict filter/format
+      validation, RFC-4180 formula neutralization, credential-free JSON export, authorization.yaml bindings within
+      the 256-entry cap, and Chromium 1440x900 & 412x915 Recorded work toolbar with audience=family isolation.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/render-export.test.mjs
+        - tests/render-export-browser.test.mjs
+    expected:
+      - Unauthenticated (401), unauthorized (403), personal-scope override (400), and invalid filter or format requests (400) fail closed with zero cross-owner render leakage.
+      - GET/HEAD /render-summary and /render-export emit Cache-Control private, no-store, X-Content-Type-Options nosniff, and Content-Disposition attachment headers with formula-neutralized RFC-4180 CSV and credential-free JSON payloads.
+      - authorization.yaml binds GET/HEAD /render-summary and /render-export under existing [app.open, legacy.read] permissions within the 256-entry cap.
+      - Chromium at 1440x900 and 412x915 filters renders live, downloads CSV and JSON attachments, meets >= 44px phone controls with zero horizontal overflow, and keeps ?audience=family isolated.
+    prerequisites: [runner:node-test, browser:chromium, runtime:canonical-store-toolchain]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close temporary server, temporary data directories, and headless Chromium contexts.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never

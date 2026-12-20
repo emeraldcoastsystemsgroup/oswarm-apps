@@ -13,7 +13,7 @@ const companiesOf=question=>[...new Set((question.jobs||[]).map(job=>String(job.
  * @returns {'general'|'employer'|'job'}
  */
 function scopeOf(question){
- if(question.kind==='written'||written.payAnswer(question))return 'job';
+ if(question.kind==='written'||written.jobOwn(question))return 'job';
  return meaning.scopeOf({text:question.text,employers:companiesOf(question)});
 }
 /**

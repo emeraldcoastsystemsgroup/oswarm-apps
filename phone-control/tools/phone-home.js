@@ -180,17 +180,30 @@ function buildRow(entry, info, selected, act, detailsOpen) {
   line.append(button, details); item.append(line); return item;
 }
 
-function matchesQuery(entry, query) {
+function matchesState(entry, statusFilter) {
+  if (!statusFilter) return true;
+  const info = presentation(entry);
+  if (statusFilter === 'connected') return info.connected;
+  if (statusFilter === 'offline') return !info.connected;
+  if (statusFilter === 'control-on') return info.control;
+  if (statusFilter === 'control-off') return !info.control;
+  return true;
+}
+
+function matchesQuery(entry, query, statusFilter) {
+  if (!matchesState(entry, statusFilter)) return false;
+  if (!query) return true;
   const info = presentation(entry);
   return `${info.label} ${info.kind}`.toLowerCase().includes(query);
 }
 
-function matchingTree(tree, query) {
-  if (!query) return tree;
-  const matches = (entry) => matchesQuery(entry, query);
+function matchingTree(tree, query, statusFilter) {
+  if (!query && !statusFilter) return tree;
+  const matches = (entry) => matchesQuery(entry, query, statusFilter);
   const computers = tree.computers.flatMap((entry) => {
-    if (matches(entry)) return [entry];
-    const children = entry.children.filter(matches), programs = entry.programs.filter(p => p.name.toLowerCase().includes(query));
+    const children = entry.children.filter(matches);
+    const programs = query && !statusFilter ? entry.programs.filter(p => p.name.toLowerCase().includes(query)) : [];
+    if (matches(entry)) return [{ ...entry, children: statusFilter ? children : entry.children }];
     return children.length || programs.length ? [{ ...entry, children, programs }] : [];
   });
   return { computers, loose: tree.loose.filter(matches) };
@@ -200,13 +213,75 @@ function entriesOf(tree) {
   return [...tree.computers.flatMap(entry => [entry, ...entry.children]), ...tree.loose];
 }
 
+/** @description Summarize total, connected, offline, and control counts across a device overview tree. Pure. */
+export function summarizeOverview(tree) {
+  const entries = entriesOf(tree);
+  let connected = 0;
+  let controlOn = 0;
+  for (const entry of entries) {
+    const info = presentation(entry);
+    if (info.connected) connected += 1;
+    if (info.control) controlOn += 1;
+  }
+  return {
+    total: entries.length,
+    connected,
+    offline: entries.length - connected,
+    controlOn,
+    controlOff: entries.length - controlOn
+  };
+}
+
+function renderSummaryChips(ctx, full, visible) {
+  const host = ctx.$('deviceSummaryChips');
+  if (!host) return;
+  const all = summarizeOverview(full);
+  const shown = summarizeOverview(visible);
+  if (!all.total) {
+    host.replaceChildren();
+    return;
+  }
+  const shownLabel = shown.total === all.total ? `${all.total} devices` : `${shown.total} of ${all.total} shown`;
+  host.replaceChildren(
+    make('span', 'pc-summary-chip', shownLabel),
+    make('span', `pc-summary-chip${shown.connected ? ' is-ok' : ''}`, `${shown.connected} connected`),
+    make('span', 'pc-summary-chip', `${shown.controlOn} control on`),
+    make('span', 'pc-summary-chip', `${shown.offline} offline`)
+  );
+}
+
+function syncExportLinks(ctx, query) {
+  const suffix = query ? `?q=${encodeURIComponent(query)}` : '';
+  const devCsv = ctx.$('exportDevicesCsv');
+  if (devCsv) devCsv.href = `/api/phone-control/exports/devices.csv${suffix}`;
+  const devJson = ctx.$('exportDevicesJson');
+  if (devJson) devJson.href = `/api/phone-control/exports/devices.json${suffix}`;
+}
+
 function wireSearch(ctx, redraw) {
-  const search = ctx.$('deviceSearch'), clear = ctx.$('deviceSearchClear');
+  const search = ctx.$('deviceSearch'), clear = ctx.$('deviceSearchClear'), statusSelect = ctx.$('deviceStatusFilter');
   search.oninput = () => {
     ctx.app.state.homeQuery = search.value.trim().toLowerCase(); ctx.app.state.homeDetails = ''; redraw();
   };
+  search.onkeydown = (event) => {
+    if (event.key !== 'Escape' || (!search.value && !ctx.app.state.homeStatusFilter)) return;
+    event.preventDefault();
+    search.value = '';
+    ctx.app.state.homeQuery = '';
+    ctx.app.state.homeStatusFilter = '';
+    if (statusSelect) statusSelect.value = '';
+    ctx.app.state.homeDetails = '';
+    redraw();
+  };
+  if (statusSelect) {
+    statusSelect.value = ctx.app.state.homeStatusFilter || '';
+    statusSelect.onchange = () => {
+      ctx.app.state.homeStatusFilter = statusSelect.value || ''; ctx.app.state.homeDetails = ''; redraw();
+    };
+  }
   clear.hidden = !search.value;
   clear.onclick = () => { search.value = ''; ctx.app.state.homeQuery = ''; redraw(); search.focus(); };
+  syncExportLinks(ctx, ctx.app.state.homeQuery || '');
 }
 
 function entryActions(ctx, hooks, entry, open, redraw) {
@@ -225,11 +300,12 @@ function entryActions(ctx, hooks, entry, open, redraw) {
 }
 
 function treeToggle(ctx, entry, redraw) {
-  const state = ctx.app.state, kids = entry.children.length + entry.programs.length, open = Boolean(state.homeQuery) || state.homeOpen.has(entry.id);
+  const state = ctx.app.state, kids = entry.children.length + entry.programs.length, filtered = Boolean(state.homeQuery || state.homeStatusFilter);
+  const open = filtered || state.homeOpen.has(entry.id);
   const toggle = make('button', 'pc-tree-toggle', open ? '−' : '+');
   toggle.type = 'button'; toggle.setAttribute('aria-expanded', String(open));
   toggle.setAttribute('aria-label', `${open ? 'Hide' : 'Show'} what is under ${entry.computer.name || 'this computer'} (${kids})`);
-  toggle.disabled = Boolean(state.homeQuery);
+  toggle.disabled = filtered;
   toggle.addEventListener('click', () => {
     state.homeTouched = true; if (open) state.homeOpen.delete(entry.id); else state.homeOpen.add(entry.id); redraw();
     document.querySelector(`[data-entry="${CSS.escape(`computer:${entry.id}`)}"] > .pc-row-line .pc-tree-toggle`)?.focus({ preventScroll: true });
@@ -271,9 +347,10 @@ function rdpRows(ctx, hooks, query) {
 
 function prepareSelection(state, tree, wide) {
   const entries = entriesOf(tree), has = entries.some(entry => `${entry.kind}:${entry.id}` === state.homeDetails);
+  const filterActive = Boolean(state.homeQuery || state.homeStatusFilter);
   if (!has) state.homeDetails = '';
-  if (wide && (!state.homeDetailsInitialized || state.homeQuery && !has)) {
-    const matched = state.homeQuery ? entries.filter(entry => matchesQuery(entry, state.homeQuery)) : entries;
+  if (wide && (!state.homeDetailsInitialized || filterActive && !has)) {
+    const matched = filterActive ? entries.filter(entry => matchesQuery(entry, state.homeQuery || '', state.homeStatusFilter || '')) : entries;
     const choices = matched.length ? matched : entries;
     const first = choices.find(entry => entry.computer?.this_device) || choices.find(entry => presentation(entry).usable) || choices[0];
     state.homeDetails = first ? `${first.kind}:${first.id}` : '';
@@ -287,12 +364,12 @@ function prepareSelection(state, tree, wide) {
  * @returns {void} Rendered.
  */
 export function renderHome(ctx, hooks) {
-  const { app, $ } = ctx, state = app.state, query = state.homeQuery || '';
-  const full = homeTree(state, phone => hooks.enrolledAndroidFor(app, phone)), tree = matchingTree(full, query);
+  const { app, $ } = ctx, state = app.state, query = state.homeQuery || '', statusFilter = state.homeStatusFilter || '';
+  const full = homeTree(state, phone => hooks.enrolledAndroidFor(app, phone)), tree = matchingTree(full, query, statusFilter);
   const wide = window.matchMedia('(min-width: 900px)').matches, redraw = () => renderHome(ctx, hooks);
   state.homeOpen = state.homeOpen || new Set();
   if (!state.homeTouched) for (const c of full.computers) if (c.children.length) state.homeOpen.add(c.id);
-  prepareSelection(state, tree, wide); wireSearch(ctx, redraw);
+  prepareSelection(state, tree, wide); wireSearch(ctx, redraw); renderSummaryChips(ctx, full, tree);
   let shown = null;
   const row = entry => {
     const open = state.homeDetails === `${entry.kind}:${entry.id}`, info = presentation(entry);
@@ -305,7 +382,9 @@ export function renderHome(ctx, hooks) {
   $('computerRail').replaceChildren(...computers, ...rdp); $('phoneRail').replaceChildren(...tree.loose.map(row));
   $('phoneRailTitle').textContent = full.computers.length ? 'Not attached to a computer on this list' : 'Phones & TVs';
   $('railEmpty').hidden = Boolean(state.phones.length || state.computerList.length || state.rdpSessions.length);
-  $('deviceSearchStatus').textContent = query ? (computers.length || tree.loose.length || rdp.length ? 'Matching devices and their connections' : 'No matching devices. Try another name.') : '';
+  const filtered = Boolean(query || statusFilter);
+  const anyVisible = Boolean(computers.length || tree.loose.length || rdp.length);
+  $('deviceSearchStatus').textContent = filtered ? (anyVisible ? 'Matching devices and their connections' : 'No matching devices. Try another name.') : '';
   const pane = $('deviceDetails');
   pane.replaceChildren(...(wide && shown ? [shown] : wide ? [make('h2', '', 'Choose a device'), make('p', 'ks-help', 'Use Details to see its connection, control switch and next step.')] : []));
   pane.hidden = !wide; $('addDeviceBtn').classList.toggle('ks-btn-primary', !shown);

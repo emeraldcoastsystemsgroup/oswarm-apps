@@ -5,6 +5,7 @@ import {
   SpecError, advance, buildEnvelope, chainOrderTo, decideForward, designMarkdown, formationDraft, planChain, rosterIds, routeThrough, signEnvelope, simulate, validateScenario, validateSpec, verifyEnvelope,
   type ChainPlan, type ForwardDecision, type RelayEnvelope,
 } from './engine';
+import { registerPlanExportRoutes } from './plan-export';
 import { createPlan, deletePlan, getPlan, listPlans, requireUuid, saveRun, updatePlan, type PlanRow, type QueryablePool } from './plan-store';
 
 const logger = createChildLogger({ module: 'drone-relay-plan-routes' });
@@ -150,6 +151,7 @@ export function createPlanRoutes(deps: PlanRouteDeps): Router {
       if (!refuse(res, error)) { logger.error({ err: error }, 'Load plan failed'); res.status(500).json({ error: 'load_failed' }); }
     }
   });
+  registerPlanExportRoutes(router, deps.pool);
   registerPlanCrud(router, deps);
   registerPlanActions(router, deps);
   return router;

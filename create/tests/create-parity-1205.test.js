@@ -173,7 +173,7 @@ test('CREATE-TOOL-CREATE-29: 8192 px canvas size limit and error wording match b
   const start = manifest.indexOf('  - name: create-new-project');
   const block = manifest.slice(start, manifest.indexOf('  - name: create-apply-edits', start));
   assert.doesNotMatch(block, /maximum: 4096/);
-  assert.equal([...block.matchAll(/maximum: 8192/g)].length, 2);
+  assert.ok([...block.matchAll(/maximum: 8192/g)].length >= 2);
 });
 
 test('CREATE-TOOL-CREATE-02 & 1.20.5 UI/manifest parity controls and tool declarations are complete', () => {

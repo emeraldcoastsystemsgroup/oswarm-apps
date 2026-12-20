@@ -22,7 +22,7 @@ description: >-
   person left off, opens a title's link in its streaming app, and says what the TV is playing.
   It also says which streaming apps a saved Android or Fire TV has, among Netflix, Prime Video,
   Disney+, Max, Hulu, YouTube and the Open Swarm TV app, and keeps them in the person's device inventory.
-version: 1.20.6
+version: 1.21.1
 status: active
 scope: person
 chatBot: device-concierge

@@ -1,0 +1,73 @@
+name: service-ops-public
+suite: ai-finance
+extends: business-ledger
+rating:
+  memoryMb: { low: 24, high: 64, basis: declared }
+  features: []
+displayName: Service Ops Public Links
+description: >-
+  Customer-facing read views for Service Ops quotes, invoices and cleaning visit photo reports over unguessable
+  256-bit links, without requiring a customer login.
+version: 1.0.1
+status: active
+scope: person
+guestTier: blocked
+theme: light-blue
+
+uses:
+  - app-dependencies
+  - package-anonymous-routes
+  - test-catalog
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: service-ops-public
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/service-ops-public/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: [business-ledger, service-ops]
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors: []
+
+routes:
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/service-ops-public/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/public-routes.js
+    factory: createPublicServiceRoutes
+    mountPath: /api/service-ops-public
+    auth: public
+    requiresContext: true
+    requiresAi: false
+    anonymousRoutes:
+      - method: GET
+        path: /:token/quote
+      - method: GET
+        path: /:token/invoice
+      - method: GET
+        path: /:token/visit-report

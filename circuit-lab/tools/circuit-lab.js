@@ -156,15 +156,40 @@
   }
 
   // ── Designs ────────────────────────────────────────────────────────────────
+  let designExportMod = null;
+  function syncDesignExportToolbar() {
+    const mount = $('designExportMount');
+    if (!mount || typeof document.createElement !== 'function') return;
+    const payload = { designs: state.designs || [], activeDesignId: state.design ? state.design.design_id : '' };
+    if (designExportMod && typeof designExportMod.mountCircuitDesignExport === 'function') {
+      designExportMod.mountCircuitDesignExport(mount, payload);
+      return;
+    }
+    import(BASE + '/assets/circuit-lab-export.mjs').then((mod) => {
+      designExportMod = mod;
+      if (mod && typeof mod.mountCircuitDesignExport === 'function') mod.mountCircuitDesignExport(mount, payload);
+    }).catch(() => {});
+  }
   async function loadDesigns() {
     const out = await api('/designs');
     state.designs = out.designs;
     const list = $('design-list');
     list.replaceChildren();
     if (!state.designs.length) list.appendChild(el('p', { class: 'muted small', text: 'No circuits yet.' }));
-    state.designs.forEach((d) => list.appendChild(el('button', { class: 'design-item' + (state.design && state.design.design_id === d.design_id ? ' active' : ''), onclick: () => openDesign(d.design_id) }, [
+    state.designs.forEach((d) => list.appendChild(el('button', {
+      class: 'design-item' + (state.design && state.design.design_id === d.design_id ? ' active' : ''),
+      'data-design-id': d.design_id || '',
+      'data-design-state': d.state || 'draft',
+      'data-design-title': d.title || '',
+      'data-design-updated': d.updated_at || '',
+      'data-design-parts': String(Array.isArray(d.parts) ? d.parts.length : 0),
+      'data-design-runs': String(Number(d.run_count) || 0),
+      'data-design-search': [d.title, d.state, d.design_id].join(' '),
+      onclick: () => openDesign(d.design_id),
+    }, [
       el('span', { class: 'design-title', text: d.title }), el('span', { class: 'badge ' + d.state, text: d.run_count ? 'run ' + d.run_count : d.state }),
     ])));
+    syncDesignExportToolbar();
   }
   async function createDesign(example) {
     try {

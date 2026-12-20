@@ -16,6 +16,7 @@ import{fit,invalidate}from'./render.mjs';
 import{formatName,openGenerationAssistant}from'./entry-actions.mjs';
 import{openCommentsSheet,openSuggestChangesSheet,openShareSheet}from'./collab-ui.mjs';
 import{openFindAndReplace}from'./find-ui.mjs';
+import{openPresenter}from'./present-ui.mjs';
 
 const $=id=>document.getElementById(id);
 const make=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node;};
@@ -98,11 +99,14 @@ function bindHomeAndHeader({root,layers,act,menu,sheet}){
   const rows=make('div','office-export-rows'),row=(name,id,run)=>{const line=make('div','office-export-row'),btn=make('button','','Download');btn.type='button';btn.disabled=id?inertNode(id):state.busy||!state.permissions.export;if(run)btn.setAttribute('aria-label','Download '+name);btn.onclick=act(async()=>{await layers.closeAll();if(run)await run();else $(id).click();});line.append(make('span','office-export-name',name),btn);return line;};
   rows.append(row(formatName(state.model.kind)+' file (.'+state.model.kind+')','export-document'),row('PDF (.pdf)','export-pdf'),row('Plain text (.txt)','export-txt'),row('Editable project (.json)','export-json'));
   if(state.model.kind==='docx')rows.append(row('Rich text (.rtf)',null,()=>exportDocument('rtf')));
+  if(state.model.kind==='docx'||state.model.kind==='pptx')rows.append(row('Markdown (.md)',null,()=>exportDocument('md')));
+  if(state.model.kind==='xlsx')rows.append(row('CSV (.csv)',null,()=>exportDocument('csv')));
   if(state.original)rows.append(row('Original import','download-original'));
   return sheet('Export',[],[rows]);
  }
  function documentMenu(anchor){
-  const layer=menu(state.model.title||'Untitled',[{label:'New…',id:'new',run:()=>newMenu(anchor)},{label:'Open…',id:'open',run:()=>showHome()},{label:'Open a file…',id:'open-file',run:click('open-file'),disabled:inertNode('open-file')},'-',{label:'Rename…',id:'rename',run:()=>renameSheet(),disabled:!editable()},{label:'Duplicate',id:'duplicate',run:click('save-copy'),disabled:inertNode('save-copy')},{label:'Export…',id:'export',run:()=>exportSheet()},{label:'Version history…',id:'history',run:()=>sheet('Version history',[$('office-revisions')]),disabled:!state.id},'-',{label:'Delete',id:'delete',danger:true,run:click('delete-document'),disabled:inertNode('delete-document')}],anchor);
+  const items=[{label:'New…',id:'new',run:()=>newMenu(anchor)},{label:'Open…',id:'open',run:()=>showHome()},{label:'Open a file…',id:'open-file',run:click('open-file'),disabled:inertNode('open-file')},'-',{label:'Rename…',id:'rename',run:()=>renameSheet(),disabled:!editable()},{label:'Duplicate',id:'duplicate',run:click('save-copy'),disabled:inertNode('save-copy')},...(state.model.kind==='pptx'?[{label:'Present slideshow',id:'present-slideshow',run:()=>openPresenter({model:state.model,currentPageId:currentPage()?.id,requestFullscreen:true})}]:[]),{label:'Export…',id:'export',run:()=>exportSheet()},{label:'Version history…',id:'history',run:()=>sheet('Version history',[$('office-revisions')]),disabled:!state.id},'-',{label:'Delete',id:'delete',danger:true,run:click('delete-document'),disabled:inertNode('delete-document')}];
+  const layer=menu(state.model.title||'Untitled',items,anchor);
   layer.heading.title=state.model.title;return layer;
  }
  $('office-back').onclick=act(async()=>{if(!await mayReplace())return;state.foundation?.discardPending();await showHome();});
@@ -203,7 +207,7 @@ function bindToolbarsAndMenus({layers,act,planned,menu,sheet,click,inertNode,ins
   return hostedAssistant()?list:[...list,'-',{label:'Generate a draft…',id:'generate',run:()=>generate(),disabled:inertNode('generate-document')}];
  };
  function moreItems(){
-  const items=[{label:'Page setup…',id:'page-setup',run:()=>pageSetupSheet()},{label:'Print…',id:'print',run:()=>window.print()}];
+  const items=[...(state.model.kind==='pptx'?[{label:'Present slideshow',id:'present-slideshow',run:()=>openPresenter({model:state.model,currentPageId:currentPage()?.id,requestFullscreen:true})}]:[]),{label:'Page setup…',id:'page-setup',run:()=>pageSetupSheet()},{label:'Print…',id:'print',run:()=>window.print()}];
   if(state.model.kind!=='xlsx')items.push({label:'Objects…',id:'objects',run:()=>{const layer=sheet('Objects',[$('object-list')]);layer.body.addEventListener('click',e=>{if(e.target.closest('[data-select-object]'))setTimeout(()=>void layers.close(layer.dialog),0);});return layer;}});
   if(state.permissions.legacyAccess)items.push({label:'Previous generated files…',id:'previous',run:()=>sheet('Previous generated files',[$('office-previous-files')])});
   items.push({label:'Help',id:'help',run:()=>helpSheet()},'-',{label:'Find and replace…',id:'find-replace',disabled:state.model.kind==='xlsx',run:()=>openFindAndReplace(layers,act)},{label:state.suggesting?'Suggest changes (On)…':'Suggest changes…',id:'suggest-changes',disabled:state.model.kind!=='docx',run:()=>openSuggestChangesSheet(layers,act)},{label:state.mobileView?'Mobile view: On':'Mobile view',id:'mobile-view',disabled:state.model.kind!=='docx',run:()=>{state.mobileView=!state.mobileView;fit();notify();}},{label:'Share…',id:'share',run:()=>openShareSheet(layers,act)});
@@ -220,11 +224,11 @@ function bindToolbarsAndMenus({layers,act,planned,menu,sheet,click,inertNode,ins
   const comment=kind==='docx'?barItem('Comment','comment',()=>openCommentsSheet(layers,act)):null;
   bar.replaceChildren(...[first,barItem('Format','format',()=>formatSheet()),barItem('Insert','insert',()=>sheet('Insert',[],[sheetMenu(insertItems())])),comment,hostedAssistant()?null:barItem('Concierge','concierge',()=>conciergeSheet()),barItem('More','more',()=>sheet('More',[],[sheetMenu(moreItems())]))].filter(Boolean));
  }
- const desk=$('office-desktop-tools'),deskInsert=make('button','office-tool','Insert ▾'),deskComment=make('button','office-tool','Comment'),deskMore=make('button','office-icon-action','⋯'),zoomLabel=make('label','office-zoom');
- deskInsert.type=deskComment.type=deskMore.type='button';deskInsert.setAttribute('aria-haspopup','dialog');deskComment.setAttribute('aria-haspopup','dialog');deskMore.setAttribute('aria-haspopup','dialog');deskMore.setAttribute('aria-label','More');deskMore.title='More';zoomLabel.append(make('span','office-sr-only','Zoom'),$('zoom'));
- deskInsert.onclick=act(()=>menu('Insert',insertItems(),deskInsert));deskComment.onclick=act(()=>openCommentsSheet(layers,act));deskMore.onclick=act(()=>menu('More',moreItems(),deskMore));
- desk.append(deskInsert,deskComment,zoomLabel,deskMore);
- return{paintBar,syncDesk:()=>{deskComment.disabled=state.model.kind==='xlsx';}};
+ const desk=$('office-desktop-tools'),deskPresent=make('button','office-tool','Present'),deskInsert=make('button','office-tool','Insert ▾'),deskComment=make('button','office-tool','Comment'),deskMore=make('button','office-icon-action','⋯'),zoomLabel=make('label','office-zoom');
+ deskPresent.id='office-present';deskPresent.type=deskInsert.type=deskComment.type=deskMore.type='button';deskInsert.setAttribute('aria-haspopup','dialog');deskComment.setAttribute('aria-haspopup','dialog');deskMore.setAttribute('aria-haspopup','dialog');deskMore.setAttribute('aria-label','More');deskMore.title='More';zoomLabel.append(make('span','office-sr-only','Zoom'),$('zoom'));
+ deskPresent.onclick=act(()=>openPresenter({model:state.model,currentPageId:currentPage()?.id,requestFullscreen:true}));deskInsert.onclick=act(()=>menu('Insert',insertItems(),deskInsert));deskComment.onclick=act(()=>openCommentsSheet(layers,act));deskMore.onclick=act(()=>menu('More',moreItems(),deskMore));
+ desk.append(deskPresent,deskInsert,deskComment,zoomLabel,deskMore);
+ return{paintBar,syncDesk:()=>{deskPresent.hidden=state.model.kind!=='pptx';deskComment.disabled=state.model.kind==='xlsx';}};
 }
 
 function hasContent(){

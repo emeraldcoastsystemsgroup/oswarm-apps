@@ -22,8 +22,10 @@ description: >-
   to your Walmart cart and pay there. Nothing is bought or charged here. It also
   keeps your household's shopping notes and monthly budget, and where the
   installation runs Walmart's catalog it searches products, compares prices,
-  finds deals and remembers the products you usually buy.
-version: 1.5.3
+  finds deals and remembers the products you usually buy. It can also watch the
+  price and stock of an exact item you choose and tell you each morning in
+  Jarvis, once you turn that on.
+version: 1.6.4
 status: active  # active | inactive
 
 source:
@@ -55,6 +57,7 @@ dependencies:
 
 uses:
   - app-dependencies
+  - jarvis-briefings
   - test-catalog
 
 testing:
@@ -280,6 +283,71 @@ tools:
     skills: [checkout-handoff, shopping-list-management]
     tags: [shopping, route-backed, approval-required]
 
+  - name: create-price-watch
+    displayName: Watch a Price
+    cardText: Watches this exact item's price and stock for you, once each morning after you accept the daily check. Nothing is bought.
+    type: api
+    category: commerce
+    description: Keep a price watch on one exact catalog item and variant the shopper chose from a Shopping result (its productId), with a target price when they gave one. The watch is checked each morning by the person's own daily check, and its price, stock and the page that sells it reach them in Jarvis's "Shopping price watch" briefing. Held for the shopper's approval. Asking again for the same item returns the watch already kept.
+    executor: { executorType: api, apiEndpoint: "POST /api/purchasing/price-watches" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        productId: { type: string, pattern: "^[A-Za-z0-9._-]{1,64}$", description: "The exact productId of the item the shopper chose from a search-products or compare-prices result, never a guess." }
+        variant: { type: string, maxLength: 120, description: "The size, colour or pack the shopper chose, as the result names it." }
+        title: { type: string, maxLength: 300, description: "The item's title as the result names it." }
+        targetPrice: { type: number, minimum: 0.01, maximum: 1000000, description: "The price in dollars the shopper wants to hear about, only when they gave one." }
+        location: { type: string, maxLength: 120, description: "A store or ZIP code, only when the shopper named one." }
+      required: [productId]
+    usageInstructions: >-
+      Find the item with search-products first. When several results could be what the shopper means (sizes, colours,
+      packs or brands), show them and ask which one before calling. Call once with that result's productId, its variant
+      and title. Until the tool answers with the watch it is only proposed. A 503 answer means prices cannot be checked
+      on this installation yet: say so in its words and keep nothing. A 400 about location means this price source
+      cannot price a store or ZIP code. After it answers, give the item, the checked price or stock when there is one,
+      and the answer's schedule note (the daily check runs only once the person accepts it).
+    routingTags: [shopping, price, watch]
+    skills: [shopping-list-management]
+    tags: [shopping, route-backed, approval-required]
+
+  - name: list-price-watches
+    displayName: My Price Watches
+    type: api
+    category: commerce
+    description: The shopper's own active price watches, each with its item, variant, target price, the last verified price and stock with when they were checked, and when their watches were last checked.
+    executor: { executorType: api, apiEndpoint: "GET /api/purchasing/price-watches" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema: { type: object, properties: {} }
+    usageInstructions: >-
+      Call with {} when the shopper asks what they are watching or what a watched item costs. Give each price with the
+      time it was checked; a watch with no lastVerified has no verified price yet. Never state a price the answer does not hold.
+    routingTags: [shopping, price, watch]
+    skills: [shopping-list-management]
+    tags: [shopping, route-backed]
+
+  - name: stop-price-watch
+    displayName: Stop a Price Watch
+    cardText: Stops watching this item's price. It will not be in your next morning's price briefing.
+    type: api
+    category: commerce
+    description: Stop one of the shopper's own price watches by its watchId. Held for the shopper's approval. Stopping it again answers the same stopped time.
+    executor: { executorType: api, apiEndpoint: "POST /api/purchasing/price-watches/{input.watchId}/stop" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        watchId: { type: string, description: a watchId returned by list-price-watches or create-price-watch }
+      required: [watchId]
+    usageInstructions: >-
+      Call with {watchId} from list-price-watches, never a guess. A 404 means the shopper has no watch with that id.
+    routingTags: [shopping, price, watch]
+    skills: [shopping-list-management]
+    tags: [shopping, route-backed, approval-required]
+
 ui:
   static:
     - toolName: shop-lists
@@ -307,6 +375,13 @@ routes:
     requiresContext: true
     requiresAi: false
 
+  - module: routes/price-watches.js
+    factory: createPriceWatchRoutes
+    mountPath: /api/purchasing/price-watches
+    auth: service-or-oidc
+    requiresAuth: true
+    requiresContext: true
+
   - module: routes/purchasing-routes.js
     factory: createPurchasingRoutes
     mountPath: /api/purchasing
@@ -318,6 +393,28 @@ migrations:
   - migrations/035-purchasing-platform.sql
   - migrations/037-purchasing-chat-memory.sql
   - migrations/038-purchasing-profile.sql
+  - migrations/039-purchasing-price-watches.sql
+
+schedules:
+  - id: purchasing-price-watch-daily
+    startsItself: false
+    cron: "0 8 * * *"
+    runsAs: user
+    target: service-route
+    route: /api/purchasing/price-watches/check
+    method: POST
+    body: {}
+    report: true
+    timeoutSeconds: 60
+    description: Check the price and stock of each item you watch in Shopping, and tell you in your Shopping price watch briefing.
+    offer: Check my watched product prices once each morning
+
+briefings:
+  - id: price-watch
+    title: Shopping price watch
+    description: Each morning, the price and stock of the items you watch, with the page that sells each one, or that the price could not be checked.
+    sessionId: purchasing-price-watch-daily
+    defaults: { enabled: false, frequency: as-available, channel: bubble }
 
 chatBot: shopping-concierge
 

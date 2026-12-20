@@ -181,6 +181,7 @@ cases:
       - After a search that found options the form folds into one line naming the trip with Edit search, and the first option starts within the top 30%; Edit search opens the form with the typed trip.
       - The desktop keeps the form open and the tagline; nothing scrolls sideways; the Travel concierge button covers nothing at the end; searching writes nothing.
       - APP-TRAVEL-SEARCH-ORDER-001 keeps the open tab and its latest hotel handoff when an older flight response or hotel refusal arrives afterward.
+      - At 412x915 the trip tabs, flight form inputs, Search flights button and Stop watching button are each at least 44px tall with zero horizontal overflow.
     prerequisites:
       - runner:node-test
       - runtime:store-pinned-toolchain
@@ -246,4 +247,132 @@ cases:
         - tests/travel-routes-harness.js
     limits:
       timeoutMs: 15000
+    installation: never
+  - id: travel-export
+    name: Owner-scoped fare-watch budget summary, CSV export, and RFC-5545 calendar export
+    purpose: Verify parseWatchFilters, summarizeWatches, formula-safe watchesToCsv, RFC-5545 watchesToIcs, and compiled GET /watches/summary, /watches/export.csv, and /watches/export.ics enforce auth, exact-owner isolation, fail-closed filter validation, and attachment headers.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/travel-export.test.cjs
+        - tests/travel-routes-harness.js
+    expected:
+      - Unauthenticated requests to /watches/summary, /watches/export.csv, and /watches/export.ics return 401; invalid kind or status filters return 400.
+      - Integer-cent budget totals, under-target savings, and next upcoming trip never invent null prices and isolate watches strictly to user_sub.
+      - CSV neutralizes leading formula prefixes with attachment and nosniff headers; ICS emits valid RFC-5545 VCALENDAR/VEVENT with exclusive DTEND and CRLF endings.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/travel-routes-harness.js
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: travel-export-browser
+    name: Travel watch budget summary, filters, and direct CSV/.ics downloads E2E
+    purpose: Run real headless Chromium at 1440x900 desktop and 412x915 touch phone against compiled Travel routes verifying DOM-only budget stats, kind/status/search filtering, direct CSV and .ics server downloads, >= 44px controls, and zero horizontal overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/travel-export-browser.test.cjs
+        - tests/travel-routes-harness.js
+    expected:
+      - Watched trips render integer-cent budget summary cards with zero innerHTML and zero page or console errors.
+      - Filtering by kind and search updates the filtered list and direct /watches/export.csv and /watches/export.ics links, which return formula-safe CSV and valid VCALENDAR ICS attachments.
+      - All watch filter and export controls measure >= 44px height with zero horizontal overflow at 1440x900 and 412x915.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/travel-routes-harness.js
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: travel-searches
+    name: Owner-scoped recent trip search summary and formula-safe CSV export
+    purpose: Verify parseSearchFilters, normalizeSearch, filterSearches, summarizeSearches, searchesToCsv, and compiled GET /searches and /searches/export.csv enforce auth, exact-owner isolation, fail-closed filter validation, formula neutralization, and private no-store/nosniff attachment headers.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/travel-searches.test.cjs
+        - tests/travel-routes-harness.js
+    expected:
+      - Unauthenticated requests to /searches and /searches/export.csv return 401; invalid kind or limit values return 400.
+      - Summary counts, unique routes, and lowest/average prices isolate strictly to user_sub and never invent null prices.
+      - CSV neutralizes leading formula prefixes with Content-Disposition attachment, X-Content-Type-Options nosniff, and Cache-Control private, no-store headers.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/travel-routes-harness.js
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: travel-searches-browser
+    name: Travel recent trip searches filter, Fill form replay, and direct CSV download E2E
+    purpose: Run real headless Chromium at 1440x900 desktop and 412x915 touch phone against compiled Travel routes verifying pure-DOM recent search summary, keyword filtering, Fill form trip replay, direct CSV attachment download, inert XSS escaping, >= 44px controls, and zero horizontal overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/travel-searches-browser.test.cjs
+        - tests/travel-routes-harness.js
+    expected:
+      - Recent trip searches render summary stats and rows with pure DOM nodes, zero innerHTML, and inert XSS escaping.
+      - Filtering updates visible rows and the direct /searches/export.csv link, and clicking Fill form restores origin, destination, dates, and cabin without auto-searching.
+      - All recent-search controls measure >= 44px height with zero horizontal overflow and zero console or page errors at 1440x900 and 412x915.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/travel-routes-harness.js
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: travel-watch-brief-browser
+    name: Travel watch JSON/Markdown brief exports, kind chips, and skip-link E2E
+    purpose: Verify GET/HEAD /watches/export.{json,md} enforce auth, strict query/override guards, owner scoping, and token scrubbing while #watchKindChips, JSON/Brief links, and .skip-link pass at 1440x900 and 412x915.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/travel-watch-brief-browser.test.cjs
+        - tests/travel-routes-harness.js
+    expected:
+      - Unauthenticated callers receive 401, unknown query params and caller-override headers receive 400, and tokens/cross-owner watches never leak.
+      - Clicking #watchKindChips filters watches, syncs JSON and Brief links, focuses .skip-link on Tab, keeps >= 44px controls, and produces zero overflow or browser errors at 1440x900 and 412x915.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/travel-routes-harness.js
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
     installation: never

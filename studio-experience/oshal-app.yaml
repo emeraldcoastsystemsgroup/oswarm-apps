@@ -1,7 +1,7 @@
 name: studio-experience
 displayName: Studio
 description: Applications, recent work and conversations in your established Studio workspace.
-version: 1.1.8
+version: 1.1.10
 status: active
 suite: ai-productivity
 rating:

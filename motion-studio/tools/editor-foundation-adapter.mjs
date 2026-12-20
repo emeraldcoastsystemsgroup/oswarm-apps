@@ -1,5 +1,7 @@
 import { setupCanvasOverlay } from './canvas-overlay.mjs';
 import { populateHistorySheet } from './history-sheet.mjs';
+import { BLEND_MODES, TRACK_MATTE_KINDS, matteDocToParam, buildBlendModeCommand, buildTrackMatteCommand } from './layer-controls.mjs';
+import { parseNative } from './native-json.mjs';
 const number = (key, label, value, group = 'Transform', unit = '') => ({ key, label, value, type: 'number', step: 'any', group, unit });
 const readable = value => typeof value === 'number' && Number.isFinite(value);
 const KEYABLE = new Set(['transform/opacity', 'transform/position', 'transform/scale', 'transform/rotation', 'audio/levels']);
@@ -13,10 +15,16 @@ export function motionProperties(adapter) {
   if (!selected) return [];
   const isScene = ['Camera', 'Light'].includes(selected.source?.type || info?.source?.type);
   const hasAudio = Boolean(adapter.layerHasAudio?.(selected));
+  const otherLayers = (adapter.comp()?.layers ?? []).filter(item => item.id !== selected.id);
+  const matteLayer = selected.track_matte?.layer != null ? String(selected.track_matte.layer) : '';
+  const matteKind = selected.track_matte ? matteDocToParam(selected.track_matte.kind) : 'alpha';
   const fields = [
     { key: 'name', label: 'Layer name', type: 'text', value: selected.name, group: 'Layer', disabled: selected.switches.locked },
     { key: 'visible', label: 'Visible', type: 'checkbox', value: !!selected.switches.video, group: 'Layer', disabled: selected.switches.locked },
-    { key: 'motionBlur', label: 'Motion blur', type: 'checkbox', value: !!selected.switches.motion_blur, group: 'Layer', disabled: selected.switches.locked || isScene }
+    { key: 'motionBlur', label: 'Motion blur', type: 'checkbox', value: !!selected.switches.motion_blur, group: 'Layer', disabled: selected.switches.locked || isScene },
+    { key: 'blendMode', label: 'Blend mode', type: 'select', value: selected.blend_mode ?? 'Normal', options: BLEND_MODES, group: 'Layer', disabled: selected.switches.locked || isScene },
+    { key: 'matteLayer', label: 'Track matte', type: 'select', value: matteLayer, options: [{ value: '', label: 'None' }, ...otherLayers.map(item => ({ value: String(item.id), label: item.name }))], group: 'Layer', disabled: selected.switches.locked || isScene },
+    { key: 'matteKind', label: 'Matte kind', type: 'select', value: matteKind, options: TRACK_MATTE_KINDS, group: 'Layer', disabled: selected.switches.locked || isScene || !matteLayer }
   ];
   if (hasAudio) {
     fields.push({ key: 'audioEnabled', label: 'Audio', type: 'checkbox', value: !!selected.switches.audio, group: 'Audio', disabled: selected.switches.locked });
@@ -52,6 +60,16 @@ export async function applyMotionProperty(adapter, key, value) {
   if (key === 'name') return adapter.apply([{ command: 'layer.rename', params: { layer: selected.id, name: value } }]);
   if (key === 'visible') return adapter.apply([{ command: 'layer.setSwitch', params: { layers: [selected.id], switch: 'video', value: Boolean(value) } }]);
   if (key === 'motionBlur') return adapter.apply([{ command: 'layer.setSwitch', params: { layers: [selected.id], switch: 'motionBlur', value: Boolean(value) } }]);
+  if (key === 'blendMode') return adapter.apply([buildBlendModeCommand(selected.id, value)]);
+  if (key === 'matteLayer') {
+    const matteId = value === '' ? null : parseNative(value);
+    const kind = selected.track_matte ? matteDocToParam(selected.track_matte.kind) : 'alpha';
+    return adapter.apply([buildTrackMatteCommand(selected.id, matteId, kind)]);
+  }
+  if (key === 'matteKind') {
+    if (selected.track_matte?.layer == null) throw new Error('Choose a track matte layer first.');
+    return adapter.apply([buildTrackMatteCommand(selected.id, selected.track_matte.layer, value)]);
+  }
   if (key === 'audioEnabled') return adapter.apply([{ command: 'layer.setSwitch', params: { layers: [selected.id], switch: 'audio', value: Boolean(value) } }]);
   if (key === 'text') {
     const text = adapter.state.textInfo, command = adapter.textCommand(value);
@@ -212,7 +230,7 @@ function layoutInspectorAndStage({ $, main, navigation, inspector, center }) {
   layerMenu.type = 'button'; layerMenu.setAttribute('aria-label', 'Layer actions'); layerMenu.title = 'Layer actions'; layerMenu.setAttribute('aria-haspopup', 'dialog'); layerHead.append(layerName, layerMenu);
   hold.append($('layerUp').parentElement); [...inspector.querySelectorAll(':scope > h2')].find(node => node.textContent === 'Selected layer')?.remove();
   inspector.prepend(keyEditor, settings, layerHead);
-  for (const [id, label] of [['layerSettings', 'Layer organization'], ['layerTiming', 'Layer timing'], ['textPanel', 'Typography and character selection'], ['transform', 'All transform axes'], ['sceneProperties', 'Camera and light properties'], ['effectsPanel', 'Effects'], ['mask', 'Add mask'], ['maskPanel', 'Mask geometry and feather']]) {
+  for (const [id, label] of [['layerSettings', 'Layer organization'], ['layerTiming', 'Layer timing'], ['textPanel', 'Typography and character selection'], ['transform', 'All transform axes'], ['sceneProperties', 'Camera and light properties'], ['effectsPanel', 'Effects'], ['layerStylesPanel', 'Layer styles'], ['markersPanel', 'Markers'], ['mask', 'Add mask'], ['maskPanel', 'Mask geometry and feather']]) {
     const element = $(id), wrapper = group(label); element.before(wrapper); wrapper.append(element);
   }
   const advanced = $('advanced').closest('details'); hold.append(advanced);
@@ -264,7 +282,7 @@ function wireAddMenu({ $, adapter, sheet, act, dom, stateFlags, menu }) {
   }
   async function addLayer(kind) {
     if (!await ensureProject()) return;
-    const form = $('add').elements; form.kind.value = kind; form.text.value = kind === 'text' ? 'Your caption' : kind === 'shape' ? 'Shape' : 'Solid';
+    const form = $('add').elements; form.kind.value = kind; form.text.value = kind === 'text' ? 'Your caption' : kind === 'shape' ? 'Shape' : kind === 'null' ? 'Null object' : 'Solid';
     const color = form.color.value;
     if (kind === 'text') form.color.value = '#ffffff';
     try {
@@ -284,6 +302,7 @@ function wireAddMenu({ $, adapter, sheet, act, dom, stateFlags, menu }) {
       { label: 'Text', run: () => addLayer('text'), disabled: off },
       { label: 'Shape', run: () => addLayer('shape'), disabled: off },
       { label: 'Solid', run: () => addLayer('background'), disabled: off },
+      { label: 'Null object', run: () => addLayer('null'), disabled: off },
       { label: 'Photo…', picker: $('image'), disabled: off },
       { label: 'Video…', picker: $('videoFile'), disabled: off },
       { label: 'Audio…', picker: $('audioFile'), disabled: off },
@@ -326,6 +345,7 @@ function wireMenusAndActions(ctx) {
     properties: tool('Properties', '≡', () => sheet(adapter.layer() ? adapter.layer().name : 'Composition', [side]), 'motion-phone-only'),
     concierge: tool('Concierge', '✦', () => openConcierge(), 'motion-concierge'),
     more: tool('More', '⋯', button => menu('More', [
+      { label: 'Markers…', run: () => sheet('Markers', [$('markersPanel')]), disabled: !adapter.state.project },
       { label: 'Revision history…', run: () => openHistorySheet(), disabled: !adapter.state.project || !adapter.state.permissions?.read },
       { label: 'More editing commands…', run: () => sheet('More editing commands', [advanced]), disabled: !adapter.state.project },
       { label: 'Help', run: () => sheet('Help', [], [help]) }

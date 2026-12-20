@@ -2,9 +2,11 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ContractError = exports.SUPPLY_SOURCES = exports.TRANSPORTS = exports.CONTROLLER_BOARDS = exports.MECHANISM_KINDS = exports.LIMITS = exports.FRAME_MS = exports.FRAME_HZ = exports.CONTRACT_VERSION = void 0;
 exports.pulseFor = pulseFor;
+exports.validateChannelLoad = validateChannelLoad;
 exports.validateChannel = validateChannel;
 exports.validateMechanism = validateMechanism;
 exports.validateSupply = validateSupply;
+exports.validateWifiEndpoint = validateWifiEndpoint;
 exports.validateController = validateController;
 exports.validateRig = validateRig;
 exports.axisMap = axisMap;
@@ -88,10 +90,21 @@ function rejectUnknown(input, allowed, field) {
 function pulseFor(ch, deg) {
     return Math.round(ch.centerUs + (ch.reversed ? -1 : 1) * (deg - ch.neutralDeg) * ch.usPerDeg);
 }
+/** @description Validate optional mechanical load parameters for B5 dynamics rehearsal. */
+function validateChannelLoad(input, field = 'channel.load') {
+    const l = obj(input, field);
+    rejectUnknown(l, ['inertiaKgCm2', 'gravityKgCm', 'gravityPeakDeg', 'deadbandDeg'], field);
+    return {
+        inertiaKgCm2: num(l.inertiaKgCm2, `${field}.inertiaKgCm2`, 0, 5000, 0),
+        gravityKgCm: num(l.gravityKgCm, `${field}.gravityKgCm`, 0, 200, 0),
+        gravityPeakDeg: num(l.gravityPeakDeg, `${field}.gravityPeakDeg`, -180, 180, 0),
+        deadbandDeg: num(l.deadbandDeg, `${field}.deadbandDeg`, 0, 5, 0.5),
+    };
+}
 /** @description Validate one channel; the pulses at both software limits must sit inside the hard clamps. */
 function validateChannel(input, field = 'channel') {
     const c = obj(input, field);
-    rejectUnknown(c, ['id', 'channel', 'model', 'centerUs', 'usPerDeg', 'reversed', 'neutralDeg', 'minDeg', 'maxDeg', 'minUs', 'maxUs', 'maxDegPerS'], field);
+    rejectUnknown(c, ['id', 'channel', 'model', 'centerUs', 'usPerDeg', 'reversed', 'neutralDeg', 'minDeg', 'maxDeg', 'minUs', 'maxUs', 'maxDegPerS', 'load'], field);
     const ch = {
         id: id(c.id, `${field}.id`),
         channel: num(c.channel, `${field}.channel`, 0, 253),
@@ -106,6 +119,8 @@ function validateChannel(input, field = 'channel') {
         maxUs: num(c.maxUs, `${field}.maxUs`, exports.LIMITS.minUs, exports.LIMITS.maxUs, 2500),
         maxDegPerS: num(c.maxDegPerS, `${field}.maxDegPerS`, 10, 3000, 400),
     };
+    if (c.load !== undefined && c.load !== null)
+        ch.load = validateChannelLoad(c.load, `${field}.load`);
     if (typeof c.reversed !== 'undefined' && typeof c.reversed !== 'boolean')
         throw new ContractError(`${field}.reversed must be true or false`, `${field}.reversed`);
     if (!Number.isInteger(ch.channel))
@@ -155,11 +170,35 @@ function validateSupply(input, field = 'supply') {
     const source = oneOf(s.source, exports.SUPPLY_SOURCES, `${field}.source`, 'bench');
     return { source, volts: num(s.volts, `${field}.volts`, 3, 30, source === 'usb' ? 5 : 6), amps: num(s.amps, `${field}.amps`, 0.1, 100, source === 'usb' ? 0.5 : 3) };
 }
+const WIFI_ENDPOINT = /^(ws|wss|tcp):\/\/([a-zA-Z0-9.-]+|\[[0-9a-fA-F:]+\]):(\d{1,5})(\/[a-zA-Z0-9._~/-]*)?$/;
+/** @description Validate a Wi-Fi controller endpoint (`ws://`, `wss://`, or `tcp://` host:port, no credentials). */
+function validateWifiEndpoint(value, field = 'controller.endpoint') {
+    if (typeof value !== 'string')
+        throw new ContractError(`${field} must be a ws://, wss://, or tcp:// host:port URL`, field);
+    const trimmed = value.trim();
+    if (!trimmed || trimmed.length > 200)
+        throw new ContractError(`${field} must be 1..200 characters`, field);
+    const m = WIFI_ENDPOINT.exec(trimmed);
+    if (!m)
+        throw new ContractError(`${field} must match ws://, wss://, or tcp://host:port (no credentials or query)`, field);
+    const port = Number(m[3]);
+    if (!Number.isInteger(port) || port < 1 || port > 65535)
+        throw new ContractError(`${field} port must be between 1 and 65535`, field);
+    return trimmed;
+}
 /** @description Validate the controller. */
 function validateController(input, field = 'controller') {
     const c = obj(input ?? {}, field);
-    rejectUnknown(c, ['board', 'transport', 'baud'], field);
-    return { board: oneOf(c.board, Object.keys(exports.CONTROLLER_BOARDS), `${field}.board`, 'pca9685'), transport: oneOf(c.transport, exports.TRANSPORTS, `${field}.transport`, 'web-serial'), baud: num(c.baud, `${field}.baud`, 9600, 2_000_000, 115_200) };
+    rejectUnknown(c, ['board', 'transport', 'baud', 'endpoint'], field);
+    const out = {
+        board: oneOf(c.board, Object.keys(exports.CONTROLLER_BOARDS), `${field}.board`, 'pca9685'),
+        transport: oneOf(c.transport, exports.TRANSPORTS, `${field}.transport`, 'web-serial'),
+        baud: num(c.baud, `${field}.baud`, 9600, 2_000_000, 115_200),
+    };
+    if (c.endpoint !== undefined && c.endpoint !== null && String(c.endpoint).trim() !== '') {
+        out.endpoint = validateWifiEndpoint(c.endpoint, `${field}.endpoint`);
+    }
+    return out;
 }
 /**
  * @description Validate a whole rig: unique ids and output numbers, every output within the board.
@@ -236,7 +275,8 @@ function describeRigContract() {
         controllerBoards: exports.CONTROLLER_BOARDS,
         transports: exports.TRANSPORTS,
         supplySources: exports.SUPPLY_SOURCES,
-        channel: { id: 'kebab-case', channel: 'integer output on the board', model: 'servo catalog id', centerUs: 'pulse at neutralDeg (400–2800)', usPerDeg: 'microseconds per mechanism degree (1–40)', reversed: 'true flips the direction', neutralDeg: 'rest angle', minDeg: 'software limit', maxDeg: 'software limit', minUs: 'hard clamp', maxUs: 'hard clamp', maxDegPerS: 'the servo speed the rehearsal assumes' },
+        channel: { id: 'kebab-case', channel: 'integer output on the board', model: 'servo catalog id', centerUs: 'pulse at neutralDeg (400–2800)', usPerDeg: 'microseconds per mechanism degree (1–40)', reversed: 'true flips the direction', neutralDeg: 'rest angle', minDeg: 'software limit', maxDeg: 'software limit', minUs: 'hard clamp', maxUs: 'hard clamp', maxDegPerS: 'the servo speed the rehearsal assumes', load: 'optional {inertiaKgCm2, gravityKgCm, gravityPeakDeg?, deadbandDeg?} for dynamics rehearsal' },
+        electricalCompanion: { package: 'circuit-lab', part: 'servo', note: 'Circuit Lab models the electrical servo rail, driver voltage drop, and decoupling.' },
         axisKey: '<mechanism id>.<role>',
     };
 }

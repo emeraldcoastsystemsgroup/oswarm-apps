@@ -21,10 +21,11 @@ A package with no model at all shows "none (T0, no model in the loop)".
 Tokens per unit and models verified read "not yet measured" / "none recorded" until the P0 and P1 generators exist;
 a number in those columns is never typed by hand.
 
-Coverage: 89 packages, 89 rated, 0 unrated.
+Coverage: 94 packages, 94 rated, 0 unrated.
 
 | Package | Memory MiB low / high (basis) | Feature | Unit | Tier | Generation | Degrade | Tokens per unit | Models verified |
 |---|---|---|---|---|---|---|---|---|
+| advocate | 32 / 128 (declared) | none (T0, no model in the loop) | | | | | | |
 | aero-lab | 544 / 2176 (declared) | aero-design-draft | design draft chat turn | T2 | none | disable | not yet measured | none recorded |
 | animatronics | 32 / 128 (declared) | motion-director-chat | director chat turn | T4 | none | disable | not yet measured | none recorded |
 | audio | 64 / 256 (declared) | audio-editing-command | editing command | T1 | none | disable | not yet measured | none recorded |
@@ -34,6 +35,7 @@ Coverage: 89 packages, 89 rated, 0 unrated.
 | bake-off | 32 / 128 (declared) | bake-off-verdict | verdict narration | T2 | none | template | not yet measured | none recorded |
 | brand-graphics | 32 / 128 (declared) | brand-graphic | brand motion graphic | T2 | hosted | disable | not yet measured | none recorded |
 | business-experience | 16 / 64 (declared) | assistant-handoff | assistant request | T1 | none | disable | not yet measured | none recorded |
+| business-ledger | 32 / 128 (declared) | none (T0, no model in the loop) | | | | | | |
 | cad-studio | 800 / 3200 (declared) | cad-designer-chat | designer chat turn | T4 | none | disable | not yet measured | none recorded |
 | calendar | 32 / 128 (declared) | calendar-concierge | concierge answer | T1 | none | disable | not yet measured | none recorded |
 | calling-assistant | 32 / 128 (declared) | phone-task-operator | phone task | T2 | none | disable | not yet measured | none recorded |
@@ -107,6 +109,7 @@ Coverage: 89 packages, 89 rated, 0 unrated.
 | little-monsters | 32 / 128 (declared) | study-set-generation | flashcard set or quiz | T2 | none | disable | not yet measured | none recorded |
 | little-monsters | 32 / 128 (declared) | tutoring-turn | tutoring turn | T3 | hosted | disable | not yet measured | none recorded |
 | little-monsters | 32 / 128 (declared) | personalized-test-prep | personalized topic training pack | T2 | hosted | template | not yet measured | none recorded |
+| local-growth | 48 / 160 (declared) | none (T0, no model in the loop) | | | | | | |
 | lora | 32 / 128 (declared) | training-ticket-review | training loop ticket | T2 | local | disable | not yet measured | none recorded |
 | marketing-engine | 32 / 128 (declared) | channel-post-draft | channel post draft | T2 | none | disable | not yet measured | none recorded |
 | marketing-engine | 32 / 128 (declared) | icp-research | ideal customer profile refinement | T2 | none | disable | not yet measured | none recorded |
@@ -137,6 +140,8 @@ Coverage: 89 packages, 89 rated, 0 unrated.
 | sat-ops | 32 / 128 (declared) | sat-command-draft | command draft chat turn | T2 | none | disable | not yet measured | none recorded |
 | scan-to-print | 64 / 3200 (declared) | none (T0, no model in the loop) | | | | | | |
 | scene-studio | 600 / 6400 (declared) | scene-director-chat | director chat turn | T4 | none | disable | not yet measured | none recorded |
+| service-ops | 48 / 160 (declared) | none (T0, no model in the loop) | | | | | | |
+| service-ops-public | 24 / 64 (declared) | none (T0, no model in the loop) | | | | | | |
 | social | 128 / 512 (declared) | post-draft | post draft | T2 | none | disable | not yet measured | none recorded |
 | social | 128 / 512 (declared) | signals-briefing | weekly signals briefing | T2 | none | disable | not yet measured | none recorded |
 | social | 128 / 512 (declared) | daily-social-digest | daily digest | T3 | none | disable | not yet measured | none recorded |

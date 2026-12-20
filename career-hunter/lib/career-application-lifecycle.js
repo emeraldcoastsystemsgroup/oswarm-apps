@@ -235,7 +235,7 @@ function review(state,lifecycles){
  */
 function view(dir,db,options={}){
   const {state,lifecycles,closedNow,moved}=sync(dir,db,options);
-  const byId=Object.fromEntries(lifecycles.map(l=>[l.id,{title:l.title,company:l.company,status:l.status,confirmState:l.confirmState,confirmation:l.confirmation,outcome:l.outcome,closed:l.closed,submittedAt:l.submittedAt}]));
+  const byId=Object.fromEntries(lifecycles.map(l=>[l.id,{title:l.title,company:l.company,status:l.status,site:l.site,source:l.source,confirmState:l.confirmState,confirmation:l.confirmation,outcome:l.outcome,responseDays:l.responseDays,closed:l.closed,submittedAt:l.submittedAt,messages:l.messages}]));
   return {applications:byId,metrics:metrics(lifecycles),review:review(state,lifecycles),
     archived:lifecycles.filter(l=>l.closed).sort((a,b)=>String(b.closed.at).localeCompare(String(a.closed.at))),
     backfill:state.backfill?{...state.backfill,seen:undefined}:null,closedNow,moved,messages:Object.keys(state.messages).length};

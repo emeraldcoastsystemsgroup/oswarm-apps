@@ -34,11 +34,20 @@ var __importStar = (this && this.__importStar) || (function () {
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.createReviewRoutes = createReviewRoutes;
+/**
+ * -----------------------------------------------------------------------------
+ * @module review
+ */
 const express_1 = require("express");
 const path = __importStar(require("path"));
+const recap_history_1 = require("./recap-history");
 function createReviewRoutes(ctx) {
     const router = (0, express_1.Router)();
-    router.get('/review', (_req, res) => { res.setHeader('Cache-Control', 'no-store'); res.sendFile(path.join(ctx.appPackageDir, 'tools/review.html')); });
+    router.get('/review', (_req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        res.sendFile(path.join(ctx.appPackageDir, 'tools/review.html'));
+    });
+    (0, recap_history_1.registerRecapHistoryRoutes)(router, ctx);
     return router;
 }
 //# sourceMappingURL=review.js.map

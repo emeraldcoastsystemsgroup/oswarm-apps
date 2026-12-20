@@ -2,6 +2,8 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.checkCallerWatches = checkCallerWatches;
 exports.createMailWatchRoutes = createMailWatchRoutes;
+const fs = require("node:fs");
+const path = require("node:path");
 const express_1 = require("express");
 const kernel_mail_1 = require("./kernel-mail");
 const mail_store_1 = require("./mail-store");
@@ -190,9 +192,44 @@ async function checkCallerWatches(ctx, sub, options = {}) {
     }
     return { checked: enabledWatches.length, newHits: allHits.length, watches: checkedWatches, hits: allHits, report };
 }
+function csvCell(value) {
+    const s = String(value ?? '');
+    const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+    return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
 /** Build the `/api/email-watches` Express router for Intelligent Communication. */
 function createMailWatchRoutes(ctx) {
     const router = (0, express_1.Router)();
+    const assetPath = path.join(ctx.appPackageDir || path.join(__dirname, '..'), 'tools', 'email-watches-ui.js');
+    router.get('/ui.js', (_req, res) => {
+        if (!fs.existsSync(assetPath)) {
+            res.status(404).end();
+            return;
+        }
+        res.type('application/javascript; charset=utf-8').send(fs.readFileSync(assetPath, 'utf8'));
+    });
+    router.get('/hits.csv', async (req, res) => {
+        const sub = callerSub(req);
+        if (!sub) {
+            res.status(401).json({ error: 'not_authenticated' });
+            return;
+        }
+        try {
+            const watchFilter = (0, mail_watches_store_1.bounded)(req.query?.watchId, 64).toLowerCase();
+            const hits = (await (0, mail_watches_store_1.listRecentHits)(ctx.pool, sub, 200))
+                .filter((h) => !watchFilter || h.watchId === watchFilter);
+            const header = 'received_at,watch_id,category,sender,subject,snippet,message_id';
+            const lines = hits.map((h) => [
+                h.receivedAt, h.watchId, h.category, h.sender, h.subject, h.snippet, h.messageId,
+            ].map(csvCell).join(','));
+            res.setHeader('Content-Disposition', 'attachment; filename="mailbox-watch-alerts.csv"');
+            res.type('text/csv; charset=utf-8').send([header, ...lines].join('\r\n'));
+        }
+        catch (err) {
+            ctx.logger?.error?.({ err }, 'Failed to export mailbox watch alerts CSV');
+            res.status(503).json({ error: 'watch_export_failed', message: 'Mailbox watch alerts could not be exported.' });
+        }
+    });
     router.get('/', async (req, res) => {
         const sub = callerSub(req);
         if (!sub) {

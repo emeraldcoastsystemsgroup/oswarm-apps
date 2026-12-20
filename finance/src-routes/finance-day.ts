@@ -4,11 +4,11 @@
  */
 import { Router } from 'express';
 import type { AppContext } from '@/app/composition/app-context';
-import { HOME_BOOK, listAccounts, listMonths, readBook, type LedgerDb, type LedgerTransaction } from './finance-ledger-store';
+import { HOME_BOOK, listAccounts, listMonths, readBook, saveTransaction, type LedgerDb, type LedgerTransaction } from './finance-ledger-store';
 import { billLists, listBills, listEvents, eventMonths, proposeBills, syncBills } from './finance-bills';
 import { goalsWithProgress } from './finance-goals';
-import { closeStreak, linkedItems, listCloses, listLines, readMonth } from './finance-month';
-import { DAY_MONTHS, buildDay, findRepeating, forward, recentMonths } from './finance-day-model';
+import { carryPlan, closeStreak, linkedItems, listCloses, listLines, readMonth } from './finance-month';
+import { DAY_MONTHS, buildDay, detectUnusual, findRepeating, forward, recentMonths, withMarks } from './finance-day-model';
 import { bookOf, dayOf, route } from './finance-day-kit';
 import { figure, monthOf } from './finance-ledger-store';
 
@@ -55,8 +55,18 @@ export async function readDay(db: LedgerDb, sub: string, bookId: string, today: 
  */
 export async function afterRecordsChange(db: LedgerDb, sub: string, today: string, stopAt: number): Promise<{ proposed: number; paid: number }> {
   const txns: LedgerTransaction[] = await listMonths(db, sub, HOME_BOOK, recentMonths(today, DAY_MONTHS));
-  const proposed = Date.now() < stopAt ? await proposeBills(db, sub, HOME_BOOK, findRepeating(txns, 'out')) : 0;
+  const repeating = findRepeating(txns, 'out');
+  const proposed = Date.now() < stopAt ? await proposeBills(db, sub, HOME_BOOK, repeating) : 0;
   const settled = Date.now() < stopAt ? await syncBills(db, sub, HOME_BOOK, today, txns, stopAt) : { paid: 0 };
+  if (Date.now() < stopAt && txns.length) {
+    const marks = detectUnusual(txns, repeating);
+    for (const t of txns) {
+      if (Date.now() >= stopAt) break;
+      const next = withMarks(t.flags, marks.get(t.txnId) || []);
+      if (next.changed) await saveTransaction(db, sub, { ...t, flags: next.flags });
+    }
+  }
+  if (Date.now() < stopAt) await carryPlan(db, sub, HOME_BOOK, monthOf(today), today).catch(() => 0);
   return { proposed, paid: settled.paid };
 }
 

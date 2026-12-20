@@ -178,10 +178,15 @@
   button:disabled { opacity: 0.4; cursor: default; }
   /* UX audit 2026-11-06: the globe and catalog controls measured 20-26px; each is at least 44px tall on a touch screen
      or a phone-width page (design standard touch targets). */
+  [hidden] { display: none !important; }
   @media (pointer: coarse), (max-width: 760px) {
     #btnAutoRot, #btnFrame, #catAdd, .sat-row .remove { min-height: 44px; min-width: 44px; padding: 0 14px; font-size: 13px; }
+    #passRun, #passExportCsv, #passExportIcs, #gsLat, #gsLon, #gsAlt, #gsMask, #gsHorizon { min-height: 44px; padding: 0 14px; font-size: 13px; }
   }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .skip-link { position: fixed; top: -64px; left: 10px; z-index: 90; min-height: 44px; padding: 10px 14px; border-radius: 8px; background: var(--panel); color: var(--text); border: 2px solid var(--accent); text-decoration: none; font-weight: 600; }
+  .skip-link:focus { top: 10px; }
+  :is(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   input, select, textarea {
     background: var(--bg); color: var(--text); border: 1px solid var(--line);
     border-radius: 5px; padding: 5px 7px; font-size: 12px; width: 100%;
@@ -259,7 +264,7 @@
       padding: 0;
     }
     header .clock { display: none; }
-    header #btnHelp { min-height: 36px; margin-left: 0 !important; }
+    header #btnHelp { min-height: 44px; min-width: 44px; margin-left: 0 !important; }
     main { display: flex; flex-direction: column; width: 100%; min-width: 0; }
     #left, #right {
       width: 100%;
@@ -289,7 +294,7 @@
       justify-content: flex-end;
       flex-wrap: wrap;
     }
-    #view3dCtl button { min-height: 36px; }
+    #view3dCtl button { min-height: 44px; min-width: 44px; }
     #satOperator .jarvis-chat-frame { height: min(560px, 75dvh); }
     #toast { width: max-content; max-width: calc(100vw - 24px); }
     #helpModal > div { padding: 16px !important; }
@@ -305,6 +310,7 @@
 <link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
 </head>
 <body>
+<a class="skip-link" href="#left">Skip to fleet and catalog controls</a>
 <header>
   <h1 class="sr-only">Sat Ops</h1><!-- named once: the shell's app bar already says Sat Ops; the SIM FLEET badge stays -->
   <span class="sim-badge">SIM FLEET — commands cannot leave simulation</span>
@@ -340,6 +346,7 @@
     </section>
     <section>
       <h2>Orbit catalog (TLE)</h2>
+      <div id="satCatalogExportMount"></div>
       <div id="catalogList"><div class="empty">catalog empty</div></div>
       <label for="catId">New satellite id</label>
       <input id="catId" placeholder="name a new satellite, e.g. iss">
@@ -409,7 +416,16 @@
         <div><label>lon°</label><input id="gsLon" type="number" value="-80.65" step="0.01"></div>
         <div><label>alt km</label><input id="gsAlt" type="number" value="0.02" step="0.01"></div>
       </div>
-      <button class="primary" id="passRun" style="margin-top:8px; width:100%">Predict passes (24 h)</button>
+      <div class="row">
+        <div><label>min el°</label><input id="gsMask" type="number" value="10" min="0" max="85" step="1"></div>
+        <div><label>horizon h</label><input id="gsHorizon" type="number" value="24" min="1" max="168" step="1"></div>
+      </div>
+      <button class="primary" id="passRun" style="margin-top:8px; width:100%">Predict passes</button>
+      <div class="row" id="passExportActions" hidden style="margin-top:6px">
+        <button type="button" id="passExportCsv">Export CSV</button>
+        <button type="button" id="passExportIcs">Export .ics</button>
+      </div>
+      <div id="passExportStatus" class="empty" role="status" style="margin-top:4px"></div>
       <div id="passOut" style="margin-top:8px"><div class="empty">no prediction yet</div></div>
     </section>
   </div>
@@ -542,11 +558,12 @@ function renderFleet() {
 
 function renderCatalog() {
   const el = $('catalogList');
-  if (!state.catalog.length) { el.innerHTML = '<div class="empty">catalog empty</div>'; return; }
+  if (!state.catalog.length) { syncSatCatalogExport(); el.innerHTML = '<div class="empty">catalog empty</div>'; return; }
   el.innerHTML = '';
   for (const c of state.catalog) {
     const row = document.createElement('div');
     row.className = 'sat-row' + (state.selected === c.satId ? ' sel' : '');
+    row.setAttribute('data-sat-id', String(c.satId || ''));
     row.innerHTML =
       '<span class="dot" style="background:' + colorOf(c.satId) + '"></span>' +
       '<span>' + c.satId + '</span>' +
@@ -555,6 +572,17 @@ function renderCatalog() {
     row.appendChild(removeButton(c.satId));
     el.appendChild(row);
   }
+  syncSatCatalogExport();
+}
+
+let _satCatalogExportMod = null;
+function syncSatCatalogExport() {
+  const host = $('satCatalogExportMount');
+  if (!host) return;
+  if (!state.catalog.length) { host.replaceChildren?.(); return; }
+  const mount = (mod) => mod?.mountCatalogExportToolbar?.(host, { catalog: state.catalog, fleet: state.fleet, listHost: $('catalogList') });
+  if (_satCatalogExportMod) { mount(_satCatalogExportMod); return; }
+  import('/api/sat/assets/catalog-export.mjs').then((mod) => { _satCatalogExportMod = mod; mount(mod); }).catch(() => {});
 }
 
 /* Remove one element set from the catalog (DELETE /api/sat/catalog/:satId). The first tap arms the button and the
@@ -976,14 +1004,23 @@ if (!window.AppView || !AppView.active()) $('passRun').onclick = async () => {
   if (!cat) { toast('pick a catalog sat', true); return; }
   $('passRun').disabled = true;
   try {
-    const rep = await api('/passes', { method: 'POST', body: JSON.stringify({
+    const reqBody = {
+      satId,
       tle: cat.tleRaw,
       station: { latDeg: Number($('gsLat').value), lonDeg: Number($('gsLon').value), altKm: Number($('gsAlt').value) },
-    }) });
+      horizonHours: Number($('gsHorizon').value) || 24,
+      elevationMaskDeg: Number($('gsMask').value),
+    };
+    const rep = await api('/passes', { method: 'POST', body: JSON.stringify(reqBody) });
     const el = $('passOut');
     // Kept for the Sat Operator chat, so it answers from the table on screen instead of asking for coordinates.
     state.lastPasses = { satId, passes: rep.passes.map(p => ({ riseUtcMs: p.riseUtcMs, durationS: p.durationS, maxElevationDeg: p.maxElevationDeg })) };
-    if (!rep.passes.length) el.innerHTML = '<div class="empty">no passes in 24 h above mask</div>';
+    state.lastPassRequest = { ...reqBody, startUtc: rep.startUtc || undefined };
+    $('passExportActions').hidden = false;
+    $('passExportCsv').onclick = () => { void exportPassSchedule('csv'); };
+    $('passExportIcs').onclick = () => { void exportPassSchedule('ics'); };
+    $('passExportStatus').textContent = '';
+    if (!rep.passes.length) el.innerHTML = '<div class="empty">no passes in ' + reqBody.horizonHours + ' h above mask</div>';
     else el.innerHTML = '<table><tr><th>rise (UTC)</th><th>dur</th><th>max el</th></tr>' + rep.passes.map(p =>
       '<tr><td>' + new Date(p.riseUtcMs).toISOString().slice(5, 16).replace('T', ' ') + '</td>' +
       '<td>' + Math.round(p.durationS / 60) + 'm</td>' +
@@ -991,6 +1028,53 @@ if (!window.AppView || !AppView.active()) $('passRun').onclick = async () => {
   } catch (e) { toast('passes: ' + e.message, true); }
   $('passRun').disabled = false;
 };
+
+function buildPassExportUrl(kind, reqBody) {
+  const params = new URLSearchParams({
+    satId: String(reqBody.satId || ''),
+    tle: String(reqBody.tle || ''),
+    latDeg: String(reqBody.station.latDeg),
+    lonDeg: String(reqBody.station.lonDeg),
+    altKm: String(reqBody.station.altKm),
+    horizonHours: String(reqBody.horizonHours),
+    elevationMaskDeg: String(reqBody.elevationMaskDeg),
+  });
+  if (reqBody.startUtc) params.set('startUtc', String(reqBody.startUtc));
+  return '/api/sat/passes/export.' + kind + '?' + params.toString();
+}
+
+async function exportPassSchedule(kind) {
+  const reqBody = state.lastPassRequest;
+  if (!reqBody) { toast('run Predict passes first', true); return; }
+  const btn = $(kind === 'csv' ? 'passExportCsv' : 'passExportIcs');
+  if (btn) btn.disabled = true;
+  $('passExportStatus').textContent = 'Preparing ' + kind.toUpperCase() + '…';
+  try {
+    const url = buildPassExportUrl(kind, reqBody);
+    const r = await fetch(url, { method: 'HEAD', credentials: 'same-origin', redirect: 'error' });
+    const ct = (r.headers.get('content-type') || '').toLowerCase();
+    const expectedType = kind === 'csv' ? 'text/csv' : 'text/calendar';
+    if (!r.ok || ct.indexOf(expectedType) !== 0) throw new Error('HTTP ' + r.status);
+    const cd = r.headers.get('content-disposition') || '';
+    const m = /filename="([^"]+)"/.exec(cd);
+    const filename = (m && m[1]) || ('sat-passes-' + String(reqBody.satId || 'sat').replace(/[^A-Za-z0-9._-]/g, '-') + '.' + kind);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.hidden = true;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    const headerCount = Number(r.headers.get('x-sat-ops-passes'));
+    const fallbackCount = (state.lastPasses && state.lastPasses.passes) ? state.lastPasses.passes.length : 0;
+    const count = Number.isFinite(headerCount) ? headerCount : fallbackCount;
+    $('passExportStatus').textContent = 'Download requested for ' + kind.toUpperCase() + ' contact schedule (' + count + ' ' + (count === 1 ? 'pass' : 'passes') + ').';
+  } catch (e) {
+    $('passExportStatus').textContent = 'Export failed: ' + e.message;
+    toast('export: ' + e.message, true);
+  }
+  if (btn) btn.disabled = false;
+}
 
 /* ── the Sat operator window's view of this screen (its turns' context.screen_state) ── */
 /** Bytes of screen text a turn carries; the kernel keeps at most 10 KiB of it. */

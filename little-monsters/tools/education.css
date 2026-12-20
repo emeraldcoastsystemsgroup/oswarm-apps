@@ -139,7 +139,7 @@ a { color: var(--lm-accent); }
    of Home, Tutor, Flashcards, Games and More. The section links and the name pill leave the top bar. */
 @media (max-width: 720px) {
   .lm-topbar { flex-wrap: nowrap; gap: 8px; height: 56px; max-height: 56px; padding: 0 10px 0 12px; }
-  .lm-topbar .lm-brand { font-size: 16px; gap: 8px; min-width: 0; }
+  .lm-topbar .lm-brand { font-size: 16px; gap: 8px; min-width: 0; min-height: var(--lm-touch); }
   .lm-topbar .lm-brand img { width: 32px; height: 32px; }
   .lm-topbar nav, .lm-topbar .lm-more-desk, .lm-topbar .lm-topbar-side > .lm-pill, .lm-topbar .lm-level-label { display: none; }
   .lm-topbar .lm-topbar-side { margin-left: auto; min-width: 0; gap: 4px; }
@@ -168,8 +168,8 @@ a { color: var(--lm-accent); }
   }
   .lm-sheet a { display: flex; align-items: center; min-height: var(--lm-touch); padding: 8px 12px; border-radius: 10px; color: var(--lm-ink); text-decoration: none; font-weight: 600; font-size: 15px; }
   .lm-sheet a[aria-current="page"] { background: var(--lm-accent-soft); color: var(--lm-accent); }
-  /* Every page keeps its last control clear of the bar and the 48px floating assistant: bar + 48 + 16. */
-  body.lm-has-bottombar { --lm-bottom-bar: 56px; padding-bottom: calc(56px + 48px + 16px + env(safe-area-inset-bottom, 0px)); }
+  /* Every page keeps its last control clear of the bar and the 48px floating assistant: bar + 48 + 28. */
+  body.lm-has-bottombar { --lm-bottom-bar: 56px; padding-bottom: calc(56px + 48px + 28px + env(safe-area-inset-bottom, 0px)); }
   body.lm-has-bottombar[data-lm-assistant="self"] { padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px)); }
 }
 
@@ -539,4 +539,9 @@ body.lm-shared-window .tutor-more > summary { min-height: 36px; width: 36px; }
   body.lm-shared-window .tutor-head { padding: 6px 10px; gap: 8px; flex-wrap: nowrap; }
   body.lm-shared-window .tutor-who { flex: 1 1 auto; }
   body.lm-shared-window .tutor-head #classSelect { flex: 0 1 140px; max-width: 48%; min-height: 36px; }
+}
+@media (max-width: 720px) {
+  .lm-text-button { min-height: var(--lm-touch); display: inline-flex; align-items: center; }
+  .lm-btn-sm { min-height: var(--lm-touch); }
+  .lm-more-menu a, .lm-more-menu button { min-height: var(--lm-touch); display: flex; align-items: center; }
 }

@@ -46,7 +46,15 @@ description: >-
   hidden scenes (the kitchen, a studio) are plain data the discovery never reads;
   a drone that reports itself lost recovers by a global search and its registered
   trail back to the pad. Deterministic, no hardware — every view says simulated.
-version: 0.20.7
+version: 0.20.23
+
+dataExports:
+  prop-vocabulary:
+    consumers: [animatronics]
+    value: {"senses":["channel-state","controller-hello","supply"],"acts":["pose","scenario","look-at","jog","arm","disarm","e-stop"],"minSafetyClass":1,"confirmExempt":["disarm","e-stop"]}
+  parts-catalog:
+    consumers: [circuit-lab]
+    value: {"motors":[{"id":"2306-1800kv","name":"2306 brushless, 1700–1900 KV","massG":30,"approxUsd":18,"source":"the 2306 class the recon-mini fit flies on a 6-inch prop at 4S, as the recon-drone hardware design sizes it (core docs/architecture/embodied-recon-drone-hardware.md, section 3: 1700–1900 KV on 4S, about 30 g each): 30 g is the class figure and 18 USD an approximate 2026 street price, not a measurement or a quote for a unit in hand; kv 1800 is the middle of the 1700–1900 KV class the design names","propulsion":{"kv":1800}},{"id":"2807-1300kv","name":"2807 brushless, 1300 KV","massG":45,"approxUsd":28,"source":"the 2807 class the reserve recon-3d fit flies on a 7-inch prop at 6S: 45 g is the class figure and 28 USD an approximate 2026 street price, not a measurement or a quote for a unit in hand; kv 1300 is the rating the fit names","propulsion":{"kv":1300}}],"servos":[{"id":"sts3215-12v","name":"Feetech STS3215 class serial-bus servo, 12 V, 1:345 metal gearbox","massG":55,"approxUsd":20,"source":"rated figures and case: feetechrc.com STS3215 12 V product page (https://www.feetechrc.com/525603.html); continuous duty: robonine.com bench test (https://robonine.com/testing-of-feetech-sts3215-servomotor-backlash-repeatability-and-torque/) — stable at 15 kg·cm for 10 min, overload protection after a few cycles at 20 kg·cm, backlash about 0.87°","jointDrive":{"stallKgCm":30,"secondsPer60":0.222,"bodyMm":[45.2,24.7,35],"splineOffsetMm":10,"hornDiscMm":23,"encoder":"12-bit magnetic (4096 steps per turn), 0–360° plus a multi-turn mode"}}]}
 
 artifacts:
   accepts:
@@ -224,23 +232,52 @@ tools:
     routingTags: [embodied, world, discovered, map]
     tags: [embodied, route-backed]
 
+  - name: embodied-picture
+    displayName: Embodied Simulated Camera Picture
+    type: api
+    category: robotics
+    description: >-
+      Capture a simulated RGB depth-camera picture as a standard PNG image (imageDataUrl and
+      imageBase64, MIME image/png) alongside the discovered world entities currently projected into
+      that camera view (visibleEntities, believed world only). Read-only — nothing moves.
+    executor: { executorType: api, apiEndpoint: "GET /api/embodied/picture" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        sensor: { type: string, enum: [drone, wrist, rover], description: "Which simulated camera to inspect (default drone)." }
+    usageInstructions: >-
+      Owner-scoped, read-only. Call with {sensor: "drone" | "wrist" | "rover"} to receive the
+      simulated camera view as a PNG image plus discovered entity pixel boxes (`visibleEntities`).
+      Use this picture together with `embodied-world` before labelling entities with `embodied-label`
+      and always set guess: true, source: "picture-guess" for concierge guesses.
+    routingTags: [embodied, picture, camera, vision, image]
+    tags: [embodied, route-backed]
+
   - name: embodied-label
     displayName: Label a Discovered Thing
     type: api
     category: robotics
-    description: Attach a name (e.g. "sink", "the counter", "mug") to a discovered surface or object so people and plans can refer to it. Metadata only — nothing moves.
+    description: Attach a name (e.g. "sink", "the counter", "mug") to a discovered surface, object, or door so people and plans can refer to it, with explicit guess provenance (`guess`, `source`, `confidence`). Metadata only — nothing moves.
     executor: { executorType: api, apiEndpoint: "POST /api/embodied/world/label" }
     defaultAuthMode: auto
     requiresApproval: false
     inputSchema:
       type: object
+      additionalProperties: false
       properties:
-        id: { type: string }
-        label: { type: string }
+        id: { type: string, description: "Discovered entity id (surf-N, obj-N, or door-N)." }
+        label: { type: string, maxLength: 40, description: "Semantic label to attach (empty string clears)." }
+        guess: { type: boolean, description: "Set true whenever the concierge attaches a semantic guess; false only when a human confirms." }
+        source: { type: string, enum: [human, picture-guess, geometry-guess], description: "How the label was inferred." }
+        confidence: { type: string, enum: [low, medium, high], description: "Qualitative confidence for a guess." }
       required: [id, label]
     usageInstructions: >-
-      Call with {id, label}. Label what the pictures and the geometry make obvious (a recessed
-      surface below counter height is a sink); say so when unsure.
+      Call with {id, label, guess: true, source: "picture-guess", confidence: "low" | "medium" | "high"}
+      when labelling from `embodied-picture` (or source: "geometry-guess" from `embodied-world` geometry).
+      Always mark concierge labels as guesses (`guess: true`); never mark a guess as human-confirmed.
     routingTags: [embodied, label, name]
     tags: [embodied, route-backed]
 
@@ -272,6 +309,42 @@ tools:
       Owner-scoped. The log is the evidence of what the swarm did; read refusal reasons verbatim.
     routingTags: [embodied, log, refusal]
     tags: [embodied, route-backed]
+
+  - name: embodied-propose-draft
+    displayName: Propose Embodied Task Draft
+    type: api
+    category: robotics
+    description: >-
+      Propose and clone-rehearse a physical skill plan (`explore`, `survey-surface`, `clear-surface`, `fetch-object`,
+      `tidy-floor`, or `fetch-from-appliance`) as a `draft` task without executing any motion. The
+      surface displays the proposal and its rehearsal verdict so the person can inspect and click
+      Execute (`confirm: true`).
+    executor: { executorType: api, apiEndpoint: "POST /api/embodied/tasks/draft" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        task: { type: string, enum: [explore, survey-surface, clear-surface, fetch-object, tidy-floor, fetch-from-appliance], description: "Task kind to draft and rehearse." }
+        surface: { type: string, description: "Discovered elevated surface id (for survey-surface)." }
+        from: { type: string, description: "Discovered source surface id (for clear-surface or survey-surface)." }
+        to: { type: string, description: "Discovered destination surface id (for clear-surface, fetch-object, tidy-floor) or zone id (for fetch-from-appliance)." }
+        object: { type: string, description: "Discovered object id (for fetch-object) or appliance object id (for fetch-from-appliance)." }
+        appliance: { type: string, description: "Appliance id (for fetch-from-appliance, default fridge)." }
+        maxScans: { type: integer, minimum: 1, maximum: 30, description: "Maximum drone exploration scans (for explore, default 12)." }
+        droneFirst: { type: boolean, description: "Park the rover and send the drone alone (for explore)." }
+        proposedBy: { type: string, maxLength: 60, description: "Proposer label shown on the surface proposal card (default embodied-operator)." }
+        rationale: { type: string, maxLength: 280, description: "Short plain-English reason explaining why this draft is proposed." }
+      required: [task]
+    usageInstructions: >-
+      Approval-gated (ask). Creates a `draft` task and rehearses it on a clone of the caller's
+      world without executing any kinetic step. Always pass only discovered `surf-N` / `obj-N` ids
+      returned by `embodied-world` (never invent ids), include a brief `rationale`, quote the
+      returned rehearsal verdict verbatim, and tell the person to review and click Execute on the
+      surface.
+    routingTags: [embodied, draft, propose, plan, rehearsal]
+    tags: [embodied, route-backed, approval-gated]
 
 ui:
   static:

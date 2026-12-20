@@ -135,3 +135,17 @@ test('TV Mode: the lobby code is big and not repeated, and the corner bar has Fu
     assert.equal(await page.evaluate(() => _voiceMutedByPlayer), true, 'and the next press mutes it');
   } finally { await context.close(); }
 });
+
+test('My Games phone lobby keeps Resume, row-more summary and Start New Campaign at >= 44px with zero overflow', async () => {
+  const { page, context } = await table(PHONE);
+  try {
+    await page.evaluate(() => showGameMenu());
+    await page.locator('.campaign-row .campaign-actions > button').first().waitFor({ state: 'visible' });
+    for (const sel of ['.campaign-row .campaign-actions > button', '.campaign-row .row-more > summary', '#menuNew']) {
+      const box = await page.locator(sel).first().boundingBox();
+      assert.ok(box && box.height >= 44, `phone ${sel} height >= 44px (got ${box ? Math.round(box.height) : 'null'})`);
+    }
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.ok(overflow <= 0, `no horizontal overflow at 412x915 (overflow=${overflow}px)`);
+  } finally { await context.close(); }
+});

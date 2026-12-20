@@ -21,7 +21,16 @@
 
       <section class="cc-card" aria-labelledby="access-title">
         <h2 id="access-title">People with access</h2>
+        <div id="share-toolbar" class="cc-toolbar" hidden>
+          <select id="share-state-filter" aria-label="Filter shares by status">
+            <option value="all">All shares</option>
+            <option value="active">Active</option>
+            <option value="ended">Ended or expired</option>
+          </select>
+          <a id="share-export-csv" class="cc-btn" href="/api/career-coaching/shares/export.csv" download="career-coaching-shares.csv">Export share log (.csv)</a>
+        </div>
         <ul id="share-list" class="cc-list"></ul>
+        <p id="share-filter-empty" class="cc-muted" hidden>No shares match this filter.</p>
         <p id="share-empty" class="cc-muted" hidden>You haven’t shared with a coach.</p>
       </section>
 
@@ -86,7 +95,23 @@
         <div class="cc-actions" id="code-actions"></div>
       </section>
       <div id="clients-note" class="cc-card cc-note" hidden></div>
+      <section id="coach-toolbar" class="cc-card cc-toolbar" aria-label="Filter shared client summaries" hidden>
+        <input id="coach-search" type="search" maxlength="80" placeholder="Search clients, employers, or next steps" aria-label="Search shared clients" />
+        <select id="coach-stage" aria-label="Filter clients by stage">
+          <option value="all">All clients</option>
+          <option value="interviewing">Interviewing</option>
+          <option value="offer">Offer stage</option>
+          <option value="has-steps">Has next steps</option>
+          <option value="expiring-soon">Expiring within 48h</option>
+        </select>
+        <a id="coach-export-csv" class="cc-btn" href="/api/career-coaching/shared-with-me/export.csv" download="career-coaching-clients.csv">Export CSV</a>
+      </section>
+      <p id="coach-summary-bar" class="cc-muted" role="status" hidden></p>
       <ul id="client-list" class="cc-list"></ul>
+      <div id="coach-filter-empty" class="cc-card" hidden>
+        <p class="cc-muted">No clients match your current filter.</p>
+        <div class="cc-actions"><button type="button" id="coach-filter-clear">Clear filter</button></div>
+      </div>
       <p id="client-empty" class="cc-muted" hidden>Nothing has been shared with you yet. Give a client your coach code.</p>
     </section>
     <p id="toast" class="cc-toast" role="status" hidden></p>

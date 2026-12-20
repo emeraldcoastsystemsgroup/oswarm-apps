@@ -294,6 +294,7 @@ cases:
       - How to play has four headed sections in upright type, names DM & Story and TV Mode, keeps Got it on screen, and its ✕ returns to My Games.
       - A My Characters card's one action is Use in new game, a hero without art shows its initials, and the import form's Save character is on screen at 1440 x 900.
       - TV Mode's lobby card names the game once and shows the join code at 48px or more; its corner bar shows Full screen and Sound on, and Sound turns the narration on and off.
+      - At 412x915 My Games lobby Resume, row-more summary and #menuNew controls are each at least 44px tall with zero horizontal overflow.
     prerequisites:
       - runner:node-test
       - dependency:playwright
@@ -554,4 +555,46 @@ cases:
       cleanup: Quit the browser and retire the isolated campaign database and session journal.
     limits:
       timeoutMs: 110000
+    installation: never
+  - id: roster-export
+    name: Saved character roster CSV/JSON export unit and route contract
+    purpose: "Verify formula-safe CSV escaping, allowlisted query validation, owner-scoped isolation, and authenticated read-only GET /characters/export.{csv,json} native attachments."
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/dnd-roster-export.test.js
+    expected:
+      - Formula triggers are neutralized in CSV cells and owner identifiers never leak into exported CSV or JSON.
+      - Unauthenticated callers receive 401, missing DB returns 503, unsupported query keys return 400, and cross-owner characters stay isolated.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: roster-export-browser
+    name: My Characters search, class filter, and native CSV/JSON exports in Chromium
+    purpose: "Load the shipped D&D table in headless Chromium at 1440x900 and 412x915 to prove My Characters class/keyword filters, dynamic native CSV/JSON export hrefs, >= 44px touch targets, and zero horizontal overflow."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/browser/dnd-roster-export-browser.test.cjs
+    expected:
+      - Class and keyword filters narrow visible character cards and sync #charExportCsv and #charExportJson attachment links.
+      - Both 1440x900 and 412x915 keep >= 44px filter and export controls, zero horizontal overflow, and zero console/page errors.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
     installation: never

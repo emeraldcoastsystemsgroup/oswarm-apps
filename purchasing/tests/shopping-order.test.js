@@ -154,7 +154,7 @@ test('the description says Shopping keeps the grocery and shopping list and make
   assert.match(text, /add it to your Walmart cart and pay there/);
   assert.match(text, /Nothing is bought or charged here/);
   assert.ok(text.length <= 1500);
-  assert.match(manifest.version, /^1\.5\.\d+$/);
+  assert.match(manifest.version, /^1\.6\.\d+$/);
 });
 
 test('the concierge orders with the tool, names every item with its link, and never says anything was bought', () => {

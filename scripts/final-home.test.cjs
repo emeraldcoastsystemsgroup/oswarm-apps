@@ -20,7 +20,10 @@ function calendarDeps(transport=async()=>({status:503,data:{}})){
  const baseGoogle=load('calendar','google-events',{...router,'crypto':require('node:crypto'),...logger,'./event-time':eventTime});
  const googleEvents={...baseGoogle,send:(ctx,sub,method,url,payload)=>transport(ctx,sub,method,url,payload,baseGoogle)};
  const googleLive=load('calendar','google-live',{...logger,'./google-events':googleEvents,'./event-time':eventTime,'./sync':sync});
- const ownEvents=load('calendar','own-events',{...router,'crypto':require('node:crypto'),...logger,'./event-time':eventTime,'./google-live':googleLive});
+ const icalExport=load('calendar','ical-export');
+ const freeSlots=load('calendar','free-slots');
+ const agendaSummary=load('calendar','agenda-summary',{'./free-slots':freeSlots});
+ const ownEvents=load('calendar','own-events',{...router,'crypto':require('node:crypto'),...logger,'./event-time':eventTime,'./google-live':googleLive,'./ical-export':icalExport,'./free-slots':freeSlots,'./agenda-summary':agendaSummary});
  return {...logger,'./event-time':eventTime,'./own-events':ownEvents,'./google-live':googleLive};
 }
 test('calendar evidence distinguishes not-connected, no-answer, saved-copy fallback, live Google reads, and all-day dates',()=>{

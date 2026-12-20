@@ -325,7 +325,7 @@ async function handleLinkedInJobs(userSub: string, files: ArtifactUploadFile[], 
   catch (error) {
     const status = Number((error as { status?: number }).status);
     if (status === 400 || status === 413) res.status(status).json({ error: (error as Error).message });
-    else { logger.error({ err: error, userSub }, 'saved jobs import failed'); res.status(503).json({ error: 'Saved jobs import could not be confirmed. Refresh your private list before retrying.' }); }
+    else { logger.error({ err: error, userSub }, 'saved jobs import failed'); res.status(503).json({ error: 'Saved jobs import could not be completed; nothing from this request was saved. Try again.' }); }
   }
 }
 

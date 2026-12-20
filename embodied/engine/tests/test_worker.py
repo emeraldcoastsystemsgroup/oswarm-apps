@@ -8,8 +8,6 @@ import math
 import os
 import sys
 
-import pytest
-
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 from embodied_worker import Plant  # noqa: E402
@@ -27,8 +25,7 @@ SPEC = {
 }
 
 
-@pytest.fixture
-def plant() -> Plant:
+def _make_plant() -> Plant:
     with open(FIXTURE, encoding="utf-8") as fh:
         return Plant(fh.read(), seed=3)
 
@@ -40,7 +37,8 @@ def fly(plant: Plant, x: float, y: float, z: float, seconds: float, phase: str =
     return r
 
 
-def test_rests_on_the_pad_plate(plant: Plant) -> None:
+def test_rests_on_the_pad_plate(plant: Plant | None = None) -> None:
+    plant = plant or _make_plant()
     r = plant.step({"x": HOME[0], "y": HOME[1], "z": 0.0, "yaw": 0.0}, "landed", 1.0)
     assert abs(r["z"] - plant.rest_z) < 0.002
     assert abs(plant.rest_z - 0.03) < 1e-6, "the printed drone's pad plate is 3 cm"
@@ -49,7 +47,8 @@ def test_rests_on_the_pad_plate(plant: Plant) -> None:
     assert all(m == 0 for m in r["motorsN"])
 
 
-def test_climbs_to_the_mission_altitude_and_holds_it(plant: Plant) -> None:
+def test_climbs_to_the_mission_altitude_and_holds_it(plant: Plant | None = None) -> None:
+    plant = plant or _make_plant()
     r = fly(plant, HOME[0], HOME[1], CRUISE, 8.0, "takeoff")
     assert abs(r["z"] - CRUISE) < 0.05 and abs(r["x"] - HOME[0]) < 0.06 and abs(r["y"] - HOME[1]) < 0.06, r
     assert r["tiltRad"] < math.radians(5)
@@ -63,7 +62,8 @@ def test_climbs_to_the_mission_altitude_and_holds_it(plant: Plant) -> None:
     assert worst < 0.08, f"held within 8 cm under the gust model, worst {worst:.3f}"
 
 
-def test_tracks_a_leg_and_reports_settled_only_when_there(plant: Plant) -> None:
+def test_tracks_a_leg_and_reports_settled_only_when_there(plant: Plant | None = None) -> None:
+    plant = plant or _make_plant()
     fly(plant, HOME[0], HOME[1], CRUISE, 6.0, "takeoff")
     x = HOME[0]
     lag = 0.0
@@ -77,7 +77,8 @@ def test_tracks_a_leg_and_reports_settled_only_when_there(plant: Plant) -> None:
     assert r["settled"] and math.hypot(r["x"] - 2.0, r["y"] - HOME[1], r["z"] - CRUISE) < 0.05
 
 
-def test_senses_the_room_from_the_pad_and_from_altitude(plant: Plant) -> None:
+def test_senses_the_room_from_the_pad_and_from_altitude(plant: Plant | None = None) -> None:
+    plant = plant or _make_plant()
     plant.step({"x": HOME[0], "y": HOME[1], "z": 0.0, "yaw": 0.0}, "landed", 0.5)
     s = plant.sense(SPEC)
     ring = s["ring"]
@@ -99,7 +100,8 @@ def test_senses_the_room_from_the_pad_and_from_altitude(plant: Plant) -> None:
     assert len(s["ring"]["t"]) == 450 and {s["names"][g] for g in s["ring"]["geom"]} <= {"wall-west", "wall-south", "wall-east", "wall-north"}, "at 2.075 m the ring sees walls only"
 
 
-def test_a_flight_into_the_island_is_a_contact(plant: Plant) -> None:
+def test_a_flight_into_the_island_is_a_contact(plant: Plant | None = None) -> None:
+    plant = plant or _make_plant()
     fly(plant, HOME[0], HOME[1], 0.5, 5.0, "takeoff")
     r = fly(plant, 2.4, 2.0, 0.5, 6.0, "moving")
     assert r["contact"] == "island"
@@ -122,9 +124,10 @@ def test_deterministic_for_a_seed_and_clone_exact() -> None:
     assert json.dumps(rc) != json.dumps(ra), "a different seed is a different gust"
 
 
-def test_rays_from_the_body_carry_the_reported_pose_exactly(plant: Plant) -> None:
+def test_rays_from_the_body_carry_the_reported_pose_exactly(plant: Plant | None = None) -> None:
     """A vehicle rests where its own estimate says -- off the grid. The sweep is expressed relative to the pose the frames
     report, so a ray cast from the body must map onto that pose to the last digit or its column lands beside the belief."""
+    plant = plant or _make_plant()
     d = plant.data
     d.qpos[0:3] = [0.59121, 0.57155, plant.rest_z + 0.04172]
     d.qpos[3:7] = [1.0, 0.0, 0.0, 0.0]
@@ -136,3 +139,24 @@ def test_rays_from_the_body_carry_the_reported_pose_exactly(plant: Plant) -> Non
     assert zen["origin"][0] == truth["x"] and zen["origin"][1] == truth["y"], "the zenith ranger sits on the body's reference"
     assert zen["p"][0] == truth["x"] and zen["p"][1] == truth["y"], "the vertical ray's hit is exactly above the reported pose"
     assert abs(zen["p"][2] - 2.3) < 0.01, "and it is the ceiling"
+
+
+if __name__ == "__main__":
+    import traceback
+
+    names = sorted(name for name, val in list(globals().items()) if name.startswith("test_") and callable(val))
+    if not names:
+        print("FAIL: no test_* function was discovered in this module", file=sys.stderr)
+        raise SystemExit(2)
+    failures = 0
+    for name in names:
+        try:
+            globals()[name]()
+        except BaseException:
+            failures += 1
+            print(f"FAIL {name}")
+            traceback.print_exc()
+        else:
+            print(f"PASS {name}")
+    print(f"{len(names) - failures} passed, {failures} failed")
+    raise SystemExit(1 if failures else 0)

@@ -22,6 +22,7 @@ export const HEADLESS_BACKEND_PACKAGES = new Set([
   'daily-trade-recap',
   'hello-oshal',
   'program-instructions',
+  'service-ops-public',
 ]);
 
 /** Explicit operator-queue whitelist (empty: every active application tile opens its own first screen). */

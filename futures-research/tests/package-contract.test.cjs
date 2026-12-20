@@ -29,7 +29,7 @@ vm.runInNewContext(fs.readFileSync(path.join(root, 'routes/package-smoke.js'), '
 }, { filename: 'package-smoke.js' });
 
 test('dedicated workflow remains tool-less while inline concierge and own first screen are declared', () => {
-  assert.equal(manifest.version, '1.2.0');
+  assert.equal(manifest.version, '1.2.2');
   assert.equal(manifest.ticketType, 'futures-research');
   assert.deepEqual(manifest.workflow, { name: 'Futures Research Review', pipeline: 'manifest-worker', workerBot: 'futures-research-worker', autoStart: true });
   assert.ok(manifest.uses.includes('bound-workflow-results'));
@@ -95,7 +95,7 @@ async function request(packageRoot) {
 }
 
 test('compiled readiness returns installed identity and fails closed for invalid or missing metadata', async () => {
-  assert.deepEqual(await request(root), { status: 200, body: { status: 'ready', package: 'futures-research', version: '1.2.0', manifest: 'verified' } });
+  assert.deepEqual(await request(root), { status: 200, body: { status: 'ready', package: 'futures-research', version: '1.2.2', manifest: 'verified' } });
   const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'futures-package-readiness-'));
   try {
     for (const content of ['', 'name: invalid name\nversion: 1.0.0', 'x'.repeat(131073)]) {

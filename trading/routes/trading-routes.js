@@ -85,6 +85,7 @@ const trading_routes_book_read_builders_1 = require("./trading-routes-book-read-
 const trading_routes_order_flow_builders_1 = require("./trading-routes-order-flow-builders");
 const trading_routes_algo_builders_1 = require("./trading-routes-algo-builders");
 const trading_approvals_read_1 = require("./trading-approvals-read");
+const trading_watchlist_export_1 = require("./trading-watchlist-export");
 const trading_portfolio_routes_1 = require("./trading-portfolio-routes");
 const trading_accounts_routes_1 = require("./trading-accounts-routes");
 const trading_manual_order_routes_1 = require("./trading-manual-order-routes");
@@ -92,6 +93,7 @@ const trading_event_plan_routes_1 = require("./trading-event-plan-routes");
 const trading_earnings_rule_routes_1 = require("./trading-earnings-rule-routes");
 const trading_position_plan_routes_1 = require("./trading-position-plan-routes");
 const trading_research_routes_1 = require("./trading-research-routes");
+const research_desk_routes_1 = require("./research/routes");
 const routes_1 = require("./quant/routes");
 const trading_quote_stream_routes_1 = require("./trading-quote-stream-routes");
 const trading_market_facts_1 = require("./trading-market-facts");
@@ -219,6 +221,7 @@ function createTradingRoutes(ctx) {
     // ADR-138: single-stock research, the per-user watchlist, and pinned lots (before the generic flow).
     // The research-only Quant desk: a sub-route of this mount, so no manifest route or schedule authority changes.
     router.use('/quant', (0, routes_1.createTradingQuantRoutes)(ctx));
+    (0, research_desk_routes_1.registerDeskResearchRoutes)(router, ctx);
     (0, trading_research_routes_1.registerTradingResearchRoutes)(router, ctx);
     (0, trading_routes_book_read_builders_1.registerTradingBookReadRoutes)(router, ctx, apiDir);
     (0, trading_routes_order_flow_builders_1.registerTradingOrderFlowRoutes)(router, ctx, trading_engine_1.placeDecisionOrder);
@@ -310,5 +313,6 @@ function createTradingRoutes(ctx) {
     (0, trading_routes_algo_builders_1.registerTradingAlgoRoutes)(router, ctx);
     (0, trading_routes_algo_builders_1.registerTradingTuningRoutes)(router, ctx);
     (0, trading_approvals_read_1.registerTradingApprovalsReadRoutes)(router, ctx, logger);
+    (0, trading_watchlist_export_1.registerTradingWatchlistExportRoutes)(router, ctx, logger);
     return router;
 }

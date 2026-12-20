@@ -187,10 +187,11 @@
     { app: 'finance', name: 'Money', summary: '/api/finance/home-summary', section: 'finance-home' },
     { app: 'intelligent-trades', name: 'Trades', summary: '/api/trading/home-summary', section: 'finance-trading' },
     { app: 'kalshi', name: 'Markets', summary: '/api/kalshi/home-summary', section: 'finance-kalshi' },
-    { app: 'daily-trade-recap', name: 'Recap', summary: '/api/daily-trade-recap/home-summary', section: 'finance-recap' }
+    { app: 'daily-trade-recap', name: 'Recap', summary: '/api/daily-trade-recap/home-summary', section: 'finance-recap' },
+    { app: 'business-ledger', name: 'Ledger', summary: '/api/business-ledger/home-summary', section: 'finance-business-ledger' }
   ];
   /** Short names for the bar; a section this page does not know keeps the name its application gave it. */
-  var SHORT = { 'finance-home': 'Bank accounts', 'finance-trading': 'Trades', 'finance-kalshi': 'Markets', 'finance-world': 'World', 'finance-recap': 'Recap', 'finance-banks': 'Connections' };
+  var SHORT = { 'finance-home': 'Bank accounts', 'finance-trading': 'Trades', 'finance-kalshi': 'Markets', 'finance-world': 'World', 'finance-recap': 'Recap', 'finance-banks': 'Connections', 'finance-business-ledger': 'Ledger' };
   var SELF = 'finance-app';
   var JOBS_PAGE = '/swarm-admin/jobs';
   var state = { sections: [], current: 'home', loaded: false, homeRead: 0, standRead: 0, disposed: false };
@@ -339,11 +340,33 @@
     var fresh = day.newTransactions, month = day.month || {};
     var first = fresh && fresh.count ? goButton('Look at ' + fresh.count + ' new transaction' + (fresh.count === 1 ? '' : 's'), 'finance-transactions', true)
       : soon.length ? goButton('Open Bills', 'finance-bills', true) : null;
-    body.replaceChildren(
+    var standCards = [
       standCard('Net worth', worth.net || null, worth.note || null, null),
       standCard('Bills due', soon.length ? money(soonCents / 100, (soon[0].amount && soon[0].amount.currency) || 'USD') : 'Nothing due', soon.length ? soon.length + ' overdue or due in the next 7 days' : 'In the next 7 days', soon.length && !(fresh && fresh.count) ? first : goButton('Open Bills', 'finance-bills')),
       standCard('This month out', month.out || null, month.label || '', goButton('Open Spending', 'finance-spending')),
-      standCard('New to look at', fresh && fresh.count ? String(fresh.count) : 'None', fresh && fresh.count ? 'Since ' + fresh.since : 'Everything is looked at', fresh && fresh.count ? first : goButton('Open Transactions', 'finance-transactions')));
+      standCard('New to look at', fresh && fresh.count ? String(fresh.count) : 'None', fresh && fresh.count ? 'Since ' + fresh.since : 'Everything is looked at', fresh && fresh.count ? first : goButton('Open Transactions', 'finance-transactions'))
+    ];
+    var f90 = day.forecast90d;
+    if (f90 && f90.d90) {
+      var lowNote = f90.lowPoint && f90.lowPoint.balance ? 'Low ' + recordMoney(f90.lowPoint.balance) + ' on ' + f90.lowPoint.date + (f90.lowPoint.dipsBelowZero ? ' (below zero)' : '') : '30d ' + recordMoney(f90.d30) + ' · 60d ' + recordMoney(f90.d60);
+      standCards.push(standCard('90-day cash forecast', f90.d90, lowNote, null));
+    }
+    var unusual = Array.isArray(day.unusual) ? day.unusual : [];
+    if (unusual.length) {
+      standCards.push(standCard('Unusual charges', unusual.length + ' to check', unusual[0].merchant + ' (' + unusual[0].kind + ')', goButton('Review unusual', 'finance-transactions')));
+    }
+    if (day.runway && typeof day.runway.months === 'number') {
+      standCards.push(standCard('Cash runway', day.runway.months + ' months', 'Based on ' + day.runway.basisMonths + ' closed month' + (day.runway.basisMonths === 1 ? '' : 's'), null));
+    }
+    var alerts = [];
+    if (day.plannedLow && day.plannedLow.belowFloor) alerts.push('Projected cash dips below your floor');
+    if (Array.isArray(day.staleAccounts) && day.staleAccounts.length) alerts.push(day.staleAccounts.length + ' stale account balance' + (day.staleAccounts.length === 1 ? '' : 's'));
+    if (day.close && day.close.label) alerts.push(day.close.label + ' is ready to close');
+    if (day.payday && day.payday.date) alerts.push('Next payday ' + day.payday.date);
+    if (alerts.length) {
+      standCards.push(standCard('Watch list', alerts.length + ' item' + (alerts.length === 1 ? '' : 's'), alerts.join(' · '), day.close ? goButton('Open Spending', 'finance-spending') : goButton('Open Accounts', 'finance-accounts')));
+    }
+    body.replaceChildren.apply(body, standCards);
   }
 
   function paintJourney(status, summary) {

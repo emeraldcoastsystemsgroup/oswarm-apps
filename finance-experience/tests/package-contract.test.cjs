@@ -52,7 +52,7 @@ test('the manifest declares what the kernel requires of an experience', () => {
 
 test('the member role covers this package and every required application, and names only declared ones', () => {
   assert.deepEqual(required, ['finance']);
-  assert.deepEqual(optional, ['intelligent-trades', 'world', 'kalshi']);
+  assert.deepEqual(optional, ['intelligent-trades', 'world', 'kalshi', 'business-ledger']);
   assert.deepEqual(template[0], { app: 'finance-experience', role: 'member' });
   const named = template.map((member) => member.app);
   assert.equal(new Set(named).size, named.length, 'one mapping per application');
@@ -68,7 +68,13 @@ test('each mapped application exists here, has no catalog where "@app-admin" is 
     assert.ok(found, `${app} is a package in this repository`);
     assert.match(found.text, /^status: active$/m, `${app} is active`);
     // The kernel accepts "@app-admin" only for an application without a catalog; one with a catalog needs a named role.
-    if (role === '@app-admin') assert.equal(found.catalog, false, `${app} has a catalog, so it needs a named role, not @app-admin`);
+    if (role === '@app-admin') {
+      assert.equal(found.catalog, false, `${app} has a catalog, so it needs a named role, not @app-admin`);
+    } else {
+      assert.equal(found.catalog, true, `${app} uses named role ${role} and must declare authorization.yaml`);
+      const memberCatalog = fs.readFileSync(path.join(store, found.folder, 'authorization.yaml'), 'utf8');
+      assert.match(memberCatalog, new RegExp(`^  ${role}:`, 'm'), `${app} must declare role ${role} in authorization.yaml`);
+    }
     // The kernel's required set is transitive: whatever a chosen application requires must be mapped as well.
     for (const needs of inlineList(found.text, '\n  required:', 'apps') || []) assert.ok(named.includes(needs), `${app} requires ${needs}, which the template does not map`);
   }
@@ -82,6 +88,31 @@ test('the catalog lets a member open the entry and nothing else', () => {
   assert.match(catalog, /^roles:\n  member:\n    tier: viewer\n    grants:\n      - permission: app\.open\n        scope: own$/m);
   const bound = [...catalog.matchAll(/method: (\w+)\n\s+path: (\S+)/g)].map(([, method, route]) => `${method} ${route}`);
   assert.deepEqual(bound, ['GET /app', 'HEAD /app', 'GET /', 'HEAD /']);
+});
+
+test('finance-experience and every cataloged member stay within the 256-entry authorization catalog cap', () => {
+  const yaml = require(path.join(store, 'scripts', 'toolchain', 'node_modules', 'js-yaml'));
+  const MAX_ENTRIES = 256;
+  const checkCatalog = (appSlug) => {
+    const file = path.join(store, appSlug, 'authorization.yaml');
+    if (!fs.existsSync(file)) return;
+    const doc = yaml.load(fs.readFileSync(file, 'utf8'));
+    for (const key of ['roles', 'permissions', 'resources', 'mountPaths']) {
+      if (doc && doc[key] && typeof doc[key] === 'object') {
+        const count = Array.isArray(doc[key]) ? doc[key].length : Object.keys(doc[key]).length;
+        assert.ok(count <= MAX_ENTRIES, `${appSlug}: ${key} has ${count} > ${MAX_ENTRIES}`);
+      }
+    }
+    for (const key of ['http', 'tools', 'bots', 'artifactActions']) {
+      const list = doc && doc.bindings && doc.bindings[key];
+      if (Array.isArray(list)) assert.ok(list.length <= MAX_ENTRIES, `${appSlug}: bindings.${key} has ${list.length} > ${MAX_ENTRIES}`);
+    }
+  };
+  checkCatalog('finance-experience');
+  for (const { app } of template.slice(1)) {
+    const found = component(app);
+    if (found) checkCatalog(found.folder);
+  }
 });
 
 test('the entry sends a signed-in member to the Finance application page', async () => {
@@ -107,6 +138,9 @@ test('the entry sends a signed-in member to the Finance application page', async
   assert.equal(await registered.application.authorize({ actor, grant: { scope: 'tenant' }, fields: [] }), false);
   assert.equal(await registered.application.authorize({ actor: { ...actor, isActive: false }, grant: { scope: 'own' }, fields: [] }), false);
   assert.equal(await registered.application.authorize({ actor, grant: { scope: 'own' }, fields: ['balance'] }), false);
+  assert.equal(await registered.application.authorize({ actor: null, grant: { scope: 'own' }, fields: [] }), false);
+  assert.equal(await registered.application.authorize({ actor, grant: null, fields: [] }), false);
+  assert.equal(await registered.application.authorize({ actor, grant: { scope: 'own' }, fields: null }), false);
   const app = express();
   app.use('/api/finance-experience', router);
   const server = http.createServer(app);
@@ -114,10 +148,14 @@ test('the entry sends a signed-in member to the Finance application page', async
   try {
     const base = `http://127.0.0.1:${server.address().port}/api/finance-experience`;
     for (const method of ['GET', 'HEAD']) {
+      const rootAnswer = await fetch(`${base}/`, { method, redirect: 'manual' });
+      assert.equal(rootAnswer.status, 200, `${method} / readiness`);
+      if (method === 'GET') assert.deepEqual(await rootAnswer.json(), { ok: true, experience: 'finance-experience', entry: '/api/finance/app' });
       const answer = await fetch(`${base}/app`, { method, redirect: 'manual' });
       assert.deepEqual([answer.status, answer.headers.get('location'), /^text\/html\b/.test(answer.headers.get('content-type'))], [200, null, true], method);
       if (method === 'GET') assert.equal(await answer.text(), routes.HAND_OFF);
     }
+    assert.equal((await fetch(`${base}/`, { method: 'POST', redirect: 'manual' })).status, 404, 'readiness root changes nothing');
     assert.equal((await fetch(`${base}/app`, { method: 'POST', redirect: 'manual' })).status, 404, 'the entry changes nothing');
   } finally { await new Promise((resolve) => server.close(resolve)); }
   // The page sends the browser to one address, at once, with no script; the link is for a browser that does not refresh.

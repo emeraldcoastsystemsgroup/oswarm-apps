@@ -1,10 +1,12 @@
 
-import { type RelayEnvelope, advance, buildEnvelope, decideForward, signEnvelope } from './envelope';
+import { type RelayEnvelope, advance, buildEnvelope, decideForward, signEnvelope, viaAppend } from './envelope';
 import { ProxyQueue, type QueueDrop } from './proxy-queue';
 
 /** @description What the node's transport knows about a neighbour right now (an ack, a probe, a beacon). */
 export interface LinkView {
   up(nodeId: string): boolean;
+  /** Optional signal strength (dBm) observed from `nodeId`, stamped on inward forwarded heartbeats. */
+  rssi?(nodeId: string): number;
 }
 
 /** @description How a node is set up for the relay role. */
@@ -74,7 +76,13 @@ export class RelayRole {
     const prev = env.hop > 0 ? env.route[env.hop - 1] : null;
     const released = prev !== null && link.up(prev) ? this.release(prev, nowMs) : [];
     if (decision.action === 'deliver') return [...released, { action: 'deliver', env }];
-    if (env.kind === 'heartbeat') this.heard.set(env.src, { env, heardAtMs: nowMs });
+    if (env.kind === 'heartbeat') {
+      this.heard.set(env.src, { env, heardAtMs: nowMs });
+      const rawRssi = prev && typeof link.rssi === 'function' ? link.rssi(prev) : -65;
+      const rssi = Number.isFinite(rawRssi) ? rawRssi : -65;
+      const stamped = viaAppend(env, this.self, rssi);
+      return [...released, this.onward(stamped, decision.to, nowMs, link)];
+    }
     return [...released, this.onward(env, decision.to, nowMs, link)];
   }
 

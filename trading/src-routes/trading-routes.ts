@@ -57,8 +57,11 @@ import { registerTradingPositionPlanRoutes } from './trading-position-plan-route
 import { registerTradingResearchRoutes } from './trading-research-routes';
 // @ts-expect-error The Quant desk is plain JavaScript under routes/quant.
 import { createTradingQuantRoutes } from './quant/routes';
+// @ts-expect-error Additive research desk routes live in plain JavaScript under routes/research.
+import { registerDeskResearchRoutes } from './research/routes';
 import { registerTradingQuoteStreamRoutes } from './trading-quote-stream-routes';
 import { registerTradingApprovalsReadRoutes } from './trading-approvals-read';
+import { registerTradingWatchlistExportRoutes } from './trading-watchlist-export';
 import { TRADING_SPECIALIST_FACT_KEYS, readTradingSpecialistFacts } from './trading-market-facts';
 
 const logger = createChildLogger({ module: 'trading-routes' });
@@ -194,6 +197,7 @@ export function createTradingRoutes(ctx: AppContext): Router {
   // ADR-138: single-stock research, the per-user watchlist, and pinned lots (before the generic flow).
   // The research-only Quant desk: a sub-route of this mount, so no manifest route or schedule authority changes.
   router.use('/quant', createTradingQuantRoutes(ctx));
+  registerDeskResearchRoutes(router, ctx);
   registerTradingResearchRoutes(router, ctx);
   registerTradingBookReadRoutes(router, ctx, apiDir);
   registerTradingOrderFlowRoutes(router, ctx, placeDecisionOrder);
@@ -284,6 +288,7 @@ export function createTradingRoutes(ctx: AppContext): Router {
   registerTradingAlgoRoutes(router, ctx);
   registerTradingTuningRoutes(router, ctx);
   registerTradingApprovalsReadRoutes(router, ctx, logger);
+  registerTradingWatchlistExportRoutes(router, ctx, logger);
 
   return router;
 }

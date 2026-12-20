@@ -76,6 +76,12 @@ const DDL = [
      actual_advised NUMERIC(7,2), actual_started NUMERIC(7,2), actual_gain NUMERIC(7,2),
      recorded_at TIMESTAMPTZ NOT NULL DEFAULT now(), graded_at TIMESTAMPTZ,
      PRIMARY KEY (user_sub, season, league_key, week))`,
+  'ALTER TABLE ff_weeks ADD COLUMN IF NOT EXISTS opponent_team_id INTEGER',
+  'ALTER TABLE ff_weeks ADD COLUMN IF NOT EXISTS opponent_name TEXT',
+  'ALTER TABLE ff_weeks ADD COLUMN IF NOT EXISTS opponent_started JSONB',
+  'ALTER TABLE ff_weeks ADD COLUMN IF NOT EXISTS actual_opponent NUMERIC(7,2)',
+  'ALTER TABLE ff_weeks ADD COLUMN IF NOT EXISTS advised_outcome TEXT',
+  'ALTER TABLE ff_weeks ADD COLUMN IF NOT EXISTS started_outcome TEXT',
 ];
 
 /**

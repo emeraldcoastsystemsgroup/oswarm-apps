@@ -422,8 +422,14 @@ function designStudio() {
     } catch (e) { toast(`${e.message}${e.body && e.body.field ? ` (${e.body.field})` : ''}`, 'error'); }
   });
   $('delete-product').addEventListener('click', async () => {
-    if (!state.project || !window.confirm(`Delete ${state.project.name}, its bindings and its closures? The engines' artifacts are untouched.`)) return;
-    try { await tracked(api(`/projects/${encodeURIComponent(state.project.id)}`, { method: 'DELETE' })); toast('Deleted.', 'ok'); location.hash = '#/'; } catch (e) { toast(e.message, 'error'); }
+    if (!state.project || !window.confirm(`Delete ${state.project.name}, its bindings, print set and embodied plant reports? Other engine artifacts are untouched.`)) return;
+    const id = state.project.id;
+    try {
+      await tracked(api(`/projects/${encodeURIComponent(id)}`, { method: 'DELETE' }));
+      await fetch(`/api/embodied/physics/plant/reports/${encodeURIComponent(id)}`, { method: 'DELETE', credentials: 'same-origin' }).catch(() => null);
+      toast('Deleted.', 'ok');
+      location.hash = '#/';
+    } catch (e) { toast(e.message, 'error'); }
   });
   registerDocumentHandoff();
   const q = new URLSearchParams(location.search);

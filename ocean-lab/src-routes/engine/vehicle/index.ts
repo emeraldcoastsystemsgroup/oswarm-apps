@@ -91,6 +91,16 @@ export {
 } from './explorer-parts';
 
 export { displacementBudget, explorerPartsGate, type DisplacementBudget, type ExplorerPartsGate, type SizingRun } from './displacement-budget';
+export {
+  CARRIER_OPTIONS,
+  DisplacementOverrideError,
+  MAX_MEASURED_MASS_G,
+  applyMeasuredBoughtOverrides,
+  evaluateMeasuredDisplacement,
+  parseDisplacementOverrides,
+  type DisplacementOverrideInput,
+  type MeasuredDisplacementResult,
+} from './displacement-override';
 
 export { describeProgram, explorerDesignMarkdown } from './explorer-design-markdown';
 

@@ -77,6 +77,16 @@ window.DesignStudioStages = (function stages() {
     }
     if (project.phases.some((p) => p.kind === 'fabricate')) jobs.push(read(`${SELF}/projects/${encodeURIComponent(project.id)}/print-set`).then((r) => { E.reads.printSet = r; }));
     await Promise.all(jobs);
+    if (engines.has('circuit-lab')) {
+      const ea = bindings.electrical && bindings.electrical.artifact;
+      if (ea && ea.example && !ea.designId) {
+        const list = E.reads.examples && E.reads.examples.ok && Array.isArray(E.reads.examples.body.examples) ? E.reads.examples.body.examples : [];
+        const ex = list.find((x) => x.id === ea.example);
+        if (!ex || ex.hasEvaluation !== false) {
+          E.reads.exampleEvaluation = await read(`${API['circuit-lab']}/examples/${encodeURIComponent(ea.example)}/evaluation`);
+        }
+      }
+    }
     if (E.plantProduct && window.DesignStudioMechanism) await window.DesignStudioMechanism.readPlant(project, E);
     if (project.phases.some((p) => p.kind === 'design' && p.engine === 'cad-studio') && !E.reads.mechanism) {
       E.reads.mechanism = await read(`${SELF}/projects/${encodeURIComponent(project.id)}/mechanism`);
@@ -247,6 +257,45 @@ window.DesignStudioStages = (function stages() {
     const battery = readings.find((x) => (x.type === 'battery' || x.type === 'source') && isNum(x.runtimeHours));
     return { holds: !bad.length && !warnings, bad, warnings, regulators: regulators.map((x) => `${x.id} ${isNum(x.voltsFinal) ? x.voltsFinal.toFixed(2) + ' V' : ''}`.trim()), runtime: battery ? `${(battery.runtimeHours * 60).toFixed(1)} min at the run's average draw` : 'runtime not stated by a battery reading' };
   }
+  function publishedExampleEval(E, exampleId) {
+    if (!exampleId) return null;
+    const direct = E.reads.exampleEvaluation;
+    if (direct && direct.ok && direct.body && direct.body.evaluation && direct.body.evaluation.report
+      && direct.body.evaluation.isUserSolve === false && (!direct.body.exampleId || direct.body.exampleId === exampleId)) {
+      return { evaluation: direct.body.evaluation, route: direct.url };
+    }
+    const examples = E.reads.examples && E.reads.examples.ok && Array.isArray(E.reads.examples.body.examples) ? E.reads.examples.body.examples : [];
+    const ex = examples.find((x) => x.id === exampleId);
+    if (ex && ex.evaluation && ex.evaluation.report && ex.evaluation.isUserSolve === false) {
+      return { evaluation: ex.evaluation, route: E.reads.examples.url };
+    }
+    return null;
+  }
+  function viewExampleElectrical(E, a, ex) {
+    const pub = publishedExampleEval(E, a.example);
+    if (!pub) {
+      const line = a.example ? (ex ? `drafted · the ${ex.title || a.example} example is in the lab; Open in Circuit Lab makes your copy and solves it on the engine` : `drafted · the example ${a.example} is not in this lab's list`) : 'drafted · no circuit bound: Open in Circuit Lab starts one, or ask the design partner';
+      return { stage: 'drafted', tone: 'warn', figure: ['—', 'bus and rails'], line, action: { label: 'Open in Circuit Lab', circuit: { example: a.example || null } } };
+    }
+    const ev = pub.evaluation;
+    const h = circuitHolds(ev.report);
+    const title = (ex && ex.title) || a.example;
+    const solvedOn = ev.solvedOn ? ` (${ev.solvedOn})` : '';
+    const regFig = h.regulators[0] ? h.regulators[0].replace(/^\S+\s+/, '') : 'example';
+    const line = h.holds
+      ? `holds · example's solve (not yours) of ${title}${solvedOn}: ${h.regulators.join(', ') || 'no regulator'} · ${h.runtime}; Open in Circuit Lab makes your copy and solves it`
+      : `solved · example's solve (not yours) of ${title}${solvedOn}: ${[...h.bad, h.warnings ? `${h.warnings} warning${h.warnings === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ')}; Open in Circuit Lab makes your copy and solves it`;
+    return {
+      stage: h.holds ? 'holds' : 'solved', tone: h.holds ? 'ok' : 'warn', met: false, exampleSolve: true,
+      figure: [h.holds ? regFig : 'example', "example's solve, not yours"], line,
+      read: {
+        route: pub.route, readAt: now(), example: a.example, exampleSolve: true, isUserSolve: false,
+        solvedOn: ev.solvedOn || null, sourceDoc: ev.sourceDoc || null,
+        regulators: h.regulators, warnings: h.warnings, runtime: h.runtime,
+      },
+      action: { label: 'Open in Circuit Lab', circuit: { example: a.example } },
+    };
+  }
   function viewElectrical(E, binding) {
     const r = E.reads.circuits;
     if (!r || !r.ok) { const a = absence(r || { status: 0, url: `${API['circuit-lab']}/designs`, error: 'not read' }, 'circuit-lab'); return { stage: a.kind, tone: a.kind === 'failed' ? 'bad' : 'warn', figure: ['—', 'bus and rails'], line: a.line, action: { label: 'Open in Circuit Lab', disabled: true } }; }
@@ -255,8 +304,7 @@ window.DesignStudioStages = (function stages() {
     if (!own) {
       const examples = E.reads.examples && E.reads.examples.ok && Array.isArray(E.reads.examples.body.examples) ? E.reads.examples.body.examples : [];
       const ex = a.example ? examples.find((x) => x.id === a.example) : null;
-      const line = a.example ? (ex ? `drafted · the ${ex.title || a.example} example is in the lab; Open in Circuit Lab makes your copy and solves it on the engine` : `drafted · the example ${a.example} is not in this lab's list`) : 'drafted · no circuit bound: Open in Circuit Lab starts one, or ask the design partner';
-      return { stage: 'drafted', tone: 'warn', figure: ['—', 'bus and rails'], line, action: { label: 'Open in Circuit Lab', circuit: { example: a.example || null } } };
+      return viewExampleElectrical(E, a, ex);
     }
     const open = { label: 'Open in Circuit Lab', href: `/api/circuit-lab/app?design=${encodeURIComponent(own.design_id)}` };
     if (!own.run_count) return { stage: 'drafted', tone: 'warn', figure: [String(own.parts.length), `parts · ${own.title}`], line: `drafted · ${own.title} is not solved yet${own.state === 'failed' ? ` · last solve failed: ${own.failure_reason || ''}` : ''}`, action: open, read: { route: r.url, readAt: now(), designId: own.design_id } };
@@ -402,9 +450,12 @@ window.DesignStudioStages = (function stages() {
         : `fabricated · ${set.exported} of ${set.parts} parts exported watertight through CAD Studio · manifest ${sha}${sent} · ${printers}`;
     const met = !stale && !bad.length;
     const printer = chosenPrinter(E, entry);
+    const sheetParts = Array.isArray(set.manifest && set.manifest.parts)
+      ? set.manifest.parts.map((r) => ({ file: r.file, qty: r.qty, material: r.material ?? null, orientation: r.orientation ?? null, layerHeightMm: r.layerHeightMm ?? null, supports: r.supports ?? null }))
+      : [];
     return { stage: stale ? 'printable' : bad.length ? 'unprintable' : 'fabricated', tone: met ? 'ok' : 'warn', figure: [`${set.exported}/${set.parts}`, 'parts in the print set, watertight'], line, met, evidence: line, revision: set.manifestSha256,
       read: { route: E.reads.printSet.url, readAt: now(), manifestSha256: set.manifestSha256, exported: set.exported, parts: set.parts, unprintable: bad.length, designRevision: set.designRevision, finishedAt: set.finishedAt },
-      files: setFiles(project, set), action: { label: 'Make the print set', make: true }, secondary: printer && set.exported > 0 ? { label: 'Send to printer', send: true, printer } : null };
+      files: setFiles(project, set), sheetParts, action: { label: 'Make the print set', make: true }, secondary: printer && set.exported > 0 ? { label: 'Send to printer', send: true, printer } : null };
   }
   function viewFabricate(project, E, bindings, entry) {
     const design = (bindings.design && bindings.design.artifact) || {};

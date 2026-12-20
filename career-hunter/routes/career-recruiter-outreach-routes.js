@@ -291,7 +291,7 @@ function findRecruiters(ctx) {
         }
         catch (err) {
             logger.error({ err, userSub }, 'career recruiter finder failed');
-            res.status(err?.status || 500).json({ error: 'Finding recruiters stopped before it finished. Check your list, then try again.' });
+            res.status(err?.status || 500).json({ error: 'Finding recruiters stopped before it finished; nothing from this request was saved. Try again.' });
         }
         finally {
             if (db) {
@@ -315,4 +315,3 @@ function registerCareerRecruiterOutreachRoutes(router, ctx) {
     router.post('/recruiters/:id/intro', writeIntro);
     router.post('/recruiter-find', findRecruiters(kernel));
 }
-//# sourceMappingURL=career-recruiter-outreach-routes.js.map

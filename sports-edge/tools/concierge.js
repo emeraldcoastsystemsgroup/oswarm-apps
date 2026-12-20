@@ -15,9 +15,30 @@
 
   var bridgeClient = null;
 
+  function syncHostConcierge(open) {
+    try {
+      if (!window.parent || window.parent === window) return;
+      var root = window.parent.document && window.parent.document.documentElement;
+      if (!root) return;
+      root.setAttribute('data-se-concierge-host', '');
+      root.setAttribute('data-ef-concierge', open ? 'open' : 'closed');
+    } catch (_e) { /* cross-origin standalone frame */ }
+  }
+
+  function clearHostConcierge() {
+    try {
+      if (!window.parent || window.parent === window) return;
+      var root = window.parent.document && window.parent.document.documentElement;
+      if (!root || !root.hasAttribute('data-se-concierge-host')) return;
+      root.removeAttribute('data-se-concierge-host');
+      root.removeAttribute('data-ef-concierge');
+    } catch (_e) { /* cross-origin standalone frame */ }
+  }
+
   function setOpen(open) {
     document.body.setAttribute('data-concierge', open ? 'open' : 'closed');
     toggleBtn.setAttribute('aria-expanded', String(Boolean(open)));
+    syncHostConcierge(open);
   }
 
   function activeTab() {
@@ -128,5 +149,6 @@
   });
   // An approved card in the window is announced on this page (the mount passes the window's event on).
   window.addEventListener('oshal-package-tool-done', refreshHostBoard);
+  window.addEventListener('pagehide', clearHostConcierge);
   connectSurfaceBridge();
 })();

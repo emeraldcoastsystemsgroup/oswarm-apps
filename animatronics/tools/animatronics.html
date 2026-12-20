@@ -142,6 +142,15 @@
   button.primary:disabled { opacity: .45; cursor: default; }
   button.ghost { background: transparent; border: 1px solid var(--an-line); border-radius: 8px; padding: 4px 9px; cursor: pointer; }
   button.ghost:disabled { opacity: .45; cursor: default; }
+  a.rig-export-link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 4px 10px; border: 1px solid var(--an-line); border-radius: 8px; color: var(--an-text); text-decoration: none; font-size: 13px; white-space: nowrap; }
+  a.rig-export-link[hidden] { display: none; }
+  input#rig-filter-q, select#rig-filter-board, select#rig-filter-sort { flex: 1 1 120px; min-width: 0; min-height: 44px; background: var(--an-panel2); border: 1px solid var(--an-line); border-radius: 6px; padding: 4px 8px; }
+  .rig-summary-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .rig-summary-chip { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--an-line); background: var(--an-panel2); font-size: 12px; color: var(--an-text); }
+  [hidden] { display: none !important; }
+  .an-skip-link { position: fixed; top: 8px; left: 8px; z-index: 9999; display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 8px; background: var(--an-panel); color: var(--an-text); border: 2px solid var(--an-accent); font-weight: 600; text-decoration: none; }
+  .an-skip-link:where(:not(:focus-within, :active)) { clip-path: inset(50%); height: 1px; min-height: 0; overflow: hidden; position: absolute; white-space: nowrap; width: 1px; padding: 0; border: 0; }
+  :where(a:any-link, button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--an-accent); outline-offset: 2px; }
   button.link { background: none; border: 0; color: var(--an-accent); cursor: pointer; padding: 0 4px; }
   button.link.danger { color: var(--an-danger); }
   button.estop { background: var(--an-danger); color: #fff; border: 0; border-radius: 8px; padding: 8px 16px; font-weight: 700; letter-spacing: .04em; cursor: pointer; }
@@ -168,6 +177,11 @@
   svg#view .barlabel { fill: var(--an-muted); font-size: 11px; font-family: ui-monospace, monospace; }
   .timeline { display: flex; gap: 10px; align-items: center; margin-top: 8px; max-width: 640px; }
   .timeline input[type=range] { flex: 1; }
+  .timeline-warnings { margin-top: 6px; max-width: 640px; display: flex; flex-direction: column; gap: 4px; }
+  .timeline-warnings[hidden] { display: none; }
+  .warn-track { position: relative; height: 10px; border-radius: 999px; background: var(--an-panel2); border: 1px solid var(--an-line); overflow: hidden; }
+  .warn-tick { position: absolute; top: 0; bottom: 0; min-width: 3px; border: 0; padding: 0; background: var(--an-warn); cursor: pointer; }
+  .warn-tick.stall { background: var(--an-danger); }
   .jog-row { display: grid; grid-template-columns: 130px 1fr 70px; gap: 8px; align-items: center; margin: 4px 0; }
   .jog-row input[type=range] { width: 100%; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -190,6 +204,8 @@
   @media (max-width: 760px) {
     header { position: sticky; top: 0; z-index: 6; flex-wrap: wrap; padding: 8px 12px; }
     header .spacer { flex: 1 1 0; min-width: 0; }
+    header button, button.estop, button.ghost, button.primary, button.link { min-height: 44px; }
+    button.link { display: inline-flex; align-items: center; padding: 0 8px; }
     .layout { grid-template-columns: minmax(0, 1fr); min-height: 0; }
     aside, aside.right { border: 0; border-bottom: 1px solid var(--an-line); overflow: visible; }
     main { overflow: visible; padding: 12px 12px 32px; }
@@ -198,6 +214,7 @@
     .jog-row > :first-child { grid-column: 1 / -1; }
     #lookpad { width: 100%; max-width: 320px; }
     #rig-title { width: 100% !important; max-width: 100%; }
+    input#rig-filter-q, select#rig-filter-board, select#rig-filter-sort { font-size: 16px; }
     .toast { left: 12px; right: 12px; max-width: none; }
   }
   /* UX audit 2026-11-06: Perform and Rig setup, sheets on a phone, 44px pose actions, row menus, the in-page delete
@@ -245,6 +262,7 @@
 </style>
 </head>
 <body data-view="perform">
+<a class="an-skip-link" href="#animatronics-workspace">Skip to Animatronics workspace</a>
 <header>
   <h1>Animatronics</h1>
   <span id="armed-pill" class="badge">disarmed</span>
@@ -275,16 +293,39 @@
 <div class="layout">
   <aside data-part="setup">
     <div class="row"><select id="template-select"></select><button id="new-rig" class="primary">New rig</button></div>
+    <div id="rig-summary-chips" class="rig-summary-chips" aria-label="Workshop rig summary"></div>
+    <div class="row"><input id="rig-filter-q" type="search" placeholder="Filter rigs…" aria-label="Filter rigs" autocomplete="off" /></div>
+    <div class="row">
+      <select id="rig-filter-board" aria-label="Filter rigs by controller board">
+        <option value="">All boards</option>
+        <option value="pca9685">PCA9685</option>
+        <option value="esp32-pwm">ESP32 PWM</option>
+        <option value="arduino-pwm">Arduino PWM</option>
+        <option value="serial-bus">Serial bus</option>
+      </select>
+      <select id="rig-filter-sort" aria-label="Sort rigs">
+        <option value="updated_desc">Newest updated</option>
+        <option value="updated_asc">Oldest updated</option>
+        <option value="title_asc">Title A–Z</option>
+        <option value="channels_desc">Most channels</option>
+        <option value="runs_desc">Most runs</option>
+      </select>
+    </div>
+    <div class="row">
+      <a id="export-rigs-csv" class="ghost rig-export-link" href="/api/animatronics/rigs/export?format=csv" download="animatronics-rigs.csv">Export rigs CSV</a>
+      <a id="export-rigs-json" class="ghost rig-export-link" href="/api/animatronics/rigs/export?format=json" download="animatronics-rigs.json">Export JSON</a>
+    </div>
     <div id="rigs"></div>
     <p class="muted small">A rig is servos with calibration and software limits, grouped into mechanisms. Start from a template; change the calibration once the mechanism is on the bench.</p>
   </aside>
-  <main>
+  <main id="animatronics-workspace" tabindex="-1">
     <div id="empty" class="muted">Create a rig from a template, or pick one in <button type="button" class="link" data-view="setup">Rig setup</button>.</div>
     <div id="editor" hidden>
       <section class="step rig-view" data-part="perform">
         <h2>Rig view</h2><p class="hint small muted" id="view-hint">the drawing follows the rehearsal — what the servos were asked to do</p>
         <svg id="view" viewBox="0 0 480 360" role="img" aria-label="Rig view"></svg>
         <div class="timeline"><input id="timeline" type="range" min="0" max="0" value="0" /><span id="time-label" class="small muted">—</span><button id="replay" class="ghost" disabled>Replay</button><span id="stream-state" class="badge">idle</span></div>
+        <div id="timeline-warnings" class="timeline-warnings" role="status" aria-live="polite" hidden></div>
       </section>
       <section class="step" data-part="setup">
         <h2>Rig</h2>
@@ -295,8 +336,9 @@
           <span class="muted">Supply</span><select id="supply-source"><option value="bench">bench</option><option value="wall">wall</option><option value="battery">battery</option><option value="usb">usb</option></select>
           <input id="supply-volts" type="number" step="0.1" /> V <input id="supply-amps" type="number" step="0.1" /> A
           <span class="muted">Controller</span><select id="controller-board"></select><select id="controller-transport"><option value="web-serial">web-serial</option><option value="wifi-tcp">wifi-tcp</option></select><input id="controller-baud" type="number" step="1" /> baud
+          <input id="controller-endpoint" type="text" placeholder="ws://prop.local:7338" aria-label="Wi-Fi controller endpoint" style="width:200px" hidden />
         </div>
-        <div style="overflow:auto"><table id="channels"><thead><tr><th>channel</th><th>out</th><th>servo</th><th>centre µs</th><th>µs/°</th><th>rev</th><th>min °</th><th>max °</th><th>neutral °</th><th>min µs</th><th>max µs</th><th>°/s</th></tr></thead><tbody></tbody></table></div>
+        <div style="overflow:auto"><table id="channels"><thead><tr><th>channel</th><th>out</th><th>servo</th><th>centre µs</th><th>µs/°</th><th>rev</th><th>min °</th><th>max °</th><th>neutral °</th><th>min µs</th><th>max µs</th><th>°/s</th><th>grav kg·cm</th><th>inertia kg·cm²</th></tr></thead><tbody></tbody></table></div>
         <div class="row"><button id="save-rig" class="ghost">Save calibration · disarms the rig</button><span id="axes-label" class="muted small"></span></div>
       </section>
       <section class="step sheet" data-part="perform" data-sheet-id="jog" aria-label="Jog">
@@ -314,23 +356,37 @@
         <div class="sheet-head"><strong>Scenarios</strong><button type="button" class="link" data-close-sheet>Done</button></div>
         <h2>Scenarios</h2>
         <div class="row"><select id="scenario-select"></select><button id="new-scenario" class="ghost">New…</button><button id="delete-scenario" class="link danger">Delete</button><span class="spacer"></span><button id="rehearse" class="ghost">Rehearse</button><button id="play" class="primary" disabled>▶ Play</button></div>
-        <textarea id="scenario-json" spellcheck="false"></textarea>
-        <div class="row"><button id="save-scenario" class="ghost">Save scenario</button><span class="muted small">steps: move {pose | axes, ms, ease} · hold {ms} · together {steps} · run {scenario} · repeat {times, steps}</span></div>
+        <textarea id="scenario-json" spellcheck="false" aria-label="Scenario JSON"></textarea>
+        <div id="scenario-error" class="small" role="alert" style="color:var(--an-danger);min-height:18px"></div>
+        <div class="row"><button id="save-scenario" class="ghost">Save scenario</button><span class="muted small">steps: move {pose | axes, ms, ease} · hold {ms} · talk {envelopeHz, envelope[], axis?} · together {steps} · run {scenario} · repeat {times, steps}</span></div>
+        <div class="row"><button type="button" id="talk-from-audio" class="ghost">Audio → TALK envelope…</button><input id="talk-audio-file" type="file" accept="audio/*" hidden aria-label="Choose audio file for TALK envelope" /><span id="talk-envelope-status" class="muted small" role="status" aria-live="polite"></span></div>
       </section>
       <section class="step sheet" data-part="perform" data-sheet-id="look" aria-label="Look at">
         <div class="sheet-head"><strong>Look at</strong><button type="button" class="link" data-close-sheet>Done</button></div>
         <h2>Look at</h2>
-        <div class="row"><div id="lookpad"><div class="mark" style="left:50%;top:50%"></div></div><div id="look-readout" class="small muted">azimuth ±60°, elevation ±30° across the pad</div></div>
+        <div class="row"><div id="lookpad" tabindex="0" role="application" aria-label="Look at bearing pad (click or use arrow keys; Home centers)"><div class="mark" style="left:50%;top:50%"></div></div><div id="look-readout" class="small muted">azimuth ±60°, elevation ±30° across the pad</div></div>
+        <div class="row small">
+          <button type="button" id="track-toggle" class="ghost">Start camera track</button>
+          <label class="muted" for="track-deadband">dead-band °</label><input id="track-deadband" type="number" min="0" max="30" step="0.5" value="3" style="width:62px" />
+          <label class="muted" for="track-hz">rate Hz</label><input id="track-hz" type="number" min="1" max="10" step="1" value="4" style="width:54px" />
+          <label class="muted"><input id="track-mirror" type="checkbox" checked /> mirror</label>
+        </div>
+        <div class="row"><canvas id="track-preview" width="160" height="120" hidden style="border:1px solid var(--an-line);border-radius:8px;background:var(--an-panel2)"></canvas><span id="track-status" class="small muted" role="status" aria-live="polite"></span></div>
       </section>
       <section class="step sheet" data-part="perform" data-sheet-id="log" aria-label="Log">
         <div class="sheet-head"><strong>Log</strong><button type="button" class="link" data-close-sheet>Done</button></div>
         <h2>Rehearsal</h2>
         <div id="verdict" class="verdict muted">No rehearsal yet.</div>
-        <div style="overflow:auto"><table id="report-channels"><thead><tr><th>channel</th><th>asked °/s</th><th>rated °/s</th><th>lag °</th><th>saturated frames</th><th>settled</th><th>travel °</th></tr></thead><tbody></tbody></table></div>
+        <div style="overflow:auto"><table id="report-channels"><thead><tr><th>channel</th><th>asked °/s</th><th>rated °/s</th><th>lag °</th><th>saturated frames</th><th>settled</th><th>travel °</th><th>peak kg·cm</th><th>stall kg·cm</th><th>state</th></tr></thead><tbody></tbody></table></div>
         <div id="power" class="small" style="margin-top:8px"></div>
+        <div id="electrical-companion" class="muted small" style="margin-top:6px"></div>
       </section>
       <section class="step sheet" data-part="perform" data-sheet-id="log" aria-label="Command log">
         <h2>Command log</h2>
+        <div class="row">
+          <a id="export-runs-csv" class="ghost rig-export-link" href="/api/animatronics/rigs/export?format=csv" download="animatronics-runs.csv" hidden>Export log CSV</a>
+          <a id="export-runs-json" class="ghost rig-export-link" href="/api/animatronics/rigs/export?format=json" download="animatronics-runs.json" hidden>Export log JSON</a>
+        </div>
         <ul id="runs"></ul>
       </section>
       <!-- The declared hand-off (integrations.offers prepare-document "Prepare a build note" -> AI Office prepare-brief).
@@ -349,6 +405,11 @@
       <p id="serial-support" class="muted small"></p>
       <div id="link-info" class="kv"></div>
       <div class="row" style="margin-top:10px"><button id="arm" class="ghost" disabled>Arm rig…</button><button id="disarm" class="ghost" disabled>Disarm</button></div>
+      <div id="bus-telemetry-wrap" hidden style="margin-top:10px;padding-top:8px;border-top:1px solid var(--an-line)">
+        <div class="row"><strong class="small">Bus telemetry (channel-state)</strong><span class="spacer"></span><button type="button" id="poll-bus" class="ghost" disabled>Poll bus state</button></div>
+        <p id="bus-telemetry-status" class="muted small" role="status" aria-live="polite">No bus readback yet.</p>
+        <div style="overflow:auto"><table id="bus-telemetry"><thead><tr><th>id</th><th>axis</th><th>pos</th><th>angle °</th><th>load %</th><th>temp °C</th><th>state</th></tr></thead><tbody></tbody></table></div>
+      </div>
     </section>
     <section class="step" data-part="setup">
       <h2>Supply budget</h2>
@@ -378,11 +439,11 @@
     <dt>Rig</dt><dd>Calibration and limits. Saving a calibration change disarms the rig; a rename does not.</dd>
     <dt>Jog</dt><dd>Sliders move the drawing; arm with the controller connected to move the prop.</dd>
     <dt>Poses</dt><dd>View rehearses the move here; ▶ plays it on the prop (armed only).</dd>
-    <dt>Scenarios</dt><dd>A timed script of scenes. Steps: move {pose | axes, ms, ease} · hold {ms} · together {steps} · run {scenario} · repeat {times, steps}.</dd>
+    <dt>Scenarios</dt><dd>A timed script of scenes. Steps: move {pose | axes, ms, ease} · hold {ms} · talk {envelopeHz, envelope[], axis?} · together {steps} · run {scenario} · repeat {times, steps}. Use Audio → TALK envelope… to extract a jaw envelope in the browser with WebAudio, or accept a browser hand-off from Pumpkin speak.</dd>
     <dt>Look at</dt><dd>Click a bearing: the eyes lead and the neck follows; the residual is what neither can reach.</dd>
-    <dt>Rehearsal</dt><dd>Rate-limited servos and the supply budget, before any pulse.</dd>
+    <dt>Rehearsal</dt><dd>Rate- and torque-limited servos (optional gravity load, rotational inertia, stall torque, and dead-band) plus the supply budget, before any pulse. Pair with Circuit Lab's servo part for electrical rail drop and decoupling.</dd>
     <dt>Build note</dt><dd>This rig and its last rehearsal, as a brief in AI Office.</dd>
-    <dt>Controller</dt><dd>Arming sends hello, every channel's clamps and the neutral frame. Play, look-at and jog stream frames the server compiled. E-STOP turns outputs off on the controller first, then disarms on the server.</dd>
+    <dt>Controller</dt><dd>Arming sends hello, every channel's clamps and the neutral frame (PWM <code>F</code> frames, or 12-bit <code>P</code> position words plus <code>LB</code> clamps on <code>serial-bus</code>) over Web Serial or Wi-Fi (<code>wifi-tcp</code> WebSocket/TCP with <code>HELLO ... transport=wifi-tcp</code>). Play, look-at and jog stream frames the server compiled. On <code>serial-bus</code>, Poll bus state reads position, load and temperature back as <code>channel-state</code> senses. E-STOP turns outputs off on the controller first, then disarms on the server.</dd>
   </dl>
 </dialog>
 <div id="toast" class="toast" hidden></div>
@@ -420,6 +481,7 @@
 <script src="/api/animatronics/assets/protocol.js"></script>
 <script src="/api/animatronics/assets/animatronics-serial.js"></script>
 <script src="/api/animatronics/assets/animatronics-view.js"></script>
+<script src="/api/animatronics/assets/animatronics-tracker.js"></script>
 <script src="/api/animatronics/assets/animatronics.js"></script>
 <script>
 (function () {

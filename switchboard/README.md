@@ -1,5 +1,28 @@
 # Switchboard
 
+0.7.11 hardens Switchboard Streams summary and export routes with strict query-key allowlisting (`400` on unknown/array params or invalid state/workspace/format), `HEAD /api/switchboard/streams/summary` parity, `X-Export-Count` and `Content-Length` headers, and schema-versioned credential-free JSON projections (`oshal.switchboard.streams.v1`), while adding DOM-only pipeline summary chips (`#streamSummaryChips`), Clear/Escape filter reset, and `.skip-link`/`:focus-visible` keyboard polish in `tools/switchboard-streams.html` (44px touch targets on desktop and phone). Guards: `tests/switchboard-streams-export.test.js` and `tests/switchboard-streams-export-browser.test.cjs` (`1440x900` & `412x915`).
+
+0.7.9 extends social media attachments (Marketing Suite P3): `switchboard-media` now supports short
+MP4 video uploads (`video/mp4`, `tweet_video`, up to 15 MB, chunked under 1 MiB per body with STATUS
+polling) on X alongside PNG/JPEG/GIF/WEBP images, adds LinkedIn digitalmedia asset registration and
+binary upload (`uploadToLinkedIn` for `IMAGE` and `VIDEO` recipes on the broker path while keeping
+the native kernel `501` boundary intact until LinkedIn egress is registered), and declares ADR-139
+`artifacts.accepts` (`image/png`, `image/jpeg`, `image/webp`, `image/gif`, `video/mp4`) with
+`?artifact=` intake and `#mediaFileInput` / `#attachVideo` controls in `tools/switchboard-compose.html`.
+Guards: `tests/switchboard-media-video-linkedin.test.js` and `tests/switchboard-media-compose-browser.test.mjs`
+(`1440x900` & `412x915`).
+
+0.7.8 adds per-owner scheduled-publishing opt-in and content-bound pre-approval (Marketing Suite P3):
+`migrations/004-switchboard-publish-policy.sql` adds `oshal_switchboard_publish_policy` (default OFF,
+`ENABLE + FORCE ROW LEVEL SECURITY`) and `oshal_switchboard_post_approvals` (SHA-256 hash of platform
+and post copy). Both the Calendar (`runDuePosts`) and Streams (`runDueStreamPosts`) executors now
+publish due scheduled posts ONLY when `SWITCHBOARD_PUBLISH_EXECUTOR` is armed AND the owner's opt-in
+row is ON AND the exact post copy is pre-approved (editing a post invalidates prior approval). The
+Calendar surface adds `#autoPublishBar` with confirm-gated arming (`PUT /calendar/publish-policy`),
+instant Disarm (`POST /calendar/publish-policy/disarm`), and modal **Approve for auto-publish**
+(`POST /calendar/posts/:id/approve`). Guards: `tests/switchboard-scheduled-publish-optin.test.js` and
+`tests/switchboard-scheduled-publish-browser.test.mjs` (`1440x900` & `412x915`).
+
 0.7.2 fixes phone (`412x915`) navigation wrapping across Switchboard surfaces (`NAV-02`): on viewports `<= 760px`, Today's standalone top navigation (`.sb-topnav`) and workspace switcher (`.wsbar`), Inbox's channel/workspace filter strips (`.navlist`) and grouping bar (`.groupbar`), Calendar's toolbar/week controls (`.controls` / `.nav`), Compose and Stage's platform selector strip (`.plats`), and Streams' state rail (`.snav`) render as single-row horizontal scrollable strips with `>= 44px` nowrap touch targets, active-item reveal, and zero document-level horizontal overflow. Guard: `tests/switchboard-nav-phone.test.mjs` (Test Lab `switchboard-nav-phone`).
 
 0.7.0 publishes with an attached image. In Compose, **Attach to posts** under a generated image puts it in an Attached image bar (thumbnail, **Remove**); Publish, Schedule and Send to all carry it, and the route uploads it to X with the v2 chunked media upload (`switchboard-media`, on api.twitter.com, the X connection's API host) before posting with its media id. Streams variants and scheduled Calendar posts with a `mediaRef` publish the same way. X needs the connection to allow media upload (the `media.write` scope): a connection made without it is refused by X and Compose says to reconnect X; nothing is posted without the image. LinkedIn and Facebook posts here carry text only, and refuse an image in words. Guard: `tests/switchboard-publish-media.test.js` (Test Lab `publish-media`).

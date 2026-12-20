@@ -74,6 +74,7 @@ cases:
       - "'lifts 2 kg to 300 mm in 5 s' is deltaMm [0,0,300], timeS 5, loadKg 2; 'raises a 500 g jar by 12 cm in 2.5 seconds' is [0,0,120], 2.5, 0.5; 'holds a coat' is no task."
       - "The spec's masses are the kernel's grams over a thousand, the actuator's numbers the row's with the stated ratio, the task in metres; the model source types no gravity, stall, speed or rating."
       - "The body contract of a generated plant: one actuator from the row with unit m and gearRatio 40, walker certified-policy with command [payloadTargetM], node plant at the plant route, tickS 0.02."
+      - "B8: reach and swing task kinds parse from briefs, validate by field (including swing jointId hinge enforcement), emit targetM / angleDeg / angleRad in plantSpecFrom, and partOriginAnchors extracts 6 faces, center, and active CAD holes while skipping disabled or failed holes."
     prerequisites:
       - runner:node-test
     sideEffects: none
@@ -96,6 +97,7 @@ cases:
       - "A twelve-triangle box is watertight with eight welded corners; the box less one triangle has 3 open edges and the fault reads 'the exported STL is not watertight: 3 open edges'; bytes that are not an STL are refused."
       - "The set input is refused by field for a bad engine, no parts, a count of 0, an id with a slash, a duplicate id, 65 parts (413 too_many_parts); an unstated part field is null, never invented."
       - "finishSet is refused set_incomplete naming only the programmed part without a file or a reason; the manifest lists the unprintable part with its reason, every file's sha256 matches the bytes, and the listing's manifestSha256 is the manifest file's."
+      - "B18: removeSet deletes only the target project's print-set directory on disk and preserves sibling project and other-owner directories."
     prerequisites:
       - runner:node-test
     sideEffects: fixture-write
@@ -289,4 +291,201 @@ cases:
     limits:
       timeoutMs: 15000
       maxMemoryMb: 256
+    installation: never
+  - id: mechanism-b8-browser
+    name: Mechanism geometry origins, reach/swing task kinds, and delete print-set cleanup in Chromium
+    purpose: "Self-contained Playwright Chromium proof at 1440x900 desktop and 412x915 mobile mounting the compiled design-studio router with an in-memory pool and canned CAD Studio / embodied peers: picks joint origins from parent faces and active CAD holes (skipping disabled/failed holes), saves reach and swing tasks into plant-spec and the Simulate poster, verifies zero overflow and >= 44px mobile controls, and confirms DELETE /projects/{id} removes only that project's print-set directory."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/mechanism-b8-browser.test.mjs
+    expected:
+      - "Selecting Top face (+Z) and active Hole pivot-bore populates joint origin inputs to exact kernel mm coordinates; switching parent refreshes hole options; disabled/failed holes are excluded."
+      - "Saving Reach (world X, Y, Z) and Swing (hinge angle) tasks persists kind, targetMm / angleDeg / jointId, updates Simulate poster with Build the plant enabled, and composes exact targetM / angleRad in POST /projects/{id}/plant-spec."
+      - "At 1440x900 and 412x915 the Mechanism screen has zero horizontal overflow, zero console/page errors, and >= 44px mobile tap targets."
+      - "DELETE /projects/{id} returns { deleted, printSetRemoved: true }, removes the project's print-set directory on disk, and preserves sibling project print sets."
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close Chromium and the loopback Express server and remove the temporary DESIGN_STUDIO_DATA_DIR folder.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: electrical-example-browser
+    name: Day-one Electrical holds from Circuit Lab published example solve in Chromium (desktop and phone)
+    purpose: 'Mount the real compiled design-studio and circuit-lab routers side by side and verify in headless Chromium at 1440x900 desktop and 412x915 phone that spider-18 reads holds on day one from Circuit Lab GET /examples/hexapod-power/evaluation (explicitly stating example solve, not yours), clicking Open in Circuit Lab transitions to the person own solved run and Close the phase, and unevaluated examples stay drafted.'
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/electrical-example-browser.mjs
+    expected:
+      - Day-one spider Electrical poster reads data-stage holds and data-example-solve 1 with REG1 5.00 V and 17.5 min stating it is the example's solve and not yours, keeping Open in Circuit Lab as the single button.
+      - Clicking Open in Circuit Lab creates and solves the person's copy and transitions the poster to data-example-solve 0 and Close the phase; led-switch stays drafted.
+      - Both 1440x900 desktop and 412x915 phone pass with zero page errors, zero unexpected HTTP errors, zero horizontal overflow, and >= 44px phone controls.
+    prerequisites:
+      - runner:node
+      - runtime:chromium
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Ephemeral temp directory and loopback server are removed in finally.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: print-sheet-b6-browser
+    name: Spider-18 print sheet orientation, layer height, and supports in Chromium (desktop and phone)
+    purpose: 'Prove BACKLOG B6 in headless Chromium at 1440x900 desktop and 412x915 phone over the real compiled design-studio routes and real compiled embodied buildHexapod("spider-18") — running Make the print set across all 13 spider parts writes PRINT-SHEET.md and renders #fabricate-sheet-preview with the design orientation, layerHeightMm, and supports (zero "not stated" in those columns), zero page errors, zero unexpected HTTP errors, zero horizontal overflow, and >= 44px phone summary tap target.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/print-sheet-b6-browser.test.mjs
+    expected:
+      - PRINT-SHEET.md carries the exact spider-18 orientation, layer height, and supports for all 13 parts (e.g. plate.stl collars up / 0.2 mm / no, coxa-bracket.stl arms down on one face / 0.2 mm / yes, cam.stl flange down / 0.16 mm / no) with zero "not stated" in those columns.
+      - The Fabricate poster renders #fabricate-sheet-preview showing all 13 parts' stated print settings.
+      - Both 1440x900 desktop and 412x915 phone pass with zero page errors, zero unexpected HTTP errors, zero horizontal overflow, and >= 44px phone summary touch target.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close Chromium and the loopback Express server and remove the temporary DESIGN_STUDIO_DATA_DIR folder.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: send-printer-b7-browser
+    name: Design Studio print-set artifacts and print-to-3d-printer handoff in Chromium (desktop and phone)
+    purpose: 'Prove BACKLOG B7 in headless Chromium at 1440x900 desktop and 412x915 phone spanning the compiled design-studio routes and compiled scan-to-print print-to-3d-printer tool — verifies owner-scoped ADR-139 GET /api/design-studio/artifacts (13 spider STLs, 401 anon, 0 for another owner), drives the clear-plate gated #send-dialog on the Fabricate poster, and redeems a listed print-set STL artifact through print-to-3d-printer under owner autoStart and requested_by service.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/send-printer-b7-browser.test.mjs
+    expected:
+      - GET /api/design-studio/artifacts returns 401 unauthenticated, 0 items for another owner, and all 13 spider print-set STLs with sha256 and source URLs for the owner.
+      - Clicking Send to printer opens #send-dialog with #send-submit disabled until #send-plate is checked, posts the STL through /api/scan-to-print/service/print, and records the sent notice on #poster-fabricate.
+      - The real compiled print-to-3d-printer tool redeems a listed print-set STL artifactRef, slices via slice_gcode, honours autoStart off, and records requested_by service; both 1440x900 and 412x915 pass with >= 44px phone tap, zero overflow, and zero errors.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close Chromium and the loopback Express server and remove the temporary DESIGN_STUDIO_DATA_DIR folder.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: cad-program-b17
+    name: Local-model CAD Studio part-program normalization and contract hint (B17)
+    purpose: >-
+      Verify BACKLOG B17 deterministic CAD Studio part-program canonicalization (server and browser parity),
+      validation against CAD Studio's compiled contract without fabricating missing dimensions, actionable
+      contractHint generation, and Design Partner persona contract reference.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/cad-program-b17.test.js
+    expected:
+      - Local-model box (width/depth/height), square_cut, and flat hole shapes normalize identically on server and browser and pass CAD Studio's compiled validateBase and validateFeatureList.
+      - Missing dimensions remain absent so CAD Studio refuses honestly; cadContractHint carries all 18 feature types and a valid two-feature example; design-partner.yaml documents exact base fields and mandatory params nesting.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+      maxMemoryMb: 256
+    installation: never
+  - id: cad-program-b17-browser
+    name: Local-model two-feature cad-create normalization and contractHint in Chromium (desktop and phone)
+    purpose: >-
+      Verify BACKLOG B17 end-to-end in headless Chromium at 1440x900 desktop and 412x915 phone over compiled
+      design-studio routes and CAD Studio's real compiled feature-contract validator: a local-model box +
+      square_cut + flat hole order normalizes, builds, and binds to Design in one order, while a missing-dimension
+      order returns contractHint with zero overflow, >= 44px phone controls, and zero page errors.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/cad-program-b17-browser.test.mjs
+    expected:
+      - DesignStudioOrders normalizes the local-model two-feature cad-create payload into CAD Studio's canonical contract, builds and binds in one order, and attaches contractHint on 400 refusals.
+      - Both 1440x900 desktop and 412x915 phone pass with zero page errors, zero horizontal overflow, and >= 44px phone touch targets.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close Chromium and the loopback Express server and remove the temporary DESIGN_STUDIO_DATA_DIR folder.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: project-export
+    name: Caller-scoped project summary, filtering, and formula-safe CSV/JSON export
+    purpose: >-
+      Verify compiled GET/HEAD /projects-summary and /projects-export route handlers, caller isolation, strict
+      state/phase/format validation, RFC-4180 formula neutralization, and credential-free JSON export.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/project-export.test.js
+    expected:
+      - Unauthenticated (401) and invalid state, phase, or format (400) requests fail closed with strict per-owner project isolation.
+      - GET/HEAD /projects-summary and /projects-export set Cache-Control private, no-store, X-Content-Type-Options nosniff, and Content-Disposition attachment with formula-neutralized RFC-4180 CSV and credential-free JSON.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+      maxMemoryMb: 256
+    installation: never
+  - id: project-export-browser
+    name: Design Studio Products filter/summary toolbar and native CSV/JSON exports in Chromium (desktop and phone)
+    purpose: >-
+      Verify the DOM-only Products screen toolbar (#products-toolbar) in headless Chromium at 1440x900 desktop
+      and 412x915 phone over compiled design-studio routes: live state/phase/keyword filtering, summary readout,
+      native GET/HEAD CSV and JSON downloads, sole primary button preservation, >= 44px phone controls, and zero overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/project-export-browser.test.mjs
+    expected:
+      - Filtering by state and keyword updates visible product posters, #products-summary, and native CSV/JSON export URLs while keeping New product as the sole primary button.
+      - GET/HEAD CSV and JSON attachment downloads succeed with expected Content-Disposition and nosniff headers; both 1440x900 and 412x915 pass with >= 44px phone controls, zero horizontal overflow, and zero page errors.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close Chromium and the loopback Express server and remove the temporary DESIGN_STUDIO_DATA_DIR folder.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
     installation: never

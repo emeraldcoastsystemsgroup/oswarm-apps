@@ -48,6 +48,59 @@ function relinkStoriesInOrder(m){
   list.forEach((entry,k)=>{entry.f.nextFrame=list[k+1]?.f.id??null;});
  }
 }
+function pruneEmptyStories(m){
+ const active=new Set(m.pages.flatMap(p=>p.frames.map(f=>f.storyId)));
+ m.stories=m.stories.filter(s=>active.has(s.id));
+ relinkStoriesInOrder(m);
+}
+function nextPageId(pages){
+ const used=new Set(pages.map(p=>p.id));
+ for(let n=pages.length+1;;n++)if(!used.has('page'+n))return 'page'+n;
+}
+function applyAddPage(m,o){
+ exact(o,['op'],['page','index','width','height','bleed','margin','guides','masterId','duration','copyFromPage']);
+ if(m.pages.length>=LIMITS.pages)fail(413,'publishing_capacity');
+ const source=o.copyFromPage!==undefined?m.pages.find(p=>p.id===key(o.copyFromPage)):m.pages.at(-1);
+ if(!source)fail(404,'publishing_page_missing');
+ const pageId=o.page!==undefined?key(o.page):nextPageId(m.pages);
+ const index=o.index!==undefined?integer(o.index,0,m.pages.length):m.pages.length;
+ const created={id:pageId,width:o.width??source.width,height:o.height??source.height,bleed:o.bleed??source.bleed,margin:o.margin??source.margin,guides:structuredClone(o.guides??source.guides),masterId:Object.hasOwn(o,'masterId')?o.masterId:source.masterId,objects:[],frames:[]};
+ const dur=Object.hasOwn(o,'duration')?o.duration:source.duration;
+ if(dur!==undefined&&dur!==null)created.duration=dur;
+ m.pages.splice(index,0,created);
+ relinkStoriesInOrder(m);
+}
+function applyRemovePage(m,o){
+ exact(o,['op','page']);
+ const idx=m.pages.findIndex(p=>p.id===key(o.page));
+ if(idx<0)fail(404,'publishing_page_missing');
+ if(m.pages.length<=1)fail(400,'publishing_model_invalid');
+ m.pages.splice(idx,1);
+ pruneEmptyStories(m);
+}
+function applyAddObject(m,o){
+ exact(o,['op','page','object'],['asset']);
+ const p=m.pages.find(x=>x.id===key(o.page));
+ if(!p)fail(404,'publishing_page_missing');
+ if(o.asset!==undefined){
+  exact(o.asset,['id','sha256','bytes','mime']);key(o.asset.id);
+  const prior=m.assets.find(a=>a.id===o.asset.id);
+  if(prior){if(prior.sha256!==o.asset.sha256||prior.bytes!==o.asset.bytes||prior.mime!==o.asset.mime)fail(409,'publishing_asset_changed');}
+  else m.assets.push(structuredClone(o.asset));
+ }
+ p.objects.push(structuredClone(o.object));
+}
+function applyRemoveObject(m,o){
+ exact(o,['op','page','object']);
+ const p=m.pages.find(x=>x.id===key(o.page));
+ if(!p)fail(404,'publishing_page_missing');
+ const target=key(o.object);
+ const objIdx=p.objects.findIndex(i=>i.id===target);
+ if(objIdx>=0){p.objects.splice(objIdx,1);return;}
+ const frameIdx=p.frames.findIndex(f=>f.id===target);
+ if(frameIdx>=0){p.frames.splice(frameIdx,1);pruneEmptyStories(m);return;}
+ fail(404,'publishing_object_missing');
+}
 export function apply(model,operations){list(operations,64);if(!operations.length)fail(400,'publishing_no_operations');let m=structuredClone(model);for(const o of operations){
  if(o?.op==='set-frame'){exact(o,['op','frame','values']);key(o.frame);exact(o.values,[],['x','y','width','height','groupId','animation']);const frame=m.pages.flatMap(p=>p.frames).find(f=>f.id===o.frame);if(!frame)fail(404,'publishing_frame_missing');assignFields(frame,o.values,['groupId','animation']);}
  else if(o?.op==='set-link'){exact(o,['op','frame','nextFrame']);key(o.frame);if(o.nextFrame!==null)key(o.nextFrame);const f=m.pages.flatMap(p=>p.frames).find(f=>f.id===o.frame);if(!f)fail(404,'publishing_frame_missing');f.nextFrame=o.nextFrame;}
@@ -62,14 +115,72 @@ export function apply(model,operations){list(operations,64);if(!operations.lengt
  else if(o?.op==='move-page'){exact(o,['op','page','index']);const from=m.pages.findIndex(p=>p.id===key(o.page));if(from<0)fail(404,'publishing_page_missing');const to=integer(o.index,0,m.pages.length-1);if(from!==to){const [moved]=m.pages.splice(from,1);m.pages.splice(to,0,moved);relinkStoriesInOrder(m);}}
  else if(o?.op==='create-master'){exact(o,['op','master'],['objects']);key(o.master);if(m.masters.length>=LIMITS.pages)fail(413,'publishing_capacity');if(m.masters.some(x=>x.id===o.master))fail(400,'publishing_duplicate_id');const objects=o.objects===undefined?[]:structuredClone(o.objects);if(!Array.isArray(objects))fail(400,'publishing_model_invalid');m.masters.push({id:o.master,objects});}
  else if(o?.op==='replace-image'){exact(o,['op','page','object','asset']);exact(o.asset,['id','sha256','bytes','mime']);key(o.asset.id);const item=m.pages.find(p=>p.id===key(o.page))?.objects.find(i=>i.id===key(o.object));if(!item)fail(404,'publishing_object_missing');if(item.kind!=='image')fail(400,'publishing_model_invalid');const prior=m.assets.find(a=>a.id===o.asset.id);if(prior){if(prior.sha256!==o.asset.sha256||prior.bytes!==o.asset.bytes||prior.mime!==o.asset.mime)fail(409,'publishing_asset_changed');}else m.assets.push(structuredClone(o.asset));item.assetId=o.asset.id;}
+ else if(o?.op==='add-page')applyAddPage(m,o);
+ else if(o?.op==='remove-page')applyRemovePage(m,o);
+ else if(o?.op==='add-object')applyAddObject(m,o);
+ else if(o?.op==='remove-object')applyRemoveObject(m,o);
  else fail(400,'publishing_operation_unsupported');
  }return validate(m);}
 /** Supported publication format sizes in points. */
 export const PAGE_SIZES=Object.freeze({letter:{width:612,height:792,margin:54},a4:{width:595.3,height:841.9,margin:54},a5:{width:419.5,height:595.3,margin:36},square:{width:540,height:540,margin:36},portrait:{width:540,height:675,margin:36},widescreen:{width:960,height:540,margin:36}});
 export function initial(name,count=4,size){integer(count,1,8);title(name);if(size!==undefined)return blank(name,count,size);return validate({version:1,title:name,pageView:'facing',characterStyles:{default:{font:'Libertinus Serif',size:12,weight:400,style:'normal',color:[0,0,0]},header:{font:'Libertinus Serif',size:14,weight:700,style:'normal',color:[20,45,110]}},paragraphStyles:{body:{leading:3,spaceAfter:6,indent:0,align:'left'}},assets:[],masters:[{id:'master',objects:[{id:'header',kind:'text',x:36,y:24,width:360,height:30,paragraph:{style:'body',runs:[{text:name,style:'header'}]}},{id:'number',kind:'number',x:210,y:570,width:40,height:24,style:'default'}]}],pages:Array.from({length:count},(_,i)=>({id:'page'+(i+1),width:432,height:612,bleed:9,margin:36,guides:{x:[36,396],y:[72,540]},masterId:'master',objects:[],frames:[{id:'frame'+(i+1),storyId:'story',nextFrame:i===count-1?null:'frame'+(i+2),x:36,y:72,width:360,height:468}]})),stories:[{id:'story',firstFrame:'frame1',paragraphs:[{style:'body',runs:[{text:'Write your brochure here. Text flows through linked frames using the same native fonts and layout for preview and PDF.'}]}]}]});}
-export const CONTRACT=Object.freeze({version:1,profile:'bounded-english-publishing',coordinates:'Points from trim top-left; bleed objects may extend only to declared bleed.',limits:LIMITS,renderer:'Typst0.15.1 native shaping/metrics/flow. Exact final PDF supplies previews.',fonts:{available:[...FONTS],weights:[400,700],styles:['normal','italic'],fallback:false,substitution:'Explicit set-character-style edit'},linkedStories:{uniformFrameSize:true,cycles:false,backwardReadingOrder:false},operations:['set-frame','set-link','replace-story','set-character-style','set-paragraph-style','set-page','set-object','set-master','set-view','replace-layout','replace-model','move-page','create-master','replace-image'],formats:['native-layout','embedded-font RGB PDF','PNG-preview','H.264 MP4 video'],unsupported:['PDF/X','CMYK','ICC/color-fidelity','spot-color','IDML','complex scripts','tables','footnotes','font packaging'],completion:'Saving appends immutable model history with baseRevision CAS. Render is a separate held job;202 is incomplete. Ready identifies complete pinned outputs. Download requires separate export permission.'});
+export const CONTRACT=Object.freeze({version:1,profile:'bounded-english-publishing',coordinates:'Points from trim top-left; bleed objects may extend only to declared bleed.',limits:LIMITS,renderer:'Typst0.15.1 native shaping/metrics/flow. Exact final PDF supplies previews.',fonts:{available:[...FONTS],weights:[400,700],styles:['normal','italic'],fallback:false,substitution:'Explicit set-character-style edit'},linkedStories:{uniformFrameSize:true,cycles:false,backwardReadingOrder:false},operations:['set-frame','set-link','replace-story','set-character-style','set-paragraph-style','set-page','set-object','set-master','set-view','replace-layout','replace-model','move-page','create-master','replace-image','add-page','remove-page','add-object','remove-object'],formats:['native-layout','embedded-font RGB PDF','PNG-preview','H.264 MP4 video'],unsupported:['PDF/X','CMYK','ICC/color-fidelity','spot-color','IDML','complex scripts','tables','footnotes','font packaging'],completion:'Saving appends immutable model history with baseRevision CAS. Render is a separate held job;202 is incomplete. Ready identifies complete pinned outputs. Download requires separate export permission.'});
 function blank(name,count,size){
  const page=PAGE_SIZES[size];if(!page)fail(400,'publishing_page_size_unsupported');const {width,height,margin}=page;
  return validate({version:1,title:name,pageView:'single',characterStyles:{default:{font:'Libertinus Serif',size:12,weight:400,style:'normal',color:[0,0,0]}},paragraphStyles:{body:{leading:3,spaceAfter:6,indent:0,align:'left'}},assets:[],masters:[],
   pages:Array.from({length:count},(_,i)=>({id:'page'+(i+1),width,height,bleed:9,margin,guides:{x:[margin,width-margin],y:[margin,height-margin]},masterId:null,objects:[],frames:[]})),stories:[]});
+}
+export const CATALOG_SORTS=Object.freeze(['updated_desc','updated_asc','title_asc','revisions_desc']);
+const CATALOG_KEYS=new Set(['q','sort','minRevisions']);
+const CSV_FORMULA=/^[\s\u0000-\u001f]*[=+\-@\t\r]/;
+function singleStr(raw,code){if(raw===undefined||raw===null)return '';if(typeof raw!=='string')fail(400,code);return raw;}
+export function parseCatalogQuery(input){
+ const src=input&&typeof input==='object'?input:{};
+ for(const k of Object.keys(src))if(!CATALOG_KEYS.has(k))fail(400,'publishing_catalog_query_invalid');
+ const q=singleStr(src.q,'publishing_catalog_query_invalid').trim();
+ if(q.length>120)fail(400,'publishing_catalog_query_invalid');
+ const sort=(singleStr(src.sort,'publishing_catalog_sort_invalid').trim().toLowerCase()||'updated_desc');
+ if(!CATALOG_SORTS.includes(sort))fail(400,'publishing_catalog_sort_invalid');
+ const rawMin=singleStr(src.minRevisions,'publishing_catalog_query_invalid').trim();
+ let minRevisions=null;
+ if(rawMin){if(!/^[1-9][0-9]?$|^100$/.test(rawMin))fail(400,'publishing_catalog_query_invalid');minRevisions=Number(rawMin);}
+ return {q,sort,minRevisions};
+}
+export function filterAndSortDocuments(docs,filter){
+ const needle=(filter.q||'').toLowerCase();
+ const list=(Array.isArray(docs)?docs:[]).map(d=>({id:String(d.id||''),title:String(d.title||''),revision:Math.max(1,Number(d.revision)||1),updatedAt:d.updatedAt?String(d.updatedAt):''})).filter(d=>{
+  if(filter.minRevisions!==null&&d.revision<filter.minRevisions)return false;
+  if(!needle)return true;
+  return `${d.title} ${d.id}`.toLowerCase().includes(needle);
+ });
+ const byUpdated=(a,b)=>b.updatedAt.localeCompare(a.updatedAt)||a.title.localeCompare(b.title)||a.id.localeCompare(b.id);
+ if(filter.sort==='updated_asc')return list.sort((a,b)=>a.updatedAt.localeCompare(b.updatedAt)||a.title.localeCompare(b.title)||a.id.localeCompare(b.id));
+ if(filter.sort==='title_asc')return list.sort((a,b)=>a.title.localeCompare(b.title,undefined,{sensitivity:'base'})||byUpdated(a,b));
+ if(filter.sort==='revisions_desc')return list.sort((a,b)=>(b.revision-a.revision)||byUpdated(a,b));
+ return list.sort(byUpdated);
+}
+export function summarizeDocuments(allDocs,filteredDocs){
+ const all=Array.isArray(allDocs)?allDocs:[],shown=Array.isArray(filteredDocs)?filteredDocs:[];
+ let totalRevisions=0,multiRevisionCount=0,latestUpdatedAt=null;
+ for(const d of shown){
+  const rev=Math.max(1,Number(d.revision)||1);
+  totalRevisions+=rev;
+  if(rev>1)multiRevisionCount+=1;
+  if(d.updatedAt&&(!latestUpdatedAt||String(d.updatedAt)>latestUpdatedAt))latestUpdatedAt=String(d.updatedAt);
+ }
+ return {total:all.length,matched:shown.length,totalRevisions,multiRevisionCount,latestUpdatedAt};
+}
+export function csvCell(value){
+ if(typeof value==='number')return Number.isFinite(value)?String(value):'';
+ let textVal=value===null||value===undefined?'':String(value);
+ if(CSV_FORMULA.test(textVal))textVal=`'${textVal}`;
+ return /[",\r\n]/.test(textVal)?`"${textVal.replace(/"/g,'""')}"`:textVal;
+}
+export function documentsToCsv(docs){
+ const lines=['id,title,revision,updated_at'];
+ for(const d of Array.isArray(docs)?docs:[])lines.push([d.id,d.title,d.revision,d.updatedAt].map(csvCell).join(','));
+ return `${lines.join('\r\n')}\r\n`;
+}
+export function buildDocumentsJsonExport(allDocs,filteredDocs,filter,exportedAt=new Date().toISOString()){
+ return {schemaVersion:1,app:'publishing-studio',exportedAt,filter,summary:summarizeDocuments(allDocs,filteredDocs),documents:filteredDocs};
 }

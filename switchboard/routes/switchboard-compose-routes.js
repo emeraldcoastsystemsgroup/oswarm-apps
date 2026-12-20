@@ -277,26 +277,42 @@ async function publishToX(ctx, sub, text, mediaRef) {
 function mediaUnsupported(label) {
     return { ok: false, code: 501, error: 'media_unsupported', message: `${label} posts from Switchboard carry text only. Remove the image to post the text, or post the image on ${label}. Nothing was posted.` };
 }
-/** Publish approved text to LinkedIn via the connector token (UGC Posts / w_member_social). Mirrors social-routes. */
-async function publishToLinkedIn(ctx, sub, text) {
+/** Publish approved text (and optional image or short video asset) to LinkedIn via the connector token (UGC Posts / w_member_social). */
+async function publishToLinkedIn(ctx, sub, text, mediaRef) {
     if ((0, switchboard_kernel_egress_1.kernelEgress)())
         return kernelPublishUnavailable('LinkedIn');
+    const media = mediaRef ? (0, switchboard_media_1.readMediaRef)(mediaRef) : null;
+    if (media && 'ok' in media)
+        return media;
     const token = await (0, connectors_routes_1.getValidAccessToken)(ctx.pool, sub, 'linkedin');
     if (!token)
         return { ok: false, code: 409, error: 'no_linkedin_connection', message: 'Connect LinkedIn at /utilities first.' };
     const authorId = (await ctx.pool.query("SELECT account_id FROM oshal_connections WHERE user_sub = $1 AND provider = 'linkedin'", [sub])).rows[0]?.account_id;
     if (!authorId)
         return { ok: false, code: 409, error: 'reconnect', message: 'Missing LinkedIn author id — reconnect at /utilities.' };
+    const authorUrn = `urn:li:person:${authorId}`;
+    const liFetch = (url, init) => fetch(url, { ...init, headers: { Authorization: `Bearer ${token}`, ...(init.headers || {}) } });
+    let uploaded = null;
+    if (media) {
+        const resUp = await (0, switchboard_media_1.uploadToLinkedIn)(liFetch, authorUrn, media);
+        if (!resUp.ok)
+            return resUp;
+        uploaded = resUp;
+    }
+    const shareContent = uploaded
+        ? { shareCommentary: { text }, shareMediaCategory: uploaded.mediaCategory, media: [{ status: 'READY', media: uploaded.assetUrn }] }
+        : { shareCommentary: { text }, shareMediaCategory: 'NONE' };
     const body = {
-        author: `urn:li:person:${authorId}`, lifecycleState: 'PUBLISHED',
-        specificContent: { 'com.linkedin.ugc.ShareContent': { shareCommentary: { text }, shareMediaCategory: 'NONE' } },
+        author: authorUrn, lifecycleState: 'PUBLISHED',
+        specificContent: { 'com.linkedin.ugc.ShareContent': shareContent },
         visibility: { 'com.linkedin.ugc.MemberNetworkVisibility': 'PUBLIC' },
     };
-    const r = await fetch('https://api.linkedin.com/v2/ugcPosts', {
-        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'X-Restli-Protocol-Version': '2.0.0' }, body: JSON.stringify(body),
+    const r = await liFetch('https://api.linkedin.com/v2/ugcPosts', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Restli-Protocol-Version': '2.0.0' }, body: JSON.stringify(body),
     });
-    if (r.status >= 200 && r.status < 300)
-        return { ok: true, target: 'linkedin', postId: r.headers.get('x-restli-id') };
+    if (r.status >= 200 && r.status < 300) {
+        return { ok: true, target: 'linkedin', postId: r.headers.get('x-restli-id'), ...(uploaded ? { assetUrn: uploaded.assetUrn, mediaCategory: uploaded.mediaCategory } : {}) };
+    }
     return { ok: false, code: 502, status: r.status, error: (await r.text()).slice(0, 300) };
 }
 /** Publish approved text to the caller's first managed Facebook Page via the meta-business token. Mirrors social-routes. */
@@ -337,12 +353,12 @@ async function publishToFacebook(ctx, sub, text) {
 function publishTo(ctx, sub, platform, text, mediaRef) {
     if (platform === 'x' || platform === 'twitter')
         return publishToX(ctx, sub, text, mediaRef);
+    if (platform === 'linkedin')
+        return publishToLinkedIn(ctx, sub, text, mediaRef);
     if (mediaRef && exports.PUBLISHABLE.has(platform))
         return Promise.resolve(mediaUnsupported(exports.PLATFORMS[platform]?.label || platform));
     if (platform === 'facebook')
         return publishToFacebook(ctx, sub, text);
-    if (platform === 'linkedin')
-        return publishToLinkedIn(ctx, sub, text);
     return Promise.resolve({ ok: false, code: 400, error: 'unsupported_platform', message: 'Publish supports x, linkedin, facebook.' });
 }
 /**

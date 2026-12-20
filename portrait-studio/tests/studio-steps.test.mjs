@@ -171,6 +171,25 @@ test('SPLIT: with no portraits the studio opens on Step 1 with Add a photo in th
   }
 });
 
+test('1.17.17 desktop skin: the studio and Step 1 are named once, Add a photo is 28px at 12px, the note has room, Next sits on the canvas',async t=>{
+  const permissions={view:true,read:true,create:true,change:true,export:true,email:true};
+  for(const [width,phone] of [[1440,false],[412,true]]){
+    const {page,errors}=await fixture(t,{width,height:width===412?915:900,phone,permissions});
+    await page.locator('#galleryEmpty').waitFor({state:'attached'});await page.locator('#accessBanner').filter({hasText:'by email'}).waitFor();
+    const got=await page.evaluate(()=>{
+      const read=s=>{const e=document.querySelector(s),r=e.getBoundingClientRect(),c=getComputedStyle(e);return {shown:!!e.getClientRects().length,h:Math.round(r.height),font:c.fontSize,padLeft:parseFloat(c.paddingLeft),padTop:parseFloat(c.paddingTop),bg:c.backgroundColor};};
+      return {title:read('header h1').shown,heading:read('#stepPhoto>h2').shown,device:read('#pickFileBtn'),browse:read('#browseFilesBtn'),note:read('#accessBanner'),nav:read('#stepPhoto .step-nav').bg,canvas:read('.ef-viewport').bg};
+    });
+    if(phone){assert.ok(got.device.h>=44&&got.browse.h>=44,'the phone keeps 44px sources '+JSON.stringify(got));assert.deepEqual(errors,[]);continue;}
+    assert.equal(got.title,false,'the cockpit names the studio; the app row does not say it again');
+    assert.equal(got.heading,false,'the stepper names Step 1; the pane does not say it again');
+    for(const b of [got.device,got.browse])assert.deepEqual([b.h,b.font],[28,'12px'],'Add a photo sources are 28px tools at 12px '+JSON.stringify(b));
+    assert.ok(got.note.font==='12px'&&got.note.padLeft>=12&&got.note.padTop>=6,'the note is a 12px line with room around it '+JSON.stringify(got.note));
+    assert.equal(got.nav,got.canvas,'Back and Next sit on the canvas, not a band of their own');
+    assert.deepEqual(errors,[]);
+  }
+});
+
 test('SPLIT: a reader without create access lands on Your portraits with no New portrait and no studio',async t=>{
   const {page,posts,errors}=await fixture(t,{portraits:donePortraits,permissions:{view:true,read:true,create:false,change:false,export:true}});
   await page.locator('#galleryGrid .g-item').first().waitFor();

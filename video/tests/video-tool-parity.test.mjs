@@ -22,7 +22,7 @@ beforeEach(async () => { await resetPostgres(database.admin); });
 
 test('model and editing-contract support duplicateClip (preserving all settings), renameTrack, and deleteTrack', () => {
   const contract = editingContract();
-  assert.equal(contract.sourceVersion, '1.14.6');
+  assert.equal(contract.sourceVersion, '1.14.22');
   assert.deepEqual(contract.operations.duplicateClip, ['id', 'track', 'start']);
   assert.deepEqual(contract.operations.renameTrack, ['id', 'name']);
   assert.deepEqual(contract.operations.deleteTrack, ['id']);

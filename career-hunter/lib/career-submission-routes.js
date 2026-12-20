@@ -100,7 +100,8 @@ function createCareerSubmissionRoutes(ctx){
     catch(e){
       const deviceRefused=e?.code==='apply_device_unavailable';
       const known=e instanceof queue.SubmissionError||e instanceof drafts.DraftError||deviceRefused;
-      res.status(deviceRefused?409:known?e.status:503).json({error:known?e.message:'Submission service unavailable; your existing intent is retained.',code:deviceRefused?'apply_device_unavailable':(e.code||'submission_unavailable')});
+      if(known&&e.kept)return res.json({ok:false,refused:true,error:e.message,code:e.code});
+      res.status(deviceRefused?409:known?e.status:503).json({error:known?e.message:'Submission service unavailable; nothing from this request was saved. Try again.',code:deviceRefused?'apply_device_unavailable':(e.code||'submission_unavailable')});
     }
   };
   router.get('/submission-queue',run(async(_req,res,sub,dir)=>{
@@ -116,7 +117,7 @@ function createCareerSubmissionRoutes(ctx){
     paused.assertOff(dir);
     const id=Number(req.body?.postingId),mat=await material(sub,id);
     const approved=native.approve(dir,mat,req.body||{});
-    if(mat.folder)coverLetter.ensureCurrentCoverLetter({folder:mat.folder,row:mat.posting,receipt:board.readBoardState(dir).jobs[id]||null,persist:true});
+    if(mat.folder){try{coverLetter.ensureCurrentCoverLetter({folder:mat.folder,row:mat.posting,receipt:board.readBoardState(dir).jobs[id]||null,persist:true});}catch{/* approval already persisted with dated cover bytes */}}
     res.json(approved);
   }));
   router.post('/submission-queue/:id/bind',run(async(req,res,sub,dir)=>res.json(await native.bind(dir,req.params.id,ctx.ticketService,sub))));
@@ -127,7 +128,9 @@ function createCareerSubmissionRoutes(ctx){
     res.json(native.answer(dir,req.params.id,req.body?.answers));
   }));
   router.post('/submission-queue/:id/cancel',run(async(req,res,sub,dir)=>{
-    if(Object.keys(req.body||{}).length)throw new queue.SubmissionError('invalid_request','Select only the previous approval.',400);
+    // A kernel route tool (career_submission_cancel) sends its input, the approval's own id, as the body: only that same id is taken.
+    const body=req.body||{};
+    if(Object.keys(body).some(key=>key!=='id')||('id' in body&&body.id!==req.params.id))throw new queue.SubmissionError('invalid_request','Select only the previous approval.',400);
     res.json({ok:true,item:await require('./career-submission-cancel').retire(dir,req.params.id,ctx.ticketService,record(sub))});
   }));
   registerEvidenceRoutes(router,run);

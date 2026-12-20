@@ -115,6 +115,12 @@
   * { box-sizing:border-box; }
   body { margin:0; font-family: var(--ds-font, system-ui, sans-serif); background:var(--bg); color:var(--text); }
   .page { max-width:720px; margin:0 auto; padding:28px 26px 70px; }
+  .skip-link { position:absolute; left:-9999px; top:8px; z-index:30; min-height:44px; min-width:44px; padding:10px 14px; border-radius:var(--ds-radius-m, 9px); background:var(--accent); color:var(--on-accent); font-weight:600; text-decoration:none; display:inline-flex; align-items:center; }
+  .skip-link:focus { left:12px; outline:2px solid var(--ds-focus, var(--accent)); outline-offset:2px; }
+  .inv-pills { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 10px; }
+  .inv-pill { min-height:44px; min-width:44px; padding:8px 12px; border:1px solid var(--line-ctrl); border-radius:999px; background:var(--panel2); color:var(--text); font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+  .inv-pill[aria-pressed="true"] { background:var(--accent); border-color:transparent; color:var(--on-accent); }
+  .inv-pill:focus-visible, .btn-link:focus-visible { outline:2px solid var(--ds-focus, var(--accent)); outline-offset:2px; }
   h1 { font-size:22px; margin:0 0 6px; }
   .sub { color:var(--muted); font-size:14px; line-height:20px; margin-bottom:22px; }
   .sub a { color:var(--accent-ink); text-decoration:underline; }
@@ -142,6 +148,27 @@
   .note a { color:var(--accent-ink); text-decoration:underline; }
   .spin { color:var(--muted); font-size:13px; }
   .newrepo-row { display:none; gap:7px; margin-top:7px; align-items:center; }
+  .inv-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+  .inv-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .btn-link { display:inline-flex; align-items:center; justify-content:center; text-decoration:none; }
+  .quota-track { width:100%; height:8px; border-radius:999px; background:var(--panel2); overflow:hidden; margin:8px 0 12px; border:1px solid var(--line); }
+  .quota-fill { height:100%; background:var(--accent); transition:width .2s ease; }
+  .inv-filters { display:grid; grid-template-columns:1.3fr 1fr 1fr; gap:8px; margin:10px 0 12px; }
+  .inv-filters label { margin:0; display:flex; flex-direction:column; gap:4px; }
+  .inv-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+  .inv-row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; padding:10px 12px; border:1px solid var(--line); border-radius:var(--ds-radius-m, 9px); background:var(--bg); }
+  .inv-main { display:flex; flex-direction:column; gap:3px; min-width:0; flex:1 1 200px; }
+  .inv-name { font-weight:600; font-size:14px; overflow-wrap:anywhere; }
+  .inv-meta { font-size:12.5px; color:var(--muted); display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .inv-tag { display:inline-flex; align-items:center; padding:1px 8px; border-radius:999px; border:1px solid var(--line-ctrl); font-size:12px; color:var(--muted); }
+  .inv-row-actions { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .note-form { border:1px solid var(--line); border-radius:var(--ds-radius-m, 9px); padding:12px; margin:10px 0 12px; background:var(--bg); display:flex; flex-direction:column; gap:8px; }
+  .note-form[hidden] { display:none; }
+  .note-form textarea { width:100%; min-height:96px; background:var(--panel); color:var(--text); border:1px solid var(--line-ctrl); border-radius:var(--ds-radius-s, 8px); padding:9px 11px; font-size:14px; font-family:inherit; resize:vertical; }
+  .note-preview { border:1px solid var(--line); border-radius:var(--ds-radius-m, 9px); padding:12px; margin-top:12px; background:var(--bg); }
+  .note-preview[hidden] { display:none; }
+  .note-preview-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+  .note-preview pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:13px; line-height:1.45; max-height:240px; overflow:auto; }
   ::-webkit-scrollbar{width:10px;height:10px}
   ::-webkit-scrollbar-track{background:transparent}
   ::-webkit-scrollbar-thumb{background:var(--scrollbar-thumb,rgba(255,255,255,.14));border-radius:6px}
@@ -149,19 +176,22 @@
   html{scrollbar-width:thin;scrollbar-color:var(--scrollbar-thumb,rgba(255,255,255,.14)) transparent}
   @media (max-width: 640px) {
     .page { padding: 16px 14px 60px; }
-    select, input { font-size: 16px; }
+    select, input, .note-form textarea { font-size: 16px; }
+    .inv-filters { grid-template-columns: 1fr; }
     .btn { padding: 12px 16px; font-size: 14px; }
+    .sub a, .conn-note a, .note a { display: inline-flex; align-items: center; min-height: 44px; }
   }
 </style>
 <link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
 </head>
 <body data-ds-work>
-  <div class="page">
+  <a class="skip-link" href="#main-content">Skip to storage settings</a>
+  <main class="page" id="main-content">
     <h1>Storage Settings</h1>
     <div class="sub">Choose where Open Swarm saves what it generates, or browse your folders in <a href="/api/files" target="_top">Files</a>.</div>
     <div class="result" id="result" role="alert" hidden></div>
     <div id="body"><span class="spin">Loading…</span></div>
-  </div>
+  </main>
 <script>
 const $ = (id) => document.getElementById(id);
 let CONNECTED = [], DBX_FOLDERS = null, GH_REPOS = null;
@@ -321,6 +351,285 @@ async function load(){
     $(`${id}-ghrepo`).addEventListener('change', () => savePrefs(id));
     $(`${id}-ghfolder`).addEventListener('change', () => savePrefs(id));
   }
+  if (typeof document.createElement === 'function' && typeof $('body')?.appendChild === 'function') {
+    mountLocalInventoryCard(localRes);
+  }
+}
+
+const INV_LIMIT_BYTES = 250 * 1024 * 1024;
+
+function invCategory(name) {
+  const s = String(name || '');
+  if (/\.(txt|md)$/i.test(s)) return 'notes';
+  if (/\.(pdf|doc|docx|xls|xlsx|ppt|pptx|csv|tsv|json|yaml|yml|xml|html|rtf|odt|ods|odp)$/i.test(s)) return 'documents';
+  if (/\.(png|jpg|jpeg|webp|svg|gif)$/i.test(s)) return 'media';
+  return 'other';
+}
+
+function invBytesLabel(bytes) {
+  const n = Number(bytes);
+  if (!isFinite(n) || n < 0) return '0 B';
+  if (n < 1024) return n + ' B';
+  if (n < 1048576) return (n / 1024).toFixed(1).replace(/\.0$/, '') + ' KB';
+  return (n / 1048576).toFixed(1).replace(/\.0$/, '') + ' MB';
+}
+
+function invExportUrl(kind, q, ext, sort) {
+  const qs = new URLSearchParams();
+  if (q && q.trim()) qs.set('q', q.trim());
+  if (kind !== 'notes-md') {
+    if (ext && ext !== 'all') qs.set('ext', ext);
+    if (sort && sort !== 'name') qs.set('sort', sort);
+  }
+  const base = kind === 'json' ? '/api/storage/local/export.json'
+    : kind === 'notes-md' ? '/api/storage/local/notes/export.md'
+    : '/api/storage/local/export.csv';
+  const text = qs.toString();
+  return base + (text ? '?' + text : '');
+}
+
+function invEl(tag, attrs, text) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) node.setAttribute(k, v);
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function buildInvHeader(onToggleNew, onRefresh) {
+  const head = invEl('div', { class: 'inv-head' });
+  const titleWrap = invEl('div');
+  titleWrap.append(
+    invEl('h2', {}, 'Open Swarm local files'),
+    invEl('div', { class: 'hint', id: 'local-files-summary', style: 'margin:0;' }, ''),
+  );
+  const actions = invEl('div', { class: 'inv-actions' });
+  const newBtn = invEl('button', { type: 'button', class: 'btn primary', id: 'toggle-new-note' }, '+ New note');
+  newBtn.addEventListener('click', onToggleNew);
+  const refreshBtn = invEl('button', { type: 'button', class: 'btn', id: 'refresh-local-files' }, 'Refresh');
+  refreshBtn.addEventListener('click', onRefresh);
+  const exportLink = invEl('a', { class: 'btn btn-link', id: 'export-local-csv', href: '/api/storage/local/export.csv' }, 'Export CSV');
+  const exportJsonLink = invEl('a', { class: 'btn btn-link', id: 'export-local-json', href: '/api/storage/local/export.json' }, 'Export JSON');
+  const exportNotesLink = invEl('a', { class: 'btn btn-link', id: 'export-local-notes-md', href: '/api/storage/local/notes/export.md' }, 'Export Notes (.md)');
+  actions.append(newBtn, refreshBtn, exportLink, exportJsonLink, exportNotesLink);
+  head.append(titleWrap, actions);
+  return { head, exportLink, exportJsonLink, exportNotesLink, refreshBtn };
+}
+
+function buildInvFilters(onChange) {
+  const bar = invEl('div', { class: 'inv-filters' });
+  const searchLbl = invEl('label', {}, 'Search files');
+  const searchIn = invEl('input', { type: 'search', id: 'local-search', placeholder: 'Filename or category', maxlength: '120' });
+  searchLbl.append(searchIn);
+  const extLbl = invEl('label', {}, 'Category');
+  const extSel = invEl('select', { id: 'local-ext-filter' });
+  for (const [v, l] of [['all', 'All files'], ['notes', 'Notes (.txt, .md)'], ['documents', 'Documents'], ['media', 'Images'], ['other', 'Other']]) {
+    extSel.append(invEl('option', { value: v }, l));
+  }
+  extLbl.append(extSel);
+  const sortLbl = invEl('label', {}, 'Sort');
+  const sortSel = invEl('select', { id: 'local-sort' });
+  for (const [v, l] of [['name', 'Name (A–Z)'], ['size-desc', 'Largest first'], ['size-asc', 'Smallest first']]) {
+    sortSel.append(invEl('option', { value: v }, l));
+  }
+  sortLbl.append(sortSel);
+  bar.append(searchLbl, extLbl, sortLbl);
+  searchIn.addEventListener('input', onChange);
+  extSel.addEventListener('change', onChange);
+  sortSel.addEventListener('change', onChange);
+  return { bar, searchIn, extSel, sortSel };
+}
+
+function buildNoteComposer(onSaved) {
+  const form = invEl('div', { class: 'note-form', id: 'new-note-form', hidden: '' });
+  const nameIn = invEl('input', { id: 'new-note-name', placeholder: 'e.g. meeting-notes.txt', maxlength: '120', 'aria-label': 'Note file name' });
+  const textIn = invEl('textarea', { id: 'new-note-text', placeholder: 'Write a quick plain-text or Markdown note…', 'aria-label': 'Note text' });
+  const row = invEl('div', { class: 'inv-actions' });
+  const saveBtn = invEl('button', { type: 'button', class: 'btn primary', id: 'save-new-note' }, 'Save note');
+  const cancelBtn = invEl('button', { type: 'button', class: 'btn', id: 'cancel-new-note' }, 'Cancel');
+  const status = invEl('span', { class: 'saved-badge', id: 'new-note-status', role: 'status', 'aria-live': 'polite' }, '');
+  cancelBtn.addEventListener('click', () => { form.hidden = true; status.textContent = ''; });
+  saveBtn.addEventListener('click', async () => {
+    clearAlert();
+    const name = nameIn.value.trim();
+    const text = textIn.value.trim();
+    if (!name || !text) { showAlert('Enter both a note name and note text.'); return; }
+    saveBtn.disabled = true;
+    try {
+      const r = await fetch('/api/storage/local/save', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, text, confirm: true }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { showAlert((j && j.error) || ('Save failed (HTTP ' + r.status + ')')); return; }
+      nameIn.value = ''; textIn.value = ''; form.hidden = true; status.textContent = 'Saved';
+      await onSaved();
+    } catch (err) {
+      showAlert('Save failed: ' + ((err && err.message) || 'Network error'));
+    } finally { saveBtn.disabled = false; }
+  });
+  row.append(saveBtn, cancelBtn, status);
+  form.append(invEl('label', { for: 'new-note-name' }, 'Note file name (.txt or .md)'), nameIn, invEl('label', { for: 'new-note-text' }, 'Note content'), textIn, row);
+  return { form, nameIn };
+}
+
+function buildInvRow(file, onPreview, onDelete) {
+  const row = invEl('li', { class: 'inv-row' });
+  const main = invEl('div', { class: 'inv-main' });
+  const cat = invCategory(file.name);
+  const meta = invEl('div', { class: 'inv-meta' });
+  meta.append(invEl('span', { class: 'inv-tag' }, cat), invEl('span', {}, invBytesLabel(file.size)));
+  main.append(invEl('span', { class: 'inv-name' }, file.name), meta);
+  const actions = invEl('div', { class: 'inv-row-actions' });
+  if (cat === 'notes') {
+    const viewBtn = invEl('button', { type: 'button', class: 'btn', 'data-action': 'preview' }, 'Preview');
+    viewBtn.addEventListener('click', () => onPreview(file.name));
+    const delBtn = invEl('button', { type: 'button', class: 'btn', 'data-action': 'delete' }, 'Delete');
+    delBtn.addEventListener('click', () => onDelete(file.name));
+    actions.append(viewBtn, delBtn);
+  }
+  const href = file.downloadUrl || ('/api/storage/local/download?name=' + encodeURIComponent(file.name));
+  actions.append(invEl('a', { class: 'btn btn-link', href }, 'Download'));
+  row.append(main, actions);
+  return row;
+}
+
+function filterInvFiles(files, q, ext, sort) {
+  const needle = (q || '').trim().toLowerCase();
+  return (files || []).filter((f) => {
+    const cat = invCategory(f.name);
+    if (ext !== 'all' && cat !== ext) return false;
+    return !needle || String(f.name || '').toLowerCase().includes(needle) || cat.includes(needle);
+  }).sort((a, b) => {
+    if (sort === 'size-desc') return (Number(b.size) || 0) - (Number(a.size) || 0) || String(a.name).localeCompare(String(b.name));
+    if (sort === 'size-asc') return (Number(a.size) || 0) - (Number(b.size) || 0) || String(a.name).localeCompare(String(b.name));
+    return String(a.name).toLowerCase().localeCompare(String(b.name).toLowerCase());
+  });
+}
+
+function buildNotePreviewBox() {
+  const preview = invEl('div', { class: 'note-preview', id: 'note-preview', hidden: '' });
+  const previewHead = invEl('div', { class: 'note-preview-head' });
+  const previewTitle = invEl('strong', { id: 'note-preview-title' }, '');
+  const closePreview = invEl('button', { type: 'button', class: 'btn', id: 'close-note-preview' }, 'Close');
+  const previewBody = invEl('pre', { id: 'note-preview-body' }, '');
+  closePreview.addEventListener('click', () => { preview.hidden = true; });
+  previewHead.append(previewTitle, closePreview);
+  preview.append(previewHead, previewBody);
+  return { preview, previewTitle, previewBody };
+}
+
+function updateUsageFooter(usedText) {
+  const usageNote = $('local-usage');
+  if (!usageNote || typeof usedText !== 'string') return;
+  usageNote.replaceChildren(
+    document.createTextNode('Local storage: ' + usedText.replace(/\.0\b/g, '') + ' used. Browse and manage your files in '),
+    invEl('a', { href: '/api/files', target: '_top' }, 'Files'),
+    document.createTextNode('.'),
+  );
+}
+
+function renderCategoryPills(ui, allFiles, onSelectCategory) {
+  if (!ui.pills) return;
+  const counts = { all: allFiles.length, notes: 0, documents: 0, media: 0, other: 0 };
+  for (const f of allFiles) counts[invCategory(f.name)] += 1;
+  const labels = [['all', 'All'], ['notes', 'Notes'], ['documents', 'Documents'], ['media', 'Images'], ['other', 'Other']];
+  const cur = ui.filters.extSel.value;
+  ui.pills.replaceChildren();
+  for (const [key, label] of labels) {
+    if (key !== 'all' && counts[key] === 0 && cur !== key) continue;
+    const btn = invEl('button', {
+      type: 'button', class: 'inv-pill', 'data-inv-category': key, 'aria-pressed': String(cur === key),
+    }, `${label} (${counts[key]})`);
+    btn.addEventListener('click', () => onSelectCategory(key));
+    ui.pills.append(btn);
+  }
+}
+
+function renderLocalInventoryState(ui, allFiles, onPreview, onDelete, onSelectCategory) {
+  const q = ui.filters.searchIn.value, ext = ui.filters.extSel.value, sort = ui.filters.sortSel.value;
+  ui.exportLink.setAttribute('href', invExportUrl('csv', q, ext, sort));
+  if (ui.exportJsonLink) ui.exportJsonLink.setAttribute('href', invExportUrl('json', q, ext, sort));
+  if (ui.exportNotesLink) ui.exportNotesLink.setAttribute('href', invExportUrl('notes-md', q, ext, sort));
+  renderCategoryPills(ui, allFiles, onSelectCategory);
+  const totalBytes = allFiles.reduce((s, f) => s + (Number(f.size) || 0), 0);
+  const pct = Math.min(100, Math.round((totalBytes / INV_LIMIT_BYTES) * 1000) / 10);
+  ui.fill.style.width = pct + '%';
+  const filtered = filterInvFiles(allFiles, q, ext, sort);
+  const sumEl = $('local-files-summary');
+  if (sumEl) {
+    sumEl.textContent = allFiles.length
+      ? `${filtered.length} of ${allFiles.length} file(s) · ${invBytesLabel(totalBytes)} of 250 MB (${pct}%)`
+      : 'No files stored locally yet · 0 B of 250 MB';
+  }
+  ui.list.replaceChildren();
+  if (!filtered.length) {
+    ui.emptyNote.textContent = allFiles.length
+      ? 'No local files match the current filter.'
+      : 'Save a quick note above or upload through the assistant to see files here.';
+    ui.emptyNote.hidden = false;
+    return;
+  }
+  ui.emptyNote.hidden = true;
+  for (const f of filtered) ui.list.append(buildInvRow(f, onPreview, onDelete));
+}
+
+async function fetchNotePreview(name, box) {
+  clearAlert();
+  const r = await fetch('/api/storage/local/read?name=' + encodeURIComponent(name));
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { showAlert((j && j.error) || ('Could not read note (HTTP ' + r.status + ')')); return; }
+  box.previewTitle.textContent = j.name || name;
+  box.previewBody.textContent = String(j.text || '');
+  box.preview.hidden = false;
+}
+
+async function deleteLocalNoteFile(name, box, onDeleted) {
+  if (typeof window.confirm === 'function' && !window.confirm('Delete "' + name + '" from Open Swarm local storage?')) return;
+  clearAlert();
+  const r = await fetch('/api/storage/local/note?name=' + encodeURIComponent(name), { method: 'DELETE' });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { showAlert((j && j.error) || ('Delete failed (HTTP ' + r.status + ')')); return; }
+  if (!box.preview.hidden && box.previewTitle.textContent === name) box.preview.hidden = true;
+  await onDeleted();
+}
+
+function mountLocalInventoryCard(initialLocalRes) {
+  let allFiles = (initialLocalRes && initialLocalRes.ok && Array.isArray(initialLocalRes.body?.files)) ? initialLocalRes.body.files.slice() : [];
+  const card = invEl('section', { class: 'card', id: 'local-files-card', 'aria-label': 'Open Swarm local files' });
+  const box = buildNotePreviewBox();
+  const track = invEl('div', { class: 'quota-track', 'aria-hidden': 'true' });
+  const fill = invEl('div', { class: 'quota-fill', id: 'local-quota-fill', style: 'width:0%' });
+  track.append(fill);
+  const list = invEl('ul', { class: 'inv-list', id: 'local-files-list' });
+  const pills = invEl('div', { class: 'inv-pills', id: 'local-category-pills', role: 'group', 'aria-label': 'Filter local files by category' });
+  const emptyNote = invEl('div', { class: 'note', id: 'local-files-empty', hidden: '' }, '');
+  const ui = { fill, list, pills, emptyNote, filters: null, exportLink: null, exportJsonLink: null, exportNotesLink: null };
+  const paint = () => renderLocalInventoryState(
+    ui,
+    allFiles,
+    (n) => fetchNotePreview(n, box),
+    (n) => deleteLocalNoteFile(n, box, refreshList),
+    (cat) => { ui.filters.extSel.value = cat; paint(); },
+  );
+
+  async function refreshList() {
+    clearAlert();
+    const r = await fetch('/api/storage/local/list');
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { showAlert((j && j.error) || ('Could not refresh local files (HTTP ' + r.status + ')')); return; }
+    allFiles = Array.isArray(j.files) ? j.files : [];
+    if (j.usage && typeof j.usage.used === 'string') updateUsageFooter(j.usage.used);
+    paint();
+  }
+
+  const composer = buildNoteComposer(refreshList);
+  const hdr = buildInvHeader(() => { composer.form.hidden = !composer.form.hidden; if (!composer.form.hidden) composer.nameIn.focus(); }, refreshList);
+  ui.exportLink = hdr.exportLink;
+  ui.exportJsonLink = hdr.exportJsonLink;
+  ui.exportNotesLink = hdr.exportNotesLink;
+  ui.filters = buildInvFilters(paint);
+  card.append(hdr.head, track, pills, composer.form, ui.filters.bar, emptyNote, list, box.preview);
+  $('body').appendChild(card);
+  paint();
 }
 
 if (!window.AppView || !AppView.active()) load();

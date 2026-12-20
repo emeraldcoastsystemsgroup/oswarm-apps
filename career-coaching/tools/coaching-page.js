@@ -2,7 +2,8 @@
   'use strict';
   const C = window.CareerCoaching;
   const $ = (id) => document.getElementById(id);
-  const state = {pending: null, preview: null};
+  const EXPIRING_SOON_MS = 48 * 60 * 60 * 1000;
+  const state = {pending: null, preview: null, shares: [], shareFilter: 'all', clients: [], coachStage: 'all', coachQuery: ''};
 
   /** @description Build an element whose children are elements or text, never markup. @returns {HTMLElement} */
   function el(tag, attrs, ...children) {
@@ -61,6 +62,21 @@
       el('div', {class: 'cc-row'}, el('span', {class: 'cc-muted'}, `Shared as ${share.alias} · ${what}`), stop));
   }
 
+  /** @description Render the seeker's shares filtered by status and sync the native CSV export link. @returns {void} */
+  function renderShares() {
+    const all = state.shares || [];
+    const toolbar = $('share-toolbar'), exportLink = $('share-export-csv'), filterEmpty = $('share-filter-empty');
+    if (toolbar) toolbar.hidden = all.length === 0;
+    const filtered = all.filter((s) => state.shareFilter === 'active' ? s.state === 'shared' : state.shareFilter === 'ended' ? s.state !== 'shared' : true);
+    if (exportLink) {
+      const qs = state.shareFilter && state.shareFilter !== 'all' ? `?state=${encodeURIComponent(state.shareFilter)}` : '';
+      exportLink.setAttribute('href', `${C.API}/shares/export.csv${qs}`);
+    }
+    $('share-list').replaceChildren(...filtered.map(shareRow));
+    $('share-empty').hidden = all.length > 0;
+    if (filterEmpty) filterEmpty.hidden = all.length === 0 || filtered.length > 0;
+  }
+
   /** @description Read and draw the seeker's shares. @returns {Promise<void>} */
   async function loadShares() {
     const answer = await C.call(fetch, C.API + '/shares', 'GET');
@@ -68,8 +84,8 @@
     if (!answer.ok) { roleNote('share-role', answer.body.message || 'Your shares could not be read.'); return; }
     const {shares, coachViewing, days, defaultDays, name} = answer.body;
     $('viewing-note').hidden = coachViewing !== 'unavailable';
-    $('share-list').replaceChildren(...shares.map(shareRow));
-    $('share-empty').hidden = shares.length > 0;
+    state.shares = Array.isArray(shares) ? shares : [];
+    renderShares();
     if (!$('days').options.length) {
       $('days').replaceChildren(...days.map((n) => el('option', {value: String(n)}, n === 1 ? '1 day' : `${n} days`)));
       $('days').value = String(defaultDays);
@@ -83,7 +99,7 @@
     const node = $(id);
     node.textContent = words;
     node.hidden = false;
-    for (const other of node.parentElement.querySelectorAll('.cc-card:not(.cc-note), form, ul, #viewing-note')) other.hidden = true;
+    for (const other of node.parentElement.querySelectorAll('.cc-card:not(.cc-note), form, ul, #viewing-note, #coach-summary-bar, #coach-filter-empty, #share-toolbar, #share-filter-empty')) other.hidden = true;
   }
 
   /** @description Stop sharing with one coach, in one press. @param {string} linkId @returns {Promise<void>} */
@@ -212,6 +228,40 @@
       el('div', {class: 'cc-actions'}, el('button', {type: 'button', onclick: () => stopViewing(client.linkId)}, 'Stop viewing')));
   }
 
+  /** @description Filter coach client snapshots locally (mirrors server CSV filter) and sync the native export link. @returns {void} */
+  function renderClients(ok) {
+    const all = state.clients || [], now = Date.now(), needle = state.coachQuery.trim().toLowerCase(), stage = state.coachStage;
+    const toolbar = $('coach-toolbar'), summary = $('coach-summary-bar'), emptyFilter = $('coach-filter-empty'), exportLink = $('coach-export-csv');
+    if (toolbar) toolbar.hidden = !ok || all.length === 0;
+    const matches = all.filter((client) => {
+      const p = client.pipeline || {}, apps = Array.isArray(client.applications) ? client.applications : [], steps = Array.isArray(client.nextSteps) ? client.nextSteps : [];
+      if (stage === 'interviewing' && !(Number.isSafeInteger(p.interviewing) && p.interviewing > 0) && !apps.some((a) => a && a.stage === 'Interviewing')) return false;
+      if (stage === 'offer' && !(Number.isSafeInteger(p.offer) && p.offer > 0) && !apps.some((a) => a && a.stage === 'Offer')) return false;
+      if (stage === 'has-steps' && !steps.length) return false;
+      if (stage === 'expiring-soon') { const exp = Date.parse(client.expiresAt); if (!Number.isFinite(exp) || exp - now > EXPIRING_SOON_MS) return false; }
+      if (!needle) return true;
+      return [client.alias || '', ...apps.flatMap((a) => [a.employer || '', a.title || '', a.stage || '']), ...steps.map((s) => s.text || '')].join(' ').toLowerCase().includes(needle);
+    });
+    if (exportLink) {
+      const params = new URLSearchParams();
+      if (stage && stage !== 'all') params.set('stage', stage);
+      if (state.coachQuery.trim()) params.set('q', state.coachQuery.trim());
+      const qs = params.toString();
+      exportLink.setAttribute('href', `${C.API}/shared-with-me/export.csv${qs ? '?' + qs : ''}`);
+    }
+    if (summary) {
+      if (!ok || !all.length) { summary.hidden = true; summary.textContent = ''; }
+      else {
+        const soon = all.filter((c) => { const exp = Date.parse(c.expiresAt); return Number.isFinite(exp) && exp - now <= EXPIRING_SOON_MS; }).length;
+        summary.textContent = `Showing ${matches.length} of ${all.length} ${all.length === 1 ? 'client' : 'clients'}${soon ? ` · ${soon} expiring within 48h` : ''}`;
+        summary.hidden = false;
+      }
+    }
+    $('client-list').replaceChildren(...matches.map(clientRow));
+    $('client-empty').hidden = !ok || all.length > 0;
+    if (emptyFilter) emptyFilter.hidden = !ok || all.length === 0 || matches.length > 0;
+  }
+
   /** @description Read and draw the coach's code and clients. @returns {Promise<void>} */
   async function loadCoach() {
     const card = await C.call(fetch, C.API + '/card', 'GET');
@@ -221,9 +271,8 @@
     const note = $('clients-note');
     note.hidden = answer.ok;
     if (!answer.ok) note.textContent = answer.body.message || 'Shared snapshots could not be read.';
-    const clients = answer.ok ? answer.body.clients : [];
-    $('client-list').replaceChildren(...clients.map(clientRow));
-    $('client-empty').hidden = !answer.ok || clients.length > 0;
+    state.clients = answer.ok && Array.isArray(answer.body.clients) ? answer.body.clients : [];
+    renderClients(answer.ok);
   }
 
   /** @description The coach stops viewing one client's snapshot. @param {string} linkId @returns {Promise<void>} */
@@ -237,7 +286,19 @@
   function start() {
     const coach = new URLSearchParams(location.search).get('view') === 'coach';
     $(coach ? 'coach-view' : 'share-view').hidden = false;
-    if (coach) { loadCoach(); return; }
+    if (coach) {
+      if ($('coach-search')) $('coach-search').addEventListener('input', (e) => { state.coachQuery = e.target.value || ''; renderClients(true); });
+      if ($('coach-stage')) $('coach-stage').addEventListener('change', (e) => { state.coachStage = e.target.value || 'all'; renderClients(true); });
+      if ($('coach-filter-clear')) $('coach-filter-clear').addEventListener('click', () => {
+        state.coachQuery = ''; state.coachStage = 'all';
+        if ($('coach-search')) $('coach-search').value = '';
+        if ($('coach-stage')) $('coach-stage').value = 'all';
+        renderClients(true);
+      });
+      loadCoach();
+      return;
+    }
+    if ($('share-state-filter')) $('share-state-filter').addEventListener('change', (e) => { state.shareFilter = e.target.value || 'all'; renderShares(); });
     $('share-form').addEventListener('submit', review);
     $('include-steps').addEventListener('change', () => { $('steps').hidden = !$('include-steps').checked; });
     for (const id of ['coach-code', 'alias', 'days', 'include-applications', 'include-steps']) $(id).addEventListener('change', () => { state.pending = null; });

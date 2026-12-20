@@ -86,7 +86,7 @@ const EMBODIED_STUBS = {
   '@/shared/artifact-exchange': { redeemArtifactViaRelay: () => Promise.resolve({ ok: false, status: 503, error: 'synthetic relay' }) },
 };
 /** The package's own route modules the mount imports; each loads through the same checked loader. */
-const SIBLINGS = ['./embodied-arm-routes', './embodied-hexapod-routes', './embodied-hexapod-physics-routes', './embodied-plant-routes', './surface-files', './task-store'];
+const SIBLINGS = ['./embodied-arm-routes', './embodied-hexapod-routes', './embodied-hexapod-physics-routes', './embodied-plant-routes', './embodied-task-export', './surface-files', './task-store'];
 
 /**
  * @description Load one of the package's compiled route modules with a recording express Router: node built-ins and the

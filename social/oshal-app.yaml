@@ -29,7 +29,10 @@ description: >-
   input — then publishes to multiple platforms at once (LinkedIn + Facebook + X).
   AI drafting runs on the comms bot; publishing uses your per-user connector
   tokens. Human-approved — nothing posts until you click Publish.
-version: 1.7.7
+version: 1.7.13
+authorization:
+  version: 1
+  catalog: authorization.yaml
 status: active
 
 source:
@@ -91,6 +94,7 @@ egress:
 
 uses:
   - app-dependencies
+  - application-authorization
   - test-catalog
 
 theme: light-blue
@@ -132,7 +136,7 @@ ui:
     - toolName: linkedin-assistant
       label: LinkedIn Assistant
       icon: codicon codicon-rocket
-      iframeUrl: /api/linkedin-assistant/panel   # kernel-resident surface — stays framework-served
+      iframeUrl: /api/social/linkedin-content-queue/panel
       section: top
     - toolName: social-accounts
       label: Accounts
@@ -180,6 +184,7 @@ routes:
 migrations:
   - migrations/001-social-content.sql
   - migrations/002-draft-destination.sql
+  - migrations/003-linkedin-queue.sql
 
 ribbon:
   hideFrameworkItems:

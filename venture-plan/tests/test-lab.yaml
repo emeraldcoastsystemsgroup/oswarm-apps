@@ -1314,3 +1314,87 @@ cases:
     limits:
       timeoutMs: 125000
     installation: never
+  - id: venture-phone-ux
+    name: Venture Plan phone media query enforces 44px touch targets
+    purpose: Verify tools/venture.html enforces 44px minimum height on phone buttons and form controls at <=640px without external dependencies.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-phone-ux.test.js
+    expected:
+      - The <=640px media query enforces min-height 44px on buttons and text/number/date/url/select inputs.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: venture-phone-ux-browser
+    name: Venture Plan buttons and new-venture inputs meet 44px phone targets in Chromium
+    purpose: >-
+      In Chromium at 412x915 (touch) and 1440x900 over tools/venture.html, prove #emptyNewBtn and new-venture form controls (#n_name, #n_date, #n_go, #n_cancel) meet 44px phone touch targets with zero overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-phone-ux-browser.test.mjs
+    expected:
+      - At 412x915 #emptyNewBtn, #n_name, #n_date, #n_go and #n_cancel are each at least 44px tall.
+      - Neither 412x915 nor 1440x900 overflows horizontally.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: venture-register-export
+    name: Venture Plan assumption register summary, sorting, filtering, and native CSV/JSON export routes
+    purpose: Verify allowlisted query validation, deterministic sortRegisterAssumptions modes, engine confidence grading, leading-whitespace formula-safe RFC 4180 CSV escaping, owner-subject redaction, and compiled venture-routes-docs 401/400/404/200 owner isolation and HEAD parity for GET/HEAD /ventures/:id/assumptions/summary, export.csv, and export.json.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-register-export.test.js
+    expected:
+      - Formula-leading strings (including leading whitespace) are neutralized in both direct register exports and bundle.zip renderRegisterCsv, unknown/invalid query params fail closed with 400, unauthenticated requests answer 401, cross-owner requests answer 404, raw user subjects are redacted, and HEAD summary/CSV/JSON return 200 with Content-Length and empty bodies.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: venture-register-export-browser
+    name: Venture Plan assumption triage toolbar, chips, sorting, and native CSV/JSON exports in Chromium
+    purpose: Verify in headless Chromium at 1440x900 and 412x915 that HEAD summary/CSV/JSON parity, #asmSummaryChips, #asmSearch, #asmConfFilter, #asmDomainFilter, #asmSortFilter, #asmClearBtn + Escape clear, .vp-skip-link a11y, and native #asmExportCsv/#asmExportJson attachment links work with >= 44px phone targets, >= 16px mobile inputs/selects, and zero horizontal overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/venture-register-export-browser.test.mjs
+    expected:
+      - Live HEAD requests to summary/CSV/JSON return 200 with Content-Length and empty bodies; filtering and sorting update #asmSummaryChips, visible rows, and export hrefs; Clear and Escape reset cleanly; collapsed .vp-skip-link targets #vp-main; phone controls measure >= 44px tall and inputs/selects >= 16px with zero overflow and zero page errors.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never

@@ -24,6 +24,8 @@ const video_editor_export_store_1 = require("./video-editor-export-store");
 const video_editor_motion_1 = require("./video-editor-motion");
 const video_editor_native_1 = require("./video-editor-native");
 const video_editor_speech_1 = require("./video-editor-speech");
+const video_editor_srt_1 = require("./video-editor-srt");
+const video_editor_catalog_1 = require("./video-editor-catalog");
 const logger = (0, logger_1.createChildLogger)({ module: 'video-editor-routes' });
 /** The editor screen's only files: a fixed name-to-type allowlist, never a path taken from the request. */
 const EDITOR_ASSETS = Object.freeze({
@@ -31,7 +33,7 @@ const EDITOR_ASSETS = Object.freeze({
     'editor-player.mjs': 'text/javascript; charset=utf-8', 'editor-export.mjs': 'text/javascript; charset=utf-8',
     'title-layout.mjs': 'text/javascript; charset=utf-8',
     'editor-effects.mjs': 'text/javascript; charset=utf-8', 'editor-stickers.mjs': 'text/javascript; charset=utf-8',
-    'editor-rp-sheets.mjs': 'text/javascript; charset=utf-8',
+    'editor-rp-sheets.mjs': 'text/javascript; charset=utf-8', 'srt-captions.mjs': 'text/javascript; charset=utf-8',
     'timeline-view.mjs': 'text/javascript; charset=utf-8', 'timeline-model.mjs': 'text/javascript; charset=utf-8',
     'timeline-validation.mjs': 'text/javascript; charset=utf-8', 'multitrack-model.mjs': 'text/javascript; charset=utf-8', 'multitrack-editor.mjs': 'text/javascript; charset=utf-8',
     'multitrack-validation.mjs': 'text/javascript; charset=utf-8',
@@ -258,6 +260,8 @@ function createVideoEditorRoutes(ctx, options = {}) {
     }));
     (0, video_editor_motion_1.motionRoutes)(router, env);
     (0, video_editor_speech_1.registerSpeechRoutes)(router, env);
+    (0, video_editor_srt_1.registerSrtRoutes)(router, env);
+    (0, video_editor_catalog_1.registerProjectCatalogRoutes)(router, env);
     pageRoutes(router, env);
     mediaRoutes(router, env);
     projectReads(router, env);

@@ -139,19 +139,17 @@ test('an unreadable reference or an image over 5 MB is refused before any reques
   }
 });
 
-test('outside the kernel the Bearer token rides every upload step; LinkedIn and Facebook refuse an image in words', async () => {
+test('outside the kernel the Bearer token rides every upload step; Facebook still refuses an image in words', async () => {
   const x = fakeX();
   const r = await callPublish({ platform: 'x', text: 'Hi', mediaRef: png(3000), confirm: true }, x, false);
   assert.equal(r.status, 200, JSON.stringify(r.body));
   for (const call of x.calls) assert.equal(call.headers.Authorization, 'Bearer legacy-token');
-  for (const platform of ['linkedin', 'facebook']) {
-    const other = fakeX();
-    const refused = await callPublish({ platform, text: 'Hi', mediaRef: png(3000), confirm: true }, other, false);
-    assert.equal(refused.status, 501);
-    assert.equal(refused.body.error, 'media_unsupported');
-    assert.match(refused.body.message, /carry text only/);
-    assert.equal(other.calls.length, 0);
-  }
+  const other = fakeX();
+  const refused = await callPublish({ platform: 'facebook', text: 'Hi', mediaRef: png(3000), confirm: true }, other, false);
+  assert.equal(refused.status, 501);
+  assert.equal(refused.body.error, 'media_unsupported');
+  assert.match(refused.body.message, /carry text only/);
+  assert.equal(other.calls.length, 0);
 });
 
 test('the Composer attaches the generated image and sends it with Publish, Schedule and Send to all', () => {

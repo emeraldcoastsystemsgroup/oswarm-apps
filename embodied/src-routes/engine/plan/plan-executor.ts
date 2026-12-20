@@ -1,5 +1,8 @@
 
-import { distance, round, type Vec3 } from '../math/vec';
+import type { DriveGoal } from '../base/diff-drive';
+import { gridWithBackout, registeredDriveLegs, roverLineClear } from '../base/rover-localization';
+import { distance, round, wrapAngle, type Vec3 } from '../math/vec';
+import { isFree, planPath, simplifyPath } from '../world/occupancy-grid';
 import type { WorldSim } from '../sim/world-sim';
 import { DRONE_NODE_ID, UNIT_NODE_ID, MAX_UNREGISTERED_M } from '../sim/world-sim';
 import type { PlanStep, SkillPlan } from './skill-planner';
@@ -47,6 +50,10 @@ export class PlanExecutor {
   private explore: { scans: number; pending: boolean; max: number; legs: Vec3[]; flown: number; registerDue: boolean; scannedFrom: Vec3[] } | null = null;
   /** The sub-legs of the active drone.goto: a flight longer than MAX_UNREGISTERED_M is flown in pieces with a registration sweep between them. */
   private flight: { legs: Vec3[]; index: number } | null = null;
+  /** The sub-legs of the active base.drive: long rover legs split with a registration sweep between them (B12). */
+  private driveQueue: DriveGoal[] | null = null;
+  /** True after one closed-loop post-registration trim nudge on the current rover leg. */
+  private driveTrimmed = false;
   /** The recovery in progress (B14): which phase, the trail still to fly, the wide sweeps taken. */
   private recover: { phase: 'climb' | 'sweep' | 'trail' | 'trail-sweep' | 'landing'; trail: Vec3[]; sweeps: number } | null = null;
   /** The index of the step a recovery was inserted for: one recovery per step. */
@@ -69,6 +76,8 @@ export class PlanExecutor {
     this.legIndex = 0;
     this.failure = null;
     this.stepActive = false;
+    this.driveQueue = null;
+    this.driveTrimmed = false;
     this.recover = null;
     this.recoveredFor = -1;
   }
@@ -79,6 +88,8 @@ export class PlanExecutor {
     this.sim.abortUnit();
     this.state = 'paused';
     this.stepActive = false;
+    this.driveQueue = null;
+    this.driveTrimmed = false;
     this.legIndex = 0;
   }
 
@@ -157,7 +168,7 @@ export class PlanExecutor {
       case 'drone.goto': this.startFlight(step.target); return;
       case 'drone.land': this.sim.droneLand(); return;
       case 'drone.observe': this.observe(step); return;
-      case 'base.drive': this.sim.driveTo(step.legs[0]); return;
+      case 'base.drive': this.startDrive(step.legs); return;
       case 'base.lift': this.sim.setLift(step.z); return;
       case 'arm.move': this.sim.moveArmToWorldPose(step.target, step.expectedForceN, step.contactRadius ?? 0); return;
       case 'arm.joints': this.sim.moveArmJoints(step.q); return;
@@ -353,11 +364,67 @@ export class PlanExecutor {
     this.log({ tMs: this.sim.timeMs, actor: `${this.actor}:${step.id}`, nodeId: DRONE_NODE_ID, command: 'drone.register', params: { status: loc.status, correctionM: loc.correctionM, matched: loc.matched }, outcome: loc.status === 'lost' ? 'failed' : 'completed', reason: loc.status === 'lost' ? 'registration did not converge' : undefined });
   }
 
+  /** @description Split long rover drive legs into registered sub-legs, re-routing if registration shifted near a corner (B12). */
+  private startDrive(legs: readonly DriveGoal[]): void {
+    let queue = registeredDriveLegs(this.sim.basePose(), legs);
+    if (queue.length && !roverLineClear(this.sim.grid, this.sim.basePose(), queue[0])) {
+      const fresh = this.rerouteDrive(legs[legs.length - 1]);
+      if (fresh) queue = fresh;
+    }
+    this.driveQueue = queue;
+    this.legIndex = 0;
+    this.driveTrimmed = false;
+    this.sim.driveTo(this.driveQueue[0]);
+  }
+
+  /** @description A rover registration sweep the executor inserts between long legs or at drive completion (B12). */
+  private registerRover(step: PlanStep): void {
+    this.sim.scanRover();
+    const loc = this.sim.roverLocalization;
+    this.log({ tMs: this.sim.timeMs, actor: `${this.actor}:${step.id}`, nodeId: UNIT_NODE_ID, command: 'rover.register', params: { status: loc.status, correctionM: loc.correctionM, matched: loc.matched }, outcome: loc.status === 'lost' ? 'failed' : 'completed', reason: loc.status === 'lost' ? 'rover registration did not converge' : undefined });
+  }
+
+  /** @description Re-route remaining rover legs from the post-registration pose when lateral drift clips a corner. */
+  private rerouteDrive(finalGoal: DriveGoal): DriveGoal[] | null {
+    const here = this.sim.basePose();
+    const nav = gridWithBackout(this.sim.grid, here);
+    const path = planPath(nav, here, finalGoal);
+    if (!path) return null;
+    const pts = simplifyPath(nav, path).slice(1);
+    if (!pts.length) return [finalGoal];
+    const goals: DriveGoal[] = pts.map((p, i) => ({
+      x: p.x, y: p.y, yaw: i + 1 === pts.length ? finalGoal.yaw : Math.atan2(pts[i + 1].y - p.y, pts[i + 1].x - p.x),
+    }));
+    goals[goals.length - 1] = finalGoal;
+    return registeredDriveLegs(here, goals);
+  }
+
   private nextLegOrDone(step: Extract<PlanStep, { kind: 'base.drive' }>): boolean {
     if (this.sim.unit.driveGoal) return false;
-    if (this.legIndex + 1 >= step.legs.length) return true;
+    const queue = this.driveQueue ?? step.legs;
+    const reached = queue[this.legIndex];
+    if (!this.driveTrimmed) {
+      this.registerRover(step);
+      if (this.sim.roverLocalization.status === 'lost') { this.fail(step, 'rover localisation lost'); return false; }
+      const b = this.sim.basePose();
+      const offPos = Math.hypot(b.x - reached.x, b.y - reached.y);
+      const offYaw = Math.abs(wrapAngle(b.yaw - reached.yaw));
+      const isFinal = this.legIndex + 1 >= queue.length;
+      if ((offPos > 0.015 || (isFinal && offYaw > 0.05)) && isFree(this.sim.grid, reached) && roverLineClear(this.sim.grid, b, reached)) {
+        this.driveTrimmed = true;
+        try { this.sim.driveTo(reached); } catch (error) { this.fail(step, error instanceof Error ? error.message : String(error)); }
+        return false;
+      }
+    }
+    this.driveTrimmed = false;
+    if (this.legIndex + 1 >= queue.length) { this.driveQueue = null; return true; }
     this.legIndex += 1;
-    try { this.sim.driveTo(step.legs[this.legIndex]); } catch (error) { this.fail(step, error instanceof Error ? error.message : String(error)); }
+    let nextGoal = queue[this.legIndex];
+    if (!roverLineClear(this.sim.grid, this.sim.basePose(), nextGoal)) {
+      const fresh = this.rerouteDrive(queue[queue.length - 1]);
+      if (fresh) { this.driveQueue = fresh; this.legIndex = 0; nextGoal = fresh[0]; }
+    }
+    try { this.sim.driveTo(nextGoal); } catch (error) { this.fail(step, error instanceof Error ? error.message : String(error)); }
     return false;
   }
 }

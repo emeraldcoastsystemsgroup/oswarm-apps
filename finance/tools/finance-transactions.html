@@ -10,7 +10,7 @@
 <main>
   <div class="fr-head">
     <div><h1>Transactions</h1><p class="fr-sub" id="frCounts">Reading your records…</p></div>
-    <div class="fr-actions"><label>Month<select id="frMonth"></select></label><button type="button" class="fr-primary" id="frReviewAll" hidden>Mark all as looked at</button><button type="button" id="frAddOpen">Add one by hand</button></div>
+    <div class="fr-actions"><label>Month<select id="frMonth"></select></label><button type="button" class="fr-primary" id="frReviewAll" hidden>Review all new</button><button type="button" id="frAddOpen">Add one by hand</button><a class="fr-link" style="color:inherit" id="frExportCsv" download href="/api/finance/ledger/transactions.csv">Export CSV</a></div>
   </div>
   <div id="frNotice" class="fr-notice" hidden role="status" aria-live="polite"></div>
   <section class="fr-card" id="frBankActivity" aria-labelledby="frBankH" data-state="loading">
@@ -54,12 +54,15 @@
     keep.addEventListener('click', function () { change(t, { category: cat.value, remember: remember.querySelector('input').checked }, keep, 'Category saved.'); });
     var looked = t.review === 'new' ? el('button', { type: 'button', text: 'Looked at' }) : null;
     if (looked) looked.addEventListener('click', function () { change(t, { reviewed: true }, looked, 'Marked as looked at.'); });
-    var mine = (t.flags || []).indexOf('not-mine') !== -1;
+    var flags = Array.isArray(t.flags) ? t.flags : [];
+    var mine = flags.indexOf('not-mine') !== -1;
+    var anomalyLabels = { 'larger-than-usual': 'Larger than usual', 'charged-twice': 'Charged twice', 'new-repeating': 'New repeating', 'first-large': 'First large charge' };
+    var anomalyPills = flags.filter(function (f) { return Boolean(anomalyLabels[f]); }).map(function (f) { return el('span', { class: 'fr-pill', text: anomalyLabels[f] }); });
     var notMine = el('button', { type: 'button', text: mine ? 'It is mine' : 'Not mine' });
     notMine.addEventListener('click', function () { change(t, { notMine: !mine }, notMine, mine ? 'Marked as yours.' : 'Marked as not yours.'); });
     return el('li', { class: 'fr-row' }, [
-      el('div', { class: 'fr-main' }, [el('strong', { text: t.description }), t.review === 'new' ? el('span', { class: 'fr-pill', text: 'New' }) : null, mine ? el('span', { class: 'fr-pill', text: 'Not mine' }) : null,
-        el('div', { class: 'fr-sub', text: [F.dateWords(t.date), t.account, t.category].filter(Boolean).join(' · ') })]),
+      el('div', { class: 'fr-main' }, [el('strong', { text: t.description }), t.review === 'new' ? el('span', { class: 'fr-pill', text: 'New' }) : null, mine ? el('span', { class: 'fr-pill', text: 'Not mine' }) : null].concat(anomalyPills).concat([
+        el('div', { class: 'fr-sub', text: [F.dateWords(t.date), t.account, t.category].filter(Boolean).join(' · ') })])),
       el('span', {}, [t.direction === 'in' ? '+' : '−', F.figure(t.amount)]),
       el('div', { class: 'fr-actions' }, [cat, keep, remember, looked, notMine]),
     ]);
@@ -68,6 +71,14 @@
   function load(month) {
     return F.api('/ledger/transactions' + (month ? '?month=' + encodeURIComponent(month) : '')).then(function (r) {
       state.month = r.month;
+      var csvParams = new URLSearchParams({ month: r.month });
+      var bookParam = new URLSearchParams(window.location.search).get('book');
+      if (bookParam) csvParams.set('book', bookParam);
+      var exportLink = $('frExportCsv');
+      if (exportLink) {
+        exportLink.href = '/api/finance/ledger/transactions.csv?' + csvParams.toString();
+        exportLink.download = 'finance-' + r.month + '.csv';
+      }
       var months = [], m = r.months;
       if (m && m.first && m.last) { for (var at = m.first; at <= m.last; at = next(at)) months.unshift(at); }
       if (months.indexOf(r.month) === -1) months.unshift(r.month);
@@ -107,16 +118,40 @@
     var days = Number.isInteger(aggregate.transactionWindowDays) && aggregate.transactionWindowDays > 0 && aggregate.transactionWindowDays <= 366 ? ' over ' + aggregate.transactionWindowDays + ' days' : '; window length unknown';
     return 'Provider window: ' + derived + ' — ' + returned + ' of ' + total + ' transactions reported' + days + '.';
   }
-  function bankAmount(t) {
-    if (!Number.isFinite(t.amount) || typeof t.currency !== 'string' || !/^[A-Z]{3}$/.test(t.currency)) return 'Unknown amount or currency';
-    return (t.amount < 0 ? 'In ' : t.amount > 0 ? 'Out ' : '') + new Intl.NumberFormat(undefined, { style: 'currency', currency: t.currency, currencyDisplay: 'code' }).format(Math.abs(t.amount));
+  function isoCurrency(v) { return typeof v === 'string' && /^[A-Z]{3}$/.test(v) ? v : null; }
+  function legacySnapshotCurrency(aggregate, rows) {
+    if (!rows.length || rows.some(function (t) { return Object.prototype.hasOwnProperty.call(t, 'currency') || Object.prototype.hasOwnProperty.call(t, 'institution'); })) return null;
+    var cur = isoCurrency(aggregate.currency);
+    if (!cur) return null;
+    var accts = Array.isArray(aggregate.accounts) ? aggregate.accounts : [];
+    if (accts.length && !accts.every(function (a) { return a && typeof a === 'object' && isoCurrency(a.currency) === cur; })) return null;
+    return cur;
   }
-  function bankRow(t) {
+  function legacySnapshotInstitution(aggregate, rows) {
+    if (!rows.length || rows.some(function (t) { return Object.prototype.hasOwnProperty.call(t, 'institution'); })) return null;
+    var accts = Array.isArray(aggregate.accounts) ? aggregate.accounts : [];
+    if (!accts.length) return null;
+    var names = [];
+    for (var i = 0; i < accts.length; i++) {
+      var inst = accts[i] && typeof accts[i].institution === 'string' ? accts[i].institution.trim().slice(0, 200) : '';
+      if (!inst) return null;
+      if (names.indexOf(inst) === -1) names.push(inst);
+    }
+    return names.length === 1 ? names[0] : null;
+  }
+  function bankAmount(t, fallbackCurrency) {
+    var cur = Object.prototype.hasOwnProperty.call(t, 'currency') ? isoCurrency(t.currency) : (fallbackCurrency || null);
+    if (!Number.isFinite(t.amount) || !cur) return 'Unknown amount or currency';
+    return (t.amount < 0 ? 'In ' : t.amount > 0 ? 'Out ' : '') + new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, currencyDisplay: 'code' }).format(Math.abs(t.amount));
+  }
+  function bankRow(t, fallbackCurrency, fallbackInstitution) {
     var name = typeof t.name === 'string' ? t.name.slice(0, 240) : 'Transaction';
-    var institution = typeof t.institution === 'string' ? t.institution.slice(0, 200) : 'Institution unknown';
+    var institution = typeof t.institution === 'string' && t.institution.trim()
+      ? t.institution.trim().slice(0, 200)
+      : (!Object.prototype.hasOwnProperty.call(t, 'institution') && fallbackInstitution ? fallbackInstitution : 'Institution unknown');
     var stamp = typeof t.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.date) ? new Date(t.date + 'T12:00:00Z') : null;
     var date = stamp && Number.isFinite(stamp.getTime()) && stamp.toISOString().slice(0, 10) === t.date ? F.dateWords(t.date) : '';
-    return el('li', { class: 'fr-row' }, [el('div', { class: 'fr-main' }, [el('strong', { text: name }), el('div', { class: 'fr-sub', text: (date || 'Date unknown') + ' · ' + institution })]), el('span', { class: 'fr-amount', text: bankAmount(t) })]);
+    return el('li', { class: 'fr-row' }, [el('div', { class: 'fr-main' }, [el('strong', { text: name }), el('div', { class: 'fr-sub', text: (date || 'Date unknown') + ' · ' + institution })]), el('span', { class: 'fr-amount', text: bankAmount(t, fallbackCurrency) })]);
   }
   function paintBank(answer) {
     var aggregate = answer && answer.aggregate;
@@ -138,7 +173,9 @@
     var coverage = bankCoverage(aggregate, rows, Array.isArray(raw) && raw.length === rows.length); $('frBankCoverage').textContent = coverage;
     $('frBankDisplay').textContent = 'Showing ' + Math.min(25, rows.length) + ' available recent saved ' + (rows.length === 1 ? 'entry' : 'entries') + '. This list is not your entire bank history.';
     var empty = /Provider window: complete — 0 of 0/.test(coverage) ? 'No transactions in the provider-reported window.' : 'No recent entries are available in this saved list; this does not mean no bank activity.';
-    $('frBankRows').replaceChildren.apply($('frBankRows'), rows.length ? rows.slice(0, 25).map(bankRow) : [el('li', { class: 'fr-empty', text: empty })]);
+    var fallbackCurrency = legacySnapshotCurrency(aggregate, rows);
+    var fallbackInstitution = legacySnapshotInstitution(aggregate, rows);
+    $('frBankRows').replaceChildren.apply($('frBankRows'), rows.length ? rows.slice(0, 25).map(function (t) { return bankRow(t, fallbackCurrency, fallbackInstitution); }) : [el('li', { class: 'fr-empty', text: empty })]);
     $('frBankActivity').dataset.state = 'ready';
   }
   function loadBank() {
@@ -172,8 +209,8 @@
   $('frReviewAll').addEventListener('click', function () {
     var button = $('frReviewAll');
     F.press(button, function () {
-      return state.fresh.reduce(function (p, t) { return p.then(function () { return F.api('/ledger/transactions/' + encodeURIComponent(t.id), { reviewed: true }); }); }, Promise.resolve())
-        .then(function () { F.say('All marked as looked at.'); return load(state.month); });
+      return F.api('/ledger/transactions/review-all', { month: state.month, today: F.today() })
+        .then(function (r) { F.say('Marked ' + (r.reviewed || 0) + ' as looked at.'); return load(state.month); });
     });
   });
   $('frAddDate').value = F.today();

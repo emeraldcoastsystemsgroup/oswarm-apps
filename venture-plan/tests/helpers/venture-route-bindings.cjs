@@ -7,7 +7,7 @@ const path = require('node:path');
 /** The package root (tests/helpers/ is two levels down). */
 const PKG = path.resolve(__dirname, '..', '..');
 /** One Express route registration with a string-literal path; whitespace may follow the paren. */
-const ROUTE_CALL = /\brouter\.(get|post|put|delete|patch)\(\s*(['"`])([^'"`]*)\2/g;
+const ROUTE_CALL = /\brouter\.(get|head|post|put|delete|patch)\(\s*(['"`])([^'"`]*)\2/g;
 /** A sibling module import or require, in any line layout. */
 const RELATIVE_IMPORT = /(?:from\s*|require\()\s*(['"])(\.\/[^'"]+)\1/g;
 

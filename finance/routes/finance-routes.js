@@ -78,6 +78,7 @@ const finance_brief_1 = require("./finance-brief");
 const finance_analysis_1 = require("./finance-analysis");
 const finance_sample_1 = require("./finance-sample");
 const finance_projects_1 = require("./finance-projects");
+const finance_plaid_ledger_sync_1 = require("./finance-plaid-ledger-sync");
 const logger = (0, logger_1.createChildLogger)({ module: 'finance-routes' });
 /** Package install dir — set by the loader on the context; env fallback for tool-style callers. */
 let packageDir = process.env.OSHAL_APP_PACKAGE_DIR || '';
@@ -643,6 +644,8 @@ async function syncAggregate(pool, sub) {
     await pool.query(`INSERT INTO oshal_finance_data (user_sub, aggregate, brief, synced_at, brief_at)
        VALUES ($1, $2, NULL, now(), NULL)
      ON CONFLICT (user_sub) DO UPDATE SET aggregate = EXCLUDED.aggregate, synced_at = now()`, [sub, JSON.stringify(agg)]);
+    const today = new Date().toISOString().slice(0, 10);
+    await (0, finance_plaid_ledger_sync_1.recordNetWorthHistory)(pool, sub, agg, 'plaid', today).catch((err) => logger.warn({ err }, 'finance net-worth history snapshot skipped'));
     return agg;
 }
 /** Persist (insert or update) a transfer row for the caller's audit trail. */
@@ -708,10 +711,26 @@ function createFinanceRoutes(ctx) {
         }
         catch (err) {
             logger.error({ err }, 'finance status failed');
-            res.status(500).json({ error: err.message });
+            res.status(500).json({ error: 'finance_status_failed' });
         }
     });
-    /** POST /link-token — mint a Plaid Link token for the surface's Link widget. */
+    /** GET /net-worth-history — caller's historical net-worth snapshots (ADR-233). */
+    router.get('/net-worth-history', async (req, res) => {
+        const sub = callerSub(req);
+        if (!sub) {
+            res.status(401).json({ error: 'not_authenticated' });
+            return;
+        }
+        try {
+            const limit = Number(req.query?.limit) || 90;
+            res.json({ history: await (0, finance_plaid_ledger_sync_1.listNetWorthHistory)(ctx.pool, sub, limit) });
+        }
+        catch (err) {
+            logger.error({ err }, 'finance net-worth-history failed');
+            res.status(500).json({ error: 'finance_history_failed' });
+        }
+    });
+    /** POST /link-token — mint a Plaid Link token (supports Update Mode when itemId is supplied). */
     router.post('/link-token', async (req, res) => {
         const sub = callerSub(req);
         if (!sub) {
@@ -723,11 +742,21 @@ function createFinanceRoutes(ctx) {
             return;
         }
         try {
-            res.json({ linkToken: await (0, finance_plaid_1.createLinkToken)(sub) });
+            const itemId = String(req.body?.itemId || '').trim();
+            let updateToken;
+            if (itemId) {
+                const row = (await ctx.pool.query('SELECT access_token FROM oshal_finance_items WHERE item_id = $1 AND user_sub = $2', [itemId, sub])).rows[0];
+                if (!row) {
+                    res.status(404).json({ error: 'not_found', message: 'That bank link is not on your account.' });
+                    return;
+                }
+                updateToken = (0, session_crypto_1.decryptSessionValue)(String(row.access_token || ''));
+            }
+            res.json({ linkToken: await (0, finance_plaid_1.createLinkToken)(sub, updateToken), updateMode: Boolean(updateToken) });
         }
         catch (err) {
             logger.error({ err }, 'finance link-token failed');
-            res.status(502).json({ error: err.message });
+            res.status(502).json({ error: 'plaid_link_token_failed' });
         }
     });
     /** POST /exchange — { publicToken } from Plaid Link → store the linked item for the caller. */
@@ -801,6 +830,33 @@ function createFinanceRoutes(ctx) {
         catch (err) {
             logger.error({ err }, 'finance demo data failed');
             res.status(502).json({ error: err.message });
+        }
+    });
+    /** POST /sync-to-ledger — explicitly copy the saved bank snapshot into editable personal records (confirm: true). */
+    router.post('/sync-to-ledger', async (req, res) => {
+        const sub = callerSub(req);
+        if (!sub) {
+            res.status(401).json({ error: 'not_authenticated' });
+            return;
+        }
+        if (!(0, explicit_write_confirmation_1.hasExplicitWriteConfirmation)(req.body)) {
+            res.status(428).json((0, explicit_write_confirmation_1.confirmationRequiredPayload)({ action: 'finance.sync_to_ledger', message: 'Confirm copying your saved bank snapshot into personal records.' }));
+            return;
+        }
+        try {
+            const row = (await ctx.pool.query('SELECT aggregate FROM oshal_finance_data WHERE user_sub = $1', [sub])).rows[0];
+            const agg = normalizeAggregate(row?.aggregate);
+            if (!agg) {
+                res.status(404).json({ error: 'no_snapshot', message: 'Sync a bank connection first.' });
+                return;
+            }
+            const today = new Date().toISOString().slice(0, 10);
+            const bridged = await (0, finance_plaid_ledger_sync_1.syncPlaidToLedger)(ctx.pool, sub, agg, today);
+            res.json({ ok: true, ...bridged });
+        }
+        catch (err) {
+            logger.error({ err }, 'finance sync-to-ledger failed');
+            res.status(500).json({ error: 'finance_sync_to_ledger_failed' });
         }
     });
     /** POST /sync — refetch balances/holdings/transactions for all linked items, rebuild aggregate. */
@@ -1066,8 +1122,28 @@ function createFinanceRoutes(ctx) {
             res.status(502).json({ error: 'transfer_failed', message: err.message });
         }
     });
-    /** GET /pay/:transferId — refresh one transfer's status from the rail (ownership-checked) and persist it. */
+    /** GET /pay/:transferId — read one transfer's saved status (side-effect-free, owner-scoped). */
     router.get('/pay/:transferId', async (req, res) => {
+        const sub = callerSub(req);
+        if (!sub) {
+            res.status(401).json({ error: 'not_authenticated' });
+            return;
+        }
+        try {
+            const row = (await ctx.pool.query('SELECT transfer_id, provider, amount_cents, currency, payee, description, status, raw_status, test_mode, created_at, updated_at FROM oshal_finance_payments WHERE transfer_id = $1 AND user_sub = $2', [String(req.params.transferId), sub])).rows[0];
+            if (!row) {
+                res.status(404).json({ error: 'not_found' });
+                return;
+            }
+            res.json({ transfer: row });
+        }
+        catch (err) {
+            logger.error({ err }, 'finance pay-status read failed');
+            res.status(500).json({ error: 'finance_payment_read_failed' });
+        }
+    });
+    /** POST /pay/:transferId/refresh — refresh one transfer's live status from the rail and persist (owner-scoped). */
+    router.post('/pay/:transferId/refresh', async (req, res) => {
         const sub = callerSub(req);
         if (!sub) {
             res.status(401).json({ error: 'not_authenticated' });
@@ -1081,12 +1157,12 @@ function createFinanceRoutes(ctx) {
             }
             const adapter = (0, payments_1.getPaymentAdapter)();
             const result = await adapter.getTransfer(String(req.params.transferId));
-            await ctx.pool.query('UPDATE oshal_finance_payments SET status = $2, raw_status = $3, updated_at = now() WHERE transfer_id = $1', [result.id, result.status, result.rawStatus || null]);
+            await ctx.pool.query('UPDATE oshal_finance_payments SET status = $2, raw_status = $3, updated_at = now() WHERE transfer_id = $1 AND user_sub = $4', [result.id, result.status, result.rawStatus || null, sub]);
             res.json({ transfer: result });
         }
         catch (err) {
-            logger.error({ err }, 'finance pay-status fetch failed');
-            res.status(502).json({ error: err.message });
+            logger.error({ err }, 'finance pay-status refresh failed');
+            res.status(502).json({ error: 'finance_payment_refresh_failed' });
         }
     });
     /** GET /payments — the caller's transfer history (cheap read, owner-scoped). */
@@ -1141,7 +1217,7 @@ function createFinanceRoutes(ctx) {
             res.status(500).json({ error: err.message });
         }
     });
-    if (typeof finance_projects_1.mountFinanceProjectsRoutes === 'function') (0, finance_projects_1.mountFinanceProjectsRoutes)(router, ctx.pool);
+    if (typeof finance_projects_1.mountFinanceProjectsRoutes === 'function')
+        (0, finance_projects_1.mountFinanceProjectsRoutes)(router, ctx.pool);
     return router;
 }
-//# sourceMappingURL=finance-routes.js.map

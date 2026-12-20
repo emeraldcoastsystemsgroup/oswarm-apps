@@ -153,6 +153,16 @@ dialog pre{margin:0 0 12px;max-height:60vh;overflow:auto;font-family:var(--ds-mo
 .joint-head{display:grid;grid-template-columns:auto 1fr auto 1fr auto 1fr auto 1fr auto;gap:6px 8px;align-items:center}
 .joint-body{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;align-items:center}
 .joint label,.card .joint label{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:700;color:var(--ds-muted)}
+.origin-picker{width:100%}
+.task-kind-group{margin:0;padding:12px;border:1px solid var(--ds-line);border-radius:var(--ds-radius-sm);background:var(--ds-well);display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.task-kind-group legend{padding:0 6px;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:var(--ds-muted)}
+.card label.task-radio{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:center;min-height:44px;padding:6px 10px;border:1px solid var(--ds-line);border-radius:var(--ds-radius-sm);background:var(--ds-card);font-size:14px;letter-spacing:0;text-transform:none;font-weight:500;color:var(--ds-text);cursor:pointer}
+.card label.task-radio:has(input:checked){border-color:var(--ds-accent);background:var(--ds-card-hover)}
+.card label.task-radio input{width:18px;height:18px;min-height:0;padding:0;margin:0;accent-color:var(--ds-accent)}
+.task-fields{display:grid;gap:8px;margin-top:4px}
+.task-field{display:grid;gap:6px;align-content:start}
+.task-shared{grid-template-columns:1fr 1fr;gap:8px 12px}
+#mech-task{margin:4px 0 0;padding:10px 12px;font-size:13.5px;color:var(--ds-soft);background:var(--ds-well);border:1px solid var(--ds-line);border-radius:var(--ds-radius-sm);overflow-wrap:anywhere}
 .vec{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .vec input{min-width:0}
 #mech-joints:empty::before{content:"no joints yet: Add a joint";display:block;font-size:13px;color:var(--ds-muted)}
@@ -162,8 +172,19 @@ dialog pre{margin:0 0 12px;max-height:60vh;overflow:auto;font-family:var(--ds-mo
 .toast.ok{border-color:var(--ds-ok)}
 .toast.error{border-color:var(--ds-bad)}
 #bridge-notices{position:fixed;right:16px;top:16px;max-width:min(420px,calc(100vw - 32px));z-index:4}
+.print-sheet-preview summary{cursor:pointer;display:flex;align-items:center}
+.sheet-table-wrap{max-width:100%;overflow-x:auto;margin-top:8px}
+.sheet-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.sheet-table th,.sheet-table td{text-align:left;padding:4px 8px;border-bottom:1px solid var(--ds-line);white-space:nowrap}
+.sheet-table th{color:var(--ds-muted);font-weight:600}
+.products-toolbar{gap:10px;padding:14px 16px}
+.products-summary{margin:0;font-size:13.5px;color:var(--ds-soft)}
+.products-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.products-controls input,.products-controls select{width:auto;min-width:130px;flex:1 1 150px}
 
 @media (max-width:600px){
+  .products-controls input,.products-controls select,.products-controls a.btn{flex:1 1 100%}
+  .print-sheet-preview summary,.files summary{min-height:44px;display:flex;align-items:center}
   .ds-page{padding:16px}
   #studio[data-screen="products"]{padding-bottom:84px}
   #studio[data-screen="products"] #new-product{right:16px;bottom:16px}
@@ -174,5 +195,6 @@ dialog pre{margin:0 0 12px;max-height:60vh;overflow:auto;font-family:var(--ds-mo
   .ds-page button.phase-step-pill{font-size:13px;padding:6px 12px}
   .act .btn,.act button{flex:1 1 auto}
   .settings .row{grid-template-columns:1fr}
-  .joint-head,.joint-body{grid-template-columns:1fr}
+  .joint-head,.joint-body,.task-kind-group,.task-shared{grid-template-columns:1fr}
+  .card label.task-radio input{min-height:0}
 }

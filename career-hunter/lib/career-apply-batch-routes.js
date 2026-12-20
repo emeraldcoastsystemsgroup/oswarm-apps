@@ -5,9 +5,12 @@ const queue=require('./career-submission-queue'),drafts=require('./career-applic
 const batch=require('./career-apply-batch'),postingCheck=require('./career-posting-check'),turn=require('./career-documents-turn'),regenRoutes=require('./career-regenerate-routes'),regen=require('./career-regenerate');
 const board=require('./career-board-state'),questionBank=require('./career-apply-question-bank'),forMeStep=require('./career-apply-for-me-step');
 const limit=require('./career-employer-limit'),paused=require('./career-apply-paused'),jobAge=require('./career-job-age');
+const firstStart=require('./career-apply-first-start'),submitChoice=require('./career-apply-submit-choice'),stopping=require('./career-apply-stop'),lostWork=require('./career-apply-lost-work');
 const logger=createChildLogger({module:'career-apply-batch-routes'});
 const {MOST,ON_COMPUTER,fail,end,iso,fromRun}=batch;
 const HASH=/^[a-f0-9]{64}$/;
+/** Who approved a queue's run (career-apply-runs approvedBy) for who put its job in line (batch.BY). */
+const RUN_BY=Object.freeze({[batch.BY.you]:'you',[batch.BY.forMe]:'apply-for-me',[batch.BY.putBack]:'answers-to-review'});
 const EXPIRED='Your approval of this job ended (an approval lasts 24 hours). Approve it again to fill it in.';
 const LEFT_OPEN='Left open in its Chrome window for you to check and submit. Press Mark as submitted on the job when you have.';
 /**
@@ -54,13 +57,13 @@ function entryOf(result,now,by){
  * 'answers-to-review' for Answers to review's put-back. Refused with its words while Applications paused is on.
  * @returns {Promise<{queue:object,refused:object[]}>}
  */
-async function approveJobs(dir,sub,body,deps,{by}={}){
+async function approveJobs(dir,sub,body,deps,{by,submitFor}={}){
  const jobs=checkBody(body),refused=[],stale=[];
  // Applications paused: nothing is approved into the queue, by the person's press or by anything of Career's.
  paused.assertOff(dir);
  const answer=await batch.locked(dir,async()=>{
   const now=Date.now(),state=current(dir,now),waiting=new Set(batch.open(state).map(entry=>entry.postingId)),folders=regen.packetFolders(dir),postingAllowance=postingCheck.allowance();
-  let room=MOST-waiting.size;
+  let room=MOST-waiting.size,addedAny=false;
   for(const job of jobs){
    try{
     if(waiting.has(job.postingId))fail('already_queued','This job is already in your queue.');
@@ -70,9 +73,15 @@ async function approveJobs(dir,sub,body,deps,{by}={}){
     if(row&&jobAge.isArchivedByAge(row,now))fail(jobAge.ARCHIVED_BY_AGE_CODE,jobAge.ARCHIVED_BY_AGE_MESSAGE,410);
     const why=staleOf(dir,row,folders,now);
     if(why){stale.push(job.postingId);fail('documents_stale',turn.staleWords(why));}
-    const result=await deps.approve(dir,sub,{postingId:job.postingId,packetDigest:job.packetDigest,approved:true},{waitMs:batch.WAIT_MS,postingAllowance,...(by===batch.BY.forMe?{by}:{})});
-    state.entries=state.entries.filter(entry=>entry.postingId!==job.postingId).concat(entryOf(result,now,by));room-=1;waiting.add(job.postingId);
-   }catch(error){if(!known(error))throw error;refused.push({postingId:job.postingId,code:error.code||'refused',why:error.message});}
+    const result=await deps.approve(dir,sub,{postingId:job.postingId,packetDigest:job.packetDigest,approved:true},
+     {waitMs:batch.WAIT_MS,postingAllowance,by:RUN_BY[by]||'fill-in-several',...(submitFor?{submit:submitFor(job.postingId)}:{})});
+    state.entries=state.entries.filter(entry=>entry.postingId!==job.postingId).concat(entryOf(result,now,by));room-=1;waiting.add(job.postingId);addedAny=true;
+   }catch(error){
+    if(known(error)){refused.push({postingId:job.postingId,code:error.code||'refused',why:error.message});continue;}
+    if(!addedAny)throw error;
+    logger.error({err:error,postingId:job.postingId},'batch job approval failed after an earlier job was approved');
+    refused.push({postingId:job.postingId,code:'apply_unavailable',why:'Career could not approve this job right now; earlier jobs in this batch were kept.'});
+   }
   }
   if(state.entries.length)Object.assign(state,{state:'running',reason:''});
   state.entries=state.entries.slice(-200);
@@ -106,9 +115,10 @@ async function otherOnComputer(dir,deps){
 async function readActive(dir,state,deps,now){
  const entry=state.entries.find(item=>item.active);if(!entry)return false;
  let run=await deps.sync(entry.runId);
- // A start that was not acknowledged is sent again with the same bytes; a refusal keeps the job claimed with its words.
+ // A start that was not acknowledged is sent again: the same bytes on the same ticket, whose work the start keeps if the
+ // kernel already holds it (career-apply-routes start).
  if(run.status==='approved'&&run.attempt>run.attemptsStarted){
-  try{run=await deps.start(entry.runId);}catch(error){if(!known(error))throw error;entry.reason=batch.words(error.message);return true;}
+  const out=await startRun(state,entry,run,deps,now);if(!out.run)return out.claimed;run=out.run;
  }
  const seen=fromRun(run),wasReady=entry.state==='ready',waited=entry.state==='needs-you';
  if(!seen.ended){Object.assign(entry,{state:seen.state,reason:seen.reason});return true;}
@@ -147,7 +157,14 @@ async function freshStart(dir,entry,run,row,deps,now){
   if(error.code==='documents_rewriting')entry.stale=true;
   return null;
  }
- let next=null;try{if(deps.refresh)next=await deps.refresh(run.id);}catch(error){if(!known(error))throw error;end(entry,'failed',error.message,now);return null;}
+ let next=null;
+ try{if(deps.refresh)next=await deps.refresh(run.id);}
+ catch(error){
+  if(!known(error))throw error;
+  // Held for the person's own card or stopped by them: nothing of Career's starts it, and its approval that never started ends with the words.
+  if(['waits_for_your_card','stopped_by_you'].includes(error.code)){endUnstartedFor(dir,run.id,error.message);end(entry,'skipped',error.message,now);return null;}
+  end(entry,'failed',error.message,now);return null;
+ }
  if(!next)return run;
  Object.assign(entry,{runId:next.id,ticketId:null});
  return runs.get(dir,next.id);
@@ -174,11 +191,33 @@ function pastLimit(dir,state,entry,run,reads,now){
  logger.info({postingId:entry.postingId,by:entry.by||null},'a job past its employer limit was not started');
  return true;
 }
+/** @description End a run's approval that never started with these words; one that started, or that cannot be read, is left. */
+function endUnstartedFor(dir,id,words){
+ let run;try{run=runs.get(dir,id);}catch(error){if(error.code==='run_not_found')return;throw error;}
+ if(run.status==='approved'&&!run.attempts.some(attempt=>attempt.workId))runs.update(dir,id,{status:'stopped',reason:batch.words(words)});
+}
+/** @description Ask the computer to start a claimed job's run, its ticket bound first when it has none. */
+async function startRun(state,entry,run,deps,now){
+ try{
+  if(run.status==='approved'&&!run.nativeTicketId){const bound=await deps.bind(entry.runId);entry.ticketId=bound.nativeTicketId||entry.ticketId;}
+  return {run:['paused','failed'].includes(run.status)?await deps.goOn(entry.runId):await deps.start(entry.runId)};
+ }catch(error){
+  if(!known(error)){logger.error({err:error,postingId:entry.postingId},'apply batch start failed');pauseFor(state,entry,'Career could not start the next job, so it paused the queue. Press Go on to try again.');return {claimed:true};}
+  if(error.code==='apply_device_unavailable'){pauseFor(state,entry,error.message+' Career paused the queue; press Go on when your computer is connected.');return {claimed:true};}
+  if(error.code==='lost_start'){pauseFor(state,entry,error.message);return {claimed:true};}
+  if(error.code==='dispatch_unavailable'){entry.reason='Starting on your computer';return {claimed:true};}
+  if(error.code===paused.CODE){entry.reason=batch.words(error.message);return {claimed:true};}
+  end(entry,'failed',error.message,now);return {claimed:false};
+ }
+}
 /** Start one waiting job: refused ones end with their reason; a claimed job is written before the kernel is asked. */
 async function startOne(dir,state,entry,deps,now,reads){
  if(paused.on(dir))return false;
+ // A job the person stopped, or one waiting for their own card, is started by nothing of Career's.
+ const held=submitChoice.hold(dir,entry.postingId,logger);
+ if(held){endUnstartedFor(dir,entry.runId,held.words);end(entry,'skipped',held.words,now);return false;}
  const row=deps.posting(entry.postingId);
- if(!row||batch.DONE.includes(row.status)){end(entry,'skipped',row?'Already applied. Career fills in a job only once.':'This job is no longer in Career.',now);return false;}
+ if(!row||firstStart.applied(row)){end(entry,'skipped',row?'Already applied. Career fills in a job only once.':'This job is no longer in Career.',now);return false;}
  if(jobAge.isArchivedByAge(row,now)){end(entry,'skipped',jobAge.ARCHIVED_BY_AGE_MESSAGE,now);return false;}
  let run;try{run=runs.get(dir,entry.runId);}catch(error){if(error.code!=='run_not_found')throw error;end(entry,'failed','Its approval is no longer kept. Approve it again.',now);return false;}
  if(Date.parse(run.expiresAt)<=now){end(entry,'needs-you',EXPIRED,now);entry.expired=true;return false;}
@@ -186,16 +225,9 @@ async function startOne(dir,state,entry,deps,now,reads){
  if(pastLimit(dir,state,entry,run,reads,now))return false;
  run=await freshStart(dir,entry,run,row,deps,now);if(!run)return false;
  Object.assign(entry,{active:true,state:'filling',reason:'Starting on your computer',startedAt:iso(now)});batch.write(dir,state,now);
- try{
-  const bound=await deps.bind(entry.runId);entry.ticketId=bound.nativeTicketId||entry.ticketId;
-  const started=['paused','failed'].includes(run.status)?await deps.goOn(entry.runId):await deps.start(entry.runId),seen=fromRun(started);
-  Object.assign(entry,{state:seen.ended?entry.state:seen.state,reason:seen.ended?entry.reason:seen.reason});
- }catch(error){
-  if(!known(error)){logger.error({err:error,postingId:entry.postingId},'apply batch start failed');pauseFor(state,entry,'Career could not start the next job, so it paused the queue. Press Go on to try again.');}
-  else if(error.code==='apply_device_unavailable')pauseFor(state,entry,error.message+' Career paused the queue; press Go on when your computer is connected.');
-  else if(error.code==='dispatch_unavailable')entry.reason='Starting on your computer';
-  else{end(entry,'failed',error.message,now);return false;}
- }
+ const out=await startRun(state,entry,run,deps,now);if(!out.run)return out.claimed;
+ const seen=fromRun(out.run);
+ Object.assign(entry,{state:seen.ended?entry.state:seen.state,reason:seen.ended?entry.reason:seen.reason});
  return true;
 }
 /**
@@ -243,7 +275,7 @@ async function press(dir,name,body,deps){
   if(name==='go-on')paused.assertOff(dir);
   if(name==='pause'){Object.assign(state,{state:'paused',reason:state.entries.some(entry=>entry.active)?'Paused by you. Career finishes the job on your computer and starts no other until you press Go on.':'Paused by you. Career starts no other job until you press Go on.'});}
   else if(name==='go-on')Object.assign(state,{state:'running',reason:''});
-  else if(name==='stop')await stopAll(state,deps,now);
+  else if(name==='stop')await stopAll(dir,state,deps,now);
   else{
    const entry=named(state,body,{waitingToo:name==='skip'});
    if(name==='next'&&entry.state!=='ready')fail('batch_job_not_ready','Next job is for a job ready at Review. Use Skip this job.');
@@ -255,16 +287,35 @@ async function press(dir,name,body,deps){
   batch.write(dir,state,now);return {};
  },{wait:10000});
  if(result.cleared)return null;
- return ['go-on','skip','next'].includes(name)?advance(dir,deps):batch.publicQueue(batch.read(dir));
+ if(['go-on','skip','next'].includes(name)){
+  try{return await advance(dir,deps);}
+  catch(error){logger.error({err:error,action:name},'queue advance after saved press degraded to saved queue');return batch.publicQueue(batch.read(dir));}
+ }
+ return batch.publicQueue(batch.read(dir));
 }
-async function stopAll(state,deps,now){
+/** @description Work of the queue's jobs that a lost answer left on a ticket no run names or on a paused run's ticket. */
+async function lostOfQueue(dir,state,deps){
+ if(!deps.lost||!Array.isArray(deps.cancel))return;
+ for(const postingId of new Set(state.entries.map(entry=>entry.postingId))){
+  const found=await deps.lost(postingId),adopted=deps.adopt?await deps.adopt(postingId):[];
+  for(const ticketId of [...found.filter(item=>item.live).map(item=>item.ticketId),...adopted.map(item=>item.ticketId)])if(!deps.cancel.includes(ticketId))deps.cancel.push(ticketId);
+  stopping.nameLostWork(dir,postingId,found);
+ }
+}
+const QUEUE_STOPPED={active:'Stopped with the queue. Nothing was submitted.',waiting:'The queue was stopped before this job. Nothing was submitted.'};
+async function stopAll(dir,state,deps,now){
+ await lostOfQueue(dir,state,deps);
  const active=state.entries.find(entry=>entry.active);
  if(active){
   const run=await ended(active,deps),seen=fromRun(run);
   if(['submitted','not_seen'].includes(run.status))end(active,seen.state,seen.reason,now);
-  else if(active.state==='ready')end(active,'ready',LEFT_OPEN,now);else end(active,'skipped','Stopped with the queue. Nothing was submitted.',now);
+  else if(active.state==='ready')end(active,'ready',LEFT_OPEN,now);else end(active,'skipped',QUEUE_STOPPED.active,now);
+  stopping.holdForQueueStop(dir,active.postingId,QUEUE_STOPPED.active,now);
  }
- for(const entry of state.entries)if(entry.state==='waiting')end(entry,'skipped','The queue was stopped before this job. Nothing was submitted.',now);
+ for(const entry of state.entries.filter(one=>one.state==='waiting')){
+  end(entry,'skipped',QUEUE_STOPPED.waiting,now);
+  stopping.holdForQueueStop(dir,entry.postingId,QUEUE_STOPPED.waiting,now);
+ }
  Object.assign(state,{state:'stopped',reason:'You stopped the queue.'});
 }
 /**
@@ -294,7 +345,7 @@ function register(router,run,parts){
   start:async id=>(await parts.start(dir,id,tickets,sub)).run,goOn:async id=>(await parts.goOn(dir,id,tickets,sub)).run,
   bind:async id=>(await parts.bind(dir,id,tickets,sub)).run,posting:id=>parts.postingRow(sub,id),applied:()=>limit.applied(sub,dir),
   regenerate:ids=>regenRoutes.queueJobs(sub,dir,{jobs:ids,confirmed:true}),refresh:id=>parts.refresh?parts.refresh(dir,sub,id):null,
-  documents:id=>parts.documents?parts.documents(dir,sub,id):null});
+  documents:id=>parts.documents?parts.documents(dir,sub,id):null,lost:postingId=>lostWork.lostWork(dir,postingId,tickets,sub,logger),adopt:postingId=>stopping.adoptLostWork(dir,postingId,tickets,logger)});
  const empty=req=>{if(Object.keys(req.body||{}).length)fail('invalid_request','Press only the queue’s own buttons.',400);};
  router.get('/apply-batch',run(async(_req,res,_sub,dir)=>res.json({queue:batch.publicQueue(batch.read(dir)),paused:paused.view(dir)})));
  // The person's own press: each job is held to the employer limit at its approval and at its start, as every job is.
@@ -306,17 +357,21 @@ function register(router,run,parts){
   if(on&&await parts.engineBusy(sub))return res.status(409).json({error:'career_run_in_progress',code:'career_run_in_progress'});
   const answer=await tick(dir,deps(sub,dir));
   if(on){
-   answer.applyForMe=await forMeStep.step(sub,dir,{pool:ctx.pool,material:parts.material,regenerate:deps(sub,dir).regenerate,
-    approveJobs:(where,who,body,how)=>approveJobs(where,who,body,deps(who,where),how),
-    questionsHeld:ids=>parts.questionsHeld?parts.questionsHeld(sub,dir,ids):null});
-   answer.queue=batch.publicQueue(batch.read(dir));
+   try{
+    answer.applyForMe=await forMeStep.step(sub,dir,{pool:ctx.pool,material:parts.material,regenerate:deps(sub,dir).regenerate,
+     approveJobs:(where,who,body,how)=>approveJobs(where,who,body,deps(who,where),how),
+     questionsHeld:ids=>parts.questionsHeld?parts.questionsHeld(sub,dir,ids):null});
+    answer.queue=batch.publicQueue(batch.read(dir));
+   }catch(error){logger.error({err:error},'apply-for-me step failed after tick saved queue state');}
   }
   res.json({...answer,paused:paused.view(dir)});
  }));
  const plain=name=>run(async(req,res,sub,dir)=>{empty(req);res.json({queue:await press(dir,name,{},deps(sub,dir)),paused:paused.view(dir)});});
  const onJob=name=>run(async(req,res,sub,dir)=>res.json({queue:await press(dir,name,req.body||{},deps(sub,dir)),paused:paused.view(dir)}));
  router.post('/apply-batch/pause',plain('pause'));router.post('/apply-batch/go-on',plain('go-on'));
- router.post('/apply-batch/stop',plain('stop'));router.post('/apply-batch/clear',plain('clear'));
+ // Stop the queue answers the tickets of lost work of its jobs (cancel), for the panel to cancel in the person's own session.
+ router.post('/apply-batch/stop',run(async(req,res,sub,dir)=>{empty(req);const p=deps(sub,dir);p.cancel=[];
+  const q=await press(dir,'stop',{},p);res.json({queue:q,paused:paused.view(dir),cancel:p.cancel});}));router.post('/apply-batch/clear',plain('clear'));
  router.post('/apply-batch/skip',onJob('skip'));router.post('/apply-batch/next',onJob('next'));
 }
-module.exports={register,approveJobs,advance,press,tick};
+module.exports={register,approveJobs,advance,press,tick,staleOf};

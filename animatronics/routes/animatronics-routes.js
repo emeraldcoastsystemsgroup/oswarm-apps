@@ -17,7 +17,7 @@ const templates_1 = require("./engine/templates");
 const kind_1 = require("./engine/kind");
 const rig_routes_1 = require("./rig-routes");
 const logger = (0, logger_1.createChildLogger)({ module: 'animatronics-routes' });
-const SURFACE_SCRIPTS = ['animatronics.js', 'animatronics-view.js', 'animatronics-serial.js'];
+const SURFACE_SCRIPTS = ['animatronics.js', 'animatronics-view.js', 'animatronics-serial.js', 'animatronics-tracker.js'];
 const LOAD_TIME_PACKAGE_DIR = process.env.OSHAL_APP_PACKAGE_DIR || '';
 /** @description Resolve the authenticated caller's sub (oidc session, or the mounter's service-rail sub). */
 function callerSub(req) {
@@ -77,8 +77,9 @@ function createAnimatronicsRoutes(ctx) {
     const rows = (0, catalog_1.servoMap)(catalog.servos);
     const templates = (0, templates_1.buildTemplates)(rows);
     logger.info({ servos: catalog.servos.length, controllers: catalog.controllers.length, templates: templates.length }, 'Loaded the servo catalog and the rig templates');
-    router.get('/capabilities', (_req, res) => {
-        const vocabulary = (0, kind_1.loadPropVocabulary)();
+    const readVocabulary = (0, kind_1.nativePropVocabularyReader)(ctx);
+    router.get('/capabilities', async (_req, res) => {
+        const vocabulary = readVocabulary ? await readVocabulary() : (0, kind_1.loadPropVocabulary)();
         res.json({
             app: 'animatronics',
             contract: (0, rig_contract_1.describeRigContract)(),
@@ -101,6 +102,6 @@ function createAnimatronicsRoutes(ctx) {
         res.json({ servos: kind ? catalog.servos.filter((s) => s.kind === kind) : catalog.servos, controllers: catalog.controllers });
     });
     router.get('/templates', (_req, res) => { res.json({ templates }); });
-    router.use((0, rig_routes_1.createRigRoutes)({ pool: ctx.pool, callerSub, catalog: rows, templates }));
+    router.use((0, rig_routes_1.createRigRoutes)({ pool: ctx.pool, callerSub, catalog: rows, templates, readVocabulary }));
     return router;
 }

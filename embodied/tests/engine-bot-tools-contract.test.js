@@ -67,7 +67,7 @@ function loadEmbodiedRoutes() {
   }
 }
 
-test('embodied declares inline embodied-operator as chatBot with explicit object inputSchema on all 9 tools', () => {
+test('embodied declares inline embodied-operator as chatBot with explicit object inputSchema on all 11 tools', () => {
   assert.match(MANIFEST, /\nchatBot:\s*embodied-operator\b/);
   const botSection = MANIFEST.slice(MANIFEST.indexOf('\nbots:\n'), MANIFEST.indexOf('\ntools:\n'));
   assert.match(botSection, /\n    name:\s*embodied-operator\b/);
@@ -76,7 +76,7 @@ test('embodied declares inline embodied-operator as chatBot with explicit object
   const expected = [
     'embodied-capabilities', 'embodied-state', 'embodied-physics-status',
     'embodied-physics-reports', 'embodied-build-drone', 'embodied-world',
-    'embodied-label', 'embodied-tasks', 'embodied-command-log',
+    'embodied-picture', 'embodied-label', 'embodied-tasks', 'embodied-command-log', 'embodied-propose-draft',
   ];
   assert.deepEqual(tools.map((t) => t.name), expected);
   for (const { name, block } of tools) {
@@ -84,9 +84,21 @@ test('embodied declares inline embodied-operator as chatBot with explicit object
     assert.match(block, /apiEndpoint:\s*"(GET|POST) \/api\/embodied\//, `${name} targets /api/embodied/`);
     assert.match(block, /inputSchema:[\s\S]*?type:\s*object\b/, `${name} declares an object inputSchema`);
   }
+  const pic = tools.find((t) => t.name === 'embodied-picture');
+  assert.match(pic.block, /apiEndpoint:\s*"GET \/api\/embodied\/picture"/);
+  assert.match(pic.block, /defaultAuthMode:\s*auto\b/);
+  const label = tools.find((t) => t.name === 'embodied-label');
+  assert.match(label.block, /\bguess:\s*\{/);
+  assert.match(label.block, /\bsource:\s*\{/);
+  assert.match(label.block, /\bconfidence:\s*\{/);
+  const propose = tools.find((t) => t.name === 'embodied-propose-draft');
+  assert.match(propose.block, /apiEndpoint:\s*"POST \/api\/embodied\/tasks\/draft"/);
+  assert.match(propose.block, /defaultAuthMode:\s*ask\b/, 'embodied-propose-draft must be approval-gated (ask)');
+  assert.match(propose.block, /requiresApproval:\s*true\b/, 'embodied-propose-draft must require approval');
+  assert.match(propose.block, /required:\s*\[task\]/);
 });
 
-test('embodied-operator persona teaches plain prose and ```tool_call with "tool" (never "name") for all 9 tools', () => {
+test('embodied-operator persona teaches plain prose and ```tool_call with "tool" (never "name") for all 11 tools', () => {
   assert.match(PERSONA, /plain prose/i);
   assert.ok(PERSONA.includes('```tool_call'));
   assert.match(PERSONA, /"tool"/);
@@ -183,4 +195,60 @@ test('B3: GET /physics/status nodes[] and GET /capabilities publish node tickHz 
   assert.equal(design.payload.bought.find((b) => b.id === 'ld19-lidar').rateHz, 10);
   assert.equal(design.payload.bought.find((b) => b.id === 'bno055-imu').rateHz, 100);
   assert.deepEqual(design.payload.senses.map((s) => `${s.name}:${s.rateHz}`), ['lidar:10', 'imu:100', 'joints:50']);
+});
+
+test('B7: POST /tasks/draft records proposal metadata + rehearsal verdict and exposes control.latestDraftId without executing', async () => {
+  const { createEmbodiedRoutes } = loadEmbodiedRoutes();
+  const tasks = [];
+  const pool = {
+    async query(sql, params) {
+      if (/INSERT INTO embodied_task\b/i.test(sql)) {
+        const row = {
+          task_id: `draft-${tasks.length + 1}`,
+          owner_sub: params[0],
+          task: params[1],
+          title: params[2],
+          status: 'draft',
+          plan: JSON.parse(params[3]),
+          rehearsal: JSON.parse(params[4]),
+          current_step: -1,
+          failure: null,
+          created_at: '2026-12-19T00:00:00.000Z',
+          updated_at: '2026-12-19T00:00:00.000Z',
+        };
+        tasks.push(row);
+        return { rows: [row] };
+      }
+      if (/SELECT[\s\S]+FROM embodied_task\b/i.test(sql)) return { rows: tasks };
+      return { rows: [] };
+    },
+  };
+  const router = createEmbodiedRoutes({ pool, appPackageDir: PKG }, { now: () => 1_700_000_000_000, noTimer: true });
+  const dispatch = async (method, routePath, body = {}) => {
+    const req = { method, path: routePath, params: {}, query: {}, body, oidc: { user: { sub: 'alice' } } };
+    const res = { statusCode: 200, payload: null, headersSent: false, setHeader() {}, status(c) { this.statusCode = c; return this; }, json(p) { this.payload = p; this.headersSent = true; } };
+    for (const layer of router.stack) {
+      if (layer.method === 'USE') { await layer.fns[0](req, res, () => {}); if (res.headersSent) break; }
+      if (layer.method === method && layer.path === routePath) {
+        for (const fn of layer.fns) { await fn(req, res, () => {}); if (res.headersSent) break; }
+        break;
+      }
+    }
+    return res;
+  };
+
+  const drafted = await dispatch('POST', '/tasks/draft', {
+    task: 'explore', maxScans: 4, droneFirst: true,
+    proposedBy: 'embodied-operator', rationale: 'Map the unknown room before drafting a pick.',
+  });
+  assert.equal(drafted.statusCode, 201);
+  assert.equal(drafted.payload.status, 'draft', 'proposal never executes on its own');
+  assert.equal(drafted.payload.plan.proposal.proposedBy, 'embodied-operator');
+  assert.equal(drafted.payload.plan.proposal.rationale, 'Map the unknown room before drafting a pick.');
+  assert.equal(drafted.payload.rehearsal.ok, true);
+
+  const st = await dispatch('GET', '/state');
+  assert.equal(st.statusCode, 200);
+  assert.equal(st.payload.control.mode, 'idle', 'no motion started by proposing a draft');
+  assert.equal(st.payload.control.latestDraftId, drafted.payload.task_id);
 });

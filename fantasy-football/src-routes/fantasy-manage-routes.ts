@@ -24,7 +24,7 @@ import { resolveLeagueContext, type LeagueContext } from './fantasy-context';
 import { scoringRefusedBody, zeroScoringReason } from './fantasy-manual';
 import { leagueRequestOf, requireSub, sendContextFailure } from './fantasy-http';
 import { seasonFeeds, type FeedState } from './fantasy-feed';
-import { buildSeasonPlan, type BuiltPlan } from './fantasy-plan';
+import { analyzeRosterByes, buildSeasonPlan, type BuiltPlan } from './fantasy-plan';
 import { createPlayoffSimulator, type PlayoffSimulator } from './fantasy-playoff-sim';
 import { historyFor } from './fantasy-roster';
 import { dropCandidate, replacementLevel, seasonValue } from './fantasy-season';
@@ -41,6 +41,8 @@ const log = createChildLogger({ module: 'fantasy-football-manage' });
 interface Planned {
   built: BuiltPlan;
   pool: Record<number, FantasyPlayer>;
+  feeds: Map<number, Record<number, FantasyPlayer>>;
+  byeSource: 'espn' | 'manual' | 'feeds' | 'none';
   generatedAt: string | null;
   feed: FeedState;
   playoffSim: PlayoffSimulator;
@@ -93,13 +95,17 @@ async function simulatorFor(
  * @returns The plan, the current week's pool, its cache age, feed state, and playoff simulator.
  */
 async function planFor(pool: Pool, sub: string, ctx: LeagueContext, q: Record<string, unknown>): Promise<Planned> {
-  const { feeds, generatedAt, feed, weeks } = await seasonFeeds(pool, sub, ctx.season, ctx.week, ctx.lastWeek);
+  const { feeds, generatedAt, feed, weeks, byes: feedByes } = await seasonFeeds(pool, sub, ctx.season, ctx.week, ctx.lastWeek);
   const weight = Number(q.playoffWeight);
+  const mergedByes: Record<number, number> = { ...feedByes, ...ctx.byes };
   const built = buildSeasonPlan({
     currentWeek: ctx.week, lastWeek: ctx.lastWeek, playoffStart: ctx.playoffStart,
     playoffWeight: Number.isFinite(weight) && weight > 0 && weight <= 5 ? weight : undefined,
-    feeds, byes: ctx.byes, slots: ctx.settings.slots, scoring: ctx.settings.scoring,
+    feeds, byes: mergedByes, slots: ctx.settings.slots, scoring: ctx.settings.scoring,
   });
+  const byeSource: Planned['byeSource'] = Object.keys(ctx.byes).length > 0
+    ? ctx.source
+    : (Object.keys(feedByes).length > 0 || built.byesKnown ? 'feeds' : 'none');
   const currentPool = feeds.get(ctx.week) || {};
   const rankBy = String(q.rankBy || '').toLowerCase() === 'sv' ? 'sv' : 'playoffs';
   const playoffSim = feed.ok
@@ -108,7 +114,7 @@ async function planFor(pool: Pool, sub: string, ctx: LeagueContext, q: Record<st
       plan: built.plan, teams: [], targetTeamId: ctx.own.teamId, standings: [], fixtures: [],
       currentWeek: ctx.week, playoffStart: ctx.playoffStart, playoffTeams: ctx.playoffTeams,
     });
-  return { built, pool: currentPool, generatedAt, feed, playoffSim, rankBy };
+  return { built, pool: currentPool, feeds, byeSource, generatedAt, feed, playoffSim, rankBy };
 }
 
 /**
@@ -123,7 +129,7 @@ function header(ctx: LeagueContext, p: Planned): Record<string, unknown> {
     league: { name: ctx.settings.name, leagueId: ctx.key, season: ctx.season, week: ctx.week },
     team: { teamId: ctx.own.teamId, name: ctx.own.name },
     weeks: { fromFeed: p.built.fromFeed, fromRate: p.built.fromRate, lastWeek: ctx.lastWeek, playoffStart: ctx.playoffStart },
-    byesKnown: Object.keys(ctx.byes).length > 0,
+    byesKnown: p.built.byesKnown,
     projectionsGeneratedAt: p.generatedAt,
     projectionFeed: p.feed,
   };
@@ -213,6 +219,30 @@ export function registerManageRoutes(router: Router, pool: Pool): void {
   registerManualRoutes(router, pool);
 }
 
+/** Resolve a player's display name and NFL proTeamId from current/other feeds or roster entries. */
+function playerInfoOf(id: number, p: Planned, ctx: LeagueContext): { name: string; proTeamId: number | null } {
+  const fromPool = p.pool[id] as (FantasyPlayer & { proTeamId?: number }) | undefined;
+  if (fromPool) {
+    const tid = Number(fromPool.proTeamId);
+    return { name: fromPool.name || nameOf(id, p, ctx), proTeamId: Number.isInteger(tid) && tid > 0 ? tid : null };
+  }
+  for (const feed of p.feeds.values()) {
+    const found = feed[id] as (FantasyPlayer & { proTeamId?: number }) | undefined;
+    if (found) {
+      const tid = Number(found.proTeamId);
+      return { name: found.name || nameOf(id, p, ctx), proTeamId: Number.isInteger(tid) && tid > 0 ? tid : null };
+    }
+  }
+  for (const t of ctx.teams) {
+    const e = t.entries.find((x) => x.playerId === id);
+    if (e?.player) {
+      const tid = Number((e.player as { proTeamId?: number }).proTeamId);
+      return { name: String(e.player.fullName || `Player ${id}`), proTeamId: Number.isInteger(tid) && tid > 0 ? tid : null };
+    }
+  }
+  return { name: `Player ${id}`, proTeamId: null };
+}
+
 /**
  * @description SV for the caller's roster, its weeks, the drop candidate and the league's
  * replacement levels.
@@ -223,12 +253,17 @@ export function registerManageRoutes(router: Router, pool: Pool): void {
 function seasonBody(ctx: LeagueContext, p: Planned): Record<string, unknown> {
   const sv = seasonValue(ctx.own.rosterPlayerIds, p.built.plan);
   const drop = dropCandidate(ctx.own.rosterPlayerIds, p.built.plan, sv);
+  const byeSchedule = {
+    source: p.byeSource,
+    ...analyzeRosterByes(ctx.own.rosterPlayerIds, p.built, (id) => playerInfoOf(id, p, ctx)),
+  };
   return {
     total: sv.total,
     byWeek: sv.weeks.map((w) => ({ week: w.week, weight: w.weight, value: w.value })),
     drop: drop ? { playerId: drop.playerId, name: nameOf(drop.playerId, p, ctx), cost: drop.cost } : null,
     replacement: replacementLevel(Object.values(p.pool), ctx.settings.slots, ctx.settings.scoring, ctx.teams.length).byPosition,
     playoffs: p.playoffSim.info,
+    byeSchedule,
   };
 }
 

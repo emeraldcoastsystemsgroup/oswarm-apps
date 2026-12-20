@@ -392,7 +392,7 @@ function applyOrdersToHoursCheck(check, elections, ctx) {
     }));
     if (!orders.length)
         return { applied: [], refusals: [] };
-    const taxes = check.fitCents + check.ssCents + check.medicareCents + check.addlMedicareCents + check.stateCents;
+    const taxes = check.fitCents + check.ssCents + check.medicareCents + check.addlMedicareCents + check.stateCents + (check.localTaxCents || 0);
     const result = allocateGarnishments(orders, {
         ...ctx, disposableCents: check.disposableEarningsCents, healthPremiumCents: check.healthCents,
         cashCents: Math.max(0, check.grossCents - check.tipsCreditedCents - check.healthCents - check.k401Cents - taxes),
@@ -494,4 +494,3 @@ function orderFactsFromInput(code, b) {
         return { message: err.message };
     }
 }
-//# sourceMappingURL=payroll-garnish.js.map

@@ -86,3 +86,38 @@ test('B10: three known dimensions are held exactly and each view reports its mis
 test('B10: the joint fit is deterministic', () => {
   assert.deepEqual(e.registerSilhouettes(skewed(), [{ axis: 'x', mm: 60 }]), e.registerSilhouettes(skewed(), [{ axis: 'x', mm: 60 }]));
 });
+
+test('B10 (0.10.17): reconciliation ranks viewResiduals worst-first with status, worstView, and loopNote across aligned, 3-view, and 4-view sets', () => {
+  // 1. Consistent 3-view box -> all ok, worstView null, agreement note
+  const okRecon = e.reconstructFromSilhouettes(box(), [{ axis: 'x', mm: 60 }], { resolution: 48, smoothIterations: 0 });
+  const okRec = okRecon.report.reconciliation;
+  assert.equal(okRec.worstView, null);
+  assert.equal(okRec.requiresReview, false);
+  assert.equal(okRec.viewResiduals.length, 3);
+  assert.ok(okRec.viewResiduals.every((r) => r.status === 'ok' && r.disagreement === 0));
+  assert.match(okRec.loopNote, /All 3 silhouette view\(s\) agree with the joint fit within 10%/);
+
+  // 2. Skewed 3-view single loop -> all 3 skewed equally, loopNote explains single-loop sharing
+  const loop3 = e.reconstructFromSilhouettes(skewed(), [{ axis: 'x', mm: 60 }], { resolution: 48, smoothIterations: 0 });
+  const rec3 = loop3.report.reconciliation;
+  assert.equal(rec3.requiresReview, true);
+  assert.equal(rec3.viewResiduals.length, 3);
+  assert.ok(rec3.viewResiduals.every((r) => r.status === 'skewed'));
+  assert.ok(rec3.worstView !== null);
+  assert.match(rec3.loopNote, /Three views form one loop and share the .* misfit equally — add a fourth view/i);
+
+  // 3. Skewed 4-view set (order-independent) -> right ranked first as worstView, loopNote names right
+  const fourA = e.reconstructFromSilhouettes([...skewed(), { view: 'left', mask: rect(40, 30) }], [{ axis: 'x', mm: 60 }], { resolution: 48, smoothIterations: 0 });
+  const fourB = e.reconstructFromSilhouettes([{ view: 'left', mask: rect(40, 30) }, ...skewed()], [{ axis: 'x', mm: 60 }], { resolution: 48, smoothIterations: 0 });
+  for (const rec4 of [fourA.report.reconciliation, fourB.report.reconciliation]) {
+    assert.equal(rec4.requiresReview, true);
+    assert.equal(rec4.worstView, 'right');
+    assert.equal(rec4.viewResiduals[0].view, 'right');
+    assert.equal(rec4.viewResiduals[0].status, 'skewed');
+    assert.equal(rec4.viewResiduals[1].view, 'left');
+    assert.equal(rec4.viewResiduals[1].status, 'skewed');
+    assert.ok(rec4.viewResiduals[0].disagreement > rec4.viewResiduals[1].disagreement);
+    assert.ok(rec4.viewResiduals[2].status === 'ok' && rec4.viewResiduals[3].status === 'ok');
+    assert.match(rec4.loopNote, /Ordered worst-first: right carries the largest residual/);
+  }
+});

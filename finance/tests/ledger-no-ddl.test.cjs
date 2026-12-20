@@ -19,7 +19,7 @@ test('no ledger module creates, alters or drops a table; the manifest declares t
       assert.doesNotMatch(text, /runRuntimeSchemaBootstrap|ensureFinanceSchema|buildOwnerRlsPolicyStatements/, `${file.join('/')} does not bootstrap a schema at run time`);
     }
   }
-  assert.deepEqual(declaredMigrations(), ['migrations/001-finance-stores.sql', 'migrations/002-finance-analysis.sql', 'migrations/003-ledger.sql', 'migrations/004-day.sql', 'migrations/005-mail.sql', 'migrations/006-recurring.sql', 'migrations/007-finance-projects.sql']);
+  assert.deepEqual(declaredMigrations(), ['migrations/001-finance-stores.sql', 'migrations/002-finance-analysis.sql', 'migrations/003-ledger.sql', 'migrations/004-day.sql', 'migrations/005-mail.sql', 'migrations/006-recurring.sql', 'migrations/007-finance-projects.sql', 'migrations/008-finance-net-worth-history.sql']);
 });
 
 test('migration 003 is plain: one text key and an owner on every table, nothing the kernel would have to load a table for', () => {

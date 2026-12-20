@@ -131,11 +131,11 @@ test('overview and home-summary enforce 401 when unauthenticated and return boun
     for (const ep of ['/api/futures-research/overview', '/api/futures-research/home-summary', '/api/futures-research/app']) {
       const unauth = await fetch(base + ep);
       assert.equal(unauth.status, 401, `${ep} rejects unauthenticated request`);
-      assert.equal(unauth.headers.get('cache-control'), 'no-store');
+      assert.equal(unauth.headers.get('cache-control'), 'private, no-store');
     }
     const ovRes = await fetch(base + '/api/futures-research/overview', { headers: { 'x-test-sub': 'alice' } });
     assert.equal(ovRes.status, 200);
-    assert.equal(ovRes.headers.get('cache-control'), 'no-store');
+    assert.equal(ovRes.headers.get('cache-control'), 'private, no-store');
     const ov = await ovRes.json();
     assert.equal(ov.executionAuthorized, false);
     assert.equal(ov.counts.total, 2, 'foreign ticketType is excluded');
@@ -143,7 +143,7 @@ test('overview and home-summary enforce 401 when unauthenticated and return boun
 
     const sumRes = await fetch(base + '/api/futures-research/home-summary', { headers: { 'x-test-sub': 'alice' } });
     assert.equal(sumRes.status, 200);
-    assert.equal(sumRes.headers.get('cache-control'), 'no-store');
+    assert.equal(sumRes.headers.get('cache-control'), 'private, no-store');
     const sum = await sumRes.json();
     assert.equal(sum.partial, false);
     assert.ok(Array.isArray(sum.tiles) && sum.tiles.length > 0 && sum.tiles.length <= 4);

@@ -464,6 +464,275 @@
       });
     }
     wireDepthUpload(app);
+    wireHandoffProvenance(app);
+    wirePrintPrep(app);
+    wireMeasurementConfidence(app);
+    wireJobCatalogExport(app);
+  }
+
+  function renderCatalogChips(host, s) {
+    if (!host) return;
+    host.replaceChildren();
+    const specs = [
+      `${s.reconstructedCount} reconstructed`,
+      `${s.printableCount} printable`,
+      `${s.reviewRequiredCount} review`,
+      `${s.totalTriangles} triangles`,
+    ];
+    for (const label of specs) {
+      const chip = document.createElement('span');
+      chip.className = 'catalog-chip';
+      chip.textContent = label;
+      host.appendChild(chip);
+    }
+  }
+
+  function buildCatalogQuery(controls) {
+    const parts = [];
+    if (controls.stateSel && controls.stateSel.value) parts.push('state=' + encodeURIComponent(controls.stateSel.value));
+    if (controls.sourceSel && controls.sourceSel.value) parts.push('sourceKind=' + encodeURIComponent(controls.sourceSel.value));
+    if (controls.sortSel && controls.sortSel.value && controls.sortSel.value !== 'updated_desc') parts.push('sort=' + encodeURIComponent(controls.sortSel.value));
+    if (controls.printableBox && controls.printableBox.checked) parts.push('printableOnly=true');
+    if (controls.input.value.trim()) parts.push('q=' + encodeURIComponent(controls.input.value.trim()));
+    return parts.length ? '&' + parts.join('&') : '';
+  }
+
+  function wireJobCatalogExport(app) {
+    const openBtn = $('open-catalog-export'), sheet = $('catalog-sheet');
+    const controls = {
+      input: $('job-filter-q'), stateSel: $('job-filter-state'),
+      sourceSel: $('job-filter-source'), sortSel: $('job-filter-sort'), printableBox: $('job-filter-printable'),
+    };
+    const summary = $('catalog-summary'), chips = $('catalog-chips');
+    const csvLink = $('export-jobs-csv'), jsonLink = $('export-jobs-json');
+    if (!sheet || !controls.input) return;
+    const syncLinks = () => {
+      const qs = buildCatalogQuery(controls);
+      if (csvLink) csvLink.setAttribute('href', '/api/scan-to-print/exports/jobs?format=csv' + qs);
+      if (jsonLink) jsonLink.setAttribute('href', '/api/scan-to-print/exports/jobs?format=json' + qs);
+      return qs;
+    };
+    const refreshSummary = async () => {
+      const qs = syncLinks();
+      if (!summary || !app || !app.api) return;
+      try {
+        const s = await app.api('/summary' + (qs ? '?' + qs.slice(1) : ''));
+        summary.textContent = `${s.totalJobs} objects · ${s.reconstructedCount} reconstructed · ${s.printableCount} printable · ${s.reviewRequiredCount} review required · ${s.totalTriangles} triangles`;
+        renderCatalogChips(chips, s);
+      } catch (_err) {
+        summary.textContent = 'Summary unavailable right now.';
+        if (chips) chips.replaceChildren();
+      }
+    };
+    if (openBtn) {
+      openBtn.addEventListener('click', () => {
+        const menu = $('object-menu-items');
+        if (menu && typeof menu.hidePopover === 'function') { try { menu.hidePopover(); } catch (_e) {} }
+        if (typeof sheet.showModal === 'function') sheet.showModal();
+        else sheet.setAttribute('open', '');
+        void refreshSummary();
+      });
+    }
+    sheet.addEventListener('click', (ev) => {
+      if (ev.target === sheet || (ev.target && ev.target.closest && ev.target.closest('[data-stp-close]'))) sheet.close();
+    });
+    controls.input.addEventListener('input', () => { void refreshSummary(); });
+    for (const ctrl of [controls.stateSel, controls.sourceSel, controls.sortSel, controls.printableBox]) {
+      if (ctrl) ctrl.addEventListener('change', () => { void refreshSummary(); });
+    }
+    syncLinks();
+  }
+
+  function fmtDimTriplet(obj) {
+    if (!obj || typeof obj !== 'object') return 'n/a';
+    const x = Number(obj.xMm ?? obj.x), y = Number(obj.yMm ?? obj.y), z = Number(obj.zMm ?? obj.z);
+    if (![x, y, z].every(Number.isFinite)) return 'n/a';
+    return `${x.toFixed(1)} × ${y.toFixed(1)} × ${z.toFixed(1)} mm`;
+  }
+
+  function renderHandoffProvenance(box, items) {
+    box.replaceChildren();
+    if (!items.length) { box.hidden = true; return; }
+    const prov = items[0].provenance;
+    const kinds = items.map((it) => it.name.split('.').slice(1).join('.').toUpperCase()).join(' · ');
+    const head = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = `Studio handoff provenance · rev ${prov.revisionTag} · units: ${prov.units}`;
+    head.appendChild(title);
+    const meta = document.createElement('div');
+    meta.textContent = `Outputs: ${kinds} · Nominal: ${fmtDimTriplet(prov.nominalMm)} · Actual mesh: ${fmtDimTriplet(prov.actualMeshMm)}`;
+    const note = document.createElement('div');
+    note.className = 'muted';
+    note.textContent = prov.requiresReview
+      ? 'Review required: requested and actual mesh bounds disagree (not a manufacturing accuracy claim).'
+      : 'Current revision verified (not a manufacturing accuracy claim); changed or expired handoffs are refused.';
+    box.append(head, meta, note);
+    box.hidden = false;
+  }
+
+  function wireHandoffProvenance(app) {
+    const box = $('handoff-provenance');
+    const trigger = $('tool-export');
+    if (!box || !trigger) return;
+    trigger.addEventListener('click', () => {
+      const job = app.getJob ? app.getJob() : null;
+      if (!job) { box.hidden = true; return; }
+      app.api('/artifacts').then((out) => {
+        const mine = (out && Array.isArray(out.items) ? out.items : []).filter((it) => it.provenance && it.provenance.jobId === job.job_id);
+        renderHandoffProvenance(box, mine);
+      }).catch(() => { box.hidden = true; });
+    });
+  }
+
+  function applyPrintPrepUi(data) {
+    const p = data && data.profile;
+    if (!p) return;
+    $('prep-material').value = p.material;
+    $('prep-layer').value = String(p.layerHeightMm);
+    $('prep-infill').value = String(p.infillPct);
+    $('prep-walls').value = String(p.wallLoops);
+    $('prep-nozzle-temp').value = String(p.nozzleTempC);
+    $('prep-bed-temp').value = String(p.bedTempC);
+    $('prep-supports').checked = Boolean(p.supports);
+    $('prep-brim').checked = Boolean(p.brim);
+    const b = data.binding || {};
+    const g = data.gcode || {};
+    const est = data.estimate && data.estimate.filamentGrams !== null ? ` · est. ${data.estimate.filamentGrams} g (mesh)` : '';
+    const gcodeState = g.stale ? ' · G-code stale (re-slice required)' : g.matchesCurrent ? ' · G-code bound' : ' · G-code sliced on send';
+    const note = $('prep-binding');
+    note.textContent = `geometry rev ${b.geometryRevisionTag} · profile ${b.profileHash} · binding ${b.sliceBindingTag}${est}${gcodeState} · confirm required`;
+    note.dataset.sliceBinding = b.sliceBindingTag || '';
+  }
+
+  function wirePrintPrep(app) {
+    const panel = $('print-prep-panel'), saveBtn = $('prep-save'), matSel = $('prep-material'), printStep = $('print-step');
+    if (!panel || !saveBtn || !matSel || !printStep) return;
+    let presets = [], lastJobId = null;
+    const loadPrep = async () => {
+      const job = app.getJob ? app.getJob() : null;
+      if (!job) return;
+      try {
+        const data = await app.api('/jobs/' + job.job_id + '/print-prep');
+        presets = Array.isArray(data.presets) ? data.presets : [];
+        lastJobId = job.job_id;
+        applyPrintPrepUi(data);
+      } catch (_err) { /* keep panel quiet if job is unbuilt */ }
+    };
+    matSel.addEventListener('change', () => {
+      const found = presets.find((p) => p.id === matSel.value);
+      if (!found || !found.defaults) return;
+      const d = found.defaults;
+      $('prep-layer').value = String(d.layerHeightMm);
+      $('prep-infill').value = String(d.infillPct);
+      $('prep-walls').value = String(d.wallLoops);
+      $('prep-nozzle-temp').value = String(d.nozzleTempC);
+      $('prep-bed-temp').value = String(d.bedTempC);
+      $('prep-supports').checked = Boolean(d.supports);
+      $('prep-brim').checked = Boolean(d.brim);
+    });
+    saveBtn.addEventListener('click', async () => {
+      const job = app.getJob ? app.getJob() : null;
+      if (!job) { app.toast('Open a reconstructed object first.', 'error'); return; }
+      saveBtn.disabled = true;
+      try {
+        const body = {
+          material: matSel.value,
+          layerHeightMm: Number($('prep-layer').value),
+          infillPct: Number($('prep-infill').value),
+          wallLoops: Number($('prep-walls').value),
+          nozzleTempC: Number($('prep-nozzle-temp').value),
+          bedTempC: Number($('prep-bed-temp').value),
+          supports: $('prep-supports').checked,
+          brim: $('prep-brim').checked,
+        };
+        const out = await app.api('/jobs/' + job.job_id + '/print-prep', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        applyPrintPrepUi(out);
+        app.toast('Print profile saved and bound to current geometry revision.', 'ok');
+      } catch (e) {
+        app.toast(e.message || 'Could not save print profile.', 'error');
+      } finally { saveBtn.disabled = false; }
+    });
+    const observer = new MutationObserver(() => {
+      const job = app.getJob ? app.getJob() : null;
+      if (!printStep.hidden && job && job.job_id !== lastJobId) void loadPrep();
+    });
+    observer.observe(printStep, { attributes: true, attributeFilter: ['hidden'] });
+    const toolPrint = $('tool-print');
+    if (toolPrint) toolPrint.addEventListener('click', () => { void loadPrep(); });
+    window.ScanToPrintPrep = { refresh: loadPrep };
+  }
+
+  function renderConfidencePanel(box, conf) {
+    box.replaceChildren();
+    if (!conf || typeof conf !== 'object') { box.hidden = true; return; }
+    box.className = 'reconcile-card' + (conf.requiresReview ? ' review-needed' : '');
+    const head = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = `Measurement confidence: ${conf.level} · coverage ${conf.coverage.coveragePct}%`;
+    head.appendChild(title);
+    const meta = document.createElement('div');
+    meta.className = 'small';
+    const unseen = conf.coverage.unseenViews.length ? conf.coverage.unseenViews.join(', ') : 'none (all 6 faces covered)';
+    meta.textContent = `Observed views: ${conf.coverage.viewsObserved.join(', ') || conf.coverage.lane} · Unseen views: ${unseen} · Worst scale residual: ${conf.scale.worstResidualPct.toFixed(1)}% · Quantization: ±${conf.uncertainty.quantizationBandMm.toFixed(2)} mm`;
+    const list = document.createElement('ul');
+    list.className = 'limits small';
+    for (const line of conf.coverage.unseenDetails || []) {
+      const li = document.createElement('li');
+      li.textContent = line;
+      list.appendChild(li);
+    }
+    const note = document.createElement('p');
+    note.className = 'small muted';
+    note.style.margin = '0';
+    note.textContent = `${conf.uncertainty.note} Not a manufacturing accuracy claim.`;
+    box.append(head, meta, list, note);
+    box.dataset.confidenceLevel = conf.level;
+    box.hidden = false;
+  }
+
+  function wireMeasurementConfidence(app) {
+    const box = $('confidence-panel'), reportEl = $('report');
+    if (!box || !reportEl) return;
+    const sync = () => {
+      const job = app.getJob ? app.getJob() : null;
+      renderConfidencePanel(box, job && job.report ? job.report.confidence : null);
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(reportEl, { childList: true, subtree: true });
+    sync();
+  }
+
+  function appendPerspectiveFields(form) {
+    const fx = Number($('depth-fx').value), fy = Number($('depth-fy').value);
+    const posX = Number($('depth-pos-x').value), posY = Number($('depth-pos-y').value), posZ = Number($('depth-pos-z').value);
+    const pitch = Number($('depth-pitch').value), yaw = Number($('depth-yaw').value), roll = Number($('depth-roll').value);
+    const maxLean = Number($('depth-max-lean').value);
+    if (!Number.isFinite(fx) || fx <= 0 || !Number.isFinite(fy) || fy <= 0) throw new Error('Focal lengths fx and fy must be positive numbers.');
+    if (![posX, posY, posZ].every(Number.isFinite)) throw new Error('Camera position X, Y, Z (mm) must be finite numbers.');
+    if (![pitch, yaw, roll].every(Number.isFinite)) throw new Error('Camera pitch, yaw and roll angles must be finite numbers.');
+    if (!Number.isFinite(maxLean) || maxLean < 0 || maxLean > 89) throw new Error('Max lean angle must be between 0 and 89 degrees.');
+    form.append('depthKind', $('depth-kind') ? $('depth-kind').value : 'z');
+    form.append('fx', String(fx));
+    form.append('fy', String(fy));
+    form.append('posX', String(posX));
+    form.append('posY', String(posY));
+    form.append('posZ', String(posZ));
+    form.append('pitchDeg', String(pitch));
+    form.append('yawDeg', String(yaw));
+    form.append('rollDeg', String(roll));
+    form.append('maxLeanDeg', String(maxLean));
+    const twRaw = $('depth-target-width') ? $('depth-target-width').value.trim() : '';
+    const thRaw = $('depth-target-height') ? $('depth-target-height').value.trim() : '';
+    if (twRaw || thRaw) {
+      const tw = Number(twRaw), th = Number(thRaw);
+      if (!Number.isInteger(tw) || tw <= 0 || !Number.isInteger(th) || th <= 0) throw new Error('Target width and height must be positive integers.');
+      form.append('targetWidth', String(tw));
+      form.append('targetHeight', String(th));
+    }
   }
 
   function buildDepthForm(file, maxBytes) {
@@ -472,21 +741,25 @@
       throw new Error(`${file.name} exceeds the ${(maxBytes / (1024 * 1024)).toFixed(1)} MiB depth upload limit.`);
     }
     const format = $('depth-format').value;
+    const projection = $('depth-projection') ? $('depth-projection').value : 'orthographic';
     const mmPerPx = Number($('depth-mm-per-px').value);
-    const planeMm = Number($('depth-plane-mm').value);
+    const planeRaw = $('depth-plane-mm').value.trim();
+    const planeMm = Number(planeRaw);
     const depthScale = Number($('depth-scale').value);
     const uCenterPx = Number($('depth-u-center').value);
     const vCenterPx = Number($('depth-v-center').value);
     if (!Number.isFinite(mmPerPx) || mmPerPx <= 0) throw new Error('mm / px must be a positive number.');
-    if (!Number.isFinite(planeMm)) throw new Error('Plane (mm) must be a finite number.');
+    if (projection === 'orthographic' && (!planeRaw || !Number.isFinite(planeMm))) throw new Error('Plane (mm) must be a finite number.');
+    if (planeRaw && !Number.isFinite(planeMm)) throw new Error('Plane (mm) must be a finite number.');
     if (!Number.isFinite(depthScale) || depthScale <= 0) throw new Error('Depth scale must be positive.');
     if (!Number.isFinite(uCenterPx) || !Number.isFinite(vCenterPx)) throw new Error('U and V centre pixels must be finite.');
     const form = new FormData();
     form.append('depth', file, file.name);
     form.append('format', format);
+    form.append('projection', projection);
     form.append('view', $('depth-view').value);
     form.append('mmPerPx', String(mmPerPx));
-    form.append('planeMm', String(planeMm));
+    if (planeRaw) form.append('planeMm', String(planeMm));
     form.append('depthScale', String(depthScale));
     form.append('uCenterPx', String(uCenterPx));
     form.append('vCenterPx', String(vCenterPx));
@@ -498,15 +771,18 @@
       form.append('width', String(w));
       form.append('height', String(h));
     }
+    if (projection === 'perspective') appendPerspectiveFields(form);
     return form;
   }
 
   function wireDepthUpload(app) {
-    const btn = $('upload-depth'), fmtSel = $('depth-format'), fileInput = $('depth-file'), note = $('depth-note');
+    const btn = $('upload-depth'), fmtSel = $('depth-format'), projSel = $('depth-projection'), fileInput = $('depth-file'), note = $('depth-note');
     if (!btn || !fmtSel || !fileInput) return;
     const syncRaw = () => { if ($('depth-raw-dims')) $('depth-raw-dims').hidden = fmtSel.value !== 'f32le'; };
+    const syncProj = () => { if ($('depth-perspective-fields')) $('depth-perspective-fields').hidden = !projSel || projSel.value !== 'perspective'; };
     fmtSel.addEventListener('change', syncRaw);
-    syncRaw();
+    if (projSel) projSel.addEventListener('change', syncProj);
+    syncRaw(); syncProj();
     btn.addEventListener('click', async () => {
       const job = app.getJob();
       if (!job) { app.toast('Open or create a scan object first.', 'error'); return; }
@@ -522,7 +798,9 @@
         const out = await app.api('/jobs/' + job.job_id + '/depth', { method: 'POST', body: form });
         fileInput.value = '';
         await app.reloadJob();
-        const msg = 'Depth refinement finished (' + out.report.triangleCount + ' facets, lane: ' + out.report.lane + ').';
+        const rep = out.reprojection && out.reprojection.stats;
+        const repNote = rep ? `, reprojected ${rep.view}: ${rep.landed} landed, ${rep.leanDropped} lean-dropped` : '';
+        const msg = 'Depth refinement finished (' + out.report.triangleCount + ' facets, lane: ' + out.report.lane + repNote + ').';
         if (note) note.textContent = msg;
         app.toast(msg, 'ok');
       } catch (e) {

@@ -1,0 +1,73 @@
+version: 1
+resources:
+  ledger:
+    scopes: [own]
+permissions:
+  app.open:
+    resource: ledger
+    effect: read
+    minimumTier: viewer
+  ledger.read:
+    resource: ledger
+    effect: read
+    minimumTier: viewer
+  ledger.export:
+    resource: ledger
+    effect: read
+    minimumTier: viewer
+  ledger.write:
+    resource: ledger
+    effect: write
+    minimumTier: editor
+  ledger.close:
+    resource: ledger
+    effect: write
+    minimumTier: editor
+roles:
+  administrator:
+    tier: editor
+    grants:
+      - { permission: app.open, scope: own }
+      - { permission: ledger.read, scope: own }
+      - { permission: ledger.export, scope: own }
+      - { permission: ledger.write, scope: own }
+      - { permission: ledger.close, scope: own }
+  bookkeeper:
+    tier: editor
+    grants:
+      - { permission: app.open, scope: own }
+      - { permission: ledger.read, scope: own }
+      - { permission: ledger.export, scope: own }
+      - { permission: ledger.write, scope: own }
+  accountant-viewer:
+    tier: viewer
+    grants:
+      - { permission: app.open, scope: own }
+      - { permission: ledger.read, scope: own }
+      - { permission: ledger.export, scope: own }
+bindings:
+  http:
+    - { id: app-page, method: GET, path: /, allOf: [app.open] }
+    - { id: app-asset, method: GET, path: /ui/:file, allOf: [app.open] }
+    - { id: books-list, method: GET, path: /books, allOf: [ledger.read] }
+    - { id: books-create, method: POST, path: /books, allOf: [ledger.write] }
+    - { id: books-setup, method: GET, path: /books/:id/setup, allOf: [ledger.read] }
+    - { id: entries-list, method: GET, path: /books/:id/entries, allOf: [ledger.read] }
+    - { id: entries-post, method: POST, path: /books/:id/entries, allOf: [ledger.write] }
+    - { id: events-post, method: POST, path: /books/:id/events, allOf: [ledger.write] }
+    - { id: entries-reverse, method: POST, path: /books/:id/entries/:entryId/reverse, allOf: [ledger.write] }
+    - { id: reconcile-import, method: POST, path: /books/:id/reconcile/import, allOf: [ledger.write] }
+    - { id: periods-list, method: GET, path: /books/:id/periods, allOf: [ledger.read] }
+    - { id: period-status, method: POST, path: /books/:id/periods/:key, allOf: [ledger.close] }
+    - { id: reports-read, method: GET, path: /books/:id/reports/:report, allOf: [ledger.read] }
+    - { id: journal-export, method: GET, path: /books/:id/export/journal.csv, allOf: [ledger.export] }
+    - { id: trial-balance-export, method: GET, path: /books/:id/export/trial-balance.csv, allOf: [ledger.export] }
+    - { id: pnl-export, method: GET, path: /books/:id/export/pnl.csv, allOf: [ledger.export] }
+    - { id: balance-sheet-export, method: GET, path: /books/:id/export/balance-sheet.csv, allOf: [ledger.export] }
+    - { id: schedule-c-export, method: GET, path: /books/:id/export/schedule-c.csv, allOf: [ledger.export] }
+    - { id: general-ledger-export, method: GET, path: /books/:id/export/general-ledger.csv, allOf: [ledger.export] }
+    - { id: form-1099-nec-export, method: GET, path: /books/:id/export/1099-nec.csv, allOf: [ledger.export] }
+    - { id: ar-aging-export-csv, method: GET, path: /books/:id/export/ar-aging.csv, allOf: [ledger.export] }
+    - { id: ar-aging-export-csv-head, method: HEAD, path: /books/:id/export/ar-aging.csv, allOf: [ledger.export] }
+    - { id: ar-aging-export-json, method: GET, path: /books/:id/export/ar-aging.json, allOf: [ledger.export] }
+    - { id: ar-aging-export-json-head, method: HEAD, path: /books/:id/export/ar-aging.json, allOf: [ledger.export] }

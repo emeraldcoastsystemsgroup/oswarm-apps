@@ -227,6 +227,21 @@
     } catch (_) { return true; }
   }
 
+  /** @description Stamp or clear the host single-assistant mark (`data-ef-concierge`) for a dedicated Career frame. */
+  function markDedicatedConcierge(pdoc, active) {
+    var rootEl = pdoc && pdoc.documentElement;
+    if (!rootEl || !rootEl.setAttribute) return;
+    if (active) {
+      rootEl.setAttribute('data-career-concierge-host', '');
+      if (!rootEl.hasAttribute || !rootEl.hasAttribute('data-ef-concierge')) rootEl.setAttribute('data-ef-concierge', 'closed');
+      return;
+    }
+    if (rootEl.hasAttribute && rootEl.hasAttribute('data-career-concierge-host')) {
+      rootEl.removeAttribute('data-career-concierge-host');
+      rootEl.removeAttribute('data-ef-concierge');
+    }
+  }
+
   /** @description Clear Career host dedication and inset properties when the parent leaves Career. */
   function clearDedicatedHost(pdoc) {
     var rootEl = pdoc && pdoc.documentElement;
@@ -238,6 +253,7 @@
       rootEl.style.removeProperty('--oshal-app-bottom-inset');
       rootEl.removeAttribute('data-career-inset');
     }
+    markDedicatedConcierge(pdoc, false);
   }
 
   /** @description Synchronously stamp or clear `data-career-dedicated` on parent iframes using only `pwin` references. */
@@ -249,10 +265,12 @@
       var isNative = Boolean(nativeFrame);
       if (!parentDedicatedApp(pwin, isNative)) { clearDedicatedHost(pdoc); return; }
       var frames = isNative ? [nativeFrame] : (pdoc.querySelectorAll ? Array.prototype.slice.call(pdoc.querySelectorAll('.tool-view-container > iframe')) : []);
+      var active = false;
       for (var i = 0; i < frames.length; i++) {
-        if (isCareerIframeSrc(frames[i], isNative)) frames[i].setAttribute('data-career-dedicated', '');
+        if (isCareerIframeSrc(frames[i], isNative)) { frames[i].setAttribute('data-career-dedicated', ''); active = true; }
         else frames[i].removeAttribute('data-career-dedicated');
       }
+      markDedicatedConcierge(pdoc, active);
     } catch (_) { /* host unreadable */ }
   }
 
@@ -265,6 +283,7 @@
     }
     var observer = new pwin.MutationObserver(function () { syncDedicatedHost(pwin); });
     observer.observe(pwin.document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'id', 'data-app-focus'] });
+    if (pwin.document.documentElement) observer.observe(pwin.document.documentElement, { attributes: true, attributeFilter: ['data-ef-concierge'] });
     pwin.__careerDedicatedObserver = observer;
     pwin.__careerDedicatedObserverRealm = (pwin === root && forceHost) ? 'host' : 'child';
     syncDedicatedHost(pwin);
@@ -399,6 +418,7 @@
       try {
         var host = w.parent.document;
         w.frameElement.setAttribute('data-career-dedicated', '');
+        markDedicatedConcierge(host, true);
         host.title = BRAND;
         if (!host.getElementById(HOST_STYLE_ID) && host.head) {
           var style = host.createElement('style');
@@ -541,9 +561,11 @@
       try {
         var pwin = w.parent, host = pwin.document.documentElement, isNative = Boolean(w.frameElement && w.frameElement.id === 'active-app-frame');
         if (!parentDedicatedApp(pwin, isNative) || !isCareerIframeSrc(w.frameElement, isNative)) {
-          w.frameElement?.removeAttribute('data-career-dedicated');
+          clearDedicatedHost(pwin.document);
+        } else if (host.hasAttribute('data-career-inset')) {
+          host.style.removeProperty('--oshal-app-bottom-inset');
+          host.removeAttribute('data-career-inset');
         }
-        if (host.hasAttribute('data-career-inset')) { host.style.removeProperty('--oshal-app-bottom-inset'); host.removeAttribute('data-career-inset'); }
       } catch (_) { /* nothing was set */ }
     }
     /** @description One open menu at a time; a tap outside or Escape closes it; a frame link opens through open(). */

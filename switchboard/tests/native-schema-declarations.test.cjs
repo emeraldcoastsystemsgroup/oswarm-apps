@@ -138,10 +138,11 @@ test('the calendar and workspace migrations match the final shape the runtime bo
   const declared = migrationTables();
   const runtime = new Map([
     ...runtimeShape(await runtimeStatements('switchboard-calendar-routes.js', 'ensureScheduledPostsSchema')),
+    ...runtimeShape(await runtimeStatements('switchboard-publish-policy.js', 'ensurePublishPolicySchema')),
     ...runtimeShape(await runtimeStatements('switchboard-routes.js', 'ensureWorkspaceSchema')),
   ]);
   assert.deepEqual([...runtime.keys()].sort(),
-    ['oshal_switchboard_scheduled_posts', 'oshal_switchboard_workspace_accounts', 'oshal_switchboard_workspaces']);
+    ['oshal_switchboard_post_approvals', 'oshal_switchboard_publish_policy', 'oshal_switchboard_scheduled_posts', 'oshal_switchboard_workspace_accounts', 'oshal_switchboard_workspaces']);
   for (const [name, shape] of runtime) {
     const migrated = declared.get(name);
     assert.ok(migrated, `${name} has a declared migration`);

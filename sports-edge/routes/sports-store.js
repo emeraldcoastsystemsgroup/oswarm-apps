@@ -286,10 +286,15 @@ async function gradePrediction(pool, id, grade, settle) {
  * @returns Settled rows, newest first.
  */
 async function gradedRows(pool, limit = 5000) {
-    const r = await pool.query(`SELECT strategy, won, brier, market_brier, clv, pnl_units FROM sports_predictions
+    const r = await pool.query(`SELECT strategy, league, market, model_prob, market_prob, won, brier, market_brier, clv, pnl_units FROM sports_predictions
      WHERE settled = TRUE ORDER BY graded_at DESC LIMIT $1`, [limit]);
     return r.rows.map((x) => ({
-        strategy: x.strategy, won: Boolean(x.won),
+        strategy: x.strategy,
+        league: x.league ? x.league : undefined,
+        market: x.market === 'moneyline' || x.market === 'spread' ? x.market : undefined,
+        modelProb: x.model_prob === null || x.model_prob === undefined ? undefined : Number(x.model_prob),
+        marketProb: x.market_prob === null || x.market_prob === undefined ? undefined : Number(x.market_prob),
+        won: Boolean(x.won),
         brier: Number(x.brier), marketBrier: Number(x.market_brier),
         clv: x.clv === null ? null : Number(x.clv), pnlUnits: Number(x.pnl_units || 0),
     }));
@@ -340,4 +345,3 @@ async function recordWorldPull(pool, subject, result) {
        last_fetched = EXCLUDED.last_fetched, last_new = EXCLUDED.last_new,
        last_error = EXCLUDED.last_error`, [subject.entity, subject.label, subject.kind, result.fetched, result.newItems, result.error || null]);
 }
-//# sourceMappingURL=sports-store.js.map

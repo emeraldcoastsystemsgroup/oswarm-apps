@@ -13,6 +13,8 @@ const export_obj_1 = require("./geometry/export-obj");
 const occupancy_grid_1 = require("./grid/occupancy-grid");
 const views_1 = require("./grid/views");
 const silhouette_carver_1 = require("./grid/silhouette-carver");
+const reconciliation_1 = require("./grid/reconciliation");
+const measurement_confidence_1 = require("./grid/measurement-confidence");
 const depth_carver_1 = require("./grid/depth-carver");
 const print_checks_1 = require("./grid/print-checks");
 const surface_nets_1 = require("./mesh/surface-nets");
@@ -63,8 +65,30 @@ function finishFromGrid(grid, sizeMm, meta, options = {}) {
     const mesh = (0, surface_nets_1.surfaceNets)(grid, { smoothIterations });
     const validation = (0, mesh_validate_1.validateMesh)(mesh);
     const bounds = (0, occupancy_grid_1.solidBounds)(grid) ?? { min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 0, z: 0 } };
+    const meshBoundsMm = mesh.vertices.length ? (0, mesh_metrics_1.meshBounds)(mesh) : bounds;
+    const reconciliation = (0, reconciliation_1.buildReconciliation)({
+        sizeMm,
+        boundsMm: meshBoundsMm,
+        sources: meta.sources,
+        voxelMm: grid.voxelMm,
+        knownDimensions: meta.knownDimensions,
+        residuals: meta.residuals,
+    });
+    const confidence = (0, measurement_confidence_1.buildMeasurementConfidence)({
+        lane: meta.lane,
+        viewsUsed: meta.viewsUsed,
+        depthViews: meta.depthViews,
+        sources: meta.sources,
+        voxelMm: grid.voxelMm,
+        smoothIterations,
+        reconciliation,
+        sealedBase: meta.sealedBase,
+        mirrored: Boolean(meta.mirrored),
+    });
     const projections = Object.fromEntries(views_1.VIEW_NAMES.map((v) => [v, (0, occupancy_grid_1.projectGrid)(grid, views_1.VIEW_FRAMES[v])]));
     const warnings = [...meta.warnings];
+    if (reconciliation.requiresReview)
+        warnings.push(reconciliation.summary);
     if (meta.sealedBase)
         warnings.push('The underside was not scanned: the lowest layer was capped on the assertion that the object rests on a flat plane, so the base face is an assumption and not a measurement.');
     if (meta.mirrored)
@@ -77,12 +101,14 @@ function finishFromGrid(grid, sizeMm, meta, options = {}) {
         lane: meta.lane, partName: options.partName ?? 'part', generatedAt: options.generatedAt ?? new Date().toISOString(),
         sizeMm, dimensionSources: meta.sources, voxelMm: grid.voxelMm, gridDims: { nx: grid.nx, ny: grid.ny, nz: grid.nz },
         solidVoxels, gridVolumeMm3: (0, occupancy_grid_1.solidVolumeMm3)(grid), meshVolumeMm3: (0, mesh_metrics_1.meshVolume)(mesh), surfaceAreaMm2: (0, mesh_metrics_1.meshSurfaceArea)(mesh),
-        boundsMm: mesh.vertices.length ? (0, mesh_metrics_1.meshBounds)(mesh) : bounds, triangleCount: mesh.triangles.length, vertexCount: mesh.vertices.length,
+        boundsMm: meshBoundsMm, triangleCount: mesh.triangles.length, vertexCount: mesh.vertices.length,
         validation, printable: validation.watertight && validation.consistentWinding && validation.outwardFacing && validation.degenerate === 0,
         printChecks, viewsUsed: meta.viewsUsed, warnings, limitations: [...exports.LANE_LIMITATIONS[meta.lane]], method: meta.method,
         ...(meta.sealedBase === undefined ? {} : { sealedBase: meta.sealedBase }),
         ...(meta.mirrored === undefined ? {} : { mirrored: meta.mirrored }),
         ...(meta.depthViews === undefined ? {} : { depthViews: meta.depthViews }),
+        reconciliation,
+        confidence,
     };
     return { grid, mesh, report, projections };
 }
@@ -132,6 +158,7 @@ function reconstructFromSilhouettes(silhouettes, known, options = {}) {
     const hull = carvePhotoHull(silhouettes, known, options);
     return finishFromGrid(hull.grid, hull.registration.sizeMm, {
         lane: 'silhouettes', viewsUsed: hull.viewsUsed, sources: hull.registration.sources, warnings: hull.registration.warnings, mirrored: hull.mirrored, method: hull.method,
+        knownDimensions: known, residuals: hull.registration.residuals,
     }, options);
 }
 /** @description Refuse a range image whose sensor plane lies inside the part along its look axis. */
@@ -168,6 +195,7 @@ function reconstructHullWithDepth(silhouettes, known, maps, options = {}) {
     const viewsUsed = [...new Set([...hull.viewsUsed, ...depthViews])];
     return finishFromGrid(hull.grid, hull.registration.sizeMm, {
         lane: 'depth', viewsUsed, depthViews, sources: hull.registration.sources, mirrored: hull.mirrored,
+        knownDimensions: known, residuals: hull.registration.residuals,
         warnings: [...hull.registration.warnings, ...carved.filter((c) => c.carved === 0).map((c) => `${c.view} depth map carved nothing; check its plane and scale.`)],
         method: `${hull.method}, depth-carved from ${maps.length} range image${maps.length === 1 ? '' : 's'} (${depthViews.join(', ')})`,
     }, options);
@@ -199,10 +227,13 @@ function refineWithDepth(grid, sizeMm, sources, maps, priorWarnings, options = {
  */
 function exportArtifacts(result, drawingNumber) {
     const { report } = result;
+    const orderedNotes = report.reconciliation.requiresReview
+        ? [...report.warnings, ...report.printChecks.failures, ...report.limitations]
+        : [...report.limitations, ...report.warnings, ...report.printChecks.failures];
     const drawing = {
         partName: report.partName, drawingNumber, sizeMm: report.sizeMm, sources: report.dimensionSources, voxelMm: report.voxelMm,
         views: result.projections, method: report.method, volumeMm3: report.gridVolumeMm3, triangleCount: report.triangleCount,
-        printable: report.printable, generatedAt: report.generatedAt, notes: [...report.limitations, ...report.warnings, ...report.printChecks.failures],
+        printable: report.printable, generatedAt: report.generatedAt, notes: orderedNotes, reconciliation: report.reconciliation,
     };
     return { stl: (0, export_stl_1.toStlBinary)(result.mesh), obj: (0, export_obj_1.toObj)(result.mesh, report.partName), svg: (0, engineering_drawing_1.renderEngineeringDrawing)(drawing), report };
 }

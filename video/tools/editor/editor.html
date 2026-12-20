@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="graphite" data-ds-category="editor" data-ds-first-action="file:video">
+<html lang="en" data-theme="graphite" data-ds-category="editor" data-ds-first-action="file:video" data-ds-skin="pro">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,8 +9,9 @@
   <script src="/shared/ui/js/surface-theme.js"></script>
   <link rel="stylesheet" href="/shared/ui/css/editor-foundation.css">
   <link rel="stylesheet" href="/api/video/editor/assets/editor.css">
-</head>
+<link rel="stylesheet" href="/shared/ui/css/pro-suite.css"></head>
 <body>
+  <a class="video-skip-link" id="skipTimeline" href="#track">Skip to timeline</a>
   <header class="bar">
     <div class="identity"><span class="eyebrow">VIDEO STUDIO</span><h1>Video editor</h1></div>
     <label class="title-field"><span class="sr-only">Project name</span><input id="projectName" maxlength="160" value="Untitled video" autocomplete="off" disabled></label>
@@ -82,7 +83,7 @@
     </section>
     <section class="panel timeline" aria-labelledby="timelineHeading">
       <h2 id="timelineHeading">Timeline</h2>
-      <div id="track" class="track" role="listbox" aria-label="Segments in playback order"></div>
+      <div id="track" class="track" role="listbox" tabindex="-1" aria-label="Segments in playback order"></div>
       <label class="playhead"><span class="sr-only">Playhead in frames</span><input id="playhead" type="range" min="0" max="0" step="1" value="0"></label>
       <div id="titleTrack" class="title-track" aria-label="Titles on the timeline"></div>
     </section>
@@ -105,12 +106,18 @@
       </div>
       <h2 id="titlesHeading">Titles</h2>
       <form id="titleForm" class="title-form" aria-labelledby="titlesHeading">
+        <p id="titleEditBanner" class="title-edit-banner" role="status" hidden></p>
         <label>Text <input id="titleText" maxlength="120" required autocomplete="off"></label>
         <label>Seconds <input id="titleSeconds" type="number" min="0.1" max="60" step="0.1" value="2"></label>
         <label>Position <select id="titlePosition"><option value="bottom">Bottom</option><option value="center">Center</option><option value="top">Top</option></select></label>
         <label>Size <select id="titleSize"><option value="medium">Medium</option><option value="small">Small</option><option value="large">Large</option></select></label>
+        <label>Font <select id="titleFont"><option value="sans">Sans</option><option value="serif">Serif</option><option value="mono">Mono</option></select></label>
+        <label>Text colour <input id="titleColor" type="color" value="#ffffff"></label>
+        <label>Background <select id="titleBgMode"><option value="none">None</option><option value="color">Colour box</option></select></label>
+        <label id="titleBgColorWrap" hidden>Background colour <input id="titleBgColor" type="color" value="#000000"></label>
         <button id="addTitle" type="submit" disabled>Add title at playhead</button>
       </form>
+      <button id="cancelTitleEdit" type="button" class="cancel-title-edit" hidden>Cancel edit</button>
       <ul id="titles" class="list"></ul>
       <h2>Music</h2>
       <div class="row">
@@ -135,7 +142,7 @@
           <div class="row"><label>Linked audio track<select id="multiAudioTrack"></select></label><button id="multiExtractAudio" type="button">Extract linked audio</button><button id="multiUnlink" type="button">Unlink</button></div>
           <div class="row"><label>Keyframe property<select id="multiKeyProperty"><option value="x">X %</option><option value="y">Y %</option><option value="scale">Scale %</option><option value="opacity">Opacity %</option><option value="volume">Volume %</option></select></label><label>Clip-local frame<input id="multiKeyFrame" type="number" min="0" max="1799" value="0"></label><label>Value<input id="multiKeyValue" type="number" value="100"></label><label>Interpolation<select id="multiKeyInterpolation"><option value="linear">Linear</option><option value="hold">Hold</option></select></label><button id="multiAddKey" type="button">Set keyframe</button></div><ul id="multiKeys" class="list"></ul>
         </fieldset>
-        <div class="row"><label>Timed text<select id="multiTextKind"><option value="captions">Caption</option><option value="titles">Title</option></select></label><label>Text<input id="multiText" maxlength="240"></label><label>Start frame<input id="multiTextStart" type="number" min="0" value="0"></label><label>End frame<input id="multiTextEnd" type="number" min="1" value="30"></label><label>Position<select id="multiTextPosition"><option value="bottom">Bottom</option><option value="center">Center</option><option value="top">Top</option></select></label><label>Size<select id="multiTextSize"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></label><button id="multiAddText" data-multi-edit type="button">Add timed text</button></div><ul id="multiTextList" class="list"></ul>
+        <div class="row"><label>Timed text<select id="multiTextKind"><option value="captions">Caption</option><option value="titles">Title</option></select></label><label>Text<input id="multiText" maxlength="240"></label><label>Start frame<input id="multiTextStart" type="number" min="0" value="0"></label><label>End frame<input id="multiTextEnd" type="number" min="1" value="30"></label><label>Position<select id="multiTextPosition"><option value="bottom">Bottom</option><option value="center">Center</option><option value="top">Top</option></select></label><label>Size<select id="multiTextSize"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></label><label>Font<select id="multiTextFont"><option value="sans">Sans</option><option value="serif">Serif</option><option value="mono">Mono</option></select></label><label>Text colour<input id="multiTextColor" type="color" value="#ffffff"></label><label>Background<select id="multiTextBgMode"><option value="none">None</option><option value="color">Colour box</option></select></label><label id="multiTextBgColorWrap" hidden>Background colour<input id="multiTextBgColor" type="color" value="#000000"></label><button id="multiAddText" data-multi-edit type="button">Add timed text</button><button id="cancelMultiTextEdit" type="button" hidden>Cancel edit</button></div><ul id="multiTextList" class="list"></ul>
         <button id="multiShowWaveform" type="button">Measure source waveform</button><canvas id="multiWaveform" width="600" height="80" aria-label="Measured source waveform"></canvas><p id="multiWaveformStatus" role="status"></p>
       </div>
     </section>

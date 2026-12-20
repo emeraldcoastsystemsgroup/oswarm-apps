@@ -22,6 +22,91 @@
    +'.assist-run [data-captcha-tip]:hover::after,.assist-run [data-captcha-tip]:focus-visible::after{content:attr(data-captcha-tip);position:absolute;left:0;bottom:calc(100% + 8px);z-index:40;width:max-content;max-width:min(340px,84vw);padding:8px 11px;border-radius:10px;border:1px solid var(--ds-warn-ink,var(--status-warning,#d97706));background:var(--ds-surface,var(--panel,#0f172a));color:var(--ds-ink,var(--text,#f8fafc));font-size:12.5px;font-weight:600;line-height:17px;white-space:normal;text-align:left;box-shadow:0 10px 24px rgba(0,0,0,.32);pointer-events:none}';
   document.head.append(s);
  }
+ function ensureSeenStyles(){
+  if(typeof document==='undefined'||!document.head||document.getElementById('assistSeenStyle'))return;
+  const s=document.createElement('style');s.id='assistSeenStyle';
+  s.textContent='.assist-seen{margin:12px 0;padding:10px 12px;border:1px solid var(--ds-edge,var(--line,#d6dce5));border-radius:var(--ds-radius-m,10px);background:var(--ds-surface-2,var(--panel2,transparent));max-width:100%;box-sizing:border-box}'
+   +'.assist-seen>summary{display:flex;align-items:center;min-height:44px;cursor:pointer;font-weight:600}'
+   +'.assist-seen-body{display:grid;gap:6px;margin-top:6px;min-width:0}'
+   +'.assist-seen .seen-url{display:inline-flex;align-items:center;min-height:44px;max-width:100%;overflow-wrap:anywhere;word-break:break-word;color:var(--ds-accent-ink,var(--accent));font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}'
+   +'.assist-seen .seen-heading{margin:0;font-size:13.5px;overflow-wrap:anywhere}'
+   +'.assist-seen .seen-buttons{list-style:none;margin:2px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px}'
+   +'.assist-seen .seen-buttons li{padding:4px 9px;border:1px solid var(--ds-edge,var(--line,#d6dce5));border-radius:8px;background:var(--ds-surface,var(--panel));font-size:12.5px;line-height:1.35;max-width:100%;overflow-wrap:anywhere}'
+   +'.assist-seen .seen-buttons li[data-disabled="true"]{opacity:.72;border-style:dashed}';
+  document.head.append(s);
+ }
+ /** @description Strip query, fragment, and userinfo from an http(s) page address, bounded to 300 chars. Pure. */
+ function safeHttpUrl(raw){
+  if(typeof raw!=='string')return '';
+  const bare=raw.trim().split(/[?#]/)[0].trim();if(!bare)return '';
+  try{const u=new URL(bare);if(u.protocol!=='http:'&&u.protocol!=='https:')return '';return `${u.protocol}//${u.hostname.toLowerCase()}${u.port?':'+u.port:''}${u.pathname}`.slice(0,300);}
+  catch{return '';}
+ }
+ /** @description Normalize bounded WaitSeen object ({url, heading, buttons}) for safe display. Pure. */
+ function normalizeSeen(raw){
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
+  const url=safeHttpUrl(raw.url),heading=typeof raw.heading==='string'?raw.heading.replace(/\s+/g,' ').trim().slice(0,200):'';
+  const buttons=(Array.isArray(raw.buttons)?raw.buttons:[]).filter(b=>b&&typeof b==='object'&&!Array.isArray(b)).slice(0,50).map(b=>{
+   const label=typeof b.label==='string'?b.label.replace(/\s+/g,' ').trim().slice(0,120):'';
+   const auto=typeof b.auto==='string'?b.auto.replace(/\s+/g,' ').trim().slice(0,120):'';
+   if(!label&&!auto)return null;
+   return {label:label||auto,enabled:typeof b.enabled==='boolean'?b.enabled:null};
+  }).filter(Boolean);
+  return url||heading||buttons.length?{url,heading,buttons}:null;
+ }
+ function latestSeen(list,newestFirst=true){
+  if(!Array.isArray(list))return null;
+  let best=null,bestTime=-Infinity;
+  for(let i=0;i<list.length;i+=1){
+   const item=list[i],s=normalizeSeen(item?.seen);if(!s)continue;
+   const t=Date.parse(item?.at||'');
+   if(Number.isFinite(t)){if(!best||t>bestTime||(t===bestTime&&!newestFirst)){best=s;bestTime=t;}}
+   else if(!best||(!Number.isFinite(bestTime)&&!newestFirst)){best=s;}
+  }
+  return best;
+ }
+ /** @description Latest valid WaitSeen context carried on a run (live reason, live handBacks, or persisted lastSeen). Pure. */
+ function seenOf(run){
+  if(!run||typeof run!=='object')return null;
+  return normalizeSeen(run.live?.reason?.seen)||latestSeen(run.live?.handBacks,true)||normalizeSeen(run.lastSeen)||latestSeen(run.handBacks,false)||null;
+ }
+ /** @description Stable signature of a run's visible WaitSeen context so live polls only repaint when it changes. Pure. */
+ function seenKey(run){const s=seenOf(run);return s?JSON.stringify(s):'';}
+ function seenEl(tag,attrs,...children){
+  const node=document.createElement(tag);
+  if(attrs)for(const [k,v] of Object.entries(attrs)){
+   if(v===null||v===undefined||v===false)continue;
+   if(v===true)node.setAttribute(k,'');
+   else if(k==='className')node.className=v;
+   else node.setAttribute(k,String(v));
+  }
+  for(const child of children){
+   if(child===null||child===undefined||child===false)continue;
+   node.append(typeof child==='string'?document.createTextNode(child):child);
+  }
+  return node;
+ }
+ /** @description Mount pure zero-innerHTML WaitSeen page context into #assistSeenHost (clears host when absent). */
+ function mountSeen(run,host){
+  if(!host)return;
+  const seen=seenOf(run);
+  if(!seen){host.replaceChildren();return;}
+  ensureSeenStyles();
+  const body=seenEl('div',{className:'assist-seen-body'});
+  if(seen.url){
+   body.append(seenEl('a',{className:'seen-url',href:seen.url,target:'_blank',rel:'noopener noreferrer'},seen.url));
+  }
+  body.append(seenEl('p',{className:seen.heading?'seen-heading':'hint seen-heading'},seen.heading?`Heading: ${seen.heading}`:'No page heading shown'));
+  if(seen.buttons.length){
+   const ul=seenEl('ul',{className:'seen-buttons','aria-label':'Buttons and links on the page'});
+   for(const b of seen.buttons){
+    ul.append(seenEl('li',{'data-disabled':b.enabled===false?'true':null},b.enabled===false?`${b.label} (disabled)`:b.label));
+   }
+   body.append(seenEl('p',{className:'hint seen-heading'},'Buttons and links on the page:'),ul);
+  }
+  const details=seenEl('details',{className:'assist-seen',id:'assistSeen',open:true},seenEl('summary',null,'Page Career saw'),body);
+  host.replaceChildren(details);
+ }
  const btn=(text,action,primary=false,extra='')=>`<button type="button" class="btn${primary?' primary':''}" data-action="${action}"${extra}>${text}</button>`;
  const PLATFORMS={windows:'Windows',win32:'Windows',linux:'Linux',darwin:'Mac',macos:'Mac',mac:'Mac'};
  /** @description Formatted computer label including platform when known (delegates to CareerApplyReady.labelOf when loaded). @param {object} worker @returns {string} */
@@ -90,7 +175,10 @@
   * did not check the job is still open. @param {{run:string,said:string}|null} note What the approval answered, for which run.
   * @param {object|null} run The run shown. @returns {string} Markup, or ''.
   */
- function unread(note,run){return note&&run&&note.run===run.id&&note.said?`<p class="hint" id="assistPosting" role="status">${esc(note.said)}</p>`:'';}
+ function unread(note,run){
+  const said=note&&run&&note.run===run.id&&note.said?note.said:(typeof run?.postingNote==='string'&&run.postingNote?run.postingNote:'');
+  return said?`<p class="hint" id="assistPosting" role="status">${esc(said)}</p>`:'';
+ }
  /** @description A recorded date as words: 2019-04 is Apr 2019, a year stays a year. @param {string|null} value @returns {string} */
  function date(value){const found=/^(\d{4})(?:-(\d{2}))?$/.exec(String(value||''));return found?(found[2]?MONTHS[Number(found[2])-1]+' '+found[1]:found[1]):'';}
  function span(item){
@@ -157,7 +245,7 @@
  function approvedBy(run){
   if(run.approvedBy!=='apply-for-me')return '';
   const when=new Date(run.approvedAt),said=Number.isNaN(when.getTime())?'':' on '+when.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
-  return `<p class="hint" id="assistBy">Approved by Apply for me${esc(said)}${run.approvedAgain==='answers'?', and approved again with your answers as they are now before it started':''}.</p>`;
+  return `<p class="hint" id="assistBy">Approved by Apply for me${esc(said)}${run.approvedAgain==='answers'?', and approved again with your answers as they are now before it started':run.approvedAgain==='stop'?', and approved again to stop before Submit before it started':''}.</p>`;
  }
  const HEADING={approved:'Not started yet',queued:'Opening the form',running:'Career is filling in the form',ready:'Ready for you to submit',
   submitted:'Submitted by you',not_seen:'Not seen yet',paused:'Paused',failed:'Your computer stopped',stopped:'Stopped'};
@@ -169,7 +257,12 @@
   ensureCaptchaStyles();
   const live=run.live||{},byCareer=run.status==='submitted'&&run.submittedBy==='career';
   const heading=run.status==='waiting'?live.line||'Waiting for you':byCareer?'Submitted by Career after your approval':HEADING[run.status]||run.status;
+  // An approval that never started and that the person did not make themselves: Go on refuses it, so offer Review and approve or Stop.
+  const notYours=run.status==='approved'&&!run.expired&&!run.attemptsStarted&&run.approvedBy!=='you';
   const line=run.status==='ready'?live.ready||'Ready: check it and press Submit in the Chrome window.':run.status==='running'||run.status==='queued'?live.line
+   :notYours?(!run.approvedBy?'This approval was made before Career recorded who approved it. Review it and approve it again to start it here, or stop it.'
+    :run.inFillInSeveral===false?'Career approved this job on its own, and it is no longer in line in Fill in several, so nothing starts it. To fill it in, review it and approve it yourself, or stop it.'
+    :'Career approved this job on its own, so it starts in Fill in several in its turn. To start it here, review it and approve it yourself, or stop it.')
    :run.status==='approved'?'Career has not started on your computer yet. Press Go on to start it.':run.status==='waiting'?live.reason?.text:run.status==='submitted'?'The employer’s confirmation was seen.'
    :run.status==='not_seen'?(run.pressedByCareer?run.reason:'Mark it applied when you have.'):run.reason;
   const captcha=isCaptchaRun(run,line);
@@ -178,10 +271,10 @@
   const moving=['approved','queued','running','waiting','ready'].includes(run.status),again=['paused','failed'].includes(run.status)&&!run.expired;
   const remembered=again?'<p class="hint" id="assistRemembered">Career remembers what it already entered and your answers, so it fills in again from where it was without asking you again.</p>':'';
   const goExtra=label=>captcha?` data-captcha-blocked="true" title="${esc(CAPTCHA_RESTART_TIP)}" data-captcha-tip="${esc(CAPTCHA_RESTART_TIP)}" aria-label="${esc(label+' — '+CAPTCHA_RESTART_TIP)}"`:'';
-  const actions=[moving?btn('Stop','assist-stop'):'',run.status==='approved'&&!run.expired?btn('Go on','assist-go-on',true,goExtra('Go on')):again?btn('Go on — fill in again from where it was','assist-go-on',true,goExtra('Go on — fill in again from where it was')):'',run.status==='not_seen'?btn('Mark as submitted','applied',true):'',run.status==='not_seen'&&run.pressedByCareer?btn('It was not sent','assist-not-sent'):'',
+  const actions=[notYours?btn('Review and approve','assist',true):'',moving||again?btn('Stop','assist-stop'):'',notYours?'':run.status==='approved'&&!run.expired?btn('Go on','assist-go-on',true,goExtra('Go on')):again?btn('Go on — fill in again from where it was','assist-go-on',true,goExtra('Go on — fill in again from where it was')):'',run.status==='not_seen'?btn('Mark as submitted','applied',true):'',run.status==='not_seen'&&run.pressedByCareer?btn('It was not sent','assist-not-sent'):'',
    ['paused','stopped','failed','not_seen'].includes(run.status)||run.expired?btn('← Other ways to send','assist-other'):''].join('');
   const picture=run.status==='submitted'&&run.confirmationFile?`<figure><img style="max-width:100%" src="${API}/apply-runs/${encodeURIComponent(run.id)}/confirmation" alt="The employer’s confirmation"><figcaption>The employer’s confirmation, kept by Career.</figcaption></figure>`:'';
-  return `<section class="assist-run" id="assistRun" aria-live="polite"><h2 id="assistState">${esc(heading)}</h2>${line?`<p id="assistLine">${esc(line)}</p>`:''}${captchaWaiting}${approvedBy(run)}${remembered}${pages}${cards.map(cardView).join('')}${picture}<div class="actions">${actions}</div><div id="applyReceiptHost"></div></section>`;
+  return `<section class="assist-run" id="assistRun" aria-live="polite"><h2 id="assistState">${esc(heading)}</h2>${line?`<p id="assistLine">${esc(line)}</p>`:''}${captchaWaiting}<div id="assistSeenHost"></div>${approvedBy(run)}${remembered}${pages}${cards.map(cardView).join('')}${picture}<div class="actions">${actions}</div><div id="applyReceiptHost"></div></section>`;
  }
  async function request(path,body){return window.CareerSubmit.request(path,body);}
  /** @description The job's latest run, or null. @param {number} postingId @returns {Promise<object|null>} */
@@ -225,17 +318,66 @@
  }
  /** @description I'll answer it on the page. @param {string} id The card. @returns {Promise<string>} What the kernel said. */
  const onPage=id=>press(id,'/on-page',{}).then(said=>said?.result?.said||'Answer it on the page in the Chrome window Career opened.');
- /** @description Stop: the kernel's own cancel of the run's ticket, confirmed, then read back. @param {object} run @returns {Promise<object>} */
- async function stop(run){
-  if(!run.nativeTicketId)throw Error('This application has not started on your computer.');
-  const confirmation=await fetch('/confirmations',{method:'POST'}),token=await confirmation.json().catch(()=>({}));
-  if(!confirmation.ok||!token.confirmation)throw Error('Career could not confirm stopping. Close the Chrome window Career opened; nothing is submitted without your press.');
-  const cancelled=await fetch('/tickets/'+encodeURIComponent(run.nativeTicketId)+'/cancel',{method:'POST',headers:{'x-oshal-confirm':token.confirmation}});
-  if(!cancelled.ok)throw Error('Career could not stop this run. Close the Chrome window Career opened; nothing is submitted without your press.');
-  return sync(run.id);
+ /** The states in which a run holds its job: approved, on the computer, or paused. */
+ const HOLDING=new Set(['approved','queued','running','waiting','ready','paused']);
+ /** The states in which a run's ticket may carry work the kernel can still cancel. */
+ const CANCELLABLE=new Set(['approved','queued','running','waiting','ready','paused','failed']);
+ const PRESS='submit-after-approval';
+ const STOP_SAID={stopped:'Stopped. Nothing was submitted.',sent:'Stopped. Career had already pressed Submit for this job, so check the employer’s site.',
+  pressRisk:'Stopped. It was set to press Submit and had started on your computer, so check the employer’s site to see whether it was sent.',
+  notCancelled:'Career could not stop it on your computer, and it may still be filling in the form there. Press Stop again, or close the Chrome window Career opened.',
+  notYet:'Career asked your computer to stop it, and it has not stopped yet. Press Stop again in a moment, or close the Chrome window Career opened.',
+  busyCancelled:'Your computer was told to stop it. Career is busy just now, so it records the stop when it next reads this job. If the form is still filling in, press Stop again.',
+  busyNothing:'Career is busy just now and could not record your Stop, and it knows of nothing of this job on your computer to stop. Press Stop again in a moment.',
+  lost:'Career told your computer to stop it. It had started this job there in a step it could not record, so check the employer’s site to see whether it was sent.',
+  stopping:'Stopping…'};
+ async function cancelTicket(ticketId){
+  try{
+   const confirmation=await fetch('/confirmations',{method:'POST'}),token=await confirmation.json().catch(()=>({}));
+   if(!confirmation.ok||!token.confirmation)return false;
+   return (await fetch('/tickets/'+encodeURIComponent(ticketId)+'/cancel',{method:'POST',headers:{'x-oshal-confirm':token.confirmation}})).ok;
+  }catch{return false;}
  }
+ async function jobRuns(run){
+  const postingId=Number(run.postingId);if(!Number.isSafeInteger(postingId))return [run];
+  try{return (await request('/apply-runs?postingId='+encodeURIComponent(postingId))).runs||[run];}catch{return [run];}
+ }
+ async function cancelAll(list,done){
+  let confirmed=true;
+  for(const one of list){
+   const ticket=one?.ticketId||one?.nativeTicketId;if(!ticket)continue;
+   if(!done.has(ticket))done.set(ticket,await cancelTicket(ticket));
+   if(!done.get(ticket))confirmed=false;
+  }
+  return confirmed;
+ }
+ /** @description Stop the job this run belongs to: cancel bound tickets in the kernel first, then record via POST /apply-runs/:id/end. */
+ async function stop(run){
+  const done=new Map(),bound=[run,...await jobRuns(run)].filter(one=>one?.nativeTicketId&&CANCELLABLE.has(one.status));
+  let confirmed=await cancelAll(bound,done),answer;
+  try{answer=await request('/apply-runs/'+encodeURIComponent(run.id)+'/end',{});}
+  catch(error){if(error.status===404||error.status===400)throw error;return {run,stopped:false,recorded:false,said:!confirmed?STOP_SAID.notCancelled:done.size?STOP_SAID.busyCancelled:STOP_SAID.busyNothing};}
+  if(!await cancelAll(answer.cancel||[],done))confirmed=false;
+  return readBack(answer,confirmed);
+ }
+ async function readBack(answer,confirmed){
+  const after=[];
+  for(const one of (answer.cancel||[]).filter(one=>one.runId))after.push(await sync(one.runId).catch(()=>null));
+  const still=after.filter(one=>!one||HOLDING.has(one.status)),pressed=answer.sent||after.some(one=>one&&(one.status==='submitted'||one.pressedByCareer));
+  const risk=answer.pressRisk||after.some(one=>one&&one.submit===PRESS&&one.attemptsStarted>0),lostOne=answer.lost||after.some(one=>one?.lostWork);
+  const drawn=still.find(Boolean)||after.find(Boolean)||answer.run,stopped=confirmed&&!still.length;
+  return {run:drawn,stopped,recorded:true,said:!confirmed?STOP_SAID.notCancelled:still.length?STOP_SAID.notYet:pressed?STOP_SAID.sent:lostOne?STOP_SAID.lost:risk?STOP_SAID.pressRisk:STOP_SAID.stopped};
+ }
+ const stopping=new Map();
+ const stopKey=run=>String(run.postingId??run.id);
+ function stopOnce(run){
+  const key=stopKey(run);if(stopping.has(key))return stopping.get(key);
+  const pending=stop(run).finally(()=>stopping.delete(key));stopping.set(key,pending);return pending;
+ }
+ const isStopping=run=>stopping.has(stopKey(run));
  /** @description Give one card an answer the person's record settled ({option} or {answer}), in the person's own session. @returns {Promise<object>} */
  const answerCard=(id,body)=>press(id,'/answer',{...body,keep:false});
  const verifyLink=body=>request('/apply-verify-link',body||{});
- window.CareerApplyAssist={POLLING,SHOWN,NEW,CAPTCHA_RESTART_TIP,CAPTCHA_LIVE_NOTICE,isCaptchaRun,device,offer,closedWords,unread,review,rewriting,rewriteNote,state,latest,approve,sync,goOn,notSent,stop,cards,keep,answer,answerCard,onPage,verifyLink};
+ const cancelTickets=list=>cancelAll((list||[]).map(ticketId=>({ticketId})),new Map());
+ window.CareerApplyAssist={POLLING,SHOWN,HOLDING,STOP_SAID,NEW,CAPTCHA_RESTART_TIP,CAPTCHA_LIVE_NOTICE,isCaptchaRun,seenOf,seenKey,mountSeen,device,offer,closedWords,unread,review,rewriting,rewriteNote,state,latest,approve,sync,goOn,notSent,stop,stopOnce,isStopping,cancelTickets,cards,keep,answer,answerCard,onPage,verifyLink};
 })();

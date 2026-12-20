@@ -126,7 +126,12 @@
   .class-menu .lm-more-menu { min-width: 160px; }
   .class-menu .lm-more-menu button { display: block; width: 100%; text-align: left; padding: 10px 12px; border: 0; border-radius: 10px; background: none; font-weight: 600; font-size: 14px; cursor: pointer; }
   .class-menu .lm-more-menu button:hover { background: var(--lm-accent-wash); }
-  @media (max-width: 720px) { .lm-stat-grid { grid-template-columns: 1fr 1fr; } .lm-xp-line { order: 1; flex-basis: 100%; padding: 0; } }
+  @media (max-width: 720px) {
+    .lm-stat-grid { grid-template-columns: 1fr 1fr; }
+    .lm-xp-line:not(.hide) { order: 1; flex-basis: 100%; padding: 0; min-height: var(--lm-touch); display: inline-flex; align-items: center; }
+    .class-menu .lm-more-menu button { min-height: var(--lm-touch); display: flex; align-items: center; }
+    #classList { padding-bottom: 16px; }
+  }
   .onboard-step { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 14px; }
   .onboard-step .lm-avatar { flex-basis: 32px; width: 32px; height: 32px; font-size: 13px; }
   .celebrate-card { text-align: center; max-width: 360px; animation: lm-pop 0.4s ease; }

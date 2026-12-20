@@ -5,6 +5,7 @@ import { ARM_CHECK_TIMEOUT_MS, registerArmRoutes, type ArmCheckReport } from './
 import { HEXAPOD_CERTIFY_TIMEOUT_MS, HEXAPOD_CHECK_TIMEOUT_MS, registerHexapodPhysicsRoutes, type HexapodCertificate, type HexapodCheckReport } from './embodied-hexapod-physics-routes';
 import { registerHexapodDesignRoutes } from './embodied-hexapod-routes';
 import { registerPlantPhysicsRoutes, type PlantCertificate } from './embodied-plant-routes';
+import { registerEmbodiedTaskExportRoutes } from './embodied-task-export';
 import { createChildLogger } from '@/shared/logger';
 import type { AppContext } from '@/app/composition/app-context';
 import { confirmationRequiredPayload, hasExplicitWriteConfirmation } from '@/shared/security/explicit-write-confirmation';
@@ -18,10 +19,12 @@ import { DroneNodeFleet, NodeOffline, sharedNodeFleet } from './engine/node/node
 import { RailDroneNode } from './engine/node/rail-node';
 import { getTask, insertLog, insertTask, listLog, listTasks, registerPendingTaskStatuses, updateTaskStatus, type PendingTaskStatus, type Pool, type TaskRow } from './task-store';
 import {
-  ControlAuthority, DEFAULT_BASE_LIMITS, DEFAULT_DRONE_LIMITS, DRONE_NODE_ID, maxReach, planClearSurface, planExplore, planFetchFromAppliance, SIM_ARM_6, SPIDER_18_MANIFEST, UNIT_NODE_ID, validateManifest, validatePlan, WorldSim,
+  ControlAuthority, DEFAULT_BASE_LIMITS, DEFAULT_DRONE_LIMITS, DRONE_NODE_ID, maxReach, planClearSurface, planExplore, planFetchFromAppliance, planFetchObject, planSurfaceSurvey, planTidyFloor, SIM_ARM_6, SPIDER_18_MANIFEST, UNIT_NODE_ID, validateManifest, validatePlan, WorldSim,
   type CapabilityManifest, type CommandRecord, type Scene, type Sensor, type SkillPlan, DRONE_SENSOR_SETS, sensorSetById, buildDrone, designMarkdown, DRONE_FITS, fitById,
   armMountRefusal, armRoomMjcf, armPlant as armPlantSpec, buildArm, RemoteArmPlant, type ArmMount, type ArmSpec, type ArmPlant, DEFAULT_ENGINE_ADDR, DEFAULT_INSTALL_HINT, droneMjcf, EngineFailure, engineBuildHash, parseEngineAddr, RemotePlant, SyncBridge, certifyFlight, controllerName, type ControllerSpec, type DroneSensorSet, type FlightCertification, type PhysicsPlant, type SensedSolid,
   allMedia, dropExplorerHull, explorerHullMjcf, EXPLORER_HULL_PROVENANCE, HULL_FLOTATION, mediumById, MediumRefused, mediumView, MEDIUM_IDS, MEDIUM_PROPERTIES_SCHEMA, RIGID_BODY_PLANT,
+  ExternalScanError, parseExternalDepthImage, parseExternalSweep, parsePlyPointCloud,
+  encodeRgbPng, visibleEntitiesInPicture, type LabelConfidence, type LabelOptions, type LabelSource,
   fingerprintRun, readPackageVersion, routesEngineBuildHash, type EngineFingerprints, type NativeExchange, type SyncBridgeOptions } from './engine';
 
 const logger = createChildLogger({ module: 'embodied-routes' });
@@ -32,10 +35,35 @@ const SURFACE_SCRIPTS = ['embodied.js'] as const;
 const MAX_ADVANCE_MS = 2000;
 /** @description The timer cadence while a plan executes. */
 const TICK_MS = 250;
-/** @description The tasks the planner knows. `clear-surface` takes DISCOVERED surface ids. */
-const TASKS = ['explore', 'clear-surface', 'fetch-from-appliance'];
+/** @description The tasks the planner knows. `clear-surface`, `survey-surface`, `fetch-object` and `tidy-floor` take DISCOVERED ids. */
+const TASKS = ['explore', 'survey-surface', 'clear-surface', 'fetch-from-appliance', 'fetch-object', 'tidy-floor'];
 /** @description Sensors a picture or a manual scan can name. */
 const SENSORS: Sensor[] = ['drone', 'rover', 'wrist'];
+const LABEL_SOURCES = new Set<LabelSource>(['human', 'picture-guess', 'geometry-guess']);
+const LABEL_CONFIDENCES = new Set<LabelConfidence>(['low', 'medium', 'high']);
+
+/** @description Validate optional semantic-label provenance fields on POST /world/label (BACKLOG B11). */
+function parseLabelOptions(body: Record<string, unknown>): { ok: true; opts: LabelOptions } | { ok: false; field: string; message: string } {
+  const opts: LabelOptions = {};
+  if (body.guess !== undefined) {
+    if (typeof body.guess !== 'boolean') return { ok: false, field: 'guess', message: 'guess must be a boolean' };
+    opts.guess = body.guess;
+  }
+  if (body.source !== undefined) {
+    const src = typeof body.source === 'string' ? body.source.trim() : '';
+    if (!LABEL_SOURCES.has(src as LabelSource)) return { ok: false, field: 'source', message: 'source must be one of human, picture-guess, geometry-guess' };
+    opts.source = src as LabelSource;
+  }
+  if (body.confidence !== undefined) {
+    const conf = typeof body.confidence === 'string' ? body.confidence.trim() : '';
+    if (!LABEL_CONFIDENCES.has(conf as LabelConfidence)) return { ok: false, field: 'confidence', message: 'confidence must be one of low, medium, high' };
+    opts.confidence = conf as LabelConfidence;
+  }
+  if (opts.guess === false && (opts.source === 'picture-guess' || opts.source === 'geometry-guess')) {
+    return { ok: false, field: 'source', message: 'guess=false cannot be combined with a guess source' };
+  }
+  return { ok: true, opts };
+}
 
 /** @description The simulated and hexapod nodes' manifests — validated at mount, published on /capabilities. */
 export const NODE_MANIFESTS: readonly CapabilityManifest[] = [
@@ -108,6 +136,7 @@ interface Session {
   sim: WorldSim;
   control: ControlAuthority;
   taskId: string | null;
+  latestDraftId: string | null;
   lastWallMs: number;
   timer: ReturnType<typeof setInterval> | null;
   /** Writes the world produced (command-log rows, a finished task's status), persisted in order inside the next admitted request. */
@@ -266,7 +295,7 @@ export function createEmbodiedRoutes(ctx: AppContext, opts: EmbodiedRouteOpts = 
       if (holder.current) { queueWrite(sub, holder.current, 'command-log', taskId, write); return; }
       void write().catch((error) => logger.error({ err: error, sub, command: record.command }, 'Command log insert failed'));
     };
-    s = { sim, control: new ControlAuthority(sim, sink), taskId: null, lastWallMs: now(), timer: null, writes: [], flushing: null };
+    s = { sim, control: new ControlAuthority(sim, sink), taskId: null, latestDraftId: null, lastWallMs: now(), timer: null, writes: [], flushing: null };
     holder.current = s;
     sessions.set(sub, s);
     return s;
@@ -371,6 +400,7 @@ export function createEmbodiedRoutes(ctx: AppContext, opts: EmbodiedRouteOpts = 
 
   const controlView = (s: Session): Record<string, unknown> => ({
     mode: s.control.mode, holder: s.control.holder, executor: s.control.executor.state, taskId: s.taskId,
+    latestDraftId: s.latestDraftId,
     stepIndex: s.control.executor.stepIndex, currentStep: s.control.executor.currentStep?.label ?? null, stepsTotal: s.control.executor.current?.steps.length ?? 0,
     failure: s.control.executor.failure, lastObservation: s.control.executor.lastObservation,
     pendingWrites: s.writes.length,
@@ -393,9 +423,9 @@ export function createEmbodiedRoutes(ctx: AppContext, opts: EmbodiedRouteOpts = 
       armBackends: ARM_BACKENDS,
       scenarios: [...listScenarios(), ...(mine ? imported.list(mine) : [])],
       sceneImport: { accepts: EMBODIED_SCENE_TYPE, endpoint: '/api/embodied/world/scenes/import-artifact', limits: SCENE_LIMITS },
-      taskNotes: { explore: 'the base LiDAR and the drone map the room; run this first — {droneFirst:true} keeps the rover parked and sends the drone blind (upward ranger + scan-to-map registration)', 'clear-surface': 'from/to are DISCOVERED surface ids (GET /world)', 'fetch-from-appliance': 'the fridge door is a taught fixture; drives use the discovered map' },
+      taskNotes: { explore: 'the base LiDAR and the drone map the room; run this first — {droneFirst:true} keeps the rover parked and sends the drone blind (upward ranger + scan-to-map registration)', 'survey-surface': 'low, close wrist-camera look from two standoffs over a discovered elevated surface (especially one within 15 cm of a wall) before drafting clear-surface', 'clear-surface': 'from/to are DISCOVERED surface ids (GET /world)', 'fetch-from-appliance': 'the fridge door is a taught fixture; drives use the discovered map', 'fetch-object': 'object is a DISCOVERED object id and to is a DISCOVERED surface id (GET /world)', 'tidy-floor': 'moves every reachable object discovered on the floor onto an elevated DISCOVERED surface id (GET /world)' },
       scene: scene.zones.map((z) => ({ id: z.id, name: z.name })),
-      appliances: scene.appliances.map((a) => ({ id: a.id, name: a.name, hasDoor: Boolean(a.door) })),
+      appliances: scene.appliances.map((a) => ({ id: a.id, name: a.name, hasDoor: Boolean(a.door), maxOpenDeg: a.door ? Math.round((a.door.maxOpen * 180) / Math.PI) : 0, maxWideOpenDeg: a.door ? Math.round(((a.door.maxWideOpen ?? a.door.maxOpen) * 180) / Math.PI) : 0 })),
       objects: scene.objects.map((o) => ({ id: o.id, cls: o.cls })),
       limits: { base: DEFAULT_BASE_LIMITS, drone: DEFAULT_DRONE_LIMITS }, tickMs: TICK_MS,
     });
@@ -462,17 +492,54 @@ export function createEmbodiedRoutes(ctx: AppContext, opts: EmbodiedRouteOpts = 
     const s = session(sub);
     await advanceForRead(sub, s);
     const pic = s.sim.picture(sensor);
+    const png = encodeRgbPng(pic.width, pic.height, pic.rgb);
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ simulated: true, sensor, width: pic.width, height: pic.height, rgb: Buffer.from(pic.rgb).toString('base64'), camera: pic.camera, returns: pic.sweep.hits.length });
+    if (String(req.query.format ?? '').toLowerCase() === 'png') {
+      res.setHeader('Content-Type', 'image/png');
+      res.send(png);
+      return;
+    }
+    const imageBase64 = png.toString('base64');
+    const visibleEntities = visibleEntitiesInPicture(s.sim.world, pic.camera, pic.width, pic.height);
+    res.json({
+      simulated: true, sensor, width: pic.width, height: pic.height,
+      rgb: Buffer.from(pic.rgb).toString('base64'),
+      mimeType: 'image/png', imageBase64, imageDataUrl: `data:image/png;base64,${imageBase64}`,
+      visibleEntities, camera: pic.camera, returns: pic.sweep.hits.length,
+    });
   });
 
   router.post('/scan', async (req: Request, res: Response) => {
     const sub = withSub(req, res); if (!sub) return;
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const sensor = str(body.sensor, 'rover') as Sensor;
-    if (!SENSORS.includes(sensor)) { res.status(400).json({ error: 'unknown_sensor', sensors: SENSORS }); return; }
+    const mode = typeof body.mode === 'string' ? body.mode.trim()
+      : Array.isArray(body.hits) ? 'external-sweep'
+        : Array.isArray(body.depthM) ? 'depth-image'
+          : typeof body.ply === 'string' ? 'ply' : 'sim';
+    if (mode !== 'sim' && mode !== 'external-sweep' && mode !== 'depth-image' && mode !== 'ply') {
+      res.status(400).json({ error: 'unknown_scan_mode', modes: ['sim', 'external-sweep', 'depth-image', 'ply'] });
+      return;
+    }
     const s = session(sub);
     await advanceAndSettle(sub, s);
+    if (mode === 'external-sweep' || mode === 'depth-image' || mode === 'ply') {
+      try {
+        const bounds = s.sim.world.map.bounds;
+        const sweep = mode === 'external-sweep' ? parseExternalSweep(body, bounds)
+          : mode === 'depth-image' ? parseExternalDepthImage(body, bounds)
+            : parsePlyPointCloud(body.ply, bounds, { origin: body.origin, scaleM: body.scaleM });
+        s.sim.ingestExternalSweep(sweep, mode === 'ply' ? 'external .ply seed' : mode);
+        await settle(sub, s);
+        res.json({ ok: true, mode, returns: sweep.hits.length, misses: sweep.misses.length, world: s.sim.world.snapshot() });
+      } catch (error) {
+        await settle(sub, s);
+        if (error instanceof ExternalScanError) { res.status(400).json({ error: 'invalid_external_scan', field: error.field, message: error.message }); return; }
+        res.status(409).json({ error: 'scan_refused', message: error instanceof Error ? error.message : String(error) });
+      }
+      return;
+    }
+    const sensor = str(body.sensor, 'rover') as Sensor;
+    if (!SENSORS.includes(sensor)) { res.status(400).json({ error: 'unknown_sensor', sensors: SENSORS }); return; }
     try {
       const result = s.control.manual({ nodeId: sensor === 'drone' ? DRONE_NODE_ID : UNIT_NODE_ID, command: 'scan', params: { sensor } }, sub);
       await settle(sub, s);
@@ -483,13 +550,14 @@ export function createEmbodiedRoutes(ctx: AppContext, opts: EmbodiedRouteOpts = 
   router.post('/world/label', (req: Request, res: Response) => {
     const sub = withSub(req, res); if (!sub) return;
     const body = (req.body ?? {}) as Record<string, unknown>;
+    const parsed = parseLabelOptions(body);
+    if (!parsed.ok) { res.status(400).json({ error: 'invalid_label_metadata', field: parsed.field, message: parsed.message }); return; }
     const s = session(sub);
     const id = str(body.id, ''); const label = str(body.label, '').slice(0, 40) || null;
-    const target = s.sim.world.surface(id) ?? s.sim.world.object(id);
+    const target = s.sim.world.setLabel(id, label, parsed.opts);
     if (!target) { res.status(404).json({ error: 'not_discovered', id }); return; }
-    target.label = label;
-    logger.info({ sub, id, label }, 'Discovered entity labelled');
-    res.json({ ok: true, id, label });
+    logger.info({ sub, id, label: target.label, labelGuess: target.labelGuess, labelSource: target.labelSource }, 'Discovered entity labelled');
+    res.json({ ok: true, id, label: target.label, labelGuess: target.labelGuess, labelSource: target.labelSource, labelConfidence: target.labelConfidence });
   });
 
   /**
@@ -659,6 +727,19 @@ export function createEmbodiedRoutes(ctx: AppContext, opts: EmbodiedRouteOpts = 
     physicsFailure,
     plantOp: async (op, payload, timeoutMs) => getBridge().callAsync<Record<string, unknown>>(op, payload, timeoutMs),
     rememberCertified: (sub, policyFile, certificate) => certifiedOf(sub).set(policyFile, { certification: certificate, kind: 'plant', residual: true, interface: 'motors', reportFile: certificate.reportFile }),
+    forgetCertified: (sub, project) => {
+      const map = certifiedOf(sub);
+      let removed = 0;
+      const prefix = `plant-${project}-`;
+      for (const [key, entry] of [...map.entries()]) {
+        const certProj = (entry.certification as { project?: unknown } | undefined)?.project;
+        if (entry.kind === 'plant' && (certProj === project || String(entry.reportFile || '').startsWith(prefix))) {
+          map.delete(key);
+          removed += 1;
+        }
+      }
+      return removed;
+    },
   });
 
   router.get('/physics/reports', async (req: Request, res: Response) => {
@@ -701,15 +782,24 @@ export function createEmbodiedRoutes(ctx: AppContext, opts: EmbodiedRouteOpts = 
     let plan: SkillPlan;
     try {
       plan = task === 'explore' ? planExplore(s.sim, Math.min(30, Math.max(1, Number(body.maxScans) || 12)), { droneFirst: body.droneFirst === true })
-        : task === 'fetch-from-appliance' ? planFetchFromAppliance(s.sim, str(body.appliance, 'fridge'), str(body.object, 'milk-1'), str(body.to, 'island'))
-          : planClearSurface(s.sim, str(body.from, ''), str(body.to, ''));
+        : task === 'survey-surface' ? planSurfaceSurvey(s.sim, str(body.surface, str(body.from, '')))
+          : task === 'fetch-from-appliance' ? planFetchFromAppliance(s.sim, str(body.door, str(body.appliance, str(body.from, 'fridge'))), str(body.object, 'milk-1'), str(body.to, 'island'), body.openAngleDeg === undefined || body.openAngleDeg === '' ? undefined : { openAngleDeg: Number(body.openAngleDeg) })
+            : task === 'fetch-object' ? planFetchObject(s.sim, str(body.object, ''), str(body.to, ''))
+              : task === 'tidy-floor' ? planTidyFloor(s.sim, str(body.to, ''))
+                : planClearSurface(s.sim, str(body.from, ''), str(body.to, ''));
     } catch (error) {
       res.status(422).json({ error: 'plan_refused', message: error instanceof Error ? error.message : String(error) }); return;
+    }
+    const proposedBy = str(body.proposedBy, '').slice(0, 60);
+    const rationale = str(body.rationale, '').slice(0, 280);
+    if (proposedBy || rationale) {
+      plan = { ...plan, proposal: { proposedBy: proposedBy || 'embodied-operator', rationale: rationale || null, proposedAt: new Date(now()).toISOString() } };
     }
     const rehearsal = validatePlan(s.sim, plan);
     try {
       const row = await insertTask(pool, sub, plan, rehearsal);
-      logger.info({ sub, taskId: row.task_id, steps: plan.steps.length, ok: rehearsal.ok }, 'Drafted a physical task');
+      s.latestDraftId = row.task_id;
+      logger.info({ sub, taskId: row.task_id, steps: plan.steps.length, ok: rehearsal.ok, proposedBy: proposedBy || null }, 'Drafted a physical task');
       res.status(201).json(row);
     } catch (error) { logger.error({ err: error, sub }, 'Task insert failed'); res.status(500).json({ error: 'task_store_failed' }); }
   });
@@ -719,6 +809,8 @@ export function createEmbodiedRoutes(ctx: AppContext, opts: EmbodiedRouteOpts = 
     const outcomes = pendingOutcomes(sub);
     try { res.json((await listTasks(pool, sub)).map((row) => withOutcome(row, outcomes))); } catch (error) { logger.error({ err: error, sub }, 'Task list failed'); res.status(500).json({ error: 'task_store_failed' }); }
   });
+
+  registerEmbodiedTaskExportRoutes(router, { pool, withSub, pendingOutcomes, withOutcome, logger });
 
   router.get('/tasks/:id', async (req: Request, res: Response) => {
     const sub = withSub(req, res); if (!sub) return;
@@ -740,6 +832,7 @@ export function createEmbodiedRoutes(ctx: AppContext, opts: EmbodiedRouteOpts = 
     if (!rehearsal.ok) { res.status(409).json({ error: 'rehearsal_failed', rehearsal }); return; }
     try { s.control.execute(row.plan, sub); } catch (error) { res.status(409).json({ error: 'execute_refused', message: error instanceof Error ? error.message : String(error) }); return; }
     s.taskId = row.task_id;
+    if (s.latestDraftId === row.task_id) s.latestDraftId = null;
     await updateTaskStatus(pool, sub, row.task_id, 'executing', 0, null).catch((error) => logger.error({ err: error, sub }, 'Task status update failed'));
     await settle(sub, s);
     startTimer(sub, s);

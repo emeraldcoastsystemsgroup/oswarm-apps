@@ -66,10 +66,32 @@ async function refresh() {
   const status=$('taskStatus'),chosen=status.value;status.replaceChildren(option('','Every status'),...[...new Set(allTasks.map(t=>t.status))].sort().map(s=>option(s,s)));status.value=chosen;
   renderTasks();
 }
+function renderTaskStatusChips(want) {
+  const host=$('taskStatusChips');
+  if(!host)return;
+  if(!allTasks.length){host.hidden=true;host.replaceChildren();return;}
+  host.hidden=false;
+  const counts=new Map();
+  for(const t of allTasks){const s=String(t.status||'');counts.set(s,(counts.get(s)||0)+1);}
+  const entries=[['',`All (${allTasks.length})`],...[...counts.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([s,n])=>[s,`${s.replace(/_/g,' ')} (${n})`])];
+  host.replaceChildren(...entries.map(([val,label])=>{
+    const b=document.createElement('button');
+    b.type='button';b.className='status-chip';b.dataset.statusChip=val;b.setAttribute('aria-pressed',String(want===val));b.textContent=label;
+    b.onclick=()=>{$('taskStatus').value=val;renderTasks();};
+    return b;
+  }));
+}
 /** Call reports: newest first, a status badge each, filtered by the search and the status choice. */
 function renderTasks() {
-  const q=$('taskSearch').value.trim().toLowerCase(),want=$('taskStatus').value;
+  const qRaw=$('taskSearch').value.trim(),q=qRaw.toLowerCase(),want=$('taskStatus').value;
   const tasks=allTasks.filter(t=>(!want||t.status===want)&&(!q||[t.status,t.outcome,new Date(t.created_at).toLocaleString()].join(' ').toLowerCase().includes(q)));
+  const qs=new URLSearchParams();if(want)qs.set('status',want);if(qRaw)qs.set('q',qRaw);
+  const suffix=qs.toString()?'?'+qs.toString():'';
+  const csv=$('exportTasksCsv');if(csv)csv.setAttribute('href',root+'/reports/export.csv'+suffix);
+  const json=$('exportTasksJson');if(json)json.setAttribute('href',root+'/reports/export.json'+suffix);
+  renderTaskStatusChips(want);
+  const cnt=$('taskCount');
+  if(cnt){cnt.textContent=allTasks.length?(tasks.length===allTasks.length?allTasks.length+(allTasks.length===1?' call':' calls'):`Showing ${tasks.length} of ${allTasks.length} calls`):'';}
   $('tasks').replaceChildren();
   if(!tasks.length)$('tasks').textContent=allTasks.length?'No call matches this search or status.':'No phone tasks yet.';
   for(const task of tasks){const row=document.createElement('div');row.className='task row';const badge=document.createElement('span');badge.className='badge '+(BADGE[task.status]||'');badge.textContent=String(task.status).replace(/_/g,' ');const label=document.createElement('span');label.textContent=`${new Date(task.created_at).toLocaleString()} · ${String(task.outcome||'').replace(/_/g,' ')}`;row.append(badge);const show=document.createElement('button');show.textContent='View report';show.onclick=()=>busy(show,async()=>{$('report').textContent=JSON.stringify(await api('/tasks/'+task.id),null,2);});row.append(label,show);

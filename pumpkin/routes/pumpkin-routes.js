@@ -64,6 +64,7 @@ const logger_1 = require("@/shared/logger");
 const authz_1 = require("@/shared/middleware/authz");
 const agent_management_1 = require("@/features/agent-management");
 const inline_bot_execution_1 = require("@/app/routes/inline-bot-execution");
+const pumpkin_responses_export_1 = require("./pumpkin-responses-export");
 const pumpkin_engine_1 = require("./pumpkin-engine");
 const logger = (0, logger_1.createChildLogger)({ module: 'pumpkin-routes' });
 /** The pumpkin-bot agent (registered inline on the api, container 'oshal-api'). Cost lands here. */
@@ -95,10 +96,10 @@ const SPEAK_EXPRESSIONS = [
  * recurse; this caps a runaway at one nested call instead of a budget.
  */
 class PumpkinBusyError extends Error {
-    /** HTTP status this maps to, so any handler can translate it without a lookup table. */
-    status = 409;
     constructor() {
         super(BUSY_DETAIL);
+        /** HTTP status this maps to, so any handler can translate it without a lookup table. */
+        this.status = 409;
         this.name = 'PumpkinBusyError';
     }
 }
@@ -173,12 +174,10 @@ function resolveSub(req) {
  * a stopped provider). It carries the person-facing words and the runtime's own reason, bounded.
  */
 class PumpkinModelError extends Error {
-    /** HTTP status this maps to. */
-    status = 503;
-    /** The runtime's reason, bounded and on one line. */
-    detail;
     constructor(cause) {
         super("The pumpkin's voice model did not answer, so nothing was spoken. Try again in a minute.");
+        /** HTTP status this maps to. */
+        this.status = 503;
         this.name = 'PumpkinModelError';
         this.detail = String(cause instanceof Error ? cause.message : cause ?? 'no reason given').replace(/\s+/g, ' ').trim().slice(0, 300);
     }
@@ -683,6 +682,11 @@ function createPumpkinRoutes(ctx) {
     router.get('/responses', withSub(async (_req, res, sub) => {
         res.json({ responses: await responseSvc.list(sub) });
     }));
+    (0, pumpkin_responses_export_1.registerPumpkinResponsesExportRoutes)(router, {
+        withSub,
+        listOwnerResponses: (sub) => responseSvc.list(sub),
+        resolveToolFile: (filename) => surfaceHtml(ctx.appPackageDir, filename),
+    });
     router.post('/responses', withSub(async (req, res, sub) => {
         const saved = await responseSvc.record(sub, { ...(req.body ?? {}), source: 'manual' });
         if (!saved) {
@@ -889,4 +893,3 @@ function createPumpkinRoutes(ctx) {
     }));
     return router;
 }
-//# sourceMappingURL=pumpkin-routes.js.map

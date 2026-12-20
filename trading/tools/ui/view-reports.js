@@ -17,7 +17,7 @@ async function renderReportsView(token) {
     '<div id="viewTabs"></div>';
   if (stale(token)) return;
   wireAcctContextBar();
-  subTabs('viewTabs', [['oshal','Open Swarm report'],['paper','Local paper accounts'],['perf','Performance'],['journal','Trade journal']], SUB || 'oshal', (k) => {
-    if(k==='oshal')renderOshalReport();else if(k==='paper')renderLocalPaperAccounts();else if (k === 'perf') loadPerformance(); else loadJournal();
+  subTabs('viewTabs', [['oshal','Open Swarm report'],['tearsheet','Tearsheet & calibration'],['alpha','Alpha tuner & rolling ticker'],['paper','Local paper accounts'],['perf','Performance'],['journal','Trade journal']], SUB || 'oshal', (k) => {
+    if(k==='oshal')renderOshalReport();else if(k==='tearsheet'&&typeof loadQuantTearsheetTab==='function')loadQuantTearsheetTab();else if(k==='alpha'&&typeof loadAlphaTunerTab==='function')loadAlphaTunerTab();else if(k==='paper')renderLocalPaperAccounts();else if (k === 'perf') loadPerformance(); else loadJournal();
   });
 }

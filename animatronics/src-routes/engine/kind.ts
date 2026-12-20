@@ -15,6 +15,45 @@ export const PROP_KIND = 'prop';
  */
 export const PROP_VOCABULARY_OWNER = 'embodied';
 
+/** @description The exact data export Embodied admits for Animatronics. */
+export const PROP_VOCABULARY_EXPORT = 'prop-vocabulary';
+
+export type PropVocabularyReader = () => Promise<PropVocabularyBinding>;
+
+function names(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length <= 64
+    && value.every((entry) => typeof entry === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(entry))
+    && new Set(value).size === value.length;
+}
+
+function nativeBinding(value: unknown, module: string): PropVocabularyBinding {
+  const failure = { ok: false as const, reason: 'Embodied returned an invalid prop vocabulary.', module };
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return failure;
+  const { senses, acts, minSafetyClass, confirmExempt } = value as Record<string, unknown>;
+  if (!names(senses) || !names(acts) || !names(confirmExempt)
+      || !senses.length || !acts.length || (minSafetyClass !== 1 && minSafetyClass !== 2)
+      || confirmExempt.some((act) => !acts.includes(act))) return failure;
+  const row = Object.freeze({ senses: Object.freeze([...senses]), acts: Object.freeze([...acts]), minSafetyClass });
+  return { ok: true, row, confirmExempt: new Set(confirmExempt), module };
+}
+
+/** @description Native host calls recheck the current actor. A refusal never falls back to a sibling module. */
+export function nativePropVocabularyReader(host: Record<string, unknown>): PropVocabularyReader | undefined {
+  const intent = host.intent;
+  if (typeof intent !== 'function') return undefined;
+  const module = PROP_VOCABULARY_OWNER + ':' + PROP_VOCABULARY_EXPORT;
+  return async () => {
+    try {
+      const value: unknown = await intent.call(host, 'package.data.read', {
+        provider: PROP_VOCABULARY_OWNER, name: PROP_VOCABULARY_EXPORT,
+      });
+      return nativeBinding(value, module);
+    } catch {
+      return { ok: false, reason: 'Embodied did not provide the prop vocabulary for this session.', module };
+    }
+  };
+}
+
 /** @description The owner's compiled vocabulary module, relative to the packages root. */
 export const EMBODIED_VOCABULARY_MODULE = 'routes/engine/nodes/capability-manifest.js';
 
@@ -127,13 +166,17 @@ export const KINETIC_STALL_KGCM = 10;
  * @returns The manifest, or null when the vocabulary's owner is not installed.
  */
 export function capabilityManifestFor(nodeId: string, rig: RigSpec, stallKgCm: number, packagesRoot?: string): PropCapabilityManifest | null {
-  const binding = loadPropVocabulary(packagesRoot);
-  if (!binding.ok) return null;
+  return capabilityManifestFromBinding(nodeId, rig, stallKgCm, loadPropVocabulary(packagesRoot));
+}
+
+/** @description Build a manifest from the vocabulary already admitted to this call. */
+export function capabilityManifestFromBinding(nodeId: string, rig: RigSpec, stallKgCm: number, binding: PropVocabularyBinding | null): PropCapabilityManifest | null {
+  if (!binding?.ok) return null;
   return {
     nodeId,
     kind: PROP_KIND,
     model: `${rig.controller.board}/${rig.channels.length}ch`,
-    safetyClass: stallKgCm >= KINETIC_STALL_KGCM ? 2 : 1,
+    safetyClass: binding.row.minSafetyClass === 2 || stallKgCm >= KINETIC_STALL_KGCM ? 2 : 1,
     senses: [...binding.row.senses],
     acts: [...binding.row.acts],
     envelope: {

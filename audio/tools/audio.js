@@ -120,14 +120,26 @@
     const tbody = el('stems-tbody');
     if (el('track-count-badge')) el('track-count-badge').textContent = `${StudioState.tracks.length} stems`;
     if (!tbody) return;
-    tbody.innerHTML = '';
-    StudioState.tracks.forEach((t, idx) => {
+    const rows = StudioState.tracks.map((t, idx) => {
       const tr = document.createElement('tr');
       if (idx === StudioState.selectedTrackIdx) tr.className = 'active';
-      tr.innerHTML = `<td>${t.name}</td><td>${t.role}</td><td class="num">${Number(t.gainDb || 0).toFixed(1)}</td><td class="num">${Number(t.pan || 0).toFixed(2)}</td><td class="num">${Number(t.eqLowDb || 0).toFixed(1)} / ${Number(t.eqMidDb || 0).toFixed(1)} / ${Number(t.eqHighDb || 0).toFixed(1)}</td>`;
+      const cols = [
+        { text: String(t.name || ''), cls: '' },
+        { text: String(t.role || ''), cls: '' },
+        { text: Number(t.gainDb || 0).toFixed(1), cls: 'num' },
+        { text: Number(t.pan || 0).toFixed(2), cls: 'num' },
+        { text: `${Number(t.eqLowDb || 0).toFixed(1)} / ${Number(t.eqMidDb || 0).toFixed(1)} / ${Number(t.eqHighDb || 0).toFixed(1)}`, cls: 'num' },
+      ];
+      cols.forEach((c) => {
+        const td = document.createElement('td');
+        if (c.cls) td.className = c.cls;
+        td.textContent = c.text;
+        tr.appendChild(td);
+      });
       tr.addEventListener('click', () => selectTrackIndex(idx));
-      tbody.appendChild(tr);
+      return tr;
     });
+    tbody.replaceChildren(...rows);
   }
 
   function selectTrackIndex(idx) {
@@ -465,6 +477,7 @@
       a.href = out.downloadUrl;
       a.download = `${(project.title || 'master').replace(/\s+/g, '_')}.${format}`;
       a.click();
+      void sessions.refreshMixdownHistory(project.id);
       report(`Master rendered (${out.mixdown.lufsIntegrated} LUFS, ${label}). Download requested.`);
     } catch {
       report(`No ${label} master exported. The request failed. Your current mix is still open.`, true);
@@ -664,6 +677,7 @@
     el('btn-save-project')?.addEventListener('click', saveCurrentProjectRevision);
     el('btn-save-mobile')?.addEventListener('click', saveCurrentProjectRevision);
     el('btn-refresh-projects')?.addEventListener('click', fetchProjectsList);
+    el('input-project-filter')?.addEventListener('input', () => sessions.renderProjectsSelectorAndTable());
     el('select-project-list')?.addEventListener('change', (e) => { if (e.target.value) loadProjectById(e.target.value); });
     el('audio-file-input')?.addEventListener('change', handleFileImport);
     el('btn-load-rock-song')?.addEventListener('click', () => { loadDefaultArrangement(); setStatus('Loaded 5-stem arrangement.'); });
@@ -718,7 +732,10 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ projectId: proj.id, name: trk.name, audioBase64: b64, synthesizePersona: persona }),
     });
-    if (res.ok) setStatus(`Published mastered -14.0 LUFS take for "${trk.name}".`);
+    if (res.ok) {
+      void sessions.refreshMixdownHistory(proj.id);
+      setStatus(`Published mastered -14.0 LUFS take for "${trk.name}".`);
+    }
   }
 
   function bindStudioControls() {

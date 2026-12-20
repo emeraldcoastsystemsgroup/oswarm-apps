@@ -2,8 +2,28 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs');
 
 const E = require(path.join(__dirname, '..', 'routes', 'engine', 'index.js'));
+
+test('the native prop export matches the capability validator', () => {
+  const yaml = fs.readFileSync(path.join(__dirname, '..', 'oshal-app.yaml'), 'utf8');
+  const encoded = /^dataExports:\r?\n  prop-vocabulary:\r?\n    consumers: \[animatronics\]\r?\n    value: (\{[^\r\n]*\})$/m.exec(yaml);
+  assert.ok(encoded, 'the release manifest must name Animatronics as the sole recipient');
+  const row = E.KIND_VOCABULARY.prop;
+  assert.deepEqual(JSON.parse(encoded[1]), {
+    ...row, confirmExempt: row.acts.filter((act) => E.CONFIRM_EXEMPT_ACTS.has(act)),
+  });
+});
+
+test('the native parts-catalog export matches parts-catalog.json and fits within 16 KiB', () => {
+  const yaml = fs.readFileSync(path.join(__dirname, '..', 'oshal-app.yaml'), 'utf8');
+  const m = /^  parts-catalog:\r?\n    consumers: \[circuit-lab\]\r?\n    value: (\{[^\r\n]*\})$/m.exec(yaml);
+  assert.ok(m, 'oshal-app.yaml must declare dataExports.parts-catalog for consumers: [circuit-lab]');
+  assert.ok(Buffer.byteLength(m[1], 'utf8') <= 16 * 1024, 'parts-catalog export fits under 16 KiB kernel cap');
+  const raw = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'routes', 'engine', 'design', 'parts-catalog.json'), 'utf8'));
+  assert.deepEqual(JSON.parse(m[1]), { motors: raw.motors, servos: raw.servos });
+});
 
 const unit = { nodeId: 'rover-arm-1', kind: 'mobile-manipulator', model: 'sim-6 on a differential base', safetyClass: 2, senses: ['pose', 'joint-state', 'lift', 'gripper', 'tip-budget'], acts: ['drive-to', 'jog', 'stop', 'lift', 'move-to-pose', 'move-joints', 'grasp', 'release', 'abort', 'e-stop'], envelope: { reachM: 0.75, vStowed: 0.8, vLifted: 0.3 } };
 const drone = { nodeId: 'mini-drone-1', kind: 'drone', model: 'sim indoor quad', safetyClass: 2, senses: ['pose', 'battery', 'camera'], acts: ['takeoff', 'goto', 'hover', 'land', 'observe', 'abort'], envelope: { maxSpeed: 1.0, ceiling: 2.1 } };

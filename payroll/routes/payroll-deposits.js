@@ -32,11 +32,14 @@
  * @module payroll-deposits
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.LookbackInputError = exports.LOOKBACK_RULE_YEARS = exports.DE_MINIMIS_CENTS = exports.LOOKBACK_THRESHOLD_CENTS = void 0;
+exports.LookbackInputError = exports.LOOKBACK_RULE_YEARS = exports.FUTA_DEPOSIT_THRESHOLD_CENTS = exports.DE_MINIMIS_CENTS = exports.LOOKBACK_THRESHOLD_CENTS = void 0;
 exports.lookbackPeriod = lookbackPeriod;
 exports.requireLookbackYear = requireLookbackYear;
 exports.depositorStatusFromLookback = depositorStatusFromLookback;
 exports.buildDepositSchedule = buildDepositSchedule;
+exports.buildFutaSchedule = buildFutaSchedule;
+exports.reconcileDepositConfirmations = reconcileDepositConfirmations;
+exports.validateDepositConfirmation = validateDepositConfirmation;
 const payroll_calendar_1 = require("./payroll-calendar");
 /**
  * 26 CFR 31.6302-1(b)(2)(i): "An employer is a monthly depositor for the entire
@@ -53,6 +56,12 @@ exports.LOOKBACK_THRESHOLD_CENTS = 5_000_000;
  * obligation during the current quarter."
  */
 exports.DE_MINIMIS_CENTS = 250_000;
+/**
+ * 26 CFR 31.6302(c)-3(a)(2) / IRS Pub 15 (2026) §11 "Depositing FUTA Tax":
+ * if undeposited FUTA tax is $500 or less at the end of a quarter, carry it
+ * forward to the next quarter; deposit when cumulative undeposited FUTA exceeds $500.
+ */
+exports.FUTA_DEPOSIT_THRESHOLD_CENTS = 50_000;
 /**
  * The calendar years whose depositor status this module will work out. 2026 is
  * the year Pub 15 (2026) Table 1 prints. 2027 rests on the regulation itself
@@ -189,9 +198,17 @@ function dueOrRefusal(compute) {
 function obligation(open, kind, compute) {
     const { due, refusal } = dueOrRefusal(compute);
     const net = open.cents;
+    const lastDay = open.paydays[open.paydays.length - 1];
+    const year = lastDay.slice(0, 4);
+    const stableKey = kind === 'next-day'
+        ? `${year}|next-day|${lastDay}`
+        : kind === 'monthly'
+            ? `${year}|monthly|${open.paydays[0].slice(0, 7)}`
+            : `${year}|semiweekly|${(0, payroll_calendar_1.closeOfSemiweeklyPeriod)(open.paydays[0])}|Q${quarterOf(open.paydays[0])}`;
     return {
+        periodKey: stableKey,
         kind,
-        period: kind === 'next-day' ? `taxes accumulated through ${open.paydays[open.paydays.length - 1]}` : periodWords(open),
+        period: kind === 'next-day' ? `taxes accumulated through ${lastDay}` : periodWords(open),
         quarter: quarterOf(open.paydays[0]),
         paydays: [...open.paydays],
         liabilityCents: net,
@@ -314,5 +331,143 @@ function quarterNote(q, year, allowed, own, nextDay, priorHeld) {
     }
     const prior = priorHeld ? '' : ` This schedule holds no Q${q === 1 ? `4 ${year - 1}` : q - 1} payroll, so that quarter's total is not judged here.`;
     return `Deposit Q${q}'s taxes on the schedule above.${prior}`;
+}
+/* ── FUTA quarterly deposits & manual EFTPS confirmation reconciliation ──── */
+/**
+ * @description Build the quarterly FUTA (Form 940) deposit schedule applying
+ * the $500 cumulative threshold (26 CFR 31.6302(c)-3; IRS Pub 15 §11).
+ * @param quarterFutaCents - Quarterly FUTA liability in cents keyed by quarter 1..4.
+ * @param year - Tax year.
+ * @returns One row per quarter with liability or carryover.
+ */
+function buildFutaSchedule(quarterFutaCents, year) {
+    const out = [];
+    let carried = 0;
+    for (const q of [1, 2, 3, 4]) {
+        const qCents = Math.max(0, Math.trunc(Number(quarterFutaCents[q]) || 0));
+        const cum = carried + qCents;
+        if (cum === 0)
+            continue;
+        let dueDate = null;
+        let refusal = '';
+        try {
+            dueDate = (0, payroll_calendar_1.futaDepositDue)(year, q);
+        }
+        catch (err) {
+            if (!(0, payroll_calendar_1.isCalendarCoverageError)(err))
+                throw err;
+            refusal = err.message;
+        }
+        const mustDeposit = q === 4 ? cum > 0 : cum > exports.FUTA_DEPOSIT_THRESHOLD_CENTS;
+        const carryForward = q < 4 && !mustDeposit;
+        const amountDueCents = mustDeposit ? cum : 0;
+        const note = carryForward
+            ? `Undeposited FUTA (${dollars(cum)}) is $500 or less — carry forward to Q${q + 1} (26 CFR 31.6302(c)-3).`
+            : q === 4 && cum <= exports.FUTA_DEPOSIT_THRESHOLD_CENTS
+                ? `Q4 balance (${dollars(cum)}) is $500 or less: deposit by ${dueDate || 'January 31'} or pay with Form 940.`
+                : `Cumulative undeposited FUTA exceeds $500 — deposit ${dollars(cum)} by ${dueDate || 'the quarter deadline'}.`;
+        out.push({
+            periodKey: `${year}|futa|Q${q}`, quarter: q, quarterLiabilityCents: qCents,
+            cumulativeUndepositedCents: cum, amountDueCents, carryForward, dueDate, refusal, note,
+        });
+        carried = mustDeposit ? 0 : cum;
+    }
+    return out;
+}
+/** Derive an obligation's status from due amount, confirmed payments, due date, and today. */
+function obligationStatus(owed, paid, dueDate, today) {
+    if (owed <= 0)
+        return 'zero';
+    if (paid >= owed)
+        return 'paid';
+    if (dueDate && dueDate < today)
+        return 'overdue';
+    if (paid > 0)
+        return 'partial';
+    if (dueDate && dueDate <= (0, payroll_calendar_1.addDays)(today, 3))
+        return 'due-soon';
+    return 'upcoming';
+}
+/**
+ * @description Reconcile recorded manual EFTPS deposit confirmations against a
+ * year's 941 and FUTA obligations to produce paid-vs-owed status and totals.
+ * @param schedule - Base 941 deposit schedule.
+ * @param futaObligations - Quarterly FUTA obligations.
+ * @param confirmations - Employer-recorded EFTPS confirmation rows.
+ * @param today - Reference date YYYY-MM-DD for overdue/due-soon classification.
+ * @returns Enriched deposit schedule with paid/remaining/status and summary.
+ */
+function reconcileDepositConfirmations(schedule, futaObligations, confirmations, today) {
+    const byKey = new Map();
+    for (const c of confirmations) {
+        if (!byKey.has(c.periodKey))
+            byKey.set(c.periodKey, []);
+        byKey.get(c.periodKey).push(c);
+    }
+    const summary = {
+        totalOwedCents: 0, totalPaidCents: 0, totalRemainingCents: 0,
+        overdueCount: 0, dueSoonCount: 0, paidCount: 0, upcomingCount: 0,
+    };
+    const apply = (item) => {
+        const matches = byKey.get(item.periodKey) || [];
+        const paidCents = matches.reduce((s, m) => s + Math.max(0, Math.trunc(Number(m.amountCents) || 0)), 0);
+        const remainingCents = Math.max(0, item.amountDueCents - paidCents);
+        const status = obligationStatus(item.amountDueCents, paidCents, item.dueDate, today);
+        if (item.amountDueCents > 0) {
+            summary.totalOwedCents += item.amountDueCents;
+            summary.totalPaidCents += Math.min(item.amountDueCents, paidCents);
+            summary.totalRemainingCents += remainingCents;
+            if (status === 'paid')
+                summary.paidCount += 1;
+            else if (status === 'overdue')
+                summary.overdueCount += 1;
+            else if (status === 'due-soon')
+                summary.dueSoonCount += 1;
+            else
+                summary.upcomingCount += 1;
+        }
+        return { ...item, paidCents, remainingCents, status, confirmations: matches };
+    };
+    return {
+        ...schedule,
+        obligations: schedule.obligations.map(apply),
+        futaObligations: futaObligations.map(apply),
+        summary,
+    };
+}
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+/**
+ * @description Validate a manual EFTPS deposit confirmation input before saving.
+ * @param body - Raw request payload.
+ * @returns Normalized confirmation fields.
+ * @throws LookbackInputError with a plain-word reason when any field is invalid.
+ */
+function validateDepositConfirmation(body) {
+    const periodKey = String(body.periodKey || '').trim().slice(0, 80);
+    if (!periodKey)
+        throw new LookbackInputError('periodKey is required to identify which deposit period was paid.');
+    const confirmationNumber = String(body.confirmationNumber || '').trim().slice(0, 60);
+    if (!confirmationNumber)
+        throw new LookbackInputError('Enter the EFTPS or bank confirmation number.');
+    const depositedOn = String(body.depositedOn || '').slice(0, 10);
+    if (!ISO_DAY.test(depositedOn) || Number.isNaN(Date.parse(`${depositedOn}T00:00:00Z`))) {
+        throw new LookbackInputError('depositedOn must be a calendar date (YYYY-MM-DD).');
+    }
+    const amountCents = Number(body.amountCents);
+    if (!Number.isInteger(amountCents) || amountCents <= 0) {
+        throw new LookbackInputError('amountCents must be a positive whole number of cents.');
+    }
+    const year = Number(body.year);
+    if (!Number.isInteger(year) || year < 2020 || year > 2099) {
+        throw new LookbackInputError('year must be a four-digit calendar year.');
+    }
+    const quarter = Math.min(4, Math.max(1, Math.trunc(Number(body.quarter) || 1)));
+    const dueDateRaw = body.dueDate ? String(body.dueDate).slice(0, 10) : null;
+    if (dueDateRaw && (!ISO_DAY.test(dueDateRaw) || Number.isNaN(Date.parse(`${dueDateRaw}T00:00:00Z`)))) {
+        throw new LookbackInputError('dueDate must be a calendar date (YYYY-MM-DD) when provided.');
+    }
+    const taxKind = body.taxKind === '940' ? '940' : '941';
+    const note = String(body.note || '').trim().slice(0, 240);
+    return { periodKey, taxKind, year, quarter, dueDate: dueDateRaw, confirmationNumber, depositedOn, amountCents, note };
 }
 //# sourceMappingURL=payroll-deposits.js.map

@@ -6,6 +6,7 @@ const fs = require('node:fs');
 
 const createRouter = require('../lib/router.js').resolveRouter();
 const { deviceNotFound, bridgeFileNotFound, assetNotFound } = require('../lib/refusals.js');
+const exportFmt = require('../lib/export-format.js');
 
 const ASSETS = Object.freeze({
   'phone-control.css': 'text/css; charset=utf-8',
@@ -506,6 +507,102 @@ function mountRecords(router, store, db) {
 }
 
 /**
+ * @description Send a read-only attachment payload with nosniff and private no-store headers.
+ * @param {object} res The response.
+ * @param {string} filename Safe attachment filename.
+ * @param {string} contentType MIME type.
+ * @param {string} body Serialized payload.
+ * @returns {object} The response.
+ */
+function sendAttachment(req, res, filename, contentType, body, count) {
+  res.setHeader('Content-Type', contentType);
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Export-Count', String(count));
+  res.setHeader('Content-Length', String(Buffer.byteLength(body, 'utf8')));
+  if (req.method === 'HEAD') return res.status(200).end();
+  return res.send(body);
+}
+
+function sendSummaryJson(req, res, payload, count) {
+  const body = JSON.stringify(payload);
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Export-Count', String(count));
+  res.setHeader('Content-Length', String(Buffer.byteLength(body, 'utf8')));
+  if (req.method === 'HEAD') return res.status(200).end();
+  return res.send(body);
+}
+
+function makeDevicesExportHandler(store, db, format) {
+  return (req, res) => {
+    const parsed = exportFmt.parseDevicesExportQuery(req.query);
+    if (!parsed.ok) return res.status(400).json({ error: parsed.error, message: parsed.message });
+    const rows = exportFmt.filterDevices(store.listPhones(db, req.owner), parsed);
+    if (format === 'csv') {
+      return sendAttachment(req, res, 'phone-control-devices.csv', 'text/csv; charset=utf-8', exportFmt.devicesToCsv(rows), rows.length);
+    }
+    const reports = store.listComputerReports(db, req.owner);
+    const payload = JSON.stringify(exportFmt.buildDevicesJsonExport(rows, reports, parsed), null, 2);
+    return sendAttachment(req, res, 'phone-control-devices.json', 'application/json; charset=utf-8', payload, rows.length);
+  };
+}
+
+function makeHistoryExportHandler(store, db, format) {
+  return (req, res) => {
+    const parsed = exportFmt.parseHistoryExportQuery(req.query);
+    if (!parsed.ok) return res.status(400).json({ error: parsed.error, message: parsed.message });
+    const raw = store.listHistory(db, req.owner, { phoneId: parsed.deviceId || undefined, limit: parsed.limit });
+    const rows = exportFmt.filterHistory(raw, parsed);
+    if (format === 'csv') {
+      return sendAttachment(req, res, 'phone-control-history.csv', 'text/csv; charset=utf-8', exportFmt.historyToCsv(rows), rows.length);
+    }
+    const payload = JSON.stringify(exportFmt.buildHistoryJsonExport(rows, parsed), null, 2);
+    return sendAttachment(req, res, 'phone-control-history.json', 'application/json; charset=utf-8', payload, rows.length);
+  };
+}
+
+function makeFleetSummaryHandler(store, db) {
+  return (req, res) => {
+    const parsed = exportFmt.parseDevicesExportQuery(req.query);
+    if (!parsed.ok) return res.status(400).json({ error: parsed.error, message: parsed.message });
+    const allDevices = store.listPhones(db, req.owner);
+    const matched = exportFmt.filterDevices(allDevices, parsed);
+    const reports = store.listComputerReports(db, req.owner);
+    const events = store.listHistory(db, req.owner, { limit: 200 });
+    const summary = exportFmt.buildFleetSummary(allDevices, matched, reports, events, parsed);
+    return sendSummaryJson(req, res, summary, matched.length);
+  };
+}
+
+/**
+ * @description Mount read-only owner-scoped fleet summary and device/history CSV/JSON attachments (GET and HEAD).
+ * @param {object} router The router.
+ * @param {object} store The store module.
+ * @param {object} db The store.
+ * @returns {void}
+ */
+function mountExports(router, store, db) {
+  const summaryHandler = makeFleetSummaryHandler(store, db);
+  const devicesCsv = makeDevicesExportHandler(store, db, 'csv');
+  const devicesJson = makeDevicesExportHandler(store, db, 'json');
+  const historyCsv = makeHistoryExportHandler(store, db, 'csv');
+  const historyJson = makeHistoryExportHandler(store, db, 'json');
+  router.get('/exports/summary', summaryHandler);
+  router.head('/exports/summary', summaryHandler);
+  router.get('/exports/devices.csv', devicesCsv);
+  router.head('/exports/devices.csv', devicesCsv);
+  router.get('/exports/devices.json', devicesJson);
+  router.head('/exports/devices.json', devicesJson);
+  router.get('/exports/history.csv', historyCsv);
+  router.head('/exports/history.csv', historyCsv);
+  router.get('/exports/history.json', historyJson);
+  router.head('/exports/history.json', historyJson);
+}
+
+/**
  * @description Mount the bridge files: their manifest (what the page installs) and each file to read.
  * @param {object} router The router.
  * @param {object} files The bridge-files module.
@@ -555,6 +652,7 @@ function createPhoneControlRoutes(ctx) {
   mountPhones(router, store, db);
   require(path.join(pkgDir, 'routes', 'phone-control-inventory.js')).mountInventory(router, { store, db, ctx, resolveDevice, refuse });
   mountRecords(router, store, db);
+  mountExports(router, store, db);
   mountBridge(router, files, pkgDir);
   return router;
 }

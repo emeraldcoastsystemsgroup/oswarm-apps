@@ -21,7 +21,7 @@ description: >-
   through review, approval, scheduling, and publish with per-channel variants and revision
   history. Reads run on your own connector tokens; ranking and drafting run on the
   communications bot with cost captured per user. Nothing is sent or posted without your say-so.
-version: 0.7.6
+version: 0.7.11
 testing:
   version: 1
   catalog: tests/test-lab.yaml
@@ -169,6 +169,7 @@ migrations:
   - migrations/001-switchboard-reply-outbox.sql
   - migrations/002-switchboard-stream-posts.sql
   - migrations/003-switchboard-calendar-workspaces.sql
+  - migrations/004-switchboard-publish-policy.sql
 
 ribbon:
   hideFrameworkItems:
@@ -180,6 +181,13 @@ ribbon:
     - logs
     - operations
   defaultView: switchboard-today
+
+artifacts:
+  accepts:
+    - id: post-media
+      label: Attach in Switchboard Compose
+      types: [image/png, image/jpeg, image/webp, image/gif, video/mp4]
+      mode: open
 
 integrations:
   offers:

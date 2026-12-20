@@ -409,3 +409,95 @@ cases:
     limits:
       timeoutMs: 120000
     installation: never
+  - id: social-phone-taps
+    name: Social Desk phone top-rail touch targets
+    purpose: Verify Social Desk email-social.html phone top-rail controls (.newpost, .nav button, .rail .foot button) meet >= 44px height with zero page overflow at 412x915 and 1440x900.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/social-phone-taps.test.cjs
+    expected:
+      - At 412x915 phone, all top-rail controls measure >= 44px tall with zero horizontal page overflow and zero page errors.
+      - At 1440x900 desktop, Social Desk renders cleanly with zero horizontal overflow and zero page errors.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: mail-watches-browser
+    name: Inbox Mailbox Watches & Security Alerts management sheet and CSV export
+    purpose: Verify GET /api/email-watches/ui.js, strictly read-only formula-safe GET /api/email-watches/hits.csv, disconnected hiding of #watchesBtn, zero startup watch fetches, TotalConnect preset and custom watch CRUD, Check now XSS-safe hit rendering, and >= 44px phone controls at 412x915 and 1440x900.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/mail-watches-browser.test.cjs
+    expected:
+      - GET /api/email-watches/hits.csv enforces 401 auth, executes zero SQL writes, filters by watchId, and neutralizes leading spreadsheet formula characters.
+      - With no mailbox connected #watchesBtn stays hidden; when connected zero /api/email-watches requests fire until clicked.
+      - Enabling TotalConnect, creating/pausing/resuming/deleting custom watches, running Check now with XSS-probed alerts, and downloading hits.csv all pass at 1440x900 and 412x915 with >= 44px phone controls and zero overflow.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+      - fixture:store-toolchain
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close loopback Express server and headless Chromium contexts; all SQL runs against an in-memory watch store.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: social-export
+    name: Social desk summary and formula-safe CSV/JSON native export routes
+    purpose: "Verify GET/HEAD /api/email-social/summary and GET/HEAD /posts/export + /events/export enforce 401 anonymous refusal, 400 strict query allowlist/format/status/channel refusal, owner isolation, Cache-Control private no-store, X-Export-Count, Content-Disposition attachment, HEAD empty body with Content-Length, schema-versioned credential-free JSON, and spreadsheet formula neutralization."
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/social-export.test.cjs
+    expected:
+      - Anonymous callers receive 401 and unknown/array query params or invalid format/status/channel parameters receive 400.
+      - Summary metrics and schema-versioned credential-free CSV/JSON exports strictly isolate caller-owned posts and Go Live events with X-Export-Count headers.
+      - Leading =, +, -, @, tab, and CR cells are neutralized and RFC-4180 delimiters are quoted.
+      - HEAD /summary, HEAD /posts/export, and HEAD /events/export return 200 with X-Export-Count, Content-Length, and empty bodies.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: social-export-browser
+    name: Social desk post/channel filter, summary chips, and Export CSV/JSON E2E in Chromium
+    purpose: "Drive tools/email-social.html against real createSocialDeskRoutes in headless Chromium at 1440x900 desktop and 412x915 phone to verify live search and channel filtering, summary chips, Clear/Escape reset, .skip-link, synced Export CSV/JSON links, native browser CSV download with formula neutralization, >= 44px touch targets, zero overflow, and zero errors."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/social-export-browser.test.cjs
+    expected:
+      - Desktop 1440x900 filters Queue posts via #deskFilterChannel and #deskFilterQ, updates #deskSummaryChips and synced CSV/JSON links, supports Escape/Clear reset and .skip-link, and completes native downloads with formula neutralization and zero console errors.
+      - Phone 412x915 measures >= 44px height on #deskFilterQ, #deskFilterChannel, #deskClearFilter, #exportPostsCsv, and #exportPostsJson with zero horizontal overflow and completes a native CSV download.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the loopback Express server and headless Chromium contexts.
+    limits:
+      timeoutMs: 90000
+    installation: never

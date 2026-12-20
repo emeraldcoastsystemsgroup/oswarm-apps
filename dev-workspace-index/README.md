@@ -49,7 +49,10 @@ the route reads (`OSHAL_DEV_WORKSPACE_INDEX_PATH` overrides both). The command p
 counts of documents, chunks and skipped files, with skips broken down per rule, plus the number of
 local identifier rules loaded. With dev mode on, `GET /api/dev-workspace-index/status` reports the same
 counts plus `sources`, the document count per source (`checkout`, `local-notes`), so an index built
-without `--notes-dir` is visible as such.
+without `--notes-dir` is visible as such. `GET /api/dev-workspace-index/documents` lists guarded
+document metadata filtered by `?source=` (`all`, `checkout`, `local-notes`) and `?q=`, and
+`GET`/`HEAD /api/dev-workspace-index/export` downloads the matching metadata catalog as
+formula-neutralized CSV (`?format=csv`), credential-free JSON (`?format=json`), or scrubbed Markdown brief (`?format=md`, `Cache-Control: private, no-store`) with `X-Content-Type-Options: nosniff` and `Content-Disposition: attachment` under the same four-condition gate. `GET`/`HEAD /api/dev-workspace-index/summary` returns aggregate document and chunk totals with strict query allowlists and 7-header caller-override refusal; the Developer Workspace page adds a keyboard skip-to-workspace link (`#skipWorkspace`), clickable source filter chips (`#srcChips`), and a native **Brief (.md)** download control (`#expMd`). Proven by `tests/dev-workspace-brief-browser.test.cjs` (`0.2.10`).
 
 ## Dev mode is the gate
 

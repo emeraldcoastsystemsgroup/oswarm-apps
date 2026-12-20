@@ -1,0 +1,125 @@
+version: 1
+cases:
+  - id: ledger-engine
+    name: Ledger engine ties out to the cent
+    purpose: >-
+      Run the pure ledger engine: money math in whole cents, entry rules (balanced, one side per line, a known business line,
+      active accounts, period locks by role), per-business-line balancing through the inter-line clearing account, the full
+      deposit-to-payout posting lifecycle against P&L and balance sheet, taxable commercial cleaning, receivables ageing and the
+      earned-budget stages.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/ledger-engine.test.cjs] }
+    expected:
+      - An unbalanced, two-sided or unknown-business-line entry is refused, and so is any entry in a closed period.
+      - A soft-locked period refuses staff and admits the owner.
+      - Each business line balances on its own; a shared bill balances through the clearing account only when asked.
+      - The lifecycle posts revenue 300.00, materials 84.50, fees 9.30 and net income 206.20, and the balance sheet balances.
+      - Commercial cleaning collects 7% sales tax; residential repair collects none.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: ledger-routes
+    name: Ledger routes refuse unsafe calls
+    purpose: >-
+      Load the route module with a stand-in router and pool: no signed-in owner answers 401, every write without confirm true
+      answers 428 before any query, bad period input answers 422, and reads pass the caller's own sub to the query.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/ledger-routes.test.cjs] }
+    expected:
+      - GET /books without an owner is 401.
+      - POST to books, entries, events, reverse and periods without confirm true is 428 and the pool is never called.
+      - A period change with a bad key or no reason is 422.
+      - GET /books queries with the caller's own sub.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: ledger-ui-browser
+    name: Business Ledger browser workflow at desktop and phone widths
+    purpose: >-
+      Drive the shipped Business Ledger page over the real Express route module in Chromium at 1440x900 and 412x915:
+      create a company book, post an XSS-probed balanced entry with preserved status toast, post a two-click immutable
+      reversal, soft-lock a month, import Bank CSV rows into the general ledger, and confirm zero page errors or overflow.
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/ledger-ui.browser.test.cjs] }
+    expected:
+      - Book creation, balanced journal entry posting, two-click reversal, period soft-lock and Bank GL CSV import all succeed and keep their status confirmations visible.
+      - HTML/JS memo input is rendered safely as text without executing scripts.
+      - Desktop (1440px) and phone (412px) render with zero page errors and zero horizontal overflow.
+    prerequisites: [runner:node-test, browser:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: phone-taps-hidden
+    name: Phone 412x915 and desktop 1440x900 Business Ledger hidden state and touch targets
+    purpose: Verify Business Ledger honors [hidden] on flex #controls and #tabs before book setup and keeps tabs, selects, inputs, and buttons >= 44px with zero horizontal overflow.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/phone-taps-hidden.test.cjs] }
+    expected:
+      - Before setup at 412x915 and 1440x900, #controls and #tabs measure 0x0 with zero horizontal overflow.
+      - When active, every visible tab, select, input, and button measures >= 44px tall with zero horizontal overflow.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Close headless Chromium contexts; all requests intercepted in memory." }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never
+  - id: ledger-gl-export-browser
+    name: General Ledger drill-down and statement CSV exports at desktop and phone widths
+    purpose: Verify Trial Balance account click drills into #glCard showing integer-cents opening, running, and closing balances, Trial Balance / P&L / General Ledger CSV downloads succeed with exact totals, and all phone controls meet >= 44px with zero horizontal overflow.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/ledger-gl-export-browser.test.cjs] }
+    expected:
+      - Posting entries before and after the From date renders exact Opening, Debits, Credits, and Closing balances in #glCard.
+      - Trial Balance, P&L, and General Ledger CSV export links return HTTP 200 CSVs containing exact statement balances.
+      - All visible phone controls at 412x915 meet >= 44px height with zero horizontal overflow and zero page errors.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Close loopback Express server and headless Chromium contexts; all SQL runs against an in-memory store." }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never
+  - id: ledger-schedule-c-browser
+    name: Schedule C tax summary, reserve set-aside transfer staging and CSV exports at desktop and phone widths
+    purpose: Verify IRS Schedule C line rollups, configurable quarterly tax set-aside shortfall calculation, confirm-gated reserve transfer staging into 1010 Tax Reserve Savings, Balance Sheet and Schedule C CSV exports, and >= 44px phone tap targets with zero overflow.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/ledger-schedule-c-browser.test.cjs] }
+    expected:
+      - Posting revenue and expense entries populates Schedule C line rollups and exact integer-cents 25% and 30% tax set-aside targets.
+      - Staging a reserve transfer keeps owner confirmation unchecked until explicitly confirmed, then updates 1010 reserve balance to Funded.
+      - Balance Sheet and Schedule C CSV exports return HTTP 200 with exact totals, and 412x915 phone controls meet >= 44px with zero horizontal overflow.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Close loopback Express server and headless Chromium contexts; all SQL runs against an in-memory store." }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never
+  - id: ledger-1099-nec-browser
+    name: IRS Form 1099-NEC subcontractor worksheet, vendor tagging and CSV export at desktop and phone widths
+    purpose: Verify integer-cents form1099NecWorksheet() year-indexed thresholds ($600 for 2025, $2,000 for 2026+), reversal netting, untagged-vendor honesty, vendor_ref journal entry tagging, formula-safe GET /export/1099-nec.csv download, and >= 44px phone tap targets with zero overflow at 1440x900 and 412x915.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/ledger-1099-nec-browser.test.cjs] }
+    expected:
+      - form1099NecWorksheet() enforces $600 (2025) vs $2,000 (2026) thresholds, nets reversals accurately, flags untagged subcontractor lines, and refuses malformed years.
+      - Posting tagged and untagged 5200 subcontractor entries populates #form1099Card with exact reportable totals, threshold switching by year, and formula-safe HTTP 200 1099-nec.csv downloads.
+      - All visible phone controls at 412x915 (#nec-year, #export1099Csv, vendor_ref input) meet >= 44px height with zero horizontal overflow and zero page errors.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Close loopback Express server and headless Chromium contexts; all SQL runs against an in-memory store." }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never
+  - id: ledger-ar-aging-export-browser
+    name: AR aging collections filter, drill-down and GET/HEAD CSV & JSON exports at desktop and phone widths
+    purpose: Verify integer-cents filterArAging(), formula-safe arAgingToCsv(), credential-free arAgingSnapshotJson(), scope-override 400 rejection, owner isolation, native GET/HEAD ar-aging.csv and ar-aging.json attachment exports with authorization.yaml ledger.export bindings, and >= 44px phone tap targets with zero overflow at 1440x900 and 412x915.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/ledger-ar-aging-export-browser.test.cjs] }
+    expected:
+      - filterArAging(), arAgingToCsv(), and arAgingSnapshotJson() compute exact integer cents, neutralize formula cells, and omit owner_sub/credentials.
+      - 'GET/HEAD ar-aging.csv and ar-aging.json return 401 unauthenticated, 400 on scope-override or invalid filter params, 404 for foreign owners, and 200 with attachment, Cache-Control: private, no-store, and X-Content-Type-Options: nosniff headers for the owner.'
+      - Desktop (1440x900) and phone (412x915) #arCard filters, open-invoice drill-down table, and direct server export links render cleanly with >= 44px phone taps, zero horizontal overflow, and zero page errors.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Close loopback Express server and headless Chromium contexts; all SQL runs against an in-memory store." }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never

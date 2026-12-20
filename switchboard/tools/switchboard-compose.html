@@ -272,6 +272,8 @@
     }
     .plats::-webkit-scrollbar { display:none; }
     .plat { flex:0 0 auto; white-space:nowrap; min-height:44px; }
+    .wsel { min-height:44px; font-size:16px; }
+    #mediaUploadLabel, #attachRemove, #imgAttach { min-height:44px; }
   }
   @media (max-width:640px) {
     .wrap { padding:20px 15px 70px; }
@@ -341,6 +343,7 @@
     <div class="actions">
       <button class="btn primary" id="genBtn" aria-describedby="genHint"><svg><use href="#i-spark"/></svg> Write variants</button>
       <span class="genhint" id="genHint" role="status"></span>
+      <label class="btn" id="mediaUploadLabel" style="cursor:pointer"><svg><use href="#i-image"/></svg> Attach image or MP4<input id="mediaFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4" hidden /></label>
       <button class="btn" id="imgToggle"><svg><use href="#i-image"/></svg> Add an image</button>
     </div>
   </section>
@@ -369,12 +372,14 @@
     </div>
   </section>
 
-  <!-- the attached image: goes with the posts that can carry it (X) -->
-  <div class="attachbar" id="attachBar" role="group" aria-label="Attached image" hidden>
+  <!-- the attached image or short MP4 video: goes with X and LinkedIn posts -->
+  <div class="attachbar" id="attachBar" role="group" aria-label="Attached media" hidden>
     <img id="attachThumb" alt="Attached image" />
-    <span class="awords">Attached image<small id="attachWords">Goes with your X post when you publish, schedule or send it.</small></span>
+    <video id="attachVideo" muted playsinline controls hidden style="width:52px;height:52px;border-radius:6px;object-fit:cover;background:var(--card)"></video>
+    <span class="awords"><span id="attachTitle">Attached media</span><small id="attachWords">Goes with your X and LinkedIn posts when you publish, schedule or send.</small></span>
     <button type="button" class="btn sm" id="attachRemove"><svg><use href="#i-x"/></svg> Remove</button>
   </div>
+  <div class="imgnote" id="mediaErrNote" role="alert"></div>
 
   <!-- variants -->
   <div id="variantsWrap"></div>
@@ -544,27 +549,79 @@
     syncCardMedia(card);
     return card;
   }
-  // ── the attached image ────────────────────────────────────────────────────────
-  // X uploads the image with the post; the other networks post text only here, and their cards say so.
-  function carriesMedia(platform){ return platform==="x"||platform==="twitter"; }
+  // ── the attached image or short MP4 video ────────────────────────────────────
+  // X and LinkedIn upload attached images/MP4 videos with the post; other networks post text only here.
+  function isVideoDataUrl(url){ return typeof url==="string" && /^data:video\/mp4;base64,/i.test(url); }
+  function carriesMedia(platform){ return platform==="x"||platform==="twitter"||platform==="linkedin"; }
   function mediaFor(platform){ return state.media && carriesMedia(platform) ? state.media : null; }
   function syncCardMedia(card){
     var note=card.querySelector(".medianote"); if(!note) return;
     var platform=card.dataset.platform, label=(BRAND[platform]||{label:platform}).label;
+    var kind=isVideoDataUrl(state.media)?"video":"image";
     note.hidden=!state.media;
-    note.innerHTML = !state.media ? "" : carriesMedia(platform)
-      ? '<img alt="" src="'+esc(state.media)+'"><span>Posts with the attached image</span>'
-      : '<span>Posts without the image: '+esc(label)+' takes text only here</span>';
+    note.replaceChildren();
+    if(state.media){
+      if(carriesMedia(platform)){
+        if(kind==="image"){
+          var img=document.createElement("img"); img.alt=""; img.src=state.media; note.appendChild(img);
+        }
+        var sp=document.createElement("span"); sp.textContent="Posts with the attached "+kind; note.appendChild(sp);
+      } else {
+        var sp2=document.createElement("span"); sp2.textContent="Posts without the "+kind+": "+label+" takes text only here"; note.appendChild(sp2);
+      }
+    }
     var ask=card.querySelector(".confirmwrap .warnpub");
-    if(ask) ask.textContent = mediaFor(platform) ? "Post now with the image?" : "Post now?";
+    if(ask) ask.textContent = mediaFor(platform) ? ("Post now with the "+kind+"?") : "Post now?";
   }
-  function setMedia(dataUrl){
+  function showMediaErr(msg){
+    var el=$("mediaErrNote"); if(!el) return;
+    el.textContent=msg||"";
+    el.classList.toggle("show", !!msg);
+  }
+  function setMedia(dataUrl, label){
     state.media = dataUrl || null;
-    var bar=$("attachBar"); bar.hidden=!state.media;
-    if(state.media) $("attachThumb").src=state.media; else $("attachThumb").removeAttribute("src");
-    $("imgAttach").innerHTML = state.media ? '<svg><use href="#i-check"/></svg> Attached' : '<svg><use href="#i-check"/></svg> Attach to posts';
+    showMediaErr("");
+    var bar=$("attachBar"), thumb=$("attachThumb"), vid=$("attachVideo"), isVid=isVideoDataUrl(state.media);
+    bar.hidden=!state.media;
+    if(state.media && isVid){
+      thumb.hidden=true; thumb.removeAttribute("src");
+      vid.hidden=false; vid.src=state.media;
+    } else if(state.media){
+      vid.hidden=true; vid.removeAttribute("src");
+      thumb.hidden=false; thumb.src=state.media;
+    } else {
+      thumb.hidden=false; thumb.removeAttribute("src");
+      vid.hidden=true; vid.removeAttribute("src");
+    }
+    if($("attachTitle")) $("attachTitle").textContent = label || (isVid ? "Attached MP4 video" : "Attached image");
+    if($("attachWords")) $("attachWords").textContent = isVid
+      ? "Uploads as MP4 video with X and LinkedIn posts when you publish, schedule or send."
+      : "Goes with your X and LinkedIn posts when you publish, schedule or send.";
+    $("imgAttach").textContent = state.media ? "Attached" : "Attach to posts";
     $("imgAttach").disabled = !!state.media && $("imgOut").src===state.media;
     Array.prototype.forEach.call(document.querySelectorAll("#variantsWrap .vcard"), syncCardMedia);
+  }
+  function attachBlobFile(blob, name){
+    var allowed=["image/png","image/jpeg","image/webp","image/gif","video/mp4"];
+    var mime=(blob && blob.type || "").toLowerCase();
+    if(allowed.indexOf(mime)<0){ showMediaErr("Attach a PNG, JPEG, GIF, WEBP image or an MP4 video."); return; }
+    var maxBytes = mime==="video/mp4" ? 15*1024*1024 : 5*1024*1024;
+    if(blob.size > maxBytes){ showMediaErr("File is too large ("+(blob.size/1048576).toFixed(1)+" MB; max "+(mime==="video/mp4"?"15":"5")+" MB)."); return; }
+    var reader=new FileReader();
+    reader.onload=function(){ if(typeof reader.result==="string") setMedia(reader.result, name ? ("Attached: "+String(name).slice(0,60)) : ""); };
+    reader.onerror=function(){ showMediaErr("Could not read the selected media file."); };
+    reader.readAsDataURL(blob);
+  }
+  function intakeArtifactRef(ref){
+    if(!ref) return;
+    fetch("/api/artifacts/"+encodeURIComponent(ref), { credentials:"same-origin" })
+      .then(function(r){
+        if(!r.ok) throw new Error("Artifact could not be loaded (HTTP "+r.status+").");
+        var ct=(r.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
+        return r.blob().then(function(b){ return { blob: ct && !b.type ? new Blob([b], { type: ct }) : b }; });
+      })
+      .then(function(out){ attachBlobFile(out.blob, "Artifact"); })
+      .catch(function(err){ showMediaErr(err && err.message ? err.message : "Could not load artifact media."); });
   }
   function declinedMessage(label, notice){
     return "The bot did not write the "+label+" post"+(notice ? ": "+notice : ".")+" Write it yourself or Regenerate.";
@@ -730,6 +787,12 @@
 
   $("imgAttach").addEventListener("click", function(){ var src=$("imgOut").getAttribute("src"); if(src) setMedia(src); });
   $("attachRemove").addEventListener("click", function(){ setMedia(null); });
+  if($("mediaFileInput")) $("mediaFileInput").addEventListener("change", function(ev){
+    var f=ev.target.files && ev.target.files[0]; ev.target.value="";
+    if(f) attachBlobFile(f, f.name);
+  });
+  var artParam = new URLSearchParams(location.search).get("artifact");
+  if(artParam) intakeArtifactRef(artParam);
 
   // ── confirmed multi-network fan-out (merged from Stage) ─────────────────────
   function publishableCards(){

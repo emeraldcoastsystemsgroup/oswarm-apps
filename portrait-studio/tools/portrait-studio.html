@@ -9,7 +9,7 @@
   in a scene). Served by portrait-studio-routes at /api/portrait-studio/app.
   Self-contained: no CDN scripts, cockpit-iframe friendly.
 -->
-<html lang="en">
+<html lang="en" data-ds-skin="pro">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -160,7 +160,7 @@
   /* Mode is a segmented control: the selected segment is inverted ink, never the accent fill, so it never reads as a
      second primary (design standard §4.1 Selected, DS-24). */
   .mode-toggle { margin-left: auto; display: flex; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 2px; gap: 2px; }
-  .mode-toggle button { border: 0; background: transparent; color: var(--text); min-height: 40px; padding: 0 16px; border-radius: 8px; cursor: pointer; font-size: 13.5px; font-weight: 600; }
+  .mode-toggle button { border: 0; background: transparent; color: var(--text); min-height: 44px; padding: 0 16px; border-radius: 8px; cursor: pointer; font-size: 13.5px; font-weight: 600; }
   .mode-toggle button.active { background: var(--text-primary, var(--text)); color: var(--bg-primary, var(--bg)); }
 
   .grid { display: grid; grid-template-columns: minmax(340px, 520px) 1fr; gap: 18px; align-items: start; }
@@ -248,6 +248,28 @@
   #photoStatus:empty { position: absolute; }
   #photoStatus:empty + #retryPhoto { display: none; }
   #galleryStatus { margin: 0 0 10px; }
+  [hidden] { display: none !important; }
+  .ps-skip-link { position: absolute; left: -9999px; top: auto; width: 1px; height: 1px; overflow: hidden; }
+  .ps-skip-link:focus { position: fixed; left: 8px; top: 8px; width: auto; height: auto; min-height: 44px; padding: 10px 14px; border-radius: 8px; background: var(--accent, #2563eb); color: var(--on-accent, #fff); font-weight: 700; text-decoration: none; z-index: 999; display: inline-flex; align-items: center; }
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent, #2563eb); outline-offset: 2px; }
+  .gal-tools { display: grid; gap: 8px; margin: 0 0 12px; }
+  .gal-tools[hidden], .gal-tools [hidden], .g-item[hidden] { display: none !important; }
+  .gal-tools-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .gal-tools-row input, .gal-tools-row select { min-height: 44px; padding: 0 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--fg); font: inherit; font-size: 13px; }
+  .gal-tools-row input { flex: 1 1 190px; min-width: 0; }
+  .gal-tools-row select { flex: 0 1 150px; min-width: 120px; }
+  .gal-export-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+  .gal-tool-btn { min-height: 44px; min-width: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--fg); font: inherit; font-size: 13px; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; white-space: nowrap; }
+  .gal-tool-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .gal-summary { margin: 0; font-size: 12px; color: var(--dim); }
+  .gal-summary:empty { display: none; }
+  .gal-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .gal-chip { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border, var(--line)); font-size: 12px; color: var(--fg, var(--text)); font-variant-numeric: tabular-nums; }
+  @media (max-width: 640px) {
+    .gal-tools-row input, .gal-tools-row select { flex: 1 1 100%; width: 100%; font-size: 16px; }
+    .gal-export-actions { width: 100%; margin-left: 0; }
+    .gal-export-actions .gal-tool-btn { flex: 1 1 calc(50% - 4px); }
+  }
 
   /* Gallery */
   #gallery { margin-top: 22px; }
@@ -360,11 +382,26 @@
 .step-nav .step-back{margin-right:auto}
 .step-nav-generate{align-items:center;flex-wrap:wrap}.step-nav-generate #generateBtn{margin-top:0;width:auto;flex:1 1 180px;min-height:48px}.step-nav-generate #engineMeta{margin:0;flex:1 1 100%;order:3}
 @media(max-width:800px){.ef-editor .stepper{width:100%;justify-content:space-between}}
+@media (pointer:fine) and (min-width:801px){
+ :root[data-ds-skin~="pro"] .ef-editor .ef-header-slot h1,:root[data-ds-skin~="pro"] .ef-editor #stepPhoto>h2,:root[data-ds-skin~="pro"] .ef-editor #dropzone .big{display:none}
+ :root[data-ds-skin~="pro"] .ef-editor .ef-header-slot>header{padding:6px 12px;gap:8px}
+ :root[data-ds-skin~="pro"] #accessBanner{margin:0;padding:6px 12px;font:var(--pro-text-meta,400 12px/16px system-ui);color:var(--pro-ink-2,inherit)}
+ :root[data-ds-skin~="pro"] #accessBanner:empty{display:none}
+ :root[data-ds-skin~="pro"] #dropzone{font-size:12px}
+ :root[data-ds-skin~="pro"] #dropzone .dz-title{font-size:14px}
+ :root[data-ds-skin~="pro"] #dropzone .src-row{margin:8px 0 10px}
+ :root[data-ds-skin~="pro"] #dropzone .src-row button{min-height:var(--pro-tool-h,28px);padding:0 12px;font-size:12px}
+ :root[data-ds-skin~="pro"] #dropzone #pickFileBtn{font-weight:600}
+ :root[data-ds-skin~="pro"] #dropzone :is(.steps-lead,.hint){font-size:12px;margin:0 0 6px}
+ :root[data-ds-skin~="pro"] .stepper .step-num{width:20px;height:20px;line-height:17px;font-size:12px}
+ :root[data-ds-skin~="pro"] .step-nav{margin-top:8px;padding:6px 0;background:var(--pro-canvas,transparent)}
+}
 
 </style>
-</head>
+<link rel="stylesheet" href="/shared/ui/css/pro-suite.css"></head>
 <body class="mode-professional">
-<div class="wrap" data-portrait-view="studio">
+<a class="ps-skip-link" id="skipStudio" href="#studioWrap">Skip to portrait studio</a>
+<div class="wrap" id="studioWrap" tabindex="-1" data-portrait-view="studio">
   <header>
     <button type="button" class="back-to-portraits" id="toPortraits" hidden>‹ Your portraits</button>
     <h1>🎨 Portrait Studio</h1>
@@ -558,6 +595,7 @@
 
 <script src="/api/portrait-studio/capture-module"></script>
 <script src="/api/portrait-studio/face-module"></script>
+<script src="/api/portrait-studio/gallery-tools-module"></script>
 <script src="/api/artifacts/picker.js"></script>
 <script>
 /* Your brand: Create's brand kit, read in the viewer's own session. A "Use my brand colors" button
@@ -1841,6 +1879,12 @@ if (!window.AppView || !AppView.active()) (function () {
       rows.forEach(function (row) {
         var el = document.createElement('div');
         el.className = 'g-item';
+        el.dataset.portraitMode = row.mode || '';
+        el.dataset.portraitStatus = row.status || '';
+        el.dataset.portraitTitle = row.title || '';
+        el.dataset.portraitCreated = row.created_at || '';
+        el.dataset.portraitCost = row.cost_usd == null ? '' : String(row.cost_usd);
+        el.dataset.portraitSearch = [row.title, row.style, styleLabel(row), row.mode, row.model, row.status].filter(Boolean).join(' ');
         var when = new Date(row.created_at).toLocaleString();
         var box;
         if (row.status === 'done') {
@@ -1877,6 +1921,9 @@ if (!window.AppView || !AppView.active()) (function () {
         }
         grid.appendChild(el);
       });
+      if (window.PortraitGalleryTools && typeof window.PortraitGalleryTools.sync === 'function') {
+        window.PortraitGalleryTools.sync({ api: API, rows: rows, grid: grid });
+      }
       grid.querySelectorAll('button[data-rerun]').forEach(function (b) {
         b.onclick = function () { rerunPortrait(b.dataset.rerun, b); };
       });

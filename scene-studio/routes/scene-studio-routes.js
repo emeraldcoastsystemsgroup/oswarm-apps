@@ -18,7 +18,7 @@ const scene_authorization_1 = require("./scene-authorization");
 const scene_capabilities_1 = require("./scene-capabilities");
 const scene_tools_1 = require("./scene-tools");
 const logger = (0, logger_1.createChildLogger)({ module: 'scene-studio-routes' });
-const SURFACE_SCRIPTS = ['scene-studio.js', 'editor-foundation-adapter.mjs', 'scene-object-model.mjs'];
+const SURFACE_SCRIPTS = ['scene-studio.js', 'editor-foundation-adapter.mjs', 'scene-object-model.mjs', 'gltf-viewer.mjs'];
 const LOAD_TIME_PACKAGE_DIR = process.env.OSHAL_APP_PACKAGE_DIR || '';
 /** @description Resolve the authenticated caller's sub (oidc session, or the mounter's service-rail sub). */
 function callerSub(req) {

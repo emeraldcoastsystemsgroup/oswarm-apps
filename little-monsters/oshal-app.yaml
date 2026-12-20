@@ -34,7 +34,7 @@ description: >-
   dashboard, saved topic training, monster-taught lesson videos and a Jarvis study coach, plus
   class lectures, flashcards and tutoring, and study classes made from a study package (notes,
   flashcards, graded quizzes, code drills, downloads and study blocks), including adult interview prep.
-version: 1.10.1
+version: 1.10.5
 lastingStorage: true
 chatBot: class-tutor # Concierge the cockpit offers beside this application's screens.
 

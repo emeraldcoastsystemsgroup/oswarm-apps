@@ -74,6 +74,7 @@ function load(net, reply = {}) {
     },
     './travel-handoff': require(path.join(ROUTES, 'travel-handoff.js')),
     './duffel-egress': require(path.join(ROUTES, 'duffel-egress.js')),
+    './travel-export': require(path.join(ROUTES, 'travel-export.js')),
     '@/app/routes/travel-farewatch': {
       ensureTravelSchema: async () => {}, routeKeyFor: () => 'flight:TPA-LGA',
       recordObservations: async (_p, kind, _q, items, source) => { recorded.push({ kind, source, n: items.length }); },

@@ -176,3 +176,55 @@ cases:
     limits:
       timeoutMs: 120000
     installation: never
+  - id: coaching-export-triage
+    name: Formula-safe CSV export routes and strict filter/role boundary
+    purpose: >-
+      Verify GET and HEAD /shared-with-me/export.csv and /shares/export.csv enforce formula neutralization,
+      summary-v1 zero-leak bounds (no seeker account IDs or internal link IDs), strict 400 filter validation,
+      503 closed-reader fail-closed behavior when participant status is unavailable, and role isolation.
+    level: integration
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/coaching-export-triage.test.cjs
+    expected:
+      - Leading formula prefixes (=, +, -, @) are neutralized and RFC 4180 attachment headers (Content-Disposition, X-Content-Type-Options, Cache-Control) are returned on both GET and HEAD.
+      - Coach exports contain only summary-v1 fields after active-member verification and fail closed with 503 when participant status is unavailable.
+      - Invalid filter query parameters fail with 400 and cross-role requests fail with 403.
+    prerequisites:
+      - runner:node-test
+      - fixture:store-toolchain
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close loopback server.
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: coaching-export-triage-browser
+    name: Coach client triage, seeker share filter, and native CSV export at 412x915 and 1440x900
+    purpose: >-
+      Drive Career Coaching in headless Chromium at 412x915 phone and 1440x900 desktop to verify coach keyword and stage
+      triage filtering, Clear filter recovery, seeker share-state filtering, query-synced native GET/HEAD CSV export
+      links, >= 44px controls, zero horizontal overflow, and zero page errors.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/browser/coaching-export-triage.browser.cjs
+    expected:
+      - Coach search and stage filters narrow client cards accurately, update #coach-export-csv href to match the active filter, and Clear filter restores all clients.
+      - Both coach and seeker views keep toolbar controls >= 44px tall with zero horizontal overflow and zero page errors at 412x915 and 1440x900.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+      - fixture:store-toolchain
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close Chromium and loopback server.
+    limits:
+      timeoutMs: 120000
+    installation: never

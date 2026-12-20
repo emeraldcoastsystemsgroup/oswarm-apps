@@ -19,7 +19,7 @@ description: >-
   the swarm's shared price history, watch routes for a fare drop, and book via a deep-link
   handoff. Hotels and cars are deep-link handoffs (Google Flights, Booking.com, Kayak). Other swarm bots can ask it to plan a
   trip or check a fare on a traveller's behalf.
-version: 1.3.9
+version: 1.3.13
 
 testing:
   version: 1

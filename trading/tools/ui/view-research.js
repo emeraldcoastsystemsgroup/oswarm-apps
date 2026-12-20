@@ -85,9 +85,11 @@ async function researchLoad(sym) {
   RS_REPORT = j;
   body.innerHTML = researchTopHtml(j) +
     '<div class="research-grid"><div>' + researchChartHtml() + researchFundHtml(j) + researchEarnHtml(j) + '</div>' +
-    '<div>' + researchNewsHtml(j) + researchFilingsHtml(j) + researchEventsHtml(j) + '</div></div>';
+    '<div>' + researchNewsHtml(j) + researchFilingsHtml(j) + researchEventsHtml(j) + '</div></div>' +
+    '<div id="rsStatementsHost"></div><div id="rsCommitteeHost"></div>';
   researchWire(j);
   drawFocusChart(j.symbol || sym);
+  if (typeof loadStockQuantPanels === 'function') loadStockQuantPanels(j.symbol || sym, token, gen);
 }
 /* The research report as plain sentences for a hand-off to another app (Finance, a concierge): what each section
    found, or that it is unavailable and why. The screen's own text carries its controls (Buy, + Watchlist, Chart,
@@ -269,6 +271,9 @@ async function loadWatchlistPanel(hostId, inline) {
   try { items = (await api('/watchlist')).items || []; } catch (e) { err = e; }
   if (stale(token) || tabStale(gen) || !$(hostId)) return;
   host.innerHTML = wlShellHtml(err ? '<div class="err" style="font-size:13px">' + esc(err.message) + '</div>' : wlRowsHtml(items));
+  if (!err && typeof WatchlistToolbar !== 'undefined' && WatchlistToolbar && typeof WatchlistToolbar.mount === 'function') {
+    WatchlistToolbar.mount(host, items);
+  }
 }
 function wlShellHtml(bodyHtml) {
   return '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><h2 style="margin:0">Watchlist</h2>' +

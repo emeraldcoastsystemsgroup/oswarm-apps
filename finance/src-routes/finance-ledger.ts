@@ -18,6 +18,7 @@ import {
   type Candidate, type Preview, type PreviewInput,
 } from './finance-ledger-import';
 import { MAX_IMPORT_BYTES } from './finance-parse-csv';
+import { transactionsToCsv } from './finance-export-csv';
 import { looksLikeBill, parseBillText } from './finance-parse-text';
 import { rebuildSnapshot } from './finance-aggregate';
 import { afterRecordsChange } from './finance-day';
@@ -414,12 +415,46 @@ export function createFinanceLedgerRoutes(ctx: AppContext): Router {
     return { book: bookId, month, months: covered, counts: { total: all.length, toReview: all.filter((t) => t.review === 'new').length }, transactions: shown.map((t) => presentTransaction(t, names)) };
   }));
 
+  /** GET /transactions.csv?month=YYYY-MM — formula-safe RFC 4180 CSV download of the caller's monthly transactions. */
+  router.get('/transactions.csv', async (req: Request, res: Response) => {
+    const sub = callerSub(req);
+    if (!sub) { res.status(401).json({ error: 'not_authenticated' }); return; }
+    try {
+      const bookId = bookOf(req), query = req.query as Record<string, unknown>;
+      const covered = monthsCovered(await listImports(db, sub, bookId));
+      const month = query.month === undefined || query.month === '' ? covered?.last || today().slice(0, 7) : String(query.month);
+      if (!isMonth(month)) throw new LedgerRefusal(400, 'bad_month', 'A month is written YYYY-MM.');
+      const names = await accountNames(db, sub, bookId);
+      const all = await listTransactions(db, sub, bookId, month);
+      const shown = all.filter((t) => (!query.account || t.accountId === query.account) && (!query.review || t.review === query.review));
+      const slug = bookId.replace(/[^a-z0-9_-]/gi, '') || 'home';
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="finance-${slug}-${month}.csv"`);
+      res.send(transactionsToCsv(shown, names));
+    } catch (err) {
+      if (err instanceof LedgerRefusal) { res.status(err.status).json({ error: err.code, message: err.message }); return; }
+      logger.error({ err, route: 'transactions.csv' }, 'finance ledger CSV export failed');
+      res.status(500).json({ error: 'ledger_unavailable', message: 'Finance could not export your records just now. Try again.' });
+    }
+  });
+
   /** POST /transactions — one transaction a person typed. */
   router.post('/transactions', route('transactions.add', async (sub, req) => {
     const bookId = bookOf(req);
     const txn = await addTransaction(db, sub, bookId, (req.body || {}) as Record<string, unknown>);
     const bills = await billsFollow(db, sub, req);
     return { ok: true, transaction: presentTransaction(txn, await accountNames(db, sub, bookId)), bills };
+  }));
+
+  /** POST /transactions/review-all — mark all unreviewed transactions in a month (or book) as looked at in one call (ADR-233). */
+  router.post('/transactions/review-all', route('transactions.review-all', async (sub, req) => {
+    const bookId = bookOf(req), body = (req.body || {}) as Record<string, unknown>;
+    const month = typeof body.month === 'string' && isMonth(body.month) ? body.month : '';
+    const rows = month ? await listTransactions(db, sub, bookId, month) : [];
+    const target = rows.filter((t) => t.review === 'new');
+    for (const t of target) await saveTransaction(db, sub, { ...t, review: 'reviewed', updatedAt: nowStamp() });
+    return { ok: true, reviewed: target.length, month };
   }));
 
   /** POST /transactions/:id — category, reviewed, note, not mine; remove: true for one a person typed. */

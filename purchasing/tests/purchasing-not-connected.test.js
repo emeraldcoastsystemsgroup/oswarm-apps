@@ -89,7 +89,9 @@ test('List without a retail rail: the storefront is not rendered, Order is ready
     classes: new Set(['hidden']), classList: { toggle(c, on) { on ? els[sel].classes.add(c) : els[sel].classes.delete(c); }, add(c) { els[sel].classes.add(c); }, remove(c) { els[sel].classes.delete(c); } },
     addEventListener() {}, setAttribute() {}, replaceChildren() {}, append() {}, appendChild() {}, focus() {} });
   const reads = [];
-  const answers = { '/api/purchasing/deals?feed=rollback': [503, { error: 'native_executor_unavailable' }], '/api/purchasing/lists': [200, { lists: [{ list_id: 'l1' }] }],
+  const answers = { '/api/purchasing/config': [200, { walmartConnected: false, rail: 'absent' }],
+    '/api/purchasing/deals?feed=rollback': [503, { error: 'native_executor_unavailable' }],
+    '/api/purchasing/lists': [200, { lists: [{ list_id: 'l1' }] }],
     '/api/purchasing/lists/l1/items': [200, { items: [{ item_id: 'i1', title: 'milk', quantity: 1, status: 'pending' }] }] };
   const sandbox = { Object, Number, String, JSON, encodeURIComponent, URLSearchParams, location: { search: '?view=lists' }, window: {},
     document: { querySelector: el, createElement: () => el('new-' + Math.random()) },
@@ -97,12 +99,20 @@ test('List without a retail rail: the storefront is not rendered, Order is ready
   vm.createContext(sandbox);
   new vm.Script(`${main.replace(/\n\s*if \(!window\.AppView \|\| !AppView\.active\(\)\) start\(\);\s*$/, '')}\nglobalThis.start = start; globalThis.rail = () => RAIL;`).runInContext(sandbox);
   await sandbox.start();
-  assert.equal(reads[0], '/api/purchasing/deals?feed=rollback', 'one readiness read first');
+  assert.equal(reads[0], '/api/purchasing/config', 'readiness checks /config first so an absent rail avoids a 503 on /deals');
+  assert.ok(!reads.some((u) => /\/deals/.test(u)), 'no /deals 503 probe when /config reports rail absent');
   assert.equal(sandbox.rail(), false);
   assert.ok(els['#storefront'].classes.has('hidden'), 'no search, no deals without a rail');
   assert.equal(els['#order'].disabled, false, 'Order needs no rail: it is ready as soon as something is left to buy');
   assert.doesNotMatch(dashboard, /id="checkout"/, 'the rail-only Checkout button is gone');
   assert.ok(!reads.some((u) => /\/search|\/checkout|\/order/.test(u)), 'nothing else from the store is asked, and no order is made by opening the page');
+  // Fallback: when /config indicates a provider rail (or is unavailable) and /deals refuses 503, storefront stays hidden.
+  reads.length = 0;
+  answers['/api/purchasing/config'] = [200, { walmartConnected: false, rail: 'provider' }];
+  await sandbox.start();
+  assert.deepEqual(reads.slice(0, 2), ['/api/purchasing/config', '/api/purchasing/deals?feed=rollback']);
+  assert.equal(sandbox.rail(), false);
+  assert.ok(els['#storefront'].classes.has('hidden'), 'a 503 deals response still hides the storefront');
   assert.match(main, /const NOT_CONNECTED = 'Shopping at a store is not connected on this installation\. Ask your administrator to connect a retailer\.';/);
   assert.match(main, /if \(providerRefused\(found\)\) \{ showAlert\(NOT_CONNECTED\); return; \}/, 'a refused search is an alert');
   assert.match(dashboard, /<div id="alert" class="alert hidden" role="alert"><\/div>/);

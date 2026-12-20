@@ -1,4 +1,37 @@
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.LOCAL_LIMIT_BYTES = void 0;
 exports.sizeWords = sizeWords;
@@ -15,9 +48,9 @@ exports.createStorageRoutes = createStorageRoutes;
  * @module storage-routes
  */
 const express_1 = require("express");
-const fs = require("fs");
-const path = require("path");
-const crypto = require("crypto");
+const fs = __importStar(require("fs"));
+const path = __importStar(require("path"));
+const crypto = __importStar(require("crypto"));
 const logger_1 = require("@/shared/logger");
 const connectors_routes_1 = require("@/app/routes/connectors-routes");
 const storage_target_1 = require("@/app/routes/storage-target");
@@ -25,6 +58,7 @@ const agent_management_1 = require("@/features/agent-management");
 const inline_bot_execution_1 = require("@/app/routes/inline-bot-execution");
 const kernel_egress_1 = require("./kernel-egress");
 const local_notes_1 = require("./local-notes");
+const local_inventory_export_1 = require("./local-inventory-export");
 /** Load-time-only fallback for frameworks predating ctx.appPackageDir (D10). */
 const LOAD_TIME_PACKAGE_DIR = process.env.OSHAL_APP_PACKAGE_DIR || '';
 const logger = (0, logger_1.createChildLogger)({ module: 'storage-routes' });
@@ -674,5 +708,9 @@ function createStorageRoutes(ctx) {
             res.status(msg === 'file not found' ? 404 : 400).json({ error: msg });
         }
     });
+    (0, local_inventory_export_1.registerLocalInventoryExportRoutes)(router, {
+        listForCaller: (sub) => listLocalFiles(ctx, sub),
+        readNoteForCaller: (sub, name) => (0, local_notes_1.readNote)(ctx, sub, name, legacyLocalDir),
+    }, exports.LOCAL_LIMIT_BYTES);
     return router;
 }

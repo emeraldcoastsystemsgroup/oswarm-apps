@@ -22,12 +22,14 @@ import type { Response } from 'express';
 import { createChildLogger } from '@/shared/logger';
 import { getValidAccessToken } from '@/app/routes/connectors-routes';
 import { accessibleConnections } from '@/app/routes/connector-tenancy';
+import * as fantasyLeaguesSkill from '@/features/fantasy-leagues';
 import {
   classifyFailure, credentialSupport, findOwnTeam, parseCredential, readCurrentScoringPeriod, readLeague, readLeagueSettingsOutcome,
   readMatchupsOutcome, readTeams, type FantasyCredential, type FantasyMatchup, type FantasyReadFailure,
   type FantasyReadOptions, type FantasyTeam, type LeagueSettings,
 } from '@/features/fantasy-leagues';
 import { readManualLeague, type ManualLeague } from './fantasy-manual';
+import { extractProTeamByes } from './fantasy-plan';
 import { extractEspnStandings, type TeamStanding } from './fantasy-playoff-sim';
 import { listLeagues } from './fantasy-store';
 
@@ -196,17 +198,31 @@ async function espnContext(pool: Pool, sub: string, req: LeagueRequest): Promise
     return { matchups: [], failure: null };
   });
   let shape: LeagueShape | null = null;
+  let byes: Record<number, number> = {};
   if (req.withShape) {
     const read = await espnShape(req.season, leagueId, own.teamId, cred);
     if (!read.shape) return shapeRefusal(req.season, leagueId, read.failure);
     shape = read.shape;
+    byes = await readSkillByes(req.season);
   }
   return { ok: true, ctx: {
     source: 'espn', key: leagueId, season: req.season, week, settings, teams, own,
-    matchups: schedule.matchups, scheduleFailure: schedule.failure, byes: {},
+    matchups: schedule.matchups, scheduleFailure: schedule.failure, byes,
     faab: shape?.faab ?? null, lastWeek: shape?.lastWeek ?? DEFAULT_LAST_WEEK, playoffStart: shape?.playoffStart ?? null,
     standings: shape?.standings ?? [], playoffTeams: shape?.playoffTeams ?? null, cred,
   } };
+}
+
+/** Read optional pro-team bye weeks from the fantasy-leagues kernel skill when exported. */
+async function readSkillByes(season: number): Promise<Record<number, number>> {
+  const reader = (fantasyLeaguesSkill as { readProTeamByes?: (s: number, opts?: FantasyReadOptions) => Promise<unknown> }).readProTeamByes;
+  if (typeof reader !== 'function') return {};
+  try {
+    return extractProTeamByes(await reader(season, espn));
+  } catch (err) {
+    log.error({ err, season }, 'pro-team bye read from fantasy-leagues skill failed; continuing without ESPN bye table');
+    return {};
+  }
 }
 
 /**

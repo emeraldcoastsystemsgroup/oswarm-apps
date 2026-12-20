@@ -27,8 +27,26 @@ function manifests() {
     .map((e) => [e.name, yaml.load(fs.readFileSync(path.join(ROOT, e.name, 'oshal-app.yaml'), 'utf8')) || {}]);
 }
 
+/**
+ * Applications deliberately routed via selectorDescriptor without manifest routingKeywords
+ * (2026-11-09 directive: intelligent-processing leaves routingKeywords off so Operations keeps
+ * its own incident/alert routing; guarded by intelligent-processing/tests/processing-create-concierge.test.cjs).
+ */
+const SELECTOR_ROUTED_WITHOUT_KEYWORDS = new Set(['intelligent-processing']);
+
 test('every application with tools declares routing words on a bot', () => {
-  const silent = manifests()
+  const all = manifests();
+  for (const exemptApp of SELECTOR_ROUTED_WITHOUT_KEYWORDS) {
+    const entry = all.find(([app]) => app === exemptApp);
+    assert.ok(entry, `exempt selector-routed app ${exemptApp} must exist`);
+    const [, manifest] = entry;
+    assert.ok(
+      (manifest.bots || []).some((bot) => typeof bot.selectorDescriptor === 'string' && bot.selectorDescriptor.trim()),
+      `${exemptApp} must keep an explicit selectorDescriptor while exempted from routingKeywords`,
+    );
+  }
+  const silent = all
+    .filter(([app]) => !SELECTOR_ROUTED_WITHOUT_KEYWORDS.has(app))
     .filter(([, m]) => Array.isArray(m.tools) && m.tools.length && Array.isArray(m.bots) && m.bots.length)
     .filter(([app, m]) => !m.bots.some((bot) => words(app, bot).length))
     .map(([app]) => app);

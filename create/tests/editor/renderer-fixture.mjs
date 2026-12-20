@@ -9,7 +9,7 @@ const coreRoot = resolve(process.env.OSHAL_CORE_ROOT || resolve(packageRoot, '..
 const requireCore = createRequire(resolve(coreRoot, 'package.json'));
 export const { chromium } = requireCore('playwright');
 export const ASSET = '/api/create/project-assets/12345678-1234-1234-1234-123456789abc';
-const MODULES = new Set(['model.mjs', 'model-validation.mjs', 'history.mjs', 'renderer.mjs', 'hit-test.mjs', 'image-assets.mjs', 'group-geometry.mjs', 'vector-geometry.mjs', 'polygon-clipping.mjs', 'vector-worker.mjs', 'vector-editor.mjs', 'vector-svg.mjs']);
+const MODULES = new Set(['model.mjs', 'model-validation.mjs', 'history.mjs', 'renderer.mjs', 'retouch.mjs', 'transform-warp.mjs', 'export-pdf-psd.mjs', 'font-library.mjs', 'touch-viewport.mjs', 'hit-test.mjs', 'image-assets.mjs', 'group-geometry.mjs', 'vector-geometry.mjs', 'polygon-clipping.mjs', 'vector-worker.mjs', 'vector-editor.mjs', 'vector-svg.mjs']);
 
 /** @description Use local synthetic image responses; no installed application or account is contacted.
  * @param {object} options Asset response status, MIME type and optional held response.

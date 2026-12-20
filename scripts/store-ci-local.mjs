@@ -204,6 +204,7 @@ function parseJobs(source) {
  */
 const POLICY = [
   { match: /^node\s+scripts\/security\/check-store-test-discovery\.mjs$/, kind: 'check' },
+  { match: /^node\s+scripts\/security\/check-auth-migration-parity\.mjs$/, kind: 'check' },
   { match: /^node\s+scripts\/check-catalog\.mjs$/, kind: 'check' },
   { match: /^node\s+scripts\/check-engine-container-pattern\.mjs$/, kind: 'check' },
   { match: /^node\s+scripts\/check-service-activations\.mjs$/, kind: 'check' },

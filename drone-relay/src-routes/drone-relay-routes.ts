@@ -5,7 +5,7 @@ import { Router, type Request, type RequestHandler, type Response } from 'expres
 import { createChildLogger } from '@/shared/logger';
 import type { AppContext } from '@/app/composition/app-context';
 import {
-  BASE_ID, BRANCH_LIMITS, DEFAULT_PATH_LOSS_EXPONENT, GROUND_NODE_LIMITS, HEARTBEAT_BYTES, LATTICE_LIMITS, MAX_ROUTE, POSTURES, SCENARIO_LIMITS, SPEC_LIMITS, SpecError, TRANSPORTS, compareTransports, controlChannelIds, findTransport, linkBudget, numberIn, validateSpec,
+  BASE_ID, BRANCH_LIMITS, DEFAULT_PATH_LOSS_EXPONENT, DUAL_RADIO_FACTORS, GROUND_NODE_LIMITS, HEARTBEAT_BYTES, LATTICE_LIMITS, LINK_TRANSPORT_META, LOSS_MODEL_LIMITS, MAX_ROUTE, POSTURES, RADIOS_PER_RELAY, SCENARIO_LIMITS, SPEC_LIMITS, SpecError, TRANSPORTS, compareProbeToBudget, compareTransports, controlChannelIds, findTransport, linkBudget, numberIn, validateSpec,
 } from './engine';
 import { createPlanRoutes } from './plan-routes';
 
@@ -67,7 +67,7 @@ export function createDroneRelayRoutes(ctx: AppContext): Router {
   router.get('/assets/drone-relay.js', serveFile(packageFile(appPackageDir, 'tools', 'drone-relay.js'), 'application/javascript'));
 
   router.get('/capabilities', (_req: Request, res: Response) => {
-    res.json({ app: 'drone-relay', transports: TRANSPORTS, limits: SPEC_LIMITS, groundNodes: GROUND_NODE_LIMITS, branches: BRANCH_LIMITS, lattice: LATTICE_LIMITS, scenario: SCENARIO_LIMITS, defaults: validateSpec({}), gapPolicies: ['retreat', 'hold-degraded'], postures: POSTURES, controlChannels: controlChannelIds(), heartbeatBytes: HEARTBEAT_BYTES, envelope: { maxRoute: MAX_ROUTE, baseId: BASE_ID }, model: 'log-distance path loss on datasheet numbers; the range test replaces it' });
+    res.json({ app: 'drone-relay', transports: TRANSPORTS, limits: SPEC_LIMITS, groundNodes: GROUND_NODE_LIMITS, branches: BRANCH_LIMITS, lattice: LATTICE_LIMITS, scenario: SCENARIO_LIMITS, lossModel: LOSS_MODEL_LIMITS, dualRadio: { radiosPerRelay: RADIOS_PER_RELAY, factors: DUAL_RADIO_FACTORS }, linkTransport: LINK_TRANSPORT_META, defaults: validateSpec({}), gapPolicies: ['retreat', 'hold-degraded'], postures: POSTURES, controlChannels: controlChannelIds(), heartbeatBytes: HEARTBEAT_BYTES, envelope: { maxRoute: MAX_ROUTE, baseId: BASE_ID }, model: 'log-distance path loss on datasheet numbers; the range test replaces it' });
   });
   router.get('/transports', (req: Request, res: Response) => {
     try {
@@ -82,6 +82,21 @@ export function createDroneRelayRoutes(ctx: AppContext): Router {
       if (!transport) throw new SpecError('transport', `transport "${String(body.transport)}" is not in the catalog`);
       const p = budgetParams(body);
       res.json({ transport, budget: linkBudget(transport, p.distanceM, p.requiredMarginDb, p.exponent) });
+    } catch (error) { if (!refuse(res, error)) throw error; }
+  });
+  router.post('/probe-compare', (req: Request, res: Response) => {
+    try {
+      const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+      const comparison = compareProbeToBudget({
+        transport: body.transport,
+        distanceM: body.distanceM,
+        measuredRssiDbm: body.measuredRssiDbm,
+        requiredMarginDb: body.requiredMarginDb,
+        pathLossExponent: body.pathLossExponent ?? body.exponent,
+        lossRate: body.lossRate,
+        rttMeanMs: body.rttMeanMs,
+      });
+      res.json({ transport: findTransport(comparison.transportId), comparison });
     } catch (error) { if (!refuse(res, error)) throw error; }
   });
 

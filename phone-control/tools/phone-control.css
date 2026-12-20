@@ -84,6 +84,13 @@ body:has(#sessionView:not([hidden])) { margin: 0; padding: 0; overflow: hidden; 
 .pc-device-search label { font-size: 14px; font-weight: 650; }
 .pc-search-field { display: flex; gap: 8px; min-width: 0; }
 .pc-search-field input { min-width: 0; flex: 1 1 auto; }
+.pc-overview-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pc-overview-tools select { flex: 1 1 160px; min-width: 0; }
+.pc-export-link { display: inline-flex; align-items: center; justify-content: center; padding: 8px 12px; text-decoration: none; color: var(--ds-ink, var(--text-primary, #0f172a)); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.pc-summary-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pc-summary-chips:empty { display: none; }
+.pc-summary-chip { display: inline-flex; align-items: center; min-height: 26px; padding: 2px 10px; border-radius: 8px; font-size: 13px; font-weight: 600; background: var(--ds-surface-2, var(--bg-secondary, #f1f5f9)); border: 1px solid var(--ds-hairline, var(--border-color, #cbd5e1)); color: var(--ds-ink-2, var(--text-secondary, #475569)); }
+.pc-summary-chip.is-ok { color: var(--ds-ok, var(--status-success, #15803d)); }
 .pc-device-search .ks-help { margin: 0; min-height: 0; }
 .pc-device-search .ks-help:empty { display: none; }
 #devicesView .pc-next-step .ks-btn-primary {

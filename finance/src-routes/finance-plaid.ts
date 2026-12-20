@@ -75,7 +75,7 @@ export interface FinanceTransactionCoverage {
 type TransactionCoverageReason = 'page_limit' | 'unknown_total' | 'total_changed' | 'invalid_total'
   | 'invalid_page' | 'short_page' | 'unavailable' | 'invalid_metadata'
   | 'invalid_transaction_id' | 'duplicate_transaction' | null;
-type FinanceTransaction = { date: string; name: string; amount: number; category: string };
+type FinanceTransaction = { date: string; name: string; amount: number; category: string; currency?: string; institution?: string };
 interface TransactionAccumulator {
   txns: FinanceTransaction[];
   notes: string[];
@@ -101,7 +101,7 @@ export interface FinanceAggregate {
   holdings: FinanceHolding[];
   topSpending: Array<{ category: string; total: number; count: number }>;
   spendByMonth: Array<{ month: string; spend: number; income: number }>;
-  recentTransactions: Array<{ date: string; name: string; amount: number; category: string }>;
+  recentTransactions: FinanceTransaction[];
   transactionWindowDays: number;
   notes: string[];
 }
@@ -325,6 +325,14 @@ async function foldHoldings(accessToken: string, institution: string, acc: { hol
   }
 }
 
+/** Return a valid 3-letter uppercase ISO currency code from a Plaid transaction without fabricating a fallback. */
+function plaidTransactionCurrency(t: PlaidApiTxn): string | undefined {
+  for (const candidate of [t.iso_currency_code, t.unofficial_currency_code]) {
+    if (typeof candidate === 'string' && /^[A-Z]{3}$/.test(candidate)) return candidate;
+  }
+  return undefined;
+}
+
 /** Add available rows and independently reported coverage without inventing full-window totals. */
 async function foldTransactions(
   accessToken: string, institution: string, windowDays: number, acc: TransactionAccumulator,
@@ -332,14 +340,18 @@ async function foldTransactions(
   const end = new Date();
   const start = new Date(end.getTime() - windowDays * 86_400_000);
   const fmt = (d: Date): string => d.toISOString().slice(0, 10);
+  const inst = typeof institution === 'string' && institution.trim() ? institution.trim().slice(0, 200) : undefined;
   try {
     const window = await readTransactionWindow(accessToken, fmt(start), fmt(end));
     recordTransactionCoverage(acc, institution, window);
     for (const t of window.rows) {
+      const currency = plaidTransactionCurrency(t);
       acc.txns.push({
         date: t.date || '', name: t.merchant_name || t.name || 'Transaction',
         amount: Number(t.amount || 0),
         category: t.personal_finance_category?.primary || (t.category && t.category[0]) || 'Other',
+        ...(currency ? { currency } : {}),
+        ...(inst ? { institution: inst } : {}),
       });
     }
   } catch (err) {
@@ -444,7 +456,7 @@ export async function fetchFinanceAggregate(
   items: Array<{ accessToken: string; institution: string }>,
   windowDays = 90,
 ): Promise<FinanceAggregate> {
-  const acc = { accounts: [] as FinanceAccount[], holdings: [] as FinanceHolding[], txns: [] as Array<{ date: string; name: string; amount: number; category: string }>, notes: [] as string[], balancesComplete: true, transactionCoverage: [] as FinanceTransactionInstitutionCoverage[] };
+  const acc = { accounts: [] as FinanceAccount[], holdings: [] as FinanceHolding[], txns: [] as FinanceTransaction[], notes: [] as string[], balancesComplete: true, transactionCoverage: [] as FinanceTransactionInstitutionCoverage[] };
   for (const it of items) await foldItem(it.accessToken, it.institution, windowDays, acc);
   return assembleAggregate(acc, windowDays);
 }
@@ -493,4 +505,4 @@ function round(n: number): number { return Math.round(n * 100) / 100; }
 interface PlaidApiAccount { account_id: string; name?: string; official_name?: string; type?: string; subtype?: string; mask?: string; balances?: { current?: number | null; available?: number | null; iso_currency_code?: string }; }
 interface PlaidApiSecurity { security_id: string; name?: string; ticker_symbol?: string; type?: string; close_price?: number; }
 interface PlaidApiHolding { account_id: string; security_id: string; quantity?: number; institution_value?: number; cost_basis?: number; }
-interface PlaidApiTxn { transaction_id?: unknown; date?: string; name?: string; merchant_name?: string; amount?: number; category?: string[]; personal_finance_category?: { primary?: string }; }
+interface PlaidApiTxn { transaction_id?: unknown; date?: string; name?: string; merchant_name?: string; amount?: number; iso_currency_code?: string | null; unofficial_currency_code?: string | null; category?: string[]; personal_finance_category?: { primary?: string }; }

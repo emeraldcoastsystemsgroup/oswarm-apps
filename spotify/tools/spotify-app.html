@@ -200,6 +200,14 @@
   .builder input:focus{border-color:var(--accent)}
 
   /* Playlists strip */
+  .pl-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:22px 0 12px}
+  .pl-head h2{font-size:15px;margin:0;font-weight:700;letter-spacing:.2px}
+  .pl-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;flex:1 1 320px;justify-content:flex-end}
+  .pl-toolbar input{flex:1 1 180px;min-width:0;min-height:44px;background:var(--bg2);border:1px solid var(--border);color:var(--text);
+    padding:9px 13px;border-radius:11px;font:inherit;font-size:13px;outline:none}
+  .pl-toolbar input:focus{border-color:var(--accent)}
+  .pl-toolbar a.btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center;padding:9px 13px;font-size:13px;white-space:nowrap}
+  .pl-summary{color:var(--muted);font-size:12px;margin:0 0 10px}
   .plrow{display:flex;gap:12px;overflow-x:auto;padding-bottom:6px}
   .pl{flex:0 0 150px;background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden;text-decoration:none;transition:.16s}
   .pl:hover{background:var(--card-hover);transform:translateY(-2px)}
@@ -208,6 +216,33 @@
   .pl .pm{padding:9px 11px}
   .pl .pm .pn{font-weight:700;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .pl .pm .pc{color:var(--muted);font-size:11px;margin-top:2px}
+
+  /* Your music taste panel (1.2.0) */
+  [hidden]{display:none!important}
+  .taste-card{margin:20px 0 4px;padding:16px;background:var(--bg2);border:1px solid var(--border);border-radius:16px;backdrop-filter:blur(var(--blur))}
+  .taste-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .taste-head h2{font-size:15px;margin:0;font-weight:700;letter-spacing:.2px}
+  .taste-head .btn,.taste-toolbar .btn,.taste-toolbar a.btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center;padding:9px 14px;font-size:13px;white-space:nowrap}
+  .taste-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;flex:1 1 320px;justify-content:flex-end}
+  .taste-toolbar input{flex:1 1 180px;min-width:0;min-height:44px;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:9px 13px;border-radius:11px;font:inherit;font-size:13px;outline:none}
+  .taste-toolbar input:focus{border-color:var(--accent)}
+  .taste-summary{color:var(--muted);font-size:12px;margin:0 0 10px}
+  .taste-summary:empty{display:none}
+  .taste-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+  .taste-group h3{margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
+  .taste-chips{display:flex;flex-wrap:wrap;gap:6px}
+  .taste-chip{display:inline-flex;align-items:center;padding:5px 10px;border-radius:999px;background:var(--card);border:1px solid var(--border);font-size:12px;color:var(--text)}
+  .taste-notes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+  .taste-notes li{padding:7px 10px;border-radius:10px;background:var(--card);border:1px solid var(--border);font-size:12px;color:var(--text)}
+  .taste-empty{color:var(--muted);font-size:12px;margin:0}
+  .taste-status{color:var(--muted);font-size:12px;margin:8px 0 0;min-height:16px}
+  .taste-form{margin-top:12px;padding-top:12px;border-top:1px solid var(--border);display:grid;gap:10px}
+  .taste-field{display:grid;gap:5px}
+  .taste-field label{font-size:12px;font-weight:600;color:var(--muted)}
+  .taste-field input{width:100%;box-sizing:border-box;min-height:44px;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:10px 12px;border-radius:11px;font:inherit;font-size:13px;outline:none}
+  .taste-field input:focus{border-color:var(--accent)}
+  .taste-actions{display:flex;flex-wrap:wrap;gap:8px}
+  .taste-actions .btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center;padding:9px 15px;font-size:13px}
 
   /* Assistant */
   .assist{margin:8px auto 24px;max-width:1280px;width:100%;padding:0 20px}
@@ -229,6 +264,7 @@
   @media (max-width:640px){
     .col{padding:10px 12px}
     .assist{padding:0 12px}
+    .btn,a.btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center}
     header{padding:14px 12px 4px;gap:10px}
     .pill{font-size:11px;padding:6px 10px}
     .search{flex-wrap:wrap}
@@ -240,9 +276,16 @@
     .builder input{width:100%;min-width:0;flex:1 1 100%}
     .builder #buildBtn{flex:1}
     .builder #clearSel{flex:1}
+    .pl-toolbar{width:100%;justify-content:stretch}
+    .pl-toolbar input{flex:1 1 100%;width:100%}
+    .pl-toolbar a.btn{flex:1 1 calc(50% - 4px)}
+    .taste-toolbar{width:100%;justify-content:stretch}
+    .taste-toolbar input{flex:1 1 100%;width:100%}
+    .taste-toolbar .btn,.taste-toolbar a.btn{flex:1 1 calc(50% - 4px)}
+    .taste-actions .btn{flex:1 1 auto}
     .concierge-window{height:min(640px,80vh)}
   }
-  .btn:focus-visible,.pick:focus-visible,.search input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .btn:focus-visible,.pick:focus-visible,.search input:focus-visible,.pl-toolbar input:focus-visible,.taste-toolbar input:focus-visible,.taste-field input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--accent2);color:#fff;font-weight:700;
     padding:11px 18px;border-radius:12px;box-shadow:0 10px 30px var(--accent-glow);opacity:0;transition:.25s;pointer-events:none;z-index:50}
   .toast.show{opacity:1}
@@ -329,8 +372,45 @@
         <button class="btn ghost" id="clearSel">Clear</button>
       </div>
 
-      <div class="secrow" style="margin-top:22px"><h2>Your playlists</h2></div>
+      <div class="pl-head">
+        <h2>Your playlists</h2>
+        <div class="pl-toolbar">
+          <input id="plFilter" type="search" aria-label="Filter your playlists" placeholder="Filter playlists…" />
+          <a class="btn ghost" id="spotifyExportCsv" href="/api/spotify/export/playlists.csv">Export CSV</a>
+          <a class="btn ghost" id="spotifyExportTopCsv" href="/api/spotify/export/top-tracks.csv">Export Top Tracks CSV</a>
+          <a class="btn ghost" id="spotifyExportJson" href="/api/spotify/export/library.json">Export library JSON</a>
+        </div>
+      </div>
+      <p class="pl-summary" id="plSummary" role="status" aria-live="polite"></p>
       <div class="plrow" id="playlists"><div class="skel pl"></div><div class="skel pl"></div><div class="skel pl"></div></div>
+
+      <section class="taste-card" id="tasteSection" aria-label="Your music taste">
+        <div class="taste-head">
+          <h2>Your music taste</h2>
+          <div class="taste-toolbar">
+            <input id="tasteFilter" type="search" aria-label="Filter saved music taste" placeholder="Filter genres, artists, or notes…" />
+            <a class="btn ghost" id="spotifyExportNotesCsv" href="/api/spotify/export/notes.csv">Export Taste CSV</a>
+            <button type="button" class="btn ghost" id="tasteEditBtn" aria-expanded="false">Edit taste</button>
+          </div>
+        </div>
+        <p class="taste-summary" id="tasteSummary" role="status" aria-live="polite"></p>
+        <div class="taste-grid" id="tasteView"></div>
+        <p class="taste-status" id="tasteStatus" role="status" aria-live="polite"></p>
+        <form class="taste-form" id="tasteForm" hidden>
+          <div class="taste-field">
+            <label for="tasteGenres">Favorite genres (comma-separated)</label>
+            <input id="tasteGenres" type="text" maxlength="400" placeholder="indie rock, jazz, lo-fi" />
+          </div>
+          <div class="taste-field">
+            <label for="tasteArtists">Favorite artists (comma-separated)</label>
+            <input id="tasteArtists" type="text" maxlength="400" placeholder="Daft Punk, Khruangbin, Radiohead" />
+          </div>
+          <div class="taste-actions">
+            <button type="submit" class="btn" id="tasteSaveBtn">Save taste</button>
+            <button type="button" class="btn ghost" id="tasteCancelBtn">Cancel</button>
+          </div>
+        </form>
+      </section>
     </div>
 
     <!-- The Music Concierge (1.1.9): the kernel's one chat window, mounted by the module script at the end of the page. -->
@@ -346,7 +426,7 @@ const API='/api/spotify';
 const $=s=>document.querySelector(s);
 const selected=new Map(); // id -> track
 // What each part of the screen last showed, so the concierge window is told it before each turn (spotifyScreen below).
-const shown={title:'Your top tracks',tracks:[],playlists:[],playing:null};
+const shown={title:'Your top tracks',tracks:[],playlists:[],playing:null,taste:{favoriteGenres:[],favoriteArtists:[],notes:[]}};
 
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),2100);}
 function esc(s){const d=document.createElement('div');d.textContent=String(s==null?'':s);return d.innerHTML;}
@@ -425,19 +505,156 @@ async function loadNow(){
     } else $('#now').style.display='none';
   }catch(e){$('#now').style.display='none';}
 }
-async function loadPlaylists(){
-  const box=$('#playlists');box.innerHTML=skeletons(5,'pl');
-  try{const d=await jget(`${API}/playlists`);const pls=d.playlists||[];shown.playlists=pls;
-    if(!pls.length){box.innerHTML=emptyState('🎧','No playlists yet — select a few tracks above to build one.');return;}
-    box.innerHTML='';pls.forEach(p=>{
-      const a=document.createElement('a');a.className='pl';a.href=p.url;a.target='_blank';a.rel='noopener';
-      const img=p.imageUrl?`<img src="${p.imageUrl}" onerror="this.remove()" alt="">`:'';
-      a.title=p.name;a.setAttribute('aria-label',`Open playlist ${p.name} (${p.trackCount} tracks) in Spotify`);
-      a.innerHTML=`<div class="pa">${img}🎧</div><div class="pm"><div class="pn">${esc(p.name)}</div><div class="pc">${p.trackCount} tracks</div></div>`;
-      box.appendChild(a);
-    });
-  }catch(e){box.innerHTML=emptyState('⚠️','Could not load your playlists.');}
+function safeSpotifyHref(url){
+  try{const u=new URL(String(url||''));return u.protocol==='https:'&&u.hostname==='open.spotify.com'?u.toString():'';}catch(e){return '';}
 }
+function makeEmptyNode(glyph,msg){
+  const wrap=document.createElement('div');wrap.className='empty';
+  const ico=document.createElement('div');ico.className='ico';ico.textContent=glyph;
+  const txt=document.createElement('div');txt.textContent=msg;
+  wrap.append(ico,txt);return wrap;
+}
+function buildPlaylistCard(p){
+  const href=safeSpotifyHref(p.url);
+  const card=document.createElement(href?'a':'div');card.className='pl';
+  if(href){card.href=href;card.target='_blank';card.rel='noopener';}
+  card.title=p.name||'';card.setAttribute('aria-label',`Open playlist ${p.name||''} (${p.trackCount||0} tracks) in Spotify`);
+  const art=document.createElement('div');art.className='pa';art.textContent='🎧';
+  if(p.imageUrl){const img=document.createElement('img');img.src=p.imageUrl;img.alt='';img.onerror=()=>img.remove();art.prepend(img);}
+  const meta=document.createElement('div');meta.className='pm';
+  const pn=document.createElement('div');pn.className='pn';pn.textContent=p.name||'Untitled playlist';
+  const pc=document.createElement('div');pc.className='pc';pc.textContent=`${Number(p.trackCount)||0} tracks`;
+  meta.append(pn,pc);card.append(art,meta);return card;
+}
+function updateExportHref(query){
+  const csvLink=$('#spotifyExportCsv');if(!csvLink)return;
+  const q=String(query||'').trim();
+  csvLink.href=q?`${API}/export/playlists.csv?q=${encodeURIComponent(q)}`:`${API}/export/playlists.csv`;
+}
+function renderPlaylistsList(){
+  const box=$('#playlists');if(!box)return;
+  const filterInput=$('#plFilter');
+  const q=filterInput?String(filterInput.value||'').trim():'';
+  updateExportHref(q);
+  const all=shown.playlists||[];
+  const needle=q.toLowerCase();
+  const filtered=needle?all.filter(p=>[p.name,p.owner,p.description].some(v=>String(v||'').toLowerCase().includes(needle))):all;
+  const summary=$('#plSummary');
+  if(summary) summary.textContent=all.length?(q?`Showing ${filtered.length} of ${all.length} playlists matching “${q}”`:`${all.length} ${all.length===1?'playlist':'playlists'} ready to open or export`):'';
+  if(!all.length){box.replaceChildren(makeEmptyNode('🎧','No playlists yet — select a few tracks above to build one.'));return;}
+  if(!filtered.length){box.replaceChildren(makeEmptyNode('🔍',`No playlists match “${q}”.`));return;}
+  box.replaceChildren(...filtered.map(buildPlaylistCard));
+}
+function makeSkeletonNodes(n,cls){
+  return Array.from({length:n},()=>{const d=document.createElement('div');d.className=`skel ${cls}`;return d;});
+}
+async function loadPlaylists(){
+  const box=$('#playlists');if(box)box.replaceChildren(...makeSkeletonNodes(5,'pl'));
+  try{const d=await jget(`${API}/playlists`);shown.playlists=d.playlists||[];renderPlaylistsList();}
+  catch(e){if(box)box.replaceChildren(makeEmptyNode('⚠️','Could not load your playlists.'));}
+}
+
+// ── Music taste profile & concierge notes (1.2.0) ───────────────────────────
+function parseCommaList(text){
+  const seen=new Set(),out=[];
+  for(const part of String(text||'').split(',')){
+    const item=part.trim().slice(0,80);const key=item.toLowerCase();
+    if(!item||seen.has(key))continue;
+    seen.add(key);out.push(item);
+    if(out.length>=25)break;
+  }
+  return out;
+}
+function makeTasteGroup(title,items,asList,emptyText){
+  const grp=document.createElement('div');grp.className='taste-group';
+  const h=document.createElement('h3');h.textContent=title;grp.appendChild(h);
+  if(!items||!items.length){
+    const p=document.createElement('p');p.className='taste-empty';p.textContent=emptyText;grp.appendChild(p);return grp;
+  }
+  const container=document.createElement(asList?'ul':'div');container.className=asList?'taste-notes':'taste-chips';
+  for(const text of items){
+    const el=document.createElement(asList?'li':'span');
+    if(!asList)el.className='taste-chip';
+    el.textContent=String(text);container.appendChild(el);
+  }
+  grp.appendChild(container);return grp;
+}
+function updateTasteExportHref(query){
+  const link=$('#spotifyExportNotesCsv');if(!link)return;
+  const q=String(query||'').trim();
+  link.href=q?`${API}/export/notes.csv?q=${encodeURIComponent(q)}`:`${API}/export/notes.csv`;
+}
+function renderTaste(){
+  const view=$('#tasteView');if(!view)return;
+  const filterInput=$('#tasteFilter');
+  const q=filterInput?String(filterInput.value||'').trim():'';
+  updateTasteExportHref(q);
+  const needle=q.toLowerCase();
+  const match=list=>needle?(list||[]).filter(v=>String(v||'').toLowerCase().includes(needle)):(list||[]);
+  const allGenres=shown.taste.favoriteGenres||[];
+  const allArtists=shown.taste.favoriteArtists||[];
+  const allNotes=shown.taste.notes||[];
+  const genres=match(allGenres);
+  const artists=match(allArtists);
+  const notes=match(allNotes);
+  const total=allGenres.length+allArtists.length+allNotes.length;
+  const matched=genres.length+artists.length+notes.length;
+  const summary=$('#tasteSummary');
+  if(summary){
+    summary.textContent=total
+      ?(q?`Showing ${matched} of ${total} saved taste entries matching “${q}”`:`${allGenres.length} genres · ${allArtists.length} artists · ${allNotes.length} remembered notes`)
+      :'';
+  }
+  view.replaceChildren(
+    makeTasteGroup('Favorite genres',genres,false,q?`No saved genres match “${q}”.`:'No genres saved yet — press Edit taste to add some.'),
+    makeTasteGroup('Favorite artists',artists,false,q?`No saved artists match “${q}”.`:'No favorite artists saved yet.'),
+    makeTasteGroup('Remembered notes',notes,true,q?`No remembered notes match “${q}”.`:'No concierge notes remembered yet.'),
+  );
+}
+async function loadTaste(){
+  const status=$('#tasteStatus');
+  try{
+    const d=await jget(`${API}/notes`);
+    const p=(d&&d.profile)||{};
+    shown.taste={favoriteGenres:Array.isArray(p.favoriteGenres)?p.favoriteGenres:[],favoriteArtists:Array.isArray(p.favoriteArtists)?p.favoriteArtists:[],notes:Array.isArray(d&&d.notes)?d.notes:[]};
+    renderTaste();
+    if(status)status.textContent='';
+  }catch(e){if(status)status.textContent='Could not load saved music taste right now.';}
+}
+function setTasteFormOpen(open){
+  const form=$('#tasteForm'),btn=$('#tasteEditBtn');
+  if(!form||!btn)return;
+  form.hidden=!open;btn.setAttribute('aria-expanded',String(open));
+  if(open){
+    if($('#tasteGenres'))$('#tasteGenres').value=(shown.taste.favoriteGenres||[]).join(', ');
+    if($('#tasteArtists'))$('#tasteArtists').value=(shown.taste.favoriteArtists||[]).join(', ');
+    if($('#tasteGenres'))$('#tasteGenres').focus();
+  }
+}
+async function saveTaste(ev){
+  if(ev&&ev.preventDefault)ev.preventDefault();
+  const saveBtn=$('#tasteSaveBtn'),status=$('#tasteStatus');
+  const favoriteGenres=parseCommaList($('#tasteGenres')?$('#tasteGenres').value:'');
+  const favoriteArtists=parseCommaList($('#tasteArtists')?$('#tasteArtists').value:'');
+  if(saveBtn)saveBtn.disabled=true;
+  if(status)status.textContent='Saving your music taste…';
+  try{
+    const d=await jpost(`${API}/profile`,{favoriteGenres,favoriteArtists,onboarded:true});
+    if(d&&d.error){if(status)status.textContent=d.error;return;}
+    const saved=(d&&d.profile)||{};
+    shown.taste.favoriteGenres=Array.isArray(saved.favorite_genres)?saved.favorite_genres:favoriteGenres;
+    shown.taste.favoriteArtists=Array.isArray(saved.favorite_artists)?saved.favorite_artists:favoriteArtists;
+    renderTaste();setTasteFormOpen(false);
+    if(status)status.textContent='Music taste saved.';
+    toast('Music taste saved');
+  }catch(e){if(status)status.textContent='Could not save your music taste.';}
+  finally{if(saveBtn)saveBtn.disabled=false;}
+}
+if($('#plFilter'))$('#plFilter').oninput=renderPlaylistsList;
+if($('#tasteFilter'))$('#tasteFilter').oninput=renderTaste;
+if($('#tasteEditBtn'))$('#tasteEditBtn').onclick=()=>setTasteFormOpen($('#tasteForm')?$('#tasteForm').hidden:true);
+if($('#tasteCancelBtn'))$('#tasteCancelBtn').onclick=()=>setTasteFormOpen(false);
+if($('#tasteForm'))$('#tasteForm').addEventListener('submit',saveTaste);
 
 // ── The Music Concierge: the kernel's one chat window (1.1.9) ─────────────────
 // What the window is told this screen shows, read fresh before each turn (context.screen_state, in the kernel's
@@ -452,10 +669,13 @@ function spotifyScreen(){
   if(selected.size){lines.push(`# Picked for a playlist (${selected.size})`);selected.forEach(t=>lines.push(trackLine(t)));
     lines.push(`[field] Playlist name: ${$('#plName').value.trim()||'(empty)'}`);}
   lines.push(`# Your playlists (${shown.playlists.length})`);shown.playlists.forEach(p=>lines.push(`${p.name} / ${p.trackCount} tracks`));
+  if(shown.taste.favoriteGenres.length)lines.push(`Favorite genres: ${shown.taste.favoriteGenres.join(', ')}`);
+  if(shown.taste.favoriteArtists.length)lines.push(`Favorite artists: ${shown.taste.favoriteArtists.join(', ')}`);
+  if(shown.taste.notes.length)lines.push(`Remembered notes: ${shown.taste.notes.join(' | ')}`);
   return {title:`Music: ${shown.title}`,tab:'Music',text:lines.join('\n').slice(0,9000)};
 }
 // A playlist the listener approved on the concierge's card is on their Spotify now: Your playlists reads again.
-window.addEventListener('oshal-package-tool-done',e=>{if(e.detail&&e.detail.app==='spotify')loadPlaylists();});
+window.addEventListener('oshal-package-tool-done',e=>{if(e.detail&&e.detail.app==='spotify'){loadPlaylists();loadTaste();}});
 
 // ── Boot ─────────────────────────────────────────────────────────────────────
 // "Already connected? Refresh" says it is checking, then what it found (it fired a silent read before: UX audit 2026-11-06).
@@ -480,7 +700,7 @@ async function boot(){
   $('#allowWrap').style.display=status==='needs_allowlist'?'block':'none';
   $('#appWrap').style.display=ready?'block':'none';
   if(!ready)return status;
-  search('');loadNow();loadPlaylists();
+  search('');loadNow();loadPlaylists();loadTaste();
   return status;
 }
 // The full page only: under an audience view the shared kit paints instead (see the head script).
@@ -512,6 +732,10 @@ void mountConnectedActions({app:"spotify",element,contextForOffer:()=>{const not
 <script type="module">
 // The full page only: under an audience view no concierge is offered, so no chat window loads behind it.
 if (!window.AppView || !AppView.active()) {
+  const syncHostConcierge=()=>{try{if(!window.parent||window.parent===window)return;const r=window.parent.document&&window.parent.document.documentElement;if(!r)return;r.setAttribute('data-spotify-concierge-host','');r.setAttribute('data-ef-concierge','open');}catch(_){}};
+  const clearHostConcierge=()=>{try{if(!window.parent||window.parent===window)return;const r=window.parent.document&&window.parent.document.documentElement;if(!r||!r.hasAttribute('data-spotify-concierge-host'))return;r.removeAttribute('data-spotify-concierge-host');r.removeAttribute('data-ef-concierge');}catch(_){}};
+  syncHostConcierge();
+  window.addEventListener('pagehide',clearHostConcierge);
   const host=document.getElementById('spotifyConcierge');
   const PROMPTS=['Make me a 10-song rainy-day playlist','Something like Tame Impala','What am I listening to?'];
   const HELP='Tell me a mood, an artist or what it is for. I find real tracks on your Spotify, keep your tastes and build a playlist on your account once you approve it.';

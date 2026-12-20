@@ -99,10 +99,11 @@
 })();
 </script>
 <style>
-:root{--accent:var(--accent-primary,#b0b8ff);--ink:var(--text-primary,#edf0fa);--muted:var(--text-muted,#a2adc5);--border:var(--border-color,#ffffff1c)}*{box-sizing:border-box}body{margin:0;background:var(--bg-primary,#10131e);color:var(--ink);font:15px/1.55 system-ui}main{max-width:1180px;margin:auto;padding:16px}h2{font-size:19px;margin:0 0 18px}.eyebrow{color:var(--accent);text-transform:uppercase;font-size:11px;letter-spacing:.16em}.hint{color:var(--muted);font-size:13px}#metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:24px}.metric,.panel{border:1px solid var(--border);border-radius:18px;background:var(--bg-card,linear-gradient(135deg,#202638,#171b28))}.metric{padding:18px}.metric strong{display:block;font-size:27px;font-weight:650}.metric span{color:var(--muted);font-size:12px}.layout{display:grid;grid-template-columns:1.05fr 1fr;gap:22px}.panel{padding:24px;min-width:0}.record{border-bottom:1px solid var(--border);padding:16px 0;overflow-wrap:anywhere}.record:first-child{padding-top:0}.record p{color:var(--muted);margin:5px 0 12px;font-size:13px}label{display:block;color:var(--muted);font-size:12px;margin:15px 0 6px}input,textarea,select{font:inherit;color:var(--ink);background:var(--bg-secondary,#0e1320);border:1px solid var(--border-color,#ffffff26);border-radius:10px;width:100%;padding:11px;display:block;margin-top:7px}textarea{min-height:190px;resize:vertical}button,a{font:inherit}button{font:var(--ds-text-body,400 16px/24px system-ui,sans-serif);font-weight:600;color:var(--ds-ink,var(--ink));background:var(--ds-surface-2,var(--bg-tertiary,#ffffff0c));border:1px solid var(--ds-line-control,var(--border-color,#ffffff25));border-radius:var(--ds-radius-m,10px);padding:0 16px;cursor:pointer}button:where(:not(.av-btn)){min-height:44px;margin:4px 8px 4px 0;white-space:nowrap}button:hover{background:var(--ds-surface-3,var(--bg-card-hover,#ffffff1c))}button:disabled{opacity:1;color:var(--ds-ink-disabled,var(--muted));background:var(--ds-surface-2,var(--bg-tertiary,#ffffff0c));cursor:wait}.primary{background:var(--ds-accent,var(--accent-primary,#b7beff));border-color:var(--ds-accent,var(--accent-primary,#b7beff));color:var(--ds-on-accent,var(--text-on-accent,#151b34));font-weight:600}.primary:hover{background:var(--ds-accent,var(--accent-primary,#b7beff));box-shadow:inset 0 0 0 1px var(--ds-on-accent,#fff)}a{color:var(--accent)}#status{min-height:24px;color:var(--accent);overflow-wrap:anywhere}.connected-app-actions{display:flex;flex-wrap:wrap;margin-top:16px}button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}.layout.single{grid-template-columns:1fr}.empty{padding:8px 0}.empty h2{margin:0 0 6px}.empty p{color:var(--muted);margin:0 0 12px}details.help{margin-top:14px;color:var(--muted);font-size:13px}details.help summary{cursor:pointer;color:var(--accent)}@media(max-width:720px){main{padding:16px 12px}.layout{grid-template-columns:1fr}.panel{padding:18px}}
+:root{--accent:var(--accent-primary,#b0b8ff);--ink:var(--text-primary,#edf0fa);--muted:var(--text-muted,#a2adc5);--border:var(--border-color,#ffffff1c)}*{box-sizing:border-box}body{margin:0;background:var(--bg-primary,#10131e);color:var(--ink);font:15px/1.55 system-ui}main{max-width:1180px;margin:auto;padding:16px}h2{font-size:19px;margin:0 0 18px}.eyebrow{color:var(--accent);text-transform:uppercase;font-size:11px;letter-spacing:.16em}.hint{color:var(--muted);font-size:13px}#metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:24px}.metric,.panel{border:1px solid var(--border);border-radius:18px;background:var(--bg-card,linear-gradient(135deg,#202638,#171b28))}.metric{padding:18px}.metric strong{display:block;font-size:27px;font-weight:650}.metric span{color:var(--muted);font-size:12px}.layout{display:grid;grid-template-columns:1.05fr 1fr;gap:22px}.panel{padding:24px;min-width:0}.record{border-bottom:1px solid var(--border);padding:16px 0;overflow-wrap:anywhere}.record:first-child{padding-top:0}.record p{color:var(--muted);margin:5px 0 12px;font-size:13px}label{display:block;color:var(--muted);font-size:12px;margin:15px 0 6px}input,textarea,select{font:inherit;color:var(--ink);background:var(--bg-secondary,#0e1320);border:1px solid var(--border-color,#ffffff26);border-radius:10px;width:100%;padding:11px;display:block;margin-top:7px}textarea{min-height:190px;resize:vertical}button,a{font:inherit}button{font:var(--ds-text-body,400 16px/24px system-ui,sans-serif);font-weight:600;color:var(--ds-ink,var(--ink));background:var(--ds-surface-2,var(--bg-tertiary,#ffffff0c));border:1px solid var(--ds-line-control,var(--border-color,#ffffff25));border-radius:var(--ds-radius-m,10px);padding:0 16px;cursor:pointer}button:where(:not(.av-btn)){min-height:44px;margin:4px 8px 4px 0;white-space:nowrap}button:hover{background:var(--ds-surface-3,var(--bg-card-hover,#ffffff1c))}button:disabled{opacity:1;color:var(--ds-ink-disabled,var(--muted));background:var(--ds-surface-2,var(--bg-tertiary,#ffffff0c));cursor:wait}.primary{background:var(--ds-accent,var(--accent-primary,#b7beff));border-color:var(--ds-accent,var(--accent-primary,#b7beff));color:var(--ds-on-accent,var(--text-on-accent,#151b34));font-weight:600}.primary:hover{background:var(--ds-accent,var(--accent-primary,#b7beff));box-shadow:inset 0 0 0 1px var(--ds-on-accent,#fff)}a{color:var(--accent)}#status{min-height:24px;color:var(--accent);overflow-wrap:anywhere}.connected-app-actions{display:flex;flex-wrap:wrap;margin-top:16px}button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:3px}.skip-link{position:fixed;top:-120px;left:12px;z-index:100;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;background:var(--ds-accent,var(--accent-primary,#b7beff));color:var(--ds-on-accent,var(--text-on-accent,#151b34));font-weight:600;text-decoration:none;box-shadow:0 6px 20px rgba(0,0,0,.35)}.skip-link:focus,.skip-link:focus-visible{top:12px}html[data-audience] .skip-link{display:none}.layout.single{grid-template-columns:1fr}.empty{padding:8px 0}.empty h2{margin:0 0 6px}.empty p{color:var(--muted);margin:0 0 12px}.empty a{display:inline-flex;align-items:center;min-height:44px;padding:0 4px}details.help{margin-top:14px;color:var(--muted);font-size:13px}details.help summary{cursor:pointer;color:var(--accent);min-height:44px;display:flex;align-items:center}@media(max-width:720px){main{padding:16px 12px}.layout{grid-template-columns:1fr}.panel{padding:18px}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 .table-scroll{overflow:auto}.records{width:100%;border-collapse:collapse;font-size:14px}.records th{text-align:left;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--border);white-space:nowrap}.records td{padding:8px 10px;border-bottom:1px solid var(--border);vertical-align:top}.records strong.item{display:inline;font-size:inherit;font-weight:600}.records td:last-child{white-space:nowrap}#records>p.hint{margin:10px 0 0;line-height:1.5}.records th .ks-sort{all:unset;display:inline-flex;align-items:center;gap:5px;cursor:pointer;font:inherit;color:inherit;letter-spacing:inherit;text-transform:inherit}.records th .ks-sort::after{content:'';border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:5px solid currentColor;opacity:.28}.records th[aria-sort] .ks-sort::after{opacity:1;color:var(--accent)}.records th[aria-sort=descending] .ks-sort::after{transform:rotate(180deg)}
 .recap-summary summary{color:var(--accent);cursor:pointer;min-height:44px;padding:10px 0}.recap-summary p{margin:0 0 8px;max-width:44ch;overflow-wrap:anywhere}
-</style><script src="/ui/kernel/table.js" defer></script></head><body><main><div id="metrics" aria-label="Saved work metrics"></div><div class="layout"><section class="panel"><h2>Recorded work</h2><div id="records">Loading saved evidence…</div><button id="refresh">Refresh evidence</button></section><section class="panel" id="brief" hidden><h2>Your next brief</h2><label>Title<input id="title" maxlength="120" placeholder="What should happen next?"></label><label>Brief<textarea id="notes" maxlength="2000" placeholder="Select recorded work or write a new brief."></textarea></label><label>Source link<input id="sourceUrl" type="url" maxlength="2000"></label><div class="connected-app-actions"></div><p id="status" role="status" aria-live="polite"></p><p class="hint">Connected actions open editable drafts. Review and approve any publishing or generation in the destination app.</p></section></div></main><script type="module">
+.archive-panel{margin-top:22px}.archive-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;align-items:end;margin-bottom:16px}.archive-controls label{margin:0;min-width:0}.archive-controls input,.archive-controls select{min-height:44px;margin-top:6px;min-width:0;max-width:100%}.archive-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.archive-actions button{margin:0}.btn-link{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:var(--ds-radius-m,10px);border:1px solid var(--ds-line-control,var(--border-color,#ffffff25));background:var(--ds-surface-2,var(--bg-tertiary,#ffffff0c));color:var(--ds-ink,var(--ink));text-decoration:none;font:var(--ds-text-body,400 16px/24px system-ui,sans-serif);font-weight:600;white-space:nowrap}.btn-link:hover{background:var(--ds-surface-3,var(--bg-card-hover,#ffffff1c))}.archive-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:0 0 16px}.archive-stat{border:1px solid var(--border);border-radius:12px;padding:12px;background:var(--bg-secondary,#0e1320)}.archive-stat strong{display:block;font-size:20px;font-weight:650}.archive-stat span{color:var(--muted);font-size:12px}.status-pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--border)}.status-pill.recorded{color:var(--status-success,#7ee787);border-color:var(--status-success,#7ee787)}.status-pill.missed{color:var(--status-warning,#f2cc60);border-color:var(--status-warning,#f2cc60)}.archive-empty{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:8px 0}.archive-empty p{margin:0}@media(max-width:720px){.archive-controls{grid-template-columns:1fr}.archive-controls input,.archive-controls select{font-size:16px}}
+</style><script src="/ui/kernel/table.js" defer></script></head><body><a class="skip-link" href="#recap-main">Skip to recap content</a><main id="recap-main" tabindex="-1"><div id="metrics" aria-label="Saved work metrics"></div><div class="layout"><section class="panel"><h2>Recorded work</h2><div id="records">Loading saved evidence…</div><button id="refresh">Refresh evidence</button></section><section class="panel" id="brief" hidden><h2>Your next brief</h2><label>Title<input id="title" maxlength="120" placeholder="What should happen next?"></label><label>Brief<textarea id="notes" maxlength="2000" placeholder="Select recorded work or write a new brief."></textarea></label><label>Source link<input id="sourceUrl" type="url" maxlength="2000"></label><div class="connected-app-actions"></div><p id="status" role="status" aria-live="polite"></p><p class="hint">Connected actions open editable drafts. Review and approve any publishing or generation in the destination app.</p></section></div><section class="panel archive-panel" id="archivePanel" aria-label="Recap archive and export"><h2>Recap archive &amp; export</h2><form id="archiveForm" class="archive-controls"><label>Window<select id="archiveDays"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select></label><label>Status<select id="archiveStatus"><option value="all" selected>All sessions</option><option value="recorded">Recorded</option><option value="missed">Missed</option></select></label><label>Search<input id="archiveSearch" type="search" maxlength="120" placeholder="Date or summary keyword"></label><div class="archive-actions"><button type="submit" id="loadArchiveBtn" class="primary">Load archive</button><button type="button" id="clearArchiveFilters" hidden>Clear filters</button><a id="exportRecapCsv" class="btn-link" href="/api/daily-trade-recap/export.csv?days=30">Export CSV</a><a id="exportRecapJson" class="btn-link" href="/api/daily-trade-recap/export.json?days=30">Export JSON</a><a id="exportRecapMd" class="btn-link" href="/api/daily-trade-recap/export.md?days=30">Export MD</a></div></form><div id="archiveSummary" class="archive-stats" hidden></div><div id="archiveResults"><p class="hint">Load the archive to inspect multi-week coverage, streaks, or export filtered recaps as CSV, JSON, or Markdown.</p></div></section></main><script type="module">
 import {receiveHandoff} from '/cockpit/js/app-handoff.js';
 import {mountConnectedActions} from '/cockpit/js/app-workflows.js';
 // The full page only: under an audience view the shared kit paints instead (see the head script), so the handoff bridge
@@ -131,6 +132,16 @@ try{await mountConnectedActions({app,element:document.querySelector('.connected-
 const offered=briefOffered(document.querySelector('.connected-app-actions'));
 {const brief=document.querySelector('#brief'),layout=document.querySelector('.layout');if(brief)brief.hidden=!offered;if(!offered&&layout&&layout.classList)layout.classList.add('single');}
 const localInstants=t=>String(t).replace(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})/g,m=>{const d=new Date(m);return Number.isFinite(d.getTime())?d.toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):m;});
+function bindDisclosureEscape(disclosure, control) {
+  if (!disclosure || typeof disclosure.addEventListener !== 'function') return;
+  disclosure.addEventListener('keydown', (ev) => {
+    if (ev && ev.key === 'Escape' && disclosure.open) {
+      if (typeof ev.preventDefault === 'function') ev.preventDefault();
+      disclosure.open = false;
+      if (control && typeof control.focus === 'function') control.focus();
+    }
+  });
+}
 function appendRecapSummary(cell, summary) {
   if (typeof summary !== 'string' || !summary.trim()) return;
   const disclosure = document.createElement('details');
@@ -140,10 +151,154 @@ function appendRecapSummary(cell, summary) {
   const report = document.createElement('p');
   report.textContent = summary;
   disclosure.append(control, report);
+  bindDisclosureEscape(disclosure, control);
   cell.append(disclosure);
 }
-async function refresh(){const list=document.querySelector('#records'),metrics=document.querySelector('#metrics');try{const r=await fetch('/api/'+app+'/home-summary',{cache:'no-store'}),data=await r.json();if(!r.ok)throw Error('Saved evidence cannot be checked right now.');list.replaceChildren();metrics.replaceChildren();for(const m of shownMetrics(data.metrics)){const card=document.createElement('div');card.className='metric';const v=document.createElement('strong'),l=document.createElement('span');v.textContent=m.value;l.textContent=m.label;card.append(v,l);metrics.append(card);}const rows=[],notes=[];for(const item of data.items||[]){const context=item.actions?.[0]?.context;if(!item.detail&&!context){notes.push(item.text);continue;}rows.push({item,context});}if(rows.length){const wrap=document.createElement('div');wrap.className='table-scroll';const table=document.createElement('table');table.className='records';table.setAttribute('data-sortable','');const hr=table.createTHead().insertRow();for(const h of ['Item','Detail','']){const th=document.createElement('th');th.textContent=h;if(!h)th.setAttribute('data-sortable','false');hr.append(th);}const tbody=table.createTBody();for(const {item,context} of rows){const tr=tbody.insertRow(),c1=tr.insertCell(),detail=tr.insertCell(),c3=tr.insertCell();const name=document.createElement('strong');name.className='item';name.textContent=item.text;c1.append(name);appendRecapSummary(c1,item.reportSummary);detail.textContent=localInstants(item.detail||'');if(context&&offered){const b=document.createElement('button');b.textContent='Use this evidence';b.addEventListener('click',()=>{fill(context);status.textContent='Evidence loaded. Edit the brief before continuing.';});c3.append(b);}}wrap.append(table);list.append(wrap);}if(quietWeek(data,rows.length)){const empty=document.createElement('div');empty.className='empty';const h=document.createElement('h2'),p=document.createElement('p'),a=document.createElement('a');h.textContent='No trading sessions this week';p.textContent='Each closed session and its recap shows here after the market closes.';a.href='/cockpit/?app=intelligent-trades';a.target='_top';a.textContent='Open Trading';empty.append(h,p,a);list.append(empty);}for(const text of notes){if(NO_SESSION.test(text)&&quietWeek(data,rows.length))continue;if(COUNTING.test(text)){const d=document.createElement('details'),s=document.createElement('summary'),p=document.createElement('p');d.className='help';s.textContent='How these are counted';p.textContent=text;d.append(s,p);list.append(d);continue;}const p=document.createElement('p');p.className='hint';p.textContent=text;list.append(p);}}catch(e){list.textContent=e.message;metrics.replaceChildren();}}
+async function refresh(){const list=document.querySelector('#records'),metrics=document.querySelector('#metrics');try{const r=await fetch('/api/'+app+'/home-summary',{cache:'no-store'}),data=await r.json();if(!r.ok)throw Error('Saved evidence cannot be checked right now.');list.replaceChildren();metrics.replaceChildren();for(const m of shownMetrics(data.metrics)){const card=document.createElement('div');card.className='metric';const v=document.createElement('strong'),l=document.createElement('span');v.textContent=m.value;l.textContent=m.label;card.append(v,l);metrics.append(card);}const rows=[],notes=[];for(const item of data.items||[]){const context=item.actions?.[0]?.context;if(!item.detail&&!context){notes.push(item.text);continue;}rows.push({item,context});}if(rows.length){const wrap=document.createElement('div');wrap.className='table-scroll';const table=document.createElement('table');table.className='records';table.setAttribute('data-sortable','');const hr=table.createTHead().insertRow();for(const h of ['Item','Detail','']){const th=document.createElement('th');th.textContent=h;if(!h)th.setAttribute('data-sortable','false');hr.append(th);}const tbody=table.createTBody();for(const {item,context} of rows){const tr=tbody.insertRow(),c1=tr.insertCell(),detail=tr.insertCell(),c3=tr.insertCell();const name=document.createElement('strong');name.className='item';name.textContent=item.text;c1.append(name);appendRecapSummary(c1,item.reportSummary);detail.textContent=localInstants(item.detail||'');if(context&&offered){const b=document.createElement('button');b.textContent='Use this evidence';b.addEventListener('click',()=>{fill(context);status.textContent='Evidence loaded. Edit the brief before continuing.';});c3.append(b);}}wrap.append(table);list.append(wrap);}if(quietWeek(data,rows.length)){const empty=document.createElement('div');empty.className='empty';const h=document.createElement('h2'),p=document.createElement('p'),a=document.createElement('a');h.textContent='No trading sessions this week';p.textContent='Each closed session and its recap shows here after the market closes.';a.href='/cockpit/?app=intelligent-trades';a.target='_top';a.textContent='Open Trading';empty.append(h,p,a);list.append(empty);}for(const text of notes){if(NO_SESSION.test(text)&&quietWeek(data,rows.length))continue;if(COUNTING.test(text)){const d=document.createElement('details'),s=document.createElement('summary'),p=document.createElement('p');d.className='help';s.textContent='How these are counted';p.textContent=text;d.append(s,p);bindDisclosureEscape(d,s);list.append(d);continue;}const p=document.createElement('p');p.className='hint';p.textContent=text;list.append(p);}}catch(e){list.textContent=e.message;metrics.replaceChildren();}}
 document.querySelector('#refresh').addEventListener('click',refresh);
 await refresh();
+function archiveParams() {
+  const days = document.querySelector('#archiveDays')?.value || '30';
+  const statusVal = document.querySelector('#archiveStatus')?.value || 'all';
+  const q = (document.querySelector('#archiveSearch')?.value || '').trim();
+  const qs = new URLSearchParams({ days, status: statusVal });
+  if (q) qs.set('q', q);
+  return qs;
+}
+function hasActiveArchiveFilters() {
+  const days = document.querySelector('#archiveDays')?.value || '30';
+  const statusVal = document.querySelector('#archiveStatus')?.value || 'all';
+  const q = (document.querySelector('#archiveSearch')?.value || '').trim();
+  return days !== '30' || statusVal !== 'all' || q.length > 0;
+}
+function syncExportHref() {
+  const qs = archiveParams().toString();
+  for (const [sel, suffix] of [
+    ['#exportRecapCsv', '/export.csv?'],
+    ['#exportRecapJson', '/export.json?'],
+    ['#exportRecapMd', '/export.md?'],
+  ]) {
+    const link = document.querySelector(sel);
+    if (link && 'href' in link) link.href = '/api/' + app + suffix + qs;
+  }
+  const clearBtn = document.querySelector('#clearArchiveFilters');
+  if (clearBtn) clearBtn.hidden = !hasActiveArchiveFilters();
+}
+function clearArchiveFilters() {
+  const days = document.querySelector('#archiveDays');
+  const statusSel = document.querySelector('#archiveStatus');
+  const search = document.querySelector('#archiveSearch');
+  if (days) days.value = '30';
+  if (statusSel) statusSel.value = 'all';
+  if (search) search.value = '';
+  syncExportHref();
+  loadArchive().finally(() => {
+    if (search && typeof search.focus === 'function') search.focus();
+  });
+}
+function renderArchiveSummary(summary) {
+  const host = document.querySelector('#archiveSummary');
+  if (!host || typeof host.replaceChildren !== 'function') return;
+  host.replaceChildren();
+  if (!summary || typeof summary.totalSessions !== 'number') { host.hidden = true; return; }
+  const cards = [
+    ['Coverage', summary.coveragePct === null ? '—' : summary.coveragePct + '%'],
+    ['Recorded', summary.recordedCount + ' / ' + summary.totalSessions],
+    ['Missed', String(summary.missedCount)],
+    ['Current streak', summary.currentRecordedStreak + 'd'],
+    ['Best streak', summary.longestRecordedStreak + 'd'],
+  ];
+  for (const [label, value] of cards) {
+    const card = document.createElement('div');
+    card.className = 'archive-stat';
+    const strong = document.createElement('strong');
+    const span = document.createElement('span');
+    strong.textContent = value;
+    span.textContent = label;
+    card.append(strong, span);
+    host.append(card);
+  }
+  host.hidden = false;
+}
+function renderArchiveRows(sessions) {
+  const host = document.querySelector('#archiveResults');
+  if (!host || typeof host.replaceChildren !== 'function') return;
+  host.replaceChildren();
+  if (!Array.isArray(sessions) || !sessions.length) {
+    const box = document.createElement('div');
+    box.className = 'archive-empty';
+    const p = document.createElement('p');
+    p.className = 'hint';
+    p.textContent = 'No closed sessions match the selected window and filter.';
+    box.append(p);
+    if (hasActiveArchiveFilters()) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'clearArchiveEmpty';
+      btn.textContent = 'Clear filters';
+      btn.addEventListener('click', clearArchiveFilters);
+      box.append(btn);
+    }
+    host.append(box);
+    return;
+  }
+  const wrap = document.createElement('div');
+  wrap.className = 'table-scroll';
+  const table = document.createElement('table');
+  table.className = 'records';
+  const hr = table.createTHead().insertRow();
+  for (const heading of ['Session day', 'Status', 'Recorded']) {
+    const th = document.createElement('th');
+    th.scope = 'col';
+    th.textContent = heading;
+    hr.append(th);
+  }
+  const tbody = table.createTBody();
+  for (const row of sessions) {
+    const tr = tbody.insertRow();
+    const dayCell = tr.insertCell();
+    const statusCell = tr.insertCell();
+    const whenCell = tr.insertCell();
+    const dayLabel = document.createElement('strong');
+    dayLabel.className = 'item';
+    dayLabel.textContent = row.sessionDay || '—';
+    dayCell.append(dayLabel);
+    appendRecapSummary(dayCell, row.summary);
+    const pill = document.createElement('span');
+    pill.className = 'status-pill ' + (row.status === 'recorded' ? 'recorded' : 'missed');
+    pill.textContent = row.status === 'recorded' ? 'Recorded' : 'Missed';
+    statusCell.append(pill);
+    whenCell.textContent = row.recapAt ? localInstants(row.recapAt) : '—';
+  }
+  wrap.append(table);
+  host.append(wrap);
+}
+async function loadArchive(event) {
+  if (event && typeof event.preventDefault === 'function') event.preventDefault();
+  syncExportHref();
+  const host = document.querySelector('#archiveResults');
+  if (!host) return;
+  host.textContent = 'Loading archive…';
+  try {
+    const r = await fetch('/api/' + app + '/history?' + archiveParams().toString(), { cache: 'no-store' });
+    const data = await r.json();
+    if (!r.ok) throw Error(data.error || 'Archive cannot be loaded right now.');
+    renderArchiveSummary(data.summary);
+    renderArchiveRows(data.sessions);
+  } catch (e) {
+    renderArchiveSummary(null);
+    host.textContent = e.message;
+  }
+}
+const archiveForm = document.querySelector('#archiveForm');
+if (archiveForm) archiveForm.addEventListener('submit', loadArchive);
+for (const sel of ['#archiveDays', '#archiveStatus']) {
+  const el = document.querySelector(sel);
+  if (el) el.addEventListener('change', syncExportHref);
+}
+const archiveSearch = document.querySelector('#archiveSearch');
+if (archiveSearch) archiveSearch.addEventListener('input', syncExportHref);
+const clearArchiveBtn = document.querySelector('#clearArchiveFilters');
+if (clearArchiveBtn) clearArchiveBtn.addEventListener('click', clearArchiveFilters);
 }
 </script></body></html>

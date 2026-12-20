@@ -14,8 +14,12 @@
     --shadow: var(--card-shadow, 0 8px 30px rgba(0,0,0,.25)); --radius: 14px;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { height: 100%; margin: 0; }
   body { font-family: system-ui, -apple-system, Segoe UI, sans-serif; background: var(--bg); color: var(--text); display: grid; grid-template-columns: 236px 1fr; overflow: hidden; }
+  .skip-link { position: fixed; top: -64px; left: 10px; z-index: 90; min-height: 44px; padding: 10px 14px; border-radius: 10px; background: var(--panel); color: var(--text); border: 2px solid var(--accent); text-decoration: none; font-weight: 600; }
+  .skip-link:focus { top: 10px; }
+  :is(button, a, input, select, textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   button { font: inherit; cursor: pointer; }
   button:disabled { opacity: .55; cursor: default; }
   a { color: var(--accent); }
@@ -65,6 +69,12 @@
   .btn.ghost:hover { color: var(--text); background: var(--panel2); }
   .btn.danger { color: var(--bad); }
   .btn svg { width: 15px; height: 15px; }
+  .desk-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .desk-search, .desk-select { min-height: 44px; font: inherit; font-size: 14px; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px; }
+  .desk-search { flex: 1 1 180px; min-width: 0; }
+  .desk-select { flex: 0 1 150px; min-width: 120px; }
+  .desk-link, .desk-clear { min-height: 44px; text-decoration: none; white-space: nowrap; }
+  .desk-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
   .banner { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line)); background: color-mix(in srgb, var(--warn) 10%, var(--panel)); border-radius: 12px; margin-bottom: 16px; font-size: 13.5px; }
   .banner.ok { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); background: color-mix(in srgb, var(--ok) 9%, var(--panel)); }
   .banner .sp { flex: 1; }
@@ -182,11 +192,12 @@
     body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
     .rail { border-right: 0; border-bottom: 1px solid var(--line); flex-direction: row; align-items: center; gap: 4px; padding: 8px 10px; overflow-x: auto; }
     .rail .brand { padding: 0 6px; font-size: 15px; } .rail .brand .word { display: none; }
-    .newpost { margin: 0 4px; padding: 8px 12px; font-size: 13px; white-space: nowrap; }
-    .nav { flex-direction: row; padding: 0; } .nav button { padding: 7px 9px; white-space: nowrap; font-size: 13px; } .nav button .n { display: none; }
-    .rail h4, .chlist { display: none; } .rail .foot { border-top: 0; padding: 0; }
+    .newpost { margin: 0 4px; padding: 8px 12px; min-height: 44px; font-size: 13px; white-space: nowrap; }
+    .nav { flex-direction: row; padding: 0; } .nav button { padding: 7px 9px; min-height: 44px; white-space: nowrap; font-size: 13px; } .nav button .n { display: none; }
+    .rail h4, .chlist { display: none; } .rail .foot { border-top: 0; padding: 0; } .rail .foot button { min-height: 44px; }
     .head { padding: 12px 14px; flex-wrap: wrap; } .body { padding: 12px 14px 60px; }
     .post { grid-template-columns: 1fr; gap: 8px; } .post .acts { justify-content: flex-start; }
+    .desk-search, .desk-select { font-size: 16px; }
     .cbody { grid-template-columns: 1fr; } .cwrite { border-right: 0; border-bottom: 1px solid var(--line); }
     .grid2 { grid-template-columns: 1fr; } .scrim { padding: 0; } .composer { max-height: 100vh; border-radius: 0; }
     /* Engage and Go Live as their own screens: the app's own bar reaches them, so the inner strip is not drawn. */
@@ -197,6 +208,7 @@
 <link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
 </head>
 <body>
+<a class="skip-link" href="#body">Skip to posts and controls</a>
 <svg width="0" height="0" style="position:absolute">
   <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-queue" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
@@ -265,7 +277,7 @@
 (function () {
   'use strict';
   var API = '/api/email-social';
-  var S = { channels: [], settings: null, posts: [], events: [], job: null, jobs: [], view: 'queue', week: 0, editing: null, sel: [], variants: {}, tab: 'all', connectList: {} };
+  var S = { channels: [], settings: null, posts: [], events: [], job: null, jobs: [], view: 'queue', week: 0, editing: null, sel: [], variants: {}, tab: 'all', connectList: {}, filterQ: '', filterChannel: '' };
   var LETTER = { x: 'X', linkedin: 'in', facebook: 'f', slack: '#', mastodon: 'm' };
   var DEST_LETTER = { youtube: '▶', twitch: 'T', 'facebook-live': 'f', kick: 'K', 'linkedin-live': 'in', 'tiktok-live': '♪' };
   var DEST_COLOR = { youtube: '#ff0000', twitch: '#9146ff', 'facebook-live': '#1877f2', kick: '#53fc18', 'linkedin-live': '#0a66c2', 'tiktok-live': '#000' };
@@ -390,6 +402,92 @@
     var lastDay = '';
     posts.forEach(function (p) { var when = p.scheduledAt || p.sentAt || p.createdAt, d = fmtDay(when); if (d !== lastDay) { body.appendChild(el('<div class="day">' + esc(d) + '</div>')); lastDay = d; } body.appendChild(postCard(p)); });
   }
+  function exportPostsHref(format, statusValue) {
+    var qs = '?format=' + encodeURIComponent(format);
+    if (statusValue) qs += '&status=' + encodeURIComponent(statusValue);
+    if (S.filterChannel) qs += '&channel=' + encodeURIComponent(S.filterChannel);
+    if (S.filterQ) qs += '&q=' + encodeURIComponent(S.filterQ);
+    return API + '/posts/export' + qs;
+  }
+  function matchesPostFilter(post, q, channel) {
+    var chs = Array.isArray(post.channels) ? post.channels.map(function (c) { return String(c).toLowerCase(); }) : [];
+    if (channel && chs.indexOf(channel) < 0) return false;
+    if (!q) return true;
+    var needle = q.toLowerCase();
+    var vars = post.variants ? Object.values(post.variants).join(' ') : '';
+    return (String(post.text || '') + ' ' + vars + ' ' + chs.join(' ') + ' ' + String(post.eventId || '')).toLowerCase().indexOf(needle) >= 0;
+  }
+  function paintDeskSummaryChips(chipsHost, shown) {
+    var counts = {};
+    shown.forEach(function (p) {
+      (Array.isArray(p.channels) ? p.channels : []).forEach(function (c) {
+        var k = String(c).toLowerCase();
+        counts[k] = (counts[k] || 0) + 1;
+      });
+    });
+    chipsHost.textContent = '';
+    Object.keys(counts).sort().forEach(function (k) {
+      var sp = document.createElement('span');
+      sp.className = 'chip';
+      sp.textContent = (ch(k) ? ch(k).label : k) + ': ' + counts[k];
+      chipsHost.appendChild(sp);
+    });
+  }
+  function buildDeskToolbar() {
+    var bar = document.createElement('div'); bar.className = 'desk-tools';
+    var search = document.createElement('input');
+    search.type = 'search'; search.id = 'deskFilterQ'; search.className = 'desk-search';
+    search.setAttribute('aria-label', 'Filter posts'); search.placeholder = 'Filter posts…';
+    search.value = S.filterQ;
+    var chSel = document.createElement('select');
+    chSel.id = 'deskFilterChannel'; chSel.className = 'desk-select';
+    chSel.setAttribute('aria-label', 'Filter posts by channel');
+    [['', 'All channels'], ['x', 'X'], ['linkedin', 'LinkedIn'], ['facebook', 'Facebook'], ['slack', 'Slack'], ['mastodon', 'Mastodon']].forEach(function (opt) {
+      var o = document.createElement('option'); o.value = opt[0]; o.textContent = opt[1]; chSel.appendChild(o);
+    });
+    chSel.value = S.filterChannel;
+    var clear = document.createElement('button');
+    clear.type = 'button'; clear.id = 'deskClearFilter'; clear.className = 'btn desk-clear'; clear.textContent = 'Clear';
+    var badge = document.createElement('span'); badge.id = 'deskSummary'; badge.className = 'chip';
+    var csv = document.createElement('a');
+    csv.id = 'exportPostsCsv'; csv.className = 'btn desk-link';
+    csv.setAttribute('download', 'social-posts.csv'); csv.textContent = 'Export CSV';
+    var js = document.createElement('a');
+    js.id = 'exportPostsJson'; js.className = 'btn desk-link';
+    js.setAttribute('download', 'social-posts.json'); js.textContent = 'Export JSON';
+    bar.append(search, chSel, clear, badge, csv, js);
+    return { bar: bar, search: search, chSel: chSel, clear: clear, badge: badge, csv: csv, js: js };
+  }
+  function renderFilteredPosts(body, statusValue, posts, emptyHtml) {
+    if (!posts.length) { body.appendChild(el(emptyHtml)); return; }
+    var ctl = buildDeskToolbar();
+    var chipsHost = document.createElement('div'); chipsHost.id = 'deskSummaryChips'; chipsHost.className = 'desk-chips';
+    var host = document.createElement('div'); host.id = 'deskPostList';
+    body.append(ctl.bar, chipsHost, host);
+    function paintFiltered() {
+      var q = S.filterQ.trim(), chVal = S.filterChannel;
+      var shown = posts.filter(function (p) { return matchesPostFilter(p, q, chVal); });
+      ctl.badge.textContent = shown.length + ' of ' + posts.length + (posts.length === 1 ? ' post' : ' posts');
+      ctl.clear.disabled = !(q || chVal);
+      paintDeskSummaryChips(chipsHost, shown);
+      ctl.csv.setAttribute('href', exportPostsHref('csv', statusValue));
+      ctl.js.setAttribute('href', exportPostsHref('json', statusValue));
+      host.textContent = '';
+      if (!shown.length) {
+        var box = document.createElement('div'); box.className = 'empty';
+        var b = document.createElement('b'); b.textContent = 'No matching posts';
+        var p = document.createElement('span'); p.textContent = 'Clear the filter to see all posts in this view.';
+        box.append(b, p); host.appendChild(box); return;
+      }
+      grouped(host, shown, emptyHtml);
+    }
+    function resetFilters() { S.filterQ = ''; S.filterChannel = ''; ctl.search.value = ''; ctl.chSel.value = ''; paintFiltered(); }
+    ctl.search.addEventListener('input', function () { S.filterQ = ctl.search.value; paintFiltered(); });
+    ctl.search.addEventListener('keydown', function (e) { if (e.key === 'Escape' && (S.filterQ || S.filterChannel)) { e.preventDefault(); resetFilters(); } });
+    ctl.chSel.addEventListener('change', function () { S.filterChannel = ctl.chSel.value; paintFiltered(); });
+    ctl.clear.addEventListener('click', resetFilters);
+    paintFiltered();
+  }
   function paintQueue(body) {
     jobBanner(body);
     if (!S.channels.some(function (c) { return c.state === 'connected'; })) {
@@ -397,10 +495,10 @@
       e.querySelector('#goCh').onclick = function () { setView('channels'); }; body.appendChild(e); return;
     }
     var q = S.posts.filter(function (p) { return p.status === 'scheduled' || p.status === 'sending' || p.status === 'failed' || p.status === 'partial'; });
-    grouped(body, q, '<div class="empty"><div class="big">📭</div><b>Your queue is empty</b>Write a post and add it to the queue: it goes out at the next time in your posting plan.</div>');
+    renderFilteredPosts(body, 'queue', q, '<div class="empty"><div class="big">📭</div><b>Your queue is empty</b>Write a post and add it to the queue: it goes out at the next time in your posting plan.</div>');
   }
-  function paintDrafts(body) { grouped(body, S.posts.filter(function (p) { return p.status === 'draft'; }), '<div class="empty"><div class="big">✎</div><b>No drafts</b>Save a post as a draft to finish it later.</div>'); }
-  function paintSent(body) { grouped(body, S.posts.filter(function (p) { return p.status === 'sent'; }).slice().reverse(), '<div class="empty"><div class="big">✓</div><b>Nothing sent yet</b>Posts that went out show here, with a link to each.</div>'); }
+  function paintDrafts(body) { renderFilteredPosts(body, 'draft', S.posts.filter(function (p) { return p.status === 'draft'; }), '<div class="empty"><div class="big">✎</div><b>No drafts</b>Save a post as a draft to finish it later.</div>'); }
+  function paintSent(body) { renderFilteredPosts(body, 'sent', S.posts.filter(function (p) { return p.status === 'sent'; }).slice().reverse(), '<div class="empty"><div class="big">✓</div><b>Nothing sent yet</b>Posts that went out show here, with a link to each.</div>'); }
   function weekStart(offset) { var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - d.getDay() + offset * 7); return d; }
   function paintCalendar(body) {
     var start = weekStart(S.week), end = new Date(start); end.setDate(start.getDate() + 7);

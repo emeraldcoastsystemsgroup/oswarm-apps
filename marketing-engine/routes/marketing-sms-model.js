@@ -3,8 +3,41 @@
  *
  * @module marketing-sms-model
  */
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SMS_HELP_KEYWORDS = exports.SMS_STOP_KEYWORDS = exports.DEFAULT_SMS_FALLBACK_TIMEZONE = exports.DEFAULT_SMS_QUIET_END_HOUR = exports.DEFAULT_SMS_QUIET_START_HOUR = void 0;
+exports.SMS_START_KEYWORDS = exports.SMS_HELP_KEYWORDS = exports.SMS_STOP_KEYWORDS = exports.DEFAULT_SMS_FALLBACK_TIMEZONE = exports.DEFAULT_SMS_QUIET_END_HOUR = exports.DEFAULT_SMS_QUIET_START_HOUR = void 0;
 exports.normalizePhoneE164 = normalizePhoneE164;
 exports.isValidIanaTimezone = isValidIanaTimezone;
 exports.inferTimezoneFromPhone = inferTimezoneFromPhone;
@@ -15,6 +48,10 @@ exports.hasValidSmsConsent = hasValidSmsConsent;
 exports.evaluateSmsQuietHours = evaluateSmsQuietHours;
 exports.evaluateSmsSendGate = evaluateSmsSendGate;
 exports.classifyInboundSmsKeyword = classifyInboundSmsKeyword;
+exports.computeTwilioSignature = computeTwilioSignature;
+exports.verifyTwilioSignature = verifyTwilioSignature;
+exports.buildTwimlReply = buildTwimlReply;
+const crypto = __importStar(require("node:crypto"));
 const marketing_audience_model_1 = require("./marketing-audience-model");
 /** @description Strict E.164 pattern: + followed by country code 1-9 and 7..14 more digits. */
 const E164_RE = /^\+[1-9][0-9]{7,14}$/;
@@ -32,6 +69,8 @@ exports.SMS_STOP_KEYWORDS = new Set([
 ]);
 /** @description CTIA mandatory HELP family keywords (case-insensitive). */
 exports.SMS_HELP_KEYWORDS = new Set(['HELP', 'INFO']);
+/** @description CTIA re-opt-in START family keywords (case-insensitive). */
+exports.SMS_START_KEYWORDS = new Set(['START', 'UNSTOP', 'YES']);
 /** @description NANP (US/Canada) area code groups mapped to canonical IANA timezones. */
 const NANP_ZONE_GROUPS = [
     ['America/New_York', [
@@ -342,7 +381,8 @@ function evaluateSmsSendGate(input) {
 }
 /**
  * @description Pure deterministic CTIA inbound keyword classifier matching STOP family
- * (STOP/STOPALL/UNSUBSCRIBE/CANCEL/END/QUIT, any case) and HELP family (HELP/INFO, any case).
+ * (STOP/STOPALL/UNSUBSCRIBE/CANCEL/END/QUIT), HELP family (HELP/INFO), and START family
+ * (START/UNSTOP/YES), case-insensitive with trailing punctuation stripped.
  */
 function classifyInboundSmsKeyword(body, programName = 'Open Swarm Alerts') {
     if (typeof body !== 'string')
@@ -367,5 +407,67 @@ function classifyInboundSmsKeyword(body, programName = 'Open Swarm Alerts') {
             replyText: `${prog} SMS support: Reply STOP to opt out at any time. Msg & data rates may apply.`,
         };
     }
+    if (exports.SMS_START_KEYWORDS.has(token)) {
+        return {
+            action: 'start',
+            keyword: token,
+            suppress: false,
+            resubscribe: true,
+            replyText: `${prog}: You have been re-subscribed to SMS alerts. Reply STOP to opt out, HELP for support. Msg & data rates may apply.`,
+        };
+    }
     return { action: 'none', keyword: null, suppress: false, replyText: null };
+}
+/**
+ * @description Compute Twilio's canonical X-Twilio-Signature HMAC-SHA1 base64 digest over the
+ * webhook URL and alphabetically sorted form parameters.
+ */
+function computeTwilioSignature(authToken, webhookUrl, params = {}) {
+    const sortedKeys = Object.keys(params).sort();
+    let payload = webhookUrl;
+    for (const key of sortedKeys) {
+        const val = params[key];
+        if (val !== undefined && val !== null)
+            payload += key + String(val);
+    }
+    return crypto.createHmac('sha1', authToken).update(payload, 'utf8').digest('base64');
+}
+/**
+ * @description Constant-time verification of a Twilio X-Twilio-Signature header. Fails closed on
+ * empty authToken, missing/forged signature, non-http(s) webhookUrl, or digest length mismatch.
+ */
+function verifyTwilioSignature(input) {
+    const token = typeof input.authToken === 'string' ? input.authToken.trim() : '';
+    if (!token)
+        return { ok: false, reason: 'missing_auth_token' };
+    const sig = typeof input.signature === 'string' ? input.signature.trim() : '';
+    if (!sig)
+        return { ok: false, reason: 'missing_signature' };
+    const url = typeof input.webhookUrl === 'string' ? input.webhookUrl.trim() : '';
+    if (!/^https?:\/\/\S+$/i.test(url))
+        return { ok: false, reason: 'invalid_webhook_url' };
+    const expected = computeTwilioSignature(token, url, input.params ?? {});
+    const a = Buffer.from(sig, 'utf8');
+    const b = Buffer.from(expected, 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        return { ok: false, reason: 'signature_mismatch' };
+    }
+    return { ok: true };
+}
+function escapeXml(text) {
+    return text
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+}
+/**
+ * @description Build a valid, XML-escaped TwiML MessagingResponse for inbound SMS compliance replies.
+ */
+function buildTwimlReply(replyText) {
+    const clean = typeof replyText === 'string' ? replyText.trim() : '';
+    if (!clean)
+        return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
+    return `<?xml version="1.0" encoding="UTF-8"?><Response><Message>${escapeXml(clean)}</Message></Response>`;
 }

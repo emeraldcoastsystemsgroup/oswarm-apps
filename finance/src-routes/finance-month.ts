@@ -566,7 +566,17 @@ export function createFinanceMonthRoutes(ctx: AppContext): Router {
   /** GET /?month=YYYY-MM — the month so far against its plan (this month when none is named). */
   router.get('/', route('month', async (sub, req) => {
     const bookId = bookOf(req), today = dayOf(req), month = monthOfRequest((req.query as Record<string, unknown>).month, today, 0);
-    return { book: bookId, asOf: today, month: await readMonth(db, sub, bookId, month, today), streak: { monthsClosed: closeStreak(await listCloses(db, sub, bookId), today) } };
+    const view = await readMonth(db, sub, bookId, month, today);
+    const priorMonth = addMonths(month, -1);
+    const canCarryFrom = !view.hasPlan && (await listLines(db, sub, bookId, priorMonth)).length > 0 ? priorMonth : null;
+    return { book: bookId, asOf: today, month: view, canCarryFrom, streak: { monthsClosed: closeStreak(await listCloses(db, sub, bookId), today) } };
+  }));
+
+  /** POST /carry — carry last month's plan into a month that has none yet (ADR-233). */
+  router.post('/carry', route('month.carry', async (sub, req) => {
+    const bookId = bookOf(req), today = dayOf(req), body = bodyOf(req), month = monthOfRequest(body.month, today, 0);
+    const carried = await carryPlan(db, sub, bookId, month, today);
+    return { ok: true, carried, month: await readMonth(db, sub, bookId, month, today) };
   }));
 
   /** POST /plan — set a month's plan: income, everything else, the lowest balance to keep, and category lines. */

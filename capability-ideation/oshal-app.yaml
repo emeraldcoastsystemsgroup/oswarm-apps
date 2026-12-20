@@ -12,7 +12,7 @@ displayName: Capability Ideation
 description: >-
   Turn a business process brief into a proposal with inputs, steps, connections to verify, and a
   measure of success. Continue the brief in Presentations or Venture Plan when available.
-version: 1.0.2
+version: 1.0.4
 status: active
 scope: person
 source:
@@ -41,6 +41,13 @@ routes:
     factory: createPackageSmokeRoutes
     mountPath: /api/capability-ideation/_smoke
     auth: service
+    requiresContext: true
+    requiresAi: false
+  - module: routes/ideation-routes.js
+    factory: createIdeationRoutes
+    mountPath: /api/capability-ideation
+    auth: oidc
+    requiresAuth: true
     requiresContext: true
     requiresAi: false
 dependencies:

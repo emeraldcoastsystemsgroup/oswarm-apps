@@ -3,9 +3,13 @@
 Share a summary of your job search with your career coach for a few days, and stop sharing whenever you like.
 
 - **Share with a coach** (job seeker): enter your coach's code, review exactly what they will see, press Share and
-  confirm. People with access lists each coach with **Stop sharing**.
+  confirm. People with access lists each coach with **Stop sharing**, an active/ended status filter, and a native
+  read-only **Export share log (.csv)** download (`GET`/`HEAD /api/career-coaching/shares/export.csv`).
 - **Shared with me** (coach): **Get my code** to give to clients; each client's seeker-shared snapshot shows counts
-  by stage, applications recorded in the past 7 days and, when the client chose, their applications and next steps.
+  by stage, applications recorded in the past 7 days and, when the client chose, their applications and next steps,
+  with interactive keyword/stage triage filtering (Interviewing, Offer, Has next steps, Expiring within 48h) and a
+  native read-only **Export CSV** download (`GET`/`HEAD /api/career-coaching/shared-with-me/export.csv`, strictly
+  limited to `summary-v1` fields after active-member verification).
 
 Counts only by default; access lasts 7 days by default and 30 at most. A coach never sees the seeker's account,
 résumé, documents, mail or job links and can do nothing in Career.

@@ -147,7 +147,7 @@ function match(question,saved,ctx={}){
  for(const [rule,same] of [['saved-answer-same-meaning',theirs=>theirs===mine],['saved-answer-judged',theirs=>ctx.judgements?.get(pairKey(mine,theirs))?.same===true]]){
   for(const item of (Array.isArray(saved)?saved:[])){
    if(!item?.text||!item.value||!allowed(item,ctx)||!same(normalised(item.text,company)))continue;
-   const value=confirmed(question,item,company);if(value)return {value:value.slice(0,2000),rule,source:'saved',id:item.id};
+   const value=confirmed(question,item,company);if(value)return {value:value.slice(0,2000),rule,source:'saved',id:item.id,...(item.source==='automatic'?{automatic:true}:{})};
   }
  }
  return null;

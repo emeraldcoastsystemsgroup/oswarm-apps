@@ -97,6 +97,28 @@ cases:
       cleanup: Remove only unique fixture databases, roles, engine children and temp directories; preserve shared services and user documents.
     limits: {timeoutMs: 120000, maxMemoryMb: 1536}
     installation: never
+  - id: inline-story-runs
+    name: Inline mixed-style story editing, run preservation, and embedded bold/italic PDF proof
+    purpose: >-
+      Verify CREATE-TOOL-PUBLISHING-STUDIO-03 across pure run preservation (story-runs.mjs),
+      concierge replace-story round-trip over forced-RLS PostgreSQL, embedded Bold/Italic Typst PDF
+      fonts verified with pdffonts/pdftotext, and real Chromium at 1440x900 desktop and 412x915 touch.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files: [tests/inline-story-runs.test.mjs]
+    expected:
+      - Selecting one word and pressing Bold or Italic keeps every other run intact and embeds Regular, Bold, and Italic fonts in the rendered PDF.
+      - Per-paragraph style selection updates only the caret/selected paragraph without discarding runs on Apply text (#replace-story) or live typing.
+      - Concierge replace-story round-trips mixed paragraph styles and character runs identically; 412x915 phone controls meet >= 44px targets with zero horizontal overflow.
+    prerequisites: [runner:node, browser:chromium, runtime:publishing-pinned-python, runtime:publishing-pinned-typst, service:disposable-postgres-35689, source:kernel-shared-ui]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Remove only unique fixture databases, roles, engine children, and temp directories; preserve shared PostgreSQL.
+    limits: {timeoutMs: 240000, maxMemoryMb: 1536}
+    installation: never
   - id: concierge-entries
     name: Every concierge entry opens Publishing's own concierge on screen
     purpose: >-
@@ -222,6 +244,7 @@ cases:
         - tests/http-tools.test.mjs
     expected:
       - Required source assertions pass with genuine declared prerequisites; no skip or fallback.
+      - Owner-scoped GET/HEAD /catalog/summary, /catalog/export.csv, and /catalog/export.json enforce strict query allowlists, formula-safe CSV, owner isolation, Content-Length + empty HEAD body, private no-store / nosniff headers, zero SQL on authz denial, and explicit authorization.yaml bindings (<= 256).
     prerequisites:
       - runner:node
       - runtime:express-multer
@@ -428,4 +451,25 @@ cases:
       mode: disposable
       cleanup: Remove only unique fixture database, role, engine child, and temp directory; preserve shared PostgreSQL.
     limits: { timeoutMs: 120000, maxMemoryMb: 1536 }
+    installation: never
+  - id: page-ops-and-flow
+    name: Page-scoped operations and live linked-frame text flow with pre-render overset indicator
+    purpose: >-
+      Verify add-page, remove-page, add-object, and remove-object closed-schema operations in routes/model.mjs
+      and /editing-contract, compact workbench operation emissions, and live linked-frame text flow plus
+      pre-render overset badge and notice in Chromium at 1440x900 and 412x915.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/page-ops-and-flow.test.mjs]
+    expected:
+      - add-page, remove-page, add-object, and remove-object enforce exact schema bounds, page/capacity limits, asset digest checks, and story relinking while keeping operation payloads compact under 16 KiB.
+      - /editing-contract advertises matching operationSchemas for every operation in CONTRACT.operations.
+      - At 1440x900 and 412x915, long linked stories flow live onto subsequent pages on canvas, overflowing frames display the overset badge (data-story-overflow="true") and #story-overflow-note before Render, and Add page / Remove page emit compact page-scoped operations with zero console errors or overflow.
+      - At 1440x900 and 412x915, Your publications renders #pub-catalog-bar with summary chips, live search (Escape clear), sort, Clear, and native GET/HEAD CSV/JSON attachment links alongside sole primary #new-publication, .pub-skip-link -> #pub-main, >= 44px phone taps, >= 16px mobile inputs, and zero horizontal overflow or console errors.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
     installation: never

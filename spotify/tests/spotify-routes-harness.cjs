@@ -27,6 +27,20 @@ function fakePool(seed = {}) {
     async query(sql, params = []) {
       const s = String(sql).replace(/\s+/g, ' ').trim();
       if (/^SELECT \* FROM spotify_profile WHERE user_sub = \$1/.test(s)) return { rows: t.profiles[params[0]] ? [t.profiles[params[0]]] : [] };
+      if (/^INSERT INTO spotify_profile\b/.test(s)) {
+        const sub = params[0];
+        const prev = t.profiles[sub] || { user_sub: sub, display_name: null, favorite_genres: [], favorite_artists: [], notes: null, onboarded: false };
+        const next = {
+          user_sub: sub,
+          display_name: params[1] != null ? params[1] : prev.display_name,
+          favorite_genres: params[2] != null ? params[2] : prev.favorite_genres,
+          favorite_artists: params[3] != null ? params[3] : prev.favorite_artists,
+          notes: params[4] != null ? params[4] : prev.notes,
+          onboarded: Boolean(params[5]) || Boolean(prev.onboarded),
+        };
+        t.profiles[sub] = next;
+        return { rows: [next] };
+      }
       return { rows: [] };
     },
   };
@@ -44,21 +58,23 @@ function track(id, title, artist) {
  */
 function loadRoutes(opts = {}) {
   FakeConciergeStore.notes = [...(opts.notes || [])];
-  const handlers = { get: new Map(), post: new Map() };
+  const handlers = { get: new Map(), head: new Map(), post: new Map() };
   const created = [];
   const recording = {
     get(p, h) { handlers.get.set(p, h); return this; },
+    head(p, h) { handlers.head.set(p, h); return this; },
     post(p, h) { handlers.post.set(p, h); return this; },
     use() { return this; },
   };
   class SpotifyNotConnected extends Error {}
   const playlists = [...(opts.playlists || [])];
+  const isConnected = opts.connected !== false;
   const spotify = {
     KERNEL_TOKEN: 'kernel',
     SpotifyNotConnected,
     kernelEgress: () => true,
-    readConnections: async () => ({ connections: [{ id: 'c1', provider: 'spotify', revoked: false }] }),
-    kernelSpotifyToken: () => 'kernel',
+    readConnections: async () => ({ connections: isConnected ? [{ id: 'c1', provider: 'spotify', revoked: false }] : [] }),
+    kernelSpotifyToken: () => (isConnected ? 'kernel' : null),
     spotifyMe: async () => ({ id: 'listener-1', displayName: 'Listener', product: 'premium', imageUrl: null, country: 'US' }),
     spotifySearchTracks: async (_t, q) => (opts.search ? opts.search(q) : []),
     spotifyNowPlaying: async () => opts.playing || null,
@@ -83,6 +99,7 @@ function loadRoutes(opts = {}) {
     '@/app/routes/concierge-envelope': { extractEnvelopeJson: () => null, asStringArray: (v) => (Array.isArray(v) ? v.map(String) : []), sayOr: (_o, f) => f },
     '@/app/routes/concierge-store': { ConciergeStore: FakeConciergeStore },
     './kernel-spotify': spotify,
+    './spotify-export': require(path.join(__dirname, '..', 'routes', 'spotify-export.js')),
   };
   const shimRequire = (request) => {
     if (Object.prototype.hasOwnProperty.call(stubs, request)) return stubs[request];
@@ -98,11 +115,15 @@ function loadRoutes(opts = {}) {
 /** A recording response. */
 function fakeRes() {
   return {
-    statusCode: 200, body: undefined,
+    statusCode: 200, body: undefined, headers: {}, ended: false,
     status(c) { this.statusCode = c; return this; },
-    json(b) { this.body = b; return this; },
-    send(b) { this.body = b; return this; },
-    sendFile(b) { this.body = b; return this; },
+    setHeader(k, v) { this.headers[String(k).toLowerCase()] = v; return this; },
+    set(k, v) { this.headers[String(k).toLowerCase()] = v; return this; },
+    type(v) { this.headers['content-type'] = v; return this; },
+    json(b) { this.body = b; this.ended = true; return this; },
+    send(b) { this.body = b; this.ended = true; return this; },
+    end(b) { if (b !== undefined) this.body = b; this.ended = true; return this; },
+    sendFile(b) { this.body = b; this.ended = true; return this; },
   };
 }
 

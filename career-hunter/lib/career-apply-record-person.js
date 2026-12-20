@@ -49,7 +49,7 @@ function view({profile,standing,saved,attest,careerDb,cover,posting,home,today,n
  const facts=packet.facts(profile||{},standing||{}),roles=rolesOf(careerDb),current=roles.find(role=>!role.end)||roles[0];
  if(words(current?.org))facts['work.employer']=words(current.org);
  const job=posting?place.decorate({title:posting.title,location:posting.location,remote:posting.remote,lat:posting.lat,lon:posting.lon},home||null):null;
- return {facts,standing:standing||{},saved:list(saved).map(item=>({text:words(item.text),value:words(item.value)})),ownPay:list(saved).some(item=>written.payAnswer(item)&&!!words(item.value)),attest:{terms:attest?.terms===true,selfIdSignature:attest?.selfIdSignature===true},
+ return {facts,standing:standing||{},saved:list(saved).map(item=>({text:words(item.text),value:words(item.value),...(item.source==='automatic'?{automatic:true}:{})})),ownPay:list(saved).some(item=>written.payAnswer(item)&&!!words(item.value)),attest:{terms:attest?.terms===true,selfIdSignature:attest?.selfIdSignature===true},
   roles,yearsBySkill:yearsBySkillOf(careerDb),...(careerDb?.career_years!==null&&careerDb?.career_years!==''&&Number.isFinite(Number(careerDb?.career_years))?{careerYears:Number(careerDb.career_years)}:{}),
   education:packet.education(careerDb||{}),recordText:recordText(careerDb),orgsText:orgsText(careerDb),currentTitle:words(current?.title),
   home:home?{near:words(home.near),radiusMiles:Number(home.radiusMiles),includeRemote:home.includeRemote===true}:null,

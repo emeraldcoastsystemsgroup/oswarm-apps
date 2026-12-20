@@ -1,5 +1,11 @@
 # Calendar
 
+## Month summary, filtered schedule exports & HEAD parity (1.7.1)
+
+- **Owner-scoped schedule analytics (`GET /api/calendar/events/summary`):** Computes deterministic event counts, scheduled hours, per-calendar breakdowns, busiest day, chronological day summaries, and scheduling conflicts over any bounded window (`from`, `to`, `tz`, optional `q` and `source` filters), reusing `exportReadGuard` (`401` unauthenticated, `400` caller-override/filter refusal).
+- **Four-format native attachment parity (`GET`/`HEAD /api/calendar/events/export.{ics,csv,json,md}`):** Adds credential-free JSON (`schemaVersion: 1`, strictly allowlisted fields) and Markdown schedule digests alongside RFC 5545 `.ics` and formula-safe RFC 4180 `.csv`, all sending `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `Content-Disposition: attachment`, and exact `Content-Length` with full `HEAD` support.
+- **Month summary & export dialog (`tools/calendar-summary-dialog.mjs`, `tools/calendar-workspace.mjs`):** Accessible from **More (`⋯`) -> Month summary & export** (preserving first-screen layout and audience views) with pure zero-`innerHTML` DOM, live keyword/source filtering, `>= 44px` native attachment links, and one-tap **View day** selection. Guards: `tests/agenda-summary-export.test.cjs`, `tests/agenda-summary-export-browser.test.cjs`.
+
 The review screen loads independently of optional calendar-sync and briefing services. Explicit sync and brief collection retain their existing authentication, confirmation and consent checks, and report an unavailable operation when the host does not provide those services.
 
 Events the person adds in OSHAL live in `calendar_own_events` (migration 003) behind `/api/calendar/events`: list, add (confirm required; a date is all day, a timed start carries its UTC offset) and remove, always the caller's own rows. The concierge reaches them through `calendar-my-events` and the approval-held `calendar-add-event` and `calendar-remove-event`, so an event drafted with Jarvis can be put on the calendar once the person approves the card. They are not written to Google Calendar; the Home summary lists them beside the person's Google Calendar events, read live, marked "added in Open Swarm". `node --test calendar/tests/own-events.test.cjs` covers them.
@@ -59,6 +65,12 @@ node --test calendar/tests/personal-calendar.test.cjs calendar/tests/personal-ca
 ```
 
 The mandatory Source cases run real Express, original migrations and forced nonbypass PostgreSQL RLS, plus actual Chromium event save/reopen/remove and phone layout. The verified OIDC principal and legacy scoped-SQL session are named Source fixture seams; this is not native-kernel or installed acceptance. Only the fixture's own unique database/role/browser are cleaned up; the shared Postgres container is preserved.
+
+## Free/busy availability finder and CSV export (1.7.0)
+
+- **`GET /api/calendar/events/free-slots`** computes deterministic open working-hour windows across the caller's combined live Google Calendar and Open Swarm events (`durationMin`, `dayStart`, `dayEnd`, `includeWeekends`, `blockAllDay`, `limit`), strictly read-only under the caller's session.
+- **`GET /api/calendar/events/export.csv`** and **`GET /api/calendar/events/export.ics`** serve native `Content-Disposition: attachment` downloads (`text/csv` with spreadsheet formula neutralization and `text/calendar`), both supporting optional `q` keyword and `source` (`all`, `google`, `oshal`) filters.
+- **More → Find open time** opens an in-page availability sheet with one-tap **Schedule here** pre-filling **+ New event**, alongside **More → Export month (.csv)**. Verified by `calendar/tests/free-slots-export-browser.test.cjs` at `1440x900` and `412x915`.
 
 <!-- oshal-rating:start -->
 ## Models and requirements

@@ -63,7 +63,7 @@ test('the home surface and the skin are served byte-for-byte from the installed 
     assert.match(home.headers.get('content-type'), /^text\/html/);
     assert.equal(home.headers.get('cache-control'), 'no-store');
     const html = await home.text();
-    assert.match(html, /<html lang="en" data-theme="create">/);
+    assert.match(html, /<html lang="en" data-theme="create" data-ds-skin="pro">/);
     assert.match(html, /Continue creating/);
     assert.equal(html, fs.readFileSync(path.join(PKG, 'tools', 'create-home.html'), 'utf8'));
 

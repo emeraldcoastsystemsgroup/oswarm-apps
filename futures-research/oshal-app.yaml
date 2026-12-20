@@ -10,7 +10,7 @@ rating:
       degrade: disable
 displayName: Futures Research
 description: Walk-forward CME and Micro futures study reviews, proposal review queue, and forward-call grading with explicit adoption in Intelligent Trades and zero order execution.
-version: 1.2.0
+version: 1.2.2
 status: active
 scope: public
 uses: [bound-workflow-results, app-dependencies, test-catalog]
@@ -51,6 +51,17 @@ bots:
     role: concierge
     capabilities: [futures-study-guidance]
     accessRoles: [authenticated, operator, swarm]
+    routingKeywords:
+      - futures research
+      - walk-forward futures study
+      - walk-forward study
+      - futures study review
+      - forward-call grading
+      - frozen forward calls
+      - cme futures study
+      - micro futures study
+      - study review queue
+      - futures study grid
 tools:
   - name: futures_research_overview
     displayName: Futures Research overview

@@ -13,7 +13,7 @@ description: >-
   Your connected message feeds in one place — live stream, activity trends, hot
   channels, and trending topics over your own Slack messages. Other swarm bots can
   ask the curator "what did I miss" and get a signal-first summary.
-version: 1.2.8
+version: 1.3.2
 testing:
   version: 1
   catalog: tests/test-lab.yaml

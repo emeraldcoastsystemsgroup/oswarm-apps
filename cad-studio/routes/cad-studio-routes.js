@@ -17,10 +17,16 @@ const engine_build_hash_1 = require("./engine-build-hash");
 const engine_client_1 = require("./engine-client");
 const data_dir_1 = require("./data-dir");
 const model_routes_1 = require("./model-routes");
+const part_templates_1 = require("./part-templates");
+const bought_bom_1 = require("./bought-bom");
+const scan_reference_1 = require("./scan-reference");
+const assemblies_drawings_1 = require("./assemblies-drawings");
+const review_analysis_1 = require("./review-analysis");
+const model_export_1 = require("./model-export");
 const print_handoff_1 = require("./print-handoff");
 const rebuild_service_1 = require("./rebuild-service");
 const logger = (0, logger_1.createChildLogger)({ module: 'cad-studio-routes' });
-const SURFACE_SCRIPTS = ['cad-studio.js', 'cad-studio-gl.js', 'cad-viewport-tools.js', 'editor-foundation-adapter.mjs'];
+const SURFACE_SCRIPTS = ['cad-studio.js', 'cad-studio-gl.js', 'cad-viewport-tools.js', 'cad-templates-ui.js', 'cad-bom-ui.js', 'cad-scan-ref-ui.js', 'cad-assembly-ui.js', 'cad-review-ui.js', 'cad-export-ui.mjs', 'editor-foundation-adapter.mjs'];
 const LOAD_TIME_PACKAGE_DIR = process.env.OSHAL_APP_PACKAGE_DIR || '';
 /** The native kernel restores the caller's files here for each request and checkpoints them after a write. */
 exports.NATIVE_DATA_ROOT = '/tmp/cad-store';
@@ -61,6 +67,7 @@ function serveFile(filePath, contentType) {
         try {
             const source = node_fs_1.default.readFileSync(filePath, 'utf8');
             res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+            res.setHeader('X-Content-Type-Options', 'nosniff');
             res.type(contentType).send(source);
         }
         catch (error) {
@@ -105,6 +112,7 @@ function createCadStudioRoutes(ctx, opts = {}) {
             const readiness = await engine.refreshStatus();
             res.json({
                 app: 'cad-studio', kernel: 'OCCT via CadQuery (engine container)', contract: (0, feature_contract_1.describeContract)(), featureInputSchema: feature_contract_1.FEATURE_INPUT_SCHEMA,
+                templates: (0, part_templates_1.listPartTemplates)(),
                 exports: { formats: ['step', 'stl', 'obj', 'mtl', '3mf', 'glb', 'usdz', 'svg', 'report'], views: rebuild_service_1.EXPORT_VIEWS }, defaults: rebuild_service_1.DEFAULT_SETTINGS, upload: model_routes_1.UPLOAD_LIMITS,
                 engine: readiness,
             });
@@ -113,9 +121,33 @@ function createCadStudioRoutes(ctx, opts = {}) {
             res.status(503).json({ error: 'engine_status_unavailable', message: 'Engine readiness is unavailable. Try again shortly.' });
         }
     });
+    router.get('/templates', (_req, res) => {
+        res.json({ templates: (0, part_templates_1.listPartTemplates)() });
+    });
+    router.post('/templates/:templateId/preview', (req, res) => {
+        const body = (req.body ?? {});
+        try {
+            const built = (0, part_templates_1.buildPartTemplate)(req.params.templateId, body.params ?? body.templateParams, body.title);
+            res.json(built);
+        }
+        catch (error) {
+            if (error instanceof feature_contract_1.ContractError) {
+                const status = error.field === 'templateId' ? 404 : 400;
+                res.status(status).json({ error: status === 404 ? 'template_not_found' : 'invalid_template_params', field: error.field, message: error.message });
+                return;
+            }
+            logger.error({ err: error }, 'Preview template failed');
+            res.status(500).json({ error: 'template_preview_failed' });
+        }
+    });
+    const readPackageData = opts.readPackageData ?? (0, bought_bom_1.nativePackageDataReader)(ctx);
+    router.use((0, bought_bom_1.createBoughtBomRoutes)({ pool: ctx.pool, dataRoot, callerSub, appPackageDir, readPackageData }));
+    router.use((0, scan_reference_1.createScanReferenceRoutes)({ pool: ctx.pool, engine, dataRoot, get engineBuild() { return packageBuild ?? engine.status().buildHash; }, callerSub, timeoutMs: opts.rebuildTimeoutMs }));
+    router.use((0, assemblies_drawings_1.createAssemblyRoutes)({ pool: ctx.pool, dataRoot, callerSub }));
+    router.use((0, review_analysis_1.createReviewAnalysisRoutes)({ pool: ctx.pool, dataRoot, callerSub }));
+    router.use((0, model_export_1.createModelExportRoutes)({ pool: ctx.pool, callerSub }));
     router.use((0, print_handoff_1.createCadPrintRoutes)({ pool: ctx.pool, dataRoot, callerSub }));
     // Natively the build a revision records is the one the engine reported, since the sandbox holds no engine sources.
     router.use((0, model_routes_1.createModelRoutes)({ pool: ctx.pool, engine, dataRoot, get engineBuild() { return packageBuild ?? engine.status().buildHash; }, callerSub, timeoutMs: opts.rebuildTimeoutMs }));
     return router;
 }
-//# sourceMappingURL=cad-studio-routes.js.map

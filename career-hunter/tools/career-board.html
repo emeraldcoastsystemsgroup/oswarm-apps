@@ -44,6 +44,7 @@
   .fit .v { color:var(--accent2); }
   .assessment-date { display:block; margin-top:4px; color:var(--muted); font-size:10px; line-height:1.3; }
   .meta { display:flex; gap:13px; flex-wrap:wrap; color:var(--muted); font-size:12px; margin:9px 0 0; align-items:center; }
+  .meta .needs-account { color:var(--text); font-weight:600; border:1px solid var(--line); border-radius:999px; padding:2px 8px; }
   .meta .sal { color:var(--accent2); font-weight:600; }
   .pill { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; padding:2px 7px; border-radius:9px; }
   .st-applied { background:rgba(139,139,163,.14); color:var(--muted); } .st-generated { background:rgba(124,108,255,.15); color:var(--accent); }
@@ -296,6 +297,8 @@ html:is([data-workflow="queue"],[data-workflow="status"]) .career-flow{margin-bo
       #filterHome { display: none; }
     }
     #boardEmpty .ck-primary { color: var(--ds-on-accent); }
+    #mailMonitor[data-alert="true"] { border-color: var(--status-error, #f87171); }
+    #mailMonitor .btn { min-height: 44px; display: inline-flex; align-items: center; }
   </style>
   <link rel="stylesheet" href="/api/career-hunter/static/career-kit.css">
 <link rel="stylesheet" href="/api/career-hunter/static/career-frame.css"><script src="/api/career-hunter/static/career-frame.js"></script></head>
@@ -579,7 +582,15 @@ function postedAgeLabel(j){
   const days=Math.max(0,Math.round((todayUtc-postedUtc)/86400000));
   return days===0?'posted today':days===1?'posted 1 day ago':`posted ${days} days ago`;
 }
+/** The day the employer posted the job, and the day Career first saw it: a job scored this morning arrived last night. */
 function postingDateMeta(j){
+  const firstSeen=String(j?.first_seen_at||'').slice(0,10);
+  const seen=firstSeen?`<span>first seen ${esc(firstSeen)}</span>`:'';
+  if(j?.posted_date||j?.posted_at){
+    const age=postedAgeLabel(j);
+    return `<span class="job-age" data-job-age>${esc(age||('posted '+String(j.posted_date||j.posted_at).slice(0,10)))}</span>${seen}`;
+  }
+  if(seen)return seen;
   const age=postedAgeLabel(j);
   return age?`<span class="job-age" data-job-age>${esc(age)}</span>`:'';
 }
@@ -639,7 +650,7 @@ function card(j){
   const state=done?'Application recorded':j.has_resume?'Documents ready to review':queued?'Awaiting document preparation':j.favorite?'Starred':'Job match';
   return `<article class="card${j.favorite?' starred':''}" data-job-id="${j.id}">
     <div class="top"><div><button class="job-title" onclick="showJobInfo(${j.id})">${esc(j.title)}</button><p class="co">${esc(j.company||'')}</p><span class="job-title-hint">Select the title for the posting and fit assessment</span></div><div class="scores">${jobScoresHtml(j)}</div></div>
-    <div class="meta"><span class="pill job-stage">${esc(state)}</span>${payMeta(j)}${j.location?`<span>${esc(j.location)}</span>`:''}${j.remote?'<span>remote</span>':''}${postingDateMeta(j)}</div>
+    <div class="meta"><span class="pill job-stage">${esc(state)}</span>${payMeta(j)}${j.location?`<span>${esc(j.location)}</span>`:''}${j.remote?'<span>remote</span>':''}${postingDateMeta(j)}${accountMeta(j)}</div>
     ${applicationProofHtml(j)}
     ${(j.emailUpdates||[]).map(e=>`<p class="application-proof">Email: ${esc(e.kind)} · ${esc(e.date.slice(0,10))} · <a href="https://mail.google.com/mail/u/?authuser=${encodeURIComponent(e.mailbox||'')}&amp;view=pt&amp;search=all&amp;th=${encodeURIComponent(e.threadId)}" target="_blank" rel="noopener">${esc(e.subject)}</a></p>`).join('')}
     <section class="next-action" aria-label="Next step">${nextAction(j)}</section>
@@ -661,7 +672,7 @@ function browseCard(j){
   const sal=salary(j);
   return `<div class="card" data-job-id="${j.id}">
     <div class="top"><div><p class="title">${esc(j.title)}</p><p class="co">${esc(j.company||'')}</p></div></div>
-    <div class="meta">${payMeta(j)}${j.location?`<span>${esc(j.location)}</span>`:''}${j.remote?'<span>remote</span>':''}${j.job_type?`<span>${esc(j.job_type)}</span>`:''}${postingDateMeta(j)}${j.industry?`<span>${esc(j.industry)}</span>`:''}</div>
+    <div class="meta">${payMeta(j)}${j.location?`<span>${esc(j.location)}</span>`:''}${j.remote?'<span>remote</span>':''}${j.job_type?`<span>${esc(j.job_type)}</span>`:''}${postingDateMeta(j)}${accountMeta(j)}${j.industry?`<span>${esc(j.industry)}</span>`:''}</div>
     <div class="acts">
       <button class="btn" data-job-feedback="${j.id}">Not interested</button>
       <button class="btn submit" data-apply="${j.id}" data-title="${esc(j.title||'')}" data-company="${esc(j.company||'')}">Apply with Career ▶</button>
@@ -915,7 +926,21 @@ function renderBoardPager(data){
   if($('boardNext'))$('boardNext').onclick=()=>loadJobs({page:boardPage+1,firstResult:true});
   if($('boardMore'))$('boardMore').onclick=()=>loadJobs({page:boardPage+1,append:true});
 }
+/** The sites whose form needs the person's own account (career-apply-for-me.js ACCOUNTS), by the host of the job's link. */
+const ACCOUNT_SITES=[['workday','Workday',/(?:^|\.)myworkday(?:jobs)?\.com$/i],['brassring','BrassRing',/(?:^|\.)brassring\.com$/i]];
+/** Which accounts the person marked ready under Saved answers (applyForMe.ready), read once; null when unknown. */
+const accountsReady=fetch('/api/career-hunter/saved-answers',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>d?.applyForMe?.ready||null).catch(()=>null);
+let readyAccounts=null;
+/** "Needs your Workday account" for a job on such a site whose account is not marked ready; nothing when unknown. */
+function accountMeta(j){
+  if(!readyAccounts)return '';
+  let host='';try{host=new URL(j.url||'').hostname;}catch(_){return '';}
+  const site=ACCOUNT_SITES.find(([,,pattern])=>pattern.test(host));
+  if(!site||readyAccounts[site[0]])return '';
+  return `<span class="needs-account" title="Sign in once on ${site[1]} for ${esc(j.company||'this employer')}, then switch on My ${site[1]} account is ready under Saved answers.">Needs your ${site[1]} account</span>`;
+}
 async function loadJobs(options={}){
+  readyAccounts=await accountsReady;
   const generation=++jobLoadGeneration,requestedPage=options.page||boardPage;
   if(jobLoadController)jobLoadController.abort();jobLoadController=new AbortController();
   const before=boardPosition();
@@ -1205,10 +1230,19 @@ function startGenPoll(id){
 let monitorBusy=false,monitorActivated=false,mailReadVersion=0;
 const mailReview=window.CareerMailReview?.mount($('mailReview'),()=>{mailReadVersion++;void loadJobs();},'btn');
 function paintMailMonitor(mail,active){
-  const status=$('mailMonitorStatus');
+  const panel=$('mailMonitor'),status=$('mailMonitorStatus');
+  const failed=mail&&mail.status==='unavailable',skipped=Number(mail?.skippedCount)||0;
+  const tracking=['tracked','applied','interview','offer','rejected'].includes(activeStatus);
   const prefix=active===true?'Automatic checks every 15 minutes. ':active===false?'Monitoring is not active. ':'';
-  status.textContent=prefix+(mail.error||(mail.mailbox?'Mailbox: '+mail.mailbox+'. ':'')
-    +(mail.lastCheckedAt?'Last check: '+new Date(mail.lastCheckedAt).toLocaleString()+'.':'No check completed yet.'));
+  const skipNote=skipped?' '+skipped+(skipped===1?' oversized or unreadable message was':' oversized or unreadable messages were')+' skipped so newer mail could still be read.':'';
+  const main=failed?('Mail check failed: '+(mail.error||'Application email check unavailable.'))
+    :(mail.error||(mail.mailbox?'Mailbox: '+mail.mailbox+'. ':'')
+      +(mail.lastCheckedAt?'Last check: '+new Date(mail.lastCheckedAt).toLocaleString()+'.':'No check completed yet.'));
+  status.textContent=prefix+main+skipNote;
+  if(panel){
+    panel.dataset.alert=failed||skipped>0?'true':'false';
+    panel.hidden=!(tracking||failed||skipped>0);
+  }
   mailReview?.update(mail.reviews);
 }
 async function refreshMailReviews(){
@@ -1221,8 +1255,9 @@ async function refreshMailReviews(){
   }catch(error){if(version===mailReadVersion)$('mailMonitorStatus').textContent=error.message;}
 }
 function updateMailMonitor(){
-  const panel=$('mailMonitor');if(panel)panel.hidden=!['tracked','applied','interview','offer','rejected'].includes(activeStatus);
-  if(panel&&!panel.hidden&&activeStatus!=='tracked')void refreshMailReviews();
+  const panel=$('mailMonitor'),tracking=['tracked','applied','interview','offer','rejected'].includes(activeStatus);
+  if(panel&&!tracking&&panel.dataset.alert!=='true')panel.hidden=true;
+  if(activeStatus!=='tracked')void refreshMailReviews();
 }
 async function monitorApplications(force){
   if(monitorBusy)return;monitorBusy=true;
@@ -1450,7 +1485,8 @@ async function checkOnboarding(prefetch){
   const ob=$('onboard');
   let onboardingSettled=false;
   let feedRendered=false;
-  const feed = prefetch ? fetchJobs().then(data=>{
+  const feed = prefetch ? fetchJobs().then(async data=>{
+    readyAccounts=await accountsReady;
     if(!onboardingSettled && generation===jobLoadGeneration && data && !data.error && Array.isArray(data.jobs) && data.jobs.length>0){
       feedRendered=true; ob.hidden=true; setMode('scored'); renderJobs(data);
     }

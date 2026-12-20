@@ -57,7 +57,10 @@ function register(router,ctx,start){
  };
  router.get('/application-workflow',run(async(_req,res,sub)=>res.json(workflow.read(findUserPaths(sub)?.userDir))));
  router.post('/application-workflow',run(async(req,res,sub)=>{
-  const value=workflow.save(userPaths(sub).userDir,req.body);const result=value.enabled?await prepareSaved(ctx,sub,undefined,start):{queued:0};res.json({ok:true,...value,...result});
+  const value=workflow.save(userPaths(sub).userDir,req.body);
+  let result={queued:0};
+  if(value.enabled){try{result=await prepareSaved(ctx,sub,undefined,start);}catch{result={queued:0,unavailable:true};}}
+  res.json({ok:true,...value,...result});
  }));
 }
 function decorate(db,dir,row){

@@ -20,7 +20,7 @@ description: >-
   engine's evidence line and the artifact revision. The design partner on the
   right rail works through the chain with you. The spider is the first product;
   a lifting machine is the first whose plant is generated from its own design.
-version: 0.4.17
+version: 0.4.24
 status: active
 scope: person
 lastingStorage: true
@@ -46,6 +46,12 @@ smoke:
       jsonPointer: /package
       rejectValues: [noop, stub, empty]
     requiresAi: false
+
+artifacts:
+  provides:
+    - label: Design Studio
+      types: [model/stl]
+      list: /api/design-studio/artifacts
 
 dependencies:
   required:
@@ -248,7 +254,7 @@ tools:
     displayName: Set the Mechanism
     type: api
     category: engineering
-    description: Write a product's mechanism (ADR-203 D9) - {mechanism:{parts:[{id, name}], base, joints:[{id, parent, child, type:hinge|slide|fixed, axis, rangeRad|rangeM, originMm, drivenBy:<motor row id>|null, gearRatio}], motors:[{rowId, source:embodied|circuit-lab}], payload:{massKg, attachedTo}, task?}}; the task is read from the brief's line ("lifts 2 kg to 300 mm in 5 s") when not given. Refused by name - part_not_bound, unknown_motor, cycle, bad_mechanism naming the field.
+    description: Write a product's mechanism (ADR-203 D9) - {mechanism:{parts:[{id, name}], base, joints:[{id, parent, child, type:hinge|slide|fixed, axis, rangeRad|rangeM, originMm, drivenBy:<motor row id>|null, gearRatio}], motors:[{rowId, source:embodied|circuit-lab}], payload:{massKg, attachedTo}, task?}}; task supports kind lift (deltaMm), reach (targetMm), or swing (angleDeg, jointId?), and is read from the brief's line ("lifts 2 kg to 300 mm in 5 s", "reaches (150, 0, 200) mm in 3 s", or "swings 90 deg in 2 s") when not given. Refused by name - part_not_bound, unknown_motor, cycle, bad_mechanism naming the field.
     executor: { executorType: api, apiEndpoint: "PUT /api/design-studio/projects/{input.projectId}/mechanism" }
     inputSchema:
       type: object

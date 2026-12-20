@@ -225,6 +225,12 @@ class CreateProjectStore {
             await client.query('DELETE FROM create_projects WHERE owner_issuer=$1 AND owner_sub=$2 AND project_id=$3 AND current_revision=$4', [owner.issuer, owner.sub, id, expected]);
         }, confirm);
     }
+    async listAssets(owner) {
+        return this.transaction(owner, false, async (client) => {
+            const result = await client.query('SELECT asset_id,width,height,byte_length,sha256,created_at FROM create_project_assets WHERE owner_issuer=$1 AND owner_sub=$2 ORDER BY created_at DESC,asset_id DESC LIMIT 64', [owner.issuer, owner.sub]);
+            return result.rows.map(row => ({ ...asset(row), createdAt: new Date(row.created_at).toISOString() }));
+        });
+    }
     async getAsset(owner, id) {
         return this.transaction(owner, false, async (client) => {
             const result = await client.query('SELECT asset_id,width,height,byte_length,sha256 FROM create_project_assets WHERE owner_issuer=$1 AND owner_sub=$2 AND asset_id=$3', [owner.issuer, owner.sub, id]);

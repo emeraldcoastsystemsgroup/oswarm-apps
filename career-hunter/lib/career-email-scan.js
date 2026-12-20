@@ -5,8 +5,11 @@ const TIME_BUDGET_MS = 42000;
 const CALL_TIMEOUT_MS = 5500;
 const PAGE_SIZE = 100;
 const MAX_DEFERRED = 500;
+const MAX_MESSAGE_RETRIES = 3;
+const MAX_SKIPPED = 50;
 const SEARCH = ' {application interview "job offer" "offer letter" meeting invite invitation "phone screen" "teams meeting" schedule}';
 const OUT_OF_TIME = Symbol('mail scan deadline');
+const PERMANENT_READ_ERROR = /\b(?:413|too large|exceeds?\b.*\b(?:limit|size|mib|mb|bytes)|payload_too_large|response_too_large|message_too_large)\b/i;
 
 /** A message list (`messages?...`): the application scan's search and thread lists and the recruiter searches. */
 const LIST = /^messages\?/;
@@ -108,19 +111,69 @@ function enqueue(state, response) {
   state.pageToken = response.nextPageToken || null;
 }
 
-async function scanStage(state, api, seen, ingest, relevantThread) {
+function isBlockingReadError(error) {
+  return error === OUT_OF_TIME || [401, 403, 429].includes(error?.status);
+}
+
+function isPermanentReadError(error) {
+  return error?.status === 413 || PERMANENT_READ_ERROR.test(String(error?.message || ''));
+}
+
+function recordSkippedMessage(state, item, id, error, now) {
+  const list = Array.isArray(state.skippedMessages) ? state.skippedMessages : [];
+  if (!list.some(entry => entry && entry.id === id)) {
+    list.push({
+      id,
+      threadId: typeof item === 'object' && item?.threadId ? String(item.threadId) : '',
+      at: new Date(now).toISOString(),
+      reason: String(error?.message || 'Message could not be read.').slice(0, 240),
+    });
+  }
+  state.skippedMessages = list.slice(-MAX_SKIPPED);
+  if (state.failedReads) {
+    delete state.failedReads[id];
+    if (!Object.keys(state.failedReads).length) delete state.failedReads;
+  }
+}
+
+async function readOneMessage(state, api, item, id, now) {
+  try {
+    const full = await message(api, id);
+    if (state.failedReads && id in state.failedReads) {
+      delete state.failedReads[id];
+      if (!Object.keys(state.failedReads).length) delete state.failedReads;
+    }
+    return { full, skipped: false };
+  } catch (error) {
+    if (isBlockingReadError(error)) throw error;
+    if (isPermanentReadError(error)) {
+      recordSkippedMessage(state, item, id, error, now);
+      return { full: null, skipped: true };
+    }
+    const counts = state.failedReads && typeof state.failedReads === 'object' ? state.failedReads : (state.failedReads = {});
+    const tries = (Number(counts[id]) || 0) + 1;
+    counts[id] = tries;
+    if (tries >= MAX_MESSAGE_RETRIES) {
+      recordSkippedMessage(state, item, id, error, now);
+      return { full: null, skipped: true };
+    }
+    throw error;
+  }
+}
+
+async function scanStage(state, api, seen, ingest, relevantThread, now) {
   const window = state.window;
   const deferred = new Set(window.unfiled || []);
   const search = window.stage === 'search';
   try {
-    await readPages(state, api, seen, ingest, relevantThread, deferred, search);
+    await readPages(state, api, seen, ingest, relevantThread, deferred, search, now);
   } finally {
     if (deferred.size) window.unfiled = Array.from(deferred).slice(-MAX_DEFERRED);
     else delete window.unfiled;
   }
 }
 
-async function readPages(state, api, seen, ingest, relevantThread, deferred, search) {
+async function readPages(state, api, seen, ingest, relevantThread, deferred, search, now) {
   const window = state.window;
   do {
     if (!state.pendingIds?.length) {
@@ -132,8 +185,8 @@ async function readPages(state, api, seen, ingest, relevantThread, deferred, sea
       const id = typeof item === 'string' ? item : item.id;
       const eligible = search ? !seen.has(id) : relevantThread(item.threadId) && (!seen.has(id) || deferred.has(id));
       if (id && eligible) {
-        const full = await message(api, id);
-        if (full && !ingest(full) && search && full.threadId && !relevantThread(full.threadId)) {
+        const read = await readOneMessage(state, api, item, id, now);
+        if (!read.skipped && read.full && !ingest(read.full) && search && read.full.threadId && !relevantThread(read.full.threadId)) {
           // Gmail lists newest first. A later result may establish this reply's thread.
           deferred.add(id);
         } else {
@@ -155,15 +208,15 @@ async function scan(state, api, now, seen, ingest, threadCount, relevantThread) 
     window.legacyPage = Boolean(state.pageToken);
   }
   if (window.stage === 'search') {
-    await scanStage(state, api, seen, ingest, relevantThread);
+    await scanStage(state, api, seen, ingest, relevantThread, now);
     window.stage = 'threads';
     delete window.legacyPage;
   }
-  if (threadCount()) await scanStage(state, api, seen, ingest, relevantThread);
+  if (threadCount()) await scanStage(state, api, seen, ingest, relevantThread, now);
   state.lastSuccessAt = new Date(window.before * 1000).toISOString();
   delete state.window;
   delete state.pendingIds;
   delete state.pageToken;
 }
 
-module.exports = { reader, scan, message, calendars, OUT_OF_TIME };
+module.exports = { reader, scan, message, calendars, OUT_OF_TIME, MAX_MESSAGE_RETRIES, isPermanentReadError };

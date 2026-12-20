@@ -2,6 +2,7 @@ import * as timeline from './timeline-model.mjs';
 import { applyMultitrack, migrateMultitrack } from './multitrack-model.mjs';
 import { ASPECT_RATIOS, resolveAspectRatio, timelineFrames, validateTimeline } from './timeline-validation.mjs';
 import { BASE, call, describe } from './editor-api.mjs';
+import { mergeImportedCaptions, parseSrtToCaptions } from './srt-captions.mjs';
 import { optionsFromProfile } from './editor-export.mjs';
 import {
   EXPORT_FPS_VALUES, EXPORT_RESOLUTIONS, LOOK_CATALOG, SPEED_BOUNDS, SPEED_PRESETS, STABILIZE_MODES,
@@ -114,13 +115,82 @@ function renderCaptionCueList(env, host) {
   }));
 }
 
+function buildSrtPasteBox(make, act, onImport, onError) {
+  const pasteBox = make('details', 'rp-srt-details');
+  pasteBox.dataset.srtPasteBox = '';
+  const summary = make('summary', 'rp-srt-summary', 'Paste SRT text');
+  const modeField = make('label', 'rp-field', 'Import mode'), modeSel = make('select', '');
+  modeSel.dataset.srtMode = '';
+  modeSel.append(make('option', '', 'Replace existing captions'), make('option', '', 'Append to existing captions'));
+  modeSel.options[0].value = 'replace'; modeSel.options[1].value = 'append';
+  modeField.append(modeSel);
+  const textField = make('label', 'rp-field', 'SubRip (.srt) captions'), area = make('textarea', '');
+  area.rows = 4; area.dataset.srtTextarea = '';
+  area.placeholder = '1\n00:00:00,000 --> 00:00:02,000\nYour caption text';
+  textField.append(area);
+  const importBtn = make('button', '', 'Import SRT'); importBtn.type = 'button'; importBtn.dataset.srtImport = '';
+  importBtn.onclick = act(() => { try { onImport(area.value, modeSel.value); } catch (err) { onError(err); } });
+  pasteBox.append(summary, modeField, textField, importBtn);
+  return { pasteBox, modeSel };
+}
+
+function buildSrtControls(env, status, cueList) {
+  const { domDoc, adapter, make, act } = env, bar = make('div', 'rp-inline');
+  const fileLabel = make('label', 'rp-file-btn', 'Import .srt file'), fileInput = make('input', '');
+  fileInput.type = 'file'; fileInput.accept = '.srt,application/x-subrip,text/plain'; fileInput.dataset.srtFile = '';
+  fileLabel.append(fileInput);
+  const downloadLink = make('a', 'rp-link-btn', 'Download SRT'); downloadLink.dataset.srtDownload = '';
+  const syncDownload = () => {
+    const count = (adapter.doc().captions ?? []).length, pid = adapter.state.projectId;
+    downloadLink.setAttribute('aria-disabled', String(count === 0));
+    downloadLink.href = pid && count > 0 ? `${BASE}/projects/${encodeURIComponent(pid)}/captions.srt` : '#';
+  };
+  const applySrtText = (rawText, mode) => {
+    const parsed = parseSrtToCaptions(rawText, { totalFrames: timelineFrames(adapter.doc()) });
+    const merged = mergeImportedCaptions(adapter.doc().captions ?? [], parsed.cues, mode);
+    adapter.apply(cur => cur.version === 2 ? applyMultitrack(cur, { type: 'setCaptions', cues: merged }) : timeline.setCaptions(cur, merged));
+    const notes = [];
+    if (parsed.clampedCount > 0) notes.push(`${parsed.clampedCount} trimmed to timeline end`);
+    if (parsed.skippedAfterEnd > 0) notes.push(`${parsed.skippedAfterEnd} past timeline end skipped`);
+    status.textContent = `Imported ${parsed.cues.length} SRT ${parsed.cues.length === 1 ? 'caption' : 'captions'} (${merged.length} total)` + (notes.length ? ` · ${notes.join(', ')}.` : '.');
+    renderCaptionCueList(env, cueList); syncDownload();
+  };
+  const { pasteBox, modeSel } = buildSrtPasteBox(make, act, applySrtText, err => { status.textContent = describe(err); });
+  fileInput.onchange = act(async () => {
+    const file = fileInput.files?.[0]; fileInput.value = ''; if (!file) return;
+    try { applySrtText(await file.text(), modeSel.value); } catch (err) { status.textContent = describe(err); }
+  });
+  downloadLink.addEventListener('click', ev => {
+    if (!(adapter.doc().captions ?? []).length) {
+      ev.preventDefault();
+      status.textContent = 'Add or import captions before downloading SRT.';
+      return;
+    }
+    if (!adapter.state.projectId || adapter.dirty()) {
+      ev.preventDefault();
+      void act(async () => {
+        if (!adapter.editable()) { status.textContent = 'Save the project before downloading SRT.'; return; }
+        status.textContent = 'Saving project before SRT download…';
+        await adapter.save();
+        if (!adapter.state.projectId) { status.textContent = 'Save failed; SRT download canceled.'; return; }
+        syncDownload();
+        domDoc.defaultView?.location.assign(downloadLink.href);
+      })();
+    }
+  });
+  bar.append(fileLabel, downloadLink);
+  syncDownload();
+  return { bar, pasteBox, syncDownload };
+}
+
 function buildAutoCaptionsNode(env) {
   const { adapter, make, act } = env, box = make('section', 'rp-section'), top = make('div', 'rp-inline');
-  const title = make('h3', 'ds-layer-title', 'Auto captions');
+  const title = make('h3', 'ds-layer-title', 'Auto captions & SRT');
   const runBtn = make('button', '', 'Auto captions'); runBtn.type = 'button'; runBtn.dataset.autoCaptionsRun = '';
-  const status = make('p', 'video-help', 'Transcribe speech from clips on the timeline into editable timed captions.');
+  const status = make('p', 'video-help', 'Transcribe speech from clips or import and download SubRip (.srt) captions.');
   status.dataset.autoCaptionsStatus = '';
   const cueList = make('ul', 'rp-cue-list'); cueList.dataset.autoCaptionsList = '';
+  const srt = buildSrtControls(env, status, cueList);
   runBtn.onclick = act(async () => {
     const document = adapter.doc(), before = JSON.stringify(document);
     runBtn.disabled = true; status.textContent = 'Analyzing clip speech…';
@@ -132,15 +202,15 @@ function buildAutoCaptionsNode(env) {
       const merged = (res.cues ?? []).slice(0, 50);
       if (!merged.length) {
         status.textContent = res.hasAudio === false ? 'Add a clip with audio before generating captions.' : 'No voiced speech detected in timeline audio.';
-        renderCaptionCueList(env, cueList); return;
+        renderCaptionCueList(env, cueList); srt.syncDownload(); return;
       }
       adapter.apply(cur => cur.version === 2 ? applyMultitrack(cur, { type: 'setCaptions', cues: merged }) : timeline.setCaptions(cur, merged));
       status.textContent = `Added ${merged.length} caption ${merged.length === 1 ? 'cue' : 'cues'}.` +
         (res.partial ? ' Speech recognition was unavailable for some clips.' : '');
-      renderCaptionCueList(env, cueList);
+      renderCaptionCueList(env, cueList); srt.syncDownload();
     } catch (err) { status.textContent = describe(err); } finally { runBtn.disabled = false; }
   });
-  top.append(title); box.append(top, runBtn, status, cueList);
+  top.append(title); box.append(top, runBtn, srt.bar, srt.pasteBox, status, cueList);
   renderCaptionCueList(env, cueList);
   return box;
 }
@@ -493,6 +563,67 @@ function buildExportProfileNode(env, exportMp4Button) {
   return rows;
 }
 
+function catalogExportHref(ext, q, sort) {
+  const qs = new URLSearchParams();
+  if (q && q.trim()) qs.set('q', q.trim());
+  if (sort && sort !== 'updated_desc') qs.set('sort', sort);
+  const text = qs.toString();
+  return `${BASE}/catalog/export.${ext}${text ? `?${text}` : ''}`;
+}
+
+function parseProjectOption(option, index) {
+  const label = String(option.textContent || '').trim();
+  const revMatch = /·\s*revision\s+(\d+)\s*$/i.exec(label);
+  const revision = revMatch ? Number(revMatch[1]) : 1;
+  const title = revMatch ? label.slice(0, revMatch.index).trim() : label;
+  return { id: option.value, label, title, revision, index };
+}
+
+function buildProjectCatalogNode(env, select, onPick) {
+  const { make, act } = env;
+  const items = [...select.options].filter(o => o.value).map(parseProjectOption);
+  let q = '';
+  let sort = 'updated_desc';
+  const wrap = make('div', 'rp-catalog-tools');
+  const searchField = make('label', 'rp-field', 'Filter projects');
+  const search = make('input', '');
+  search.type = 'search'; search.id = 'videoCatalogSearch'; search.maxLength = 120; search.placeholder = 'Title or ID';
+  searchField.append(search);
+  const chips = make('div', 'rp-catalog-chips');
+  chips.id = 'videoCatalogSortChips'; chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Sort saved projects');
+  const summary = make('p', 'video-help', ''); summary.id = 'videoCatalogSummary'; summary.setAttribute('role', 'status');
+  const exportsRow = make('div', 'rp-catalog-exports');
+  const jsonLink = make('a', 'rp-link-btn', 'Export JSON'); jsonLink.id = 'exportVideoCatalogJson';
+  const mdLink = make('a', 'rp-link-btn', 'Brief (.md)'); mdLink.id = 'exportVideoCatalogMd';
+  exportsRow.append(jsonLink, mdLink);
+  const list = make('div', 'ds-menu-list'); list.id = 'videoCatalogList';
+
+  const render = () => {
+    const needle = q.trim().toLowerCase();
+    const visible = items.filter(it => !needle || `${it.title} ${it.id}`.toLowerCase().includes(needle));
+    if (sort === 'title') visible.sort((a, b) => a.title.localeCompare(b.title));
+    else if (sort === 'revision_desc') visible.sort((a, b) => b.revision - a.revision || a.index - b.index);
+    else visible.sort((a, b) => a.index - b.index);
+    const totalRevs = visible.reduce((acc, it) => acc + it.revision, 0);
+    summary.textContent = `${visible.length === items.length ? `${items.length}` : `${visible.length} of ${items.length}`} ${items.length === 1 ? 'project' : 'projects'} · ${totalRevs} total ${totalRevs === 1 ? 'revision' : 'revisions'}`;
+    jsonLink.href = catalogExportHref('json', q, sort);
+    mdLink.href = catalogExportHref('md', q, sort);
+    for (const b of chips.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.sort === sort));
+    list.replaceChildren(...visible.map(it => {
+      const entry = make('button', 'ds-menu-row', it.label); entry.type = 'button';
+      entry.onclick = act(() => onPick(it.id)); return entry;
+    }));
+  };
+  for (const [val, lbl] of [['updated_desc', 'Recent'], ['title', 'A–Z'], ['revision_desc', 'Most revisions']]) {
+    const b = make('button', 'rp-catalog-chip', lbl); b.type = 'button'; b.dataset.sort = val;
+    b.onclick = act(() => { sort = val; render(); }); chips.append(b);
+  }
+  search.addEventListener('input', () => { q = search.value; render(); });
+  render();
+  wrap.append(searchField, chips, summary, exportsRow, list);
+  return wrap;
+}
+
 export function createRpSheets({ doc: domDoc, adapter, exporter, layers, make, act, setStatus }) {
   const patchClip = patch => adapter.apply(current => {
     const sel = adapter.selection();
@@ -515,5 +646,6 @@ export function createRpSheets({ doc: domDoc, adapter, exporter, layers, make, a
     openSoundLibrarySheet: () => openSoundLibrarySheet(env),
     buildAudioActionsNode: () => buildAudioActionsNode(env),
     buildExportProfileNode: btn => buildExportProfileNode(env, btn),
+    buildProjectCatalogNode: (select, onPick) => buildProjectCatalogNode(env, select, onPick),
   };
 }

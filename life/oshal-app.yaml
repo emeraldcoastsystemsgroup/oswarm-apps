@@ -8,7 +8,7 @@ description: >-
   One desk for everything lifestyle: movies & TV, music, food delivery, rides, shopping,
   travel, payments, and the weekly AI Bake-Off — each already its own app, gathered here
   so you don't have to hunt the full catalog for them.
-version: 1.0.3
+version: 1.1.2
 status: active
 scope: public
 theme: sakura
@@ -21,6 +21,14 @@ source:
   ref: main
 
 routes:
+  - module: routes/desk.js
+    factory: createLifeDeskRoutes
+    mountPath: /api/life/desk
+    auth: oidc
+    requiresAuth: true
+    requiresContext: true
+    requiresAi: false
+
   - module: routes/home-summary.js
     factory: createHomeSummaryRoutes
     mountPath: /api/life/home-summary
@@ -79,6 +87,11 @@ uses:
 
 ui:
   static:
+    - toolName: life-desk
+      label: Overview
+      icon: codicon codicon-compass
+      iframeUrl: /api/life/desk
+      section: top
     - toolName: life-movies
       label: Movies & TV
       icon: codicon codicon-device-camera-video
@@ -130,4 +143,5 @@ ribbon:
     - logs
     - operations
   hideChatPanel: true
+  hideAssistant: true
   defaultView: life-movies

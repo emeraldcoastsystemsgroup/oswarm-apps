@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.simulateTree = simulateTree;
 const chain_1 = require("./chain");
+const loss_model_1 = require("./loss-model");
 const node_policy_1 = require("./node-policy");
 const path_1 = require("./path");
 const tree_rules_1 = require("./tree-rules");
@@ -69,8 +70,9 @@ function linkPass(w) {
         const prev = w.topo.inner.get(d.id) ?? null;
         const dist = (0, path_1.distance)(prev ? posOf(w, prev) : w.lanes[0][0], posOf(w, d));
         const margin = (0, chain_1.hopMarginDb)(w.spec, w.plan, dist);
-        const ok = dist <= w.plan.hardRangeM;
-        hops.push({ from: prev ? prev.id : 'base', to: d.id, distanceM: round1(dist), marginDb: margin, ok });
+        const fromId = prev ? prev.id : 'base';
+        const ok = w.channel ? w.channel.deliver(fromId, d.id, margin) : dist <= w.plan.hardRangeM;
+        hops.push({ from: fromId, to: d.id, distanceM: round1(dist), marginDb: margin, ok });
         d.innerLinkOk = ok;
         d.reachable = ok && (prev ? reachOf.get(prev.id) === true : true);
         reachOf.set(d.id, d.reachable);
@@ -369,6 +371,7 @@ function accountPass(w, hops, dt) {
     if (!reach && w.awaitingGapDetect && w.outageStart !== null && w.t - w.outageStart >= w.spec.staleS) {
         w.awaitingGapDetect = false;
         w.metrics.gapDetectedAtS.push(round1(w.t));
+        w.channel?.noteStaleness(w.metrics.failures);
         log(w, 'gap-detected', 'controller: a tip is stale — the tree is broken');
     }
     if (reach && w.outageStart !== null) {
@@ -410,6 +413,8 @@ function finish(w) {
     w.metrics.drainS = longest === 0 ? 0 : spareKbps > 0 ? round1((w.spec.tipDataKbps * longest) / spareKbps) : null;
     w.metrics.branches = w.branchMetrics;
     w.metrics.verdict = verdict(w);
+    if (w.channel)
+        w.metrics.loss = w.channel.snapshot();
 }
 function verdict(w) {
     if (!allTipsReachable(w))
@@ -432,6 +437,7 @@ function makeWorld(spec, plan, scenario) {
         awaitingRestore: false, awaitingGapDetect: false, branchMetrics: shape.branchM.map((_, i) => ({ tip: `tip${i + 1}`, reachableS: 0, outageS: 0, outages: [], reconnectedAtS: [] })),
         metrics: { durationS: scenario.durationS, tipReachableS: 0, tipOutageS: 0, outages: [], gapDetectedAtS: [], reconnectedAtS: [], restoredAtS: [], minHopMarginDb: null, sparesLaunched: 0, swaps: 0, forcedReturns: 0, landings: 0, failures: 0, longestOutageS: 0, tipBufferKB: 0, drainS: 0, verdict: 'held' },
         topo: { trunk: [], branches: [], inner: new Map(), outers: new Map() },
+        channel: scenario.lossModel ? (0, loss_model_1.createLossChannel)(scenario.lossModel, spec.heartbeatS) : null,
     };
     w.drones = initDrones(w, scenario);
     return w;
@@ -450,6 +456,7 @@ function simulateTree(spec, plan, scenario) {
     const steps = Math.round(scenario.durationS / dt);
     for (let step = 0; step <= steps; step += 1) {
         w.t = round3(step * dt);
+        w.channel?.beginTick(w.t);
         applyEvents(w, scenario, dt);
         const hops = linkPass(w);
         const targets = controllerTargets(w);

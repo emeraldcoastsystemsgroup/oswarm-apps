@@ -5,6 +5,11 @@ import {PdfStore} from './project-store.mjs';
 import {findFormFields} from './form-lookup.mjs';
 import {engine} from './engine-client.mjs';
 import {contentObjects} from '../tools/content-model.mjs';
+import {
+ searchDocumentPages,buildAnnotationsCsv,buildAnnotationsJson,
+ annotationsCsvFilename,annotationsJsonFilename,summarizeDocumentAnnotations,
+ normalizeAnnotationFilter,MAX_SEARCH_QUERY,
+} from '../tools/search-and-report.mjs';
 import {PdfError,id,integer,exact,fail,LIMITS,editingContract,digest,readablePages} from './model.mjs';
 
 const require=createRequire(import.meta.url),{Router,json}=require('express'),multer=require('multer');
@@ -93,14 +98,61 @@ function mountExtensionRoutes(router,run){
  }));
 }
 
+function parseAnnotationFilterQuery(query){
+ try{return normalizeAnnotationFilter({kind:query?.kind,q:query?.q});}
+ catch{fail(400,'pdf_invalid_annotation_filter');}
+}
+
+function mountSearchAndReportRoutes(router,run){
+ router.get('/documents/:document/search',run('read',async(req,store,ctx)=>{
+  const docId=id(req.params.document),rev=revision(req.query.revision),rawQ=typeof req.query.q==='string'?req.query.q.trim():'';
+  if(!rawQ||rawQ.length>MAX_SEARCH_QUERY)fail(400,'pdf_invalid_search_query');
+  const caseSensitive=req.query.caseSensitive==='1'||req.query.caseSensitive==='true';
+  const wholeWord=req.query.wholeWord==='1'||req.query.wholeWord==='true';
+  const saved=await store.content(docId,rev,'read');
+  const extracted=await engine(ctx,{op:'text',data:saved.data.toString('base64')});
+  const found=searchDocumentPages(extracted.pages,rawQ,{caseSensitive,wholeWord,maxMatches:50});
+  const matches=found.matches.map(m=>({...m,pageId:saved.model.pages[m.pageIndex]?.id??null,openUrl:`/api/pdf-workbench/app?document=${docId}&page=${m.page}`}));
+  return{ok:true,documentId:docId,revision:saved.revision,query:found.query,caseSensitive,wholeWord,totalMatches:found.totalMatches,matchedPages:found.matchedPages,truncated:found.truncated,matches};
+ }));
+ router.get('/documents/:document/annotations/summary',run('read',async(req,store)=>{
+  const filter=parseAnnotationFilterQuery(req.query);
+  const doc=(await store.get(id(req.params.document),revision(req.query.revision))).document;
+  return{ok:true,...summarizeDocumentAnnotations(doc,filter)};
+ }));
+ const serveAnnotationsFile=(format,headOnly)=>run('export',async(req,store)=>{
+  const filter=parseAnnotationFilterQuery(req.query);
+  const doc=(await store.get(id(req.params.document),revision(req.query.revision))).document;
+  const isJson=format==='json';
+  const body=isJson?buildAnnotationsJson(doc,filter):buildAnnotationsCsv(doc,filter);
+  const filename=isJson?annotationsJsonFilename(doc.title):annotationsCsvFilename(doc.title);
+  const contentType=isJson?'application/json; charset=utf-8':'text/csv; charset=utf-8';
+  const byteLen=Buffer.byteLength(body,'utf8');
+  return{send:res=>{
+   res.setHeader('Content-Type',contentType);
+   res.setHeader('Content-Disposition',`attachment; filename="${filename}"`);
+   res.setHeader('Content-Length',String(byteLen));
+   if(headOnly){res.status(200).end();return;}
+   res.status(200).send(body);
+  }};
+ });
+ router.get('/documents/:document/annotations.csv',serveAnnotationsFile('csv',false));
+ router.get('/documents/:document/annotations.json',serveAnnotationsFile('json',false));
+ if(typeof router.head==='function'){
+  router.head('/documents/:document/annotations.csv',serveAnnotationsFile('csv',true));
+  router.head('/documents/:document/annotations.json',serveAnnotationsFile('json',true));
+ }
+}
+
 export function createPdfRoutes(packageCtx,fixtureRuns){
  if(!packageCtx?.authorization?.registerResource)throw new Error('pdf_native_authorization_required');
  packageCtx.authorization.registerResource('documents',{authorize:({actor,operation,grant})=>actor.isActive&&!!actor.issuer&&!!actor.sub&&grant.scope==='own'&&!grant.fields&&!operation.tenantId});
  const router=Router(),root=packageCtx.appPackageDir??resolve(import.meta.dirname,'..');
  const run=(permission,work,body=false)=>async(req,res)=>{let ctx;try{closedRequest(req);ctx=bindRequest(packageCtx);await access(ctx,permission);if(body)await middleware(body==='upload'?upload:parse,req,res);const result=await work(req,new PdfStore(ctx),ctx);await access(ctx,permission);res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Content-Type-Options','nosniff');if(result?.send)await result.send(res);else{const{httpStatus,...value}=result;if(httpStatus)res.status(httpStatus);res.json(value);}}catch(error){if(ctx)try{await access(ctx,permission);}catch(denial){error=denial;}if(res.headersSent)return;const busy=['55P03','40P01','40001'].includes(error.code);res.status(busy?503:error.status??503).json({error:busy?'pdf_storage_busy':error instanceof PdfError?error.code:error.code?.startsWith('LIMIT_')?'pdf_upload_limit':'pdf_service_unavailable',...(busy?{retryAfterMs:100}:{})});}};
  router.get('/app',run('view',async()=>({send:res=>res.type('html').sendFile(resolve(root,'tools/workbench.html'))})));
- for(const file of ['workbench.mjs','workbench.css','editor.mjs','editor-tools.mjs','editor-sheets.mjs','content-model.mjs'])router.get('/ui/'+file,run('view',async()=>({send:res=>res.type(file.endsWith('.css')?'text/css':'text/javascript').sendFile(resolve(root,'tools',file))})));
+ for(const file of ['workbench.mjs','workbench.css','editor.mjs','editor-tools.mjs','editor-sheets.mjs','content-model.mjs','page-organize.mjs','search-and-report.mjs'])router.get('/ui/'+file,run('view',async()=>({send:res=>res.type(file.endsWith('.css')?'text/css':'text/javascript').sendFile(resolve(root,'tools',file))})));
  mountExtensionRoutes(router,run);
+ mountSearchAndReportRoutes(router,run);
  router.post('/documents/:document/draft-preview',run('change',(req,store)=>store.draftPreview(id(req.params.document),req.body),true));
  router.get('/permissions',run('view',async(_req,_store,ctx)=>({permissions:await permissions(ctx)})));
  router.get('/documents/:document/editing-sources',run('read',async(req,store)=>{const document=id(req.params.document),version=revision(req.query.revision);return{sources:await store.editingSources(document,version),inspection:await store.inspectSaved(document,version)};}));

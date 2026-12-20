@@ -318,6 +318,22 @@ test('a saved chain drafts its formation for Drone Ops and executes nothing', as
   assert.equal(pool.rows.length, 0);
 });
 
+test('dual-radio planning (B10) exposes /capabilities metadata, previews 2 radios/relay, and refuses invalid radiosPerRelay', async () => {
+  control.sub = 'alice';
+  const caps = await call('/capabilities');
+  assert.equal(caps.status, 200);
+  assert.deepEqual(caps.body.dualRadio.radiosPerRelay, [1, 2]);
+  assert.equal(caps.body.dualRadio.factors['esp-now'].measured, false);
+  const ok = await call('/plan-preview', json('POST', { radiosPerRelay: 2, tipDataKbps: 150 }));
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.sized.feasible, true);
+  assert.equal(ok.body.sized.endToEndKbps, 212.5);
+  assert.equal(ok.body.sized.dualRadio.measured, false);
+  const bad = await call('/plan-preview', json('POST', { radiosPerRelay: 3 }));
+  assert.equal(bad.status, 400);
+  assert.equal(bad.body.field, 'radiosPerRelay');
+});
+
 test('the manifest and its Test Lab catalog load through the framework\'s own loaders (the limits the box enforces on install)', () => {
   const yaml = coreRequire('js-yaml');
   const catalogLoader = path.join(CORE, 'scripts', 'oshal-test-catalog.js');
@@ -326,7 +342,10 @@ test('the manifest and its Test Lab catalog load through the framework\'s own lo
   const manifest = yaml.load(fs.readFileSync(path.join(PKG, 'oshal-app.yaml'), 'utf8'));
   const loaded = loadPackageTestCatalog(PKG, manifest);
   assert.ok(loaded, 'the manifest declares a Test Lab catalog');
-  assert.equal(loaded.catalog.cases.length, 16);
+  assert.equal(loaded.catalog.cases.length, 26);
+  const caseIds = new Set(loaded.catalog.cases.map((c) => c.id));
+  assert.ok(caseIds.has('engine-dual-radio'), 'catalog registers engine-dual-radio');
+  assert.ok(caseIds.has('dual-radio-browser'), 'catalog registers dual-radio-browser');
   for (const c of loaded.catalog.cases) {
     assert.ok(typeof loaded.revisions[c.id] === 'string' && loaded.revisions[c.id].length > 0, `${c.id} has a content revision`);
     for (const line of c.expected) assert.ok(line.length <= 500, `${c.id}: ${line.slice(0, 40)}`);

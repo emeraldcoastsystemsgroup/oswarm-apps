@@ -9,6 +9,7 @@ export interface ProjectMetadata { id: string; title: string; revision: number; 
 export interface ProjectSnapshot extends ProjectMetadata { document: ProjectDocument }
 export interface RevisionMetadata { revision: number; title: string; createdAt: string }
 export interface ProjectAsset { id: string; src: string; width: number; height: number; bytes: number; sha256: string }
+export interface ListedProjectAsset extends ProjectAsset { createdAt: string }
 export interface ProjectContext { pool: Pick<Pool, 'connect'>; authorization?: PackageAuthorizationContext; appPackageDir?: string }
 export type ConfirmProjectAccess = () => Promise<void>;
 

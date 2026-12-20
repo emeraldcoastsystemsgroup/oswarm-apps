@@ -33,9 +33,14 @@ surface"); package-owned review routes and integrations were added afterward:
 ## Surfaces
 
 Open **Recap Review** from the installed application's navigation. Its route is
-`/api/daily-trade-recap/review`; the application also supplies its Home summary
-and document/video preparation integrations. These are separate from the
-existing report generation and approval-gated delivery workflow.
+`/api/daily-trade-recap/review`; the application also supplies its Home summary,
+owner-scoped multi-week archive and coverage analytics (`GET`/`HEAD` `/api/daily-trade-recap/history`
+and `/api/daily-trade-recap/summary`), formula-safe CSV, credential-free JSON, and Markdown
+native attachment exports (`GET`/`HEAD` `/api/daily-trade-recap/export.csv`, `/export.json`,
+and `/export.md` with strict `403` caller-identity override header refusal, strict allowlisted
+query validation, `private, no-store`, `nosniff`, and exact `Content-Length` parity), and
+document/video preparation integrations. These are separate from the existing report generation
+and approval-gated delivery workflow.
 
 ## Install
 

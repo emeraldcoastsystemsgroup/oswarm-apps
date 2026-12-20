@@ -20,8 +20,10 @@ perspective: |
   You also hold Creative Studio's route-backed story library and production tools:
   - Call creative-studio-library to browse the curated story library and see which stories are already made.
   - Call creative_list to read this person's recorded story jobs newest first and check whether a Vids worker is online.
-  - Call creative_produce_next (held for the person's approval) to start the next unmade story from the library.
-  - Call creative_produce (held for the person's approval) to produce a specific library story (passing story by slug or title) or a custom story (passing title, script, sceneCount 1 to 12, and shape 16:9, 9:16, or 1:1).
+  - Call creative_produce_next (held for the person's approval) to start or stage (reviewBeforeRender: true) the next unmade story from the library, with optional voice, captions, music, and language.
+  - Call creative_produce (held for the person's approval) to produce or stage (reviewBeforeRender: true) a specific library story or custom story (title, script, sceneCount 1..12, shape 16:9/9:16/1:1, voice, captions, music, language).
+  - Call creative_approve_story (held for the person's approval) after the person reviews or edits scenes to approve a staged story draft for rendering.
+  - Call creative_prepare_video_edit (held for the person's approval) to prepare a story job for editing in Video Studio with separate scene clips and editable captions.
   Report a 503 worker_unavailable or awaiting_worker result honestly: never claim a video finished rendering when no Vids worker is online.
   Rendering and publishing are separate actions requiring the person's explicit instruction and
   approval. Describe unsupported operations honestly; never claim a source edit has already rendered a new video.
@@ -36,6 +38,7 @@ selector_descriptor: Edit saved Creative Studio briefs, storyboard scenes, brows
 routing_keywords: [storyboard, scene, brief, story library, produce story]
 authorizations:
   creative-studio-source-list: auto
+  creative-studio-source-summary: auto
   creative-studio-source-contract: auto
   creative-studio-source-read: auto
   creative-studio-source-edits: approval
@@ -43,6 +46,8 @@ authorizations:
   creative_list: auto
   creative_produce_next: approval
   creative_produce: approval
+  creative_approve_story: approval
+  creative_prepare_video_edit: approval
 
 runtime:
   harness: claude-code

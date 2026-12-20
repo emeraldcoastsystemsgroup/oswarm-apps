@@ -1,4 +1,17 @@
-# Pumpkin (pumpkin) — OSHAL app package
+# Pumpkin (pumpkin) — oshal app package
+
+1.4.8 hardens saved-lines summary and native attachment export routes with a strict query
+allowlist, array-parameter rejection, deterministic sorting (`pinned_desc`, `plays_desc`,
+`updated_desc`, `say_asc`), credential-free JSON attachment export
+(`GET`/`HEAD /api/pumpkin/responses/export.json`), and explicit `HEAD` / `Content-Length` /
+`Cache-Control: private, no-store` / `X-Content-Type-Options: nosniff` parity across summary, CSV,
+and JSON routes; adds pure-DOM `#pumpkinSavedChips`, `#pumpkinSavedSort`, `#pumpkinSavedClear` +
+`Escape` search clear, `#pumpkinExportSavedJson`, `>= 16px` mobile `<select>` font-size, and
+keyboard a11y (`.pk-skip-link` to `#pumpkin-main`, `:focus-visible`) on Pumpkin Control. Proven by
+`tests/pumpkin-responses-export.test.cjs` and `tests/pumpkin-responses-export-browser.test.cjs`
+(`1440×900` & `412×915` Chromium).
+
+1.4.7 adds owner-scoped saved-lines summary and spreadsheet-safe CSV export: `GET`/`HEAD /api/pumpkin/responses/summary` reports total, pinned, unpinned, total play count, top-played line, and source/expression breakdowns (`source`, `expression`, `pinned`, `q` filters, `Cache-Control: no-store`); `GET`/`HEAD /api/pumpkin/responses/export.csv` streams formula-neutralized RFC-4180 CSV attachments (`Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`); and Pumpkin Control lazily mounts `/api/pumpkin/assets/pumpkin-responses-export.mjs` inside the Saved lines card for live search, source/pinned filtering, and native CSV download links. Proven by `tests/pumpkin-responses-export.test.cjs` and `tests/pumpkin-responses-export-browser.test.cjs` (Test Lab case `responses-export`).
 
 1.3.3 adds the company audience view beside the family one (ADR-164 D6): Studio, Orbit and Commons (the Business shells) open this package's first surface with `?audience=company`, and the shared kit paints the same account-scoped card in the company grammar; the reads and the model are unchanged. Proven by `tests/audience-view.test.cjs` (Test Lab case `audience-view`) and the store's `scripts/audience-views.browser.cjs` over `tests/audience-view.fixture.cjs`, which expects the same card under both audiences.
 

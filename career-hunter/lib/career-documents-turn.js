@@ -83,11 +83,13 @@ function staleWhy({folder,current=documentsRevision()}){
  return folder&&packetRevision(folder)<current?'revision':'';
 }
 const STALE={revision:'Its documents were written before Career changed how it writes them.'};
+/** @description Why a job's documents are stale, in one sentence. @param {string} why staleWhy's answer. @returns {string} */
+const staleReason=why=>STALE[why]||'Its documents are not today’s.';
 /** @description The refusal's words for a stale job. @param {string} why staleWhy's answer. @returns {string} */
-const staleWords=why=>`${STALE[why]||'Its documents are not today’s.'} Career is writing them again now; approve it once they are new.`;
+const staleWords=why=>`${staleReason(why)} Career is writing them again now; approve it once they are new.`;
 /** @description The job's packet folder from its row. @param {object} row @param {string} dir @returns {string|null} */
 function folderOf(row,dir){
  if(!row?.resume_path)return null;
  const file=path.resolve(dir,row.resume_path);return file.startsWith(path.resolve(dir)+path.sep)?path.dirname(file):null;
 }
-module.exports={QUEUE_TURN,letterZone,dayIn,documentsRevision,packetRevision,letterDay,documentsMayRun,turnWords,staleWhy,staleWords,folderOf,madeAt};
+module.exports={QUEUE_TURN,letterZone,dayIn,documentsRevision,packetRevision,letterDay,documentsMayRun,turnWords,staleWhy,staleReason,staleWords,folderOf,madeAt};

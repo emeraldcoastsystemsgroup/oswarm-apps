@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { registerGcpProjectsExportRoutes, type GcpProjectsReport } from './gcp-projects-export';
 
 const PROJECTS = 'https://cloudresourcemanager.googleapis.com/v1/projects';
 const BILLING = 'https://cloudbilling.googleapis.com/v1';
@@ -147,5 +148,6 @@ export function createGcpProjectsRoutes(_ctx: unknown, fetchImpl: typeof fetch =
       res.status(refusal.status).json({ error: refusal.code, message: refusal.message });
     }
   });
+  registerGcpProjectsExportRoutes(router, async () => (await readGcp(fetchImpl)) as unknown as GcpProjectsReport, refusalOf);
   return router;
 }

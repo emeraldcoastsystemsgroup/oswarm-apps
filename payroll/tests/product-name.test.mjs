@@ -16,6 +16,7 @@ const ALLOWED_IDENTIFIERS = [
   /--oshal-[a-z0-9-]+/gi,
   /\boshal-app\.yaml\b/g,
   /\boshal_[a-z0-9_]+\b/g,
+  /\boshal\.current_[a-z0-9_]+\b/g,
 ];
 
 function stripAllowed(value) {

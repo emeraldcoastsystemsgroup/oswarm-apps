@@ -112,3 +112,53 @@ test('the full loop: explore, draft against discovered ids, rehearse, run live â
   assert.equal(sim.world.objectsOn(basin.id).filter((o) => o.guess === 'plate').length, 0, 'the map no longer shows plates in the basin');
   assert.ok(sim.world.objectsOn(counter.id).length >= 2, 'the map shows them on the counter');
 });
+
+test('B10: a wall-adjacent corner mug missed from flight altitude is flagged near-wall and found by the two-standoff low close look', () => {
+  const scene = E.kitchenScene();
+  const sink = scene.surfaces.find((s) => s.id === 'sink');
+  scene.obstacles.push({ name: 'sink-front-rim', kind: 'counter', min: [0.95, 3.40, 0.72], max: [1.60, 3.45, 0.90] });
+  scene.obstacles.push({ name: 'upper-cabinet', kind: 'counter', min: [0.40, 3.45, 1.10], max: [1.65, 4.00, 2.25] });
+  scene.objects = [
+    E.objectOn('plate-1', 'plate', sink, 1.15, 3.60),
+    E.objectOn('corner-mug', 'mug', sink, 1.48, 3.91),
+    scene.objects.find((o) => o.id === 'milk-1'),
+  ];
+  const sim = new E.WorldSim({ scene, sensorSet: E.RECON_3D });
+  const ctl = new E.ControlAuthority(sim, () => {});
+  ctl.execute(E.planExplore(sim, 12), 'explorer');
+  assert.equal(runUntilSettled(ctl, sim), 'done', ctl.executor.failure ?? '');
+  sim.world.refresh();
+
+  const basin = surfaceAtHeight(sim, 0.72);
+  assert.ok(basin, 'recessed basin discovered');
+  assert.equal(basin.nearWall, true, 'basin far edge within 15 cm of north wall is flagged nearWall');
+  assert.ok(basin.wallEdges.includes('north'), `wallEdges includes north: ${basin.wallEdges}`);
+  assert.ok(basin.wallGapM <= E.WALL_ADJACENCY_M, `wallGapM ${basin.wallGapM} <= ${E.WALL_ADJACENCY_M}`);
+  assert.equal(basin.closeLookDone, false, 'close look not yet completed');
+  const foundBefore = sim.world.objectsOn(basin.id).some((o) => Math.hypot(o.centroid[0] - 1.48, o.centroid[1] - 3.91) < 0.08);
+  assert.equal(foundBefore, false, 'flight-altitude drone LiDAR missed the wall-adjacent corner mug');
+
+  const survey = E.planSurfaceSurvey(sim, basin.id);
+  const lookDrives = survey.steps.filter((s) => s.kind === 'base.drive' && /close-look standoff/.test(s.label));
+  assert.equal(lookDrives.length, 2, 'schedules low close look from two standoffs');
+  const st1 = lookDrives[0].legs[lookDrives[0].legs.length - 1];
+  const st2 = lookDrives[1].legs[lookDrives[1].legs.length - 1];
+  assert.ok(Math.hypot(st2.x - st1.x, st2.y - st1.y) >= E.CLOSE_LOOK_MIN_SEPARATION_M, 'two close-look standoffs are laterally separated');
+  assert.ok(survey.steps.filter((s) => s.kind === 'wrist.scan').length >= 4, 'takes low close wrist scans from both standoffs');
+
+  const v = E.validatePlan(sim, survey);
+  assert.equal(v.ok, true, `survey rehearsal ok: ${v.issues.join('; ')}`);
+  const log = [];
+  const runCtl = new E.ControlAuthority(sim, (r) => log.push(r));
+  runCtl.execute(survey, 'alice');
+  assert.equal(runUntilSettled(runCtl, sim), 'done', runCtl.executor.failure ?? '');
+  assert.equal(log.filter((r) => r.outcome === 'refused' || r.outcome === 'failed').length, 0);
+
+  sim.world.refresh();
+  const updatedBasin = sim.world.surface(basin.id);
+  assert.equal(updatedBasin.closeLookDone, true, 'two-standoff close look recorded on basin');
+  assert.ok(updatedBasin.closeLookStandoffs >= 2, `closeLookStandoffs=${updatedBasin.closeLookStandoffs}`);
+  const cornerMug = sim.world.objectsOn(basin.id).find((o) => Math.hypot(o.centroid[0] - 1.48, o.centroid[1] - 3.91) < 0.06);
+  assert.ok(cornerMug, `corner mug discovered after two-standoff close look (objects: ${JSON.stringify(sim.world.objectsOn(basin.id).map((o) => [o.id, o.guess, o.centroid]))})`);
+  assert.equal(cornerMug.guess, 'mug');
+});

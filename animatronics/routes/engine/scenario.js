@@ -1,6 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.BEHAVIOUR_ID = exports.EASINGS = void 0;
+exports.jawAxisOf = jawAxisOf;
+exports.extractAmplitudeEnvelope = extractAmplitudeEnvelope;
+exports.speechEnvelopeForText = speechEnvelopeForText;
 exports.ease = ease;
 exports.validatePose = validatePose;
 exports.validatePoses = validatePoses;
@@ -13,6 +16,63 @@ const rig_contract_1 = require("./rig-contract");
 exports.EASINGS = Object.freeze(['linear', 'in', 'out', 'in-out', 'snap']);
 /** @description Pose ids are upper-case words: LOOK_LEFT, BLINK, IDLE_03. */
 exports.BEHAVIOUR_ID = /^[A-Z][A-Z0-9_]{0,39}$/;
+/** @description Resolve the rig's primary jaw open axis (`<jawId>.open`), or null if none. */
+function jawAxisOf(rig) {
+    const axes = (0, rig_contract_1.axisMap)(rig);
+    for (const mech of rig.mechanisms) {
+        if (mech.kind === 'jaw' && mech.axes.open) {
+            const key = `${mech.id}.open`;
+            if (axes.has(key))
+                return key;
+        }
+    }
+    return null;
+}
+/**
+ * @description Extract a normalized [0, 1] RMS amplitude envelope at `envelopeHz` from mono PCM samples.
+ */
+function extractAmplitudeEnvelope(samples, sampleRateHz, envelopeHz = 10) {
+    if (!samples || !samples.length || !Number.isFinite(sampleRateHz) || sampleRateHz <= 0)
+        return [];
+    const hz = Math.min(rig_contract_1.FRAME_HZ, Math.max(1, Math.round(envelopeHz)));
+    const hop = Math.max(1, Math.round(sampleRateHz / hz));
+    const rms = [];
+    let peak = 0;
+    for (let start = 0; start < samples.length && rms.length < rig_contract_1.LIMITS.frames; start += hop) {
+        const end = Math.min(samples.length, start + hop);
+        let sumSq = 0;
+        for (let i = start; i < end; i += 1) {
+            const v = Number(samples[i]) || 0;
+            sumSq += v * v;
+        }
+        const level = Math.sqrt(sumSq / Math.max(1, end - start));
+        rms.push(level);
+        if (level > peak)
+            peak = level;
+    }
+    if (peak <= 1e-6)
+        return rms.map(() => 0);
+    return rms.map((v) => Math.round(Math.min(1, v / peak) * 1000) / 1000);
+}
+/**
+ * @description Synthesize a deterministic [0, 1] speech-cadence envelope from spoken text (e.g. a
+ * Pumpkin speak hand-off carrying text only), ending at 0 so the jaw closes cleanly.
+ */
+function speechEnvelopeForText(text, envelopeHz = 10) {
+    const clean = typeof text === 'string' ? text.trim() : '';
+    if (!clean)
+        return [0];
+    const hz = Math.min(rig_contract_1.FRAME_HZ, Math.max(1, Math.round(envelopeHz)));
+    const perChar = Math.max(1, Math.round(hz / 10));
+    const out = [];
+    for (const ch of clean.slice(0, 400)) {
+        const level = /[aeiouy]/i.test(ch) ? 0.92 : /[a-z0-9]/i.test(ch) ? 0.42 : /[,;:.!?]/.test(ch) ? 0 : 0.1;
+        for (let k = 0; k < perChar && out.length < rig_contract_1.LIMITS.frames - 1; k += 1)
+            out.push(level);
+    }
+    out.push(0);
+    return out;
+}
 /**
  * @description Apply an easing to a normalised time.
  * @param ease - The curve.
@@ -77,6 +137,38 @@ function ms(value, field) {
         throw new rig_contract_1.ContractError(`${field} must be 0…${rig_contract_1.LIMITS.durationMs} ms`, field);
     return Math.round(n);
 }
+function validateTalkStep(s, rig, field) {
+    for (const k of Object.keys(s))
+        if (!['kind', 'envelopeHz', 'envelope', 'axis'].includes(k))
+            throw new rig_contract_1.ContractError(`${field}.${k} is not a talk property`, `${field}.${k}`);
+    const hz = Number(s.envelopeHz);
+    if (!Number.isFinite(hz) || hz < 1 || hz > rig_contract_1.FRAME_HZ)
+        throw new rig_contract_1.ContractError(`${field}.envelopeHz must be 1…${rig_contract_1.FRAME_HZ} Hz`, `${field}.envelopeHz`);
+    if (!Array.isArray(s.envelope) || !s.envelope.length)
+        throw new rig_contract_1.ContractError(`${field}.envelope must be a non-empty list of 0…1 amplitudes`, `${field}.envelope`);
+    if (s.envelope.length > rig_contract_1.LIMITS.frames)
+        throw new rig_contract_1.ContractError(`${field}.envelope is capped at ${rig_contract_1.LIMITS.frames} samples`, `${field}.envelope`);
+    const durationMs = Math.round((s.envelope.length / hz) * 1000);
+    if (durationMs > rig_contract_1.LIMITS.durationMs)
+        throw new rig_contract_1.ContractError(`${field}.envelope exceeds ${rig_contract_1.LIMITS.durationMs} ms`, `${field}.envelope`);
+    const envelope = s.envelope.map((raw, idx) => {
+        const n = Number(raw);
+        if (!Number.isFinite(n) || n < 0 || n > 1)
+            throw new rig_contract_1.ContractError(`${field}.envelope[${idx}] must be between 0 and 1`, `${field}.envelope[${idx}]`);
+        return Math.round(n * 1000) / 1000;
+    });
+    const axes = (0, rig_contract_1.axisMap)(rig);
+    let axis;
+    if (s.axis !== undefined) {
+        if (typeof s.axis !== 'string' || !axes.has(s.axis))
+            throw new rig_contract_1.ContractError(`${field}.axis ${String(s.axis)} is not an axis of this rig`, `${field}.axis`);
+        axis = s.axis;
+    }
+    else if (!jawAxisOf(rig)) {
+        throw new rig_contract_1.ContractError(`${field}.axis is required because this rig has no jaw mechanism`, `${field}.axis`);
+    }
+    return axis ? { kind: 'talk', envelopeHz: hz, envelope, axis } : { kind: 'talk', envelopeHz: hz, envelope };
+}
 function validateStep(input, rig, lib, field, depth, count) {
     if (depth > rig_contract_1.LIMITS.depth)
         throw new rig_contract_1.ContractError(`${field} nests deeper than ${rig_contract_1.LIMITS.depth}`, field);
@@ -104,6 +196,7 @@ function validateStep(input, rig, lib, field, depth, count) {
             return step;
         }
         case 'hold': return { kind: 'hold', ms: ms(s.ms, `${field}.ms`) };
+        case 'talk': return validateTalkStep(s, rig, field);
         case 'run': {
             const name = behaviourId(s.scenario, `${field}.scenario`);
             if (!lib.scenarios[name])
@@ -122,7 +215,7 @@ function validateStep(input, rig, lib, field, depth, count) {
                 throw new rig_contract_1.ContractError(`${field}.times must be 1…${rig_contract_1.LIMITS.repeat}`, `${field}.times`);
             return { kind: 'repeat', times, steps };
         }
-        default: throw new rig_contract_1.ContractError(`${field}.kind must be move, hold, together, run or repeat`, `${field}.kind`);
+        default: throw new rig_contract_1.ContractError(`${field}.kind must be move, hold, talk, together, run or repeat`, `${field}.kind`);
     }
 }
 /**
@@ -194,6 +287,7 @@ function describeBehaviourContract() {
         steps: {
             move: '{kind:"move", pose?:POSE_ID, axes?:{axisKey:deg}, ms, ease?} — axes override the pose',
             hold: '{kind:"hold", ms}',
+            talk: '{kind:"talk", envelopeHz, envelope:[0..1], axis?} — maps a normalized amplitude envelope onto the jaw axis within limits',
             together: '{kind:"together", steps:[…]} — children start at once; lasts as long as the longest',
             run: '{kind:"run", scenario:SCENARIO_ID}',
             repeat: '{kind:"repeat", times, steps:[…]}',

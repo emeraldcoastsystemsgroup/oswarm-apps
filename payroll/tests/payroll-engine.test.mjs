@@ -248,18 +248,25 @@ test('state: an unsupported state falls back to the manual rate and WARNS', () =
 
 test('state: unsupported AND no manual rate is the LOUD case, never a silent zero', () => {
   const p = engine.computePaycheck(
-    { ...BASE_COMP, annualSalaryCents: 10_400_000, state: { code: 'CA', manualRatePct: 0, allowances: 0 } },
+    { ...BASE_COMP, annualSalaryCents: 10_400_000, state: { code: 'PR', manualRatePct: 0, allowances: 0 } },
     NO_INPUT, 26, NO_YTD, NO_SUTA);
   assert.equal(p.stateCents, 0);
   assert.match(p.warnings.join(' '), /ZERO state income tax was withheld/i,
-    'withholding nothing for a state that taxes wages must never pass silently');
+    'withholding nothing for a jurisdiction that taxes wages must never pass silently');
 });
 
-test('state: a researched-but-unshipped state explains WHY it is absent', () => {
-  const s = stateTax.stateSupport('IN');
+test('state: a researched-but-unshipped jurisdiction explains WHY it is absent, and IN/MD warn on mandatory county tax', () => {
+  const s = stateTax.stateSupport('PR');
   assert.equal(s.supported, false);
-  assert.match(s.note, /county income tax/i, 'the reason must be on the record, not a shrug');
-  assert.ok(stateTax.unsupportedStates().some((u) => u.code === 'NC'));
+  assert.match(s.note, /Hacienda|Puerto Rico/i, 'the reason must be on the record, not a shrug');
+  assert.ok(stateTax.unsupportedStates().some((u) => u.code === 'PR'));
+  assert.equal(stateTax.stateSupport('IN').supported, true);
+  assert.equal(stateTax.stateSupport('MD').supported, true);
+  const inCheck = engine.computePaycheck(
+    { ...BASE_COMP, annualSalaryCents: 10_400_000, state: { code: 'IN', manualRatePct: 0, allowances: 1 } },
+    NO_INPUT, 26, NO_YTD, NO_SUTA);
+  assert.ok(inCheck.stateCents > 0);
+  assert.match(inCheck.warnings.join(' '), /county income tax/i, 'IN must warn loudly about mandatory county tax');
 });
 
 test('state PA: flat 3.07% with no deduction at all', () => {

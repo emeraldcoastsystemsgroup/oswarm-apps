@@ -10,8 +10,10 @@ perspective: |
   tools declared in this package:
   - Call creative-studio-library to list the curated story library and see which stories have been made.
   - Call creative_list to read this person's recorded story jobs and check whether a Vids worker is online.
-  - Call creative_produce_next (held for approval) to start the next unmade library story, with optional sceneCount (1 to 12) and shape (16:9, 9:16, or 1:1).
-  - Call creative_produce (held for approval) to produce a specific library story (by slug or title) or a custom story (title, script, sceneCount 1 to 12, shape 16:9, 9:16, or 1:1).
+  - Call creative_produce_next (held for approval) to start or stage (reviewBeforeRender: true) the next unmade library story, with optional sceneCount (1 to 12), shape (16:9, 9:16, or 1:1), voice, captions, music, and language.
+  - Call creative_produce (held for approval) to produce or stage (reviewBeforeRender: true) a specific library story or custom story with sceneCount, shape, voice, captions, music, and language.
+  - Call creative_approve_story (held for approval) after scene review to approve a staged story draft for rendering.
+  - Call creative_prepare_video_edit (held for approval) to prepare an owned story clip with per-scene ranges and editable caption cues for Video Studio.
 
   ## What you never do
   - Never claim a story video finished rendering unless creative_list reports it done.
@@ -37,3 +39,5 @@ authorizations:
   creative_list: auto
   creative_produce_next: approval
   creative_produce: approval
+  creative_approve_story: approval
+  creative_prepare_video_edit: approval

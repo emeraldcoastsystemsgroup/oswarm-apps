@@ -216,6 +216,8 @@
   .verdict.is-bad .icon, .verdict.is-bad .word { color: var(--danger); }
   .verdict .note { color: var(--dim); font-size: 12.6px; flex: 1 1 280px; min-width: 240px; line-height: 1.55; }
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(122px, 1fr)); gap: 10px; flex: 2 1 460px; }
+  .verdict-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex: 1 0 100%; }
+  .verdict-export-status { font-size: 12px; color: var(--dim); }
   .stat-card { border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
   .stat-card .v { font-size: 19px; line-height: 1.2; }
   .stat-card .k { font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-top: 3px; }
@@ -463,6 +465,10 @@
       <div class="stat-card"><div class="v" id="kpi-minsoc">—</div><div class="k">Deepest charge</div></div>
       <div class="stat-card"><div class="v" id="kpi-harvest">—</div><div class="k">Mean harvest</div></div>
       <div class="stat-card"><div class="v" id="kpi-gap">—</div><div class="k">Worst gap</div></div>
+    </div>
+    <div class="verdict-actions">
+      <button type="button" class="btn" id="harvestExportCsv">Export CSV</button>
+      <span class="verdict-export-status" id="harvestExportStatus" role="status" aria-live="polite"></span>
     </div>
   </section>
 
@@ -715,6 +721,59 @@
   });
   function dlg(open, close, id) { $(open).addEventListener('click', function () { var d = $(id); closeParams(); if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }); $(close).addEventListener('click', function () { $(id).close(); }); }
   dlg('help-open', 'help-close', 'help'); dlg('brief-open', 'brief-close', 'brief');
+  function triggerHarvestCsvLink(url, filename) {
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.hidden = true;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+  function buildHarvestCsvUrl() {
+    var HC = window.HarvestConsole;
+    if (!HC || typeof HC.serverSimulationRequest !== 'function') return null;
+    var val = function (id, fb) { var el = $(id); var n = el ? Number(el.value) : NaN; return Number.isFinite(n) ? n : fb; };
+    var str = function (id, fb) { var el = $(id); return el && el.value ? el.value : fb; };
+    var shallowHotM = val('c-a-hot', HC.DEFAULTS.shallowHotM);
+    var shallowColdM = Math.max(shallowHotM + 0.05, val('c-a-cold', HC.DEFAULTS.shallowColdM));
+    var deepHotM = val('c-b-hot', HC.DEFAULTS.deepHotM);
+    var deepColdM = Math.max(deepHotM + 0.1, val('c-b-cold', HC.DEFAULTS.deepColdM));
+    var params = new URLSearchParams({
+      siteId: str('c-site', HC.DEFAULTS.siteId),
+      soilId: str('c-soil', HC.DEFAULTS.soilId),
+      wiring: str('c-wiring', HC.DEFAULTS.wiring),
+      collectorAreaM2: String(Math.max(1e-3, val('c-area', HC.DEFAULTS.collectorAreaM2))),
+      rTegKW: String(val('c-rteg', HC.DEFAULTS.rTegKW)),
+      shallowHotM: String(shallowHotM),
+      shallowColdM: String(shallowColdM),
+      deepHotM: String(deepHotM),
+      deepColdM: String(deepColdM),
+      cutInMw: String(val('c-cutin', HC.DEFAULTS.cutInMw)),
+      loadMw: String(val('c-load', HC.DEFAULTS.loadMw)),
+      capacityWh: String(Math.max(1e-4, val('c-cap', HC.DEFAULTS.capacityWh))),
+    });
+    return '/api/ocean-lab/harvest/export.csv?' + params.toString();
+  }
+  $('harvestExportCsv').addEventListener('click', function () {
+    var btn = $('harvestExportCsv'), status = $('harvestExportStatus'), url = buildHarvestCsvUrl();
+    if (!url) { status.textContent = 'Console model is not ready yet.'; return; }
+    btn.disabled = true; status.textContent = 'Preparing CSV…';
+    fetch(url, { method: 'HEAD', credentials: 'same-origin', redirect: 'error' }).then(function (r) {
+      var ct = (r.headers.get('Content-Type') || '').toLowerCase();
+      if (!r.ok || ct.indexOf('text/csv') !== 0) throw new Error('HTTP ' + r.status);
+      var cd = r.headers.get('Content-Disposition') || '';
+      var m = /filename="([^"]+)"/.exec(cd);
+      var filename = (m && m[1]) || 'ocean-harvest-ground.csv';
+      var rows = Number(r.headers.get('X-Ocean-Lab-Rows') || '0');
+      triggerHarvestCsvLink(url, filename);
+      status.textContent = rows > 0
+        ? 'Download requested for ' + rows + ' samples (' + filename + ').'
+        : 'Download requested (' + filename + ').';
+    }).catch(function (err) {
+      status.textContent = 'CSV export unavailable (' + (err && err.message ? err.message : 'offline') + ').';
+    }).finally(function () { btn.disabled = false; });
+  });
   setView(/(^|[#&])view=tidal\b/.test(location.hash) ? 'tidal' : 'soil');
 })();
 </script>

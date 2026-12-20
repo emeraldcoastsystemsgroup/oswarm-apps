@@ -181,6 +181,36 @@ function additionsAndDeductions(line: Row, deductions: Row[]): Array<{ nature: s
   return out.filter((x) => x.amountCents !== 0);
 }
 
+/** Aggregate totals across a range of 29 CFR 516.2 periods. */
+export interface FlsaSummary {
+  periodCount: number;
+  totalHours: number;
+  straightTimeCents: number;
+  premiumCents: number;
+  totalWagesCents: number;
+  netPaidCents: number;
+  gapCount: number;
+  earliestKeepUntil: string | null;
+  latestKeepUntil: string | null;
+}
+
+/** @description Roll up period totals and retention dates across an employee's FLSA payroll records. */
+export function flsaSummary(periods: RecordPeriod[], identityGapCount = 0): FlsaSummary {
+  const totalHours = Math.round(periods.reduce((s, p) => s + p.workweeks.reduce((w, wk) => w + wk.hours, 0), 0) * 100) / 100;
+  const keepDates = periods.map((p) => p.keepUntil).filter(Boolean).sort();
+  return {
+    periodCount: periods.length,
+    totalHours,
+    straightTimeCents: periods.reduce((s, p) => s + p.straightTimeCents, 0),
+    premiumCents: periods.reduce((s, p) => s + p.premiumCents, 0),
+    totalWagesCents: periods.reduce((s, p) => s + p.totalWagesCents, 0),
+    netPaidCents: periods.reduce((s, p) => s + p.netPaidCents, 0),
+    gapCount: identityGapCount + periods.reduce((s, p) => s + p.gaps.length, 0),
+    earliestKeepUntil: keepDates[0] || null,
+    latestKeepUntil: keepDates[keepDates.length - 1] || null,
+  };
+}
+
 /**
  * @description The 29 CFR 516.2(a) record for one employee's paid pay periods.
  * @param q - Pool or client.
@@ -202,7 +232,8 @@ export async function flsaRecords(q: Queryable, sub: string, employeeId: string,
       ORDER BY r.pay_date`, [sub, employeeId, from, to])).rows;
   const periods: RecordPeriod[] = [];
   for (const line of lines) periods.push(await period(q, sub, employeeId, line, startDay));
-  return { employee: identity(emp, company, periods.map((p) => p.payDate)), from, to, periods,
+  const empIdentity = identity(emp, company, periods.map((p) => p.payDate));
+  return { employee: empIdentity, from, to, periods, summary: flsaSummary(periods, empIdentity.gaps.length),
     retention: '29 CFR 516.5(a): payroll records at least 3 years from the last date of entry; 516.6(a)(1): time cards at least 2 years.' };
 }
 

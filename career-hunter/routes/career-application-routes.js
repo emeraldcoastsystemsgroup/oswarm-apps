@@ -281,8 +281,8 @@ async function markApplicationApplied(ctx, req, res) {
             sourceRoute: 'career-application-applied',
         });
         await updateTicketStatus(ctx, ticketId, 'complete');
-        setSignalStatus(userSub, postingId, 'applied');
         await updateApplicationState(ctx, userSub, postingId, 'applied', undefined, 'manual-mark');
+        setSignalStatus(userSub, postingId, 'applied');
         res.json({ ok: true });
     }
     catch (error) {
@@ -304,8 +304,8 @@ async function denyApplication(ctx, req, res) {
     try {
         const ticketId = await ticketIdFor(ctx, userSub, postingId);
         await updateTicketStatus(ctx, ticketId, 'cancelled');
-        setSignalStatus(userSub, postingId, 'dismissed');
         await updateApplicationState(ctx, userSub, postingId, 'denied');
+        setSignalStatus(userSub, postingId, 'dismissed');
         res.json({ ok: true });
     }
     catch (error) {

@@ -17,3 +17,49 @@ cases:
     limits:
       timeoutMs: 15000
     installation: safe-smoke
+  - id: games-hub-contract
+    name: Games Hub catalog, manifest, and mode-filter contract
+    purpose: Verify games/oshal-app.yaml declares Games Hub beside D&D and Game Show, target URLs match the optional packages' manifests, and GamesHub filtering and readiness classification behave deterministically.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/games-hub.test.cjs
+    expected:
+      - games/oshal-app.yaml declares games-hub (/apps/games/ui/index.html) as defaultView alongside games-dnd and games-game-show while keeping dungeon-master as concierge.
+      - Every Games Hub launch URL matches a declared surface in dnd or game-show.
+      - Category filters, search queries, allowlisted URL query parsing/serialization, summary metrics, formula-safe CSV/JSON catalog builders, and HTTP probe status codes classify accurately without network or database access.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: games-hub-browser
+    name: Games Hub launcher screen in desktop and phone Chromium
+    purpose: Render games/ui/index.html over loopback HTTP in headless Chromium at 1440x900 and 412x915, verifying filtering, search reset, on-demand HEAD install status detection, >= 44px controls, zero horizontal overflow, and zero console errors.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/games-hub-browser.test.cjs
+    expected:
+      - Both D&D and Game Show launch cards render with direct mode links, mode count badges, and live #hubSummaryChips counts at 1440x900 and 412x915.
+      - Allowlisted URL deep-links (?category=tv) initialize filters while ignoring unknown query keys, and Arrow/Escape keyboard controls plus Clear filters and Reset filters update visible cards cleanly.
+      - Clicking Check installed games issues on-demand same-origin HEAD probes (zero automatic probes on load), updates #hubSummaryChips and card badges, and Copy catalog JSON copies a valid oshal.games.hub.catalog.v1 snapshot.
+      - Every visible interactive control meets >= 44px touch target height with zero horizontal overflow and zero console/page errors.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the loopback HTTP server and headless Chromium browser cleanly.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never

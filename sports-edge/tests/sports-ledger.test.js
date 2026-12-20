@@ -11,7 +11,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  ENSEMBLE_STRATEGY, MIN_GRADED, classify, gradeOne, predictionsFrom, rollup, spreadProbability,
+  ENSEMBLE_STRATEGY, MIN_GRADED, classify, gradeOne, medianNumber, predictionsFrom, rollup, scorecardFromRows, spreadProbability,
 } = require('../routes/sports-ledger.js');
 
 function row(over) {
@@ -170,4 +170,39 @@ test('the price we took is recorded on every row — without it there is no clos
   for (const r of predictionsFrom(preview(), false)) {
     assert.ok(r.priceAtPick !== null && r.priceAtPick !== undefined, `${r.strategy} lost its price`);
   }
+});
+
+test('medianNumber and rollup.medianClv resist outliers and return null when no closes exist', () => {
+  assert.equal(medianNumber([]), null);
+  assert.equal(medianNumber([0.04, 0.01, 0.02]), 0.02);
+  assert.ok(Math.abs(medianNumber([0.01, 0.02, 0.03, 0.50]) - 0.025) < 1e-12);
+  const none = rollup('x', rows(MIN_GRADED, { clv: null }));
+  assert.equal(none.medianClv, null, 'no closing prices must stay null, never 0');
+  assert.equal(none.clvSamples, 0);
+  const skewed = rows(MIN_GRADED - 1, { clv: 0.015 }).concat([{ won: true, brier: 0.15, marketBrier: 0.20, clv: 0.35, pnlUnits: 1 }]);
+  const r = rollup('ensemble', skewed);
+  assert.ok(Math.abs(r.medianClv - 0.015) < 1e-12, 'median stays at 1.5 pts despite single 35 pt outlier');
+  assert.ok(r.meanClv > 0.025, 'mean is pulled upward by the outlier');
+  assert.equal(r.clvSamples, MIN_GRADED);
+  const v = classify(r);
+  assert.equal(v.verdict, 'PROVEN');
+  assert.match(v.reason, /median 1\.50/);
+  assert.match(v.reason, new RegExp(`over ${MIN_GRADED} calls`));
+});
+
+test('scorecardFromRows builds per-league rollups and honors optional league filtering', () => {
+  const nflRows = rows(MIN_GRADED, { strategy: 'ensemble', league: 'nfl', clv: 0.018 });
+  const nbaRows = rows(10, { strategy: 'ensemble', league: 'nba', clv: -0.012 });
+  const all = scorecardFromRows([...nflRows, ...nbaRows]);
+  assert.equal(all.league, 'all');
+  assert.equal(all.settledCalls, MIN_GRADED + 10);
+  assert.deepEqual(Object.keys(all.byLeague), ['nba', 'nfl']);
+  assert.equal(all.byLeague.nfl.verdicts[0].verdict, 'PROVEN');
+  assert.equal(all.byLeague.nba.verdicts[0].verdict, 'UNPROVEN');
+  assert.ok(Math.abs(all.byLeague.nfl.verdicts[0].rollup.medianClv - 0.018) < 1e-12);
+  const nflOnly = scorecardFromRows([...nflRows, ...nbaRows], 'nfl');
+  assert.equal(nflOnly.league, 'nfl');
+  assert.equal(nflOnly.settledCalls, MIN_GRADED);
+  assert.equal(nflOnly.verdicts[0].verdict, 'PROVEN');
+  assert.equal(nflOnly.verdicts[0].rollup.clvSamples, MIN_GRADED);
 });

@@ -7,7 +7,7 @@ displayName: System
 description: >-
   One desk for account infrastructure: Identity Hub, Storage, and Cloud accounts —
   each already its own app, gathered here so you don't have to hunt the full catalog.
-version: 1.0.3
+version: 1.0.4
 status: active
 scope: public
 theme: gray
@@ -61,6 +61,11 @@ uses:
 
 ui:
   static:
+    - toolName: system-hub
+      label: System Hub
+      icon: codicon codicon-home
+      iframeUrl: /apps/system/ui/index.html
+      section: top
     - toolName: system-identity
       label: Identity Hub
       icon: codicon codicon-key
@@ -87,4 +92,4 @@ ribbon:
     - logs
     - operations
   hideChatPanel: true
-  defaultView: system-identity
+  defaultView: system-hub

@@ -2,9 +2,10 @@ import { createProject, applyOperation, serializeProject, validateProject } from
 import { createHistory } from './history.mjs';
 
 export const $ = id => document.getElementById(id);
-export const state = { project: createProject(), history: null, selected: null, id: null, revision: 0, documentSession: crypto.randomUUID(),
+export const state = { project: createProject(), history: null, selected: null, selectedIds: [], marquee: null, id: null, revision: 0, documentSession: crypto.randomUUID(),
   saved: '', permissions: {}, loading: true, saving: false, conflict: false, saveFailed: false, draw: false, images: new Map(),
-  region: null, regionMode: false, maskBrush: '', vectorMode: false, vectorDraft: [], arrangeIds: [], foundation: null, inlineTextId: null };
+  region: null, regionMode: false, maskBrush: '', retouchTool: '', retouchSource: null, perspectiveMode: false, vectorMode: false, vectorDraft: [], arrangeIds: [], foundation: null, inlineTextId: null,
+  rulers: false, smartGuides: true, guides: { x: [], y: [] }, activeGuides: [], draftGuide: null, viewportZoom: null };
 state.history = createHistory(state.project);
 const listeners = new Set();
 export const dirty = () => serializeProject(state.project) !== state.saved || Boolean(state.foundation?.hasPending());
@@ -35,12 +36,37 @@ const API_MESSAGES = {
   region_edit_provider_unavailable: 'Region regeneration is not configured on this server.',
 };
 
+/** Resolve the active selection list while remaining compatible with single-layer state.selected writes. */
+export function activeSelectionIds() {
+  const valid = new Set(state.project.layers.map(layer => layer.id));
+  const multi = state.selectedIds.filter(id => valid.has(id));
+  if (multi.length > 1 && state.selected && multi.includes(state.selected)) return multi;
+  return state.selected && valid.has(state.selected) ? [state.selected] : [];
+}
+
+/** Replace the current selection with zero, one, or several layer IDs and keep arrangeIds aligned. */
+export function setSelection(ids) {
+  const valid = new Set(state.project.layers.map(layer => layer.id));
+  const next = Array.from(new Set((ids ?? []).filter(id => valid.has(id))));
+  state.selectedIds = next;
+  state.selected = next.at(-1) ?? null;
+  state.arrangeIds = [...next];
+}
+
+/** Toggle one layer ID into or out of the current multi-selection. */
+export function toggleSelection(id) {
+  const current = activeSelectionIds();
+  if (current.includes(id)) setSelection(current.filter(item => item !== id));
+  else setSelection([...current, id]);
+}
+
 /** Apply only authorized local edits and leave rejected operations untouched. */
 export function edit(operation) {
   if (!canEdit()) throw new Error('Your role does not allow changing this project.');
   state.project = state.history.commit(applyOperation(state.project, operation));
   state.saveFailed = false;
   if (!state.project.layers.some(layer => layer.id === state.selected)) state.selected = null;
+  state.selectedIds = state.selectedIds.filter(id => state.project.layers.some(layer => layer.id === id));
   error(''); notify();
 }
 
@@ -50,6 +76,7 @@ export function commitDocument(next) {
   state.project = state.history.commit(validateProject(next));
   state.saveFailed = false;
   if (!state.project.layers.some(layer => layer.id === state.selected)) state.selected = null;
+  state.selectedIds = state.selectedIds.filter(id => state.project.layers.some(layer => layer.id === id));
   error(''); notify();
 }
 
@@ -60,8 +87,9 @@ export function openDocument(project, record = null) {
   state.documentSession = crypto.randomUUID();
   state.history = replacement; state.project = document; state.id = record?.id ?? null;
   state.revision = record?.revision ?? 0; state.saved = record ? serializeProject(state.project) : '';
-  state.selected = null; state.conflict = false; state.saveFailed = false; state.draw = false;
-  state.region = null; state.regionMode = false; state.maskBrush = ''; state.vectorMode = false; state.vectorDraft = []; state.arrangeIds = []; state.inlineTextId = null; error(''); notify();
+  state.selected = null; state.selectedIds = []; state.marquee = null; state.conflict = false; state.saveFailed = false; state.draw = false;
+  state.region = null; state.regionMode = false; state.maskBrush = ''; state.retouchTool = ''; state.retouchSource = null; state.perspectiveMode = false; state.vectorMode = false; state.vectorDraft = []; state.arrangeIds = []; state.inlineTextId = null;
+  state.guides = { x: [], y: [] }; state.activeGuides = []; state.draftGuide = null; state.viewportZoom = null; error(''); notify();
 }
 
 /** Keep event-handler failures visible without leaking a rejected promise. */

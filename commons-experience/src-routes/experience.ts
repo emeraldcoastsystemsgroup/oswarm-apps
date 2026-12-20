@@ -22,6 +22,7 @@ export function createExperienceRoutes(ctx: ExperienceContext): Router {
   const router = Router();
   const send = (filename: string): RequestHandler => (_req, res) => {
     res.set('Cache-Control', 'private, no-store');
+    res.set('X-Content-Type-Options', 'nosniff');
     try {
       const file = fs.realpathSync(path.join(root, filename));
       if (!file.startsWith(root + path.sep) || !fs.statSync(file).isFile()) throw new Error('Asset unavailable');

@@ -4,6 +4,12 @@ const CHANGE_TIMEOUT_MS = 45000;
 export const dateKey=d=>`${d.getFullYear().toString().padStart(4,'0')}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 export function monthWindow(date){const first=new Date(date.getFullYear(),date.getMonth(),1),last=new Date(date.getFullYear(),date.getMonth()+1,0);return {from:dateKey(first),to:dateKey(last)};}
 export function localInstant(value){const m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);if(!m)throw Error('Enter a local date and time.');const n=m.slice(1).map(Number),d=new Date(0);d.setFullYear(n[0],n[1]-1,n[2]);d.setHours(n[3],n[4],0,0);if(dateKey(d)!==value.slice(0,10)||d.getHours()!==n[3]||d.getMinutes()!==n[4])throw Error('That local time does not exist in your time zone.');return d.toISOString();}
+export function findDayOverlaps(events){
+ const timed=(events||[]).filter(e=>!e.allDay&&e.start&&e.end).map(e=>({title:String(e.title||'(untitled)'),startMs:Date.parse(e.start),endMs:Date.parse(e.end)})).filter(e=>Number.isFinite(e.startMs)&&Number.isFinite(e.endMs)&&e.endMs>e.startMs).sort((a,b)=>a.startMs-b.startMs||a.endMs-b.endMs);
+ const out=[];
+ for(let i=0;i<timed.length;i++){for(let j=i+1;j<timed.length;j++){if(timed[j].startMs>=timed[i].endMs)break;const mins=Math.max(1,Math.round((Math.min(timed[i].endMs,timed[j].endMs)-Math.max(timed[i].startMs,timed[j].startMs))/60000));out.push({a:timed[i].title,b:timed[j].title,minutes:mins});}}
+ return out;
+}
 function element(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e;}
 
 /** One queue for the whole page: a layer's history entry is pushed only once every Back a closing layer asked for has landed. */
@@ -71,9 +77,15 @@ function moreMenu(doc,items){
  const metas=[];
  for(const item of items){
   const row=item.href?element('a',null,'calendar-menu-item'):element('button',null,'calendar-menu-item');row.setAttribute('role','menuitem');
+  if(item.id)row.id=item.id;
   row.append(element('span',item.label,'calendar-menu-label'));
   if(item.meta){const meta=element('span','','calendar-menu-meta');row.append(meta);metas.push(()=>{meta.textContent=item.meta()||'';meta.hidden=!meta.textContent;});}
-  if(item.href){row.href=item.href;row.target='_blank';row.rel='noopener';row.addEventListener('click',()=>menu.hidePopover());}
+  if(item.href){
+   const applyHref=()=>{row.href=typeof item.href==='function'?item.href():item.href;};
+   applyHref();if(typeof item.href==='function')metas.push(applyHref);
+   if(item.download)row.setAttribute('download',item.download);else{row.target='_blank';row.rel='noopener';}
+   row.addEventListener('click',()=>menu.hidePopover());
+  }
   else{row.type='button';row.addEventListener('click',()=>{menu.hidePopover();settled.then(item.run);});}
   menu.append(row);
  }
@@ -114,6 +126,7 @@ export function createCalendarWorkspace(host,options={}){
  const add=element('button','+ New event','calendar-new calendar-primary');add.type='button';add.setAttribute('data-ds-primary','');
  const sheetHistory=backCloses({isOpen:()=>sheet.open,close:()=>closeSheet(true)});
  function openSheet(){if(sheet.open)return;formStatus.textContent='';if(!inputs.start.value&&!inputs.allDay.checked)inputs.start.value=selected+'T09:00';sheet.showModal();add.hidden=true;reportInset?.();sheetHistory.opened();inputs.title.focus({preventScroll:true});}
+ function openSheetWith(prefill){if(sheet.open)return;leaveEdit();form.reset();inputs.allDay.checked=false;inputs.start.type=inputs.end.type='datetime-local';inputs.start.value=prefill?.startLocal||'';inputs.end.value=prefill?.endLocal||'';openSheet();}
  function closeSheet(fromBack=false){if(save.disabled)return;if(sheet.open)sheet.close();leaveEdit();add.hidden=false;reportInset?.();if(!fromBack)sheetHistory.closed();}
  add.onclick=openSheet;done.onclick=()=>closeSheet();sheet.addEventListener('cancel',e=>{e.preventDefault();closeSheet();});sheet.addEventListener('click',e=>{if(e.target===sheet)closeSheet();});
  const request=async(path,options={})=>{
@@ -131,7 +144,21 @@ export function createCalendarWorkspace(host,options={}){
   if(!yes)return;say('Syncing your primary calendar…');
   try{const j=await request('/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:true})});await refresh();say(`${j.count??0} events saved from Google.`);changed();}catch(e){say(e.message);}
  }
- const menu=moreMenu(document,[{label:'Sync Google events',run:syncGoogle,meta:()=>coverage.text},{label:'Manage Google connection',href:'/utilities',meta:()=>coverage.google},...(options.menu||[])]);
+ const exportIcsHref=()=>'/api/calendar/events/export.ics?'+new URLSearchParams({...monthWindow(month),tz:zone});
+ const exportCsvHref=()=>'/api/calendar/events/export.csv?'+new URLSearchParams({...monthWindow(month),tz:zone});
+ const exportJsonHref=()=>'/api/calendar/events/export.json?'+new URLSearchParams({...monthWindow(month),tz:zone});
+ const exportMdHref=()=>'/api/calendar/events/export.md?'+new URLSearchParams({...monthWindow(month),tz:zone});
+ const menu=moreMenu(document,[
+  {id:'calFindFreeSlots',label:'Find open time',run:async()=>{const {openFreeSlotsDialog}=await import('./calendar-free-slots.mjs');openFreeSlotsDialog(document,{zone,element,layer:backCloses,request:(...a)=>request(...a),selected,onSchedule:openSheetWith});}},
+  {id:'calMonthSummary',label:'Month summary & export',run:async()=>{const {openSummaryDialog}=await import('./calendar-summary-dialog.mjs');openSummaryDialog(document,{zone,element,layer:backCloses,request:(...a)=>request(...a),window:monthWindow(month),onSelectDay:day=>{selected=day;draw();}});}},
+  {label:'Sync Google events',run:syncGoogle,meta:()=>coverage.text},
+  {id:'calExportIcs',label:'Export month (.ics)',href:exportIcsHref,download:'calendar.ics',meta:()=>`${monthWindow(month).from} to ${monthWindow(month).to}`},
+  {id:'calExportCsv',label:'Export month (.csv)',href:exportCsvHref,download:'calendar.csv',meta:()=>`${monthWindow(month).from} to ${monthWindow(month).to}`},
+  {id:'calExportJson',label:'Export month (.json)',href:exportJsonHref,download:'calendar.json',meta:()=>`${monthWindow(month).from} to ${monthWindow(month).to}`},
+  {id:'calExportMd',label:'Export month (.md)',href:exportMdHref,download:'calendar.md',meta:()=>`${monthWindow(month).from} to ${monthWindow(month).to}`},
+  {label:'Manage Google connection',href:'/utilities',meta:()=>coverage.google},
+  ...(options.menu||[]),
+ ]);
  toolbar.append(previous,today,next,heading,menu.button);
  // The event view's helpers: the same requests, asks and status line as the rest of the page.
  const viewCtx={zone,element,clockOf:ev=>clockOf(ev),request:(...a)=>request(...a),choose:ask=>chooseInPage(document,ask),confirm:ask=>confirmInPage(document,ask),layer:backCloses,
@@ -150,7 +177,7 @@ export function createCalendarWorkspace(host,options={}){
   editing.was=formNow();sheet.showModal();add.hidden=true;reportInset?.();sheetHistory.opened();inputs.title.focus({preventScroll:true});
  }
  function leaveEdit(){if(!editing)return;editing=null;form.reset();inputs.start.type=inputs.end.type='datetime-local';sheetTitle.textContent='New event';save.textContent='Save event';}
- function drawAgenda(){const when=new Date(selected+'T12:00:00'),title=element('h3',when.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'}));title.setAttribute('aria-label',when.toLocaleDateString(undefined,{dateStyle:'full'}));agenda.replaceChildren(title);const events=dayEvents(selected);if(!events.length)agenda.append(element('p',data?'No events.':'Not read yet.','calendar-empty'));for(const ev of events){const row=element('article',null,'calendar-event '+ev.source),text=element('button',null,'calendar-event-text calendar-event-open'),title=element('strong',ev.title);text.type='button';text.setAttribute('aria-label','Open '+ev.title);text.onclick=()=>openEventView(document,ev,viewCtx);text.append(title,element('span',`${ev.source==='oshal'?'Open Swarm':ev.calendar?`Google · ${ev.calendar}`:'Google'} · ${clockOf(ev)}`,'calendar-event-line'));if(ev.location)text.append(element('span',ev.location,'calendar-event-line'));if(ev.notes)text.append(element('span',ev.notes,'calendar-event-line'));row.append(text);if(ev.source!=='oshal'){try{const url=new URL(ev.url);if(url.protocol==='https:'&&url.hostname==='calendar.google.com'&&!url.username&&!url.password){const a=element('a','Open in Google Calendar');a.href=url.href;a.target='_blank';a.rel='noopener';row.append(a);}}catch(_){}}agenda.append(row);}}
+ function drawAgenda(){const when=new Date(selected+'T12:00:00'),title=element('h3',when.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'}));title.setAttribute('aria-label',when.toLocaleDateString(undefined,{dateStyle:'full'}));agenda.replaceChildren(title);const events=dayEvents(selected);const overlaps=findDayOverlaps(events);if(overlaps.length){const summary=overlaps.map(o=>`${o.a} overlaps ${o.b} (${o.minutes} min)`).join('; ');const banner=element('p',`${overlaps.length} scheduling ${overlaps.length===1?'conflict':'conflicts'}: ${summary}`,'calendar-conflict-banner');banner.setAttribute('role','note');agenda.append(banner);}if(!events.length)agenda.append(element('p',data?'No events.':'Not read yet.','calendar-empty'));for(const ev of events){const row=element('article',null,'calendar-event '+ev.source),text=element('button',null,'calendar-event-text calendar-event-open'),title=element('strong',ev.title);text.type='button';text.setAttribute('aria-label','Open '+ev.title);text.onclick=()=>openEventView(document,ev,viewCtx);text.append(title,element('span',`${ev.source==='oshal'?'Open Swarm':ev.calendar?`Google · ${ev.calendar}`:'Google'} · ${clockOf(ev)}`,'calendar-event-line'));if(ev.location)text.append(element('span',ev.location,'calendar-event-line'));if(ev.notes)text.append(element('span',ev.notes,'calendar-event-line'));row.append(text);if(ev.source!=='oshal'){try{const url=new URL(ev.url);if(url.protocol==='https:'&&url.hostname==='calendar.google.com'&&!url.username&&!url.password){const a=element('a','Open in Google Calendar');a.href=url.href;a.target='_blank';a.rel='noopener';row.append(a);}}catch(_){}}agenda.append(row);}}
  function draw(){heading.textContent=month.toLocaleDateString(undefined,{month:'long',year:'numeric'});grid.replaceChildren();for(const name of ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'])grid.append(element('div',name,'calendar-weekday'));const w=monthWindow(month),first=new Date(w.from+'T12:00:00');for(let i=0;i<first.getDay();i++)grid.append(element('div',null,'calendar-blank'));for(let i=1;i<=Number(w.to.slice(-2));i++){const day=w.from.slice(0,8)+String(i).padStart(2,'0'),button=element('button',null,'calendar-day');button.type='button';button.dataset.day=day;const events=dayEvents(day);button.setAttribute('aria-label',day+(events.length?`, ${events.length} ${events.length===1?'event':'events'}`:''));button.setAttribute('aria-pressed',String(day===selected));if(day===dateKey(new Date()))button.setAttribute('aria-current','date');button.append(element('span',String(i),'calendar-day-number'));const chips=element('span',null,'calendar-chips'),dots=element('span',null,'calendar-dots');for(const ev of events.slice(0,3)){chips.append(element('span',ev.title,'calendar-chip '+ev.source));dots.append(element('span',null,'calendar-dot '+ev.source));}if(events.length>3)chips.append(element('span',`+${events.length-3} more`,'calendar-chip'));if(events.length)button.append(chips,dots);button.onclick=()=>{selected=day;draw();};grid.append(button);}drawAgenda();}
  async function refresh(){const ticket=++generation;controller?.abort();controller=new AbortController();data=null;host.dataset.state='loading';host.setAttribute('aria-busy','true');draw();say('');try{const w=monthWindow(month),j=await request('/events/agenda?'+new URLSearchParams({...w,tz:zone}),{signal:controller.signal});if(dead||ticket!==generation)return;data=j;host.dataset.state='ready';host.removeAttribute('aria-busy');say(j.partial?j.warnings.join(' '):'');coverage.text=j.snapshot.state==='missing'?'No copy saved yet':`Copy saved ${new Date(j.snapshot.syncedAt).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})}`;coverage.google=j.google?.note||'';menu.refresh();draw();}catch(e){if(ticket===generation&&!dead&&e.name!=='AbortError'){host.dataset.state='error';host.removeAttribute('aria-busy');say(e.message);agenda.replaceChildren(element('p','Calendar could not be read. No empty calendar is assumed.','calendar-empty'));}}}
  function move(delta){month=new Date(month.getFullYear(),month.getMonth()+delta,1);selected=dateKey(month);refresh();}previous.onclick=()=>move(-1);next.onclick=()=>move(1);today.onclick=()=>{month=new Date();selected=dateKey(month);refresh();};

@@ -20,6 +20,11 @@ export const LIMITS = Object.freeze({ videoSources: 2, audioSources: 1, sourceFr
 
 export const TITLE_POSITIONS = Object.freeze(['top', 'center', 'bottom']);
 export const TITLE_SIZES = Object.freeze(['small', 'medium', 'large']);
+export const TITLE_FONTS = Object.freeze(['sans', 'serif', 'mono']);
+export const DEFAULT_TITLE_FONT = 'sans';
+export const DEFAULT_TITLE_COLOR = '#ffffff';
+export const DEFAULT_TITLE_BACKGROUND = 'none';
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 const LOOK_IDS = new Set(['none', 'warm', 'cool', 'vivid', 'noir', 'vintage', 'cinema']);
 const STABILIZE_IDS = new Set(['off', 'light', 'standard', 'strong']);
 const STICKER_IDS = new Set(['star', 'heart', 'sparkle', 'fire', 'check', 'arrow', 'speech', 'clap']);
@@ -100,6 +105,26 @@ export function validateRemoveBg(value) {
   demand(typeof value.enabled === 'boolean', 'Invalid remove background toggle');
   const strength = integer(value.strength, 1, 100, 'Remove background strength');
   return value.enabled ? { enabled: true, strength } : undefined;
+}
+
+/** @description Validate optional font, hex colour and background box on a title or caption entry. */
+export function validateTextStyle(entry, label) {
+  const style = {};
+  if (entry.font !== undefined) {
+    const font = choice(entry.font, TITLE_FONTS, `${label} font`);
+    if (font !== DEFAULT_TITLE_FONT) style.font = font;
+  }
+  if (entry.color !== undefined) {
+    demand(typeof entry.color === 'string' && HEX_COLOR.test(entry.color), `${label} color must be a #rrggbb hex color`);
+    const color = entry.color.toLowerCase();
+    if (color !== DEFAULT_TITLE_COLOR) style.color = color;
+  }
+  if (entry.background !== undefined) {
+    demand(typeof entry.background === 'string' && (entry.background === 'none' || HEX_COLOR.test(entry.background)), `${label} background must be none or a #rrggbb hex color`);
+    const background = entry.background.toLowerCase();
+    if (background !== DEFAULT_TITLE_BACKGROUND) style.background = background;
+  }
+  return style;
 }
 
 export function validateStickers(value, total) {
@@ -189,7 +214,7 @@ function validateTitles(value, total) {
   let previousEnd = 0;
   return value.map((entry, index) => {
     const label = `Title ${index + 1}`;
-    exactObject(entry, ['id', 'text', 'start', 'end', 'position', 'size'], label);
+    exactObject(entry, ['id', 'text', 'start', 'end', 'position', 'size', 'font', 'color', 'background'], label);
     const id = key(entry.id, ITEM_ID, `${label} ID`);
     demand(!ids.has(id), 'Title IDs must be unique'); ids.add(id);
     const start = integer(entry.start, previousEnd, Math.max(previousEnd, total - 1), `${label} start`);
@@ -197,7 +222,8 @@ function validateTitles(value, total) {
     const end = integer(entry.end, start + 1, total, `${label} end`);
     previousEnd = end;
     return { id, text: plainText(entry.text, LIMITS.titleText, `${label} text`), start, end,
-      position: choice(entry.position, TITLE_POSITIONS, `${label} position`), size: choice(entry.size, TITLE_SIZES, `${label} size`) };
+      position: choice(entry.position, TITLE_POSITIONS, `${label} position`), size: choice(entry.size, TITLE_SIZES, `${label} size`),
+      ...validateTextStyle(entry, label) };
   });
 }
 
@@ -207,13 +233,14 @@ function validateCaptions(value, total) {
   const ids = new Set();
   return value.map((entry, index) => {
     const label = `Caption ${index + 1}`;
-    exactObject(entry, ['id', 'text', 'start', 'end', 'position', 'size'], label);
+    exactObject(entry, ['id', 'text', 'start', 'end', 'position', 'size', 'font', 'color', 'background'], label);
     const id = key(entry.id, ITEM_ID, `${label} ID`);
     demand(!ids.has(id), 'Caption IDs must be unique'); ids.add(id);
     demand(total > 0, `${label} starts after the timeline ends`);
     const start = integer(entry.start, 0, total - 1, `${label} start`), end = integer(entry.end, start + 1, total, `${label} end`);
     return { id, text: plainText(entry.text, 240, `${label} text`), start, end,
-      position: choice(entry.position, TITLE_POSITIONS, `${label} position`), size: choice(entry.size, TITLE_SIZES, `${label} size`) };
+      position: choice(entry.position, TITLE_POSITIONS, `${label} position`), size: choice(entry.size, TITLE_SIZES, `${label} size`),
+      ...validateTextStyle(entry, label) };
   }).sort((a, b) => a.start - b.start);
 }
 

@@ -1,0 +1,98 @@
+version: 1
+resources:
+  service-ops:
+    scopes: [own]
+permissions:
+  app.open:
+    resource: service-ops
+    effect: read
+    minimumTier: viewer
+  ops.read:
+    resource: service-ops
+    effect: read
+    minimumTier: viewer
+  ops.crew:
+    resource: service-ops
+    effect: write
+    minimumTier: editor
+  ops.write:
+    resource: service-ops
+    effect: write
+    minimumTier: editor
+  ops.billing:
+    resource: service-ops
+    effect: write
+    minimumTier: editor
+roles:
+  administrator:
+    tier: editor
+    grants:
+      - { permission: app.open, scope: own }
+      - { permission: ops.read, scope: own }
+      - { permission: ops.crew, scope: own }
+      - { permission: ops.write, scope: own }
+      - { permission: ops.billing, scope: own }
+  office:
+    tier: editor
+    grants:
+      - { permission: app.open, scope: own }
+      - { permission: ops.read, scope: own }
+      - { permission: ops.crew, scope: own }
+      - { permission: ops.write, scope: own }
+  crew:
+    tier: editor
+    grants:
+      - { permission: app.open, scope: own }
+      - { permission: ops.read, scope: own }
+      - { permission: ops.crew, scope: own }
+bindings:
+  http:
+    - { id: app-page, method: GET, path: /, allOf: [app.open] }
+    - { id: app-asset, method: GET, path: /ui/:file, allOf: [app.open] }
+    - { id: businesses-list, method: GET, path: /businesses, allOf: [ops.read] }
+    - { id: businesses-seed, method: POST, path: /businesses/seed, allOf: [ops.write] }
+    - { id: business-phone, method: PUT, path: /businesses/:id/phone, allOf: [ops.write] }
+    - { id: business-twiml, method: GET, path: /businesses/:id/twiml, allOf: [ops.read] }
+    - { id: voicemail-ingest, method: POST, path: /voicemails/ingest, allOf: [ops.write] }
+    - { id: voicemail-poll, method: POST, path: /voicemails/poll, allOf: [ops.write] }
+    - { id: sms-inbound, method: POST, path: /sms/inbound, allOf: [ops.write] }
+    - { id: leads-list, method: GET, path: /leads, allOf: [ops.read] }
+    - { id: leads-create, method: POST, path: /leads, allOf: [ops.write] }
+    - { id: properties-create, method: POST, path: /properties, allOf: [ops.write] }
+    - { id: quotes-list, method: GET, path: /quotes, allOf: [ops.read] }
+    - { id: quotes-create, method: POST, path: /quotes, allOf: [ops.write] }
+    - { id: quotes-accept, method: POST, path: /quotes/:id/accept, allOf: [ops.write] }
+    - { id: visits-create, method: POST, path: /visits, allOf: [ops.write] }
+    - { id: visit-checklist, method: POST, path: /visits/:id/checklist, allOf: [ops.crew] }
+    - { id: plans-create, method: POST, path: /recurring-plans, allOf: [ops.write] }
+    - { id: property-ical-sync, method: POST, path: /properties/:id/ical-sync, allOf: [ops.write] }
+    - { id: issue-refer, method: POST, path: /issues/:id/refer-handyman, allOf: [ops.write] }
+    - { id: routes-day, method: GET, path: /routes/day, allOf: [ops.read] }
+    - { id: invoices-create, method: POST, path: /invoices, allOf: [ops.billing] }
+    - { id: payments-create, method: POST, path: /payments, allOf: [ops.billing] }
+    - { id: today-read, method: GET, path: /today, allOf: [ops.read] }
+    - { id: unpaid-read, method: GET, path: /unpaid, allOf: [ops.read] }
+    - { id: timeline-read, method: GET, path: /customers/:id/timeline, allOf: [ops.read] }
+    - { id: contractors-list, method: GET, path: /contractors, allOf: [ops.read] }
+    - { id: contractors-add, method: POST, path: /contractors, allOf: [ops.write] }
+    - { id: visit-dispatch, method: POST, path: /visits/:id/dispatch, allOf: [ops.write] }
+    - { id: dispatch-claim, method: POST, path: /dispatch/:id/claim, allOf: [ops.crew] }
+    - { id: dispatch-payout, method: POST, path: /dispatch/:id/payout, allOf: [ops.billing] }
+    - { id: summary-read, method: GET, path: /summary, allOf: [ops.read] }
+    - { id: summary-head, method: HEAD, path: /summary, allOf: [ops.read] }
+    - { id: leads-export-get, method: GET, path: /exports/leads, allOf: [ops.read] }
+    - { id: leads-export-head, method: HEAD, path: /exports/leads, allOf: [ops.read] }
+    - { id: quotes-export-get, method: GET, path: /exports/quotes, allOf: [ops.read] }
+    - { id: quotes-export-head, method: HEAD, path: /exports/quotes, allOf: [ops.read] }
+    - { id: unpaid-export-get, method: GET, path: /exports/unpaid, allOf: [ops.read] }
+    - { id: unpaid-export-head, method: HEAD, path: /exports/unpaid, allOf: [ops.read] }
+    - { id: contractors-export-get, method: GET, path: /exports/contractors, allOf: [ops.read] }
+    - { id: contractors-export-head, method: HEAD, path: /exports/contractors, allOf: [ops.read] }
+  tools:
+    - { id: service_ops_today, allOf: [ops.read] }
+    - { id: service_ops_leads, allOf: [ops.read] }
+    - { id: service_ops_unpaid, allOf: [ops.read] }
+    - { id: service_ops_create_quote, allOf: [ops.write] }
+    - { id: service_ops_issue_invoice, allOf: [ops.billing] }
+  jobs:
+    - { id: service-ops-voicemail-poll, allOf: [ops.write] }

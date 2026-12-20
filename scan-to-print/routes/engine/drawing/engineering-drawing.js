@@ -94,18 +94,28 @@ function dimensionV(y1, y2, xLine, xFrom, label) {
         `<text x="${xLine - 1}" y="${mid}" class="dimtext" text-anchor="middle" transform="rotate(-90 ${xLine - 1} ${mid})">${esc(label)}</text>`,
     ].join('');
 }
+/** @description Dimension label for one axis: exact value when reconciled, or actual mesh vs requested when mismatched. */
+function axisDimensionLabel(input, axis) {
+    const mm = (v) => (0, format_number_1.formatFixed)(v, 1);
+    const rec = input.reconciliation;
+    const row = rec?.axes.find((a) => a.axis === axis);
+    if (rec?.requiresReview && row?.mismatch) {
+        const req = row.requestedMm ?? row.nominalMm;
+        return `${mm(row.actualMeshMm)} mesh (req ${mm(req)})`;
+    }
+    return mm(input.sizeMm[axis]);
+}
 /** @description Overall dimensions: width and height on the front view, depth on the top view. */
 function renderDimensions(input, placed) {
     const parts = [];
-    const mm = (v) => (0, format_number_1.formatFixed)(v, 1);
     const front = placed.front;
     if (front) {
-        parts.push(dimensionH(front.x1, front.x2, front.y2 + 6, front.y2 + 1, mm(input.sizeMm.x)));
-        parts.push(dimensionV(front.y1, front.y2, front.x2 + 6, front.x2 + 1, mm(input.sizeMm.z)));
+        parts.push(dimensionH(front.x1, front.x2, front.y2 + 6, front.y2 + 1, axisDimensionLabel(input, 'x')));
+        parts.push(dimensionV(front.y1, front.y2, front.x2 + 6, front.x2 + 1, axisDimensionLabel(input, 'z')));
     }
     const top = placed.top;
     if (top)
-        parts.push(dimensionV(top.y1, top.y2, top.x2 + 6, top.x2 + 1, mm(input.sizeMm.y)));
+        parts.push(dimensionV(top.y1, top.y2, top.x2 + 6, top.x2 + 1, axisDimensionLabel(input, 'y')));
     return parts.join('');
 }
 /** @description Every placed view outline plus its label. */
@@ -161,18 +171,32 @@ function titleBlock(input, scale) {
         `<text x="${x + exports.SHEET.titleWidth - 2}" y="${y + exports.SHEET.titleHeight - 2}" class="tb" text-anchor="end">Open Swarm Scan to Print</text>`,
     ].join('');
 }
-/** @description Numbered notes, bottom left, dimension provenance first. */
+/** @description Numbered notes, bottom left, dimension provenance and actual mesh reconciliation first. */
 function notesBlock(input) {
     const x = exports.SHEET.margin;
     const y = exports.SHEET.height - exports.SHEET.margin - exports.SHEET.titleHeight;
     const width = exports.SHEET.width - 2 * exports.SHEET.margin - exports.SHEET.titleWidth;
-    const provenance = `Extents: X ${(0, format_number_1.formatFixed)(input.sizeMm.x, 1)} (${input.sources.x}), Y ${(0, format_number_1.formatFixed)(input.sizeMm.y, 1)} (${input.sources.y}), Z ${(0, format_number_1.formatFixed)(input.sizeMm.z, 1)} (${input.sources.z}).`;
-    const lines = [provenance, ...input.notes].slice(0, 6).map((n, i) => `${i + 1}. ${n.length > 150 ? `${n.slice(0, 147)}…` : n}`);
+    const rec = input.reconciliation;
+    const meshSuffix = rec
+        ? ` Actual mesh: X ${(0, format_number_1.formatFixed)(rec.actualMeshMm.x, 1)}, Y ${(0, format_number_1.formatFixed)(rec.actualMeshMm.y, 1)}, Z ${(0, format_number_1.formatFixed)(rec.actualMeshMm.z, 1)} mm.`
+        : '';
+    const provenance = `Extents: X ${(0, format_number_1.formatFixed)(input.sizeMm.x, 1)} (${input.sources.x}), Y ${(0, format_number_1.formatFixed)(input.sizeMm.y, 1)} (${input.sources.y}), Z ${(0, format_number_1.formatFixed)(input.sizeMm.z, 1)} (${input.sources.z}).${meshSuffix}`;
+    const headerNotes = rec?.requiresReview
+        ? [provenance, `REVIEW REQUIRED (not a manufacturing accuracy claim): requested/nominal ${(0, format_number_1.formatFixed)(rec.nominalMm.x, 1)} x ${(0, format_number_1.formatFixed)(rec.nominalMm.y, 1)} x ${(0, format_number_1.formatFixed)(rec.nominalMm.z, 1)} mm vs actual mesh ${(0, format_number_1.formatFixed)(rec.actualMeshMm.x, 1)} x ${(0, format_number_1.formatFixed)(rec.actualMeshMm.y, 1)} x ${(0, format_number_1.formatFixed)(rec.actualMeshMm.z, 1)} mm.`]
+        : [provenance];
+    const dedupedNotes = input.notes.filter((n) => !rec?.requiresReview || n !== rec.summary);
+    const lines = [...headerNotes, ...dedupedNotes].slice(0, 6).map((n, i) => `${i + 1}. ${n.length > 150 ? `${n.slice(0, 147)}…` : n}`);
     return [
         `<rect x="${x}" y="${y}" width="${width}" height="${exports.SHEET.titleHeight}" class="frame"/>`,
         `<text x="${x + 2}" y="${y + 5}" class="tbk">NOTES</text>`,
         ...lines.map((line, i) => `<text x="${x + 2}" y="${y + 10.5 + i * 5}" class="note">${esc(line)}</text>`),
     ].join('');
+}
+/** @description Top-of-sheet banner when measurement reconciliation requires review. */
+function reviewBanner(input) {
+    if (!input.reconciliation?.requiresReview)
+        return '';
+    return `<text x="${exports.SHEET.width - exports.SHEET.margin - 2}" y="${exports.SHEET.margin + 4}" class="review" text-anchor="end">REVIEW REQUIRED — REQUESTED VS ACTUAL MESH MISMATCH (NOT A MANUFACTURING ACCURACY CLAIM)</text>`;
 }
 /** @description The stylesheet. Line weights follow the usual 0.35 / 0.18 mm split. */
 const STYLE = [
@@ -180,6 +204,7 @@ const STYLE = [
     '.ext,.dim{stroke:#000;stroke-width:0.18}', '.arrow{fill:#000;stroke:none}', '.sym{fill:none;stroke:#000;stroke-width:0.25}',
     '.label{font:3.2px sans-serif;fill:#000}', '.muted{fill:#888}', '.dimtext{font:2.8px sans-serif;fill:#000}',
     '.tb{font:2.6px sans-serif;fill:#000}', '.tbk{font:2.6px sans-serif;font-weight:bold;fill:#000}', '.note{font:2.4px sans-serif;fill:#000}',
+    '.review{font:2.6px sans-serif;font-weight:bold;fill:#b91c1c}',
 ].join('');
 /**
  * @description Render the drawing sheet.
@@ -195,6 +220,7 @@ function renderEngineeringDrawing(input) {
         `<style>${STYLE}</style>`,
         `<rect x="0" y="0" width="${exports.SHEET.width}" height="${exports.SHEET.height}" fill="#fff"/>`,
         `<rect x="${exports.SHEET.margin}" y="${exports.SHEET.margin}" width="${exports.SHEET.width - 2 * exports.SHEET.margin}" height="${exports.SHEET.height - 2 * exports.SHEET.margin}" class="frame"/>`,
+        reviewBanner(input),
         views.svg,
         renderDimensions(input, views.placed),
         notesBlock(input),

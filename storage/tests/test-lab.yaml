@@ -114,3 +114,55 @@ cases:
     isolation: { mode: disposable }
     limits: { timeoutMs: 15000 }
     installation: never
+  - id: settings-phone-taps
+    name: Storage Settings phone link touch targets
+    purpose: Verify Storage Settings inline links (.sub a, .conn-note a, .note a) meet >= 44px height with zero horizontal overflow at 412x915 phone and 1440x900 desktop.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/settings-phone-taps.test.cjs] }
+    expected:
+      - At 412x915 phone, all inline settings links measure >= 44px tall with zero horizontal overflow and zero page errors.
+      - At 1440x900 desktop, Storage Settings renders cleanly with zero horizontal overflow and zero page errors.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: local-inventory-export
+    name: Open Swarm local inventory summary and formula-safe CSV export
+    purpose: Verify GET /api/storage/local/summary and GET /api/storage/local/export.csv enforce caller authentication, isolation, category/search/sort validation, quota summary math, RFC-4180 formula neutralization, and no-store attachment headers.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/local-inventory-export.test.cjs] }
+    expected:
+      - Unauthenticated requests receive 401 and invalid category or sort values receive 400.
+      - Summary and CSV export return only the caller's own local files with formula-neutralized cells and attachment headers.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: local-inventory-browser
+    name: Storage Settings Open Swarm local files inspector and quick note E2E
+    purpose: Verify Storage Settings mounts the Open Swarm local files card with quota progress meter, category/search/sort filtering, direct formula-safe CSV export link, inline note preview, quick note creation, confirm-gated note delete, >= 44px controls, and zero overflow at 1440x900 desktop and 412x915 phone.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/local-inventory-browser.test.cjs] }
+    expected:
+      - Local files card filters, updates the direct CSV export URL, previews .txt/.md notes, saves new notes, and deletes notes cleanly with zero console or page errors.
+      - All visible interactive controls meet >= 44px height with zero horizontal overflow at 1440x900 desktop and 412x915 phone.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: local-json-notes-export
+    name: Open Swarm local JSON inventory export, Markdown notes bundle, category pills, and skip link
+    purpose: Verify GET/HEAD /api/storage/local/export.json and GET/HEAD /api/storage/local/notes/export.md enforce auth, caller-override guards, query validation, per-caller isolation, and private no-store / nosniff attachment headers, plus clickable category pills and skip-to-content focus at 1440x900 and 412x915.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/local-json-notes-export.test.cjs] }
+    expected:
+      - GET and HEAD /local/export.json and /local/notes/export.md refuse unauthenticated callers (401), caller-override headers (400), and unexpected query parameters (400), and return caller-isolated native attachments.
+      - At 1440x900 and 412x915, first Tab focuses the skip-to-content link, category summary pills sync with the Category selector, Export JSON and Export Notes (.md) links track filters with >= 44x44 targets, zero overflow, and zero errors.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Loopback server and browser contexts close after each test. }
+    limits: { timeoutMs: 60000 }
+    installation: never

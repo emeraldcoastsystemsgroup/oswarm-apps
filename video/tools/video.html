@@ -193,7 +193,7 @@
     .left { border-right: none; border-bottom: 1px solid var(--line); }
     .right { flex: none; width: 100%; }
     .grid3, .grid2 { grid-template-columns: 1fr 1fr; }
-    input, textarea, select { font-size: 16px; }
+    input:not([type="checkbox"]):not([type="radio"]), textarea, select { font-size: 16px; min-height: 44px; }
     .top { padding: 12px 14px 10px; }
   }
 </style>

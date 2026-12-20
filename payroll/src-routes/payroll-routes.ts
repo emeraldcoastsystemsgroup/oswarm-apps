@@ -22,11 +22,20 @@ import * as crypto from 'crypto';
 import { createChildLogger } from '@/shared/logger';
 import type { AppContext } from '@/app/composition/app-context';
 import { confirmationRequiredPayload, hasExplicitWriteConfirmation } from '@/shared/security/explicit-write-confirmation';
-import { supportedStates, stateSupport } from './payroll-state-tax';
+import { supportedStates, stateCatalog, stateSupport, stateWithholding, unsupportedStates } from './payroll-state-tax';
+import {
+  computeLocalTaxes, filterLocalTaxCatalog, localTaxCatalog, localTaxCatalogToCsv, localTaxCoverageSummary, localTaxSupport, parseJurisdictionList,
+} from './payroll-local-tax';
+import type { FilingStatus } from './payroll-tax-tables';
 import { isCalendarCoverageError, resolvePayDate } from './payroll-calendar';
 import { recomputeEarningRowLine, registerV2Routes } from './payroll-routes-v2';
 import { registerSettlementRoutes } from './payroll-routes-settle';
-import { createPayments, recordAudit, settleDeductionBalances } from './payroll-ledger';
+import { registerBenefits1099Routes } from './payroll-routes-benefits';
+import { registerEmployerCostRoutes } from './payroll-routes-employer-costs';
+import { registerSelfServiceRoutes } from './payroll-routes-self-service';
+import { isSelfServiceOnlyAccount, syncActiveGrantsForRun } from './payroll-self-service';
+import { formatStubGarnishments } from './payroll-garnish-waterfall';
+import { createPayments, recordAudit, rollbackDeductionBalances, settleDeductionBalances } from './payroll-ledger';
 import { PAY_PERIODS, TAX_YEAR, DEFAULT_SUTA_RATE_PCT, DEFAULT_SUTA_WAGE_BASE_CENTS } from './payroll-tax-tables';
 import type { PayInputs } from './payroll-engine';
 import {
@@ -60,17 +69,39 @@ function servePage(surfaceDir: string, file: string): RequestHandler {
   };
 }
 
-/** Wrap a handler with auth + schema + uniform error reporting. */
+/** Read-only reference table ops that do not touch employer records. */
+const REFERENCE_OPS = new Set(['states', 'states.preview', 'localTaxes.catalog', 'localTaxes.csv', 'localTaxes.preview']);
+
+/** Confirm-gated ops that must reject unconfirmed calls (428) before any pool query. */
+const CONFIRM_GATED_OPS = new Set([
+  'runs.approve', 'runs.void', 'employee.ssn.reveal', 'deposits.confirm', 'deposits.confirm.delete',
+  'ach.build', 'forms.w2', 'repayments.create', 'repayments.delete', 'returns.apply',
+  'forms.rt6.record', 'forms.rt6.delete', 'forms.state_quarterly.record', 'forms.state_quarterly.delete',
+  'forms.efw2', 'checks.issue', 'leave.policy', 'leave.ledger', 'leave.sync',
+  'contractors.pay', 'contractors.void', 'employer-benefits.save', 'employer-benefits.delete',
+  'selfService.invite', 'selfService.revoke',
+]);
+
+/** Wrap an employer handler with auth + schema + self-service isolation + uniform error reporting. */
 function guarded(
   ctx: AppContext,
   op: string,
   fn: (req: Request, res: Response, sub: string) => Promise<void>,
+  allowSelfServiceOnly = false,
 ): RequestHandler {
   return async (req: Request, res: Response) => {
     const sub = callerSub(req);
     if (!sub) { res.status(401).json({ error: 'not_authenticated' }); return; }
     try {
       await ensurePayrollSchema(ctx.pool);
+      const deferredToConfirmGate = CONFIRM_GATED_OPS.has(op) && !hasExplicitWriteConfirmation(req.body);
+      if (!allowSelfServiceOnly && !REFERENCE_OPS.has(op) && !deferredToConfirmGate && await isSelfServiceOnlyAccount(ctx.pool, sub)) {
+        res.status(403).json({
+          error: 'employee_self_service_only',
+          message: 'Your account has employee self-service access only. Open My pay stubs and W-2 to view your own statements.',
+        });
+        return;
+      }
       await fn(req, res, sub);
     } catch (err) {
       // A date in a year a calendar table does not hold is a refusal the person
@@ -215,11 +246,139 @@ function companyRoutes(router: Router, ctx: AppContext): void {
     });
     res.json({ company: scrubSecrets(company) });
   }));
+}
 
+/** Register verified state-withholding catalog and read-only preview routes. */
+function stateRoutes(router: Router, ctx: AppContext): void {
   /** GET /states — which states this build computes from a verified table, honestly. */
   router.get('/states', guarded(ctx, 'states', async (req, res) => {
     const code = String((req.query.code as string) || '');
-    res.json({ supported: supportedStates(), detail: code ? stateSupport(code) : null });
+    res.json({
+      taxYear: TAX_YEAR,
+      supported: supportedStates(),
+      catalog: stateCatalog(),
+      unsupported: unsupportedStates(),
+      detail: code ? stateSupport(code) : null,
+    });
+  }));
+
+  /** POST /states/preview — read-only deterministic state withholding preview for any state. */
+  router.post('/states/preview', guarded(ctx, 'states.preview', async (req, res) => {
+    const b = (req.body || {}) as Record<string, unknown>;
+    const code = String(b.stateCode || '').trim().toUpperCase().slice(0, 2);
+    const freq = PAY_PERIODS[String(b.payFrequency)] ? String(b.payFrequency) : 'biweekly';
+    const periods = PAY_PERIODS[freq];
+    const rawWages = Number(b.taxablePeriodCents);
+    if (!Number.isFinite(rawWages) || rawWages < 0) {
+      res.status(400).json({ error: 'invalid_wages', message: 'taxablePeriodCents must be a non-negative number.' });
+      return;
+    }
+    const taxablePeriodCents = Math.round(rawWages);
+    const filingStatus: FilingStatus = (b.filingStatus === 'married' || b.filingStatus === 'hoh') ? b.filingStatus : 'single';
+    const step2 = b.step2 === true;
+    const allowances = Math.max(0, Math.floor(num(b.allowances)));
+    const manualRatePct = Math.min(100, Math.max(0, num(b.manualRatePct)));
+    const result = stateWithholding({ code, manualRatePct, allowances }, taxablePeriodCents, { filingStatus, step2 }, periods);
+    const info = stateSupport(code);
+    const effectiveRatePct = taxablePeriodCents > 0 ? Math.round((result.cents / taxablePeriodCents) * 10_000) / 100 : 0;
+    res.json({
+      taxYear: TAX_YEAR, stateCode: code, payFrequency: freq, periodsPerYear: periods,
+      taxablePeriodCents, annualizedWagesCents: taxablePeriodCents * periods,
+      filingStatus, step2, allowances, manualRatePct,
+      withholdingCents: result.cents, annualizedWithholdingCents: result.cents * periods,
+      effectiveRatePct, supported: result.supported, kind: info.kind,
+      note: info.note, source: info.source, warnings: result.warnings,
+    });
+  }));
+
+}
+
+/** Extract optional catalog filter params from GET /local-taxes and /local-taxes/csv. */
+function localTaxFilterFromQuery(req: Request): { payDate: string; state: string; category: string; q: string } {
+  return {
+    payDate: isoDateOrNull(req.query.payDate) || '2026-07-01',
+    state: String((req.query.state as string) || '').trim().toUpperCase().slice(0, 2),
+    category: String((req.query.category as string) || '').trim().toLowerCase().slice(0, 20),
+    q: String((req.query.q as string) || '').trim().slice(0, 80),
+  };
+}
+
+/** Stream formula-safe RFC-4180 CSV attachment for GET or HEAD /local-taxes/csv. */
+function sendLocalCatalogCsv(req: Request, res: Response, headOnly: boolean): void {
+  const f = localTaxFilterFromQuery(req);
+  const rows = filterLocalTaxCatalog(localTaxCatalog(f.payDate), f);
+  const csv = localTaxCatalogToCsv(rows);
+  const byteLen = Buffer.byteLength(csv, 'utf8');
+  const suffix = f.state ? `-${f.state.toLowerCase()}` : '';
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="payroll-local-taxes-${TAX_YEAR}${suffix}.csv"`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Length', String(byteLen));
+  if (headOnly) { res.status(200).end(); return; }
+  res.status(200).send(csv);
+}
+
+/** Handle POST /local-taxes/preview read-only withholding calculation. */
+function handleLocalTaxPreview(req: Request, res: Response): void {
+  const b = (req.body || {}) as Record<string, unknown>;
+  const jurisdictions = parseJurisdictionList(b.jurisdictions);
+  const freq = PAY_PERIODS[String(b.payFrequency)] ? String(b.payFrequency) : 'biweekly';
+  const periods = PAY_PERIODS[freq];
+  const rawWages = Number(b.taxablePeriodCents);
+  if (!Number.isFinite(rawWages) || rawWages < 0) {
+    res.status(400).json({ error: 'invalid_wages', message: 'taxablePeriodCents must be a non-negative number.' });
+    return;
+  }
+  const taxablePeriodCents = Math.round(rawWages);
+  const ytdWagesCents = Math.max(0, Math.round(num(b.ytdWagesCents)));
+  const filingStatus: FilingStatus = (b.filingStatus === 'married' || b.filingStatus === 'hoh') ? b.filingStatus : 'single';
+  const allowances = Math.max(0, Math.floor(num(b.allowances)));
+  const payDate = isoDateOrNull(b.payDate) || '2026-07-01';
+  const stateCode = String(b.stateCode || '').trim().toUpperCase().slice(0, 2);
+  const stateWithholdingCents = b.stateWithholdingCents !== undefined
+    ? Math.max(0, Math.round(num(b.stateWithholdingCents)))
+    : (stateCode ? stateWithholding({ code: stateCode, manualRatePct: 0, allowances }, taxablePeriodCents, { filingStatus, step2: false }, periods).cents : 0);
+  const result = computeLocalTaxes(jurisdictions, {
+    ficaPeriodCents: taxablePeriodCents, statePeriodCents: taxablePeriodCents, ytdWagesCents,
+    periodsPerYear: periods, filingStatus, allowances, stateWithholdingCents, payDate,
+  });
+  const effectiveRatePct = taxablePeriodCents > 0 ? Math.round((result.totalCents / taxablePeriodCents) * 10_000) / 100 : 0;
+  res.json({
+    taxYear: TAX_YEAR, payDate, payFrequency: freq, periodsPerYear: periods,
+    taxablePeriodCents, ytdWagesCents, filingStatus, allowances, stateCode, stateWithholdingCents,
+    jurisdictions, totalCents: result.totalCents, annualizedTotalCents: result.totalCents * periods,
+    effectiveRatePct, items: result.items, warnings: result.warnings, coveredStates: result.coveredStates,
+  });
+}
+
+/** Register local/SDI/PFML catalog, CSV download, and read-only preview routes. */
+function localTaxRoutes(router: Router, ctx: AppContext): void {
+  router.get('/local-taxes', guarded(ctx, 'localTaxes.catalog', async (req, res) => {
+    const code = String((req.query.code as string) || '').trim().toUpperCase();
+    const f = localTaxFilterFromQuery(req);
+    const full = localTaxCatalog(f.payDate);
+    const filtered = filterLocalTaxCatalog(full, f);
+    res.json({
+      taxYear: TAX_YEAR, payDate: f.payDate, totalCount: full.length, count: filtered.length,
+      coverage: localTaxCoverageSummary(full),
+      filters: { state: f.state || null, category: f.category || null, q: f.q || null },
+      jurisdictions: filtered, detail: code ? localTaxSupport(code) : null,
+    });
+  }));
+
+  router.get('/local-taxes/csv', guarded(ctx, 'localTaxes.csv', async (req, res) => {
+    sendLocalCatalogCsv(req, res, false);
+  }));
+
+  if (typeof (router as unknown as { head?: unknown }).head === 'function') {
+    router.head('/local-taxes/csv', guarded(ctx, 'localTaxes.csv', async (req, res) => {
+      sendLocalCatalogCsv(req, res, true);
+    }));
+  }
+
+  router.post('/local-taxes/preview', guarded(ctx, 'localTaxes.preview', async (req, res) => {
+    handleLocalTaxPreview(req, res);
   }));
 }
 
@@ -344,9 +503,39 @@ function runRoutes(router: Router, ctx: AppContext): void {
       `SELECT l.*, e.first_name, e.last_name, e.comp_type, e.hourly_rate_cents FROM payroll_run_lines l
          JOIN payroll_employees e ON e.employee_id = l.employee_id AND e.user_sub = l.user_sub
         WHERE l.run_id = $1 AND l.user_sub = $2 ORDER BY e.last_name, e.first_name`, [run.run_id, sub])).rows;
+    const garnRows = (await ctx.pool.query(
+      `SELECT d.deduction_id, d.employee_id, d.election_id, d.code, d.requested_cents, d.applied_cents, d.arrears_added_cents,
+              COALESCE(el.payee, '') AS payee, COALESCE(el.case_number, '') AS case_number, el.priority_rank
+         FROM payroll_line_deductions d
+         LEFT JOIN payroll_deduction_elections el ON el.election_id = d.election_id AND el.user_sub = d.user_sub
+        WHERE d.user_sub = $1 AND d.run_id = $2
+          AND d.code IN ('GARN_SUPPORT', 'GARN_LEVY', 'GARN_STUDENT', 'GARN_CREDITOR')
+        ORDER BY COALESCE(el.priority_rank, 999), d.deduction_id`, [sub, run.run_id])).rows;
+    const byEmp = new Map<string, Row[]>();
+    for (const g of garnRows) {
+      const k = String(g.employee_id || '');
+      const list = byEmp.get(k) || [];
+      list.push(g);
+      byEmp.set(k, list);
+    }
+    const enrichedLines = lines.map((l: Row) => ({
+      ...l,
+      garnishmentOrders: formatStubGarnishments(byEmp.get(String(l.employee_id || '')) || []).items,
+    }));
+    const garnishmentSummary = formatStubGarnishments(garnRows);
     const voided = (await ctx.pool.query(
       'SELECT run_id FROM payroll_runs WHERE user_sub = $1 AND corrects_run_id = $2', [sub, run.run_id])).rows[0];
-    res.json({ run: normalizeDates(run), lines, voidedBy: voided ? voided.run_id : null });
+    res.json({
+      run: normalizeDates(run),
+      lines: enrichedLines,
+      garnishmentSummary: {
+        orderCount: garnishmentSummary.items.length,
+        totalRequestedCents: garnishmentSummary.totalRequestedCents,
+        totalAppliedCents: garnishmentSummary.totalAppliedCents,
+        totalArrearsAddedCents: garnishmentSummary.totalArrearsAddedCents,
+      },
+      voidedBy: voided ? voided.run_id : null,
+    });
   }));
 
   router.put('/runs/:id/lines/:employeeId', guarded(ctx, 'runs.line', async (req, res, sub) => {
@@ -381,6 +570,9 @@ function runRoutes(router: Router, ctx: AppContext): void {
       // Record HOW the money is being sent and WHO approved it. This app moves no
       // money, which is exactly why the record has to exist to reconcile against.
       const payments = await createPayments(ctx.pool, sub, String(run.run_id), isoDate(run.pay_date));
+      await syncActiveGrantsForRun(ctx.pool, sub, String(run.run_id)).catch((err) => {
+        logger.warn({ err, runId: run.run_id }, 'self-service post-approve sync skipped');
+      });
       await recordAudit(ctx.pool, sub, 'run', String(run.run_id), 'approve', sub, null,
         { pay_date: isoDate(run.pay_date), payments });
       res.json({ ok: true, run: normalizeDates(run), payments });
@@ -432,8 +624,17 @@ function runRoutes(router: Router, ctx: AppContext): void {
       return;
     }
     try {
-      const voidRun = await createVoidRun(ctx.pool, sub, run, voidPayDate, sub, String(b.note || ''));
-      res.json({ ok: true, run: normalizeDates(voidRun) });
+      let balancesRolledBack = 0;
+      const voidRun = await createVoidRun(ctx.pool, sub, run, voidPayDate, sub, String(b.note || ''), {
+        rollbackBalances: async (q, origId, voidId) => {
+          balancesRolledBack = await rollbackDeductionBalances(q, sub, origId, voidId, sub);
+          return balancesRolledBack;
+        },
+      });
+      await syncActiveGrantsForRun(ctx.pool, sub, String(voidRun.run_id)).catch((err) => {
+        logger.warn({ err, runId: voidRun.run_id }, 'self-service post-void sync skipped');
+      });
+      res.json({ ok: true, run: normalizeDates(voidRun), balancesRolledBack });
     } catch (err) {
       // The partial unique index makes a second void impossible at the database
       // level; surface that as a clean conflict rather than a 500.
@@ -493,9 +694,26 @@ function reportRoutes(router: Router, ctx: AppContext): void {
       posttax: Number(ytd.posttax),
       net: Number(ytd.net),
     };
+    const garnRows = (await ctx.pool.query(
+      `SELECT d.deduction_id, d.election_id, d.code, d.requested_cents, d.applied_cents, d.arrears_added_cents,
+              COALESCE(el.payee, '') AS payee, COALESCE(el.case_number, '') AS case_number, el.priority_rank
+         FROM payroll_line_deductions d
+         LEFT JOIN payroll_deduction_elections el ON el.election_id = d.election_id AND el.user_sub = d.user_sub
+        WHERE d.user_sub = $1 AND d.run_id = $2 AND d.employee_id = $3
+          AND d.code IN ('GARN_SUPPORT', 'GARN_LEVY', 'GARN_STUDENT', 'GARN_CREDITOR')
+        ORDER BY COALESCE(el.priority_rank, 999), d.deduction_id`,
+      [sub, run.run_id, emp.employee_id])).rows;
+    const garn = formatStubGarnishments(garnRows);
+    const localTaxBreakdown = Array.isArray(line.local_tax_breakdown) ? line.local_tax_breakdown : [];
+    const disposableEarningsCents = money(line.computed && (line.computed as Row).disposableEarningsCents);
     res.json({
       company: scrubSecrets(await getCompany(ctx.pool, sub)), run: normalizeDates(run), employee: normalizeDates(emp), line,
       ytd: combined, priorYtdIncluded: priorApplies,
+      garnishments: garn.items,
+      garnishmentTotalCents: garn.items.length ? garn.totalAppliedCents : money(line.computed && (line.computed as Row).garnishmentCents),
+      localTaxCents: money(line.local_tax_cents),
+      localTaxBreakdown,
+      disposableEarningsCents,
     });
   }));
 
@@ -560,6 +778,8 @@ export function createPayrollRoutes(ctx: AppContext): Router {
   router.get('/ui', servePage(surfaceDir, 'payroll.html'));
 
   companyRoutes(router, ctx);
+  stateRoutes(router, ctx);
+  localTaxRoutes(router, ctx);
   employeeRoutes(router, ctx);
   runRoutes(router, ctx);
   reportRoutes(router, ctx);
@@ -567,6 +787,9 @@ export function createPayrollRoutes(ctx: AppContext): Router {
   // audit, GL/deposit reports) mounts on the same router behind the same gate.
   registerV2Routes(router, ctx, (op, fn) => guarded(ctx, op, fn));
   registerSettlementRoutes(router, ctx, (op, fn) => guarded(ctx, op, fn));
+  registerBenefits1099Routes(router, ctx, (op, fn) => guarded(ctx, op, fn));
+  registerEmployerCostRoutes(router, ctx, (op, fn) => guarded(ctx, op, fn));
+  registerSelfServiceRoutes(router, ctx, (op, fn) => guarded(ctx, op, fn), (op, fn) => guarded(ctx, op, fn, true));
 
   return router;
 }

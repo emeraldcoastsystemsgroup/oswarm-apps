@@ -11,7 +11,10 @@ const logger_1 = require("@/shared/logger");
 const phase_model_1 = require("./phase-model");
 const print_set_model_1 = require("./print-set-model");
 const print_set_store_1 = require("./print-set-store");
+const project_store_1 = require("./project-store");
 const logger = (0, logger_1.createChildLogger)({ module: 'design-studio-print-set' });
+const ARTIFACT_PAGE_SIZE = 60;
+const ARTIFACT_CURSOR_RE = /^\d{1,7}$/;
 const TYPES = Object.freeze({ '.stl': 'model/stl', '.md': 'text/markdown; charset=utf-8', '.csv': 'text/csv; charset=utf-8', '.json': 'application/json; charset=utf-8' });
 /** Answer a ModelError with its status; anything else is this package's 500. */
 function refuse(res, error, what) {
@@ -174,6 +177,61 @@ function registerFile(router, deps) {
         }
     });
 }
+/** @description Collect caller-owned finished print-set STLs for ADR-139 artifact exchange (BACKLOG B7). */
+function collectPrintSetArtifacts(dataRoot, sub, projects) {
+    const items = [];
+    for (const project of projects) {
+        const dir = (0, print_set_store_1.setDir)(dataRoot, sub, project.id);
+        const done = (0, print_set_store_1.readManifest)(dir);
+        if (!done)
+            continue;
+        const slug = project.name.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'product';
+        const files = Array.isArray(done.manifest.files) ? done.manifest.files : [];
+        for (const raw of files) {
+            if (!raw || typeof raw !== 'object')
+                continue;
+            const f = raw;
+            if (f.kind !== 'stl' || typeof f.file !== 'string' || !node_fs_1.default.existsSync(node_path_1.default.join(dir, f.file)))
+                continue;
+            items.push({
+                name: `${slug}-${f.file}`,
+                type: 'model/stl',
+                source: `/api/design-studio/projects/${encodeURIComponent(project.id)}/print-set/${encodeURIComponent(f.file)}`,
+                size: typeof f.bytes === 'number' ? f.bytes : undefined,
+                projectId: project.id,
+                file: f.file,
+                sha256: typeof f.sha256 === 'string' ? f.sha256 : undefined,
+            });
+        }
+    }
+    return items;
+}
+/** @description ADR-139 artifact-exchange source listing (`GET /artifacts`) for finished print-set STLs. */
+function registerArtifacts(router, deps) {
+    router.get('/artifacts', async (req, res) => {
+        const sub = deps.callerSub(req);
+        if (!sub) {
+            res.status(401).json({ error: 'unauthenticated' });
+            return;
+        }
+        const rawCursor = req.query.cursor === undefined ? '0' : String(req.query.cursor);
+        if (!ARTIFACT_CURSOR_RE.test(rawCursor)) {
+            res.status(400).json({ error: 'invalid_cursor', message: 'cursor must be a non-negative integer offset.' });
+            return;
+        }
+        const offset = Number(rawCursor);
+        try {
+            const all = collectPrintSetArtifacts(deps.dataRoot, sub, await (0, project_store_1.listProjects)(deps.pool, sub));
+            const items = all.slice(offset, offset + ARTIFACT_PAGE_SIZE);
+            const nextCursor = offset + ARTIFACT_PAGE_SIZE < all.length ? String(offset + ARTIFACT_PAGE_SIZE) : null;
+            res.setHeader('Cache-Control', 'private, no-store');
+            res.json({ items, folders: [], nextCursor });
+        }
+        catch (error) {
+            refuse(res, error, 'list artifacts');
+        }
+    });
+}
 /**
  * @description Mount the print-set routes on the package router.
  * @param router - The /api/design-studio router.
@@ -181,6 +239,7 @@ function registerFile(router, deps) {
  */
 function registerPrintSet(router, deps) {
     logger.info({ dataRoot: deps.dataRoot, files: print_set_model_1.SET_FILES }, 'Print-set routes mounted');
+    registerArtifacts(router, deps);
     registerListing(router, deps);
     registerBegin(router, deps);
     registerPart(router, deps);

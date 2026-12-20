@@ -115,7 +115,7 @@ export async function bindPublishingFoundation(adapter) {
   // The typed inspector is the Arrange section's (one inspector, not a second geometry form).
   document.getElementById('pub-arrange-host').append(root.querySelector('.ef-common-properties'));
   const shell = createPublishingShell(adapter, {foundation, assistant, plannedControl});
-  Object.assign(adapter.ui, {confirm: shell.confirm, float: shell.float, painted: shell.painted, placed: shell.placed, decorateBoard: shell.decorateBoard, onDocumentLoaded: shell.onDocumentLoaded, wirePageThumb: shell.wirePageThumb, syncParity: shell.syncParity, syncParityDisabled: shell.syncParityDisabled});
+  Object.assign(adapter.ui, {confirm: shell.confirm, float: shell.float, painted: shell.painted, placed: shell.placed, decorateBoard: shell.decorateBoard, onDocumentLoaded: shell.onDocumentLoaded, wirePageThumb: shell.wirePageThumb, syncParity: shell.syncParity, syncParityDisabled: shell.syncParityDisabled, createFrameOverlay: shell.createFrameOverlay, syncSelectionUi: shell.syncSelectionUi, applyCharStyleToSelection: shell.applyCharStyleToSelection, applyParagraphStyle: shell.applyParagraphStyle, toggleInlineFrameEdit: shell.toggleInlineFrameEdit});
   root.dataset.editorFoundation = 'ready';
   const refresh = foundation.refresh, destroy = foundation.destroy;
   foundation.refresh = () => {assistant.refresh();refresh();};

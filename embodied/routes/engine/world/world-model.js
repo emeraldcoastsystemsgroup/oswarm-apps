@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.WorldModel = void 0;
 const discover_1 = require("./discover");
+const discover_doors_1 = require("./discover-doors");
 const voxel_map_1 = require("./voxel-map");
 /** @description The world model. */
 /** @description The xy overlap of two object boxes as a fraction of the smaller footprint — a partial view of a plate and the whole plate share most of it. */
@@ -19,9 +20,12 @@ class WorldModel {
     map;
     surfaces = [];
     objects = [];
+    doors = [];
     nextSurface = 1;
     nextObject = 1;
+    nextDoor = 1;
     refreshedAt = -1;
+    closeLookPoses = {};
     constructor(bounds, opts = discover_1.DEFAULT_DISCOVER, map) {
         this.opts = opts;
         this.map = map ?? new voxel_map_1.VoxelMap(bounds);
@@ -31,9 +35,12 @@ class WorldModel {
         const w = new WorldModel(this.map.bounds, this.opts, this.map.clone());
         w.surfaces = JSON.parse(JSON.stringify(this.surfaces));
         w.objects = JSON.parse(JSON.stringify(this.objects));
+        w.doors = JSON.parse(JSON.stringify(this.doors));
         w.nextSurface = this.nextSurface;
         w.nextObject = this.nextObject;
+        w.nextDoor = this.nextDoor;
         w.refreshedAt = this.refreshedAt;
+        w.closeLookPoses = JSON.parse(JSON.stringify(this.closeLookPoses));
         return w;
     }
     /** @description Re-run discovery when the map changed since the last refresh; match to tracked entities. */
@@ -54,17 +61,59 @@ class WorldModel {
         // views superseded by a fuller detection over the same footprint.
         const current = this.objects.filter((o) => seen.has(o.id));
         this.objects = this.objects.filter((o) => seen.has(o.id) || (!this.spaceIsFree(o) && !current.some((c) => footprintOverlap(c, o) > 0.3)));
+        for (const d of (0, discover_doors_1.discoverDoors)(this.map))
+            this.matchDoor(d);
+    }
+    matchDoor(d) {
+        const hit = this.doors.find((t) => Math.hypot(t.handlePoint[0] - d.handlePoint[0], t.handlePoint[1] - d.handlePoint[1]) < 0.25);
+        if (hit) {
+            Object.assign(hit, d, { lastSeenScan: this.map.scans });
+            return hit.id;
+        }
+        const id = `door-${this.nextDoor}`;
+        this.nextDoor += 1;
+        this.doors.push({ ...d, id, firstSeenScan: this.map.scans, lastSeenScan: this.map.scans, label: null, labelGuess: false, labelSource: null, labelConfidence: null });
+        return id;
     }
     matchSurface(s) {
+        const adj = (0, discover_1.surfaceWallAdjacency)(this.map, s);
         const hit = this.surfaces.find((t) => Math.abs(t.z - s.z) <= this.map.res * 1.5 && overlap(t.bbox, s.bbox) > 0.3);
         if (hit) {
-            Object.assign(hit, { z: s.z, bbox: s.bbox, centroid: s.centroid, areaM2: s.areaM2, columns: s.columns, lastSeenScan: this.map.scans });
+            const standoffs = (this.closeLookPoses[hit.id] ?? []).length;
+            Object.assign(hit, { z: s.z, bbox: s.bbox, centroid: s.centroid, areaM2: s.areaM2, columns: s.columns, lastSeenScan: this.map.scans, ...adj, closeLookStandoffs: standoffs, closeLookDone: standoffs >= 2 });
             return hit.id;
         }
         const id = `surf-${this.nextSurface}`;
         this.nextSurface += 1;
-        this.surfaces.push({ id, z: s.z, bbox: s.bbox, centroid: s.centroid, areaM2: s.areaM2, columns: s.columns, firstSeenScan: this.map.scans, lastSeenScan: this.map.scans, label: null });
+        this.surfaces.push({ id, z: s.z, bbox: s.bbox, centroid: s.centroid, areaM2: s.areaM2, columns: s.columns, firstSeenScan: this.map.scans, lastSeenScan: this.map.scans, label: null, labelGuess: false, labelSource: null, labelConfidence: null, ...adj, closeLookStandoffs: 0, closeLookDone: false });
         return id;
+    }
+    /**
+     * @description Record a low, close wrist scan taken from `basePose` with the tool at `toolPose`
+     * against any wall-adjacent surface directly under the camera (BACKLOG B10). Two distinct
+     * standoffs (>= 25 cm apart) mark the surface `closeLookDone = true`.
+     */
+    recordCloseLook(basePose, toolPose) {
+        const updated = [];
+        for (const sf of this.surfaces) {
+            if (!sf.nearWall)
+                continue;
+            if (toolPose.z < sf.z + 0.05 || toolPose.z > sf.z + 0.55)
+                continue;
+            const nearBox = toolPose.x >= sf.bbox.minX - 0.35 && toolPose.x <= sf.bbox.maxX + 0.35
+                && toolPose.y >= sf.bbox.minY - 0.35 && toolPose.y <= sf.bbox.maxY + 0.35;
+            if (!nearBox)
+                continue;
+            const list = this.closeLookPoses[sf.id] ?? [];
+            if (!list.some(([x, y]) => Math.hypot(x - basePose.x, y - basePose.y) < 0.25)) {
+                list.push([basePose.x, basePose.y]);
+                this.closeLookPoses[sf.id] = list;
+            }
+            sf.closeLookStandoffs = list.length;
+            sf.closeLookDone = list.length >= 2;
+            updated.push(sf.id);
+        }
+        return updated;
     }
     matchObject(o, surfaceId) {
         const size = { l: o.max[0] - o.min[0], w: o.max[1] - o.min[1], h: o.max[2] - o.supportZ };
@@ -76,7 +125,7 @@ class WorldModel {
         }
         const id = `obj-${this.nextObject}`;
         this.nextObject += 1;
-        this.objects.push({ id, centroid: o.centroid, min: o.min, max: o.max, size, surfaceId, supportZ: o.supportZ, guess: o.guess, voxels: o.voxels, firstSeenScan: this.map.scans, lastSeenScan: this.map.scans, label: null });
+        this.objects.push({ id, centroid: o.centroid, min: o.min, max: o.max, size, surfaceId, supportZ: o.supportZ, guess: o.guess, voxels: o.voxels, firstSeenScan: this.map.scans, lastSeenScan: this.map.scans, label: null, labelGuess: false, labelSource: null, labelConfidence: null });
         return id;
     }
     /** @description True when most of a tracked object's box now reads FREE. */
@@ -109,11 +158,34 @@ class WorldModel {
     /** @description Look-ups. */
     surface(id) { return this.surfaces.find((s) => s.id === id) ?? null; }
     object(id) { return this.objects.find((o) => o.id === id) ?? null; }
+    door(id) { return this.doors.find((d) => d.id === id) ?? null; }
+    /**
+     * @description Attach or clear a semantic label with explicit guess provenance (BACKLOG B11).
+     * Clearing `label` resets all guess metadata; human confirmation sets `labelGuess = false`.
+     */
+    setLabel(id, label, opts = {}) {
+        const target = this.surface(id) ?? this.object(id) ?? this.door(id);
+        if (!target)
+            return null;
+        if (!label) {
+            target.label = null;
+            target.labelGuess = false;
+            target.labelSource = null;
+            target.labelConfidence = null;
+            return target;
+        }
+        const isGuess = opts.guess !== undefined ? Boolean(opts.guess) : (opts.source === 'picture-guess' || opts.source === 'geometry-guess');
+        target.label = label;
+        target.labelGuess = isGuess;
+        target.labelSource = opts.source ?? (isGuess ? 'picture-guess' : 'human');
+        target.labelConfidence = isGuess ? (opts.confidence ?? 'medium') : null;
+        return target;
+    }
     objectsOn(surfaceId) { return this.objects.filter((o) => o.surfaceId === surfaceId); }
     stats() { return this.map.stats(); }
     /** @description Plain data for the surface and the bots. */
     snapshot() {
-        return { stats: this.stats(), surfaces: this.surfaces.map(({ columns, ...s }) => ({ ...s, cells: columns.length })), objects: this.objects };
+        return { stats: this.stats(), surfaces: this.surfaces.map(({ columns, ...s }) => ({ ...s, cells: columns.length })), objects: this.objects, doors: this.doors };
     }
 }
 exports.WorldModel = WorldModel;

@@ -10,10 +10,10 @@
 <main>
   <div class="fr-head">
     <div><h1>Recurring</h1><p class="fr-sub" id="frSub">Every payment that repeats in your records, and what it costs a year.</p></div>
-    <div class="fr-actions"><button type="button" class="fr-primary" id="frFirst" hidden></button></div>
+    <div class="fr-actions"><a class="fr-link" id="frExportCsv" href="#" hidden>Export CSV</a><button type="button" class="fr-primary" id="frFirst" hidden></button></div>
   </div>
   <div id="frNotice" class="fr-notice" hidden role="status" aria-live="polite"></div>
-  <section class="fr-card" id="frTotalsCard" hidden aria-labelledby="frTotalsH"><h2 id="frTotalsH">What repeats costs you</h2><div class="fr-actions" id="frTotals"></div></section>
+  <section class="fr-card" id="frTotalsCard" hidden aria-labelledby="frTotalsH"><h2 id="frTotalsH">What repeats costs you</h2><div class="fr-actions" id="frTotals"></div><div class="fr-sub" id="frCancelSavings" hidden style="margin-top:8px"></div></section>
   <section class="fr-card"><ul class="fr-list" id="frList"><li class="fr-empty">Reading your records…</li></ul></section>
 </main>
 <script src="/api/finance/p/static/finance-records.js"></script>
@@ -56,8 +56,24 @@
     return F.api('/recurring?today=' + F.today()).then(function (r) {
       var items = r.items || [];
       $('frList').replaceChildren.apply($('frList'), items.length ? items.map(row) : [el('li', { class: 'fr-empty', text: 'Nothing repeats in your records yet. Bring in two or three months of statements on Accounts and Finance finds what repeats.' })]);
-      $('frTotalsCard').hidden = !r.totals;
+      $('frTotalsCard').hidden = !r.totals && !r.cancelSavings;
       if (r.totals) $('frTotals').replaceChildren(el('div', {}, [el('small', { text: 'A month' }), F.figure(r.totals.monthly, 'fr-big')]), el('div', {}, [el('small', { text: 'A year' }), F.figure(r.totals.yearly, 'fr-big')]));
+      else $('frTotals').replaceChildren();
+      var sav = $('frCancelSavings');
+      if (r.cancelSavings) {
+        sav.textContent = 'Marked to cancel (' + r.cancelSavings.count + '): est. ' + F.money(r.cancelSavings.monthly) + '/mo · ' + F.money(r.cancelSavings.yearly) + '/yr once you cancel them.';
+        sav.hidden = false;
+      } else {
+        sav.textContent = '';
+        sav.hidden = true;
+      }
+      var exp = $('frExportCsv');
+      if (items.length) {
+        exp.href = '/api/finance/recurring/export.csv?today=' + encodeURIComponent(F.today());
+        exp.hidden = false;
+      } else {
+        exp.hidden = true;
+      }
       $('frSub').textContent = 'Every payment that repeats in your records, and what it costs a year. ' + (r.toReview ? r.toReview + ' to review.' : items.length ? 'Each one is reviewed.' : '');
       var first = items.filter(function (i) { return !i.review; })[0], button = $('frFirst');
       if (first) { button.textContent = 'Review ' + first.payee; button.hidden = false; button.onclick = function () { var at = document.getElementById('r-' + first.seriesId); if (at) { at.scrollIntoView({ block: 'center' }); var b = at.querySelector('button'); if (b) b.focus(); } }; }

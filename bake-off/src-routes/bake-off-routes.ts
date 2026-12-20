@@ -30,6 +30,21 @@ import { BAKE_OFF_ANALYST_AGENT_ID, discoverLanes, inFlightRun, laneAvailability
 import {
   deleteJob, ensureBakeOffSchema, getJob, getRun, insertJob, listJobs, listResults, listRuns, updateJob,
 } from './bake-off-store';
+import {
+  type BakeOffExportFormat,
+  filterJobs,
+  findCallerOverrideHeader,
+  jobsToCsv,
+  jobsToMarkdown,
+  reportToCsv,
+  reportToMarkdown,
+  sanitizeExportJob,
+  scrubBakeOffText,
+  summarizeJobsPortfolio,
+  VALID_EXPORT_FORMATS,
+  VALID_LANE_SCOPES,
+  validateStrictQuery,
+} from './bake-off-export';
 
 const log = createChildLogger({ module: 'bake-off-routes' });
 const botClient = new BotNodeClient(createRegistryEndpointResolver());
@@ -55,10 +70,24 @@ function surfaceDir(appPackageDir: string | undefined): string {
   return candidates.find((d) => fs.existsSync(path.join(d, 'bake-off.html'))) || candidates[candidates.length - 1];
 }
 
-/** Resolve the caller or answer 401. Returns null when it has already replied. */
+function setPrivateNoStore(res: Response): void {
+  if (typeof (res as any)?.setHeader === 'function') {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+  }
+}
+
+/** Resolve the caller or answer 403/401. Returns null when it has already replied. */
 function requireSub(req: Request, res: Response): string | null {
+  const overrideHeader = findCallerOverrideHeader(req?.headers);
+  if (overrideHeader) {
+    setPrivateNoStore(res);
+    res.status(403).json({ error: 'caller_override_refused', detail: `caller identity header ${overrideHeader} is not accepted` });
+    return null;
+  }
   const sub = callerSub(req);
   if (!sub) {
+    setPrivateNoStore(res);
     res.status(401).json({ error: 'authentication required' });
     return null;
   }
@@ -211,9 +240,11 @@ function handleReport(pool: Pool): RequestHandler {
   return guarded('GET /jobs/:id/report', async (req, res) => {
     const sub = requireSub(req, res);
     if (!sub) return;
+    const valid = validateStrictQuery(req.query, ['runId']);
+    if (!valid.ok) { setPrivateNoStore(res); res.status(400).json({ error: 'invalid_query', detail: valid.detail }); return; }
     const job = await getJob(pool, sub, String(req.params.id));
     if (!job) { res.status(404).json({ error: 'not found' }); return; }
-    const run = await getRun(pool, sub, job.id, req.query.runId ? String(req.query.runId) : null);
+    const run = await getRun(pool, sub, job.id, valid.values.runId || null);
     if (!run) { res.json({ job, run: null, stale: null, report: null }); return; }
     const rows = await listResults(pool, sub, run.id, false);
     res.json({
@@ -298,6 +329,100 @@ function handleVerdict(ctx: AppContext, pool: Pool): RequestHandler {
   });
 }
 
+/** Send a private no-store native file attachment response for GET or HEAD export routes. */
+function sendAttachment(res: Response, format: BakeOffExportFormat, baseName: string, body: string, headOnly: boolean): void {
+  const mime = format === 'csv'
+    ? 'text/csv; charset=utf-8'
+    : format === 'md'
+      ? 'text/markdown; charset=utf-8'
+      : 'application/json; charset=utf-8';
+  setPrivateNoStore(res);
+  res.setHeader('Content-Type', mime);
+  res.setHeader('Content-Disposition', `attachment; filename="${baseName}.${format}"`);
+  res.setHeader('Content-Length', String(Buffer.byteLength(body, 'utf8')));
+  if (headOnly) { res.status(200).end(); return; }
+  res.status(200).send(body);
+}
+
+/** GET/HEAD /summary — owner-scoped summary of saved bake-off jobs. */
+function handleSummary(pool: Pool, forceHead: boolean): RequestHandler {
+  return guarded('GET /summary', async (req, res) => {
+    setPrivateNoStore(res);
+    const sub = requireSub(req, res);
+    if (!sub) return;
+    const valid = validateStrictQuery(req.query, ['q', 'laneScope'], { laneScope: VALID_LANE_SCOPES });
+    if (!valid.ok) { res.status(400).json({ error: 'invalid_query', detail: valid.detail }); return; }
+    const filtered = filterJobs(await listJobs(pool, sub), valid.values.q || '', valid.values.laneScope || 'all');
+    const payload = { generatedAt: new Date().toISOString(), ...summarizeJobsPortfolio(filtered) };
+    const body = JSON.stringify(payload);
+    if (typeof (res as any)?.setHeader === 'function') {
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Length', String(Buffer.byteLength(body, 'utf8')));
+    }
+    if (forceHead || req.method === 'HEAD') { res.status(200).end(); return; }
+    res.json(payload);
+  });
+}
+
+/** GET/HEAD /jobs/export — export caller-owned saved jobs as formula-safe CSV, JSON, or Markdown. */
+function handleJobsExport(pool: Pool, forceHead: boolean): RequestHandler {
+  return guarded('GET /jobs/export', async (req, res) => {
+    setPrivateNoStore(res);
+    const sub = requireSub(req, res);
+    if (!sub) return;
+    const valid = validateStrictQuery(req.query, ['format', 'q', 'laneScope'], { format: VALID_EXPORT_FORMATS, laneScope: VALID_LANE_SCOPES });
+    if (!valid.ok) { res.status(400).json({ error: 'invalid_query', detail: valid.detail }); return; }
+    const format = (valid.values.format ? valid.values.format.toLowerCase() : 'csv') as BakeOffExportFormat;
+    const q = (valid.values.q || '').slice(0, 120);
+    const laneScope = valid.values.laneScope || 'all';
+    const jobs = filterJobs(await listJobs(pool, sub), q, laneScope);
+    const body = format === 'csv'
+      ? jobsToCsv(jobs)
+      : format === 'md'
+        ? jobsToMarkdown(jobs)
+        : JSON.stringify({
+          generatedAt: new Date().toISOString(),
+          query: q,
+          laneScope,
+          exported: jobs.length,
+          summary: summarizeJobsPortfolio(jobs),
+          jobs: jobs.map(sanitizeExportJob),
+        }, null, 2);
+    sendAttachment(res, format, 'bake-off-jobs', body, forceHead || req.method === 'HEAD');
+  });
+}
+
+/** GET/HEAD /jobs/:id/report/export — export one computed owner-scoped report as CSV, JSON, or Markdown. */
+function handleReportExport(pool: Pool, forceHead: boolean): RequestHandler {
+  return guarded('GET /jobs/:id/report/export', async (req, res) => {
+    setPrivateNoStore(res);
+    const sub = requireSub(req, res);
+    if (!sub) return;
+    const valid = validateStrictQuery(req.query, ['format', 'runId'], { format: VALID_EXPORT_FORMATS });
+    if (!valid.ok) { res.status(400).json({ error: 'invalid_query', detail: valid.detail }); return; }
+    const format = (valid.values.format ? valid.values.format.toLowerCase() : 'csv') as BakeOffExportFormat;
+    const job = await getJob(pool, sub, String(req.params.id));
+    if (!job) { res.status(404).json({ error: 'not found' }); return; }
+    const run = await getRun(pool, sub, job.id, valid.values.runId || null);
+    if (!run) { res.status(409).json({ error: 'no run to export — start a run first' }); return; }
+    const rows = await listResults(pool, sub, run.id, false);
+    const stale = staleRun(job, run);
+    const report = buildReport(rows, { qualityBar: job.qualityBar, monthlyVolume: job.monthlyVolume });
+    const body = format === 'csv'
+      ? reportToCsv(job, run, report, Boolean(stale))
+      : format === 'md'
+        ? reportToMarkdown(job, run, report, Boolean(stale))
+        : JSON.stringify({
+          generatedAt: new Date().toISOString(),
+          job: { id: job.id, name: scrubBakeOffText(job.name), qualityBar: job.qualityBar, monthlyVolume: job.monthlyVolume },
+          run,
+          stale,
+          report,
+        }, null, 2);
+    sendAttachment(res, format, 'bake-off-report', body, forceHead || req.method === 'HEAD');
+  });
+}
+
 /**
  * @description Build the /api/bake-off router.
  *
@@ -322,12 +447,18 @@ export function createBakeOffRoutes(ctx: AppContext): Router {
 
   router.get(['/', '/app'], (_req: Request, res: Response) => res.sendFile(path.join(dir, 'bake-off.html')));
   router.get('/lanes', handleLanes());
+  if (typeof router.head === 'function') router.head('/summary', handleSummary(pool, true));
+  router.get('/summary', handleSummary(pool, false));
   router.get('/jobs', jobs.list);
+  if (typeof router.head === 'function') router.head('/jobs/export', handleJobsExport(pool, true));
+  router.get('/jobs/export', handleJobsExport(pool, false));
   router.post('/jobs', jobs.create);
   router.patch('/jobs/:id', handleUpdate(pool));
   router.delete('/jobs/:id', jobs.remove);
   router.post('/jobs/:id/run', handleRun(ctx, pool));
   router.get('/jobs/:id/report', handleReport(pool));
+  if (typeof router.head === 'function') router.head('/jobs/:id/report/export', handleReportExport(pool, true));
+  router.get('/jobs/:id/report/export', handleReportExport(pool, false));
   router.get('/jobs/:id/runs', history.runs);
   router.get('/runs/:runId/output/:agentId', history.output);
   router.post('/jobs/:id/verdict', handleVerdict(ctx, pool));

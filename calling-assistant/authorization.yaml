@@ -23,6 +23,12 @@ bindings:
     - { id: config-write, method: PUT, path: /config, allOf: [calling.configure] }
     - { id: numbers, method: GET, path: /numbers, allOf: [calling.read] }
     - { id: tasks, method: GET, path: /tasks, allOf: [calling.read] }
+    - { id: reports-summary, method: GET, path: /reports/summary, allOf: [calling.read] }
+    - { id: reports-summary-head, method: HEAD, path: /reports/summary, allOf: [calling.read] }
+    - { id: reports-export-csv, method: GET, path: /reports/export.csv, allOf: [calling.read] }
+    - { id: reports-export-csv-head, method: HEAD, path: /reports/export.csv, allOf: [calling.read] }
+    - { id: reports-export-json, method: GET, path: /reports/export.json, allOf: [calling.read] }
+    - { id: reports-export-json-head, method: HEAD, path: /reports/export.json, allOf: [calling.read] }
     - { id: report, method: GET, path: /tasks/:id, allOf: [calling.read] }
     - { id: start, method: POST, path: /tasks, allOf: [calling.execute] }
     - { id: cancel, method: POST, path: /tasks/:id/cancel, allOf: [calling.execute] }

@@ -462,3 +462,288 @@ cases:
     limits:
       timeoutMs: 15000
     installation: never
+  - id: part-list-search
+    name: Find a part by name inside the kernel's observation bound
+    purpose: 'Cad-list-models read 37 whole parts (113,584 bytes), past the 64 KiB the kernel shows a model of one reply, so the concierge could not find the Santa Claus it had made. Verify GET /models search (a typo still matches), paging (total, nextOffset), refusals, the compact summary row, that the largest summary page fits the bound where the whole list did not, and the part the screen opens after a concierge turn.'
+    level: unit
+    runner: {kind: node-test, scope: package, files: [tests/part-list-search.test.js]}
+    expected: ['sant clause, Santa and claus find Santa Claus first; brakcet 7 finds Bracket 7 before Bracket 17; the start of an id finds that part alone', 'A summary page holds 25 by default with total and nextOffset; the next page continues it', 'limit 0 or 51, a word for a number, a negative offset, a repeated q, an unknown view and a 121-character q are refused', "37 whole parts exceed 64 KiB; 50 summary rows with 200-character names stay inside it", 'After a turn the screen picks a part the turn made or changed, never the open one']
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: {mode: none}
+    limits: {timeoutMs: 15000}
+    installation: never
+  - id: phone-parts
+    name: The phone Parts sheet scrolls and the screen follows the concierge
+    purpose: 'the owner on his phone, 2026-12-18: the Parts sheet grew 2,395 px tall with its top 1,538 px above the screen and did not scroll, so Santa Claus (the newest part) was not visible; the concierge made Santa while Untitled part stayed on the screen. At 412x915 with touch over the real routes, disposable PostgreSQL, the local OCCT engine image and the kernel shared editor.'
+    level: browser
+    runner: {kind: external, scope: package, files: [tests/phone-parts.native.test.mjs]}
+    expected: [The Parts sheet is inside the screen and scrolls with the newest part first and visible, The oldest part is reached by scrolling and opens, A typo finds its part through the summary route and limit 500 is refused, A part made during a concierge turn with the phone concierge sheet up waits and opens when the sheet closes, A turn that scales the open part to 355.6 mm high keeps it open at the next revision]
+    prerequisites: [runner:node, runtime:docker-existing-reviewed-cad-image, service:postgres-disposable-35689, runtime:kernel-shared-ui, runtime:playwright]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Remove only the labelled fixture engine container, temporary artifact directory and unique SQL schema/role; preserve shared services."}
+    limits: {timeoutMs: 300000, maxMemoryMb: 4096}
+    installation: never
+  - id: phone-header-hidden
+    name: Phone 412x915 and desktop 1440x900 header hidden buttons and Export fit
+    purpose: Verify [hidden] hides #cancel-rebuild and #export-model despite display:inline-flex on .ghost/.primary, and open-part Export fits inside 412x915 phone width with zero horizontal overflow.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/phone-header-hidden.test.cjs]}
+    expected:
+      - At 412x915 and 1440x900, #cancel-rebuild and #export-model measure 0x0 when [hidden] is set, with zero horizontal overflow and zero page errors.
+      - With a part open on 412x915 phone, #export-model stays >= 44px tall and fully inside the viewport with zero horizontal overflow.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation: {mode: disposable, cleanup: "Close headless Chromium contexts; all requests intercepted in memory."}
+    limits: {timeoutMs: 60000, maxMemoryMb: 1024}
+    installation: never
+  - id: b2-click-to-place
+    name: Click-to-place raycasting, face normal mapping, and feature parameter pre-fill (B2)
+    purpose: Verify CadStudioGl maps all six outward face normals to axis/face, recovers exact off-center surface hits without corner-snap bias, and pre-fills contract-valid hole/boss/box-cut/cut-plane/text parameters.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/b2-click-to-place.test.js
+    expected:
+      - normalToAxisAndFace maps all six outward normals (+/-X, +/-Y, +/-Z) to matching axis and face names.
+      - raycastPositions with snapTolMm=0 hits off-center top and right face points within 0.001 mm without corner-snapping.
+      - mapPickToFeatureParams pre-fills valid contract parameters for hole, boss, box-cut, cut-plane, and text.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: b2-click-to-place-browser
+    name: Click-to-place WebGL E2E at 1440x900 desktop and 412x915 phone (B2)
+    purpose: Prove in headless Chromium WebGL at 1440x900 and 412x915 that clicking top and right faces on the rendered STL pre-fills x/y/z/axis and places a contract-valid hole within 0.05 mm (one STL tolerance) of the picked 3D point.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/b2-click-to-place-browser.test.cjs
+    expected:
+      - Clicking the rendered top face pre-fills axis=z and x/y/z, and submitting diameter places a hole within 0.05 mm of the picked surface point.
+      - Switching to right view and clicking the +X face pre-fills axis=x with zero console errors, zero page errors, zero horizontal overflow, and >= 44px touch targets.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation: {mode: disposable, cleanup: "Close headless Chromium contexts; all HTTP requests intercepted in memory."}
+    limits: {timeoutMs: 60000, maxMemoryMb: 1024}
+    installation: never
+  - id: part-templates
+    name: Practical part templates and geometric constraint refusals (CAD-05)
+    purpose: Verify mounting-plate, l-bracket, spacer, and enclosure compile through validateBase/validateFeatureList, refuse impossible wall, diameter, spacing, fillet, and chamfer combinations naming the offending field, and serve GET /templates, POST /templates/:templateId/preview, and POST /models from templateId with zero DB writes on invalid parameters.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/part-templates.test.js
+    expected:
+      - All four practical templates compile with defaults and custom parameters passing validateBase and validateFeatureList.
+      - Impossible edge offsets, colliding holes, thin walls, thick floors, and over-large fillets/chamfers fail closed naming the field.
+      - HTTP /templates, /templates/:id/preview, and POST /models with templateId work and refuse invalid constraints cleanly.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: {mode: disposable}
+    limits: {timeoutMs: 30000, maxMemoryMb: 256}
+    installation: never
+  - id: part-templates-browser
+    name: Practical part templates sheet E2E at 1440x900 and 412x915 (CAD-05)
+    purpose: Verify Part menu -> Start from template opens #template-sheet, checks constraints live against compiled buildPartTemplate, reports inline errors on impossible spacer bores, creates an L-Bracket via POST /models, and satisfies >= 44px phone tap targets and >= 16px inputs with zero overflow or runtime errors.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/part-templates-browser.test.cjs
+    expected:
+      - Impossible spacer inner diameter shows an inline refusal naming innerDiameterMm without creating a part.
+      - Valid L-Bracket template creation calls POST /models with templateId l-bracket and opens the built part.
+      - Phone 412x915 template controls measure >= 44px height and >= 16px input font with zero overflow.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation: {mode: disposable, cleanup: "Close headless Chromium contexts; all HTTP requests intercepted in memory."}
+    limits: {timeoutMs: 60000, maxMemoryMb: 1024}
+    installation: never
+  - id: b13-bought-bom
+    name: Bought parts catalog, ISO-10303-21 STEP attachment, and unified printed+bought BOM (B13)
+    purpose: Verify loadBoughtPartsCatalogAsync reads circuit-lab:bought-parts-catalog natively via package.data.read (failing closed on native refusal without sibling fallback) or via sibling disk file, validateStepAttachment enforces ISO-10303-21 STEP files, and BOM HTTP routes add/remove bought rows, store/serve owner-scoped STEP attachments, and compute combined printed+bought mass and cost totals.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/b13-bought-bom.test.js
+    expected:
+      - Native package.data.read resolves circuit-lab bought parts with automatedRetrieval.enabled false and fails closed on refusal.
+      - Valid ISO-10303-21 STEP files attach and download owner-scoped; non-STEP files, bad extensions, and foreign owners are refused.
+      - Combined BOM lists printed and bought rows together and deletes attached STEP files when a bought row is removed.
+    prerequisites: [runner:node-test]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Remove temporary bought-steps directory after each test."}
+    limits: {timeoutMs: 30000, maxMemoryMb: 256}
+    installation: never
+  - id: b13-bought-bom-browser
+    name: Bill of Materials sheet and STEP attachment E2E at 1440x900 and 412x915 (B13)
+    purpose: Verify Part menu -> Bill of materials opens #bom-sheet over real compiled bought-bom Express routes, lists printed and bought rows together, adds 2x 608-2RS bearings, attaches a person-downloaded ISO-10303-21 STEP file, updates combined mass/USD totals, and satisfies >= 44px phone tap targets and >= 16px inputs with zero console errors or overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/b13-bought-bom-browser.test.cjs
+    expected:
+      - Opening #bom-sheet discloses McMaster-Carr automated retrieval is off and displays the printed part row.
+      - Adding 2x 608-2RS bearing updates combined mass to 56.5 g and bought estimate to $4.90; attaching a STEP file shows its filename badge and increments STEP attached count.
+      - Phone 412x915 BOM controls measure >= 44px height and >= 16px input font with zero overflow and zero runtime errors.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close loopback Express server, remove temporary bought-steps storage, and close Chromium."}
+    limits: {timeoutMs: 60000, maxMemoryMb: 1024}
+    installation: never
+  - id: cad04-scan-reference
+    name: Scan-assisted reference modeling, conflict review gate, structured axis resize, and STL/STEP bounds proof (CAD-04)
+    purpose: Verify CAD-01 mm provenance validation, nominal-vs-actual dimension conflict detection (80x40x30 vs 70x40x30), fail-closed 409 review gate, editable parametric part creation alongside preserved immutable scan evidence, structured 80x40x30 mm axis resize, independent binary STL + ISO-10303-21 STEP bounding-box reimport verification within 0.05 mm tolerance, and owner isolation.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/cad04-scan-reference.test.js
+    expected:
+      - Unreviewed 80x40x30 vs 70x40x30 scan conflicts are refused 409 scan_conflict_review_required with zero DB writes; non-mm units are refused 400.
+      - Confirmed creation builds an editable parametric part while preserving immutable nominalMm/actualMeshMm provenance; structured axis resize rebuilds to 80x40x30 mm and passes independent STL and STEP bounding-box reimport checks within 0.05 mm.
+      - Foreign owners are refused 404 on resize and unauthenticated callers receive 401.
+    prerequisites: [runner:node-test]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Remove temporary CAD revision directory after each test."}
+    limits: {timeoutMs: 30000, maxMemoryMb: 256}
+    installation: never
+  - id: cad04-scan-reference-browser
+    name: CAD-04 Reference scan sheet & structured axis resize E2E at 1440x900 and 412x915
+    purpose: Verify Part menu -> Reference scan opens #scan-ref-sheet over compiled scan-reference routes, imports a conflicting CAD-01 scan (80x40x30 nominal vs 70x40x30 actual), disables creation until #scan-ref-review-ack is checked, creates the editable part, applies a structured 80x40x30 mm axis resize, and meets >= 44px phone tap targets and >= 16px inputs with zero errors or overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/cad04-scan-reference-browser.test.cjs
+    expected:
+      - Conflicting CAD-01 scan displays the conflict alert and keeps Create editable part disabled until #scan-ref-review-ack is checked.
+      - Creating and then applying structured resize to 80 x 40 x 30 mm reports rebuilt bounds within tolerance.
+      - Phone 412x915 controls measure >= 44px height and >= 16px input font with zero horizontal overflow and zero console errors.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close loopback Express server, remove temporary CAD directory, and close Chromium."}
+    limits: {timeoutMs: 60000, maxMemoryMb: 1024}
+    installation: never
+  - id: cad09-assemblies-drawings
+    name: Multi-part assemblies, mate constraints, dimensioned drawing SVG, and confirmed release (CAD-09)
+    purpose: Verify two-part assembly evaluation, coincident-face/concentric-axis/clearance-gap mate constraints, pairwise interference detection, revision-pinned assembly BOM, dimensioned and toleranced third-angle SVG drawing with ISO 2768 callouts, confirm-gated release refusal on invalid mates, foreign part refusal, and owner isolation.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/cad09-assemblies-drawings.test.js
+    expected:
+      - Foreign part references return 404; overlapping assemblies report interference and refuse release with 409 assembly_not_ready (428 without confirm).
+      - Valid mated two-part assembly renders third-angle SVG carrying ISO 2768 tolerances, part revisions, BOM, and PASS constraints, and confirmed release writes an immutable release record with SHA-256.
+      - Foreign owners are refused 404 on assembly and drawing endpoints.
+    prerequisites: [runner:node-test]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Remove temporary CAD assembly directory after each test."}
+    limits: {timeoutMs: 30000, maxMemoryMb: 256}
+    installation: never
+  - id: cad09-assemblies-drawings-browser
+    name: CAD-09 Assembly & drawing sheet E2E at 1440x900 and 412x915
+    purpose: Verify Part menu -> Assembly & drawing opens #assembly-sheet over compiled assemblies-drawings routes, adds a second part instance, mates it with a coincident-face constraint, renders the revision-tied dimensioned SVG drawing, releases via confirmed POST /assembly/release, and passes >= 44px phone tap targets and >= 16px inputs with zero errors or overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/cad09-assemblies-drawings-browser.test.cjs
+    expected:
+      - Adding Top Plate at Z=15 and a coincident-face mate produces PASS, 80 x 40 x 30 mm bounds, Ready for release, and visible SVG drawing.
+      - Clicking Release assembly export confirms release tag; phone 412x915 controls measure >= 44px height and >= 16px inputs with zero overflow.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close loopback Express server, remove temporary assembly directory, and close Chromium."}
+    limits: {timeoutMs: 60000, maxMemoryMb: 1024}
+    installation: never
+  - id: cad10-review-analysis
+    name: Candidate comparison, scan deviation, validated structural screening, and revision release (CAD-10)
+    purpose: Verify closed-form Euler-Bernoulli structural screening (exact stress, deflection, safety factor, SHA-256 solver evidence, fullFeaClaimed false), unsupported adapter refusal, scan-reference axis-extent deviation, multi-candidate comparison, failed-analysis release refusal (409), confirm gate (428), immutable release record, ADR-139 specialist workflow compatibility, and owner isolation.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/cad10-review-analysis.test.js
+    expected:
+      - 80x20x10 mm 6061-T6 cantilever under 100 N tip load solves to 24.0 MPa stress, 0.1486 mm deflection, and 11.5 safety factor with SHA-256 evidence digest.
+      - Unsupported analysis adapters fail 400; failed screening blocks release 409; missing confirm returns 428; foreign models return 404.
+      - Specialist workflow compatibility advertises Aero Lab, Ocean Lab, and Embodied strictly via ADR-139 artifacts with directRuntimeImport false.
+    prerequisites: [runner:node-test]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Remove temporary CAD release directory after each test."}
+    limits: {timeoutMs: 30000, maxMemoryMb: 256}
+    installation: never
+  - id: cad10-review-analysis-browser
+    name: CAD-10 Review, analysis & release sheet E2E at 1440x900 and 412x915
+    purpose: Verify Part menu -> Review & analysis opens #review-sheet over compiled review-analysis routes, renders scan deviation and ADR-139 specialist workflow compatibility, compares candidates, runs 6061-T6 structural screening, releases the revision, and meets >= 44px phone tap targets and >= 16px inputs with zero errors or overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/cad10-review-analysis-browser.test.cjs
+    expected:
+      - Review sheet displays scan deviation (1.5 mm), Aero/Ocean/Embodied ADR-139 compatibility, candidate mass delta (-8.6 g), 24 MPa / SF 11.5 screening pass, and rev-2-rel-1 release tag.
+      - Phone 412x915 controls measure >= 44px height and >= 16px inputs with zero overflow and zero console errors.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close loopback Express server, remove temporary release directory, and close Chromium."}
+    limits: {timeoutMs: 60000, maxMemoryMb: 1024}
+    installation: never
+  - id: model-export
+    name: Owner-scoped CAD model portfolio summary, sorting, and formula-safe CSV/JSON exports
+    purpose: Verify strict query allowlists, array-param rejection, deterministic sorting, RFC-4180 formula-safe CSV and owner-free JSON serialization, 401 unauthenticated fail-closed, cross-owner isolation, private no-store + nosniff headers, explicit HEAD empty-body parity, and UI module serving across GET/HEAD /api/cad-studio/models/{summary,export.csv,export.json,:modelId/features/export.csv,:modelId/export.json} and /assets/cad-export-ui.mjs.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/model-export.test.cjs
+    expected:
+      - Unauthenticated callers receive 401, unknown or array query parameters receive 400, and foreign owners receive empty summaries and 404 on model features CSV and model JSON.
+      - Spreadsheet formula prefixes are neutralized, JSON exports omit owner_sub/internal paths and include featuresByType breakdowns, and HEAD requests return empty bodies with matching headers.
+    prerequisites: [runner:node-test, fixture:store-toolchain]
+    sideEffects: none
+    isolation: {mode: none}
+    limits: {timeoutMs: 30000, maxMemoryMb: 256}
+    installation: never
+  - id: model-export-browser
+    name: CAD Studio parts filter, sort, summary, a11y, and native CSV/JSON export E2E at 1440x900 and 412x915
+    purpose: Drive real cad-studio.html, cad-studio.js, cad-export-ui.mjs, and compiled cad-studio-routes.js in headless Chromium verifying state/search filtering, #cadModelSort deterministic DOM reordering, inert XSS/formula titles, native GET/HEAD CSV and JSON downloads, keyboard skip link, global [hidden], >= 44px phone tap targets, >= 16px mobile inputs, and zero horizontal overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/model-export-browser.test.cjs
+    expected:
+      - Parts list filters cleanly by state and search query while native GET CSV attachment URLs stay synchronized and neutralize formula prefixes.
+      - Desktop 1440x900 and phone 412x915 render with zero overflow, >= 44px phone controls, >= 16px mobile inputs, and zero console/page errors.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: fixture-write
+    isolation: {mode: disposable, cleanup: "Close loopback Express server, remove temporary data directory, and close Chromium."}
+    limits: {timeoutMs: 60000, maxMemoryMb: 1024}
+    installation: never

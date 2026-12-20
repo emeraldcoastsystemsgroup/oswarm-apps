@@ -14,7 +14,7 @@ const CATALOG = [
 
 /** An in-memory pool answering the Shopping route SQL; every statement is recorded. */
 function fakePool(seed = {}) {
-  const t = { lists: [...(seed.lists || [])], items: [...(seed.items || [])], history: [], messages: [], conversations: [], feedback: [], prefs: [...(seed.prefs || [])] };
+  const t = { lists: [...(seed.lists || [])], items: [...(seed.items || [])], history: [...(seed.history || [])], profiles: [...(seed.profiles || [])], messages: [], conversations: [], feedback: [], prefs: [...(seed.prefs || [])] };
   const sql = [];
   let n = 0;
   const id = (p) => `${p}-${++n}`;
@@ -33,7 +33,8 @@ function fakePool(seed = {}) {
     [/^UPDATE shop_list_items SET status = 'removed' WHERE item_id = \$1 AND user_sub = \$2/, (p) => rows(t.items.filter((i) => i.item_id === p[0] && i.user_sub === p[1]).map((i) => Object.assign(i, { status: 'removed' })))],
     [/^SELECT \* FROM shop_list_items WHERE list_id = \$1 AND user_sub = \$2 AND status = 'pending'/, (p) => rows(t.items.filter((i) => i.list_id === p[0] && i.user_sub === p[1] && i.status === 'pending'))],
     [/^SELECT product_id, title, quantity, unit_price FROM shop_list_items/, (p) => rows(t.items.filter((i) => i.list_id === p[0] && i.user_sub === p[1] && i.status === 'pending'))],
-    [/^INSERT INTO shop_purchase_history/, (p) => { t.history.push({ user_sub: p[0], order_ref: p[1], items: p[2], total: p[3], handoff_url: p[4] }); return rows([]); }],
+    [/^INSERT INTO shop_purchase_history/, (p) => { t.history.push({ user_sub: p[0], retailer: 'walmart', order_ref: p[1], items: p[2], total: p[3], handoff_url: p[4], created_at: new Date().toISOString() }); return rows([]); }],
+    [/^SELECT order_ref, retailer, items, total, handoff_url, created_at FROM shop_purchase_history/, (p) => rows(t.history.filter((h) => h.user_sub === p[0]).slice().reverse().slice(0, 25))],
     [/^SELECT 1 FROM shop_conversations/, () => rows([])],
     [/^INSERT INTO shop_conversations/, (p) => { const c = { conversation_id: id('conv'), user_sub: p[0] }; t.conversations.push(c); return rows([c]); }],
     [/^INSERT INTO shop_messages/, (p) => { t.messages.push({ conversation_id: p[0], role: /'assistant'/.test(sql[sql.length - 1].text) ? 'assistant' : 'user', content: p[2] }); return rows([]); }],
@@ -41,7 +42,19 @@ function fakePool(seed = {}) {
     [/^SELECT item_key, title, brand, retailer, last_unit_price, buy_count\s+FROM shop_preferences/, () => rows([])],
     [/^SELECT note FROM shop_feedback/, () => rows([])],
     [/^INSERT INTO shop_feedback/, (p) => { t.feedback.push(p[1]); return rows([]); }],
-    [/^SELECT \* FROM shop_profile/, () => rows([])],
+    [/^SELECT \* FROM shop_profile/, (p) => rows(t.profiles.filter((pr) => pr.user_sub === p[0]))],
+    [/^UPDATE shop_profile SET/, (p) => {
+      const pr = t.profiles.find((x) => x.user_sub === p[0]);
+      if (!pr) return rows([]);
+      if (p[3] !== null) pr.dietary = p[3];
+      if (p[8] !== null) pr.budget_monthly = p[8];
+      return rows([pr]);
+    }],
+    [/^INSERT INTO shop_profile/, (p) => {
+      const pr = { user_sub: p[0], display_name: p[1], household_size: p[2], dietary: p[3], brands_love: p[4], brands_avoid: p[5], preferred_retailer: p[6], preferred_store: p[7], budget_monthly: p[8], notes: p[9], onboarded: p[10] };
+      t.profiles.push(pr);
+      return rows([pr]);
+    }],
     [/^SELECT item_key, title, brand, retailer, product_id, last_unit_price, buy_count, updated_at/, (p) => rows(
       t.prefs
         .filter((r) => r && r.user_sub === p[0] && Number(r.buy_count) >= 1)
@@ -89,12 +102,13 @@ function fakeProvider(overrides = {}) {
  * @returns {{ handlers: object, pool: object, provider: object, orchestratorCalls: string[], router: object }}
  */
 function loadRoutes(opts = {}) {
-  const handlers = { get: new Map(), post: new Map(), delete: new Map() };
+  const handlers = { get: new Map(), head: new Map(), post: new Map(), delete: new Map() };
   const pool = opts.pool || fakePool();
   const provider = opts.provider || fakeProvider();
   const orchestratorCalls = [];
   const router = {
     get(p, h) { handlers.get.set(p, h); return this; },
+    head(p, h) { handlers.head.set(p, h); return this; },
     post(p, h) { handlers.post.set(p, h); return this; },
     delete(p, h) { handlers.delete.set(p, h); return this; },
     use() { return this; },
@@ -104,6 +118,7 @@ function loadRoutes(opts = {}) {
     path,
     crypto: { randomUUID: () => 'test-uuid' },
     './cart-totals': require(path.join(PKG, 'routes', 'cart-totals.js')),
+    './shopping-export': require(path.join(PKG, 'routes', 'shopping-export.js')),
     '@/shared/logger': { createChildLogger: () => ({ info() {}, warn() {}, error() {}, debug() {} }) },
     '@/shared/services/database': { buildOwnerRlsPolicyStatements: () => [], runRuntimeSchemaBootstrap: async () => {} },
     '@/shared/middleware/authz': { getTrustedServiceUserSub: () => undefined },
@@ -132,10 +147,13 @@ function loadRoutes(opts = {}) {
 /** A recording response. */
 function fakeRes() {
   return {
-    statusCode: 200, body: undefined,
+    statusCode: 200, headers: {}, body: undefined,
+    setHeader(k, v) { this.headers[String(k).toLowerCase()] = v; },
+    type(v) { this.headers['content-type'] = v; return this; },
     status(c) { this.statusCode = c; return this; },
     json(b) { this.body = b; return this; },
     send(b) { this.body = b; return this; },
+    end() { this.ended = true; return this; },
     sendFile(b) { this.body = b; return this; },
   };
 }

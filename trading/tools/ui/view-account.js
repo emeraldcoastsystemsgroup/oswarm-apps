@@ -81,7 +81,7 @@ async function renderAccountView(token) {
       '<div id="eventPlanCard"></div>' +                                // an event playbook on this account (ADR-136 D6), filled async
       '<div id="ticketHost"></div>' +                                   // the direct-trade ticket lands here (openTicket)
       '<div id="kpis" class="kpis"></div>' +
-      '<div id="positionsHero"><div class="panel">' + spinner('Loading positions…') + '</div></div>' +
+      '<div id="positionsHero"><div class="panel">' + spinner('Loading positions…') + '</div></div><div id="liveRiskCard"></div>' +
       '<div id="planAmendCard"></div>' +                                // open exit plans + the confirm-gated amend (position-plans.js), filled async
       '<div id="mixCard"></div>' +                                      // allocation mix (ADR-136 /exposure), filled async
       '<div id="exitsCard"></div>' +                                    // venue exits + autopilot rules (ADR-136 /exposure), filled async
@@ -119,9 +119,11 @@ async function renderAccountView(token) {
  */
 function kickAccountCards(token, b) {
   renderStrategyLine(token, b);   // #stratLine     <- /lab/apply
+  if (typeof loadLiveRiskCard === 'function') loadLiveRiskCard(token); // #liveRiskCard <- /portfolio/risk (ADR-234)
+  renderExposureCards(token);     // #mixCard + #exitsCard <- /exposure (ADR-136)
+  if (typeof NATIVE_PORTFOLIO !== 'undefined' && NATIVE_PORTFOLIO === true) return;
   loadEventPlanCard(token);       // #eventPlanCard <- /events/plans
   loadLotsCard(token);            // #lotsCard + PINNED_BY_SYMBOL <- /lots (ADR-138)
-  renderExposureCards(token);     // #mixCard + #exitsCard <- /exposure (ADR-136)
   loadDatedCard(token);           // #datedCard     <- /dated (ADR-136 D4)
   loadEarningsRulesCard(token);   // #earningsRulesCard <- /events/rules (ADR-136 D5)
 }

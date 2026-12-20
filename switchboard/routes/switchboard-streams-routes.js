@@ -57,6 +57,7 @@ var __importStar = (this && this.__importStar) || (function () {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ensureStreamSchema = ensureStreamSchema;
 exports.publishPostCore = publishPostCore;
+exports.runDueStreamPosts = runDueStreamPosts;
 exports.startStreamExecutor = startStreamExecutor;
 exports.createStreamsRoutes = createStreamsRoutes;
 const express_1 = require("express");
@@ -66,7 +67,9 @@ const database_1 = require("@/shared/services/database");
 const request_identity_1 = require("@/shared/services/database/request-identity");
 const explicit_write_confirmation_1 = require("@/shared/security/explicit-write-confirmation");
 const switchboard_compose_routes_1 = require("./switchboard-compose-routes");
+const switchboard_publish_policy_1 = require("./switchboard-publish-policy");
 const switchboard_streams_model_1 = require("./switchboard-streams-model");
+const switchboard_streams_export_1 = require("./switchboard-streams-export");
 /** Load-time-only fallback for frameworks predating ctx.appPackageDir (D10). */
 const LOAD_TIME_PACKAGE_DIR = process.env.OSHAL_APP_PACKAGE_DIR || '';
 const logger = (0, logger_1.createChildLogger)({ module: 'switchboard-streams-routes' });
@@ -264,6 +267,21 @@ function buildListQuery(sub, q) {
      FROM oshal_switchboard_stream_posts p WHERE ${conds.join(' AND ')} ORDER BY p.updated_at DESC LIMIT ${limit}`;
     return { sql, vals };
 }
+/** Load mapped filtered posts for the authenticated caller using buildListQuery. */
+async function loadMappedPosts(pool, sub, built) {
+    const rows = (await pool.query(built.sql, built.vals)).rows;
+    const ids = rows.map((r) => r.post_id);
+    const vars = ids.length
+        ? (await pool.query('SELECT * FROM oshal_switchboard_stream_variants WHERE user_sub = $1 AND post_id = ANY($2::uuid[]) ORDER BY platform', [sub, ids])).rows
+        : [];
+    const byPost = new Map();
+    for (const v of vars) {
+        const a = byPost.get(v.post_id) || [];
+        a.push(v);
+        byPost.set(v.post_id, a);
+    }
+    return rows.map((r) => mapPost(r, byPost.get(r.post_id) || [], Number(r.revision_count) || 0));
+}
 /** GET /posts — filtered list + per-state counts (the state rail's data). */
 function registerList(router, ctx) {
     router.get('/posts', async (req, res) => {
@@ -278,22 +296,11 @@ function registerList(router, ctx) {
             return;
         }
         try {
-            const rows = (await ctx.pool.query(built.sql, built.vals)).rows;
-            const ids = rows.map((r) => r.post_id);
-            const vars = ids.length
-                ? (await ctx.pool.query('SELECT * FROM oshal_switchboard_stream_variants WHERE user_sub = $1 AND post_id = ANY($2::uuid[]) ORDER BY platform', [sub, ids])).rows
-                : [];
-            const byPost = new Map();
-            for (const v of vars) {
-                const a = byPost.get(v.post_id) || [];
-                a.push(v);
-                byPost.set(v.post_id, a);
-            }
+            const mapped = await loadMappedPosts(ctx.pool, sub, built);
             const countRows = (await ctx.pool.query('SELECT state, COUNT(*)::int AS n FROM oshal_switchboard_stream_posts WHERE user_sub = $1 GROUP BY state', [sub])).rows;
             const counts = Object.fromEntries(switchboard_streams_model_1.STATES.map((s) => [s, 0]));
             for (const c of countRows)
                 counts[c.state] = c.n;
-            const mapped = rows.map((r) => mapPost(r, byPost.get(r.post_id) || [], Number(r.revision_count) || 0));
             res.json({ posts: mapped, counts, approvals: (0, switchboard_streams_model_1.formatStreamApprovals)(mapped) });
         }
         catch (err) {
@@ -301,6 +308,95 @@ function registerList(router, ctx) {
             res.status(502).json({ error: err.message });
         }
     });
+}
+function setPrivateNoStore(res) {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+}
+function makeSummaryHandler(ctx, forceHead) {
+    return async (req, res) => {
+        setPrivateNoStore(res);
+        const sub = callerSub(req);
+        if (!sub) {
+            res.status(401).json({ error: 'not_authenticated' });
+            return;
+        }
+        const checked = (0, switchboard_streams_export_1.validateStreamsExportQuery)(req.query, false);
+        if (!checked.ok) {
+            res.status(400).json({ error: checked.error });
+            return;
+        }
+        const built = buildListQuery(sub, { ...req.query, limit: '500' });
+        if (built.error) {
+            res.status(400).json({ error: built.error });
+            return;
+        }
+        try {
+            const mapped = await loadMappedPosts(ctx.pool, sub, built);
+            const payload = { generatedAt: new Date().toISOString(), ...(0, switchboard_streams_export_1.summarizeStreamPipeline)(mapped) };
+            const body = JSON.stringify(payload);
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.setHeader('X-Export-Count', String(mapped.length));
+            res.setHeader('Content-Length', String(Buffer.byteLength(body, 'utf8')));
+            if (forceHead || req.method === 'HEAD') {
+                res.status(200).end();
+                return;
+            }
+            res.json(payload);
+        }
+        catch (err) {
+            logger.error({ err }, 'Streams summary failed');
+            res.status(502).json({ error: err.message });
+        }
+    };
+}
+function makeExportHandler(ctx, forceHead) {
+    return async (req, res) => {
+        setPrivateNoStore(res);
+        const sub = callerSub(req);
+        if (!sub) {
+            res.status(401).json({ error: 'not_authenticated' });
+            return;
+        }
+        const checked = (0, switchboard_streams_export_1.validateStreamsExportQuery)(req.query, true);
+        if (!checked.ok) {
+            res.status(400).json({ error: checked.error });
+            return;
+        }
+        const built = buildListQuery(sub, req.query);
+        if (built.error) {
+            res.status(400).json({ error: built.error });
+            return;
+        }
+        try {
+            const mapped = await loadMappedPosts(ctx.pool, sub, built);
+            const body = checked.format === 'csv'
+                ? (0, switchboard_streams_export_1.streamPostsToCsv)(mapped)
+                : JSON.stringify((0, switchboard_streams_export_1.buildStreamPostsJsonExport)(mapped, req.query), null, 2);
+            res.setHeader('Content-Type', checked.format === 'csv' ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8');
+            res.setHeader('Content-Disposition', `attachment; filename="switchboard-streams.${checked.format}"`);
+            res.setHeader('X-Export-Count', String(mapped.length));
+            res.setHeader('Content-Length', String(Buffer.byteLength(body, 'utf8')));
+            if (forceHead || req.method === 'HEAD') {
+                res.status(200).end();
+                return;
+            }
+            res.status(200).send(body);
+        }
+        catch (err) {
+            logger.error({ err }, 'Streams export failed');
+            res.status(502).json({ error: err.message });
+        }
+    };
+}
+/** GET/HEAD /summary + GET/HEAD /posts/export — owner-scoped pipeline metrics and native CSV/JSON exports. */
+function registerSummaryAndExport(router, ctx) {
+    if (typeof router.head === 'function')
+        router.head('/summary', makeSummaryHandler(ctx, true));
+    router.get('/summary', makeSummaryHandler(ctx, false));
+    if (typeof router.head === 'function')
+        router.head('/posts/export', makeExportHandler(ctx, true));
+    router.get('/posts/export', makeExportHandler(ctx, false));
 }
 /** POST /posts — create a draft; a variant row is seeded per requested platform. */
 function registerCreate(router, ctx) {
@@ -733,27 +829,42 @@ function registerImport(router, ctx) {
         }
     });
 }
-// ── Due-post executor ─────────────────────────────────────────────────────────
-// Publishes DUE stream posts via the SAME publishPostCore the route uses. OFF by default —
-// armed by the SAME operator opt-in flag as the calendar executor (SWITCHBOARD_PUBLISH_EXECUTOR),
-// so one switch governs all outward scheduled publishing in this package.
 let executorStarted = false;
-/** Publish every stream post that is due now (trusted-operator background context). */
-async function runDueStreamPosts(ctx) {
+/** Publish every due pre-approved stream post whose deployment switch and owner opt-in are both ON. */
+async function runDueStreamPosts(ctx, env = process.env) {
+    const deploymentArmed = (0, switchboard_publish_policy_1.isDeploymentExecutorArmed)(env);
+    const summary = { deploymentArmed, considered: 0, published: 0, skippedOwnerOptOut: 0, failed: 0 };
+    if (!deploymentArmed)
+        return summary;
     await (0, request_identity_1.runWithSystemIdentity)(async () => {
         const due = (await ctx.pool.query(`SELECT post_id, user_sub FROM oshal_switchboard_stream_posts
        WHERE state = 'scheduled' AND scheduled_at <= now() ORDER BY scheduled_at LIMIT 10`)).rows;
+        summary.considered = due.length;
+        if (!due.length)
+            return;
+        const optedIn = await (0, switchboard_publish_policy_1.readOptedInOwners)(ctx.pool, due.map((p) => p.user_sub));
         for (const p of due) {
+            const gate = (0, switchboard_publish_policy_1.evaluateScheduledPublishGate)({ deploymentArmed, ownerOptIn: optedIn.has(p.user_sub), approved: true });
+            if (!gate.allowed) {
+                summary.skippedOwnerOptOut++;
+                continue;
+            }
             try {
                 const out = await publishPostCore(ctx, p.user_sub, p.post_id);
-                if (out.code !== 200)
+                if (out.code === 200)
+                    summary.published++;
+                else {
+                    summary.failed++;
                     logger.warn({ postId: p.post_id, code: out.code, body: out.body }, 'Due stream post did not publish');
+                }
             }
             catch (err) {
+                summary.failed++;
                 logger.error({ err, postId: p.post_id }, 'Stream executor error');
             }
         }
     });
+    return summary;
 }
 /**
  * @description Start the due-post executor loop (once per process). No-op unless the operator
@@ -764,14 +875,16 @@ async function runDueStreamPosts(ctx) {
 function startStreamExecutor(ctx) {
     if (executorStarted)
         return;
-    if (!['1', 'true', 'yes'].includes((process.env.SWITCHBOARD_PUBLISH_EXECUTOR || '').trim().toLowerCase())) {
+    if (!(0, switchboard_publish_policy_1.isDeploymentExecutorArmed)()) {
         logger.info('Streams due-post executor disabled (set SWITCHBOARD_PUBLISH_EXECUTOR=true to arm)');
         return;
     }
     executorStarted = true;
     const intervalMs = Math.max(30_000, Number(process.env.SWITCHBOARD_PUBLISH_INTERVAL_MS) || 60_000);
     logger.info({ intervalMs }, 'Streams due-post executor armed');
-    setInterval(() => { runDueStreamPosts(ctx).catch((err) => logger.error({ err }, 'Streams executor tick failed')); }, intervalMs);
+    const timer = setInterval(() => { runDueStreamPosts(ctx).catch((err) => logger.error({ err }, 'Streams executor tick failed')); }, intervalMs);
+    if (typeof timer.unref === 'function')
+        timer.unref();
 }
 /**
  * @description Builds the Streams pane router: the CMS surface + posts/variants/revisions
@@ -787,6 +900,7 @@ function createStreamsRoutes(ctx) {
     startStreamExecutor(ctx);
     router.get('/', servePage(assetRoot, 'switchboard-streams.html'));
     registerList(router, ctx);
+    registerSummaryAndExport(router, ctx);
     registerCreate(router, ctx);
     registerDetail(router, ctx);
     registerPatch(router, ctx);

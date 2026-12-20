@@ -538,6 +538,40 @@ bindings:
       method: HEAD
       path: /investigations
       allOf: [app.open]
+    - id: investigations-summary-get
+      method: GET
+      path: /investigations/summary
+      allOf: [app.open]
+    - id: investigations-summary-head
+      method: HEAD
+      path: /investigations/summary
+      allOf: [app.open]
+    - id: investigations-export-csv-get
+      method: GET
+      path: /investigations/export.csv
+      allOf: [app.open]
+    - id: investigations-export-csv-head
+      method: HEAD
+      path: /investigations/export.csv
+      allOf: [app.open]
+    - id: investigations-export-json-get
+      method: GET
+      path: /investigations/export.json
+      allOf: [app.open]
+    - id: investigations-export-json-head
+      method: HEAD
+      path: /investigations/export.json
+      allOf: [app.open]
+    - {id: investigations-export-md-get, method: GET, path: /investigations/export.md, allOf: [app.open]}
+    - {id: investigations-export-md-head, method: HEAD, path: /investigations/export.md, allOf: [app.open]}
+    - id: assets-investigations-export-get
+      method: GET
+      path: /assets/investigations-export.js
+      allOf: [app.open]
+    - id: assets-investigations-export-head
+      method: HEAD
+      path: /assets/investigations-export.js
+      allOf: [app.open]
     - id: investigations-prepare
       method: POST
       path: /investigations

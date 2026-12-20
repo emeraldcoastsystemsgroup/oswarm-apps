@@ -11,7 +11,8 @@
   <script src="/api/futures-research/futures-research.js" defer></script>
 </head>
 <body>
-  <main class="fr-page" id="futuresResearchApp">
+  <a class="skip-link" href="#futuresResearchApp">Skip to main content</a>
+  <main class="fr-page" id="futuresResearchApp" tabindex="-1">
     <header class="fr-head">
       <div class="fr-head-copy">
         <p class="fr-kicker">AI Finance · Walk-Forward Futures Desk</p>
@@ -59,6 +60,43 @@
         <strong class="fr-tile-value" id="frTileForward">—</strong>
         <span class="fr-tile-hint" id="frTileForwardHint">Frozen holdout receipts</span>
       </article>
+    </section>
+
+    <section class="fr-card fr-controls" aria-label="Filter and export research">
+      <div class="fr-controls-row">
+        <label class="fr-field" for="frSearchInput">
+          <span class="fr-field-label">Search</span>
+          <input type="search" id="frSearchInput" class="fr-input" placeholder="Run ID, contract, ticket, or citation…" autocomplete="off" maxlength="80">
+        </label>
+        <label class="fr-field fr-field-status" for="frStatusFilter">
+          <span class="fr-field-label">Queue status</span>
+          <select id="frStatusFilter" class="fr-select">
+            <option value="all">All statuses</option>
+            <option value="open">Open</option>
+            <option value="awaiting_review">Awaiting review</option>
+            <option value="running">Running</option>
+            <option value="completed">Completed</option>
+            <option value="failed">Failed</option>
+          </select>
+        </label>
+        <div class="fr-export-group" aria-label="Export review queue">
+          <a id="frExportCsv" class="fr-btn fr-link-btn" href="/api/futures-research/export?format=csv" download="futures-research-queue.csv">Export CSV</a>
+          <a id="frExportJson" class="fr-btn fr-link-btn" href="/api/futures-research/export?format=json" download="futures-research-queue.json">Export JSON</a>
+        </div>
+      </div>
+      <div class="fr-controls-row fr-roots-row">
+        <div class="fr-chip-group" id="frRootChips" role="group" aria-label="Filter by contract root">
+          <button type="button" class="fr-chip" data-root="" aria-pressed="true">All roots</button>
+          <button type="button" class="fr-chip" data-root="MES" aria-pressed="false">/MES</button>
+          <button type="button" class="fr-chip" data-root="MNQ" aria-pressed="false">/MNQ</button>
+          <button type="button" class="fr-chip" data-root="ES" aria-pressed="false">/ES</button>
+          <button type="button" class="fr-chip" data-root="NQ" aria-pressed="false">/NQ</button>
+          <button type="button" class="fr-chip" data-root="CL" aria-pressed="false">/CL</button>
+          <button type="button" class="fr-chip" data-root="GC" aria-pressed="false">/GC</button>
+        </div>
+        <button type="button" class="fr-btn" id="frClearFiltersBtn" hidden>Clear filters</button>
+      </div>
+      <div class="fr-summary-chips" id="frSummaryChips" role="status" aria-live="polite" aria-label="Filtered research counts"></div>
     </section>
 
     <section class="fr-card" aria-labelledby="frStudiesHeading">

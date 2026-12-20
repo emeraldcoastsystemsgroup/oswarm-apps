@@ -41,6 +41,9 @@ exports.isValidFloridaSsn = isValidFloridaSsn;
 exports.rt6Dates = rt6Dates;
 exports.formRt6 = formRt6;
 exports.rt6InstallmentDates = rt6InstallmentDates;
+exports.buildRt6InstallmentPlan = buildRt6InstallmentPlan;
+exports.rt6MonthlyEmployment = rt6MonthlyEmployment;
+exports.validateRt6FilingRecord = validateRt6FilingRecord;
 /* ── Florida parameters, each with the document it came from ─────────────── */
 /**
  * Taxable wage base — $7,000 per employee per calendar year.
@@ -193,8 +196,15 @@ async function formRt6(pool, sub, company, year, quarter, opts = {}) {
     const lateBlocks = thirtyDayBlocks(lateDays);
     const penaltyCents = lateBlocks * exports.FL_LATE_PENALTY_PER_30_DAYS_CENTS;
     const interestCents = cents(taxDueCents * exports.FL_INTEREST_DAILY_FACTOR_2026 * lateDays);
-    const feeCents = opts.installment ? exports.FL_INSTALLMENT_FEE_CENTS : 0;
+    const installmentAllowed = quarter >= 1 && quarter <= 3;
+    const installment = Boolean(opts.installment);
+    if (installment && !installmentAllowed) {
+        warnings.push('Florida RT-6N permits quarterly installments for Q1, Q2, and Q3 only; Q4 has no installment option and must be paid in full.');
+    }
+    const feeCents = installment && installmentAllowed ? exports.FL_INSTALLMENT_FEE_CENTS : 0;
     const totalCents = taxDueCents + penaltyCents + interestCents + feeCents;
+    const installments = installment && installmentAllowed
+        ? buildRt6InstallmentPlan(year, quarter, taxDueCents, feeCents, penaltyCents, interestCents) : [];
     const invalidSsns = employees.filter((e) => !e.ssnValid).length;
     if (invalidSsns) {
         warnings.push(`${invalidSsns} employee record(s) have a missing or structurally invalid Social Security `
@@ -259,11 +269,15 @@ async function formRt6(pool, sub, company, year, quarter, opts = {}) {
     return {
         form: 'RT-6 (Florida Employer\'s Quarterly Report)',
         period: `${year} Q${quarter} (${from} to ${to})`,
+        year,
+        quarter,
         lines,
         ratePct,
         rateWithinBounds,
         dueDate,
         penaltyAfter,
+        installment,
+        installments,
         employees,
         employeeCount: employees.length,
         mustFileElectronically,
@@ -348,5 +362,67 @@ function rt6InstallmentDates(year, quarter) {
     if (quarter === 3)
         return all.slice(2);
     return [];
+}
+/**
+ * @description Split an RT-6 quarterly tax obligation into equal RT-6N installment payments,
+ * carrying any remainder cent, the $5 installment fee, and any late penalty/interest on the
+ * first installment due with the return so the installment amounts reconcile exactly to Line 9a.
+ */
+function buildRt6InstallmentPlan(year, quarter, taxDueCents, feeCents = 0, penaltyCents = 0, interestCents = 0) {
+    const dates = rt6InstallmentDates(year, quarter);
+    if (!dates.length)
+        return [];
+    const base = Math.floor(Math.max(0, taxDueCents) / dates.length);
+    const rem = Math.max(0, taxDueCents) - base * dates.length;
+    return dates.map((dueDate, idx) => ({
+        number: idx + 1,
+        dueDate,
+        amountCents: base + (idx === 0 ? rem + feeCents + penaltyCents + interestCents : 0),
+        includesFeeCents: idx === 0 ? feeCents : 0,
+    }));
+}
+/**
+ * @description RT-6 Line 1 monthly headcount: distinct employees paid for any non-void paid
+ * payroll period that includes the 12th day of each month in the quarter (RT-6N Line 1).
+ */
+async function rt6MonthlyEmployment(pool, sub, year, quarter) {
+    const startMonth = (Math.min(4, Math.max(1, quarter)) - 1) * 3 + 1;
+    const months = [0, 1, 2].map((offset) => {
+        const m = String(startMonth + offset).padStart(2, '0');
+        return { month: `${year}-${m}`, twelfthDate: `${year}-${m}-12` };
+    });
+    const r = await pool.query(`SELECT
+       COUNT(DISTINCT l.employee_id) FILTER (WHERE r.period_start <= $2 AND r.period_end >= $2) AS m1,
+       COUNT(DISTINCT l.employee_id) FILTER (WHERE r.period_start <= $3 AND r.period_end >= $3) AS m2,
+       COUNT(DISTINCT l.employee_id) FILTER (WHERE r.period_start <= $4 AND r.period_end >= $4) AS m3
+     FROM payroll_run_lines l
+     JOIN payroll_runs r ON r.run_id = l.run_id AND r.user_sub = l.user_sub
+    WHERE l.user_sub = $1 AND r.status = 'paid' AND COALESCE(r.kind, 'regular') <> 'void'`, [sub, months[0].twelfthDate, months[1].twelfthDate, months[2].twelfthDate]);
+    const row = (r.rows[0] || {});
+    return [
+        { ...months[0], count: Number(row.m1 || 0) },
+        { ...months[1], count: Number(row.m2 || 0) },
+        { ...months[2], count: Number(row.m3 || 0) },
+    ];
+}
+/** @description Validate a manual Florida RT-6 filing confirmation before storing in payroll_filings. */
+function validateRt6FilingRecord(body) {
+    const year = Math.trunc(Number(body.year));
+    if (!Number.isInteger(year) || year < 2020 || year > 2099)
+        throw new Error('year must be a four-digit tax year (2020-2099).');
+    const quarter = Math.trunc(Number(body.quarter));
+    if (!Number.isInteger(quarter) || quarter < 1 || quarter > 4)
+        throw new Error('quarter must be 1, 2, 3, or 4.');
+    const confirmationNumber = String(body.confirmationNumber || '').trim();
+    if (!confirmationNumber || confirmationNumber.length > 80)
+        throw new Error('A Florida DOR confirmation number (1-80 characters) is required.');
+    const filedOn = String(body.filedOn || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(filedOn))
+        throw new Error('filedOn must be a YYYY-MM-DD date.');
+    const amountCents = Number(body.amountCents);
+    if (!Number.isInteger(amountCents) || amountCents < 0)
+        throw new Error('amountCents must be a non-negative whole number of cents.');
+    const note = String(body.note || '').trim().slice(0, 300);
+    return { year, quarter, period: `${year}-Q${quarter}`, confirmationNumber, filedOn, amountCents, installment: Boolean(body.installment), note };
 }
 //# sourceMappingURL=payroll-rt6.js.map

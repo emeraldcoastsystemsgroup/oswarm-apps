@@ -7,6 +7,7 @@ exports.DEFAULT_PULL_BOUNDARY = exports.NIGHTLY_MATCH_CONTRACT = exports.NIGHTLY
 exports.nightlyPullBoundary = nightlyPullBoundary;
 exports.nightlyPublicationCycle = nightlyPublicationCycle;
 exports.readNightlyMatchReceipt = readNightlyMatchReceipt;
+exports.nightlyBacklogCarries = nightlyBacklogCarries;
 exports.nightlyMatchDecision = nightlyMatchDecision;
 exports.nightlyMatchVerdict = nightlyMatchVerdict;
 exports.nightlyMatchFailure = nightlyMatchFailure;
@@ -74,8 +75,22 @@ function readNightlyMatchReceipt(userDir) {
     }
 }
 /**
+ * @description Whether a finished settled night left jobs it did not reach and a new cycle has begun since: those jobs
+ * carry to this cycle's night whether or not a new publication arrived.
+ * @param receipt - The caller's receipt.
+ * @param settled - The installation's settled-scoring settings, or null while it is off.
+ * @param boundary - The pull cycle's start.
+ * @param now - Milliseconds.
+ * @returns True when a new night should start on the same corpus.
+ */
+function nightlyBacklogCarries(receipt, settled, boundary = nightlyPullBoundary(), now = Date.now()) {
+    return Boolean(settled) && receipt?.version === 2 && receipt.notReached > 0 && !receipt.continues
+        && nightlyPublicationCycle(Date.parse(receipt.completedAt), boundary) !== nightlyPublicationCycle(now, boundary);
+}
+/**
  * A published corpus is immutable during a native run; the ingest's private working copy is never mounted here.
- * With settled scoring on, a night its last run left unfinished (`continues`) in this same cycle is continued.
+ * With settled scoring on, a night its last run left unfinished (`continues`) in this same cycle is continued, and a
+ * finished night that left jobs not reached carries them to the next cycle's night (nightlyBacklogCarries).
  */
 function nightlyMatchDecision(userDir, corpusDb, settled = null) {
     const stat = fs_1.default.lstatSync(corpusDb);
@@ -88,8 +103,9 @@ function nightlyMatchDecision(userDir, corpusDb, settled = null) {
         ? nightlyPublicationCycle(Number(receipt.corpusVersion.split(':')[0]), boundary) === nightlyPublicationCycle(stat.mtimeMs, boundary)
         : false;
     const reason = receipt?.matchContract !== exports.NIGHTLY_MATCH_CONTRACT ? null
-        : receipt.corpusVersion === corpusVersion ? 'up-to-date'
-            : sameCycle ? 'daily-cooldown' : null;
+        : nightlyBacklogCarries(receipt, settled, boundary) ? null
+            : receipt.corpusVersion === corpusVersion ? 'up-to-date'
+                : sameCycle ? 'daily-cooldown' : null;
     if (settled && reason && receipt?.version === 2 && receipt.continues && sameCycle) {
         const continuation = { prior: receipt };
         return { corpusVersion, receipt, reason: null, continuation };

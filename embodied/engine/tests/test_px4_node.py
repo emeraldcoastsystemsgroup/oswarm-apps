@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import math
 import os
+import re
 import sys
 import threading
 import time
 
 import numpy as np
-import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ENGINE = os.path.dirname(HERE)
@@ -159,18 +159,25 @@ def test_contacts_and_sensing_come_from_the_scene_at_the_reported_pose():
     assert r["contact"] == "island", r
 
 
+def _assert_raises(exc_type: type[BaseException], match: str | None, fn, *args, **kwargs) -> None:
+    try:
+        fn(*args, **kwargs)
+    except exc_type as err:
+        if match is not None and not re.search(match, str(err)):
+            raise AssertionError(f"expected {exc_type.__name__} matching {match!r}, got {err!r}") from err
+        return
+    raise AssertionError(f"expected {exc_type.__name__}")
+
+
 def test_one_vehicle_only():
     sessions, fake = _sessions()
-    with pytest.raises(ValueError, match="cannot_clone"):
-        sessions.handle({"op": "clone", "session": "w2", "from": "w1"})
+    _assert_raises(ValueError, "cannot_clone", sessions.handle, {"op": "clone", "session": "w2", "from": "w1"})
     sp = {"x": 0.6, "y": 0.6, "z": 2.075, "yaw": 0.0}
     sessions.handle({"op": "step", "session": "w1", "setpoint": sp, "phase": "takeoff", "dt": 0.05})
     with open(FIXTURE, encoding="utf-8") as fh:
         mjcf = fh.read()
-    with pytest.raises(ValueError, match="cannot_load"):
-        sessions.handle({"op": "load", "session": "w2", "mjcf": mjcf})
-    with pytest.raises(KeyError):
-        sessions.handle({"op": "step", "session": "w9", "setpoint": sp, "phase": "hover", "dt": 0.05})
+    _assert_raises(ValueError, "cannot_load", sessions.handle, {"op": "load", "session": "w2", "mjcf": mjcf})
+    _assert_raises(KeyError, None, sessions.handle, {"op": "step", "session": "w9", "setpoint": sp, "phase": "hover", "dt": 0.05})
     assert sessions.handle({"op": "drop", "session": "w1"}) == {"dropped": True}
     assert ("land",) in fake.sent and sessions.vehicle is None
     assert sessions.handle({"op": "load", "session": "w2", "mjcf": mjcf})["session"] == "w2", "after a drop the vehicle can take a new world"
@@ -235,3 +242,24 @@ def test_the_pad_frame_comes_from_the_vehicle_at_rest():
         fake.advance(0.05)
     r = sessions.handle({"op": "step", "session": "w1", "setpoint": leg, "phase": "moving", "dt": 0.05})
     assert abs(r["x"] - 1.6) < 0.06 and abs(r["y"] - 0.6) < 0.06 and abs(r["z"] - 1.0) < 0.06 and r["settled"], r
+
+
+if __name__ == "__main__":
+    import traceback
+
+    names = sorted(name for name, val in list(globals().items()) if name.startswith("test_") and callable(val))
+    if not names:
+        print("FAIL: no test_* function was discovered in this module", file=sys.stderr)
+        raise SystemExit(2)
+    failures = 0
+    for name in names:
+        try:
+            globals()[name]()
+        except BaseException:
+            failures += 1
+            print(f"FAIL {name}")
+            traceback.print_exc()
+        else:
+            print(f"PASS {name}")
+    print(f"{len(names) - failures} passed, {failures} failed")
+    raise SystemExit(1 if failures else 0)

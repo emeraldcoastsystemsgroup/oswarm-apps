@@ -70,7 +70,7 @@ test('person-model manifest unhides Ambient Recall tile, declares lastingStorage
   assert.equal(manifest.name, 'person-model');
   assert.equal(manifest.displayName, 'Ambient Recall');
   assert.equal(manifest.status, 'active');
-  assert.equal(manifest.version, '1.2.8');
+  assert.equal(manifest.version, '1.2.11');
   assert.equal(manifest.lastingStorage, true);
   assert.equal(manifest.ui?.static?.[0]?.toolName, 'ambient-recall');
   assert.equal(manifest.ui?.static?.[0]?.iframeUrl, '/api/person-model/app');
@@ -328,4 +328,28 @@ test('PERSON-MODEL-PRIVATE-002 the installation root alone imports the legacy pr
   assert.equal(repeated.status, 200);
   assert.equal(repeated.body.selfProfile.fullName, 'Synthetic legacy owner');
   assert.doesNotMatch(JSON.stringify((await request('two', '/profile-cards')).body), /Synthetic legacy owner|Stale replacement/);
+});
+
+test('412x915: Ambient Recall input (#q) and Recall button (#go) meet 44px phone touch targets with zero overflow', async (t) => {
+  const { app, state } = createAmbientTestApp();
+  const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => {
+    await browser.close();
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(state.dataDir, { recursive: true, force: true });
+  });
+  const context = await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  try {
+    await page.goto(`http://127.0.0.1:${server.address().port}/api/person-model/app`, { waitUntil: 'load' });
+    await page.locator('#go').waitFor({ state: 'visible', timeout: 10000 });
+    for (const sel of ['#q', '#go']) {
+      const box = await page.locator(sel).boundingBox();
+      assert.ok(box && box.height >= 44, `phone ${sel} height >= 44px (got ${box ? Math.round(box.height) : 'null'})`);
+    }
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.ok(overflow <= 0, `no horizontal overflow at 412x915 (overflow=${overflow}px)`);
+  } finally { await context.close(); }
 });

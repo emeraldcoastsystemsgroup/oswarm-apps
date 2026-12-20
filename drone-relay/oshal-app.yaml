@@ -27,7 +27,7 @@ description: >-
   mission that Drone Ops re-validates and a human approves there.
   A designer concierge sizes and explains through the same tools. Simulated;
   nothing here flies.
-version: 0.5.3
+version: 0.5.11
 status: active
 scope: person
 
@@ -197,6 +197,8 @@ tools:
         fleetSize: { type: number, description: "relays available including spares" }
         tipDataKbps: { type: number }
         pathLossExponent: { type: number }
+        legExponents: { type: array, description: "optional per-leg path-loss exponents (1.8..4.0), one per leg of path (length = path.length - 1)" }
+        radiosPerRelay: { type: integer, enum: [1, 2], description: "1 (default, single shared-channel radio) or 2 (dual alternating-channel radios, modeled 0.85 factor unmeasured until B2/B10 hardware bench)" }
         cruiseMps: { type: number }
         recoverMps: { type: number }
         enduranceS: { type: number }
@@ -235,6 +237,8 @@ tools:
         fleetSize: { type: number }
         tipDataKbps: { type: number }
         pathLossExponent: { type: number }
+        legExponents: { type: array, description: "optional per-leg path-loss exponents (1.8..4.0), one per leg of path" }
+        radiosPerRelay: { type: integer, enum: [1, 2], description: "1 (default, single shared-channel radio) or 2 (dual alternating-channel radios, modeled 0.85 factor unmeasured until B2/B10 hardware bench)" }
         enduranceS: { type: number }
         reserveS: { type: number }
         gapPolicy: { type: string }
@@ -264,6 +268,7 @@ tools:
       properties:
         planId: { type: string }
         transport: { type: string }
+        radiosPerRelay: { type: integer, enum: [1, 2], description: "1 (default, single shared-channel radio) or 2 (dual alternating-channel radios, modeled 0.85 factor unmeasured until B2/B10 hardware bench)" }
         spacingFactor: { type: number }
         requiredMarginDb: { type: number }
         fleetSize: { type: number }
@@ -295,6 +300,7 @@ tools:
         durationS: { type: number, description: "10..7200 (default 600)" }
         startDeployed: { type: boolean, description: "true: chain on station at t = 0 (default); false: launch everything from the base" }
         events: { type: array, description: "[{atS, kind: 'fail', drone}] — drone ids from the plan's roster (r1..rN, g1..gK, s1..sM, tip; tip1..tipK on a tree)" }
+        lossModel: { type: object, description: "optional logistic per-hop frame-loss model below the edge: {kind: 'logistic', widthDb: 0.25..20, midpointDb: -10..20, seed: 0..4294967295}; omit for hard-edge deterministic run" }
       required: [planId]
     defaultAuthMode: auto
     requiresApproval: false
@@ -411,10 +417,25 @@ summary:
   itemsPointer: /items
 
 integrations:
+  accepts:
+    - id: plan-corridor
+      contextType: relay-corridor
+      version: 1
+      surface: drone-relay
+      fields:
+        - title
+        - corridor
+        - legExponents
   offers:
     - id: prepare-document
       label: Prepare a design brief
       targetApp: presentations
       targetAction: prepare-brief
       contextType: research-brief
+      version: 1
+    - id: send-fleet-draft
+      label: Draft formation in Drone Ops
+      targetApp: drone
+      targetAction: receive-fleet-draft
+      contextType: fleet-mission-draft
       version: 1

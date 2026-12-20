@@ -1,5 +1,14 @@
 # brand-graphics — Brand Graphics
 
+1.4.10 adds owner-scoped render summary, filtering, and native attachment export:
+- `GET`/`HEAD /api/brand-graphics/render-summary` reports owner-scoped done/failed counts, aspect/style breakdowns, byte totals, and duration totals (`status`, `aspect`, `brandStyle`, `q` filters; `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`).
+- `GET`/`HEAD /api/brand-graphics/render-export?format=csv|json` downloads formula-neutralized RFC-4180 CSV or credential-free JSON attachments (`Content-Disposition: attachment`) bound in `authorization.yaml` under existing `[app.open, legacy.read]` permissions with zero role widening.
+- Recorded work on `tools/review.html` mounts a DOM-only filter/summary/export toolbar (`#renderExportBar`) with `>= 44px` phone controls, zero object URLs, and full `?audience=family` isolation. Proven by `tests/render-export.test.mjs` and `tests/render-export-browser.test.mjs` (`1440x900` & `412x915` Chromium; Test Lab case `render-export`).
+
+1.4.9 closes `MEDIA-BRAND-MOTION-001`:
+- Upgrades the local `ffmpeg` renderer (`src-routes/render-ffmpeg.ts` / `routes/render-ffmpeg.js`) with ease-out kinetic slide-up card entrances, a stepped scene-progress accent bar across storyboard cards (preserving held scene plateaus), and a two-beat opening + closing brand callout motion graphic for single-scene briefs (`scenes: []`).
+- Verified via `tests/render-output-acceptance.mjs --execute` (`state: "pass"`, `firstSceneHeld: true`) and `tests/render-motion-browser.test.mjs` (`1440x900` & `412x915` Chromium render/preview/download workflow with decoded RGB frame verification).
+
 1.4.3 delivers tool parity (`CREATE-TOOL-BRAND-04`, `-05`, `-06`, `-07`):
 - Replaces the legacy `cli` executor on `brand_graphic` with a real `api` executor on `POST /api/brand-graphics/renders` (held for approval) and adds read-only `brand-graphics-job-status` (`GET /api/brand-graphics/renders`). When no local renderer or worker is available, `POST /renders` returns `503 worker_unavailable` and queues nothing.
 - Sends and records every form field — `title`, `sourceLink`, `voiceover`, and `music` (`none`, `clean-pulse`, `warm-ambient`, `broadcast-sting`) — on screen and in `brand_graphic`.

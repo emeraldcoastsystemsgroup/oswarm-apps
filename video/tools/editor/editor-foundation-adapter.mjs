@@ -7,7 +7,8 @@ export function videoProperties(document,selection){
  if(!selection)return[];
  if(['titles','captions'].includes(selection.kind)){
   const text=document[selection.kind]?.find(item=>item.id===selection.id);if(!text)return[];
-  return [{key:'text',label:'Text',type:'textarea',value:text.text,group:'Text'},number('start','Start',text.start,0,1799),number('end','End',text.end,1,1800),choice('position','Position',text.position,['top','center','bottom']),choice('size','Size',text.size,['small','medium','large'])];
+  const hasBg=Boolean(text.background&&text.background!=='none');
+  return [{key:'text',label:'Text',type:'textarea',value:text.text,group:'Text'},number('start','Start',text.start,0,1799),number('end','End',text.end,1,1800),choice('position','Position',text.position,['top','center','bottom']),choice('size','Size',text.size,['small','medium','large']),choice('font','Font',text.font??'sans',['sans','serif','mono']),{key:'color',label:'Text colour',type:'color',value:text.color??'#ffffff',group:'Text'},{key:'backgroundEnabled',label:'Background box',type:'checkbox',value:hasBg,group:'Text'},{key:'backgroundColor',label:'Background colour',type:'color',value:hasBg?text.background:'#000000',group:'Text',disabled:!hasBg}];
  }
  if(document.version===1){const clip=document.segments.find(item=>item.id===selection.id);if(!clip)return[];return[number('in','Source in',clip.in,0,document.sources[clip.source].frames-1),number('out','Source out',clip.out,1,document.sources[clip.source].frames),number('volume','Volume',clip.volume,0,200,'Audio'),number('speed','Speed',clip.speed??100,25,400,'Audio')];}
  const track=document.tracks.find(track=>track.clips.some(clip=>clip.id===selection.id)),clip=track?.clips.find(item=>item.id===selection.id);if(!clip)return[];
@@ -17,7 +18,10 @@ export function videoProperties(document,selection){
 }
 export function editVideoProperty(document,selection,key,value){
  const field=videoProperties(document,selection).find(field=>field.key===key);if(!field||field.disabled)throw new Error('Select an editable clip or title.');
- if(['titles','captions'].includes(selection.kind))return document.version===1?timeline.updateTitle(document,selection.id,{[key]:value}):applyMultitrack(document,{type:'updateText',track:selection.kind,id:selection.id,patch:{[key]:value}});
+ if(['titles','captions'].includes(selection.kind)){
+  const patch=key==='backgroundEnabled'?{background:value?'#000000':'none'}:key==='backgroundColor'?{background:value}:{[key]:value};
+  return document.version===1?timeline.updateTitle(document,selection.id,patch):applyMultitrack(document,{type:'updateText',track:selection.kind,id:selection.id,patch});
+ }
  if(document.version===2)return applyMultitrack(document,{type:'clip',id:selection.id,patch:{[key]:value}});
  const own=document.segments.find(item=>item.id===selection.id);return key==='volume'?timeline.setSegmentVolume(document,own.id,value):key==='speed'?timeline.patchSegment(document,own.id,{speed:value}):timeline.trimSegment(document,own.id,{in:own.in,out:own.out,[key]:value});
 }
@@ -167,7 +171,7 @@ export async function bindVideoFoundation(adapter){
  const audioRow=legacy.querySelector('#bedSource')?.closest('.row'),musicHeading=[...legacy.querySelectorAll('h2')].find(node=>node.textContent==='Music');
  function mainTools(){const more=tool('More','⋯',()=>moreTools(more));return[
   tool('Add','+',async()=>{void adapter.loadUploadedMedia?.();return sheet('Add media',[media],await vidsClip.extraNodes());}),
-  tool('Text','T',()=>sheet('Text',[$('titlesHeading'),$('titleForm'),$('titles')],[rp.buildAutoCaptionsNode()])),
+  tool('Text','T',()=>sheet('Text',[$('titlesHeading'),$('titleForm'),$('cancelTitleEdit'),$('titles')],[rp.buildAutoCaptionsNode()])),
   tool('Audio','♪',()=>sheet('Audio',[musicHeading,audioRow],[rp.buildAudioActionsNode()])),
   conciergeTool(),tool('Stickers','☺',()=>rp.openStickersSheet()),tool('Filters','◐',()=>rp.openLooksSheet('global')),more];}
  function clipTools(isVideoClip=true){const more=tool('More','⋯',()=>moreTools(more)),version2=adapter.doc().version===2;return[
@@ -200,7 +204,7 @@ export async function bindVideoFoundation(adapter){
  }
  exportButton.onclick=act(()=>openExport());
  projectMenu.onclick=act(()=>{const s=adapter.state;return menu('Project',[{label:'New project',run:()=>rp.openNewProjectSheet(),disabled:$('newProject').disabled},{label:'Aspect ratio…',run:()=>rp.openAspectRatioSheet(),disabled:!adapter.editable()},{label:'Open…',run:()=>openProjects(),disabledFrom:$('projectList')},{label:'Version history…',run:()=>rp.openRevisionsSheet(),disabled:!s.projectId||!adapter.permissions().read},{label:'Duplicate',run:()=>$('saveAsNew').click(),disabled:$('saveAsNew').disabled},'-',{label:'Delete project',danger:true,run:()=>confirmDelete(),disabled:$('deleteProject').disabled||!s.projectId}],projectMenu);});
- function openProjects(){const list=make('div','ds-menu-list');for(const option of [...$('projectList').options].filter(option=>option.value)){const entry=make('button','ds-menu-row',option.textContent);entry.type='button';entry.onclick=act(async()=>{await layers.close(layers.top());$('projectList').value=option.value;$('projectList').dispatchEvent(new Event('change'));});list.append(entry);}return sheet('Your projects',[],[list]);}
+ function openProjects(){const body=rp.buildProjectCatalogNode($('projectList'),async id=>{await layers.close(layers.top());$('projectList').value=id;$('projectList').dispatchEvent(new Event('change'));});return sheet('Your projects',[],[body]);}
  function confirmDelete(){const layer=layers.create('Delete this project?','ds-sheet ds-confirm'),text=make('p','',`Delete "${adapter.doc().name}" and its exports? This cannot be undone.`),actionsRow=make('div','ds-confirm-actions'),cancel=make('button','ds-layer-done','Cancel'),remove=make('button','ds-danger-fill','Delete project');
   cancel.type=remove.type='button';remove.dataset.dsDestructive='';cancel.onclick=()=>void layers.close(layer.dialog);remove.onclick=act(async()=>{await layers.close(layer.dialog);adapter.confirmNext();$('deleteProject').click();});actionsRow.append(cancel,remove);layer.body.append(text,actionsRow);return layers.open(layer);}
  const selectText=(kind,id)=>{adapter.selectText(kind,id);foundation.refresh();assistant.refresh();if(wide())foundation.showPanel('properties');else void sheet('Adjust',[root.querySelector('.ef-inspector')]);};

@@ -2,6 +2,7 @@
 'use strict';
 const $=id=>document.getElementById(id),API='/api/career-hunter';
 const STAGE={application:'at the application',assessment:'after the assessment',interview:'after an interview'};
+const STATUS_LABEL={applied:'Applied',interview:'Interviewing',offer:'Offer',rejected:'Closed'};
 const OUTCOME={acknowledged:'Confirmation',rejected:'Not moving forward',interview:'Interview',assessment:'Assessment',offer:'Offer','on-hold':'On hold',reply:'Reply'};
 let data=null;
 /** How an application was sent, in words: the source codes Career records. */
@@ -51,10 +52,64 @@ function table(parent,title,rows){
   const b=el('tbody','',t);
   for(const r of rows.slice(0,12)){const tr=el('tr','',b);el('td',title==='By source'?SOURCE[r.name]||r.name:r.name,tr);el('td',String(r.applied),tr,'n');el('td',r.rates.confirmed+'%',tr,'n');el('td',r.rates.responded+'%',tr,'n');el('td',r.rates.interview+'%',tr,'n');}
 }
+function ledgerFilters(){
+  return {
+    q:($('ledgerQuery')?.value||'').trim(),
+    status:($('ledgerStatus')?.value||'').trim().toLowerCase(),
+    confirm:($('ledgerConfirm')?.value||'').trim().toLowerCase(),
+  };
+}
+function syncExportLinks(f){
+  const build=(fmt)=>{
+    const p=new URLSearchParams({format:fmt});
+    if(f.q)p.set('q',f.q);if(f.status)p.set('status',f.status);if(f.confirm)p.set('confirm',f.confirm);
+    return API+'/applications/lifecycle/export?'+p.toString();
+  };
+  if($('exportCsvLink'))$('exportCsvLink').href=build('csv');
+  if($('exportJsonLink'))$('exportJsonLink').href=build('json');
+}
+function filteredLedgerRows(f){
+  const entries=Object.entries(data?.applications||{});
+  const q=f.q.toLowerCase();
+  return entries.map(([id,a])=>({id:Number(id),...a})).filter(a=>{
+    if(f.status&&a.status!==f.status)return false;
+    if(f.confirm&&a.confirmState!==f.confirm)return false;
+    if(!q)return true;
+    return [a.title,a.company,a.site,a.status,a.confirmState,a.outcome?.kind,a.outcome?.subject,a.confirmation?.subject,a.closed?.reason]
+      .filter(Boolean).join(' ').toLowerCase().includes(q);
+  }).sort((a,b)=>String(b.submittedAt||'').localeCompare(String(a.submittedAt||''))||b.id-a.id);
+}
+function confirmLabel(a){
+  if(a.confirmState==='confirmed')return Number.isFinite(a.confirmation?.delayMin)?'Confirmed · '+a.confirmation.delayMin+' min':'Confirmed';
+  return a.confirmState==='missing'?'No confirmation seen':'Waiting';
+}
+function renderLedger(){
+  const body=$('ledgerBody');if(!body)return;
+  const f=ledgerFilters();syncExportLinks(f);
+  const allCount=Object.keys(data?.applications||{}).length;
+  const rows=filteredLedgerRows(f);
+  if($('ledgerSummary'))$('ledgerSummary').textContent=allCount?'Showing '+rows.length+' of '+allCount+' tracked applications.':'No tracked applications yet.';
+  body.replaceChildren();
+  if(!rows.length){
+    const tr=el('tr','',body),td=el('td',allCount?'No applications match these filters.':'No tracked applications yet.',tr,'muted');
+    td.colSpan=6;return;
+  }
+  for(const a of rows.slice(0,250)){
+    const tr=el('tr','',body),roleCell=el('td','',tr);
+    const link=el('a',a.title||'Application '+a.id,roleCell,'app-link');link.href=API+'/board-native?application='+a.id;
+    if(a.company)el('div',a.company,roleCell,'muted');
+    el('td','',tr).appendChild(el('span',STATUS_LABEL[a.status]||a.status||'',null,'badge'));
+    el('td','',tr).appendChild(el('span',confirmLabel(a),null,a.confirmState==='missing'?'badge warn':'badge'));
+    el('td',a.outcome?((OUTCOME[a.outcome.kind]||a.outcome.kind)+(a.outcome.stage&&STAGE[a.outcome.stage]?' '+STAGE[a.outcome.stage]:'')):'—',tr);
+    el('td',when(a.submittedAt)||'—',tr);
+    el('td',a.site||'—',tr);
+  }
+}
 function render(){
   const m=data.metrics;
-  if(!m){$('state').textContent='No applications yet.';return;}
+  if(!m){$('state').textContent='No applications yet.';renderLedger();return;}
   funnel(m);
+  renderLedger();
   const review=$('review');review.replaceChildren();
   if(!data.review.length)el('li','Nothing to review.',review,'muted');for(const item of data.review.slice(0,100))reviewItem(review,item);
   const arch=$('archived');arch.replaceChildren();
@@ -88,6 +143,15 @@ $('backfill').onclick=async()=>{
   }catch(e){$('error').textContent=e.message;}
   finally{b.disabled=false;}
 };
+if($('ledgerQuery'))$('ledgerQuery').addEventListener('input',renderLedger);
+if($('ledgerStatus'))$('ledgerStatus').addEventListener('change',renderLedger);
+if($('ledgerConfirm'))$('ledgerConfirm').addEventListener('change',renderLedger);
+if($('ledgerClear'))$('ledgerClear').onclick=()=>{
+  if($('ledgerQuery'))$('ledgerQuery').value='';
+  if($('ledgerStatus'))$('ledgerStatus').value='';
+  if($('ledgerConfirm'))$('ledgerConfirm').value='';
+  renderLedger();
+};
 load().catch(e=>{$('error').textContent=e.message;});
-window.CareerApplicationsTracking={render};
+window.CareerApplicationsTracking={render,renderLedger};
 })();

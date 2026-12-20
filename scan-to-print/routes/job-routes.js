@@ -20,18 +20,18 @@ const silhouette_1 = require("./engine/raster/silhouette");
 const face_marker_1 = require("./engine/raster/face-marker");
 const fiducial_1 = require("./engine/raster/fiducial");
 const views_1 = require("./engine/grid/views");
+const exchange_routes_1 = require("./exchange-routes");
 const point_cloud_1 = require("./engine/grid/point-cloud");
 const pipeline_1 = require("./engine/pipeline");
 const print_checks_1 = require("./engine/grid/print-checks");
+const depth_reproject_1 = require("./engine/grid/depth-reproject");
 const depth_decode_1 = require("./engine/grid/depth-decode");
 const frame_suggest_1 = require("./engine/grid/frame-suggest");
 const job_outputs_1 = require("./job-outputs");
 const calibration_editor_1 = require("./calibration-editor");
 const contour_export_1 = require("./engine/drawing/contour-export");
-const parse_stl_1 = require("./engine/geometry/parse-stl");
-const export_glb_1 = require("./engine/geometry/export-glb");
-const export_usdz_1 = require("./engine/geometry/export-usdz");
 const artifact_budget_1 = require("./artifact-budget");
+const job_export_1 = require("./job-export");
 const logger = (0, logger_1.createChildLogger)({ module: 'scan-to-print-job-routes' });
 /** @description Upload and count ceilings the surface pre-validates against. */
 exports.UPLOAD_LIMITS = Object.freeze({
@@ -747,56 +747,30 @@ function registerPointCloud(router, deps) {
 /** @description Register artifacts routes with their existing owner and response contracts. */
 function registerArtifacts(router, deps) {
     router.get('/jobs/:jobId/artifacts/:key', (0, job_outputs_1.withCurrentJob)(deps, (req, res) => {
-        const job = req.scanJob;
-        const rawKey = req.params.key;
-        const baseName = job.title.replace(/[^A-Za-z0-9_.-]+/g, '_').slice(0, 60) || 'part';
-        if (rawKey === 'glb' || rawKey === 'usdz') {
-            if (!(0, job_outputs_1.requireCurrentOutput)(job, res, false))
-                return;
-            const stlFile = (0, data_dir_1.artifactPath)((0, data_dir_1.jobDir)(deps.dataRoot, req.scanSub, job.job_id), 'stl');
-            if (!node_fs_1.default.existsSync(stlFile)) {
-                res.status(404).json({ error: 'artifact_not_found' });
-                return;
-            }
-            const mesh = (0, parse_stl_1.fromStl)(new Uint8Array(node_fs_1.default.readFileSync(stlFile)));
-            const payload = rawKey === 'glb' ? Buffer.from((0, export_glb_1.toGlb)(mesh, { name: baseName })) : Buffer.from((0, export_usdz_1.toUsdz)(mesh, baseName));
-            if (payload.byteLength > artifact_budget_1.DOWNLOAD_LIMIT_BYTES) {
-                res.status(422).json({ error: 'artifact_too_large', message: `The ${rawKey.toUpperCase()} export exceeds the single-download limit; crop or reconstruct at a lower resolution.` });
-                return;
-            }
-            res.setHeader('Cache-Control', 'private, no-store');
-            if (req.query.download !== undefined || rawKey === 'usdz') {
-                res.setHeader('Content-Disposition', `${req.query.download !== undefined ? 'attachment' : 'inline'}; filename="${baseName}.${rawKey}"`);
-            }
-            res.type(rawKey === 'glb' ? 'model/gltf-binary' : 'model/vnd.usdz+zip').send(payload);
-            return;
-        }
-        const key = rawKey;
-        if (!(key in data_dir_1.ARTIFACT_FILES)) {
-            res.status(400).json({ error: 'unknown_artifact', keys: [...Object.keys(data_dir_1.ARTIFACT_FILES), 'glb', 'usdz'] });
-            return;
-        }
-        if (!(0, job_outputs_1.requireCurrentOutput)(job, res, key === 'gcode'))
-            return;
-        const file = (0, data_dir_1.artifactPath)((0, data_dir_1.jobDir)(deps.dataRoot, req.scanSub, job.job_id), key);
-        if (!node_fs_1.default.existsSync(file)) {
-            res.status(404).json({ error: 'artifact_not_found' });
-            return;
-        }
-        const types = { stl: 'model/stl', obj: 'text/plain', svg: 'image/svg+xml', report: 'application/json', gcode: 'text/plain', contours: 'application/json' };
-        res.setHeader('Cache-Control', 'private, no-store');
-        if (req.query.download !== undefined)
-            res.setHeader('Content-Disposition', `attachment; filename="${baseName}.${key === 'report' || key === 'contours' ? 'json' : key}"`);
-        res.type(types[key]).send((0, artifact_budget_1.downloadBytes)(key, node_fs_1.default.readFileSync(file)));
+        (0, exchange_routes_1.sendJobArtifact)(res, deps.dataRoot, req.scanSub, req.scanJob, String(req.params.key ?? ''), req.query);
     }, 'read'));
 }
-/** @description Decode an uploaded range image per its declared format into a map in the world frame. */
+/** @description Decode an uploaded range image (orthographic or perspective) into a canonical orthographic DepthMap. */
 async function decodeDepthUpload(bytes, body) {
-    if (body.format === 'png16') {
-        const png = await (0, image_ingest_1.decodePng16)(bytes);
-        return (0, depth_decode_1.depthMapFromUint16)(png.values, (0, depth_decode_1.parseDepthHeader)(body, { width: png.width, height: png.height }));
+    const projection = body.projection === undefined || body.projection === '' ? 'orthographic' : String(body.projection).trim();
+    if (projection === 'orthographic') {
+        if (body.format === 'png16') {
+            const png = await (0, image_ingest_1.decodePng16)(bytes);
+            return { map: (0, depth_decode_1.depthMapFromUint16)(png.values, (0, depth_decode_1.parseDepthHeader)(body, { width: png.width, height: png.height })), reprojection: null };
+        }
+        return { map: (0, depth_decode_1.depthMapFromFloat32)(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength), (0, depth_decode_1.parseDepthHeader)(body)), reprojection: null };
     }
-    return (0, depth_decode_1.depthMapFromFloat32)(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength), (0, depth_decode_1.parseDepthHeader)(body));
+    if (projection !== 'perspective')
+        throw new RangeError(`Depth header field projection must be one of ${depth_decode_1.DEPTH_UPLOAD_LIMITS.projections.join(', ')}`);
+    const png = body.format === 'png16' ? await (0, image_ingest_1.decodePng16)(bytes) : null;
+    const header = (0, depth_decode_1.parsePerspectiveDepthHeader)(body, png ? { width: png.width, height: png.height } : undefined);
+    const image = png
+        ? (0, depth_decode_1.perspectiveImageFromUint16)(png.values, header)
+        : (0, depth_decode_1.perspectiveImageFromFloat32)(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength), header);
+    const { map, stats } = (0, depth_reproject_1.reprojectToCanonicalView)(image, header.target);
+    if (stats.landed === 0)
+        throw new RangeError('Perspective depth re-projection landed zero samples inside the target map (check camera pose, intrinsics, and maxLeanDeg)');
+    return { map, reprojection: { depthKind: header.depthKind, maxLeanDeg: header.target.maxLeanDeg ?? depth_reproject_1.REPROJECTION_LIMITS.maxLeanDeg.default, stats } };
 }
 /** @description Register the depth route: one range image refines the job's current photo hull. */
 function registerDepth(router, deps) {
@@ -812,7 +786,7 @@ function registerDepth(router, deps) {
         try {
             await (0, job_outputs_1.retireOutput)(deps, sub, job);
             const body = (req.body ?? {});
-            const map = await decodeDepthUpload(node_fs_1.default.readFileSync(file.path), body);
+            const { map, reprojection } = await decodeDepthUpload(node_fs_1.default.readFileSync(file.path), body);
             const settings = await persistBuildSettings(deps, sub, job, body);
             const silhouettes = await loadSilhouettes(dir, await (0, job_store_1.listImages)(deps.pool, sub, job.job_id), settings.fiducialMm);
             if (silhouettes.length === 0) {
@@ -822,7 +796,7 @@ function registerDepth(router, deps) {
             const started = Date.now();
             const result = (0, pipeline_1.reconstructHullWithDepth)(silhouettes, resolveKnownForBuild(job.known_dimensions, silhouettes), [map], pipelineOptions(settings, job.title));
             const updated = await saveResult(deps, sub, job, dir, result, job.source_kind === 'video' ? 'video' : 'photos');
-            res.json({ job: updated, report: result.report, durationMs: Date.now() - started });
+            res.json({ job: updated, report: result.report, durationMs: Date.now() - started, ...(reprojection ? { reprojection } : {}) });
         }
         catch (error) {
             const message = error instanceof Error ? error.message : String(error);
@@ -896,6 +870,7 @@ function createJobRoutes(deps) {
     const router = (0, express_1.Router)();
     registerGuards(router, deps);
     registerCollection(router, deps);
+    (0, job_export_1.registerJobSummaryAndExport)(router, deps.pool);
     registerDetail(router, deps);
     registerPhotos(router, deps);
     registerVideo(router, deps);

@@ -10,7 +10,8 @@
   <link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
 </head>
 <body>
-  <div class="wrap">
+  <a class="skip-link" href="#pm-main">Skip to main content</a>
+  <div class="wrap" id="pm-main" tabindex="-1">
     <h1>Ambient Recall</h1>
     <p class="sub">
       Ask what someone said, review your continuously learned personal profile, and browse eavesdrop
@@ -88,11 +89,23 @@
             Automatically synthesized from your ambient voice diarization, transcript topics, and open commitments.
           </p>
         </div>
-        <div class="row">
+        <div class="row cards-filter-row">
           <input id="cards-filter" type="text" autocomplete="off" placeholder="Filter business cards by name, topic, or role..." />
+          <select id="cards-relationship" aria-label="Filter business cards by relationship">
+            <option value="all">All relationships</option>
+          </select>
+          <select id="cards-commitments" aria-label="Filter business cards by open commitments">
+            <option value="all">All cards</option>
+            <option value="open">With open commitments</option>
+          </select>
+          <button id="cards-clear-filters" type="button" class="btn ghost small" hidden>Clear filters</button>
+          <a id="cards-export-csv" class="btn ghost small" href="/api/person-model/profile-cards/export.csv">CSV</a>
+          <a id="cards-export-json" class="btn ghost small" href="/api/person-model/profile-cards/export.json">JSON</a>
+          <a id="cards-export-md" class="btn ghost small" href="/api/person-model/profile-cards/export.md">Markdown</a>
           <button id="new-card-toggle" type="button" class="btn small">+ Business Card</button>
         </div>
       </div>
+      <div id="cards-summary-chips" class="cards-summary-chips" role="status" aria-live="polite" aria-label="Business cards summary"></div>
 
       <form id="upsert-card-form" class="inline-editor" hidden>
         <h3 id="upsert-card-title">Add or Update Eavesdrop Business Card</h3>

@@ -8,13 +8,20 @@ import type { AppContext } from '@/app/composition/app-context';
 import { ModelError } from './phase-model';
 import { CAPS, SET_FILES, partId, validatePartMeta, validateReason, validateSent, validateSetInput } from './print-set-model';
 import { addPart, beginSet, finishSet, listing, markUnprintable, readManifest, recordSent, servedFiles, setDir } from './print-set-store';
-import type { ProjectRow } from './project-store';
+import { listProjects, type ProjectRow } from './project-store';
 
 const logger = createChildLogger({ module: 'design-studio-print-set' });
 type Pool = AppContext['pool'];
 /** @description What the print-set routes need from the mount: the owner-scoped project load and the data root. */
-export interface PrintSetDeps { pool: Pool; dataRoot: string; withProject: (pool: Pool, req: Request, res: Response) => Promise<{ sub: string; project: ProjectRow } | null> }
+export interface PrintSetDeps {
+  pool: Pool;
+  dataRoot: string;
+  callerSub: (req: Request) => string | null;
+  withProject: (pool: Pool, req: Request, res: Response) => Promise<{ sub: string; project: ProjectRow } | null>;
+}
 type Upload = Request & { file?: Express.Multer.File };
+const ARTIFACT_PAGE_SIZE = 60;
+const ARTIFACT_CURSOR_RE = /^\d{1,7}$/;
 const TYPES: Readonly<Record<string, string>> = Object.freeze({ '.stl': 'model/stl', '.md': 'text/markdown; charset=utf-8', '.csv': 'text/csv; charset=utf-8', '.json': 'application/json; charset=utf-8' });
 
 /** Answer a ModelError with its status; anything else is this package's 500. */
@@ -128,6 +135,51 @@ function registerFile(router: Router, deps: PrintSetDeps): void {
   });
 }
 
+/** @description Collect caller-owned finished print-set STLs for ADR-139 artifact exchange (BACKLOG B7). */
+function collectPrintSetArtifacts(dataRoot: string, sub: string, projects: ProjectRow[]): Array<Record<string, unknown>> {
+  const items: Array<Record<string, unknown>> = [];
+  for (const project of projects) {
+    const dir = setDir(dataRoot, sub, project.id);
+    const done = readManifest(dir);
+    if (!done) continue;
+    const slug = project.name.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'product';
+    const files = Array.isArray(done.manifest.files) ? done.manifest.files : [];
+    for (const raw of files) {
+      if (!raw || typeof raw !== 'object') continue;
+      const f = raw as { kind?: unknown; file?: unknown; bytes?: unknown; sha256?: unknown };
+      if (f.kind !== 'stl' || typeof f.file !== 'string' || !fs.existsSync(path.join(dir, f.file))) continue;
+      items.push({
+        name: `${slug}-${f.file}`,
+        type: 'model/stl',
+        source: `/api/design-studio/projects/${encodeURIComponent(project.id)}/print-set/${encodeURIComponent(f.file)}`,
+        size: typeof f.bytes === 'number' ? f.bytes : undefined,
+        projectId: project.id,
+        file: f.file,
+        sha256: typeof f.sha256 === 'string' ? f.sha256 : undefined,
+      });
+    }
+  }
+  return items;
+}
+
+/** @description ADR-139 artifact-exchange source listing (`GET /artifacts`) for finished print-set STLs. */
+function registerArtifacts(router: Router, deps: PrintSetDeps): void {
+  router.get('/artifacts', async (req, res) => {
+    const sub = deps.callerSub(req);
+    if (!sub) { res.status(401).json({ error: 'unauthenticated' }); return; }
+    const rawCursor = req.query.cursor === undefined ? '0' : String(req.query.cursor);
+    if (!ARTIFACT_CURSOR_RE.test(rawCursor)) { res.status(400).json({ error: 'invalid_cursor', message: 'cursor must be a non-negative integer offset.' }); return; }
+    const offset = Number(rawCursor);
+    try {
+      const all = collectPrintSetArtifacts(deps.dataRoot, sub, await listProjects(deps.pool, sub));
+      const items = all.slice(offset, offset + ARTIFACT_PAGE_SIZE);
+      const nextCursor = offset + ARTIFACT_PAGE_SIZE < all.length ? String(offset + ARTIFACT_PAGE_SIZE) : null;
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({ items, folders: [], nextCursor });
+    } catch (error) { refuse(res, error, 'list artifacts'); }
+  });
+}
+
 /**
  * @description Mount the print-set routes on the package router.
  * @param router - The /api/design-studio router.
@@ -135,6 +187,7 @@ function registerFile(router: Router, deps: PrintSetDeps): void {
  */
 export function registerPrintSet(router: Router, deps: PrintSetDeps): void {
   logger.info({ dataRoot: deps.dataRoot, files: SET_FILES }, 'Print-set routes mounted');
+  registerArtifacts(router, deps);
   registerListing(router, deps);
   registerBegin(router, deps);
   registerPart(router, deps);

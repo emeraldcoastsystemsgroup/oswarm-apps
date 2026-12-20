@@ -206,6 +206,14 @@ The cockpit page follows the deployment theme. The two full-screen embeds intent
 `tests/spaces-surfaces.test.js` protects the source-of-truth boundary in both source and compiled
 routes, parses every inline surface script, and pins this stylesheet split.
 
+### Scan catalog filtering & native exports (`0.11.0`)
+
+- The **Your scans** panel includes a live title/source search input (`#scan-search`), status filter (`#scan-status`), live match counter (`#scan-filter-count`), and direct native attachment downloads (`#scan-export-csv`, `#scan-export-json`).
+- Both `native-capture-routes` and `spaces-routes` expose caller-scoped read-only attachment routes:
+  - `GET /api/spaces/scans/export.csv` (`Content-Disposition: attachment; filename="spaces-scans.csv"`, RFC 4180 formula-safe CSV)
+  - `GET /api/spaces/scans/export.json` (`Content-Disposition: attachment; filename="spaces-scans.json"`, owner-identifier-free JSON)
+  - Allowlisted query parameters (`status`, `provider`, `q`) fail closed with `400` on invalid input.
+
 <!-- oshal-rating:start -->
 ## Models and requirements
 

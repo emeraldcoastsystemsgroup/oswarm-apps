@@ -1,0 +1,160 @@
+name: local-growth
+suite: ai-productivity
+extends: business-ledger
+rating:
+  memoryMb: { low: 48, high: 160, basis: declared }
+  features: []
+displayName: Local Growth Engine
+description: >-
+  Everything a local service business needs to get real phone calls and traction without manual busywork: Google
+  Business Profile location creation and verification tracking, local Twilio number provisioning and live website
+  publishing, targeted Google LSA, Google Search and Meta local ad blueprints gated by owner budget approvals,
+  local 1099 crew recruiting ads, NAP citations, B2B property-manager outreach, printable flyers and channel ROAS.
+version: 1.0.2
+status: active
+scope: person
+guestTier: blocked
+chatBot: oshal-assistant
+theme: light-blue
+
+uses:
+  - application-authorization
+  - app-dependencies
+  - notify.send
+  - package-tools
+  - test-catalog
+
+authorization:
+  version: 1
+  catalog: authorization.yaml
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: local-growth
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/local-growth/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: [business-ledger, service-ops]
+    tools: []
+    connectors: []
+  optional:
+    apps: []
+    tools: []
+    connectors:
+      - cloudflare
+      - twilio
+      - resend
+      - facebook
+      - meta-business
+      - google
+      - google-search-console
+      - googleapis-com-mybusinessaccountmanagement
+      - googleapis-com-mybusinessbusinessinformation
+      - googleapis-com-mybusinessverifications
+      - googleapis-com-businessprofileperformance
+      - googleapis-com-mybusinessqanda
+      - googleapis-com-mybusinessplaceactions
+      - googleapis-com-localservices
+
+migrations:
+  - migrations/001-local-growth.sql
+
+schedules:
+  - id: local-growth-pulse
+    cron: "0 8 * * *"
+    timezone: America/Chicago
+    runsAs: user
+    requires: [growth.write]
+    target: service-route
+    route: /api/local-growth/pulse
+    method: POST
+    timeoutSeconds: 30
+    description: Daily check of Google Business Profile verification status, pending ad or phone spend approvals, and channel ROAS across active local businesses.
+
+approvals:
+  path: /api/local-growth/approvals
+  itemsPointer: /approvals
+  approve:
+    method: POST
+    path: /api/local-growth/approvals/{id}/decide
+  decline:
+    method: POST
+    path: /api/local-growth/approvals/{id}/decide
+
+tools:
+  - name: local_growth_gbp
+    displayName: Google Business Profile Status
+    type: api
+    category: productivity
+    description: Inspect Google Business Profile location payloads, verification state, Q&A and queued weekly posts.
+    executor: { executorType: api, apiEndpoint: "GET /api/local-growth/gbp" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties: {}
+  - name: local_growth_roas
+    displayName: Local Ads ROAS Report
+    type: api
+    category: productivity
+    description: Return spend, leads, booked jobs, revenue, CPL and ROAS recommendations per ad channel.
+    executor: { executorType: api, apiEndpoint: "GET /api/local-growth/roas" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties: {}
+  - name: local_growth_site_config
+    displayName: Published Site Config
+    type: api
+    category: productivity
+    description: Return the live site-config.json (published local phone numbers, LocalBusiness schema and lead endpoints) ready for Cloudflare Pages.
+    executor: { executorType: api, apiEndpoint: "GET /api/local-growth/sites/config.json" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties: {}
+
+ui:
+  static:
+    - toolName: local-growth
+      label: Local Growth
+      icon: codicon codicon-megaphone
+      iframeUrl: /api/local-growth/
+      section: top
+
+routes:
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/local-growth/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/growth-routes.js
+    factory: createLocalGrowthRoutes
+    mountPath: /api/local-growth
+    auth: oidc
+    requiresContext: true
+    requiresAi: false

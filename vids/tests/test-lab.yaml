@@ -245,3 +245,29 @@ cases:
     isolation: {mode: none}
     limits: {timeoutMs: 120000, maxMemoryMb: 1024}
     installation: never
+  - id: vids-jobs-export
+    name: Vids owner-scoped job summary and formula-safe CSV/JSON exports
+    purpose: Verify GET/HEAD /api/vids/jobs/summary, /api/vids/jobs/export.csv, and /api/vids/jobs/export.json enforce caller identity, owner SQL scoping, strict status/orientation/sort/search filter validation, RFC-4180 formula neutralization, credential-free allowlisted JSON, private no-store attachment headers, and explicit authorization.yaml bindings.
+    level: unit
+    runner: {kind: node-test, scope: package, files: [tests/vids-jobs-export.test.cjs]}
+    expected:
+      - Unauthenticated callers receive 401, invalid/unknown/array filter parameters receive 400, and queries remain owner-scoped via user_sub.
+      - Exported CSV neutralizes spreadsheet formula prefixes, exported JSON strips owner identifiers, GET/HEAD set private, no-store + nosniff headers, and authorization.yaml binds GET/HEAD summary, CSV, and JSON routes explicitly.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: {mode: none}
+    limits: {timeoutMs: 15000, maxMemoryMb: 256}
+    installation: never
+  - id: vids-jobs-export-browser
+    name: Vids Studio Saved jobs filter/sort bar and direct CSV/JSON export browser E2E
+    purpose: Verify Vids Studio renders the Saved jobs status/orientation/sort/search filter toolbar, status breakdown, skip link, and semantic table column scopes, reorders and narrows visible job rows, updates direct CSV and JSON export links, and serves formula-safe CSV and allowlisted JSON attachments with >= 44px controls, zero horizontal overflow, and zero console/page errors at 1440x900 desktop and 412x915 phone.
+    level: browser
+    runner: {kind: node-test, scope: package, files: [tests/vids-jobs-export-browser.test.cjs]}
+    expected:
+      - Status, orientation, sort, and keyword controls reorder and narrow visible job rows, update status breakdown counts, and sync direct CSV and JSON export links without extra background polls.
+      - Skip link, semantic table column scopes, and >= 44px toolbar controls render with zero horizontal overflow and zero console or page errors at 1440x900 and 412x915.
+    prerequisites: [runner:node-test, runtime:canonical-store-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: {mode: none}
+    limits: {timeoutMs: 60000, maxMemoryMb: 1024}
+    installation: never

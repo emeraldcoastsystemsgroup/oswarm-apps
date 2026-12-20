@@ -36,6 +36,7 @@ test('the application page is the first and default screen, and every earlier sc
     ['finance-world', 'World Intelligence', '/api/world/app', 'top'],
     ['finance-kalshi', 'Kalshi Edge', '/api/kalshi/', 'top'],
     ['finance-recap', 'Daily recap', '/api/daily-trade-recap/review', 'top'],
+    ['finance-business-ledger', 'Business Ledger', '/api/business-ledger/', 'top'],
   ]);
   assert.match(manifest, /^ {2}defaultView: finance-app$/m);
   assert.match(manifest, /surface: finance-home/, 'what other applications hand to the overview still names finance-home');
@@ -116,4 +117,5 @@ test('the page only reads: every request is a GET and nothing is switched on fro
   assert.match(page, /summary: '\/api\/trading\/home-summary'/);
   assert.match(page, /summary: '\/api\/kalshi\/home-summary'/);
   assert.match(page, /summary: '\/api\/daily-trade-recap\/home-summary'/);
+  assert.match(page, /summary: '\/api\/business-ledger\/home-summary'/);
 });

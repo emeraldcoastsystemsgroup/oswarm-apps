@@ -24,3 +24,37 @@ cases:
     limits:
       timeoutMs: 15000
     installation: never
+  - id: life-desk-browser
+    name: Life Desk Overview launcher surface, single-orb compliance, and native CSV export
+    purpose: Verify Life manifest parity with all 8 member apps, ribbon.hideAssistant single-orb compliance, honest no-rail setup copy, 401/400/200 API and CSV routes, and responsive filtering in Chromium at 1440x900 and 412x915.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/life-desk-browser.test.cjs
+    expected:
+      - Manifest declares ribbon.hideAssistant true and mounts routes/desk.js at /api/life/desk covering all 8 declared member apps without no-rail connector copy violations.
+      - GET /api/life/desk/apps and GET /api/life/desk/directory.csv enforce 401/400 guards and serve filtered JSON and formula-safe native CSV attachments.
+      - At 1440x900 and 412x915, all 8 cards render with >= 44x44 controls, zero overflow, zero page errors, and live readiness/category filters updating the native CSV link.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: life-summary-export
+    name: Life Desk readiness summary API, clickable overview pills, skip-link, and native JSON export
+    purpose: Verify readiness/category summary aggregation, 401/400/200 API and GET/HEAD JSON attachment guards, skip-to-content keyboard focus, and clickable readiness overview pills in Chromium at 1440x900 and 412x915.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files: [tests/life-summary-export.test.cjs]
+    expected:
+      - GET/HEAD /api/life/desk/summary, /apps, and /directory.{csv,json,md} enforce 401/400 guards including all 9 caller-override headers, private no-store, nosniff, X-Export-Count, Content-Length, schema tags, leading-whitespace CSV formula safety, and strictly allowlisted JSON/Markdown fields.
+      - At 1440x900 and 412x915, skip-to-content becomes visible on keyboard focus (>= 44x44), clicking readiness summary pills toggles filters and updates native CSV/JSON/Markdown export links, Escape clears search/filters, Arrow keys rove chips/pills, and all targets stay >= 44x44 with zero overflow and zero console errors.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never

@@ -70,6 +70,13 @@
   .lm-date.is-urgent { color: var(--lm-danger); }
   .lm-date.is-soon { color: var(--lm-warning); }
   .lm-item-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+  .lm-exp-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--lm-line); border-radius: var(--radius-md, 10px); background: var(--lm-bg); }
+  .lm-exp-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex: 1 1 240px; }
+  .lm-exp-summary { font-size: 13px; color: var(--lm-muted); }
+  .lm-exp-input, .lm-exp-select { min-height: 40px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--lm-line); background: var(--lm-card); color: var(--lm-ink); font: inherit; font-size: 14px; }
+  .lm-exp-input { flex: 1 1 150px; min-width: 120px; }
+  .lm-exp-link { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; min-height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--lm-line); background: var(--lm-card); color: var(--lm-ink); font-size: 13.5px; font-weight: 600; }
+  .lm-item[hidden] { display: none !important; }
 
   /* Focus timer */
   .timer-ring { width: 156px; height: 156px; border-radius: 50%; margin: 6px auto 16px; display: grid; place-items: center; border: 8px solid var(--lm-accent-soft); }
@@ -87,6 +94,8 @@
     .cal-cell { min-height: 46px; padding: 4px; font-size: 12px; }
     .timer-ring { width: 136px; height: 136px; }
     .timer-time { font-size: 32px; }
+    .lm-exp-input, .lm-exp-select, .lm-exp-link { min-height: 44px; font-size: 16px; padding: 0 12px; }
+    .lm-exp-select, .lm-exp-link { font-size: 14px; }
   }
 </style>
 </head>
@@ -113,6 +122,7 @@
   <section class="lm-section">
     <div class="lm-card" id="dueSoonSection">
       <div class="lm-section-head"><h2>Coming up</h2></div>
+      <div id="assignmentsExportMount"></div>
       <div id="dueSoon"><div class="lm-loading">Checking…</div></div>
     </div>
   </section>
@@ -443,7 +453,72 @@ async function loadDueItems() {
   document.getElementById('dueSoonCount').textContent = String(soonItems.length);
   renderDueList('dueToday', todayItems, '<div class="lm-empty"><div class="lm-empty-icon">🎉</div><strong>Nothing due today.</strong>You’re all caught up.</div>');
   renderDueList('dueSoon', soonItems.slice(0, 6), '<div class="lm-empty"><div class="lm-empty-icon">🌟</div><strong>Nothing coming up.</strong>Enjoy the breathing room.</div>');
+  if (typeof syncAssignmentsExportTools === 'function') syncAssignmentsExportTools(todayItems.length, soonItems.length);
   speakBriefing(todayItems, soonItems);
+}
+
+var ASSIGN_TYPE_OPTIONS = [
+  ['', 'All types'], ['homework', 'Homework'], ['quiz', 'Quiz'], ['exam', 'Exam'],
+  ['project', 'Project'], ['reading', 'Reading'], ['lab', 'Lab'], ['reminder', 'Reminder'],
+];
+
+function expEl(tag, attrs, text) {
+  var node = document.createElement(tag);
+  Object.entries(attrs || {}).forEach(function (kv) { node.setAttribute(kv[0], kv[1]); });
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function buildAssignmentsExportUrl(type, q) {
+  var params = new URLSearchParams();
+  params.set('format', 'csv');
+  params.set('status', 'active');
+  if (type) params.set('type', type);
+  if (q) params.set('q', q);
+  return '/api/education/assignments?' + params.toString();
+}
+
+function filterAssignmentListNodes(roots, type, q) {
+  var needle = String(q || '').trim().toLowerCase(), shown = 0;
+  roots.forEach(function (root) {
+    if (!root) return;
+    Array.from(root.querySelectorAll('.lm-item')).forEach(function (node) {
+      var tp = String(node.getAttribute('data-item-type') || '').toLowerCase();
+      var hay = String(node.getAttribute('data-item-search') || node.textContent || '').toLowerCase();
+      var ok = (!type || tp === type) && (!needle || hay.indexOf(needle) !== -1);
+      node.hidden = !ok;
+      if (ok) shown += 1;
+    });
+  });
+  return shown;
+}
+
+function syncAssignmentsExportTools(todayCount, soonCount) {
+  var mount = document.getElementById('assignmentsExportMount');
+  var total = (Number(todayCount) || 0) + (Number(soonCount) || 0);
+  if (!mount) return;
+  if (mount.replaceChildren) mount.replaceChildren();
+  if (!total) return;
+  var roots = [document.getElementById('dueToday'), document.getElementById('dueSoon')];
+  var bar = expEl('div', { class: 'lm-exp-bar', id: 'lmAssignmentsExportBar' });
+  var summaryEl = expEl('div', { class: 'lm-exp-summary', id: 'lmAssignSummary', role: 'status', 'aria-live': 'polite' });
+  var controls = expEl('div', { class: 'lm-exp-controls' });
+  var searchIn = expEl('input', { type: 'search', class: 'lm-exp-input', id: 'lmAssignSearch', placeholder: 'Filter assignments…', maxlength: '120', 'aria-label': 'Filter assignments' });
+  var typeSel = expEl('select', { class: 'lm-exp-select', id: 'lmAssignTypeFilter', 'aria-label': 'Filter assignments by type' });
+  ASSIGN_TYPE_OPTIONS.forEach(function (pair) { typeSel.append(expEl('option', { value: pair[0] }, pair[1])); });
+  var exportLink = expEl('a', { class: 'lm-exp-link', id: 'lmExportAssignmentsCsv', href: buildAssignmentsExportUrl('', '') }, 'Export CSV');
+  function sync() {
+    var type = typeSel.value, q = searchIn.value.trim();
+    var shown = filterAssignmentListNodes(roots, type, q);
+    summaryEl.textContent = shown + ' of ' + total + ' ' + (total === 1 ? 'item' : 'items') + ' shown · ' + todayCount + ' today · ' + soonCount + ' coming up';
+    exportLink.setAttribute('href', buildAssignmentsExportUrl(type, q));
+  }
+  searchIn.addEventListener('input', sync);
+  typeSel.addEventListener('change', sync);
+  controls.append(searchIn, typeSel, exportLink);
+  bar.append(summaryEl, controls);
+  mount.append(bar);
+  sync();
 }
 
 function speakBriefing(todayItems, soonItems) {
@@ -491,7 +566,7 @@ function dueRow(item, i, checklist, done) {
   var key = itemKey(item), isDone = checklist && done.indexOf(key) !== -1, id = 'due-' + i;
   var lead = checklist ? '<label class="due-check" for="' + id + '"><input type="checkbox" id="' + id + '" data-key="' + esc(key) + '"' + (isDone ? ' checked' : '') + ' aria-label="Done: ' + esc(item.title) + '"></label>'
     : '<div class="lm-date' + dateCls + '"><b>' + item.due.getDate() + '</b>' + item.due.toLocaleDateString('en-US', { month: 'short' }) + '</div>';
-  return '<li class="lm-item' + (isDone ? ' is-done' : '') + '" style="--c:' + colorFor(item.className || 'General') + '"><span class="cal-bar" aria-hidden="true"></span>' + lead +
+  return '<li class="lm-item' + (isDone ? ' is-done' : '') + '" data-item-type="' + esc(item.type || 'homework') + '" data-item-search="' + esc((item.title + ' ' + item.className + ' ' + item.type).toLowerCase()) + '" style="--c:' + colorFor(item.className || 'General') + '"><span class="cal-bar" aria-hidden="true"></span>' + lead +
     '<div class="lm-item-body"><strong>' + esc(item.title) + '</strong><small>' + esc([item.className, typeMeta(item.type).l].filter(Boolean).join(' · ')) + '</small></div>' +
     '<div class="lm-item-actions"><span class="lm-pill ' + tone + '">' + esc(u) + '</span>' + sayBtn(item.title + '. ' + u) + rowMenu(item) + '</div></li>';
 }

@@ -515,6 +515,617 @@ cases:
     isolation: { mode: disposable, cleanup: Remove the dedicated Native server and entire test database including its scoped actor and synthetic check. }
     limits: { timeoutMs: 180000, maxMemoryMb: 1024 }
     installation: never
+  - id: payroll-garnishment-remittance
+    name: Garnishment void balance rollback and per-order remittance
+    purpose: >-
+      Exercise the compiled balance-restoration helpers, approve-then-void route round-trips,
+      order payee/caseNumber correction, and GET /reports/garnishment-remittance against stateful
+      owner-scoped fixtures (item 7).
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-garnishment-remittance.test.mjs
+    expected:
+      - Approve-then-void leaves every garnishment election's YTD, lifetime, and arrears balances exactly where they began, writes negated void deduction rows, audits each rollback, and blocks duplicate voids (409).
+      - GET /reports/garnishment-remittance lists each order's withheld amounts per pay date with payee, case number, and per-order totals, excludes voided runs by default, surfaces voided lines at $0 remittable when includeVoided=true, refuses unauthenticated requests with 401 before querying, and returns empty-and-correct output for a clean company.
+      - PUT /employees/:id/deductions/:electionId/order persists updated payee and caseNumber values when supplied.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: All records live in an in-memory test pool discarded when the suite exits.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-garnishment-remittance-browser
+    name: Garnishment remittance and void balance restore in Chromium (desktop and phone)
+    purpose: >-
+      Drive the real Payroll HTML surface over the compiled payroll routes in headless Chromium at
+      1440x900 desktop and 412x915 phone: approve a run with active support and federal-levy orders,
+      verify Reports -> Garnishment remittance schedule and CSV output, void the run, verify
+      election balances restore to exact starting values, and check voided-run filtering.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/payroll-garnishment-remittance-browser.mjs
+    expected:
+      - Desktop (1440x900) and phone (412x915) complete approve, remittance schedule + CSV preview, void, balance restoration, and voided-run filtering with zero console errors, zero page errors, zero horizontal overflow, and >= 44px touch targets.
+    prerequisites:
+      - runner:node
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Uses an ephemeral loopback server and in-memory fixture pool closed in finally.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: payroll-deposits-calendar
+    name: Quarterly FUTA, EFTPS deposit confirmations, and annual dual-calendar payday schedule
+    purpose: >-
+      Exercise compiled quarterly FUTA ($500 cumulative threshold), EFTPS confirmation validation
+      and paid-vs-owed reconciliation, annual Federal Reserve + IRS payday preview, and the
+      POST/DELETE /deposits/confirm + GET /calendar/schedule routes (items 8 & 14).
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-deposits-calendar.test.mjs
+    expected:
+      - Quarterly FUTA rolls balances <= $500 forward and rolls due dates off weekends and IRS legal holidays.
+      - POST/DELETE /deposits/confirm enforce 401 auth, 428 explicit confirm, owner scoping, and paid-vs-owed reconciliation on GET /reports/deposits.
+      - buildPaydayCalendar and GET /calendar/schedule shift Reserve Bank holidays, flag 2026-07-03 Fed/IRS divergence, and refuse unheld years with 422.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: All records live in an in-memory test pool discarded when the suite exits.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-deposits-calendar-browser
+    name: Federal deposit confirmations, FUTA schedule, and dual-calendar payday preview in Chromium
+    purpose: >-
+      Drive the real Payroll HTML surface over compiled routes in headless Chromium at 1440x900
+      desktop and 412x915 phone: inspect 941 + FUTA deposit schedules, record an EFTPS confirmation
+      via accessible dialog, verify Paid status reconciliation and CSV copy, and preview a full year
+      of Federal Reserve + IRS paydays including 2026-07-03 divergence.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/payroll-deposits-calendar-browser.mjs
+    expected:
+      - Desktop (1440x900) and phone (412x915) complete deposit schedule reconciliation, EFTPS confirmation dialog, FUTA display, and annual dual-calendar preview with zero console errors, zero page errors, zero native prompts, and zero horizontal overflow.
+    prerequisites:
+      - runner:node
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Uses an ephemeral loopback server and in-memory fixture pool closed in finally.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: payroll-rt6-flsa
+    name: Florida RT-6 monthly employment, installments, filing confirmations, and FLSA summary
+    purpose: >-
+      Exercise compiled Florida RT-6 quarterly installment scheduling, Line 1 monthly 12th-of-month
+      headcount queries, manual RT-6 filing confirmation validation and confirm-gated routes, FLSA
+      29 CFR 516.2 summary rollups, and manifest-migration parity (items 3 & 16).
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-rt6-flsa.test.mjs
+    expected:
+      - Q1-Q3 RT-6 installment schedules reconcile exactly to Line 9a (including $5 fee, penalty, and interest) while Q4 refuses installments cleanly.
+      - GET /forms/rt6 and POST/DELETE /forms/rt6/record enforce 401 auth, 428 explicit confirm, owner scoping, Line 1 monthly headcounts, and confirmation round-trips.
+      - flsaSummary rolls up period totals and retention keep-until dates accurately, and every migrations/*.sql file is declared in oshal-app.yaml.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: All records live in an in-memory test pool discarded when the suite exits.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-rt6-flsa-browser
+    name: Florida RT-6 workbench and FLSA 516.2 CSV export in Chromium (desktop and phone)
+    purpose: >-
+      Drive the real Payroll HTML surface over compiled routes in headless Chromium at 1440x900
+      desktop and 412x915 phone: compute Q2 Florida RT-6 with late filing date and installment
+      election, inspect Line 1 monthly headcount, installment table and RT-6A CSV, record and remove
+      a confirmation via accessible dialog, and inspect FLSA 516.2 summary KPI bar and CSV copy.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/payroll-rt6-flsa-browser.mjs
+    expected:
+      - Desktop (1440x900) and phone (412x915) complete RT-6 late/installment calculation, Line 1 monthly headcount, accessible confirmation dialog round-trip, RT-6A CSV, and FLSA 516.2 summary/CSV with zero console errors, zero page errors, zero native prompts, and zero horizontal overflow.
+    prerequisites:
+      - runner:node
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Uses an ephemeral loopback server and in-memory fixture pool closed in finally.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: payroll-repayments
+    name: Overpayment repayment across tax years and Form W-2c adjustment contract
+    purpose: >-
+      Exercise compiled same-year and prior-year overpayment repayment rules (IRS Pub 15 § 13,
+      Form W-2c, 26 CFR 31.6413(a)-1, IRC § 1341) and the /repayments HTTP routes with owner
+      isolation and clean-tenant fixtures (item 6).
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-repayments.test.mjs
+    expected:
+      - Prior-year repayments hold Form W-2 Box 1 and Box 2 strictly unchanged (delta $0.00) while adjusting Boxes 3-6 via Form W-2c, tracking the FICA statement, flagging prior-year Additional Medicare, and generating IRC 1341 claim-of-right receipts over $3,000.
+      - Same-year repayments collect net wages and reduce Boxes 1-6 directly with no W-2c.
+      - Routes enforce 401 auth, 428 explicit confirmation, owner scoping, and empty-and-correct clean-tenant responses.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: All records live in an in-memory test pool discarded when the suite exits.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-repayments-browser
+    name: Overpayment repayments and Form W-2c worksheet in Chromium (desktop and phone)
+    purpose: >-
+      Drive the real Payroll HTML surface over compiled routes in headless Chromium at 1440x900
+      desktop and 412x915 phone: preview and record a prior-year $4,000 overpayment repayment via
+      accessible dialog, verify Form W-2c leaves Box 1 unchanged while adjusting Box 3-6, verify
+      IRC 1341 receipt and CSV copy, and remove the repayment cleanly.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/payroll-repayments-browser.mjs
+    expected:
+      - Desktop (1440x900) and phone (412x915) complete repayment preview, accessible record dialog, W-2c worksheet inspection, CSV export, and removal with zero console errors, zero page errors, zero native prompts, and zero horizontal overflow.
+    prerequisites:
+      - runner:node
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Uses an ephemeral loopback server and in-memory fixture pool closed in finally.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: payroll-benefits-1099
+    name: PTO/sick leave accrual carry-forward and 1099-NEC contractor payments
+    purpose: >-
+      Verify deterministic PTO/sick leave accrual policies (per-hour, per-period, annual and
+      carryover caps, idempotent cross-run balance carry-forward) and IRS Form 1099-NEC annual
+      worksheets ($600 threshold, Box 4 backup withholding, payment-card 1099-K exclusion, W-9
+      warnings, void immutability, worker-class guards, 401/428 gates, and clean empty output).
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-benefits-1099.test.mjs
+    expected:
+      - Leave accruals enforce annual and carryover caps and carry balances forward idempotently across paid runs while keeping employee balance columns synchronized.
+      - Contractor 1099-NEC worksheets apply the $600 Box 1 threshold, Box 4 backup withholding rule, card/1099-K exclusion, void exclusion, and W-9 readiness warnings; clean companies return empty-and-correct totals.
+      - Routes enforce 401 auth, 428 explicit confirmation, and strict W-2 vs 1099 worker-class separation.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: All records live in an in-memory test pool discarded when the suite exits.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-benefits-1099-browser
+    name: Leave accrual ledger and 1099-NEC contractor worksheet in Chromium (desktop and phone)
+    purpose: >-
+      Drive the real Payroll HTML surface over compiled routes in headless Chromium at 1440x900
+      desktop and 412x915 phone: configure a W-2 PTO accrual policy, sync a paid run to carry
+      balances forward, record manual leave usage, record a $750 1099 contractor payment crossing
+      the $600 threshold with missing-W9 warning, verify CSV copy, and void the payment cleanly.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/payroll-benefits-1099-browser.mjs
+    expected:
+      - Desktop (1440x900) and phone (412x915) complete leave policy setup, paid-run sync, manual leave usage, 1099-NEC payment recording and voiding, and CSV export with zero console errors, zero page errors, zero native prompts, and zero horizontal overflow.
+    prerequisites:
+      - runner:node
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Uses an ephemeral loopback server and in-memory fixture pool closed in finally.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: payroll-employer-costs
+    name: Employer 401(k) match, employer benefit premiums and workers compensation class rates
+    purpose: >-
+      Verify deterministic employer 401(k) two-tier matching (26 U.S.C. 401(k)(12)(B)), per-period
+      employer benefit premiums, NCCI workers compensation Rule 2-C-2 overtime-premium exclusion
+      and class-code audit rollups, 401/428 pre-DB confirmation gates, W-2 worker-class enforcement,
+      and empty-and-correct clean-company output.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-employer-costs.test.mjs
+    expected:
+      - Two-tier 401(k) matching reproduces exact safe-harbor tiers; workers comp excludes OT half-time premium per Rule 2-C-2 and applies experience modification factors.
+      - Routes enforce 401 auth, 428 confirmation before DB access, W-2 eligibility, and empty-and-correct output for clean companies.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: All records live in an in-memory test pool discarded when the suite exits.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-employer-costs-browser
+    name: Employer 401(k) match, benefit premiums and workers comp in Chromium (desktop and phone)
+    purpose: >-
+      Drive the real Payroll HTML surface over compiled routes in headless Chromium at 1440x900
+      desktop and 412x915 phone: configure Safe Harbor 401(k) match, employer medical premium, and
+      NCCI 8810 workers comp via accessible dialog, verify exact annual rollups and WC class audit
+      table, inspect CSV output, and remove a plan cleanly.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/payroll-employer-costs-browser.mjs
+    expected:
+      - Desktop (1440x900) and phone (412x915) complete employer benefit plan creation, exact 401(k)/premium/WC cost verification, WC class audit schedule, CSV copy, and removal with zero console errors, zero page errors, zero native prompts, and zero horizontal overflow.
+    prerequisites:
+      - runner:node
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Uses an ephemeral loopback server and in-memory fixture pool closed in finally.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: payroll-state-withholding
+    name: Verified 2026 state withholding tables (all 50 states + DC = 51 jurisdictions) and live preview
+    purpose: >-
+      Verify primary-source 2026 state withholding worked examples across all 51 US jurisdictions
+      (including AL, CT, HI, IN, MA, MD, and OR completing 50/50 US states + DC), full 51-jurisdiction
+      catalog citations on GET /states, mandatory county localTaxWarning notices on IN/MD, and
+      read-only POST /states/preview auth, validation, and deferred PR territory warnings (item 1).
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-state-withholding.test.mjs
+    expected:
+      - All 38 expanded 2026 taxed state tables (completing 51/51 US jurisdictions) match their primary-source DOR worked examples, and IN/MD surface mandatory county localTaxWarning notices.
+      - GET /states and POST /states/preview enforce 401 auth before DB access, validate non-negative wages, and emit loud warnings for unverified zero-rate territories (PR).
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: All records live in an in-memory test pool discarded when the suite exits.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-state-withholding-browser
+    name: State withholding tables catalog and live estimator in Chromium (desktop and phone)
+    purpose: >-
+      Drive the real Payroll HTML surface over compiled routes in headless Chromium at 1440x900
+      desktop and 412x915 phone: verify all 51 US jurisdictions in the Add Employee work-state
+      picker and citation hints, load the 51-jurisdiction catalog and CSV in Reports, and exercise
+      live withholding previews across AL, CT, HI, IN, MA, MD, OR, existing states, and deferred PR.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/payroll-state-withholding-browser.mjs
+    expected:
+      - Desktop (1440x900) and phone (412x915) complete 51-jurisdiction work-state picker verification, 51-jurisdiction catalog + CSV inspection, and live AL/CT/HI/IN/MA/MD/OR + prior states + PR warnings with zero console errors, zero page errors, zero native dialogs, and zero horizontal overflow.
+    prerequisites:
+      - runner:node
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Uses an ephemeral loopback server and in-memory fixture pool closed in finally.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: payroll-local-tax
+    name: Local, transit, OPT, LST, CSF, county, city, SDI, and PFML withholding unit and route proof
+    purpose: >-
+      Verify all 415 primary-source verified 2026 local, transit, OPT, LST, CSF, county, city, SDI,
+      and PFML jurisdictions (including 8 complete local-tax states CO, DE, IN, MD, MI, MO, NY, WV
+      plus 127 Ohio RITA/CCA/municipal cities incl. Youngstown 2.75%, Bedford 3.00%, Warrensville
+      Heights 2.60%, North Canton 2.00% eff. 2026, & Sidney 1.75% eff. 2026, 41 Kentucky cities &
+      wage-capped counties, 25 PA Act 32 cities & Act 7 LST, 17 Alabama occupational tax
+      municipalities incl. Tuskegee 3.00% & Irondale 0.50%, and OR transit/metro taxes),
+      threshold-based flat weekly/monthly/annual rules, YTD wage-base and annual maximum capping,
+      mid-year Philadelphia & Elsmere July 1 rate switches, non-silent unmodelled warnings,
+      computePaycheck and computeCheck integration, void-column parity, migration 008 manifest
+      parity, filterable GET /local-taxes with completeStates coverage summary, native GET/HEAD
+      /local-taxes/csv formula-safe export, and POST /local-taxes/preview guards.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-local-tax.test.mjs
+    expected:
+      - All 16 SDI/PFML/LTC programs and 399 local/transit/OPT/LST/CSF/county/city taxes (415 total across 8 complete local-tax states plus 127 OH, 41 KY, 25 PA, 17 AL, OR) match primary-source 2026 worked examples, wage caps, mid-year switches, weekly/monthly/annual fixed rules, exemptions, and progressive brackets.
+      - Unmodelled jurisdictions emit loud warnings rather than silently withholding zero; GET /local-taxes returns completeStates coverage and supports ?state=&category=&q= filters; GET/HEAD /local-taxes/csv streams formula-safe RFC-4180 CSV with private no-store attachment headers.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: All records live in an in-memory test pool discarded when the suite exits.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-local-tax-browser
+    name: Local, transit, OPT, LST, CSF, SDI, and PFML withholding catalog and YTD preview in Chromium (desktop and phone)
+    purpose: >-
+      Drive the real Payroll HTML surface over compiled routes in headless Chromium at 1440x900
+      desktop and 412x915 phone: verify Employee Step 4 local jurisdiction picker, load the 415-row
+      pure-DOM local/transit/OPT/LST/CSF/SDI/PFML catalog, exercise clickable >=44px coverage filter
+      pills (8 WV, 41 KY, 25 PA, 127 OH, 17 AL, 5 CO, 92 IN, 48 MI, 4 MO, 3 DE, 4 OR, 25 MD), live
+      state/search filtering, native GET /local-taxes/csv Chromium download, and live previews across
+      Youngstown, Bedford, North Canton, Georgetown + Scott County, Sidney, Maple Heights, Tuskegee
+      + Macon County, Irondale, Boone County cap, Campbell stacking, Act 47 Chester, WV CSFs, CO, MD,
+      IN, MI, NY, CA, and unmodelled OH_UNMODELLED_VILLAGE warning.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/payroll-local-tax-browser.mjs
+    expected:
+      - Desktop (1440x900) and phone (412x915) complete Employee jurisdiction picker verification, 415-jurisdiction pure-DOM catalog and >=44px coverage pill filtering, native CSV download, >=44px tap target verification, live YTD-capped, stacking, weekly/monthly/annual fixed-fee, and progressive previews, and unmodelled warning display with zero console errors, zero page errors, zero native dialogs, and zero horizontal overflow.
+    prerequisites:
+      - runner:node
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Uses an ephemeral loopback server and in-memory fixture pool closed in finally.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: payroll-state-quarterly
+    name: Multi-state quarterly SUTA and withholding returns (all 50 US states + DC alongside FL RT-6)
+    purpose: >-
+      Exercise all 50 compiled state/DC quarterly worksheets (completing 51/51 US jurisdictions
+      alongside FL RT-6) with per-employee YTD carry-forward wage bases, 12th-of-month covered
+      employment, withholding/SDI/TDI/FLI/PFML/LTC/DACA/CEP/AK employee SUTA/DC PFL/county/
+      municipal reconciliation, clean-tenant empty output, and confirm-gated record routes.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-state-quarterly.test.mjs
+    expected:
+      - Per-employee YTD carry-forward caps each state at its verified 2026 wage base (CA $7,000, TX $9,000, PA $10,000, IL $14,250, NY $17,600) across quarters without company-wide shortcuts.
+      - CA ETT (0.1%) & SB 951 SDI (1.30% uncapped), NY 0.075% RSF & NYS/NYC/Yonkers Part B split, PA 0.07% uncapped employee UC & 3.07% PIT, and IL UI-3/40 + IL-941 compute exact cent totals; clean companies return empty-and-correct worksheets.
+      - GET/POST/DELETE /forms/state-quarterly routes enforce 401 auth, 428 explicit confirm, owner scoping, and unsupported-state 400 refusal.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: All records live in an in-memory test pool discarded when the suite exits.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-state-quarterly-browser
+    name: Multi-state quarterly return workbench (all 51/51 US jurisdictions) in Chromium (desktop and phone)
+    purpose: >-
+      Drive the real Payroll HTML surface over compiled routes in headless Chromium at 1440x900
+      desktop and 412x915 phone: verify all 50 state/DC options in #sqState (+ FL RT-6 = 51/51),
+      load CA, NY, WA, MA, MD, CO, OR, IA, NV, MN, AK (0.50% emp SUTA), DC (0.75% employer PFL),
+      HI (HI_TDI), RI (RI_TDI), ME (ME_PFML), DE (DE_PFML), and clean zero-wage WY worksheets,
+      verify CSV output, and record/remove a manual confirmation via dialog.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/payroll-state-quarterly-browser.mjs
+    expected:
+      - Desktop (1440x900) and phone (412x915) complete CA/NY/PA/TX/IL quarterly worksheet inspection, CSV output, and accessible confirmation dialog round-trip with zero console errors, zero page errors, zero native dialogs, and zero horizontal overflow.
+    prerequisites:
+      - runner:node
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Uses an ephemeral loopback server and in-memory fixture pool closed in finally.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: payroll-self-service
+    name: Employee self-service grants, secret scrubbing and strict cross-employee/company isolation (item 5)
+    purpose: Verify employee self-service invite/sync/revoke lifecycle, secret-scrubbed stub & W-2 snapshots, 428 confirmation gates, clean-company empty output, and adversarial isolation proving an invited employee reads ONLY their own stubs and W-2 and receives 403 employee_self_service_only on every company-level route and 404 on any other employee's stub.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-self-service.test.mjs
+    expected:
+      - Invited employee A reads ONLY their own pay stubs and W-2 (zero raw SSN/EIN/bank ciphertext), receives 404 on employee B's stub ID, ignores forged employeeId query parameters, and receives 403 employee_self_service_only on every company-level route.
+      - Revoking a grant deletes published statements immediately and leaves clean companies returning an empty grant list.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-self-service-browser
+    name: Employee self-service employer admin & isolated employee portal in Chromium (1440x900 & 412x915)
+    purpose: Verify both employer invite/sync/revoke accessible dialogs and pure employee self-service My pay stubs & W-2 portal in real Chromium at desktop and phone viewports with >=44px tap targets, zero console errors, zero native dialogs, and zero horizontal overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-self-service-browser.mjs
+    expected:
+      - Desktop (1440x900) and phone (412x915) complete employer self-service invite/sync/revoke and switch to an invited employee account rendering ONLY My pay stubs & W-2 with employer tabs hidden, >=44px tap targets, zero console errors, zero native dialogs, and zero horizontal overflow.
+    prerequisites:
+      - runner:node
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Uses an ephemeral loopback server and in-memory fixture pool closed in finally.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: payroll-garnish-waterfall
+    name: Statutory garnishment priority waterfall and itemized pay stubs
+    purpose: Verify explainGarnishmentWaterfall across cumulative 29 CFR 870.11 / 31 CFR 285.11(i) / 26 U.S.C. 6334(a)(8) / IRS Pub 1494 multi-order scenarios, 409 refusal detection, POST /employees/:id/orders/preview, itemized GET /stub and GET /runs/:id garnishments, and self-service isolation.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-garnish-waterfall.test.mjs
+    expected:
+      - Cumulative caps and pre-levy vs. post-levy support ordering compute exact cent allocations and surface 409 approval refusals before running payroll.
+      - POST /employees/:id/orders/preview, GET /stub/:runId/:employeeId, GET /runs/:id, and self-service stubs expose itemized per-order garnishment breakdowns while preserving 403 self-service isolation.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 20000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-garnish-waterfall-browser
+    name: Statutory garnishment waterfall preview and itemized pay stubs in Chromium (desktop and phone)
+    purpose: Prove Employees -> Garnishment orders statutory waterfall preview (ready & 409 refusal states, zero XSS), pay run per-order garnishment summary, and itemized pay stub garnishment & local-tax lines in real Chromium at 1440x900 and 412x915.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-garnish-waterfall-browser.mjs
+    expected:
+      - Desktop 1440x900 and phone 412x915 render the waterfall preview table, refusal banners, pay run garnishment summaries, and itemized pay stub garnishment rows with >= 44px phone tap targets, zero XSS, zero horizontal overflow, and zero page errors.
+    prerequisites:
+      - runner:node
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Uses an ephemeral loopback server closed in finally.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
+  - id: payroll-annual-reconciliation
+    name: Annual employer tax reconciliation (CAWR 941 vs W-3, Form 940, 51 states, native CSV)
+    purpose: Verify IRS/SSA CAWR Form 941 Q1-Q4 vs. Form W-3 Boxes 1-7 tie-out, Form 940 FUTA Schedule A credit reduction, 51-jurisdiction annual state roll-up, unverified state warning, CSV formula-injection neutralization, clean-tenant $0.00 output, 401/403/400 guards, native GET/HEAD CSV download headers, and SQL state_code schema parity.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-annual-reconciliation.test.mjs
+    expected:
+      - All 7 CAWR federal checks, Form 940 credit reduction, and active US states reconcile to the cent with clean-tenant empty output and formula-safe CSV headers.
+      - Employer-only routes reject unauthenticated (401) and employee self-service (403) callers, and state SQL queries reference canonical payroll_employees.state_code.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 20000
+      maxMemoryMb: 256
+    installation: never
+  - id: payroll-annual-reconciliation-browser
+    name: Annual employer tax reconciliation workbench in Chromium (1440x900 & 412x915)
+    purpose: Prove Pay & file -> Tax forms -> Annual reconciliation renders zero-innerHTML CAWR, quarterly 941, Form 940, and 51-jurisdiction state tables, native GET/HEAD CSV download href (zero blob URLs), formula-safe CSV copy, >=44px tap targets, zero XSS, zero console errors, and zero horizontal overflow at desktop and phone viewports.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/payroll-annual-reconciliation-browser.mjs
+    expected:
+      - Desktop 1440x900 and phone 412x915 pass full annual reconciliation verification with zero XSS, zero blob download URLs, >=44px tap targets, zero console errors, and zero horizontal overflow.
+    prerequisites:
+      - runner:node
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Uses an ephemeral loopback server closed in finally.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 512
+    installation: never
   - id: product-name
     name: Person-facing Payroll text names the product Open Swarm
     purpose: Check the compiled RT-6 worksheet caveat, ACH NOC notes, HTML surface, manifest, routes and TypeScript route sources outside comments.

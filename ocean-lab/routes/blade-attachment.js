@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.sendBladeAttachment = sendBladeAttachment;
+exports.parseBladeCsvQuery = parseBladeCsvQuery;
 // The package serves this exact module in the browser. Node receives its CommonJS export.
 const { BladeStudioGL: geometry } = require('../tools/blade-studio-gl.js');
 const bounds = {
@@ -77,4 +78,20 @@ function sendBladeAttachment(req, res) {
         res.end();
     else
         res.send(render(format, design, name, designCp));
+}
+/** Validate Blade Studio CSV query parameters and construct the matching blade/flow request body. */
+function parseBladeCsvQuery(query) {
+    const design = readDesign(query);
+    const speed = bounded(query.speed, 0.05, 50);
+    const lambda = bounded(query.lambda, 0.1, 50);
+    const blade = geometry.buildBlade(design);
+    return {
+        blade,
+        flow: {
+            freeStreamMs: speed,
+            rotationRadS: (lambda * speed) / blade.tipRadiusM,
+            densityKgM3: 1025,
+            kinematicViscosityM2S: 1.05e-6,
+        },
+    };
 }

@@ -14,7 +14,7 @@ description: >-
   Open Swarm local), upload files to your connected cloud storage (Dropbox, Google Drive,
   OneDrive, GitHub, or Open Swarm local), and browse your files. Generators (e.g. Presentations)
   save to the target you set here.
-version: 1.4.5
+version: 1.4.8
 testing:
   version: 1
   catalog: tests/test-lab.yaml

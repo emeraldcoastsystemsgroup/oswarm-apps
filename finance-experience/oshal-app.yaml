@@ -1,7 +1,7 @@
 name: finance-experience
 displayName: Finance
 description: Opens Finance as one application, with your money, trades, markets and world events and the work running on them.
-version: 1.0.1
+version: 1.1.1
 status: active
 suite: ai-finance   # ADR-097: primary catalog shelf
 rating:
@@ -24,7 +24,7 @@ dependencies:
     tools: []
     connectors: []
   optional:
-    apps: [intelligent-trades, world, kalshi]   # sections of the Finance application; each is a choice when the role is given
+    apps: [intelligent-trades, world, kalshi, business-ledger]   # sections of the Finance application; each is a choice when the role is given
     tools: []
     connectors: []
 authorization:
@@ -52,6 +52,8 @@ experience:
           role: '@app-admin'
         - app: kalshi
           role: '@app-admin'
+        - app: business-ledger
+          role: administrator
 routes:
   - module: routes/experience.js
     factory: createExperienceRoutes

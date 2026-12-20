@@ -219,3 +219,17 @@ test('a refused start: the hub says the kernel\'s reason, and Reconnect can be p
     assert.deepEqual(errors, []);
   } finally { await context.close(); site.close(); }
 });
+
+test('412x915: Identity Hub action buttons and account card buttons meet 44px phone touch targets', async () => {
+  const site = await fixture();
+  const { context, hub, errors } = await openHub(browser, site, PHONE, true);
+  try {
+    for (const sel of ['#addBtn', '#reviewBtn', '#manageBtn', '#accounts .btn']) {
+      const box = await hub.locator(sel).first().boundingBox();
+      assert.ok(box && box.height >= 44, `phone ${sel} height >= 44px (got ${box ? Math.round(box.height) : 'null'})`);
+    }
+    const overflow = await hub.locator('html').evaluate((el) => el.scrollWidth - el.clientWidth);
+    assert.ok(overflow <= 0, `no horizontal overflow at 412x915 (overflow=${overflow}px)`);
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); site.close(); }
+});

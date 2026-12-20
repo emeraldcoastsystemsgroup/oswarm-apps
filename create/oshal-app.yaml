@@ -27,7 +27,7 @@ description: >-
   documents and workbooks, Portrait Studio portraits from your photos, Video
   Studio short videos, Creative Studio story episodes, LoRA Studio LoRA
   characters, Scan to Print 3D scans and Brand Graphics brand intro clips.
-version: 1.20.11
+version: 1.20.36
 testing:
   version: 1
   catalog: tests/test-lab.yaml
@@ -146,7 +146,12 @@ migrations:
   - migrations/native/002-create-images.sql
   - migrations/006-create-psd.sql
   - migrations/native/003-create-psd.sql
+  - migrations/007-create-fonts.sql
+  - migrations/native/004-create-fonts.sql
 nativeMigrations:
+  - id: migrations/007-create-fonts.sql
+    native: skip
+    reason: "Its owner-scoped font and part tables, keys and checks are in migrations/native/004-create-fonts.sql; exact-owner RLS policies are PostgreSQL-only, while native Person SQL isolation and explicit owner predicates remain required."
   - id: migrations/006-create-psd.sql
     native: skip
     reason: "Its immutable source/part tables, keys and checks are in migrations/native/003-create-psd.sql; exact-owner RLS is PostgreSQL-only, native Person SQL isolation and explicit owner joins remain required."
@@ -530,6 +535,8 @@ tools:
                   - boolean
                   - mask
                   - clearMask
+                  - paste
+                  - resize
               id:
                 type: string
                 maxLength: 100
@@ -569,6 +576,18 @@ tools:
                               y: { type: number, minimum: 0, maximum: 1 }
               patch:
                 type: object
+              layers:
+                type: array
+                minItems: 1
+                maxItems: 200
+                items:
+                  type: object
+                  required: [id, type]
+                  properties:
+                    id: { type: string, minLength: 1, maxLength: 100 }
+                    type:
+                      type: string
+                      enum: [image, text, rect, ellipse, freehand, adjustment, group, path]
               images:
                 type: object
               mask:
@@ -584,6 +603,18 @@ tools:
                 type: number
                 minimum: -32768
                 maximum: 32768
+              width:
+                type: integer
+                minimum: 1
+                maximum: 8192
+              height:
+                type: integer
+                minimum: 1
+                maximum: 8192
+              name:
+                type: string
+                minLength: 1
+                maxLength: 160
               mode:
                 type: string
                 enum:
@@ -648,19 +679,7 @@ tools:
             properties:
               type:
                 type: string
-                enum:
-                  - add
-                  - update
-                  - remove
-                  - reorder
-                  - duplicate
-                  - group
-                  - ungroup
-                  - arrange
-                  - project
-                  - boolean
-                  - mask
-                  - clearMask
+                enum: [add, update, remove, reorder, duplicate, group, ungroup, arrange, project, boolean, mask, clearMask, paste, resize]
               id:
                 type: string
                 maxLength: 100
@@ -668,36 +687,16 @@ tools:
                 type: array
                 minItems: 2
                 maxItems: 200
-                items:
-                  type: string
-                  maxLength: 100
+                items: {type: string, maxLength: 100}
               layer:
                 type: object
                 required: [id, type]
-                properties:
-                  id: { type: string, minLength: 1, maxLength: 100 }
-                  type:
-                    type: string
-                    enum: [image, text, rect, ellipse, freehand, adjustment, group, path]
-                  contours:
-                    type: array
-                    minItems: 1
-                    maxItems: 128
-                    items:
-                      type: object
-                      required: [nodes]
-                      properties:
-                        closed: { type: boolean }
-                        nodes:
-                          type: array
-                          minItems: 2
-                          maxItems: 2000
-                          items:
-                            type: object
-                            required: [x, y]
-                            properties:
-                              x: { type: number, minimum: 0, maximum: 1 }
-                              y: { type: number, minimum: 0, maximum: 1 }
+                properties: {id: {type: string, minLength: 1, maxLength: 100}, type: {type: string, enum: [image, text, rect, ellipse, freehand, adjustment, group, path]}, blendMode: {type: string, enum: [normal, multiply, screen, overlay, darken, lighten, color-dodge, color-burn, hard-light, soft-light, difference, exclusion]}, shape: {type: string, enum: [rectangle, rounded-rectangle, ellipse, triangle, diamond, line, arrow, polygon, star]}, radius: {type: number, minimum: 0, maximum: 4096}, sides: {type: integer, minimum: 3, maximum: 24}, starPoints: {type: integer, minimum: 3, maximum: 24}, innerRadius: {type: number, minimum: 0.1, maximum: 0.9}, hue: {type: number, minimum: -180, maximum: 180}, vibrance: {type: number, minimum: -100, maximum: 100}, temperature: {type: number, minimum: -100, maximum: 100}, sharpen: {type: number, minimum: 0, maximum: 100}, skewX: {type: number, minimum: -60, maximum: 60}, skewY: {type: number, minimum: -60, maximum: 60}, perspective: {type: object, properties: {tl: {type: object, properties: {x: {type: number, minimum: -0.45, maximum: 0.45}, 'y': {type: number, minimum: -0.45, maximum: 0.45}}}, tr: {type: object, properties: {x: {type: number, minimum: -0.45, maximum: 0.45}, 'y': {type: number, minimum: -0.45, maximum: 0.45}}}, br: {type: object, properties: {x: {type: number, minimum: -0.45, maximum: 0.45}, 'y': {type: number, minimum: -0.45, maximum: 0.45}}}, bl: {type: object, properties: {x: {type: number, minimum: -0.45, maximum: 0.45}, 'y': {type: number, minimum: -0.45, maximum: 0.45}}}}}, warp: {type: object, properties: {style: {type: string, enum: [arc, flag, bulge, wave]}, bend: {type: number, minimum: -100, maximum: 100}}}, retouch: {type: array, maxItems: 64, items: {type: object, required: [kind, points], properties: {kind: {type: string, enum: [heal, clone]}, radius: {type: number, minimum: 1, maximum: 128}, source: {type: object, required: [x, 'y'], properties: {x: {type: number}, 'y': {type: number}}}, points: {type: array, minItems: 1, maxItems: 128, items: {type: object, required: [x, 'y'], properties: {x: {type: number}, 'y': {type: number}}}}}}}, contours: {type: array, minItems: 1, maxItems: 128, items: {type: object, required: [nodes], properties: {closed: {type: boolean}, nodes: {type: array, minItems: 2, maxItems: 2000, items: {type: object, required: [x, 'y'], properties: {x: {type: number, minimum: 0, maximum: 1}, 'y': {type: number, minimum: 0, maximum: 1}}}}}}}}
+              layers:
+                type: array
+                minItems: 1
+                maxItems: 200
+                items: {type: object, required: [id, type], properties: {id: {type: string, minLength: 1, maxLength: 100}, type: {type: string, enum: [image, text, rect, ellipse, freehand, adjustment, group, path]}, blendMode: {type: string, enum: [normal, multiply, screen, overlay, darken, lighten, color-dodge, color-burn, hard-light, soft-light, difference, exclusion]}, shape: {type: string, enum: [rectangle, rounded-rectangle, ellipse, triangle, diamond, line, arrow, polygon, star]}, radius: {type: number, minimum: 0, maximum: 4096}, sides: {type: integer, minimum: 3, maximum: 24}, starPoints: {type: integer, minimum: 3, maximum: 24}, innerRadius: {type: number, minimum: 0.1, maximum: 0.9}, hue: {type: number, minimum: -180, maximum: 180}, vibrance: {type: number, minimum: -100, maximum: 100}, temperature: {type: number, minimum: -100, maximum: 100}, sharpen: {type: number, minimum: 0, maximum: 100}, skewX: {type: number, minimum: -60, maximum: 60}, skewY: {type: number, minimum: -60, maximum: 60}, perspective: {type: object, properties: {tl: {type: object, properties: {x: {type: number, minimum: -0.45, maximum: 0.45}, 'y': {type: number, minimum: -0.45, maximum: 0.45}}}, tr: {type: object, properties: {x: {type: number, minimum: -0.45, maximum: 0.45}, 'y': {type: number, minimum: -0.45, maximum: 0.45}}}, br: {type: object, properties: {x: {type: number, minimum: -0.45, maximum: 0.45}, 'y': {type: number, minimum: -0.45, maximum: 0.45}}}, bl: {type: object, properties: {x: {type: number, minimum: -0.45, maximum: 0.45}, 'y': {type: number, minimum: -0.45, maximum: 0.45}}}}}, warp: {type: object, properties: {style: {type: string, enum: [arc, flag, bulge, wave]}, bend: {type: number, minimum: -100, maximum: 100}}}, retouch: {type: array, maxItems: 64, items: {type: object, required: [kind, points], properties: {kind: {type: string, enum: [heal, clone]}, radius: {type: number, minimum: 1, maximum: 128}, source: {type: object, required: [x, 'y'], properties: {x: {type: number}, 'y': {type: number}}}, points: {type: array, minItems: 1, maxItems: 128, items: {type: object, required: [x, 'y'], properties: {x: {type: number}, 'y': {type: number}}}}}}}, contours: {type: array, minItems: 1, maxItems: 128, items: {type: object, required: [nodes], properties: {closed: {type: boolean}, nodes: {type: array, minItems: 2, maxItems: 2000, items: {type: object, required: [x, 'y'], properties: {x: {type: number, minimum: 0, maximum: 1}, 'y': {type: number, minimum: 0, maximum: 1}}}}}}}}}
               patch:
                 type: object
               images:
@@ -715,21 +714,21 @@ tools:
                 type: number
                 minimum: -32768
                 maximum: 32768
+              width:
+                type: integer
+                minimum: 1
+                maximum: 8192
+              height:
+                type: integer
+                minimum: 1
+                maximum: 8192
+              name:
+                type: string
+                minLength: 1
+                maxLength: 160
               mode:
                 type: string
-                enum:
-                  - left
-                  - center
-                  - right
-                  - top
-                  - middle
-                  - bottom
-                  - distribute-x
-                  - distribute-y
-                  - union
-                  - difference
-                  - intersection
-                  - xor
+                enum: [left, center, right, top, middle, bottom, distribute-x, distribute-y, union, difference, intersection, xor]
       required:
         - id
         - baseRevision
@@ -1031,6 +1030,1251 @@ tools:
       - creative
       - brand
       - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-resize-formats
+    displayName: Resize Project to Many Formats
+    type: api
+    category: creative
+    description: Create 1 to 8 independent resized project copies (presets square 1080x1080, story 1080x1920, banner 1920x1080, portrait 1080x1350, landscape 1200x628, or custom dimensions) from an owned Create project in one action, reflowing layers proportionally and keeping all text inside each canvas.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/projects/{input.id}/resize-formats
+    defaultAuthMode: ask
+    requiresApproval: true
+    cardText: Create resized copies of this Create project for the selected formats
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        formats:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              preset:
+                type: string
+                enum: [square, story, banner, portrait, landscape]
+              width:
+                type: integer
+                minimum: 1
+                maximum: 8192
+              height:
+                type: integer
+                minimum: 1
+                maximum: 8192
+              label:
+                type: string
+                minLength: 1
+                maxLength: 60
+              name:
+                type: string
+                minLength: 1
+                maxLength: 160
+      required:
+        - id
+        - formats
+      additionalProperties: false
+    usageInstructions: Read the source project first to confirm its id and name, then hold create-resize-formats with 1..8 presets or explicit dimensions. After approval, list each newly created project's title and dimensions and tell the person they can open each copy from My projects or Recent work.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-list-templates
+    displayName: List Create Image Templates
+    type: api
+    category: creative
+    description: List the eight built-in editable Create image templates (square-announcement, story-promo, presentation-title, video-thumbnail, event-flyer, quote-card, product-card, profile-banner) with descriptions, categories, and canvas dimensions.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/create/templates
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      additionalProperties: false
+    usageInstructions: Read-only catalog lookup. Use before create-from-template to match the exact template id to what the person asked for (for example, event-flyer for an event flyer).
+    routingTags:
+      - creative
+      - templates
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-from-template
+    displayName: Start Create Project from Template
+    type: api
+    category: creative
+    description: Start a new owned Create project from one of the eight built-in editable templates, automatically dressing it in the person's saved personal brand kit when one exists (unless applyBrand is false), producing the exact same editable layers as the on-screen template gallery.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/templates/{input.id}/projects
+    defaultAuthMode: ask
+    requiresApproval: true
+    cardText: Create a new Create project from the chosen template
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          enum:
+            - square-announcement
+            - story-promo
+            - presentation-title
+            - video-thumbnail
+            - event-flyer
+            - quote-card
+            - product-card
+            - profile-banner
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        applyBrand:
+          type: boolean
+      required:
+        - id
+      additionalProperties: false
+    usageInstructions: Call create-list-templates first if unsure of the exact template id. Hold create-from-template for approval; leave applyBrand true (the default) so the template uses the person's personal brand kit when one exists. After approval, name the created project and tell the person it is ready in My projects or Recent work.
+    routingTags:
+      - creative
+      - templates
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-list-images
+    displayName: List Owned Uploaded Images
+    type: api
+    category: creative
+    description: List the signed-in person's own uploaded images in Create, ordered newest first, returning each image's canonical asset id, dimensions, byte size, and upload timestamp.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/create/project-assets
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      additionalProperties: false
+    usageInstructions: Read-only owner-scoped listing of uploaded images newest first. Use before create-place-image when the person asks to put their last photo or a recently uploaded image onto the canvas.
+    routingTags:
+      - creative
+      - images
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-place-image
+    displayName: Place Owned Image on Canvas
+    type: api
+    category: creative
+    description: Place one of the signed-in person's own uploaded images onto an owned Create project canvas as a new image layer and save a new immutable revision (supports contain, cover, or natural fit or explicit placement bounds).
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/projects/{input.id}/place-image
+    defaultAuthMode: ask
+    requiresApproval: true
+    cardText: Place this uploaded image as a new layer on the Create canvas
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        assetId:
+          type: string
+          minLength: 36
+          maxLength: 36
+        baseRevision:
+          type: integer
+          minimum: 1
+          maximum: 1000
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        fit:
+          type: string
+          enum: [contain, cover, natural]
+        x:
+          type: number
+          minimum: -8192
+          maximum: 8192
+        y:
+          type: number
+          minimum: -8192
+          maximum: 8192
+        w:
+          type: number
+          minimum: 1
+          maximum: 8192
+        h:
+          type: number
+          minimum: 1
+          maximum: 8192
+        opacity:
+          type: number
+          minimum: 0
+          maximum: 1
+      required:
+        - id
+        - assetId
+      additionalProperties: false
+    usageInstructions: Call create-list-images first to get the person's uploaded assetId (newest is first) and read the target project if you need its id or baseRevision, then hold create-place-image for approval. After approval, the open editor refreshes automatically to display the placed image layer.
+    routingTags:
+      - creative
+      - images
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-save-copy
+    displayName: Save a Copy of Create Project
+    type: api
+    category: creative
+    description: Save an independent copy of an owned Create project (preserving every layer, mask, effect, group, and canonical owned image reference) with an optional new title.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/projects/{input.id}/copy
+    defaultAuthMode: ask
+    requiresApproval: true
+    cardText: Save an independent copy of this Create project
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+      required:
+        - id
+      additionalProperties: false
+    usageInstructions: Read or list projects first to confirm the source project id, then hold create-save-copy for approval. After approval, name the new copy and tell the person it is ready in My projects or Recent work.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-delete-project
+    displayName: Delete Create Project
+    type: api
+    category: creative
+    description: Permanently delete an owned Create project and its saved revisions after explicit confirmation, requiring the exact current baseRevision to prevent stale deletes.
+    executor:
+      executorType: api
+      apiEndpoint: DELETE /api/create/projects/{input.id}
+    defaultAuthMode: ask
+    requiresApproval: true
+    cardText: Permanently delete this Create project and its revision history
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        baseRevision:
+          type: integer
+          minimum: 1
+          maximum: 1000
+      required:
+        - id
+        - baseRevision
+      additionalProperties: false
+    usageInstructions: Delete only when explicitly asked. Read the project first to confirm its exact title and current baseRevision, explain that deletion removes the project and its revisions, and hold create-delete-project for approval.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-import-project
+    displayName: Import Editable Create Project JSON
+    type: api
+    category: creative
+    description: Create a new owned Create project by importing a validated Create editable project JSON document (referencing only canonical owned uploaded assets, never external URLs or inline data URIs).
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/projects/import
+    defaultAuthMode: ask
+    requiresApproval: true
+    cardText: Import this editable Create project as a new saved project
+    inputSchema:
+      type: object
+      properties:
+        document:
+          type: object
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+      required:
+        - document
+      additionalProperties: false
+    usageInstructions: Hold create-import-project for approval with a validated Create project document object and optional title. Never invent external URLs; after approval, tell the person the imported project is ready in My projects or Recent work.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-export-svg
+    displayName: Export Create Project as SVG
+    type: api
+    category: creative
+    description: Export an owned Create vector, shape, text, or group project as standalone SVG markup (refusing raster image or adjustment layers honestly instead of flattening).
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/create/projects/{input.id}/export-svg
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+      required:
+        - id
+      additionalProperties: false
+    usageInstructions: Read-only SVG export for vector/shape/text/group projects. If the project contains raster image or adjustment layers, the route refuses cleanly and you should direct the person to Export PNG or editable JSON instead.
+    routingTags:
+      - creative
+      - export
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-remove-background
+    displayName: Remove Image Background
+    type: api
+    category: creative
+    description: Remove the background of an owned image layer in one action by computing and attaching a non-destructive subject polygon mask as a new immutable revision, keeping the original image untouched and undoable.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/projects/{input.id}/remove-background
+    defaultAuthMode: ask
+    requiresApproval: true
+    cardText: Remove the background from this image layer using a non-destructive mask
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        layerId:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Optional unlocked image layer id; omitted automatically targets the sole unlocked image layer.
+        baseRevision:
+          type: integer
+          minimum: 1
+          maximum: 1000
+        tolerance:
+          type: number
+          minimum: 1
+          maximum: 100
+          description: Color tolerance for plain/shaded border background detection (default 32).
+        feather:
+          type: number
+          minimum: 0
+          maximum: 16
+          description: Edge feather radius in source pixels (default 1).
+      required:
+        - id
+      additionalProperties: false
+    usageInstructions: Read the project first (or use CURRENT DOCUMENT recordId) to confirm the target unlocked image layer id when more than one image layer exists. Hold create-remove-background for approval; it preserves the original image via a non-destructive polygon mask and saves a new immutable revision that can be undone via create-restore-revision or cleared via clearMask.
+    routingTags:
+      - creative
+      - editing
+      - mask
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-select-region
+    displayName: Select Image Region (Auto, Box, Ellipse, Lasso, Whole)
+    type: api
+    category: creative
+    description: Select a region on an owned image layer automatically (mode subject or point) or geometrically (mode box, ellipse, lasso, or whole), returning a validated Create source-pixel region outline and bounds without mutating the project.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/projects/{input.id}/select-region
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        layerId:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Optional unlocked image layer id; omitted automatically targets the sole unlocked image layer.
+        mode:
+          type: string
+          enum: [subject, point, box, ellipse, lasso, whole]
+          description: Selection mode — subject (default), point (Tap Select), box (rectangle), ellipse (64-vertex oval), lasso (polygon points), or whole (visible cropped image).
+        bounds:
+          type: object
+          additionalProperties: false
+          required: [x, y, w, h]
+          description: "Bounding box ({x, y, w, h} in source pixels, or 0..1 when normalized is true); required when mode is box or ellipse."
+          properties:
+            x: { type: number, minimum: 0, maximum: 8192 }
+            y: { type: number, minimum: 0, maximum: 8192 }
+            w: { type: number, minimum: 0.0001, maximum: 8192 }
+            h: { type: number, minimum: 0.0001, maximum: 8192 }
+        points:
+          type: array
+          minItems: 3
+          maxItems: 256
+          description: Ordered polygon outline points in source pixels (or 0..1 when normalized is true); required when mode is lasso.
+          items:
+            type: object
+            required: [x, y]
+            additionalProperties: false
+            properties:
+              x: { type: number, minimum: 0, maximum: 8192 }
+              y: { type: number, minimum: 0, maximum: 8192 }
+        x:
+          type: number
+          minimum: 0
+          maximum: 8192
+          description: Tap X coordinate when mode is point (source pixels, or 0..1 when normalized is true).
+        y:
+          type: number
+          minimum: 0
+          maximum: 8192
+          description: Tap Y coordinate when mode is point (source pixels, or 0..1 when normalized is true).
+        normalized:
+          type: boolean
+          description: When true, treat x, y, bounds, or points as normalized 0..1 coordinates across the source image.
+        tolerance:
+          type: number
+          minimum: 1
+          maximum: 100
+          description: Color tolerance for subject or point mode (1..100, default 32).
+      required:
+        - id
+      additionalProperties: false
+    usageInstructions: Read-only region selection matching on-screen Lasso, Rectangle, Ellipse, Whole image, Tap select, and Select subject. Returns a validated source-pixel region (selection.points, summary bounds/area) that you can inspect or pass into create-mask-region or create-apply-edits mask (held for approval).
+    routingTags:
+      - creative
+      - editing
+      - selection
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-export-image
+    displayName: Export Finished Image (PNG/JPEG/WebP/TIFF/PDF/PSD)
+    type: api
+    category: creative
+    description: Render an owned Create project into a finished file (PNG, JPEG, WebP, TIFF, PDF 1.4, or layered 8-bit RGB Photoshop PSD v1 up to 2048 px / 4 MP) at the requested output scale or pixel dimensions and compression quality, returning exact dimensions, byte count, SHA-256 digest, and authenticated downloadPath.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/projects/{input.id}/export-image
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        format:
+          type: string
+          enum: [png, jpeg, webp, tiff, pdf, psd]
+          description: Output format (default png). PNG, WebP, and PSD preserve layer transparency; JPEG and PDF flatten onto white; PSD exports bounded 8-bit RGB rasterized layers up to 2048 px / 4 MP.
+        scale:
+          type: number
+          minimum: 0.25
+          maximum: 4
+          description: Output scale multiplier (0.25..4, default 1) when width/height are omitted.
+        width:
+          type: integer
+          minimum: 1
+          maximum: 8192
+          description: Optional explicit output width in pixels (aspect-preserving when height is omitted; max 2048 for psd).
+        height:
+          type: integer
+          minimum: 1
+          maximum: 8192
+          description: Optional explicit output height in pixels (aspect-preserving when width is omitted; max 2048 for psd).
+        quality:
+          type: integer
+          minimum: 10
+          maximum: 100
+          description: Compression quality for JPEG, WebP, TIFF, or PDF (10..100, default 92).
+      required:
+        - id
+      additionalProperties: false
+    usageInstructions: Read-only finished file export. Call with the project id and requested format (png, jpeg, webp, tiff, pdf, or psd), optional scale or width/height, and optional quality (10..100). Report the rendered format, dimensions, file size, and filename cleanly in prose; note that PSD export writes rasterized 8-bit RGB pixel layers (up to 2048 px / 4 MP) rather than live Photoshop smart objects or Type layers.
+    routingTags:
+      - creative
+      - export
+      - image
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-retouch-image
+    displayName: Spot Heal & Clone Stamp Retouch
+    type: api
+    category: creative
+    description: Apply deterministic non-destructive Spot Heal (harmonic boundary inpainting) or Clone Stamp (source-offset stamping) strokes on an owned image layer — or clear retouch strokes — without modifying original uploaded assets or requiring an external image provider.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/projects/{input.id}/retouch
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        layerId:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Optional unlocked image layer id; omitted automatically targets the sole unlocked image layer.
+        baseRevision:
+          type: integer
+          minimum: 1
+          maximum: 200
+          description: Optional optimistic base revision.
+        action:
+          type: string
+          enum: [heal, clone, clear]
+          description: Spot heal a blemish/object (heal), copy pixels from source onto target points (clone), or remove all retouch strokes (clear).
+        radius:
+          type: number
+          minimum: 1
+          maximum: 128
+          description: Brush radius in source pixels (1..128, default 18).
+        points:
+          type: array
+          minItems: 1
+          maxItems: 128
+          description: Ordered stroke points in source pixels (or 0..1 when normalized is true); required for heal and clone.
+          items:
+            type: object
+            required: [x, y]
+            additionalProperties: false
+            properties:
+              x: { type: number, minimum: 0, maximum: 8192 }
+              y: { type: number, minimum: 0, maximum: 8192 }
+        source:
+          type: object
+          required: [x, y]
+          additionalProperties: false
+          description: Sampled source point for clone stamp (source pixels, or 0..1 when normalized is true); required for clone and forbidden for heal.
+          properties:
+            x: { type: number, minimum: 0, maximum: 8192 }
+            y: { type: number, minimum: 0, maximum: 8192 }
+        normalized:
+          type: boolean
+          description: When true, treat point and source coordinates as normalized 0..1 fractions of source image width and height.
+      required:
+        - id
+        - action
+      additionalProperties: false
+    usageInstructions: Read the project first (or use CURRENT DOCUMENT recordId) to confirm the target unlocked image layer id when more than one image layer exists. Hold create-retouch-image for approval; it preserves the original uploaded image untouched as a new immutable revision (undoable via create-restore-revision or action clear) with zero external image provider required.
+    routingTags:
+      - creative
+      - editing
+      - retouch
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-transform-layer
+    displayName: Skew, Perspective & Warp Layer
+    type: api
+    category: creative
+    description: Apply non-destructive skew (skewX/skewY degrees), 4-corner perspective distortion (convex quad offsets), or warp (arc, flag, bulge, wave) to an owned paint or group layer — or reset all transforms — preserving original uploaded assets and layer content across save, reload, and browser/server exports.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/projects/{input.id}/transform-layer
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        layerId:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Optional unlocked paint or group layer id; omitted automatically targets the sole unlocked paint/group layer.
+        baseRevision:
+          type: integer
+          minimum: 1
+          maximum: 200
+          description: Optional optimistic base revision.
+        skewX:
+          type: number
+          minimum: -60
+          maximum: 60
+          description: Horizontal skew angle in degrees (-60..60; 0 clears).
+        skewY:
+          type: number
+          minimum: -60
+          maximum: 60
+          description: Vertical skew angle in degrees (-60..60; 0 clears).
+        perspective:
+          type: object
+          additionalProperties: false
+          description: "Optional 4-corner normalized offsets ({tl,tr,br,bl} each {x,y} in -0.45..0.45) forming a convex quad."
+          properties:
+            tl: { type: object, required: [x, y], additionalProperties: false, properties: { x: { type: number, minimum: -0.45, maximum: 0.45 }, y: { type: number, minimum: -0.45, maximum: 0.45 } } }
+            tr: { type: object, required: [x, y], additionalProperties: false, properties: { x: { type: number, minimum: -0.45, maximum: 0.45 }, y: { type: number, minimum: -0.45, maximum: 0.45 } } }
+            br: { type: object, required: [x, y], additionalProperties: false, properties: { x: { type: number, minimum: -0.45, maximum: 0.45 }, y: { type: number, minimum: -0.45, maximum: 0.45 } } }
+            bl: { type: object, required: [x, y], additionalProperties: false, properties: { x: { type: number, minimum: -0.45, maximum: 0.45 }, y: { type: number, minimum: -0.45, maximum: 0.45 } } }
+        warp:
+          type: object
+          additionalProperties: false
+          description: "Optional warp preset ({ style: arc|flag|bulge|wave, bend: -100..100 })."
+          properties:
+            style: { type: string, enum: [arc, flag, bulge, wave] }
+            bend: { type: number, minimum: -100, maximum: 100 }
+        reset:
+          type: boolean
+          description: When true, clears skewX, skewY, perspective, and warp back to neutral.
+      required:
+        - id
+      additionalProperties: false
+    usageInstructions: Read the project first (or use CURRENT DOCUMENT recordId) to confirm the target unlocked paint or group layer id when more than one exists. Hold create-transform-layer for approval; it preserves original uploaded assets and layer geometry non-destructively as a new immutable revision (undoable via create-restore-revision or reset true).
+    routingTags:
+      - creative
+      - editing
+      - transform
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-read-region
+    displayName: Read Active Drawn Region Outline
+    type: api
+    category: creative
+    description: Read the active owner-scoped region outline currently drawn in the Create editor for an owned project, including its target layerId, readiness status, bounds summary, and exact validated source-pixel polygon points.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/create/projects/{input.id}/active-region
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+      required:
+        - id
+      additionalProperties: false
+    usageInstructions: Read-only lookup of the exact region outline the person just drew in the editor (lasso, rectangle, ellipse, whole image, or Tap select). Call before proposing create-mask-region with useActiveRegion true so you can confirm active and ready are true and describe the layer and pixel bounds honestly.
+    routingTags:
+      - creative
+      - editing
+      - selection
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-mask-region
+    displayName: Mask Selected Region
+    type: api
+    category: creative
+    description: Apply the currently drawn on-screen region outline (useActiveRegion true) or a geometric/automatic selection (box, ellipse, lasso, whole, subject, point) as a non-destructive image mask (replace, add, subtract, or intersect) matching on-screen Mask from selected region identically.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/projects/{input.id}/mask-region
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        layerId:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Optional unlocked image layer id; omitted uses the active region layer or sole unlocked image layer.
+        baseRevision:
+          type: integer
+          minimum: 1
+          maximum: 200
+          description: Optional optimistic base revision.
+        useActiveRegion:
+          type: boolean
+          description: When true (or when mode and points are omitted), masks the exact region currently drawn in the editor for this project.
+        mode:
+          type: string
+          enum: [subject, point, box, ellipse, lasso, whole]
+          description: Optional explicit selection mode to construct and mask directly without an active drawn region.
+        bounds:
+          type: object
+          additionalProperties: false
+          required: [x, y, w, h]
+          description: "Bounding box ({x, y, w, h} in source pixels, or 0..1 when normalized is true) for box or ellipse mode."
+          properties:
+            x: { type: number, minimum: 0, maximum: 8192 }
+            y: { type: number, minimum: 0, maximum: 8192 }
+            w: { type: number, minimum: 0.0001, maximum: 8192 }
+            h: { type: number, minimum: 0.0001, maximum: 8192 }
+        points:
+          type: array
+          minItems: 3
+          maxItems: 256
+          description: Ordered polygon outline points for lasso mode (source pixels, or 0..1 when normalized is true).
+          items:
+            type: object
+            required: [x, y]
+            additionalProperties: false
+            properties:
+              x: { type: number, minimum: 0, maximum: 8192 }
+              y: { type: number, minimum: 0, maximum: 8192 }
+        x:
+          type: number
+          minimum: 0
+          maximum: 8192
+          description: Tap X coordinate for point mode.
+        y:
+          type: number
+          minimum: 0
+          maximum: 8192
+          description: Tap Y coordinate for point mode.
+        normalized:
+          type: boolean
+          description: When true, treat x, y, bounds, or points as normalized 0..1 coordinates across the source image.
+        tolerance:
+          type: number
+          minimum: 1
+          maximum: 100
+          description: Color tolerance for subject or point mode (1..100, default 32).
+        action:
+          type: string
+          enum: [replace, add, subtract, intersect]
+          description: "Mask operation — replace (default, matching Mask from selected region), add, subtract, or intersect with an existing mask."
+        feather:
+          type: number
+          minimum: 0
+          maximum: 64
+          description: Edge feather radius in source pixels (0..64, default 0 for replace or existing mask feather for add/subtract/intersect).
+        inverted:
+          type: boolean
+          description: Optional mask inversion toggle (true hides inside the region and reveals outside).
+      required:
+        - id
+      additionalProperties: false
+    usageInstructions: "For requests like 'mask the region I just drew', call create-read-region first to confirm an active ready region exists, then hold create-mask-region with { id, useActiveRegion: true } (and optional action replace/add/subtract/intersect, feather, or inverted). For geometric selections ('mask an oval in the middle'), supply mode (box, ellipse, lasso, whole) with bounds or points. Saves a new immutable revision preserving the original image untouched."
+    routingTags:
+      - creative
+      - editing
+      - selection
+      - mask
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-list-fonts
+    displayName: List Built-In and Uploaded Fonts
+    type: api
+    category: creative
+    description: List the 24 curated built-in Create font families and all custom TrueType, OpenType, WOFF, and WOFF2 fonts uploaded by the signed-in person so any available font can be applied by exact name via create-apply-edits.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/create/fonts
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      additionalProperties: false
+    usageInstructions: Read-only lookup of available built-in and owner-uploaded custom fonts. Call before setting a text layer's fontFamily when the person asks for their uploaded font or a specific typography style, then pass the exact returned family name into create-apply-edits (held for approval).
+    routingTags:
+      - creative
+      - editing
+      - typography
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-region-edit-provider
+    displayName: Check Region Edit Provider & Cost
+    type: api
+    category: creative
+    description: Inspect which image service handles generative region edits for the signed-in person, its cost class (free or paid), daily cap, and cost-consent version without generating anything or spending money.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/create/region-edit-provider
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties: {}
+      additionalProperties: false
+    usageInstructions: Always call this read-only check before proposing a generative region edit. If configured is false or costConsentVersion is not 1 or costClass is not free or paid, report honestly that region regeneration is unavailable instead of proposing a card.
+    routingTags:
+      - creative
+      - editing
+      - region-edit
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-propose-region-edit
+    displayName: Propose Generative Region Edit
+    type: api
+    category: creative
+    description: Propose a generative region edit over the person's active drawn region or an explicit validated selection, with explicit cost-class consent (free or paid). Produces an isolated candidate without altering the saved project until accepted.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/projects/{input.id}/region-edits
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Owned Create project UUID.
+        sourceRevision:
+          type: integer
+          minimum: 1
+          maximum: 200
+          description: Exact saved project revision read from create-read-project or create-read-region.
+        useActiveRegion:
+          type: boolean
+          description: Set true to regenerate the exact region currently drawn in the editor for this project (when selection is omitted).
+        selection:
+          type: object
+          description: Optional explicit validated source-pixel selection returned by create-read-region or create-select-region.
+        instruction:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: Plain-language description of what to put inside the selected region.
+        maxCostClass:
+          type: string
+          enum: [free, paid]
+          description: Mandatory explicit cost ceiling matching the provider costClass shown to the person in the approval card (free or paid).
+      required:
+        - id
+        - sourceRevision
+        - instruction
+        - maxCostClass
+      additionalProperties: false
+    usageInstructions: Always call create-region-edit-provider first, verify configured is true, state the provider name and exact costClass (free or paid) clearly in your approval card, and pass matching maxCostClass. Confirm the active region via create-read-region (using useActiveRegion true) or supply selection from create-select-region. Nothing changes in the project until create-accept-region-edit is approved.
+    routingTags:
+      - creative
+      - editing
+      - region-edit
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-read-region-edit
+    displayName: Check Region Edit Candidate
+    type: api
+    category: creative
+    description: Read the status (generating, ready, failed, accepted, rejected, cancelled), before/after asset references, provider, model, and actual cost of an owned generative region-edit candidate.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/create/projects/{input.id}/region-edits/{input.edit}
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Owned Create project UUID.
+        edit:
+          type: string
+          format: uuid
+          description: Region edit candidate UUID returned by create-propose-region-edit.
+      required:
+        - id
+        - edit
+      additionalProperties: false
+    usageInstructions: Read-only status check after a region-edit proposal is approved. Report whether the candidate is generating, ready (with before sourceAssetId and after resultAsset), or failed, and remind the person the project is unchanged until they accept.
+    routingTags:
+      - creative
+      - editing
+      - region-edit
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-accept-region-edit
+    displayName: Accept Region Edit Candidate
+    type: api
+    category: creative
+    description: Commit a ready generative region-edit candidate onto the project as a new immutable revision replacing only the target layer's image while preserving all other layers and full undo history.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/projects/{input.id}/region-edits/{input.edit}/accept
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Owned Create project UUID.
+        edit:
+          type: string
+          format: uuid
+          description: Ready region edit candidate UUID.
+        baseRevision:
+          type: integer
+          minimum: 1
+          maximum: 200
+          description: Exact current saved revision of the project.
+      required:
+        - id
+        - edit
+        - baseRevision
+      additionalProperties: false
+    usageInstructions: Hold for approval only after create-read-region-edit confirms status is ready and the person asks to accept or keep the generated region edit. Never accept silently.
+    routingTags:
+      - creative
+      - editing
+      - region-edit
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-reject-region-edit
+    displayName: Reject Region Edit Candidate
+    type: api
+    category: creative
+    description: Discard a ready generative region-edit candidate while leaving the saved project and its revisions completely unchanged.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/projects/{input.id}/region-edits/{input.edit}/reject
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Owned Create project UUID.
+        edit:
+          type: string
+          format: uuid
+          description: Ready region edit candidate UUID to reject.
+      required:
+        - id
+        - edit
+      additionalProperties: false
+    usageInstructions: Hold for approval when the person asks to reject or discard a ready generative region-edit candidate. The project stays at its previous revision unchanged.
+    routingTags:
+      - creative
+      - editing
+      - region-edit
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-cancel-region-edit
+    displayName: Cancel Running Region Edit
+    type: api
+    category: creative
+    description: Cancel an in-progress generative region edit while leaving the saved project unchanged.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/projects/{input.id}/region-edits/{input.edit}/cancel
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Owned Create project UUID.
+        edit:
+          type: string
+          format: uuid
+          description: Generating region edit UUID to cancel.
+      required:
+        - id
+        - edit
+      additionalProperties: false
+    usageInstructions: Hold for approval when the person asks to cancel a running generative region edit before it finishes. The project stays unchanged.
+    routingTags:
+      - creative
+      - editing
+      - region-edit
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-expand-canvas
+    displayName: Expand Canvas with AI Fill
+    type: api
+    category: creative
+    description: Extend a project's canvas outward on any side (top, right, bottom, left) and fill the newly added borders with the configured image service under explicit cost-class consent (free or paid), keeping every existing layer editable and undoable as one new revision.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/projects/{input.id}/expand-canvas
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Owned Create project UUID.
+        baseRevision:
+          type: integer
+          minimum: 1
+          maximum: 200
+          description: Optional optimistic base revision from create-read-project.
+        top:
+          type: integer
+          minimum: 0
+          maximum: 2048
+          description: Pixels to expand above the current canvas (0..2048).
+        right:
+          type: integer
+          minimum: 0
+          maximum: 2048
+          description: Pixels to expand to the right of the current canvas (0..2048).
+        bottom:
+          type: integer
+          minimum: 0
+          maximum: 2048
+          description: Pixels to expand below the current canvas (0..2048).
+        left:
+          type: integer
+          minimum: 0
+          maximum: 2048
+          description: Pixels to expand to the left of the current canvas (0..2048).
+        prompt:
+          type: string
+          maxLength: 1000
+          description: Optional guidance describing how the expanded border areas should look.
+        maxCostClass:
+          type: string
+          enum: [free, paid]
+          description: Mandatory explicit cost ceiling matching the provider costClass shown to the person in the approval card (free or paid).
+      required:
+        - id
+        - maxCostClass
+      additionalProperties: false
+    usageInstructions: Always call read-only create-region-edit-provider first, verify configured is true, state the provider name and exact costClass (free or paid) clearly in the approval card, and pass matching maxCostClass along with at least one positive margin (top, right, bottom, or left). Existing layers shift by (+left, +top) and stay independently editable and undoable via create-restore-revision.
+    routingTags:
+      - creative
+      - editing
+      - expand
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-search-stock
+    displayName: Search Stock Images
+    type: api
+    category: creative
+    description: Search Create's curated CC0 1.0 Public Domain stock image catalog by keyword or category, returning each item's id, title, dimensions, preview path, and full licence attribution.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/create/stock
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        query:
+          type: string
+          maxLength: 120
+          description: Optional keywords to match against stock titles, categories, tags, or licence.
+        category:
+          type: string
+          enum: [landscapes, backgrounds, business, abstract, textures, icons]
+          description: Optional stock category filter.
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+          description: Maximum number of results to return (default 24).
+      additionalProperties: false
+    usageInstructions: Call this read-only tool before placing a stock image so you choose an actual stockId from the returned catalog and report its licence to the person. Never invent a stockId or external image URL.
+    routingTags:
+      - creative
+      - editing
+      - stock
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-place-stock
+    displayName: Place Stock Image
+    type: api
+    category: creative
+    description: Render and store a licensed CC0 stock image as an owner-scoped Create project asset and place it onto an owned project canvas as an editable image layer with persisted source and licence attribution in one new immutable revision.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/projects/{input.id}/place-stock
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Owned Create project UUID.
+        stockId:
+          type: string
+          minLength: 2
+          maxLength: 80
+          description: Exact stock catalog identifier returned by create-search-stock.
+        baseRevision:
+          type: integer
+          minimum: 1
+          maximum: 200
+          description: Optional optimistic base revision from create-read-project.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Optional custom layer name (defaults to the stock title).
+        fit:
+          type: string
+          enum: [contain, cover, natural]
+          description: Placement sizing mode when explicit w/h are omitted (default contain).
+        x:
+          type: number
+          minimum: -8192
+          maximum: 8192
+        y:
+          type: number
+          minimum: -8192
+          maximum: 8192
+        w:
+          type: number
+          minimum: 1
+          maximum: 8192
+        h:
+          type: number
+          minimum: 1
+          maximum: 8192
+        opacity:
+          type: number
+          minimum: 0
+          maximum: 1
+      required:
+        - id
+        - stockId
+      additionalProperties: false
+    usageInstructions: Search first with create-search-stock, confirm the target project id, state the chosen stock title and CC0 1.0 licence in the approval card, and hold create-place-stock. The asset is saved inside the person's own asset store with persisted attribution shown on the layer and undoable via create-restore-revision.
+    routingTags:
+      - creative
+      - editing
+      - stock
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: create-inspect-visual
+    displayName: Inspect Rendered Picture & Readability
+    type: api
+    category: creative
+    description: Render a bounded (<=512px), owner-only preview of a saved project with explicit user consent to measure actual pixel-level WCAG 2.1 text readability over photos/backdrops, dominant colours, layout clipping, and return a bounded PNG snapshot without modifying the project.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/create/projects/{input.id}/visual-inspect
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Owned Create project UUID.
+        consent:
+          type: boolean
+          const: true
+          description: Mandatory explicit consent confirming the person approves rendering a bounded preview of this project for visual inspection.
+        question:
+          type: string
+          maxLength: 400
+          description: Optional visual question to evaluate (for example, "Is the headline readable over the photo?").
+        baseRevision:
+          type: integer
+          minimum: 1
+          maximum: 200
+          description: Optional expected revision number from create-read-project.
+        maxDimension:
+          type: integer
+          minimum: 64
+          maximum: 512
+          description: Maximum rendered pixel side length (64..512, default 512).
+        includeImage:
+          type: boolean
+          description: Include the bounded owner-only base64 PNG snapshot alongside contrast and composition metrics (default true).
+      required:
+        - id
+        - consent
+      additionalProperties: false
+    usageInstructions: >-
+      Hold for approval whenever the person asks how the picture looks, whether text or a headline is readable over a photo, or what colours dominate the rendered image. Clearly explain that approving renders a bounded (<=512px) owner-only preview for visual inspection without changing the project, pass consent true, and report the exact measured contrast, WCAG pass/fail status, and concrete fix suggestions from the tool result.
+    routingTags:
+      - creative
+      - editing
+      - visual-inspect
     skills:
       - creative-editing
     tags:

@@ -100,6 +100,20 @@ the full map page unchanged; its boot, the assistant rail and the handoff and co
 module are each gated on the kit's decision, so nothing but the view's own reads runs behind a
 view, and a core without the kit runs the full page as before.
 
+## Trips history filter, honest fare summary & exports (1.6.0)
+
+- **Search & ride-type filtering:** On the Trips view (`?view=history`), filter saved trips by pickup, destination, or ride type (`#tripsSearch`, `#tripsTypeFilter`) with a zero-`innerHTML` controller (`tools/rides-trips-tools.js`, served at `GET /api/rides/trips-tools.js`).
+- **Honest estimated-fare summary:** Summarizes visible saved trips, priced trips with their estimated USD range, and unpriced trips separately without fabricating missing fares.
+- **Native read-only exports:** Download the full or filtered Trips history via `GET /api/rides/history/export.csv` (formula-safe RFC 4180 attachment) and `GET /api/rides/history/export.json` (summary + allowlisted rows without credentials or booking deep links).
+- **Guard:** `tests/rides-trips-export-browser.test.cjs` (unit, compiled-route, and headless Chromium at `1440x900` and `412x915`).
+
+## Frequent destinations, owner-scoped summary & hardened exports (1.6.1)
+
+- **1-tap frequent destination chips:** Filter Trips by your top saved destinations (`#tripsDestinations`, pure DOM, `>= 44px` touch targets) and toggle off with a second tap.
+- **Owner-scoped Trips summary & Destinations exports:** Read `GET`/`HEAD /api/rides/history/summary` (counts, honest fare summary, and boolean saved-place flags with zero raw addresses or booking links) and download formula-safe destination rollups via `GET`/`HEAD /api/rides/destinations/export.csv` and `GET`/`HEAD /api/rides/destinations/export.json`.
+- **Hardened read-only headers:** All summary and attachment export routes emit `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, explicit `Content-Length`, `HEAD` support, and reject all six caller identity override headers (`x-user-id`, `x-user-sub`, `x-tenant-id`, `x-forwarded-user`, `x-remote-user`, `x-auth-user`).
+- **Guard:** `tests/rides-destinations-export-browser.test.cjs` (unit, compiled-route `GET`/`HEAD`, and headless Chromium at `1440x900` and `412x915`).
+
 ## Testing
 
 Registered in `tests/test-lab.yaml`.

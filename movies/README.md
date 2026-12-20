@@ -1,5 +1,15 @@
 # Movies & TV — OSHAL app package
 
+1.1.15 guards taste-preference hydration (`loadTastePrefs()`) in `tools/movies-app.html` with a monotonic `tasteEpoch`
+so a late-resolving `GET /api/movies/profile` response never wipes edited streaming services or favorite genres before
+save, proven by deterministic delayed-`GET` Playwright Chromium regression checks in `tests/watchlist-export-browser.test.cjs`.
+
+1.1.13 adds owner-scoped watchlist status toggling (`PATCH /api/movies/watchlist/:rowId` between `want` and `watched`),
+summary and filter/sort reads (`GET /api/movies/watchlist/summary`), formula-safe CSV export
+(`GET /api/movies/watchlist/export.csv`), and DOM-only watchlist stats, status/sort/search controls, and direct CSV
+export inside the Watchlist view in `tools/movies-app.html`. Proven by `tests/watchlist-export.test.cjs` and
+`tests/watchlist-export-browser.test.cjs`.
+
 1.1.3 adds the company audience view beside the family one (ADR-164 D6): Studio, Orbit and Commons (the Business shells) open this package's first surface with `?audience=company`, and the shared kit paints the same account-scoped card in the company grammar; the reads and the model are unchanged. Proven by `tests/audience-view.test.cjs` (Test Lab case `audience-view`) and the store's `scripts/audience-views.browser.cjs` over `tests/audience-view.fixture.cjs`, which expects the same card under both audiences.
 
 AI movies & TV concierge, carved out of OSHAL core 2026-07-18 (ADR-085 Wave 2 carve #1).
@@ -56,6 +66,12 @@ once. A plan-movie draft goes into the window's message box. Needs a kernel with
 `tests/movies-tools.test.cjs`.
 
 Movies & TV 1.1.1 loads the shared theme bootstrap (`/shared/ui/css/surface-themes.css` + `/shared/ui/js/surface-theme.js`) in `tools/movies-app.html` and derives its palette from the framework tokens with the previous colors as fallbacks, so the surface follows the operator's chosen cockpit or experience skin whether embedded or opened standalone. No route, data or permission change.
+
+### 1.1.14 Watchlist JSON Export & Streaming/Genre Preferences
+
+- Added credential-free owner-scoped `GET`/`HEAD /watchlist/export.json` attachment export (`movies-watchlist.json`), `Cache-Control: private, no-store` + `X-Content-Type-Options: nosniff` headers across `/watchlist/summary`, `/watchlist/export.csv`, and `/watchlist/export.json`, and fail-closed array query rejection.
+- Fixed first-time `POST /profile` inserts to pass non-null empty arrays (`[]`) for `favorite_genres` and `services` while preserving existing values on partial updates.
+- Added native `Export JSON` (`#exportWatchlistJson`) beside `Export CSV` in `#wlTools` and a lazy-loaded **Streaming services & favorite genres** editor (`#tastePrefsBox`) inside Watchlist (`>= 44px` targets, `16px` mobile inputs, zero extra Home boot fetches).
 
 <!-- oshal-rating:start -->
 ## Models and requirements

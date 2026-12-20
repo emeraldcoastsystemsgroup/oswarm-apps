@@ -76,6 +76,7 @@ const allergen_check_1 = require("./allergen-check");
 const places_1 = require("./places");
 const uber_link_1 = require("./uber-link");
 const place_cache_1 = require("./place-cache");
+const eats_history_export_1 = require("./eats-history-export");
 const agent_management_1 = require("@/features/agent-management");
 const inline_bot_execution_1 = require("@/app/routes/inline-bot-execution");
 const logger = (0, logger_1.createChildLogger)({ module: 'eats-routes' });
@@ -772,6 +773,7 @@ function createEatsRoutes(ctx) {
         LIMIT 20`, [sub]);
         res.json({ orders: r.rows });
     }));
+    (0, eats_history_export_1.registerEatsHistoryExportRoutes)(router, pool, diner);
     // ── Profile ────────────────────────────────────────────────────────────────
     router.get('/profile', diner(async (_req, res, sub) => {
         res.json({ profile: await loadProfile(pool, sub), remembered: (0, remembered_notes_1.rememberedList)(await store.loadNotes(sub, 100)) });

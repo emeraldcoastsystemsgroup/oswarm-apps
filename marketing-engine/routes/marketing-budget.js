@@ -15,6 +15,8 @@ const database_1 = require("@/shared/services/database");
 const marketing_model_1 = require("./marketing-model");
 const marketing_budget_model_1 = require("./marketing-budget-model");
 const marketing_support_1 = require("./marketing-support");
+const marketing_actuals_1 = require("./marketing-actuals");
+const marketing_actuals_model_1 = require("./marketing-actuals-model");
 /** Lazy-DDL mirror of migrations/009-marketing-finance-link.sql. */
 const BUDGET_LINK_DDL = [
     'ALTER TABLE oshal_marketing_campaigns ADD COLUMN IF NOT EXISTS finance_project_id UUID',
@@ -107,7 +109,10 @@ async function getCampaignBudgetSummary(ctx, sub, req, res) {
     const financeProjectId = campaign.finance_project_id ? String(campaign.finance_project_id) : null;
     const channelAllocations = (0, marketing_budget_model_1.normalizeChannelAllocations)(campaign.channel_allocations);
     const payload = (0, marketing_budget_model_1.buildBudgetProjectPayload)(campaign);
-    const linked = await readLinkedFinanceSummary(ctx.pool, sub, financeProjectId);
+    const [linked, actualRows] = await Promise.all([
+        readLinkedFinanceSummary(ctx.pool, sub, financeProjectId),
+        (0, marketing_actuals_1.listCampaignActualRows)(ctx.pool, sub, campaignId),
+    ]);
     res.json({
         campaignId,
         financeProjectId,
@@ -117,6 +122,7 @@ async function getCampaignBudgetSummary(ctx, sub, req, res) {
         budgetPayload: payload.ok ? payload.value : null,
         financeAvailable: linked.available,
         linkedSummary: linked.summary,
+        campaignActuals: (0, marketing_actuals_model_1.summarizeCampaignActuals)(actualRows),
     });
 }
 /** Load recorded channel spend (cents) from a linked Finance project's actuals when available. */
@@ -148,6 +154,14 @@ async function loadRecordedChannelMetrics(pool, sub, campaign) {
     const conversionsByChannel = {};
     const financeProjectId = campaign.finance_project_id ? String(campaign.finance_project_id) : null;
     await loadFinanceProjectSpendByChannel(pool, sub, financeProjectId, spendCentsByChannel);
+    const actualRows = await (0, marketing_actuals_1.listCampaignActualRows)(pool, sub, String(campaign.campaign_id || ''));
+    for (const r of actualRows) {
+        const ch = (0, marketing_budget_model_1.normalizeChannelKey)(r.channel);
+        const cents = Number(r.amount_cents ?? 0);
+        if (ch && Number.isSafeInteger(cents) && cents > 0) {
+            spendCentsByChannel[ch] = (spendCentsByChannel[ch] ?? 0) + cents;
+        }
+    }
     const slug = typeof campaign.slug === 'string' ? campaign.slug : '';
     if (slug) {
         const eventRows = await (0, marketing_support_1.safeRows)(pool, `SELECT medium, source, event, value FROM oshal_marketing_events

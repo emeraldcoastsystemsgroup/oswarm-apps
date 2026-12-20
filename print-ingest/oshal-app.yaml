@@ -15,7 +15,7 @@ description: >-
   paper. Everything lands in one inbox with a recommended filing — a bot's corpus, the
   swarm's shared knowledge, or private to you — and nothing is written until you
   approve it. It cannot print to a home or office printer.
-version: 0.5.4
+version: 0.5.7
 
 artifacts:
   accepts:

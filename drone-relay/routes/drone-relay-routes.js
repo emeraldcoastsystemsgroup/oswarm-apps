@@ -66,7 +66,7 @@ function createDroneRelayRoutes(ctx) {
     router.get('/app', serveFile(surface, 'html'));
     router.get('/assets/drone-relay.js', serveFile(packageFile(appPackageDir, 'tools', 'drone-relay.js'), 'application/javascript'));
     router.get('/capabilities', (_req, res) => {
-        res.json({ app: 'drone-relay', transports: engine_1.TRANSPORTS, limits: engine_1.SPEC_LIMITS, groundNodes: engine_1.GROUND_NODE_LIMITS, branches: engine_1.BRANCH_LIMITS, lattice: engine_1.LATTICE_LIMITS, scenario: engine_1.SCENARIO_LIMITS, defaults: (0, engine_1.validateSpec)({}), gapPolicies: ['retreat', 'hold-degraded'], postures: engine_1.POSTURES, controlChannels: (0, engine_1.controlChannelIds)(), heartbeatBytes: engine_1.HEARTBEAT_BYTES, envelope: { maxRoute: engine_1.MAX_ROUTE, baseId: engine_1.BASE_ID }, model: 'log-distance path loss on datasheet numbers; the range test replaces it' });
+        res.json({ app: 'drone-relay', transports: engine_1.TRANSPORTS, limits: engine_1.SPEC_LIMITS, groundNodes: engine_1.GROUND_NODE_LIMITS, branches: engine_1.BRANCH_LIMITS, lattice: engine_1.LATTICE_LIMITS, scenario: engine_1.SCENARIO_LIMITS, lossModel: engine_1.LOSS_MODEL_LIMITS, dualRadio: { radiosPerRelay: engine_1.RADIOS_PER_RELAY, factors: engine_1.DUAL_RADIO_FACTORS }, linkTransport: engine_1.LINK_TRANSPORT_META, defaults: (0, engine_1.validateSpec)({}), gapPolicies: ['retreat', 'hold-degraded'], postures: engine_1.POSTURES, controlChannels: (0, engine_1.controlChannelIds)(), heartbeatBytes: engine_1.HEARTBEAT_BYTES, envelope: { maxRoute: engine_1.MAX_ROUTE, baseId: engine_1.BASE_ID }, model: 'log-distance path loss on datasheet numbers; the range test replaces it' });
     });
     router.get('/transports', (req, res) => {
         try {
@@ -86,6 +86,25 @@ function createDroneRelayRoutes(ctx) {
                 throw new engine_1.SpecError('transport', `transport "${String(body.transport)}" is not in the catalog`);
             const p = budgetParams(body);
             res.json({ transport, budget: (0, engine_1.linkBudget)(transport, p.distanceM, p.requiredMarginDb, p.exponent) });
+        }
+        catch (error) {
+            if (!refuse(res, error))
+                throw error;
+        }
+    });
+    router.post('/probe-compare', (req, res) => {
+        try {
+            const body = req.body && typeof req.body === 'object' ? req.body : {};
+            const comparison = (0, engine_1.compareProbeToBudget)({
+                transport: body.transport,
+                distanceM: body.distanceM,
+                measuredRssiDbm: body.measuredRssiDbm,
+                requiredMarginDb: body.requiredMarginDb,
+                pathLossExponent: body.pathLossExponent ?? body.exponent,
+                lossRate: body.lossRate,
+                rttMeanMs: body.rttMeanMs,
+            });
+            res.json({ transport: (0, engine_1.findTransport)(comparison.transportId), comparison });
         }
         catch (error) {
             if (!refuse(res, error))

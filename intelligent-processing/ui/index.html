@@ -7,14 +7,18 @@
 <link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
 <script src="/shared/ui/js/surface-theme.js"></script>
 <script src="queue-model.js"></script>
+<script src="queue-export.js"></script>
 <style>
   body { margin: 0; background: var(--bg-primary, #0f141a); color: var(--text-primary, #dbe4ee); font: 13.5px system-ui, sans-serif; }
+  .skip-link { position: fixed; top: -120px; left: 12px; z-index: 100; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 8px; background: var(--accent-primary, #4da3ff); color: #08121f; font-weight: 600; text-decoration: none; }
+  .skip-link:focus, .skip-link:focus-visible { top: 12px; }
+  a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent-primary, #4da3ff); outline-offset: 2px; }
   .wrap { max-width: 980px; margin: 0 auto; padding: 16px; box-sizing: border-box; }
   h1 { margin: 0 0 4px; font-size: 18px; }
   h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-secondary, #8fa1b3); margin: 20px 0 6px; }
   .muted { color: var(--text-secondary, #8fa1b3); font-size: 12.5px; line-height: 1.5; }
   .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
-  select, input, textarea, button { background: var(--bg-card, #151b23); border: 1px solid var(--border-color, #2a3644); color: inherit; border-radius: 8px; padding: 7px 10px; font: inherit; }
+  select, input:not([type="checkbox"]):not([type="radio"]), textarea, button { background: var(--bg-card, #151b23); border: 1px solid var(--border-color, #2a3644); color: inherit; border-radius: 8px; padding: 7px 10px; font: inherit; min-height: 44px; box-sizing: border-box; }
   button { cursor: pointer; }
   .table-scroll { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; }
@@ -26,10 +30,17 @@
   .err { color: var(--status-error, #ff7a7a); }
   .ok { color: var(--status-success, #4ade80); }
   .empty { border: 1px dashed var(--border-color, #2a3644); border-radius: 10px; padding: 14px; }
+  @media (max-width: 640px) {
+    select, input:not([type="checkbox"]):not([type="radio"]), button { min-height: 44px; font-size: 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  }
 </style>
 </head>
 <body>
-<div class="wrap">
+<a class="skip-link" href="#processing-main">Skip to processing queue</a>
+<main id="processing-main" class="wrap" tabindex="-1">
   <h1>Intelligent Processing</h1>
   <div class="muted">Alerts that need a root cause. Each alert you file becomes a ticket that runs Intelligent Operations' RCA pipeline (investigate, review, revise) and proposes a fix for a person to run. No alert source files these on this installation, so file them here with the alert text.</div>
   <div class="bar">
@@ -37,6 +48,7 @@
     <button id="refresh" type="button">Refresh</button>
   </div>
   <div id="status" class="muted" role="status" aria-live="polite">Reading the queue…</div>
+  <div id="queue-export-mount"></div>
   <div id="rows"></div>
   <h2>File an alert</h2>
   <form id="file-form">
@@ -46,35 +58,64 @@
     <button type="submit">File the alert</button>
     <div id="file-result" class="muted" role="status"></div>
   </form>
-</div>
+</main>
 <script>
 (function () {
   'use strict';
   var Q = window.IntelligentProcessingQueue;
   var $ = function (id) { return document.getElementById(id); };
   var tickets = [];
-  function esc(text) {
-    return String(text == null ? '' : text).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
   function say(text, error) { var s = $('status'); s.textContent = text; s.className = error ? 'err' : 'muted'; }
   function when(ms) { return ms > 0 ? new Date(ms).toLocaleString() : ''; }
-  function ticketLink(id, label) {
-    return '<a target="_top" href="/cockpit/today?ticket=' + encodeURIComponent(id) + '">' + esc(label) + '</a>';
+  function makeTicketLink(id, label) {
+    var link = document.createElement('a');
+    link.target = '_top';
+    link.href = '/cockpit/today?ticket=' + encodeURIComponent(id);
+    link.textContent = label;
+    return link;
+  }
+  function buildRowsTable(list) {
+    var scroll = document.createElement('div');
+    scroll.className = 'table-scroll';
+    var table = document.createElement('table');
+    var headRow = table.createTHead().insertRow();
+    ['Alert', 'Tickets', 'Newest status', 'Newest filed', ''].forEach(function (label) {
+      var th = document.createElement('th');
+      th.scope = 'col';
+      th.textContent = label;
+      headRow.appendChild(th);
+    });
+    var tbody = table.createTBody();
+    list.forEach(function (row) {
+      var tr = tbody.insertRow();
+      var titleCell = tr.insertCell();
+      var bold = document.createElement('b');
+      bold.textContent = row.title;
+      titleCell.appendChild(bold);
+      tr.insertCell().textContent = row.count + (row.open ? ' (' + row.open + ' open)' : '');
+      tr.insertCell().textContent = row.status.replace(/_/g, ' ');
+      tr.insertCell().textContent = when(row.latest);
+      var actionCell = tr.insertCell();
+      if (row.ticketId) actionCell.appendChild(makeTicketLink(row.ticketId, 'Open'));
+    });
+    scroll.appendChild(table);
+    return scroll;
   }
   function render() {
-    var list = Q.rows(tickets, $('filter').value);
+    var filterVal = $('filter').value;
+    var list = Q.rows(tickets, filterVal);
+    var mineCount = tickets.filter(function (t) { return (t.kind || t.ticketType) === Q.QUEUE; }).length;
+    var host = $('rows');
     if (!list.length) {
-      $('rows').innerHTML = '<div class="empty muted">No alert on this queue matches. File one below.</div>';
+      var empty = document.createElement('div');
+      empty.className = 'empty muted';
+      empty.textContent = 'No alert on this queue matches. File one below.';
+      host.replaceChildren(empty);
+      if (window.IntelligentProcessingExport) window.IntelligentProcessingExport.sync($('queue-export-mount'), { alerts: list, ticketCount: mineCount, filter: filterVal });
       return;
     }
-    $('rows').innerHTML = '<div class="table-scroll"><table><thead><tr><th>Alert</th><th>Tickets</th><th>Newest status</th><th>Newest filed</th><th></th></tr></thead><tbody>' +
-      list.map(function (row) {
-        var link = row.ticketId ? ticketLink(row.ticketId, 'Open') : '';
-        return '<tr><td><b>' + esc(row.title) + '</b></td><td>' + row.count + (row.open ? ' (' + row.open + ' open)' : '') + '</td><td>' +
-          esc(row.status.replace(/_/g, ' ')) + '</td><td>' + esc(when(row.latest)) + '</td><td>' + link + '</td></tr>';
-      }).join('') + '</tbody></table></div>';
+    host.replaceChildren(buildRowsTable(list));
+    if (window.IntelligentProcessingExport) window.IntelligentProcessingExport.sync($('queue-export-mount'), { alerts: list, ticketCount: mineCount, filter: filterVal });
   }
   function load() {
     say('Reading the queue…');
@@ -105,7 +146,9 @@
           var notice = Q.filingNotice(body.start, b);
           var id = b.ticket && b.ticket.id;
           out.className = notice.error ? 'err' : 'ok';
-          out.innerHTML = esc(notice.message) + (id ? ' ' + ticketLink(id, 'Open filed alert') : '');
+          var nodes = [document.createTextNode(notice.message)];
+          if (id) nodes.push(document.createTextNode(' '), makeTicketLink(id, 'Open filed alert'));
+          out.replaceChildren.apply(out, nodes);
           $('alert-title').value = ''; $('alert-text').value = ''; load();
         });
       })

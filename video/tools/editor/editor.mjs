@@ -16,7 +16,7 @@ const $ = id => document.getElementById(id);
 const state = { history: null, projectId: null, revision: null, savedText: '', selected: null, permissions: {}, busy: false, draftEpoch: 0, deleteConfirmed: false };
 const wideScreen = () => !matchMedia('(max-width:800px)').matches;
 let player, exporter, multitrack, foundation;
-let textSelection=null;
+let textSelection = null, editingTitleId = null;
 function selection(){return textSelection&&doc()[textSelection.kind]?.some(item=>item.id===textSelection.id)?textSelection:doc().version===2?(multitrack?.selected()?{kind:'clip',id:multitrack.selected().clip.id}:null):(state.selected?{kind:'segment',id:state.selected}:null);}
 function selectText(kind,id){textSelection={kind,id};state.selected=null;player?.seek(doc()[kind].find(item=>item.id===id)?.start??0);}
 let motionJobs = [], motionPending = null, uploadedMediaItems = [];
@@ -63,6 +63,7 @@ function render() {
   renderSources($('sources'), current, canEdit);
   if (state.selected && !current.segments.some(segment => segment.id === state.selected)) state.selected = null;
   renderTrack($('track'), current, state.selected);
+  if (editingTitleId && !current.titles.some(item => item.id === editingTitleId)) resetTitleForm();
   renderTitles($('titleTrack'), $('titles'), current, canEdit);
   renderInspector({ none: $('noSelection'), controls: $('segmentControls'), trimIn: $('trimIn'), trimOut: $('trimOut'), volume: $('segmentVolume'),
     volumeValue: $('segmentVolumeValue'), buttons: [$('split'), $('duplicateSegment'), $('moveLeft'), $('moveRight'), $('removeSegment')] }, current, state.selected, canEdit);
@@ -307,13 +308,75 @@ function duplicateSelected() {
 function undo() { if (state.history.canUndo()) { state.history.undo(); persistDraft(); render(); } }
 function redo() { if (state.history.canRedo()) { state.history.redo(); persistDraft(); render(); } }
 
+function syncTitleBgVisibility() {
+  const hasBox = $('titleBgMode')?.value === 'color';
+  if ($('titleBgColorWrap')) $('titleBgColorWrap').hidden = !hasBox;
+}
+
+function resetTitleForm() {
+  editingTitleId = null;
+  if ($('titleEditBanner')) { $('titleEditBanner').hidden = true; $('titleEditBanner').textContent = ''; }
+  if ($('cancelTitleEdit')) $('cancelTitleEdit').hidden = true;
+  if ($('addTitle')) $('addTitle').textContent = 'Add title at playhead';
+  if ($('titleText')) $('titleText').value = '';
+  if ($('titleSeconds')) $('titleSeconds').value = '2';
+  if ($('titlePosition')) $('titlePosition').value = 'bottom';
+  if ($('titleSize')) $('titleSize').value = 'medium';
+  if ($('titleFont')) $('titleFont').value = 'sans';
+  if ($('titleColor')) $('titleColor').value = '#ffffff';
+  if ($('titleBgMode')) $('titleBgMode').value = 'none';
+  if ($('titleBgColor')) $('titleBgColor').value = '#000000';
+  syncTitleBgVisibility();
+}
+
+function beginEditTitle(id) {
+  const title = doc().titles.find(item => item.id === id);
+  if (!title || !editable()) return;
+  editingTitleId = title.id;
+  $('titleText').value = title.text;
+  $('titleSeconds').value = String(Number(((title.end - title.start) / 30).toFixed(2)));
+  $('titlePosition').value = title.position;
+  $('titleSize').value = title.size;
+  $('titleFont').value = title.font ?? 'sans';
+  $('titleColor').value = title.color ?? '#ffffff';
+  const hasBg = Boolean(title.background && title.background !== 'none');
+  $('titleBgMode').value = hasBg ? 'color' : 'none';
+  $('titleBgColor').value = hasBg ? title.background : '#000000';
+  syncTitleBgVisibility();
+  $('titleEditBanner').textContent = `Editing “${title.text}” in place`;
+  $('titleEditBanner').hidden = false;
+  $('cancelTitleEdit').hidden = false;
+  $('addTitle').textContent = 'Save title changes';
+  $('titleText').focus();
+}
+
+function readTitleStyleFields() {
+  const font = $('titleFont')?.value || 'sans';
+  const color = $('titleColor')?.value || '#ffffff';
+  const background = $('titleBgMode')?.value === 'color' ? ($('titleBgColor')?.value || '#000000') : 'none';
+  return { font, color, background };
+}
+
 function addTitle(event) {
   event.preventDefault();
-  const start = player.frame(), total = timelineFrames(doc());
-  const end = Math.min(total, start + Math.max(1, Math.round(Number($('titleSeconds').value) * 30)));
-  const entry = { text: $('titleText').value, start, end, position: $('titlePosition').value, size: $('titleSize').value };
+  const total = timelineFrames(doc()), durationFrames = Math.max(1, Math.round(Number($('titleSeconds').value) * 30));
+  const style = readTitleStyleFields();
+  if (editingTitleId) {
+    const existing = doc().titles.find(item => item.id === editingTitleId);
+    if (!existing) { resetTitleForm(); return; }
+    const patch = { text: $('titleText').value, end: Math.min(total, existing.start + durationFrames),
+      position: $('titlePosition').value, size: $('titleSize').value, ...style };
+    const id = editingTitleId;
+    if (apply(current => current.version === 2 ? applyMultitrack(current, { type: 'updateText', track: 'titles', id, patch }) : model.updateTitle(current, id, patch))) {
+      resetTitleForm();
+      setStatus('Title updated.');
+    }
+    return;
+  }
+  const start = player.frame(), end = Math.min(total, start + durationFrames);
+  const entry = { text: $('titleText').value, start, end, position: $('titlePosition').value, size: $('titleSize').value, ...style };
   if (apply(current => current.version === 2 ? applyMultitrack(current, { type: 'text', track: 'titles', entry }) : model.addTitle(current, entry).document)) {
-    $('titleText').value = '';
+    resetTitleForm();
   }
 }
 
@@ -344,8 +407,13 @@ function wireTimeline() {
     if (append) apply(current => current.version === 2 ? multitrack.appendSource(current, append) : model.appendSegment(current, append));
   });
   $('titles').addEventListener('click', event => {
+    const editId = event.target.closest('[data-edit-title]')?.dataset.editTitle;
+    if (editId) { beginEditTitle(editId); return; }
     const id = event.target.closest('[data-remove-title]')?.dataset.removeTitle;
-    if (id) apply(current => model.removeTitle(current, id));
+    if (id) {
+      if (editingTitleId === id) resetTitleForm();
+      apply(current => current.version === 2 ? applyMultitrack(current, { type: 'removeText', track: 'titles', id }) : model.removeTitle(current, id));
+    }
   });
   $('playhead').addEventListener('input', () => player.seek(Number($('playhead').value)));
   $('play').addEventListener('click', () => player.toggle());
@@ -376,6 +444,8 @@ function wireInspector() {
   });
   $('refreshUploadedMedia')?.addEventListener('click', () => { void loadUploadedMedia(); });
   $('titleForm').addEventListener('submit', addTitle);
+  $('titleBgMode')?.addEventListener('change', syncTitleBgVisibility);
+  $('cancelTitleEdit')?.addEventListener('click', resetTitleForm);
   $('bedSource').addEventListener('change', () => apply(current => model.setAudioBed(current, $('bedSource').value || null, Number($('bedVolume').value))));
   $('bedVolume').addEventListener('input', () => { $('bedVolumeValue').value = `${$('bedVolume').value}%`; });
   $('bedVolume').addEventListener('change', () => apply(current => model.setAudioBed(current, current.audioBed.source, Number($('bedVolume').value))));

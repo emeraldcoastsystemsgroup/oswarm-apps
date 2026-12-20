@@ -94,6 +94,16 @@ bindings:
     - { id: device-delete, method: DELETE, path: '/devices/:id', allOf: [configuration.view, configuration.revoke] }
     - { id: history-list, method: GET, path: /history, allOf: [execution.view, execution.read] }
     - { id: history-write, method: POST, path: /history, allOf: [execution.view, history.write] }
+    - { id: exports-summary, method: GET, path: /exports/summary, allOf: [execution.view, execution.read] }
+    - { id: exports-summary-head, method: HEAD, path: /exports/summary, allOf: [execution.view, execution.read] }
+    - { id: exports-devices-csv, method: GET, path: /exports/devices.csv, allOf: [execution.view, execution.read] }
+    - { id: exports-devices-csv-head, method: HEAD, path: /exports/devices.csv, allOf: [execution.view, execution.read] }
+    - { id: exports-devices-json, method: GET, path: /exports/devices.json, allOf: [execution.view, execution.read] }
+    - { id: exports-devices-json-head, method: HEAD, path: /exports/devices.json, allOf: [execution.view, execution.read] }
+    - { id: exports-history-csv, method: GET, path: /exports/history.csv, allOf: [execution.view, execution.read] }
+    - { id: exports-history-csv-head, method: HEAD, path: /exports/history.csv, allOf: [execution.view, execution.read] }
+    - { id: exports-history-json, method: GET, path: /exports/history.json, allOf: [execution.view, execution.read] }
+    - { id: exports-history-json-head, method: HEAD, path: /exports/history.json, allOf: [execution.view, execution.read] }
     - { id: computer-reports, method: GET, path: /computers/reports, allOf: [configuration.view, configuration.read] }
     - { id: computer-report-write, method: POST, path: '/computers/:node/report', allOf: [configuration.view, configuration.manage] }
     - { id: bridge-manifest, method: GET, path: /bridge/manifest.json, allOf: [configuration.view, bridge.read] }

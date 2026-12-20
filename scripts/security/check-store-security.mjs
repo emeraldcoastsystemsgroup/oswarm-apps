@@ -6,16 +6,21 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const AUTH_MODES = new Set(['oidc', 'service', 'service-or-oidc', 'operator', 'public', 'node']);
-const ROUTE_FIELDS = new Set(['module', 'factory', 'mountPath', 'auth', 'requiresAuth', 'requiresContext', 'requiresAi', 'callbackVerifier']);
+const ROUTE_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
+const ROUTE_FIELDS = new Set(['module', 'factory', 'mountPath', 'method', 'auth', 'requiresAuth', 'requiresContext', 'requiresAi', 'callbackVerifier']);
 const MACHINE_WRITE = /\b(?:INSERT\s+INTO|UPDATE\s+[a-z_"`]|DELETE\s+FROM|CREATE\s+(?:OR\s+REPLACE\s+)?(?:TABLE|VIEW)|ALTER\s+TABLE|DROP\s+(?:TABLE|VIEW)|TRUNCATE)\b/i;
 const COMPLETED_TASK_WRITE = /\bsaveCompletedBriefing\s*\(/;
 const REVIEWED_LEGACY_COMPILED_ONLY = new Set([
   'calling-assistant/routes/routes.js',
+  'career-coaching/routes/coaching-routes.js',
   'dev-workspace-index/routes/dev-workspace.js',
   'dnd/routes/dnd-routes.js',
+  'email-summarizer/routes/social-desk.js',
   'game-show/routes/game-show-routes.js',
   'hello-oshal/routes/hello.js',
+  'phone-control/routes/phone-control-routes.js',
   'social/routes/linkedin-content-queue.js',
+  'trading/routes/trading-paper-routes.js',
 ]);
 
 /** @description Add stable manifest and line context to a fail-closed route parse error. */
@@ -141,6 +146,9 @@ function normalizeRoute(route, manifestPath, routeNumber) {
     if (typeof route[field] !== 'string' || !route[field].trim()) throw new Error(`${at} is missing ${field}`);
   }
   if (!route.mountPath.startsWith('/')) throw new Error(`${at} mountPath must start with /`);
+  if (route.method !== undefined && !ROUTE_METHODS.has(route.method)) {
+    throw new Error(`${at} has unsupported method ${route.method}`);
+  }
   if (route.auth === undefined && route.requiresAuth === undefined) throw new Error(`${at} is missing auth`);
   if (route.auth !== undefined && !AUTH_MODES.has(route.auth)) {
     throw new Error(`${at} has unsupported auth ${route.auth}`);
@@ -156,6 +164,7 @@ function normalizeRoute(route, manifestPath, routeNumber) {
   }
   if (route.anonymousRoutes && (auth !== 'public' || route.callbackVerifier)) throw new Error(`${at} anonymousRoutes requires public auth without a callback verifier`);
   return { module: route.module, factory: route.factory, mountPath: route.mountPath, auth,
+    ...(route.method ? { method: route.method } : {}),
     ...(route.callbackVerifier ? { callbackVerifier: route.callbackVerifier } : {}),
     ...(route.anonymousRoutes ? { anonymousRoutes: route.anonymousRoutes } : {}) };
 }

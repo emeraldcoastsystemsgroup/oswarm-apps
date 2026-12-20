@@ -221,7 +221,17 @@ export async function startFixture(o = {}) {
   app.get('/api/circuit-lab/app', (req, res) => { res.type('html').send(`<title>lab stub</title><p id="lab-stub">${req.originalUrl}</p>`); });
   app.get('/api/circuit-lab/capabilities', (_req, res) => answer(res, f.circuitLab, { contract: { parts: ['resistor'] } }));
   app.get('/api/circuit-lab/designs', (_req, res) => answer(res, f.circuitLab, { designs: f.circuits }));
-  app.get('/api/circuit-lab/examples', (_req, res) => answer(res, f.circuitLab, { examples: [{ id: 'hexapod-power', title: 'Hexapod power (spider-18)' }] }));
+  const hexEval = o.exampleEvaluation === undefined ? {
+    exampleId: 'hexapod-power', scope: 'example-solve', isUserSolve: false, holds: true,
+    sourceDoc: 'docs/evaluations/2026-10-30-hexapod-power.md', solvedOn: '2026-10-30',
+    report: { readings: [{ id: 'REG1', type: 'regulator', voltsFinal: 5.0, inDropout: false, overMax: false }, { id: 'B1', type: 'battery', runtimeHours: 17.5 / 60 }], warnings: [] },
+  } : o.exampleEvaluation;
+  app.get('/api/circuit-lab/examples', (_req, res) => answer(res, f.circuitLab, { examples: [{ id: 'hexapod-power', title: 'Hexapod power (spider-18)', ...(hexEval ? { evaluation: hexEval } : {}) }] }));
+  app.get('/api/circuit-lab/examples/:id/evaluation', (req, res) => {
+    if (f.circuitLab !== 200) return answer(res, f.circuitLab);
+    if (req.params.id !== 'hexapod-power' || !hexEval) return res.status(404).json({ error: 'evaluation_not_published' });
+    return res.json({ exampleId: 'hexapod-power', title: 'Hexapod power (spider-18)', evaluation: hexEval });
+  });
   app.post('/api/circuit-lab/designs', (req, res) => {
     f.circuitCreates.push(req.body);
     if (f.circuitLab !== 200) return answer(res, f.circuitLab);

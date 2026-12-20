@@ -28,6 +28,7 @@ const connectors_routes_1 = require("@/app/routes/connectors-routes");
 const connector_tenancy_1 = require("@/app/routes/connector-tenancy");
 const fantasy_leagues_1 = require("@/features/fantasy-leagues");
 const fantasy_manual_1 = require("./fantasy-manual");
+const fantasy_plan_1 = require("./fantasy-plan");
 const fantasy_playoff_sim_1 = require("./fantasy-playoff-sim");
 const fantasy_store_1 = require("./fantasy-store");
 const log = (0, logger_1.createChildLogger)({ module: 'fantasy-football-context' });
@@ -150,18 +151,32 @@ async function espnContext(pool, sub, req) {
         return { matchups: [], failure: null };
     });
     let shape = null;
+    let byes = {};
     if (req.withShape) {
         const read = await espnShape(req.season, leagueId, own.teamId, cred);
         if (!read.shape)
             return shapeRefusal(req.season, leagueId, read.failure);
         shape = read.shape;
+        byes = await readSkillByes(req.season);
     }
     return { ok: true, ctx: {
             source: 'espn', key: leagueId, season: req.season, week, settings, teams, own,
-            matchups: schedule.matchups, scheduleFailure: schedule.failure, byes: {},
+            matchups: schedule.matchups, scheduleFailure: schedule.failure, byes,
             faab: shape?.faab ?? null, lastWeek: shape?.lastWeek ?? DEFAULT_LAST_WEEK, playoffStart: shape?.playoffStart ?? null,
             standings: shape?.standings ?? [], playoffTeams: shape?.playoffTeams ?? null, cred,
         } };
+}
+async function readSkillByes(season) {
+    const reader = fantasy_leagues_1.readProTeamByes;
+    if (typeof reader !== 'function')
+        return {};
+    try {
+        return (0, fantasy_plan_1.extractProTeamByes)(await reader(season, exports.espn));
+    }
+    catch (err) {
+        log.error({ err, season }, 'pro-team bye read from fantasy-leagues skill failed; continuing without ESPN bye table');
+        return {};
+    }
 }
 /**
  * @description The answer when no team in a readable league can be matched to the caller. With a

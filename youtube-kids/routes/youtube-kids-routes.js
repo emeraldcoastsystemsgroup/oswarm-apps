@@ -53,6 +53,7 @@ const artifact_exchange_1 = require("@/shared/artifact-exchange");
 const agent_management_1 = require("@/features/agent-management");
 const inline_bot_execution_1 = require("@/app/routes/inline-bot-execution");
 const youtube_takeout_1 = require("./youtube-takeout");
+const kid_lens_export_1 = require("./kid-lens-export");
 const personal_data_1 = require("@/features/personal-data");
 const youtube_children_store_1 = require("./youtube-children-store");
 const logger = (0, logger_1.createChildLogger)({ module: 'youtube-kids-routes' });
@@ -591,6 +592,13 @@ function createYoutubeKidsRoutes(ctx) {
     router.get('/status', (req, res) => handleGetStatus(ctx, req, res));
     router.get('/brief', (req, res) => handleGetBrief(ctx, req, res));
     router.post('/brief', (req, res) => handlePostBrief(ctx, req, res));
+    (0, kid_lens_export_1.registerKidLensExportRoutes)(router, ctx, {
+        callerSub,
+        parseChildIdInput: youtube_children_store_1.parseChildIdInput,
+        parseStoredAggregate: youtube_children_store_1.parseStoredAggregate,
+        isActivityStoreAbsent,
+        queryChildrenRowsSafe,
+    });
     router.post('/upload-takeout', (0, express_1.raw)({ type: '*/*', limit: MAX_UPLOAD }), (req, res) => handleUploadTakeout(ctx, req, res));
     router.post('/import-artifact', (req, res) => handleImportArtifact(ctx, req, res));
     return router;

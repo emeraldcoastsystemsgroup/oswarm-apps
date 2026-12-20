@@ -1,0 +1,11 @@
+# Verify one installed Animatronics controller handoff
+
+Use `animatronics:installed-physical-prop-handoff` in the assigned installed slot. Record its exact kernel, Animatronics and Embodied versions. Use a scoped test owner with the app grants required to create and perform one disposable rig. Use desktop Chromium with Web Serial and an operator-approved bench prop and controller. The operator approves the device selection, arming and any movement. Keep the rig within its configured limits and stop the test if a safety check refuses.
+
+1. Open Animatronics from the cockpit. Confirm the declared `prop` vocabulary is available to the fixture owner. Use a separate reader with only Animatronics access to verify that the vocabulary stays unavailable there while the app still opens. Record only the status and capability result.
+2. In **Rig setup**, create an owned fixture from the approved template and name it `Animatronics physical handoff fixture`. Save and reopen the rig. Select an existing scenario suited to the approved prop. In **Perform**, rehearse it and record the saved rig identity, scenario and supply-budget verdict. Keep physical execution pending if the approved rig cannot meet the app's checks.
+3. Use **Connect (Web Serial)** and the approved device. Confirm the browser identifies it as the test controller. Use **Arm rig…** with the operator's confirmation and verify the controller reply matches the fixture. Use **Play** once. Record the signed-in command log and obtain independent operator or instrument evidence that the intended prop responded. A moving canvas or a command log alone is insufficient.
+4. Use **E-STOP** and verify controller output stops and the server reports disarmed. Verify that another play attempt is refused while disarmed. Disconnect the fixture and reopen the saved rig to confirm its identity and disarmed state.
+5. Delete the disposable rig through the supported cleanup workflow, revoke the test-only grants and verify expired or revoked credentials cannot reopen its records. Close only the test tab. Record cleanup and any unavailable prerequisite. Retain no port identifiers, session credentials, or unrelated rig data in shared receipts.
+
+If the approved hardware or browser is unavailable, record the exact missing prerequisite and leave the external case pending.

@@ -348,14 +348,18 @@ test('TENANT ISOLATION: every payroll query BINDS user_sub to the caller', async
       // Presence of the token proves nothing — `SELECT *, user_sub FROM …` with no
       // WHERE would pass a substring test while returning every tenant's rows. The
       // predicate must exist AND its placeholder must resolve to the caller's sub.
-      const pred = /\buser_sub\s*=\s*\$(\d+)/.exec(sql);
+      // Employee self-service routes (/my/*) on payroll_self_service_* tables scope
+      // strictly by employee_sub = $N (and re-scope every join on employee_sub).
+      const isSelfServiceQuery = key.includes(' /my/') && /\bpayroll_self_service_\w+/.test(sql);
+      const scopeCol = isSelfServiceQuery ? 'employee_sub' : 'user_sub';
+      const pred = new RegExp(`\\b${scopeCol}\\s*=\\s*\\$(\\d+)`).exec(sql);
       if (!pred) { offenders.push(`NO PREDICATE — ${short}`); continue; }
       const bound = (c.params || [])[Number(pred[1]) - 1];
       if (bound !== 'user-1') offenders.push(`PREDICATE NOT BOUND TO CALLER (got ${JSON.stringify(bound)}) — ${short}`);
       // A JOIN that forgets to re-scope the joined table leaks through the join.
       for (const j of sql.matchAll(/JOIN\s+(payroll_\w+)\s+(\w+)/g)) {
         const alias = j[2];
-        if (!new RegExp(`${alias}\\.user_sub\\s*=`).test(sql)) {
+        if (!new RegExp(`${alias}\\.${scopeCol}\\s*=`).test(sql)) {
           offenders.push(`JOIN ${j[1]} ${alias} NOT re-scoped — ${short}`);
         }
       }

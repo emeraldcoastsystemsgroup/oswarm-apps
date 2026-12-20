@@ -95,6 +95,24 @@ bindings:
     allOf:
     - app.open
     - source.read
+  - id: source-export-json-head
+    method: HEAD
+    path: /source-projects/export.json
+    allOf:
+    - app.open
+    - source.read
+  - id: source-export-csv-head
+    method: HEAD
+    path: /source-projects/export.csv
+    allOf:
+    - app.open
+    - source.read
+  - id: source-export-md-head
+    method: HEAD
+    path: /source-projects/export.md
+    allOf:
+    - app.open
+    - source.read
   - id: source-read
     method: GET
     path: /source-projects/:id
@@ -226,6 +244,24 @@ bindings:
     allOf:
     - app.open
     - legacy.execute
+  - id: story-jobs-approve
+    method: POST
+    path: /stories/jobs/:id/approve
+    allOf:
+    - app.open
+    - legacy.execute
+  - id: story-video-package
+    method: POST
+    path: /stories/jobs/:id/video-package
+    allOf:
+    - app.open
+    - legacy.execute
+  - id: story-video-clip
+    method: GET
+    path: /stories/jobs/:id/video-package/clip.mp4
+    allOf:
+    - app.open
+    - legacy.read
   - id: story-jobs-delete
     method: DELETE
     path: /stories/jobs/:id
@@ -234,6 +270,10 @@ bindings:
     - legacy.execute
   tools:
   - id: creative-studio-source-list
+    allOf:
+    - app.open
+    - source.read
+  - id: creative-studio-source-summary
     allOf:
     - app.open
     - source.read
@@ -259,6 +299,14 @@ bindings:
     - app.open
     - legacy.execute
   - id: creative_produce
+    allOf:
+    - app.open
+    - legacy.execute
+  - id: creative_approve_story
+    allOf:
+    - app.open
+    - legacy.execute
+  - id: creative_prepare_video_edit
     allOf:
     - app.open
     - legacy.execute

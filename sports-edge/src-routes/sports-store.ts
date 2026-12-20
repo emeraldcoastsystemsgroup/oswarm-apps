@@ -339,6 +339,10 @@ export async function gradePrediction(pool: Pool, id: number, grade: Grade, sett
 /** A settled row reduced to what the rollup needs. */
 export interface GradedRow {
   strategy: string;
+  league?: League;
+  market?: 'moneyline' | 'spread';
+  modelProb?: number;
+  marketProb?: number;
   won: boolean;
   brier: number;
   marketBrier: number;
@@ -355,12 +359,17 @@ export interface GradedRow {
  */
 export async function gradedRows(pool: Pool, limit = 5000): Promise<GradedRow[]> {
   const r = await pool.query(
-    `SELECT strategy, won, brier, market_brier, clv, pnl_units FROM sports_predictions
+    `SELECT strategy, league, market, model_prob, market_prob, won, brier, market_brier, clv, pnl_units FROM sports_predictions
      WHERE settled = TRUE ORDER BY graded_at DESC LIMIT $1`,
     [limit],
   );
   return r.rows.map((x: any) => ({
-    strategy: x.strategy, won: Boolean(x.won),
+    strategy: x.strategy,
+    league: x.league ? (x.league as League) : undefined,
+    market: x.market === 'moneyline' || x.market === 'spread' ? x.market : undefined,
+    modelProb: x.model_prob === null || x.model_prob === undefined ? undefined : Number(x.model_prob),
+    marketProb: x.market_prob === null || x.market_prob === undefined ? undefined : Number(x.market_prob),
+    won: Boolean(x.won),
     brier: Number(x.brier), marketBrier: Number(x.market_brier),
     clv: x.clv === null ? null : Number(x.clv), pnlUnits: Number(x.pnl_units || 0),
   }));

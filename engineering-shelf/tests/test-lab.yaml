@@ -68,6 +68,49 @@ cases:
     limits:
       timeoutMs: 15000
     installation: never
+  - id: shelf-authorization-hardening
+    name: Fail-closed shelf resource authorization and bindings cap verification
+    purpose: '1.0.2: verify authorizeShelfAccess fails closed on nullish/non-boolean/non-string/non-array/wrong-scope inputs, createShelfRoutes rejects malformed authorization ports, composed readiness handles HEAD and refuses write verbs, and shelf + member catalogs stay within the 256 bindings.http cap while admitting scan-to-print summary/export routes.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/shelf-authorization-hardening.test.mjs
+    expected:
+      - authorizeShelfAccess returns true only for active, identified own-scope callers with empty fields and returns false without throwing for all malformed inputs.
+      - engineering-shelf and scan-to-print catalogs stay <= 256 bindings.http and maker grants scan.read on GET /summary and GET/HEAD /exports/jobs.
+      - Composed /api/engineering-shelf/_smoke answers 200 on GET and HEAD and refuses POST/PUT/PATCH/DELETE with 404.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: shelf-audit-export
+    name: Engineer role-closure audit summary, 256-cap verification, and JSON/CSV/Markdown exports
+    purpose: '1.0.3: verify lib/shelf-audit.js enforces strict 403 caller-override header refusal, strict allowlisted query filtering without array/object pollution, <= 256 catalog-cap checks across all 8 authorization sections, real-store Engineer role-closure summaries, leading-whitespace/NUL RFC 4180 CSV formula neutralization (including @app-admin), and credential-free JSON/CSV/Markdown exports.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/shelf-audit-export.test.mjs
+    expected:
+      - assertNoCallerOverride throws 403 caller_override_refused on any caller/tenant override header regardless of casing.
+      - parseShelfFilter rejects unknown parameters, array/object pollution, invalid slugs, and >80-char queries with 400 invalid_filter.
+      - inspectCatalogLimits passes at 256 and reports violations at 257 across bindings.http, bindings.tools, bindings.bots, bindings.artifactActions, roles, permissions, resources, and mountPaths.
+      - summarizeShelf audits all 6 Engineer template entries and exports formula-safe CSV, credential-free JSON, and escaped Markdown reports.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
   - id: kernel-activation
     name: The engineering shelf in the kernel's own package runner
     purpose: >-
@@ -92,4 +135,34 @@ cases:
       mode: none
     limits:
       timeoutMs: 30000
+    installation: never
+  - id: engineer-access-browser
+    name: Assign one Engineer role in Access and open every engineering app
+    purpose: >-
+      Boot a disposable Native instance on a random loopback port with its scheduler disabled and only the Engineering shelf and its five required applications installed.
+      Run node tests/engineer-access-browser.mjs with a mode 0600 JSON file containing origin and administrator, followed by the absolute Playwright toolchain package.json path.
+      Set OSHAL_CHROMIUM_EXECUTABLE if using a locally installed Chromium.
+    level: integration
+    runner:
+      kind: external
+      scope: package
+      files:
+        - tests/engineer-access-browser.mjs
+    expected:
+      - APP-ENGINEER-ACCESS-BROWSER-001 previews one Engineer assignment at 390 px with the shelf and all five required applications, then opens every member screen through signed-in Cockpit.
+      - Each protected member read returns 403 before assignment and for a separate ordinary person. The Engineer opens the member apps without becoming an administrator.
+      - Keep access leaves the assignment active. Confirmed removal at 1440 px retains its revoked history row and returns every protected read to 403.
+      - Both disposable credentials are erased and return 401.
+    prerequisites:
+      - runner:node
+      - fixture:disposable-native-kernel
+      - credential:disposable-native-admin
+      - browser:chromium
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: The runner erases both enrolled people on exit. Stop the throwaway kernel and database and delete the private credential file.
+    limits:
+      timeoutMs: 240000
+      maxMemoryMb: 2048
     installation: never

@@ -1115,3 +1115,42 @@ cases:
     isolation: { mode: disposable, cleanup: "Drop the fixture database and role and close the loopback servers." }
     limits: { timeoutMs: 120000, maxMemoryMb: 512 }
     installation: never
+  - id: ops-phone-ux
+    name: Operations phone touch targets and single-orb concierge sync
+    purpose: "Verify in headless Chromium at 412x915 (touch) and 1440x900 that #systems filters and discovery controls meet 44px phone touch targets with zero overflow, and that navigating to #console or #commands sets data-ef-concierge on the host document (hiding #jarvisOrbFab) and restores it on #systems and pagehide."
+    level: integration
+    runner: { kind: node-test, scope: package, files: [tests/ops-phone-ux.test.cjs] }
+    expected:
+      - "At 412x915 touch, #systems filter selects/inputs and live/cloud discovery controls are >=44px tall with zero horizontal overflow."
+      - "Navigating to #console or #commands sets host data-ef-concierge=open so #jarvisOrbFab hides; returning to #systems or pagehide restores the host orb."
+    prerequisites: [runner:node-test, dependency:express, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Close the headless Chromium browser and loopback fixture server." }
+    limits: { timeoutMs: 60000, maxMemoryMb: 512 }
+    installation: never
+  - id: investigations-export
+    name: Owner-scoped Operations investigations summary and formula-safe CSV/JSON/Markdown exports
+    purpose: "Verify strict 403 caller-override refusal, allowlisted query pollution rejection (400), authorization.yaml app.open bindings (<= 256 http cap), RFC-4180 formula-safe CSV, Markdown, and credential-free JSON serialization, credential scrubbing, 401 unauthenticated fail-closed, cross-owner isolation, and exact GET/HEAD Content-Length parity across /investigations/{summary,export.csv,export.json,export.md} and /assets/investigations-export.js."
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/investigations-export.test.cjs] }
+    expected:
+      - "authorization.yaml binds all 10 investigation export/asset GET/HEAD routes under app.open while keeping total bindings.http <= 256."
+      - "Caller-identity override headers receive 403 with zero SQL reads; unauthenticated callers receive 401; unknown/polluted params receive 400; foreign owners receive zero rows; spreadsheet formulas and credentials are scrubbed cleanly."
+    prerequisites: [runner:node-test, dependency:express, dependency:js-yaml]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000, maxMemoryMb: 256 }
+    installation: never
+  - id: investigations-export-browser
+    name: Operations RCA library skip-link, Escape detail focus restore, Clear filters, and CSV/JSON/MD export E2E at 1440x900 and 412x915
+    purpose: "Drive real experience/index.html (#library), experience/rca-library.js, experience/investigations-export.js, and compiled routes/experience.js in headless Chromium verifying skip-link, Escape closing RCA detail sheet, filtered-empty Clear filters focus recovery, inert XSS/formula payloads, native GET/HEAD CSV, JSON & Markdown downloads, >= 44px controls, and zero horizontal overflow."
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/investigations-export-browser.test.cjs] }
+    expected:
+      - "Skip-link targets <main id='main' tabindex='-1'>; Escape closes open #rca-detail; filtered-empty Clear filters resets filters and returns focus to #rca-search."
+      - "Changing #rca-state, #rca-severity, and #rca-search synchronizes #opsExportInvCsv, #opsExportInvJson, and #opsExportInvMd with exact GET/HEAD Content-Length parity; desktop 1440x900 and phone 412x915 render with zero overflow, >= 44px controls, and zero console/page errors."
+    prerequisites: [runner:node-test, dependency:express, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Close the headless Chromium browser and loopback fixture server." }
+    limits: { timeoutMs: 60000, maxMemoryMb: 512 }
+    installation: never

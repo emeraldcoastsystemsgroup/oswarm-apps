@@ -3,11 +3,12 @@
   Scene Studio — Godot games and Blender models, edited by the person and by the swarm through the
   upstream MCP servers (godot-mcp, the Blender Lab MCP) that run inside this package's engine
   container. Every change is a revision (undo = restore); previews are rendered by Blender (Cycles,
-  CPU) — a Godot scene goes through glTF — and shown as a still plus an orbit view from the shared
-  OSHAL STL viewer. Behaviour is served by this package's route (/api/scene-studio/assets/…); the
+  CPU) — a Godot scene goes through glTF — and shown as a still plus an interactive colour 3-D glTF
+  viewer served from this package (falling back to the shared STL viewer when only STL is present).
+  Behaviour is served by this package's route (/api/scene-studio/assets/…); the
   theme is inherited from the surrounding cockpit. (.html is exempt from the CHANGE LOG header.)
 -->
-<html lang="en" data-theme="midnight" data-ds-category="editor" data-ds-first-action="tap">
+<html lang="en" data-theme="midnight" data-ds-category="editor" data-ds-first-action="tap" data-ds-skin="pro">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -57,6 +58,10 @@
           --ss-text: var(--text, var(--text-primary, #e6e9ef)); --ss-muted: var(--muted, var(--text-muted, #9aa3b2)); --ss-line: var(--line, var(--border-color, #2f3646));
           --ss-accent: var(--accent, #4f8cff); --ss-danger: var(--danger, #e5534b); --ss-ok: var(--ok, #3fb950); --ss-warn: var(--warn, #d29922); }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  .scene-skip-link:where(:not(:focus-within, :active)) { position: absolute !important; clip-path: inset(50%) !important; overflow: hidden !important; width: 1px !important; height: 1px !important; margin: -1px !important; padding: 0 !important; border: 0 !important; white-space: nowrap !important; }
+  .scene-skip-link:focus-visible { position: fixed; top: 8px; left: 8px; z-index: 999; padding: 10px 14px; border-radius: 8px; background: var(--accent-primary, var(--ss-accent, #4f8cff)); color: var(--ds-on-accent, #fff); font-weight: 600; text-decoration: none; }
+  :where(a:any-link, button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--accent-primary, var(--ss-accent, #4f8cff)); outline-offset: 2px; }
   body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ss-text); background: var(--ss-bg); }
   header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--ss-line); background: var(--ss-panel); }
   header h1 { font-size: 16px; margin: 0; }
@@ -104,7 +109,15 @@ body.scene-foundation {margin:0;background:var(--bg-primary);color:var(--text-pr
 .scene-foundation summary {display:flex;align-items:center;font-weight:600;cursor:pointer}
 .scene-foundation details {padding:8px 0}
 /* Secondary actions are solid with one edge in every theme (Refresh objects was the browser's flat grey). */
-.scene-foundation button.ghost,.scene-foundation button.scene-secondary,.scene-foundation .scene-object-tree button,.scene-foundation .scene-frame-tools button,.scene-foundation .scene-projects button,.scene-foundation header button:not(.primary):not([role=tab]),.scene-foundation header summary,.scene-sheet button.ghost {font:inherit;font-weight:600;border:1px solid var(--border-color);border-radius:10px;padding:8px 12px;background:var(--bg-card-solid,var(--bg-primary));color:var(--text-primary);cursor:pointer}
+.scene-foundation button.ghost,.scene-foundation a.ghost,.scene-foundation button.scene-secondary,.scene-foundation .scene-object-tree button,.scene-foundation .scene-frame-tools button,.scene-foundation .scene-projects button,.scene-foundation header button:not(.primary):not([role=tab]),.scene-foundation header summary,.scene-sheet button.ghost {font:inherit;font-weight:600;border:1px solid var(--border-color);border-radius:10px;padding:8px 12px;background:var(--bg-card-solid,var(--bg-primary));color:var(--text-primary);cursor:pointer;text-decoration:none}
+.scene-foundation a.ghost {min-height:44px;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
+.scene-filter-bar {display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px}
+.scene-filter-bar input,.scene-filter-bar select {min-height:44px;min-width:0;padding:6px 10px;border:1px solid var(--border-color);border-radius:10px;background:var(--bg-card-solid,var(--bg-primary));color:var(--text-primary)}
+.scene-filter-bar input {flex:1 1 180px}
+.scene-filter-bar select {flex:0 1 160px}
+.scene-filter-summary {margin:0 0 8px}
+.scene-filter-summary:empty {display:none}
+.scene-foundation button.ghost[aria-pressed=true] {border-color:var(--accent-primary);color:var(--accent-primary)}
 .scene-foundation button.primary,.scene-sheet button.primary {font:inherit;font-weight:650;border:1px solid var(--accent-primary);border-radius:10px;padding:8px 16px;background:var(--accent-primary);color:var(--ds-on-accent,var(--text-on-accent,#fff));cursor:pointer}
 .scene-sheet button.danger {font:inherit;font-weight:650;border:1px solid var(--status-error,#d92d20);border-radius:10px;padding:8px 16px;background:var(--status-error,#d92d20);color:#fff;cursor:pointer}
 .scene-foundation button.primary:disabled,.scene-foundation button.ghost:disabled,.scene-foundation header button:disabled,.scene-foundation button.scene-secondary:disabled,.scene-foundation .scene-frame-tools button:disabled {opacity:1;cursor:default;color:var(--text-muted);background:var(--bg-card-solid,var(--bg-primary));border-color:var(--border-color)}
@@ -180,11 +193,31 @@ body.scene-foundation {margin:0;background:var(--bg-primary);color:var(--text-pr
     follows them, and the one-line prompt under New steps aside. A project keeps the note at the top. */
  .scene-foundation .scene-viewport:has(> #home:not([hidden])) > #execution-access {order:1}
  .scene-foundation #home-types > p.muted {display:none}
+ .scene-filter-bar input,.scene-filter-bar select {font-size:16px;min-height:44px}
+ .scene-filter-bar a.ghost {min-height:44px}
+}
+/* 0.4.15, the professional skin on a desktop: + New belongs to the list it adds to, at the right of the Projects heading
+   row, not 52px at the bottom of an empty work area; the projects are a dense grid of 180px cards with 12px names. */
+@media (pointer:fine) and (min-width:801px){
+ :root[data-ds-skin~="pro"] .scene-foundation #home-list {display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start;gap:12px 8px}
+ :root[data-ds-skin~="pro"] .scene-foundation #home-list > h2 {grid-column:1;grid-row:1;align-self:center;margin:0;font:600 12px/16px var(--pro-font,system-ui)}
+ :root[data-ds-skin~="pro"][data-ds-skin] .scene-foundation .scene-fab {position:static;grid-column:2;grid-row:1;align-self:center;margin:0;min-height:var(--pro-ctl-h,24px);padding:0 12px;border-radius:var(--pro-radius,6px);box-shadow:none}
+ :root[data-ds-skin~="pro"] .scene-foundation .scene-cards {grid-column:1/-1;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+ :root[data-ds-skin~="pro"] .scene-foundation #home-filter-bar,:root[data-ds-skin~="pro"] .scene-foundation #home-filter-summary {grid-column:1/-1;margin:0}
+ :root[data-ds-skin~="pro"] .scene-foundation .scene-filter-bar input,:root[data-ds-skin~="pro"] .scene-foundation .scene-filter-bar select,:root[data-ds-skin~="pro"] .scene-foundation a.ghost {min-height:var(--pro-ctl-h,24px);padding:0 10px;border-radius:var(--pro-radius,6px);font:var(--pro-text,12px/16px system-ui)}
+ :root[data-ds-skin~="pro"][data-ds-skin] .scene-foundation .scene-card {min-height:0;padding:10px;gap:4px;border-radius:var(--pro-radius,6px);font-size:12px}
+ :root[data-ds-skin~="pro"] .scene-foundation .scene-card-title {font:600 12px/16px var(--pro-font,system-ui)}
+ /* Script & build: flat sections parted by a hairline, as a docked panel draws them, not cards inside the canvas; the
+    source editor takes the centre's whole width back from the skin's panel gaps. */
+ :root[data-ds-skin~="pro"] .scene-foundation #build-panel {gap:0}
+ :root[data-ds-skin~="pro"] .scene-foundation #build-panel>section.step {padding:8px 0;border:0;border-top:1px solid var(--pro-line,var(--ss-line));border-radius:0;background:transparent}
+ :root[data-ds-skin~="pro"] .scene-foundation #build-panel>section.step:first-child {border-top:0;padding-top:0}
 }
 </style>
 <link rel="stylesheet" href="/shared/ui/css/editor-foundation.css" />
-</head>
+<link rel="stylesheet" href="/shared/ui/css/pro-suite.css"></head>
 <body>
+<a class="scene-skip-link" href="#scene-workspace">Skip to workspace</a>
 <header data-no-glass>
   <h1 data-ef-phone="brand">Scene Studio</h1>
   <span id="engine-pill" class="badge" title="" data-ef-phone="more">engine…</span>
@@ -224,6 +257,23 @@ body.scene-foundation {margin:0;background:var(--bg-primary);color:var(--text-pr
       </div>
       <div id="home-list" hidden>
         <h2>Projects</h2>
+        <div id="home-filter-bar" class="scene-filter-bar">
+          <input id="project-search" type="search" placeholder="Filter projects by title…" aria-label="Filter projects" />
+          <select id="project-kind-filter" aria-label="Filter projects by kind">
+            <option value="">All kinds</option>
+            <option value="godot">Godot games</option>
+            <option value="blender">Blender models</option>
+          </select>
+          <select id="project-sort" aria-label="Sort projects">
+            <option value="updated_desc">Newest first</option>
+            <option value="updated_asc">Oldest first</option>
+            <option value="title_asc">Title A–Z</option>
+            <option value="revision_desc">Highest revision</option>
+          </select>
+          <a id="export-catalog-csv" class="ghost" href="/api/scene-studio/catalog/export.csv">Export CSV</a>
+          <a id="export-catalog-json" class="ghost" href="/api/scene-studio/catalog/export.json">Export JSON</a>
+        </div>
+        <p id="home-filter-summary" class="small muted scene-filter-summary" role="status" aria-live="polite"></p>
         <div id="home-cards" class="scene-cards"></div>
         <button id="home-new" type="button" class="primary scene-fab" data-ef-floating>+ New</button>
       </div>
@@ -238,15 +288,18 @@ body.scene-foundation {margin:0;background:var(--bg-primary);color:var(--text-pr
         <button id="delete-project" class="ghost">Delete</button>
       </div>
       <section class="step">
-        <h2>Preview <small>rendered by Blender (Cycles) · drag the 3-D view to orbit</small></h2>
+        <h2>Preview <small>rendered by Blender (Cycles) · drag the colour 3-D view to orbit</small></h2>
         <div class="row">
           <button id="render-preview" class="primary">Render preview</button>
           <label class="small">quality <select id="preview-samples"><option value="16">draft</option><option value="32" selected>normal</option><option value="96">high</option></select></label>
+          <span id="viewer-mode" class="badge" hidden></span>
+          <button id="viewer-reset" type="button" class="ghost" hidden>Reset view</button>
+          <button id="viewer-wireframe" type="button" class="ghost" aria-pressed="false" hidden>Wireframe</button>
           <span id="preview-info" class="small muted"></span>
         </div>
         <div class="preview-grid scene-stage">
           <img id="preview-img" alt="Rendered preview" hidden />
-          <canvas id="viewer" hidden></canvas>
+          <canvas id="viewer" aria-label="Interactive 3-D preview" hidden></canvas>
         </div>
       </section>
       <section id="run-section" class="step" hidden>
@@ -260,6 +313,9 @@ body.scene-foundation {margin:0;background:var(--bg-primary);color:var(--text-pr
       </section>
       <section class="step">
         <h2>Files <small id="files-note"></small></h2>
+        <div class="scene-filter-bar">
+          <input id="file-filter" type="search" placeholder="Filter files by path…" aria-label="Filter project files" />
+        </div>
         <ul id="file-list" class="files"></ul>
         <div class="row">
           <input id="file-path" type="text" placeholder="path, e.g. player.gd" style="flex:1;min-width:160px" />
@@ -309,6 +365,11 @@ result = {"objects": sorted(o.name for o in bpy.data.objects)}</textarea>
       </section>
       <section class="step">
         <h2>History <small>restore puts an earlier revision back as a new one — nothing is lost</small></h2>
+        <div id="revision-tools" class="scene-filter-bar">
+          <input id="revision-filter" type="search" placeholder="Filter revisions by action or number…" aria-label="Filter revisions" />
+          <a id="export-revisions-csv" class="ghost" href="#">Export revisions CSV</a>
+          <a id="export-manifest-json" class="ghost" href="#">Export manifest JSON</a>
+        </div>
         <ul id="revision-list" class="revisions"></ul>
       </section>
     </div>

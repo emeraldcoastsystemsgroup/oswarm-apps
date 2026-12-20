@@ -33,6 +33,11 @@ button { min-height: 44px; padding: 8px 16px; font: inherit; border-radius: 8px;
 button.cc-primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 button.cc-danger { color: var(--danger); border-color: var(--danger); }
 button:disabled { opacity: .55; cursor: default; }
+.cc-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 14px; font: inherit; font-weight: 600; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text); text-decoration: none; white-space: nowrap; }
+.cc-btn:hover { border-color: var(--accent); color: var(--accent); }
+.cc-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
+.cc-toolbar input, .cc-toolbar select { flex: 1 1 180px; min-width: 0; min-height: 44px; padding: 8px 10px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+.cc-toolbar .cc-btn { flex: 0 0 auto; }
 .cc-list { list-style: none; margin: 0; padding: 0; }
 .cc-list > li { border-top: 1px solid var(--line); padding: 12px 0; display: grid; gap: 8px; }
 .cc-list > li:first-child { border-top: 0; }
@@ -56,7 +61,7 @@ dialog::backdrop { background: color-mix(in srgb, var(--bg) 70%, transparent); }
   .cc-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .cc-step { grid-template-columns: 1fr; }
   .cc-actions { justify-content: stretch; }
-  .cc-actions button { flex: 1 1 auto; }
+  .cc-actions button, .cc-toolbar > * { flex: 1 1 100%; width: 100%; }
   .cc-table thead { display: none; }
   .cc-table tr { display: grid; grid-template-columns: 1fr auto; padding: 6px 0; border-top: 1px solid var(--line); }
   .cc-table td { border: 0; padding: 2px 0; }

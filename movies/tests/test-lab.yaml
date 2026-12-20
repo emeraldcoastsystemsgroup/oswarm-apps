@@ -182,3 +182,100 @@ cases:
     limits:
       timeoutMs: 120000
     installation: never
+  - id: movies-phone-ux
+    name: Movies hides host orb inside group shells and meets 44px phone targets
+    purpose: >-
+      In Chromium at 412x915 (touch) and 1440x900 inside a host shell carrying Cockpit's data-ef-concierge orb rule, prove Movies & TV hides the host orb while active, updates data-ef-concierge when Ask opens or closes, restores the orb on pagehide, and keeps hero and filter buttons at 44px on phones.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/movies-phone-ux.test.cjs
+    expected:
+      - Host #jarvisOrbFab stays display none while Movies owns the frame and restores cleanly on pagehide.
+      - Opening Ask sets data-ef-concierge to open and closing Ask returns it to closed.
+      - At 412x915 #heroWatch, #heroAdd, #askBtn and category chips are each at least 44px tall with zero overflow.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: hero-hidden-cascade
+    name: Movies hidden attribute cascade on hero banner
+    purpose: Verify movies-app.html honors [hidden] on #hero with zero leaked [hidden] elements and zero horizontal overflow at 412x915 and 1440x900.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/hero-hidden-cascade.test.cjs
+    expected:
+      - At 412x915 phone and 1440x900 desktop, #hero[hidden] computes display none with zero broken [hidden] elements and zero page errors.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: watchlist-export
+    name: Owner-scoped Movies watchlist status toggle, analytics, and CSV export
+    purpose: Verify parseWatchlistFilters, filterAndSortWatchlist, summarizeWatchlist, formula-safe watchlistToCsv, and compiled PATCH /watchlist/:rowId, GET /watchlist/summary, and GET /watchlist/export.csv enforce auth, IDOR ownership, fail-closed validation, and attachment headers.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/watchlist-export.test.cjs
+        - tests/movies-routes-harness.cjs
+    expected:
+      - Unauthenticated requests return 401; invalid filter or status values return 400; patching another viewer's row returns 404.
+      - Watchlist status toggling persists want/watched updates and recomputes completion percentage cleanly.
+      - CSV neutralizes leading formula prefixes with attachment and nosniff headers.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/movies-routes-harness.cjs
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: watchlist-export-browser
+    name: Movies watchlist status toggle, filter/sort, and direct CSV download E2E
+    purpose: Run real headless Chromium at 1440x900 desktop and 412x915 touch phone against compiled Movies routes verifying Want/Watched toggling, DOM-only stats, status/sort/search filtering, direct CSV download, >= 44px controls, and zero overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/watchlist-export-browser.test.cjs
+        - tests/movies-routes-harness.cjs
+    expected:
+      - Clicking Mark watched updates status via PATCH /watchlist/:rowId and recomputes watchlist completion percentage with zero page or console errors.
+      - Status and sort filters narrow cards and update the direct /watchlist/export.csv link, which returns formula-safe attachment CSV with nosniff.
+      - All watchlist filter controls, CSV export link, and status toggle buttons measure >= 44px height with zero horizontal overflow at 1440x900 and 412x915.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/movies-routes-harness.cjs
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never

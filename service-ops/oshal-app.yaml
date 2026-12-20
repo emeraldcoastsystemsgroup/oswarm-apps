@@ -1,0 +1,173 @@
+name: service-ops
+suite: ai-finance
+extends: business-ledger
+rating:
+  memoryMb: { low: 48, high: 160, basis: declared }
+  features: []
+displayName: Service Ops
+description: >-
+  Run local service businesses from lead to paid on one screen. Multi-business configuration (Handyman and Cleaning
+  templates out of the box), voicemail-first call routing with callback alerts, two-way texting with STOP opt-out,
+  Good/Better/Best quotes with configurable trade-scope and tax rules, scheduling with Airbnb/VRBO iCal turnover
+  sync and corridor drive buffers, checklists with handyman cross-sell referrals, and atomic double-entry posting to
+  Business Ledger.
+version: 1.0.2
+status: active
+scope: person
+guestTier: blocked
+chatBot: oshal-assistant
+theme: light-blue
+
+uses:
+  - application-authorization
+  - app-dependencies
+  - notify.send
+  - package-tools
+  - test-catalog
+
+authorization:
+  version: 1
+  catalog: authorization.yaml
+
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
+
+source:
+  type: git-subdir
+  url: https://github.com/emeraldcoastsystemsgroup/oswarm-apps
+  path: service-ops
+  ref: main
+
+smoke:
+  - name: package-readiness
+    method: GET
+    path: /api/service-ops/_smoke
+    auth: service
+    expect:
+      status: 200
+      jsonPointer: /package
+      rejectValues: [noop, stub, empty]
+    requiresAi: false
+
+dependencies:
+  required:
+    apps: [business-ledger]
+    tools: []
+    connectors: []
+  optional:
+    apps: [service-ops-public]
+    tools: []
+    connectors: [twilio, stripe, resend]
+
+migrations:
+  - migrations/001-service-ops.sql
+  - migrations/002-contractors.sql
+
+schedules:
+  - id: service-ops-voicemail-poll
+    cron: "*/5 * * * *"
+    timezone: America/Chicago
+    runsAs: user
+    requires: [ops.write]
+    target: service-route
+    route: /api/service-ops/voicemails/poll
+    method: POST
+    timeoutSeconds: 30
+    description: Poll connected Twilio business numbers for new voicemails and texts, create leads on the timeline, and alert the owner to call back for a quote.
+
+tools:
+  - name: service_ops_today
+    displayName: Service Ops Today
+    type: api
+    category: business
+    description: Show today's scheduled visits, open leads and unpaid invoices across configured service businesses.
+    executor: { executorType: api, apiEndpoint: "GET /api/service-ops/today" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        date: { type: string, description: "Optional YYYY-MM-DD date" }
+  - name: service_ops_leads
+    displayName: Service Ops Leads
+    type: api
+    category: business
+    description: List open leads across website forms, voicemails, calls, texts, emails and referrals.
+    executor: { executorType: api, apiEndpoint: "GET /api/service-ops/leads" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        status: { type: string, enum: [new, contacted, quoted, won, lost, referred_out] }
+  - name: service_ops_unpaid
+    displayName: Service Ops Unpaid Invoices
+    type: api
+    category: business
+    description: List unpaid and partially paid customer invoices with balances due.
+    executor: { executorType: api, apiEndpoint: "GET /api/service-ops/unpaid" }
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties: {}
+  - name: service_ops_create_quote
+    displayName: Create Service Quote
+    type: api
+    category: business
+    description: Create a Good/Better/Best customer quote (held for owner approval before sending).
+    executor: { executorType: api, apiEndpoint: "POST /api/service-ops/quotes" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      required: [confirm, business, customer_id, title, options]
+      properties:
+        confirm: { type: boolean }
+        business: { type: string }
+        customer_id: { type: string }
+        title: { type: string }
+        options: { type: array }
+  - name: service_ops_issue_invoice
+    displayName: Issue Service Invoice
+    type: api
+    category: business
+    description: Issue a customer invoice and atomically post its journal entry into Business Ledger.
+    executor: { executorType: api, apiEndpoint: "POST /api/service-ops/invoices" }
+    defaultAuthMode: ask
+    requiresApproval: true
+    inputSchema:
+      type: object
+      required: [confirm, business, customer_id, lines]
+      properties:
+        confirm: { type: boolean }
+        business: { type: string }
+        customer_id: { type: string }
+        lines: { type: array }
+
+ui:
+  static:
+    - toolName: service-ops
+      label: Service Ops
+      icon: codicon codicon-tools
+      iframeUrl: /api/service-ops/
+      section: top
+
+routes:
+  - module: routes/package-smoke.js
+    factory: createPackageSmokeRoutes
+    mountPath: /api/service-ops/_smoke
+    auth: service
+    requiresContext: true
+    requiresAi: false
+
+  - module: routes/service-ops-routes.js
+    factory: createServiceOpsRoutes
+    mountPath: /api/service-ops
+    auth: oidc
+    requiresContext: true
+    requiresAi: false

@@ -429,3 +429,31 @@ cases:
       cleanup: Closes disposable Chromium contexts and the loopback fixture server.
     limits: {timeoutMs: 120000, maxMemoryMb: 1536}
     installation: never
+
+  - id: phone-taps
+    name: Phone 412x915 and desktop 1440x900 Portrait Studio mode controls
+    purpose: Verify Portrait Studio mode segmented buttons (#modeProfessional, #modeCharacter, #modeGroup) meet >= 44px touch targets at 412x915 and 1440x900 with zero horizontal overflow.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/phone-taps.test.cjs] }
+    expected:
+      - At 412x915 phone and 1440x900 desktop, #modeProfessional, #modeCharacter, and #modeGroup measure >= 44px tall with zero horizontal overflow and zero page errors.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Close headless Chromium contexts; all requests intercepted in memory." }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never
+
+  - id: portrait-gallery-export
+    name: Portrait Studio gallery search, filters, and native CSV/JSON exports
+    purpose: "Verify formula-safe CSV/JSON portrait gallery export helpers, compiled pre-read portrait.read authorization and owner isolation on GET /gallery/export.{csv,json}, and Chromium 1440x900 and 412x915 gallery search, mode/status filtering, and native attachment links."
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/portrait-gallery-export-browser.test.cjs] }
+    expected:
+      - Formula triggers (including leading whitespace/control chars) are neutralized in CSV cells, non-string params are refused, portrait_id breaks sort ties deterministically, and private filesystem paths and owner identifiers never leak into exported CSV or JSON.
+      - Unauthenticated callers receive 401, callers without portrait.read receive 403 before any SQL query executes, cross-owner rows never appear in exports, and explicit HEAD routes return matching Content-Length with empty body and private no-store / nosniff headers.
+      - At 1440x900 and 412x915, gallery search (with Escape clear), mode/status/sort filters update visible rows, #gallerySummaryChips, summary counts, and native CSV/JSON attachment hrefs with >= 44px phone controls, >= 16px mobile inputs, zero horizontal overflow, and zero console/page errors.
+    prerequisites: [runner:node-test, browser:chromium, runtime:canonical-store-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Close headless Chromium contexts and loopback Express fixture server." }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never

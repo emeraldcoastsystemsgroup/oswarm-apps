@@ -142,6 +142,7 @@ export function plate(l: HexapodLayout, s: ServoSpec, b: BodyLayout): HexapodPri
   const plateCm3 = (polygonAreaMm2(outline) * t) / 1000 + earCm3 - boxCm3(40, 50, t) - 2 * boxCm3(30, 20, t) - 6 * cylinderCm3(SPLINE_CLEARANCE_MM, t) - holes;
   return printed({
     id: 'plate', name: 'Body plate (one program, top and bottom)', qty: 2, material: 'PETG', link: 'body',
+    orientation: 'collars up', layerHeightMm: 0.2, supports: false,
     printNotes: 'collars up, 3 skins, 20 % gyroid; print two, mount them collar to collar — the top plate is the bottom plate turned over. Measure the coxa servo before printing: the pocket is its case plus 0.3 mm a side.',
     cad: { base: { kind: 'sketch', plane: 'XY', points: outline, height: t }, features },
     netCm3: plateCm3 * PLATE_FILL + collarCm3 * WALL_FILL, fill: 1,
@@ -174,6 +175,7 @@ export function piBay(l: HexapodLayout, b: BodyLayout): HexapodPrintedPart {
   const net = walls + 4 * boxCm3(8, 8, standoff) - 4 * boxCm3(WALL_MM, 30, 25) - boxCm3(45, WALL_MM, 25);
   return printed({
     id: 'pi-bay', name: 'Pi bay (vented frame between the plates)', qty: 1, material: 'PETG', link: 'body',
+    orientation: 'upright', layerHeightMm: 0.2, supports: true,
     printNotes: 'upright, 6 walls, solid; the board drops onto the standoffs with the cooler toward the vented plate — either plate, the stack is centred',
     cad: { base: { kind: 'box', sizeX: bay.outerX, sizeY: bay.outerY, sizeZ: h }, features }, netCm3: net, fill: WALL_FILL,
   });
@@ -204,6 +206,7 @@ export function head(l: HexapodLayout, b: BodyLayout): HexapodPrintedPart {
   const net = (boxCm3(sizeX, sizeY, sizeZ) - boxCm3(seat, seat, sizeZ - floor) - cylinderCm3(8, floor)) * WALL_FILL + boxCm3(14, 40, l.plateGapMm) * 0.4;
   return printed({
     id: 'head', name: 'Head (LiDAR seat on the nose)', qty: 1, material: 'PETG', link: 'body',
+    orientation: 'seat up', layerHeightMm: 0.2, supports: true,
     printNotes: 'seat up, 6 walls, 20 % gyroid in the tab; drill the LiDAR\'s four screws through the unit\'s own base as a template; the optical centre sits at x = ' + l.lidarNoseXMm + ' on the mid-plane',
     cad: { base: { kind: 'box', sizeX, sizeY, sizeZ }, features }, netCm3: net, fill: 1,
   });
@@ -237,6 +240,7 @@ export function batteryTray(l: HexapodLayout, b: BodyLayout): HexapodPrintedPart
   const walls = boxCm3(body.x, body.y, body.z) - boxCm3(inner.x, inner.y, inner.z) - boxCm3(inner.x, WALL_MM, inner.z) - 4 * boxCm3(40, 20, 2) - boxCm3(40, WALL_MM, 20);
   return printed({
     id: 'battery-tray', name: 'Tail battery tray (pack on edge, on the mid-plane)', qty: 1, material: 'PETG', link: 'body',
+    orientation: 'tab down', layerHeightMm: 0.2, supports: true,
     printNotes: 'tab down, 6 walls, 20 % gyroid in the tab; two hook-and-loop straps through the slots hold the pack either way up',
     cad: { base: { kind: 'box', sizeX: 14, sizeY: 28, sizeZ: gap }, features }, netCm3: tab * 0.4 + walls, fill: WALL_FILL,
   });

@@ -65,7 +65,7 @@ test('surface, asset and capabilities serve; the caller gate answers 401', async
   const caps = await call('/capabilities');
   assert.equal(caps.body.simulated, true);
   assert.deepEqual(caps.body.nodes.map((n) => n.nodeId), NODE_MANIFESTS.map((n) => n.nodeId));
-  assert.deepEqual(caps.body.tasks, ['explore', 'clear-surface', 'fetch-from-appliance']);
+  assert.deepEqual(caps.body.tasks, ['explore', 'survey-surface', 'clear-surface', 'fetch-from-appliance', 'fetch-object', 'tidy-floor']);
   currentSub = null;
   for (const p of ['/state', '/tasks', '/log', '/camera']) assert.equal((await call(p)).status, 401, p);
   assert.equal((await call('/control/take', json('POST', {}))).status, 401);
@@ -133,8 +133,12 @@ test('a draft stores the plan with a passing rehearsal and is owner-scoped', asy
   assert.equal(fetchDraft.status, 201, JSON.stringify(fetchDraft.body));
   assert.equal(fetchDraft.body.rehearsal.ok, true, JSON.stringify(fetchDraft.body.rehearsal.issues));
   assert.ok(fetchDraft.body.plan.steps.some((s) => s.kind === 'arm.grasp-handle'));
+  const fetchObj = await call('/tasks/draft', json('POST', { task: 'fetch-object', object: (await call('/world')).body.objects.find((o) => o.surfaceId === basinId).id, to: counterId }));
+  assert.equal(fetchObj.status, 201, JSON.stringify(fetchObj.body));
+  assert.equal(fetchObj.body.rehearsal.ok, true, JSON.stringify(fetchObj.body.rehearsal.issues));
+  assert.equal((await call('/tasks/draft', json('POST', { task: 'tidy-floor', to: counterId }))).status, 422);
   const caps = await call('/capabilities');
-  assert.deepEqual(caps.body.tasks, ['explore', 'clear-surface', 'fetch-from-appliance']);
+  assert.deepEqual(caps.body.tasks, ['explore', 'survey-surface', 'clear-surface', 'fetch-from-appliance', 'fetch-object', 'tidy-floor']);
   assert.ok(caps.body.appliances.some((a) => a.id === 'fridge' && a.hasDoor));
 });
 
@@ -621,4 +625,41 @@ test('ADR-160 D5: a package that cannot read its own manifest version refuses to
     assert.equal(body.error, 'run_unfingerprinted');
     assert.match(body.message, /ADR-160 D5/);
   } finally { await new Promise((r) => sv.close(r)); fs.rmSync(bare, { recursive: true, force: true }); }
+});
+
+test('B5: POST /scan accepts external-sweep, depth-image, and ASCII ply into VoxelMap and refuses malformed payloads with 400', async () => {
+  const reset = await call('/world/reset', json('POST', { scenario: 'kitchen' }));
+  assert.equal(reset.status, 200);
+  const hits = [];
+  for (let x = 2.0; x <= 2.6; x += 0.04) {
+    for (let y = 1.6; y <= 2.1; y += 0.04) hits.push([Number(x.toFixed(3)), Number(y.toFixed(3)), 0.80]);
+  }
+  const sweep = await call('/scan', json('POST', { mode: 'external-sweep', label: 'lid-1', origin: [2.3, 1.0, 1.2], hits, misses: [[2.3, 2.5, 1.2]] }));
+  assert.equal(sweep.status, 200, JSON.stringify(sweep.body));
+  assert.equal(sweep.body.mode, 'external-sweep');
+  assert.equal(sweep.body.returns, hits.length);
+  assert.ok(sweep.body.world.surfaces.some((s) => Math.abs(s.z - 0.80) < 0.06), 'external sweep discovered 0.80 m surface');
+
+  const depth = await call('/scan', json('POST', {
+    mode: 'depth-image',
+    camera: { position: [2.3, 1.0, 1.1], yaw: Math.PI / 2, pitch: -0.2 },
+    width: 8, height: 6, hfovDeg: 60, maxRangeM: 5,
+    depthM: Array(48).fill(1.2),
+  }));
+  assert.equal(depth.status, 200, JSON.stringify(depth.body));
+  assert.equal(depth.body.mode, 'depth-image');
+  assert.equal(depth.body.returns, 48);
+
+  const plyLines = ['ply', 'format ascii 1.0', `element vertex ${hits.length}`, 'property float x', 'property float y', 'property float z', 'end_header', ...hits.map(([x, y, z]) => `${x} ${y} ${z}`)];
+  const ply = await call('/scan', json('POST', { mode: 'ply', label: 'scan.ply', origin: [2.3, 1.0, 1.2], ply: plyLines.join('\n') }));
+  assert.equal(ply.status, 200, JSON.stringify(ply.body));
+  assert.equal(ply.body.mode, 'ply');
+  assert.equal(ply.body.returns, hits.length);
+
+  const badMode = await call('/scan', json('POST', { mode: 'radar' }));
+  assert.equal(badMode.status, 400);
+  assert.equal(badMode.body.error, 'unknown_scan_mode');
+  const badPly = await call('/scan', json('POST', { mode: 'ply', ply: 'ply\nformat binary_little_endian 1.0\nend_header\n' }));
+  assert.equal(badPly.status, 400);
+  assert.equal(badPly.body.field, 'ply');
 });

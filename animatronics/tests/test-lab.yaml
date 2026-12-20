@@ -126,6 +126,7 @@ cases:
       files:
         - tests/engine-kind.test.js
     expected:
+      - MEDIA-ANIMATRONICS-NATIVE-VOCABULARY-001 checks a fresh native host read, per-call refusal without sibling fallback, and malformed provider data.
       - The row comes from embodied's own module, matches the drone row's shape, and the package exports no vocabulary row and no confirm-exempt set of its own.
       - The manifest names embodied under dependencies.optional.apps and nothing under required; the store's own dependency reader reads the same offer, keeps the flat compatibility key empty, and the generated marketplace.json block mirrors it.
       - A fixture embodied declaring senses [channel-state] and acts [pose, wave, e-stop] at class 2 changes both the binding and a real rig's manifest, and the real sibling is unaffected.
@@ -211,6 +212,22 @@ cases:
     limits:
       timeoutMs: 120000
       maxMemoryMb: 1024
+    installation: never
+  - id: installed-physical-prop-handoff
+    name: Rehearse and hand off one approved rig to a physical controller
+    purpose: Verify the installed prop vocabulary, saved rig, physical controller response and disarm under an authorized owner.
+    level: live
+    runner: {kind: external, scope: package, files: [tests/installed-physical-prop-handoff.md]}
+    expected:
+      - MEDIA-ANIMATRONICS-INSTALLED-CONTROLLER-002 verifies the exact installed pair, the scoped prop vocabulary and the saved fixture rig.
+      - The approved controller identifies itself and the operator independently verifies that the physical prop responds to the rehearsed handoff.
+      - Emergency stop stops the controller output, leaves the server disarmed and refuses a further play while disarmed.
+    prerequisites: [install:animatronics, install:embodied, browser:chromium, credential:animatronics-acceptance-owner, device:approved-animatronics-controller, device:approved-animatronics-prop]
+    sideEffects: external-write
+    isolation:
+      mode: live
+      cleanup: Stop and disconnect the fixture, remove its owned rig, revoke fixture grants and close the test tab.
+    limits: {timeoutMs: 900000, maxMemoryMb: 1024}
     installation: never
   - id: surface-page
     name: The actual page in a browser
@@ -310,4 +327,276 @@ cases:
       mode: none
     limits:
       timeoutMs: 15000
+    installation: never
+  - id: animatronics-phone-taps
+    name: Phone 412x915 safety and action button tap targets
+    purpose: Verify Animatronics header safety/action buttons (#release, #help-open, #estop) and #replay meet >= 44px tap targets at 412x915 with zero horizontal overflow at 412x915 and 1440x900.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-taps.test.js
+    expected:
+      - Release, Help, E-STOP, and Replay buttons render >= 44px tall at 412x915 with zero sideways overflow.
+      - Desktop 1440x900 renders with zero sideways overflow.
+    prerequisites:
+      - runner:node-test
+      - runner:playwright
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: talk-envelope-browser
+    name: WebAudio TALK envelope and Pumpkin speak browser hand-off
+    purpose: 'Prove BACKLOG B6 in headless Chromium at desktop (1440x900) and phone (412x915) viewports — WebAudio decodeAudioData extracts a bounded jaw amplitude envelope from a WAV clip into a talk step, the compiled engine rehearses bounded jaw frames, and Pumpkin speak triggers TALK purely over browser channels (BroadcastChannel and same-origin postMessage) with zero server-to-server calls, zero console errors, and zero horizontal overflow.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/talk-envelope-browser.test.mjs
+    expected:
+      - Uploading a synthesized WAV clip extracts a normalized 0..1 envelope via WebAudio, populates a talk scenario step, and rehearses ok with jaw angles inside software limits.
+      - BroadcastChannel and same-origin postMessage Pumpkin speak hand-offs trigger TALK rehearsal on the prop with zero server-to-server calls and zero page errors.
+      - Phone 412x915 Scenarios sheet has >=44px touch target on the audio envelope button and zero horizontal overflow.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the owned Chromium browser and the loopback HTTP fixture server.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: dynamics-rehearsal-browser
+    name: Dynamics rehearsal load calibration, stall warnings, and Circuit Lab companion
+    purpose: 'Prove BACKLOG B5 in headless Chromium at desktop (1440x900) and phone (412x915) viewports — configuring a heavy jaw load (gravity torque and inertia) stalls an SG90 with STALL timeline warning markers and Circuit Lab servo companion note, while upgrading to an MG996R passes with zero stall markers, zero console errors, >=44px phone taps, and zero horizontal overflow.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/dynamics-rehearsal-browser.test.mjs
+    expected:
+      - Setting 2.4 kg·cm gravity load on the skull jaw with an SG90 servo stalls rehearsal, shows STALL WARNING ticks on the timeline, displays STALL in the report table, and names Circuit Lab servo as electrical companion.
+      - Switching the loaded jaw to MG996R passes rehearsal with zero stall markers and zero horizontal overflow at both 1440x900 and 412x915.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the owned Chromium browser and the loopback HTTP fixture server.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: surface-tracker
+    name: Local camera target detector and anti-chatter gate
+    purpose: Prove tools/animatronics-tracker.js under plain Node — blank frames return found false, warm face blobs resolve accurate normalized centroids, dead-band and rate-limit suppress servo chatter, and loading the script defines only AnimatronicsTracker with zero side effects.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/surface-tracker.test.js
+    expected:
+      - detectTargetInFrame locates synthetic face blobs within 5% of true centroid and ignores blank frames.
+      - createTrackerGate suppresses rapid bursts and sub-deadband jitter while emitting significant moves after the interval.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: camera-track-browser
+    name: Camera-driven LOOK_AT tracking in headless Chromium
+    purpose: 'Prove BACKLOG B3 in headless Chromium at desktop (1440x900) and phone (412x915) viewports — a moving target streamed through captureStream() moves the eyes first then the neck, sub-deadband jitter triggers zero extra look-at calls, Stop ends all camera tracks cleanly, and phone controls meet >=44px tap targets with zero overflow.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/camera-track-browser.test.mjs
+    expected:
+      - Moving the synthetic face target emits a prop-frame bearing where eyes.pan leads neck.yaw and shifts SVG pupils.
+      - Sub-deadband jitter is suppressed with [deadband] and Stop camera track sets all MediaStream tracks to ended.
+      - Phone 412x915 Look sheet meets >=44px touch targets with zero horizontal overflow and zero console errors.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the owned Chromium browser and the loopback HTTP fixture server.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: engine-bus-state
+    name: Serial-bus protocol, 12-bit bus words, and channel-state senses
+    purpose: 'Prove BACKLOG B7 against the compiled engine — 12-bit bus position word round-trips, P <seq> id=pos delta frames, LB clamps, S query, STATE id=pos:load:temp readback parsing, channel-state sense normalization with overtemp and high-load warnings, fail-closed refusals, and esp32-serial-bus reference sketch contract.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-bus-state.test.js
+    expected:
+      - pulseToBusPos and busPosToDeg round-trip 12-bit words (0..4095) across forward and reversed channels.
+      - serial-bus rigs emit delta P frames with keyframes and heartbeats while PWM boards continue emitting F frames.
+      - parseChannelStateInput normalizes STATE telemetry into channel-state senses, flags overtemp/high-load, and fails closed on bad checksums, unknown bus IDs, or non-bus boards.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: serial-bus-browser
+    name: Serial-bus P-frame streaming and channel-state telemetry in headless Chromium
+    purpose: 'Prove BACKLOG B7 in headless Chromium at desktop (1440x900) and phone (412x915) viewports — configuring a serial-bus rig with Feetech STS3215 servos sends LB clamps, P frames (zero PWM F frames), and S polls over Web Serial, populates the live channel-state telemetry table (including overtemp warning), disarms cleanly via E-STOP, and keeps zero console errors and zero overflow.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/serial-bus-browser.test.mjs
+    expected:
+      - Arming sends H, LB bus clamps, P 0 neutral frame, and S state poll; Play emits only P bus frames.
+      - Incoming STATE telemetry updates #bus-telemetry live with bus ID, axis, 12-bit pos, angle, load, temperature, and overtemp badge.
+      - Desktop 1440x900 and phone 412x915 pass with zero console errors, zero horizontal overflow, and >=44px phone E-STOP target.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the owned Chromium browser and the loopback HTTP fixture server.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: engine-wifi-transport
+    name: Wi-Fi transport protocol, endpoint validation, TCP loopback stream, and WebSocket link
+    purpose: 'Prove BACKLOG B8 under plain Node — HELLO transport=web-serial|wifi-tcp round-trip and fail-closed refusals, controller.endpoint ws/wss/tcp validation refusing embedded credentials or bad schemes, real loopback TCP socket streaming oshal-animatronics/1 with transport=wifi-tcp, AnimatronicsSerial.createWifiLink paced streaming and E-STOP abort, and esp32-wifi-tcp reference sketch contract.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-wifi-transport.test.js
+    expected:
+      - encodeHelloReply and parseLine round-trip transport=wifi-tcp and reject unknown transport names.
+      - validateWifiEndpoint accepts ws/wss/tcp host:port and rejects credentials, queries, and non-socket schemes.
+      - Loopback net.createServer TCP client and createWifiLink stream frames and abort cleanly on E-STOP.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: wifi-transport-browser
+    name: Wi-Fi WebSocket streaming with HELLO transport=wifi-tcp in headless Chromium
+    purpose: 'Prove BACKLOG B8 in headless Chromium at desktop (1440x900) and phone (412x915) viewports — configuring a rig for wifi-tcp with a real loopback RFC 6455 WebSocket server connects via Connect (Wi-Fi), verifies HELLO transport=wifi-tcp in #link-pill and #link-info, plays a scenario streaming F frames over WebSocket, E-STOPs and releases cleanly, with zero console errors and zero overflow.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/wifi-transport-browser.test.mjs
+    expected:
+      - Rig configured with transport wifi-tcp connects over real WebSocket and displays transport=wifi-tcp from HELLO.
+      - Play streams checksummed F frames over WebSocket; E-STOP sends E*45 and Release sends R*52.
+      - Desktop 1440x900 and phone 412x915 pass with zero console errors, zero horizontal overflow, and >=44px phone E-STOP target.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the owned Chromium browser, loopback HTTP fixture server, and loopback WebSocket server.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: b1-controls-browser
+    name: Look-at pad, calibration save disarm, and scenario JSON editor in headless Chromium
+    purpose: 'Prove BACKLOG B1 remaining browser controls in headless Chromium at desktop (1440x900) and phone (412x915) viewports — clicking and keyboard-steering #lookpad updates #look-readout and .mark; saving calibration edits on an armed rig persists changes and disarms the rig (disabling Play); malformed scenario JSON shows inline #scenario-error with aria-invalid without sending a PUT while valid JSON saves and rehearses ok; >=44px phone controls, zero errors, and zero overflow.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/b1-controls-browser.test.mjs
+    expected:
+      - Clicking and keyboard-steering #lookpad fires POST /look-at, updates #look-readout with eyes/neck angles, moves .mark, and records a look-at run.
+      - Editing calibration in #channels on an armed rig and clicking #save-rig persists the new calibration, disarms the rig (#armed-pill disarmed, #play disabled), and toasts the disarm notice.
+      - Invalid scenario JSON marks #scenario-json aria-invalid with inline #scenario-error and zero PUTs; creating and saving valid JSON clears the error and rehearses ok at both 1440x900 and 412x915 with zero overflow.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the owned Chromium browser and the loopback HTTP fixture server.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: rig-export
+    name: Rig catalog and command log summary and formula-safe CSV/JSON native export routes
+    purpose: "Verify GET/HEAD /summary and GET/HEAD /rigs/export + /rigs/:rigId/runs/export enforce 401 anonymous refusal, 400 strict query allowlists and array-param refusal, deterministic sorting, owner isolation, Cache-Control private no-store, Content-Disposition attachment, HEAD empty body with Content-Length, and spreadsheet formula neutralization."
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/rig-export.test.js
+    expected:
+      - Unknown query keys, array params, or invalid format/armed/board/sort filters return 400 and unauthenticated callers receive 401 while caller rows stay owner-isolated without owner_sub or credentials.
+      - Leading =, +, -, @, tab, and CR cells are neutralized and RFC-4180 delimiters are quoted across both rigs and runs CSV exports, and sortRigs orders deterministically across all five sort keys.
+      - HEAD /summary, HEAD /rigs/export, and HEAD /rigs/:rigId/runs/export return 200 with private no-store headers, Content-Length, and empty bodies.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: rig-export-browser
+    name: Animatronics rig filter and Export CSV/JSON E2E in Chromium (1440x900 and 412x915)
+    purpose: "Drive tools/animatronics.html over compiled createAnimatronicsRoutes in headless Chromium at 1440x900 desktop and 412x915 phone to verify HEAD /summary, #rig-summary-chips, #rig-filter-board/#rig-filter-sort/#rig-filter-q sync, native CSV downloads with formula neutralization, .an-skip-link a11y, >= 44px phone taps, >= 16px mobile inputs, zero overflow, and zero errors."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/rig-export-browser.test.mjs
+    expected:
+      - Desktop 1440x900 verifies HEAD /summary, #rig-summary-chips, #rig-filter-sort/#rig-filter-board/#rig-filter-q filtering and export link sync, downloads filtered animatronics-rigs.csv with formula neutralization, and downloads animatronics-runs.csv.
+      - Phone 412x915 measures >= 44px height on setup filter/sort/export controls and >= 16px font on #rig-filter-q, #rig-filter-board, and #rig-filter-sort with collapsed .an-skip-link, zero horizontal overflow, and native CSV downloads.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close the loopback Express server and headless Chromium contexts.
+    limits:
+      timeoutMs: 90000
+      maxMemoryMb: 1024
     installation: never

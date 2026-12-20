@@ -49,12 +49,12 @@
  function forJob(reviewData,postingId){
   const id=Number(postingId);if(!Number.isSafeInteger(id)||id<1)return [];
   return open(reviewData).flatMap(question=>{
-   const job=(question.jobs||[]).find(one=>Number(one.postingId)===id);
+   const job=(question.jobs||[]).find(one=>Number(one.postingId)===id&&!one.kept);
    if(!job)return [];
    const opts=Array.isArray(job.options)&&job.options.length?job.options:(question.options||[]);
    return [{key:question.key,kind:question.kind,text:job.asked||question.text,canonical:question.canonical||question.text,
     options:opts,multiple:isMulti(question),proposal:question.proposal||null,draft:question.draft||null,
-    also:(question.also||[]).map(one=>one.key),takes:question.takes||null,job}];
+    also:(question.also||[]).map(one=>one.key),takes:question.takes||null,jobs:question.jobs||[],keptFor:question.keptFor,job}];
   });
  }
 
@@ -239,7 +239,10 @@
      liveGiven+=1;
     }
     for(const step of plan){
-     const body={key:step.q.key,value:step.value,how:step.how,...(Array.isArray(step.values)?{values:step.values}:{}),...(step.q.also.length?{also:step.q.also}:{})};
+     const qJobs=[...new Set((step.q.jobs||[]).map(j=>Number(j.postingId)).filter(Number.isSafeInteger))];
+     const qEnds=Object.fromEntries((step.q.jobs||[]).filter(j=>!j.live&&j.ends).map(j=>[String(j.postingId),j.ends]));
+     const body={key:step.q.key,value:step.value,how:step.how,...(Array.isArray(step.values)?{values:step.values}:{}),...(step.q.also.length?{also:step.q.also}:{}),
+      ...(qJobs.length?{jobs:qJobs}:{}),...(Object.keys(qEnds).length?{ends:qEnds}:{}),...(step.q.keptFor?{keptFor:step.q.keptFor}:{})};
      const r=await fetch(API+'/answers-to-review/approve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'});
      const out=await r.json().catch(()=>({}));
      if(!r.ok)throw Error(out.error||'Could not save answer (HTTP '+r.status+').');
@@ -374,7 +377,7 @@
   const link=document.createElement('link');link.rel='stylesheet';link.href=API+'/static/career-answers-review.css';document.head.appendChild(link);
  }
  // ── The standalone page (supports ?postingId=<id> single-job scoping) ───────────────────────────────────────────
- const $=id=>document.getElementById(id),modes=new Map(),typed=new Map(),done=new Map(),opened=new Map(),CODE_POLL_MS=6000;
+ const $=id=>document.getElementById(id),modes=new Map(),typed=new Map(),done=new Map(),opened=new Map(),checkTyped=new Map(),CODE_POLL_MS=6000;
  const filterJobId=Number(new URLSearchParams(location.search).get('postingId'))||0;
  let data=null,cards=[],codes=[],pressing=false,timer=null,startedAt=Date.now(),askedAt=0;
  const matchJob=q=>!filterJobId||(q.jobs||[]).some(j=>Number(j.postingId)===filterJobId);
@@ -408,7 +411,8 @@
  const say=(text,bad=false)=>{$('status').textContent=text;$('status').toggleAttribute('data-bad',bad);};
  const BUTTONS={approve:['Approve','ck-primary'],edit:['Edit then Approve','ck-btn'],own:['Write my own','ck-btn'],skip:['Skip','ck-tertiary'],
   'approve-edit':['Approve','ck-primary'],'approve-own':['Approve my answer','ck-primary'],'use-draft':['Use Career’s draft','ck-btn'],cancel:['Cancel','ck-tertiary'],
-  'approve-plain':['Approve','ck-primary'],change:['Change answer','ck-btn'],'approve-change':['Approve','ck-primary'],reopen:['Review again','ck-btn']};
+  'approve-plain':['Approve','ck-primary'],change:['Change answer','ck-btn'],'approve-change':['Approve','ck-primary'],reopen:['Review again','ck-btn'],
+  'keep-check':['Keep for this job only','ck-btn']};
  const actions=names=>`<div class="ar-actions">${names.filter(Boolean).map(name=>`<button type="button" class="${BUTTONS[name][1]}" data-ar-act="${name}">${BUTTONS[name][0]}</button>`).join('')}</div>`;
  const fieldId=question=>'ar-'+question.key.slice(2,14);
  function jobsMarkup(question){
@@ -460,9 +464,10 @@
    +(more>0?`<p class="ar-note">And ${plural(more,'more job','more jobs')}: each one’s page is linked above.</p>`:'')+'</details>';
  }
  function tags(question,section){
-  const record=section==='automatic'&&question.answer?.how==='record',n=(question.jobs||[]).length;
+  const record=section==='automatic'&&question.answer?.how==='record',n=(question.jobs||[]).filter(job=>!job.kept).length,kept=(question.jobs||[]).length-n;
   const kind=record?(question.answer.source==='saved'?'From your Saved answers':'From your record'):question.kind==='written'?'Written question':question.kind==='check'?'A check that you are a person':'Only you can answer';
-  const count=!n?'':section==='automatic'?`<span>For ${plural(n,'job','jobs')}</span>`:`<span>${plural(n,'job waits','jobs wait')} on it</span>`;
+  const count=section==='automatic'?(n?`<span>For ${plural(n,'job','jobs')}</span>`:''):(n?`<span>${plural(n,'job waits','jobs wait')} on it</span>`:'')
+   +(kept?`<span data-ar-kept-count>Your answer kept for ${plural(kept,'job','jobs')}</span>`:'');
   return `<p class="ar-tags"><span class="ar-kind" data-kind="${esc(record?'record':question.kind)}">${kind}</span>${count}</p>`;
  }
  const drawnFrom=roles=>roles?.length?`<p class="ar-from" data-ar-from>Drawn from: ${roles.map(role=>`<b>${esc([role.title,role.org].filter(Boolean).join(' at '))}</b>`).join('; ')}</p>`:'';
@@ -494,10 +499,25 @@
   }).join('');
   return `<fieldset class="ar-choices" data-ar-multi="${multi?'true':'false'}"><legend>${multi?'Choose all that apply':'Your answer'}</legend>${proposalMarkup(proposal)}${filter}<div class="ar-choices-list">${rows}</div><p class="ar-filter-empty" data-ar-filter-empty hidden>No options match your filter.</p></fieldset>`;
  }
+ const CHECK_WORDS='This checks that a person is applying, so only you can answer it. Career never answers it, drafts it or guesses it. Find the answer on the employer’s page and write it here for that job: Career keeps it for that job only, gives it to that job’s next approval to type when its form asks this check again, and never adds it to your Saved answers or gives it to another job.';
  function checkBody(question){
   const job=(question.jobs||[]).find(one=>one.form||one.posting),openLink=job?employerLink(job.form||job.posting,'Open the application form','class="ck-primary" data-ar-open-form'):'';
-  return '<p class="ar-note ar-check" data-ar-check>This checks that a person is applying, so only you can do it, on the employer’s page. Career never answers it, drafts it or keeps an answer to it.</p>'
+  return `<p class="ar-note ar-check" data-ar-check>${CHECK_WORDS}</p>`+checkRows(question)
    +`<div class="ar-actions">${openLink}<button type="button" class="${BUTTONS.skip[1]}" data-ar-act="skip">${BUTTONS.skip[0]}</button></div>`;
+ }
+ function checkRows(question){
+  const jobs=(question.jobs||[]).filter(job=>!job.live&&job.checks?.length);if(!jobs.length)return '';
+  return `<ul class="ar-check-jobs" aria-label="Your answer for each job">${jobs.map(job=>checkRow(question,job)).join('')}</ul>`;
+ }
+ function checkRow(question,job){
+  const id=fieldId(question)+'-'+Number(job.postingId),now=checkTyped.get(question.key+'#'+job.postingId)??'',options=question.options||[];
+  const label=job.kept?'Change your answer for this job':'Your answer for this job';
+  const asked=job.checks[0].text,kept=job.kept?`<p class="ar-kept" data-ar-kept>Your answer to “${esc(job.kept.question)}”, kept for this job only: <b>${esc(job.kept.value)}</b></p>`:'';
+  const input=options.length?`<fieldset class="ar-choices"><legend>${label}</legend>${options.map(option=>`<label class="ar-choice"><input type="radio" name="${id}" value="${esc(option)}" data-ar-check-box${now===option?' checked':''}><span>${esc(option)}</span></label>`).join('')}</fieldset>`
+   :`<label for="${id}">${label}</label><input id="${id}" type="text" maxlength="${MAX}" autocomplete="off" spellcheck="false" data-ar-check-box value="${esc(now)}">`;
+  return `<li class="ar-check-job" data-ar-check-job="${Number(job.postingId)}" data-ar-check-words="${esc(asked)}"><p class="ar-check-who"><b>${esc(job.company||'Employer')}</b> · ${esc(job.title||'Job')}</p>`
+   +(asked!==question.text?`<p class="ar-check-asked" data-ar-check-asked>Its form asked: “${esc(asked)}”</p>`:'')+kept
+   +`<div class="ar-check-entry">${input}<button type="button" class="${BUTTONS['keep-check'][1]}" data-ar-act="keep-check">${BUTTONS['keep-check'][0]}</button></div><p class="ar-check-said" data-ar-check-said role="status"></p></li>`;
  }
  function readingBody(question){
   const draft=question.draft,options=question.options||[];
@@ -506,7 +526,7 @@
   return `<div class="ar-reading" data-ar-reading><p class="ar-reading-head">Career’s reading of your record</p><p class="ar-answer" data-ar-reading-answer>${esc(draft.text)}</p>`
    +(lines?`<p class="ar-note">From your record:</p><ul class="ar-evidence" data-ar-evidence>${lines}</ul>`:'')
    +(draft.reasoning?`<p class="ar-reasoning" data-ar-reasoning>${esc(draft.reasoning)}</p>`:'')+'</div>'
-   +'<p class="ar-note">Career read this from your record. It is typed only after you approve it; approved, it is kept in Saved answers and given to every form that asks this.</p>'
+   +'<p class="ar-note">Career read this from your record. It is typed only after you approve it; approved, it is kept in Saved answers for the forms named under Kept for.</p>'
    +actions(['approve','own','skip']);
  }
  function plainBody(question){
@@ -516,14 +536,31 @@
   const chosen=typed.has(question.key)?typed.get(question.key):(proposal&&proposal.value?proposal.value:'');
   const input=options.length?choices(question,chosen,proposal):box(question,'Your answer',typeof chosen==='string'?chosen:'',false,2);
   const words=question.kind==='check'?'This checks that a person is applying, so only you can do it. Find the answer on the employer’s page: Approve types yours into the form waiting on your computer now, and Career keeps no answer to it.'
-   :'Career keeps your answer in Saved answers and gives it to every form that asks this.';
-  return input+`<p class="ar-note">${words}</p>`+actions(['approve-plain','skip']);
+   :question.perJob?'Career keeps your answer for the jobs listed here only, and gives it to no other form.'
+   :'Career keeps your answer in Saved answers for the forms named under Kept for.';
+  return input+`<p class="ar-note">${words}</p>`+(question.kind==='check'?checkRows(question):'')+actions(['approve-plain','skip']);
  }
  const SOURCE={record:'Career answered this from your record. Change it and Career gives your words to every form that asks this.',
   saved:'Career answered this from your Saved answers. Change it and Career gives your words to every form that asks this.',
   recordJobs:'Career answered this from your record. Change it and Career gives your words to these jobs only.',
   savedJobs:'Career answered this from your Saved answers. Change it and Career gives your words to these jobs only.'};
  const jobName=(question,id)=>{const job=(question.jobs||[]).find(one=>Number(one.postingId)===Number(id));return job?`${job.company||'Employer'} · ${job.title||'Job'}`:'Job '+id;};
+ const ENDS={submit:'Career fills it in and presses Submit',stop:'Career fills it in and stops before Submit',held:'Held for your approval on its own card; it does not go back by itself',
+  stopped:'You stopped it, so it waits for you to approve it again; it does not go back by itself'};
+ function endsMarkup(question){
+  const jobs=(question.jobs||[]).filter(job=>!job.live&&ENDS[job.ends]);if(!jobs.length||question.kind==='check')return '';
+  return `<ul class="ar-ends" data-ar-ends aria-label="If it goes back in Fill in several">${jobs.map(job=>`<li data-ar-end="${esc(job.ends)}" data-ar-end-job="${esc(job.postingId)}"><b>${esc(job.name||job.company+' · '+job.title)}</b>: ${esc(ENDS[job.ends])}.</li>`).join('')}</ul>`;
+ }
+ function keptForMarkup(question){
+  return question.keptFor&&question.kind!=='check'?`<p class="ar-kept-for" data-ar-kept-for-line><b>Kept for:</b> ${esc(question.keptFor)}</p>`:'';
+ }
+ function drawHeld(){
+  const held=(data?.held||[]).filter(job=>!filterJobId||Number(job.postingId)===filterJobId);
+  const sec=$('heldSection'),list=$('held');if(!sec||!list)return;
+  sec.hidden=!held.length;
+  list.innerHTML=held.map(job=>`<li data-ar-held="${esc(job.postingId)}"><a href="${esc(job.href)}" data-career-tool="career-submissions">${esc(job.name)}</a>`
+   +`${job.question?`<p>You answered “${esc(job.question)}”.</p>`:''}<p>${esc(job.happens)}</p></li>`).join('');
+ }
  function autoBody(question){
   const answer=question.answer||{},chosen=typed.has(question.key)?typed.get(question.key):answer.value;
   if(modes.get(question.key)==='change')return ((question.options||[]).length?choices(question,chosen):box(question,'Change the answer',chosen,false))+actions(['approve-change','cancel']);
@@ -551,8 +588,9 @@
   const body=done.has(question.key)?doneBody(question,done.get(question.key)):section==='automatic'?autoBody(question):question.kind==='written'?writtenBody(question):plainBody(question);
   const heading=question.canonical&&question.canonical!==question.text?question.canonical:question.text;
   const wording=question.canonical&&question.canonical!==question.text?`<p class="ar-form-wording" data-ar-form-wording>Form wording: “${esc(question.text)}”</p>`:'';
-  return `<article class="ar-card" data-ar="${esc(question.key)}" data-ar-kind="${esc(question.kind)}" data-ar-section="${section}" aria-labelledby="${fieldId(question)}-q">`
-   +tags(question,section)+`<h3 class="ar-q" id="${fieldId(question)}-q">${esc(heading)}</h3>`+wording+alsoMarkup(question)+jobsMarkup(question)+aboutMarkup(question,section)+body+'<p class="ar-said" role="status"></p></article>';
+  return `<article class="ar-card" data-ar="${esc(question.key)}" data-ar-kind="${esc(question.kind)}" data-ar-section="${section}"${question.keptFor?` data-ar-kept-for="${esc(question.keptFor)}"`:''} aria-labelledby="${fieldId(question)}-q">`
+   +tags(question,section)+`<h3 class="ar-q" id="${fieldId(question)}-q">${esc(heading)}</h3>`+wording+alsoMarkup(question)+jobsMarkup(question)+aboutMarkup(question,section)
+   +(done.has(question.key)?'':endsMarkup(question)+keptForMarkup(question))+body+'<p class="ar-said" role="status"></p></article>';
  }
  const find=key=>[...(data?.written||[]),...(data?.plain||[]),...(data?.automatic||[]),...(data?.skipped||[])].find(question=>question.key===key)||done.get(key)?.question;
  const busyCard=element=>!!element&&!done.has(element.dataset.ar)&&(element.hasAttribute('data-busy')||typed.has(element.dataset.ar)||element.contains(document.activeElement)||(modes.get(element.dataset.ar)||'view')!=='view');
@@ -575,7 +613,7 @@
   $('arMode').hidden=false;
  }
  function draw(){
-  modeLine();
+  modeLine();drawHeld();
   const wCount=renderSection('written','writtenSection',data?.written||[],'written');
   const pCount=renderSection('plain','plainSection',data?.plain||[],'plain');
   const aCount=renderSection('automatic','autoSection',data?.automatic||[],'automatic');
@@ -585,8 +623,9 @@
   $('skipped').innerHTML=skipped.map(question=>`<div class="ar-skip-row" data-ar="${esc(question.key)}" data-ar-section="skipped"><p>${esc(question.text)}</p>${actions(['reopen'])}</div>`).join('');
   const outside=(data?.outside||[]).filter(job=>!filterJobId||Number(job.postingId)===filterJobId);$('outsideSection').hidden=!outside.length;$('outsideCount').textContent=outside.length?'('+outside.length+')':'';
   $('outside').innerHTML=outside.map(job=>`<div class="ar-skip-row" data-ar-outside="${esc(job.postingId)}"><p><a href="${esc(job.href)}">${esc(job.company)}: ${esc(job.title)}</a><br>${esc(job.why)}</p></div>`).join('');
-  $('empty').hidden=!!(n||aCount||done.size);
-  const unread=(data?.unread||[]).length?'Career could not read some of your records just now, so a question may be missing. Try again in a moment.':'';
+  $('empty').hidden=!!(n||aCount||(data?.held||[]).length||done.size);
+  const unread=(data?.unread||[]).length?'Career could not read some of your records just now, so a question may be missing. Try again in a moment.'
+   +((data.unread||[]).includes('check-answers')?' It could not read the answers you kept for one job’s check, so none of them is typed until they can be read again.':''):'';
   const jobsHeld=filterJobId?1:(data?.jobs||0);
   say(unread||(n?`${plural(n,'question waits','questions wait')} for you, holding up ${plural(jobsHeld,'job','jobs')}.`:''));
  }
@@ -617,9 +656,13 @@
  async function approve(element,key,value,how,values=null){
   const question=find(key);if(!question)return;
   element.setAttribute('data-busy','');element.querySelectorAll('button,textarea,input').forEach(control=>{control.disabled=true;});
-  const also=(question.also||[]).map(one=>one.key);
-  const response=await fetch(API+'/answers-to-review/approve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,value,...(Array.isArray(values)?{values}:{}),how,...(also.length?{also}:{})}),cache:'no-store'});
+  const also=(question.also||[]).map(one=>one.key),jobs=[...new Set((question.jobs||[]).map(job=>Number(job.postingId)).filter(Number.isSafeInteger))];
+  const ends=Object.fromEntries([...element.querySelectorAll('[data-ar-end-job]')].map(line=>[String(line.dataset.arEndJob),line.dataset.arEnd]));
+  const keptFor=element.dataset.arKeptFor;
+  const response=await fetch(API+'/answers-to-review/approve',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({key,value,...(Array.isArray(values)?{values}:{}),how,...(also.length?{also}:{}),...(jobs.length?{jobs}:{}),ends,...(keptFor?{keptFor}:{})}),cache:'no-store'});
   const result=await response.json().catch(()=>({}));
+  if(!response.ok&&['consequence_changed','kept_for_mismatch'].includes(result.code))return askAgain(element,key,result.error);
   if(!response.ok)throw Error(result.error||'Your answer was not saved (HTTP '+response.status+').');
   const given=await giveCards(result.answerCards);
   if(result.back?.length)void fetch(API+'/apply-batch/advance',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',cache:'no-store',careerBatch:true}).catch(()=>{});
@@ -628,14 +671,38 @@
    also:result.also||[],missed:result.missed||[]});
   data=result;last={at:Date.now(),data};draw();
  }
+ async function askAgain(element,key,words){
+  data=await read({fresh:true});last={at:Date.now(),data};
+  const question=find(key);if(!question){draw();say(words,true);return;}
+  const holder=document.createElement('div');holder.innerHTML=card(question,element.dataset.arSection);const fresh=holder.firstElementChild;element.replaceWith(fresh);
+  const said=fresh.querySelector('.ar-said');if(said){said.textContent=words;said.setAttribute('data-bad','');}
+ }
  function given(element){
-  const boxes=[...element.querySelectorAll('input[type=checkbox]')];
+  const boxes=[...element.querySelectorAll('input[type=checkbox]:not([data-ar-check-box])')];
   if(boxes.length){const picked=boxes.filter(box=>box.checked).map(box=>box.value);return {value:picked.join('; '),values:picked};}
-  const chosen=element.querySelector('input[type=radio]:checked');if(chosen)return {value:chosen.value,values:null};
+  const chosen=element.querySelector('input[type=radio]:checked:not([data-ar-check-box])');if(chosen)return {value:chosen.value,values:null};
   const boxEl=element.querySelector('[data-ar-text]');return {value:boxEl?boxEl.value.trim():'',values:null};
  }
- async function act(element,name){
+ async function keepCheck(element,question,button){
+  const row=button.closest('[data-ar-check-job]');if(!row)return;
+  const said=row.querySelector('[data-ar-check-said]'),postingId=Number(row.dataset.arCheckJob),boxEl=row.querySelector('[data-ar-check-box]');
+  const chosen=row.querySelector('input[type=radio]:checked'),value=chosen?chosen.value:(boxEl?.value||'').trim();
+  said.removeAttribute('data-bad');
+  if(!value){said.textContent=(question.options||[]).length?'Choose your answer first.':'Write your answer first.';boxEl?.focus();return;}
+  if(value.length>MAX){said.textContent='An answer is at most 2,000 characters.';return;}
+  row.querySelectorAll('button,input').forEach(control=>{control.disabled=true;});
+  try{
+   const job=(question.jobs||[]).find(one=>Number(one.postingId)===postingId),name=job?.name||`${String(job?.company||'').replace(/\s+/g,' ').trim()||'Employer'} · ${String(job?.title||'').replace(/\s+/g,' ').trim()||'Job'}`;
+   const response=await fetch(API+'/answers-to-review/check-answer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({postingId,job:name,question:row.dataset.arCheckWords,answer:value}),cache:'no-store'});
+   const result=await response.json().catch(()=>({}));
+   if(!response.ok){said.textContent=result.error||'Your answer was not kept (HTTP '+response.status+').';said.setAttribute('data-bad','');return;}
+   checkTyped.delete(question.key+'#'+postingId);if(element.contains(document.activeElement))document.activeElement.blur();
+   data=await read({fresh:true});draw();say(result.words||'Kept for this job only.');
+  }finally{row.querySelectorAll('button,input').forEach(control=>{control.disabled=false;});}
+ }
+ async function act(element,name,button){
   const key=element.dataset.ar,question=find(key);if(!question)return;
+  if(name==='keep-check')return keepCheck(element,question,button);
   const redraw=focus=>{const holder=document.createElement('div');holder.innerHTML=card(question,element.dataset.arSection);const fresh=holder.firstElementChild;element.replaceWith(fresh);
    if(focus){const boxEl=fresh.querySelector('[data-ar-text]');if(boxEl){boxEl.focus();boxEl.setSelectionRange(boxEl.value.length,boxEl.value.length);}}};
   if(['edit','own','change','use-draft','cancel'].includes(name)){
@@ -662,9 +729,10 @@
    const empty=element.querySelector('[data-ar-filter-empty]');if(empty)empty.hidden=shown>0;
    return;
   }
-  const key=element.dataset.ar;
+  const key=element.dataset.ar,row=event.target.closest('[data-ar-check-job]');
+  if(row&&event.target.matches('[data-ar-check-box]')){checkTyped.set(key+'#'+row.dataset.arCheckJob,event.target.value);return;}
   if(event.target.type==='checkbox'){
-   typed.set(key,[...element.querySelectorAll('input[type=checkbox]:checked')].map(boxEl=>boxEl.value));
+   typed.set(key,[...element.querySelectorAll('input[type=checkbox]:checked:not([data-ar-check-box])')].map(boxEl=>boxEl.value));
   }else typed.set(key,event.target.value);
   const counter=element.querySelector('[data-ar-count]');if(counter&&event.target.matches('[data-ar-text]'))counter.textContent=event.target.value.length.toLocaleString()+' / 2,000';
  });
@@ -678,14 +746,16 @@
   const button=event.target.closest('button[data-ar-act]');if(!button||pressing)return;
   const element=button.closest('[data-ar]');if(!element)return;
   pressing=true;
-  act(element,button.dataset.arAct).catch(error=>{
+  act(element,button.dataset.arAct,button).catch(error=>{
    element.removeAttribute('data-busy');element.querySelectorAll('button,textarea,input').forEach(control=>{control.disabled=false;});
    const said=element.querySelector('.ar-said');if(said){said.textContent=error.message;said.setAttribute('data-bad','');}else say(error.message,true);
   }).finally(()=>{pressing=false;});
  });
  async function boot(){
+  root.setAttribute('aria-busy','true');
   try{data=await read({fresh:true});draw();}catch(error){say(error.message,true);}
   try{await refresh();}catch(error){console.warn('career: answers to review not refreshed',error.message);}
+  root.setAttribute('aria-busy','false');
   later();
   setInterval(()=>{if(document.visibilityState==='visible')void readCards().catch(()=>{});},CODE_POLL_MS);
  }

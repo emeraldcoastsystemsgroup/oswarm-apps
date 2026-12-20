@@ -68,6 +68,7 @@ const concierge_reply_1 = require("@/app/routes/concierge-reply");
 const agent_management_1 = require("@/features/agent-management");
 const inline_bot_execution_1 = require("@/app/routes/inline-bot-execution");
 const rides_keyless_1 = require("./rides-keyless");
+const rides_export_1 = require("./rides-export");
 const logger = (0, logger_1.createChildLogger)({ module: 'rides-routes' });
 const CONCIERGE_AGENT_ID = 'b0090000-0000-0000-0000-000000000001';
 // rides-concierge is a real accountable bot-node. This route uses it for tool-disabled reasoning;
@@ -149,10 +150,11 @@ async function ridesProviderOperation(pool, sub, args, pins) {
         args = [args[0], ends[0].text, ends[1].text, ...args.slice(3)];
     }
     const creds = await (0, connector_token_broker_1.resolveServerOperationCreds)(pool, sub, ['uber-rides'], 'fixed-server-operation');
-    const status = await (0, provider_operation_clients_1.runUberRidesProviderOperation)(creds.OSHAL_CRED_UBER_RIDES, ['status']);
+    const callBridge = (args) => (0, provider_operation_clients_1.runUberRidesProviderOperation)(creds.OSHAL_CRED_UBER_RIDES, args);
+    const status = await callBridge(['status']);
     if (railIsAbsent(status))
         return keyless.run(args, pins);
-    return args[0] === 'status' ? status : (0, provider_operation_clients_1.runUberRidesProviderOperation)(creds.OSHAL_CRED_UBER_RIDES, args);
+    return args[0] === 'status' ? status : callBridge(args);
 }
 /** The map pins in a query string or body (each end only when both of its numbers are valid). */
 function pinsFrom(src) {
@@ -315,6 +317,16 @@ function createRidesRoutes(ctx) {
     // ── Surface ────────────────────────────────────────────────────────────────
     router.get('/app', serveFile(surfaceDir, 'rides-app.html'));
     router.get('/chat', serveFile(surfaceDir, 'rides-app.html'));
+    router.get('/trips-tools.js', (_req, res) => {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'no-store');
+        res.sendFile(path.join(surfaceDir, 'rides-trips-tools.js'), (err) => {
+            if (err) {
+                logger.error({ err }, 'Failed to serve rides-trips-tools.js');
+                res.status(404).send('Script not found');
+            }
+        });
+    });
     // Leaflet ships INSIDE the package (tools/vendor/leaflet). Served from here rather than a CDN
     // so the map still draws under OSHAL_STRICT_CSP and on a box with no egress. Immutable bytes at
     // a pinned version, so a long cache is safe; a version bump changes the path in the surface.
@@ -432,9 +444,141 @@ function createRidesRoutes(ctx) {
         res.json({ rideUrl: r.rideUrl, webUrl: r.webUrl, appUrl: r.appUrl, url: r.webUrl || r.rideUrl, where: exports.HANDOFF_WHERE,
             pickup, dropoff, rideType, note: 'Opens at Uber — sign in, confirm pickup, and request. This is a handoff, not an in-app charge.' });
     }));
-    router.get('/history', rider(async (_req, res, sub) => {
+    router.get('/history', rider(async (req, res, sub) => {
+        const query = (req.query || {});
+        const hasFilter = Object.keys(query).length > 0;
+        if (hasFilter) {
+            const parsed = (0, rides_export_1.parseTripsFilter)(query);
+            if (!parsed.ok) {
+                res.status(400).json({ error: parsed.error, message: parsed.message });
+                return;
+            }
+            const r = await pool.query(`SELECT pickup, dropoff, ride_type, est_fare_low, est_fare_high, deep_link, created_at FROM rides_requests WHERE user_sub = $1 ORDER BY created_at DESC LIMIT $2`, [sub, parsed.limit]);
+            res.json({ trips: (0, rides_export_1.filterTripRows)(r.rows, parsed) });
+            return;
+        }
         const r = await pool.query(`SELECT pickup, dropoff, ride_type, est_fare_low, est_fare_high, deep_link, created_at FROM rides_requests WHERE user_sub = $1 ORDER BY created_at DESC LIMIT 20`, [sub]);
         res.json({ trips: r.rows });
+    }));
+    // ── Read-only summary & native attachment exports (1.6.0 / 1.6.1) ───────────
+    const registerGetAndHead = (routePath, handler) => {
+        router.get(routePath, handler);
+        if (typeof router.head === 'function')
+            router.head(routePath, handler);
+    };
+    const sendReadOnlyPayload = (req, res, opts) => {
+        const contentLength = Buffer.byteLength(opts.body, 'utf8');
+        res.setHeader('Content-Type', opts.contentType);
+        if (opts.filename)
+            res.setHeader('Content-Disposition', `attachment; filename="${opts.filename}"`);
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.setHeader('Content-Length', String(contentLength));
+        if (String(req.method || '').toUpperCase() === 'HEAD') {
+            res.status(200).end();
+            return;
+        }
+        res.status(200).send(opts.body);
+    };
+    registerGetAndHead('/history/summary', rider(async (req, res, sub) => {
+        const overrideErr = (0, rides_export_1.rejectClientOverrideHeaders)(req, (0, authz_1.getTrustedServiceUserSub)(req));
+        if (overrideErr) {
+            res.status(400).json({ error: overrideErr.error, message: overrideErr.message });
+            return;
+        }
+        const parsed = (0, rides_export_1.parseTripsFilter)(req.query);
+        if (!parsed.ok) {
+            res.status(400).json({ error: parsed.error, message: parsed.message });
+            return;
+        }
+        const [r, profile] = await Promise.all([
+            pool.query(`SELECT pickup, dropoff, ride_type, est_fare_low, est_fare_high, deep_link, created_at FROM rides_requests WHERE user_sub = $1 ORDER BY created_at DESC LIMIT $2`, [sub, parsed.limit]),
+            loadProfile(pool, sub),
+        ]);
+        const filtered = (0, rides_export_1.filterTripRows)(r.rows, parsed);
+        const payload = (0, rides_export_1.buildTripsSummaryPayload)(filtered, parsed, profile);
+        sendReadOnlyPayload(req, res, {
+            contentType: 'application/json; charset=utf-8',
+            body: JSON.stringify(payload, null, 2),
+        });
+    }));
+    registerGetAndHead('/history/export.csv', rider(async (req, res, sub) => {
+        const overrideErr = (0, rides_export_1.rejectClientOverrideHeaders)(req, (0, authz_1.getTrustedServiceUserSub)(req));
+        if (overrideErr) {
+            res.status(400).json({ error: overrideErr.error, message: overrideErr.message });
+            return;
+        }
+        const parsed = (0, rides_export_1.parseTripsFilter)(req.query);
+        if (!parsed.ok) {
+            res.status(400).json({ error: parsed.error, message: parsed.message });
+            return;
+        }
+        const r = await pool.query(`SELECT pickup, dropoff, ride_type, est_fare_low, est_fare_high, deep_link, created_at FROM rides_requests WHERE user_sub = $1 ORDER BY created_at DESC LIMIT $2`, [sub, parsed.limit]);
+        const filtered = (0, rides_export_1.filterTripRows)(r.rows, parsed);
+        sendReadOnlyPayload(req, res, {
+            contentType: 'text/csv; charset=utf-8',
+            filename: 'rides-trips.csv',
+            body: (0, rides_export_1.tripsToCsv)(filtered),
+        });
+    }));
+    registerGetAndHead('/history/export.json', rider(async (req, res, sub) => {
+        const overrideErr = (0, rides_export_1.rejectClientOverrideHeaders)(req, (0, authz_1.getTrustedServiceUserSub)(req));
+        if (overrideErr) {
+            res.status(400).json({ error: overrideErr.error, message: overrideErr.message });
+            return;
+        }
+        const parsed = (0, rides_export_1.parseTripsFilter)(req.query);
+        if (!parsed.ok) {
+            res.status(400).json({ error: parsed.error, message: parsed.message });
+            return;
+        }
+        const r = await pool.query(`SELECT pickup, dropoff, ride_type, est_fare_low, est_fare_high, deep_link, created_at FROM rides_requests WHERE user_sub = $1 ORDER BY created_at DESC LIMIT $2`, [sub, parsed.limit]);
+        const filtered = (0, rides_export_1.filterTripRows)(r.rows, parsed);
+        const payload = (0, rides_export_1.buildTripsJsonExport)(filtered, parsed);
+        sendReadOnlyPayload(req, res, {
+            contentType: 'application/json; charset=utf-8',
+            filename: 'rides-trips.json',
+            body: JSON.stringify(payload, null, 2),
+        });
+    }));
+    registerGetAndHead('/destinations/export.csv', rider(async (req, res, sub) => {
+        const overrideErr = (0, rides_export_1.rejectClientOverrideHeaders)(req, (0, authz_1.getTrustedServiceUserSub)(req));
+        if (overrideErr) {
+            res.status(400).json({ error: overrideErr.error, message: overrideErr.message });
+            return;
+        }
+        const parsed = (0, rides_export_1.parseTripsFilter)(req.query);
+        if (!parsed.ok) {
+            res.status(400).json({ error: parsed.error, message: parsed.message });
+            return;
+        }
+        const r = await pool.query(`SELECT pickup, dropoff, ride_type, est_fare_low, est_fare_high, deep_link, created_at FROM rides_requests WHERE user_sub = $1 ORDER BY created_at DESC LIMIT $2`, [sub, parsed.limit]);
+        const filtered = (0, rides_export_1.filterTripRows)(r.rows, parsed);
+        sendReadOnlyPayload(req, res, {
+            contentType: 'text/csv; charset=utf-8',
+            filename: 'rides-destinations.csv',
+            body: (0, rides_export_1.destinationsToCsv)((0, rides_export_1.summarizeDestinations)(filtered)),
+        });
+    }));
+    registerGetAndHead('/destinations/export.json', rider(async (req, res, sub) => {
+        const overrideErr = (0, rides_export_1.rejectClientOverrideHeaders)(req, (0, authz_1.getTrustedServiceUserSub)(req));
+        if (overrideErr) {
+            res.status(400).json({ error: overrideErr.error, message: overrideErr.message });
+            return;
+        }
+        const parsed = (0, rides_export_1.parseTripsFilter)(req.query);
+        if (!parsed.ok) {
+            res.status(400).json({ error: parsed.error, message: parsed.message });
+            return;
+        }
+        const r = await pool.query(`SELECT pickup, dropoff, ride_type, est_fare_low, est_fare_high, deep_link, created_at FROM rides_requests WHERE user_sub = $1 ORDER BY created_at DESC LIMIT $2`, [sub, parsed.limit]);
+        const filtered = (0, rides_export_1.filterTripRows)(r.rows, parsed);
+        const payload = (0, rides_export_1.buildDestinationsJsonExport)(filtered, parsed);
+        sendReadOnlyPayload(req, res, {
+            contentType: 'application/json; charset=utf-8',
+            filename: 'rides-destinations.json',
+            body: JSON.stringify(payload, null, 2),
+        });
     }));
     // ── Profile ────────────────────────────────────────────────────────────────
     router.get('/profile', rider(async (_req, res, sub) => { res.json({ profile: await loadProfile(pool, sub) }); }));
@@ -529,4 +673,3 @@ function createRidesRoutes(ctx) {
     }));
     return router;
 }
-//# sourceMappingURL=rides-routes.js.map

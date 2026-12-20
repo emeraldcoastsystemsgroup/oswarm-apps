@@ -18,6 +18,8 @@ import { VideoExportStore } from './video-editor-export-store';
 import { motionRoutes } from './video-editor-motion';
 import { nativeMediaRoutes, nativeMedia, nativeDeletedExports } from './video-editor-native';
 import { registerSpeechRoutes } from './video-editor-speech';
+import { registerSrtRoutes } from './video-editor-srt';
+import { registerProjectCatalogRoutes } from './video-editor-catalog';
 
 const logger = createChildLogger({ module: 'video-editor-routes' });
 
@@ -30,7 +32,7 @@ const EDITOR_ASSETS: Readonly<Record<string, string>> = Object.freeze({
   'editor-player.mjs': 'text/javascript; charset=utf-8', 'editor-export.mjs': 'text/javascript; charset=utf-8',
   'title-layout.mjs': 'text/javascript; charset=utf-8',
   'editor-effects.mjs': 'text/javascript; charset=utf-8', 'editor-stickers.mjs': 'text/javascript; charset=utf-8',
-  'editor-rp-sheets.mjs': 'text/javascript; charset=utf-8',
+  'editor-rp-sheets.mjs': 'text/javascript; charset=utf-8', 'srt-captions.mjs': 'text/javascript; charset=utf-8',
   'timeline-view.mjs': 'text/javascript; charset=utf-8', 'timeline-model.mjs': 'text/javascript; charset=utf-8',
   'timeline-validation.mjs': 'text/javascript; charset=utf-8', 'multitrack-model.mjs': 'text/javascript; charset=utf-8', 'multitrack-editor.mjs': 'text/javascript; charset=utf-8',
   'multitrack-validation.mjs': 'text/javascript; charset=utf-8',
@@ -224,7 +226,7 @@ export function createVideoEditorRoutes(ctx: EditorContext, options: VideoEditor
     const permissions = await editorPermissions(ctx), transport = await nativeMedia(env);
     res.json({ permissions, nativeMedia: transport, originalWebm: !transport || transport.originalWebm === true });
   }));
-  motionRoutes(router, env); registerSpeechRoutes(router, env); pageRoutes(router, env); mediaRoutes(router, env); projectReads(router, env); projectWrites(router, env); registerExportRoutes(router, env);
+  motionRoutes(router, env); registerSpeechRoutes(router, env); registerSrtRoutes(router, env); registerProjectCatalogRoutes(router, env); pageRoutes(router, env); mediaRoutes(router, env); projectReads(router, env); projectWrites(router, env); registerExportRoutes(router, env);
   router.use('/editor', (error: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (error instanceof multer.MulterError) return sendError(res, new EditorError(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400, error.code === 'LIMIT_FILE_SIZE' ? 'video_edit_media_too_large' : 'invalid_video_edit_upload'));
     if (error && typeof error === 'object' && 'status' in error && (error.status === 400 || error.status === 413)) return sendError(res, new EditorError(error.status, 'invalid_video_edit_body'));

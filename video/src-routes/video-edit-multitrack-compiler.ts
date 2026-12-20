@@ -1,5 +1,5 @@
 import {
-  TimelineCompileError, titleFontSize, renderTitleText, appendStickerGraph, atempoStages, clipDuration30, compileClipVisualFilters, resolveCompileSpec, mediaInput,
+  TimelineCompileError, compileDrawtextEntry, appendStickerGraph, atempoStages, clipDuration30, compileClipVisualFilters, resolveCompileSpec, mediaInput,
   type ClipChromaKey, type ClipLook, type ClipRemoveBg, type CompileInput, type CompiledTimeline, type ResolvedCompileSpec,
 } from './video-edit-compiler';
 
@@ -115,16 +115,7 @@ function titlesAndStickers(graph: Graph, input: CompileInput, video: string, tot
   let stage = video;
   if (entries.length) {
     if (entries.length > 70 || !/^\/[A-Za-z0-9/_.-]{1,255}\.(?:ttf|otf)$/.test(input.fontFile)) throw new TimelineCompileError('timeline_font_unavailable');
-    const filters: string[] = [];
-    for (const [index, title] of entries.entries()) {
-      const start30 = int(title.start, 0, total30 - 1), end30 = int(title.end, start30 + 1, total30);
-      if (typeof title.text !== 'string' || title.text.length > 240 || /[\u0000-\u001f]/.test(title.text)) failInvalid();
-      const fontSize = titleFontSize(title.text, title.size, spec.width, spec.height);
-      if (!fontSize || !['top', 'center', 'bottom'].includes(title.position)) failInvalid();
-      const margin = Math.round(spec.height / 12), y = title.position === 'top' ? String(margin) : title.position === 'center' ? '(h-text_h)/2' : `h-text_h-${margin}`;
-      const name = `title-${index}.txt`; files.push({ name, text: renderTitleText(title.text) });
-      filters.push(`drawtext=textfile=${name}:expansion=none:fontfile=${input.fontFile}:fontsize=${fontSize}:fontcolor=white:borderw=3:bordercolor=black:x=(w-text_w)/2:y=${y}:enable='between(n,${start30 * spec.fpsScale},${end30 * spec.fpsScale - 1})'`);
-    }
+    const filters = entries.map((title, index) => compileDrawtextEntry(title, index, total30, spec, input.fontFile, files, failInvalid));
     if (!hasStickers) { graph.parts.push(`[${stage}]${filters.join(',')},format=yuv420p[vout]`); return files; }
     graph.parts.push(`[${stage}]${filters.join(',')}[vtitled]`);
     stage = 'vtitled';

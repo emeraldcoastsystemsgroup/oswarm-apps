@@ -10,6 +10,7 @@ const artifact_exchange_1 = require("@/shared/artifact-exchange");
 const finance_ledger_store_1 = require("./finance-ledger-store");
 const finance_ledger_import_1 = require("./finance-ledger-import");
 const finance_parse_csv_1 = require("./finance-parse-csv");
+const finance_export_csv_1 = require("./finance-export-csv");
 const finance_parse_text_1 = require("./finance-parse-text");
 const finance_aggregate_1 = require("./finance-aggregate");
 const finance_day_1 = require("./finance-day");
@@ -424,12 +425,53 @@ function createFinanceLedgerRoutes(ctx) {
         const shown = all.filter((t) => (!query.account || t.accountId === query.account) && (!query.review || t.review === query.review));
         return { book: bookId, month, months: covered, counts: { total: all.length, toReview: all.filter((t) => t.review === 'new').length }, transactions: shown.map((t) => presentTransaction(t, names)) };
     }));
+    /** GET /transactions.csv?month=YYYY-MM — formula-safe RFC 4180 CSV download of the caller's monthly transactions. */
+    router.get('/transactions.csv', async (req, res) => {
+        const sub = callerSub(req);
+        if (!sub) {
+            res.status(401).json({ error: 'not_authenticated' });
+            return;
+        }
+        try {
+            const bookId = bookOf(req), query = req.query;
+            const covered = monthsCovered(await (0, finance_ledger_store_1.listImports)(db, sub, bookId));
+            const month = query.month === undefined || query.month === '' ? covered?.last || today().slice(0, 7) : String(query.month);
+            if (!(0, finance_ledger_store_1.isMonth)(month))
+                throw new finance_ledger_store_1.LedgerRefusal(400, 'bad_month', 'A month is written YYYY-MM.');
+            const names = await accountNames(db, sub, bookId);
+            const all = await (0, finance_ledger_store_1.listTransactions)(db, sub, bookId, month);
+            const shown = all.filter((t) => (!query.account || t.accountId === query.account) && (!query.review || t.review === query.review));
+            const slug = bookId.replace(/[^a-z0-9_-]/gi, '') || 'home';
+            res.setHeader('Cache-Control', 'no-store');
+            res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+            res.setHeader('Content-Disposition', `attachment; filename="finance-${slug}-${month}.csv"`);
+            res.send((0, finance_export_csv_1.transactionsToCsv)(shown, names));
+        }
+        catch (err) {
+            if (err instanceof finance_ledger_store_1.LedgerRefusal) {
+                res.status(err.status).json({ error: err.code, message: err.message });
+                return;
+            }
+            logger.error({ err, route: 'transactions.csv' }, 'finance ledger CSV export failed');
+            res.status(500).json({ error: 'ledger_unavailable', message: 'Finance could not export your records just now. Try again.' });
+        }
+    });
     /** POST /transactions — one transaction a person typed. */
     router.post('/transactions', route('transactions.add', async (sub, req) => {
         const bookId = bookOf(req);
         const txn = await addTransaction(db, sub, bookId, (req.body || {}));
         const bills = await billsFollow(db, sub, req);
         return { ok: true, transaction: presentTransaction(txn, await accountNames(db, sub, bookId)), bills };
+    }));
+    /** POST /transactions/review-all — mark all unreviewed transactions in a month (or book) as looked at in one call (ADR-233). */
+    router.post('/transactions/review-all', route('transactions.review-all', async (sub, req) => {
+        const bookId = bookOf(req), body = (req.body || {});
+        const month = typeof body.month === 'string' && (0, finance_ledger_store_1.isMonth)(body.month) ? body.month : '';
+        const rows = month ? await (0, finance_ledger_store_1.listTransactions)(db, sub, bookId, month) : [];
+        const target = rows.filter((t) => t.review === 'new');
+        for (const t of target)
+            await (0, finance_ledger_store_1.saveTransaction)(db, sub, { ...t, review: 'reviewed', updatedAt: (0, finance_ledger_store_1.nowStamp)() });
+        return { ok: true, reviewed: target.length, month };
     }));
     /** POST /transactions/:id — category, reviewed, note, not mine; remove: true for one a person typed. */
     router.post('/transactions/:id', route('transactions.change', async (sub, req) => {
@@ -466,4 +508,3 @@ function createFinanceLedgerRoutes(ctx) {
     }));
     return router;
 }
-//# sourceMappingURL=finance-ledger.js.map

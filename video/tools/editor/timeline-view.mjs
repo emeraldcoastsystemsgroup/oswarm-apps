@@ -66,9 +66,16 @@ export function renderTitles(track, list, doc, editable) {
     bar.style.left = `${(title.start / total) * 100}%`; bar.style.width = `${((title.end - title.start) / total) * 100}%`;
     return bar;
   }));
-  list.replaceChildren(...doc.titles.map(title => element('li', {}, [
-    element('button', { type:'button', text: `“${title.text}”`, dataset:{selectText:title.id,textKind:'titles'} }), element('span', { className: 'muted', text: `${clock(title.start)}–${clock(title.end)} · ${title.position} · ${title.size}` }),
-    element('button', { type: 'button', text: 'Remove', disabled: !editable, dataset: { removeTitle: title.id } })])));
+  list.replaceChildren(...doc.titles.map(title => {
+    const styleBits = [title.font && title.font !== 'sans' ? title.font : '', title.color && title.color !== '#ffffff' ? title.color : '', title.background && title.background !== 'none' ? `bg ${title.background}` : ''].filter(Boolean);
+    const meta = `${clock(title.start)}–${clock(title.end)} · ${title.position} · ${title.size}${styleBits.length ? ' · ' + styleBits.join(' · ') : ''}`;
+    return element('li', {}, [
+      element('button', { type: 'button', text: `“${title.text}”`, dataset: { selectText: title.id, textKind: 'titles' } }),
+      element('span', { className: 'muted', text: meta }),
+      element('button', { type: 'button', text: 'Edit', disabled: !editable, dataset: { editTitle: title.id }, 'aria-label': `Edit title: ${title.text}` }),
+      element('button', { type: 'button', text: 'Remove', disabled: !editable, dataset: { removeTitle: title.id }, 'aria-label': `Remove title: ${title.text}` }),
+    ]);
+  }));
 }
 
 /**

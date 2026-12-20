@@ -374,6 +374,17 @@
   .ev { color: var(--c-muted); line-height: 1.4; }
   .ev.warn { color: var(--c-warn); }
   .ev.alert { color: var(--c-bad); font-weight: 600; }
+  .ops-tools { display: grid; gap: 8px; margin-bottom: 10px; }
+  .ops-tool-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .ops-tool-row input, .ops-tool-row select { flex: 1 1 130px; min-width: 0; min-height: 44px; padding: 0 10px; border: 1px solid var(--c-line); border-radius: 8px; background: var(--c-surface-2); color: var(--c-text); }
+  .ops-tool-row .btn { min-height: 44px; min-width: 44px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; white-space: nowrap; }
+  .ops-summary { margin: 0; }
+  .ops-summary:empty { display: none; }
+  .fleet-health { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .fleet-stat { padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--c-surface-2); border: 1px solid var(--c-line); color: var(--c-text); }
+  .fleet-stat.ok { color: var(--c-ok); border-color: var(--c-ok); }
+  .fleet-stat.rec { color: #fff; background: var(--c-rec); border-color: var(--c-rec); }
+  :focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
 
   /* Sheets, the menu and the in-page confirm: opaque (data-no-glass keeps the glass layer off), painted with theme tokens (DS §4.3, §4.4). */
   dialog.sheet { border: 1px solid var(--c-line); border-radius: 16px; padding: 0; width: min(480px, calc(100vw - 24px)); max-height: 85vh;
@@ -555,6 +566,7 @@
     </div>
   </div>
 </dialog>
+<script src="/api/camera/ops-tools.js"></script>
 
 <script>
 'use strict';
@@ -699,6 +711,7 @@ function answerConfirm(yes) {
 /** The server's own sentence for an empty fleet (the native kernel: no camera node is registered). */
 let fleetDetail = '';
 function renderFleet() {
+  if (window.CameraOpsTools && typeof window.CameraOpsTools.renderFleetHealth === 'function') window.CameraOpsTools.renderFleetHealth(fleet);
   const box = $('fleetList');
   box.innerHTML = '';
   if (!fleet.length) { box.appendChild(mk('div', 'muted', fleetDetail || 'No cameras are connected.')); return; }
@@ -950,7 +963,7 @@ async function refreshRemote() {
   remoteBusy = true;
   try {
     await pollFleet();
-    if (!document.hidden && screen === 'cameras') await Promise.all([pollState(), pollCaptures(), pollEvents()]);
+    if (!document.hidden && screen === 'cameras') await Promise.all([pollState(), pollCaptures(), pollEvents(), pollAudit()]);
   } finally {
     remoteBusy = false;
     const delay = remoteRequested ? 0 : screen === 'cameras' ? REMOTE_ACTIVE_MS : REMOTE_DISCOVERY_MS;
@@ -1020,40 +1033,49 @@ async function pollEvents() {
 }
 
 // ── Remote captures gallery ──────────────────────────────────────────────────
-function renderCaptures() {
-  const box = $('capList');
-  box.innerHTML = '';
-  if (!captures.length) { box.appendChild(mk('div', 'muted', 'No captures yet.')); return; }
-  for (const c of captures) {
-    const kind = c.kind === 'video' ? 'video' : 'photo';
-    const item = mk('div', 'cap-item');
+async function pollAudit() {
+  if (!selCam || !window.CameraOpsTools || typeof window.CameraOpsTools.refreshAudit !== 'function') return;
+  await window.CameraOpsTools.refreshAudit(selCam);
+}
+function buildCaptureItem(c) {
+  const kind = c.kind === 'video' ? 'video' : 'photo';
+  const item = mk('div', 'cap-item');
 
-    if (isSafeUrl(c.thumbUrl)) {
-      const th = document.createElement('img');
-      th.className = 'cap-thumb';
-      th.alt = 'capture thumbnail';
-      th.src = c.thumbUrl;
-      th.addEventListener('error', () => th.replaceWith(mk('div', 'cap-thumb ph', kind === 'video' ? '🎞' : '📷')));
-      item.appendChild(th);
-    } else {
-      item.appendChild(mk('div', 'cap-thumb ph', kind === 'video' ? '🎞' : '📷'));
-    }
-
-    const body = mk('div', 'cap-body');
-    const title = mk('div', 'cap-title');
-    title.appendChild(mk('span', 'cap-kind', kind === 'video' ? '🎞 video' : '📷 photo'));
-    if (kind === 'video' && c.durationS != null) title.appendChild(mk('span', 'cap-dur', fmtClip(c.durationS)));
-    body.appendChild(title);
-
-    body.appendChild(mk('div', 'cap-path', String(c.path == null ? '' : c.path))); // path: untrusted → textContent
-
-    let meta = relTime(num(c.ts));
-    if (c.sizeBytes != null) meta += (meta ? ' · ' : '') + fmtBytes(c.sizeBytes);
-    body.appendChild(mk('div', 'cap-meta', meta));
-
-    item.appendChild(body);
-    box.appendChild(item);
+  if (isSafeUrl(c.thumbUrl)) {
+    const th = document.createElement('img');
+    th.className = 'cap-thumb';
+    th.alt = 'capture thumbnail';
+    th.src = c.thumbUrl;
+    th.addEventListener('error', () => th.replaceWith(mk('div', 'cap-thumb ph', kind === 'video' ? '🎞' : '📷')));
+    item.appendChild(th);
+  } else {
+    item.appendChild(mk('div', 'cap-thumb ph', kind === 'video' ? '🎞' : '📷'));
   }
+
+  const body = mk('div', 'cap-body');
+  const title = mk('div', 'cap-title');
+  title.appendChild(mk('span', 'cap-kind', kind === 'video' ? '🎞 video' : '📷 photo'));
+  if (kind === 'video' && c.durationS != null) title.appendChild(mk('span', 'cap-dur', fmtClip(c.durationS)));
+  body.appendChild(title);
+
+  body.appendChild(mk('div', 'cap-path', String(c.path == null ? '' : c.path))); // path: untrusted → textContent
+
+  let meta = relTime(num(c.ts));
+  if (c.sizeBytes != null) meta += (meta ? ' · ' : '') + fmtBytes(c.sizeBytes);
+  body.appendChild(mk('div', 'cap-meta', meta));
+
+  item.appendChild(body);
+  return item;
+}
+function renderCaptures() {
+  if (window.CameraOpsTools && typeof window.CameraOpsTools.renderCaptures === 'function') {
+    window.CameraOpsTools.renderCaptures({ cameraId: selCam, captures, buildItem: buildCaptureItem });
+    return;
+  }
+  const box = $('capList');
+  box.replaceChildren();
+  if (!captures.length) { box.appendChild(mk('div', 'muted', 'No captures yet.')); return; }
+  for (const c of captures) box.appendChild(buildCaptureItem(c));
 }
 
 // ── Record timers (smooth local interpolation between polls) ──────────────────

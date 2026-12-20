@@ -4,13 +4,14 @@ import type { AppContext } from '@/app/composition/app-context';
 import { createChildLogger } from '@/shared/logger';
 import { buildBodyContract } from './body-contract';
 import { findExample, listExamples } from './examples';
-import { taskFromBrief } from './mechanism-model';
+import { TASK_KINDS, taskFromBrief } from './mechanism-model';
 import { registerMechanism } from './mechanism-routes';
 import { registerOrders } from './order-routes';
 import { getMechanism, saveMechanism } from './mechanism-store';
 import { closureHonesty, ENGINES, honestEvidence, ModelError, PHASE_BRIEFS, PHASE_KINDS, proposePhases, refuseDroppedParts, THERMAL_SOLVE_MODES, validateArtifact, validateBrief, validateClosure, validatePhases, type PhaseEntry, type PhaseKind } from './phase-model';
 import { registerPrintSet } from './print-set-routes';
-import { resolveDataRoot } from './print-set-store';
+import { removeSet, resolveDataRoot, setDir } from './print-set-store';
+import { registerProjectExportRoutes } from './project-export';
 import { bindArtifact, closePhase, createProject, deleteProject, getProject, latestBindings, listBindings, listClosures, listOwnerClosures, listProjects, updateProject, type BindingRow, type ClosureRow, type ProjectRow } from './project-store';
 import { serveSurfaceFile, SURFACE_FILES, surfaceFile } from './surface-files';
 
@@ -128,7 +129,7 @@ function registerVocabulary(router: Router): void {
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       app: 'design-studio', phases: PHASE_KINDS, engines: ENGINES, briefs: PHASE_BRIEFS, examples: listExamples(),
-      thermalSolveModes: THERMAL_SOLVE_MODES,
+      thermalSolveModes: THERMAL_SOLVE_MODES, taskKinds: TASK_KINDS,
       body: { schema: 'design-studio-body/1', route: 'GET /api/design-studio/projects/{id}/body' },
     });
   });
@@ -174,7 +175,11 @@ function registerProjects(router: Router, pool: Pool): void {
   });
   router.delete('/projects/:id', async (req: Request, res: Response) => {
     const c = await withProject(pool, req, res); if (!c) return;
-    try { await deleteProject(pool, c.sub, c.project.id); res.json({ deleted: c.project.id }); } catch (error) { refuse(res, error, 'delete project'); }
+    try {
+      await deleteProject(pool, c.sub, c.project.id);
+      const printSetRemoved = removeSet(setDir(resolveDataRoot(process.env), c.sub, c.project.id));
+      res.json({ deleted: c.project.id, printSetRemoved });
+    } catch (error) { refuse(res, error, 'delete project'); }
   });
 }
 
@@ -260,10 +265,11 @@ export function createDesignStudioRoutes(ctx: AppContext): Router {
   registerSurface(router, ctx.appPackageDir);
   registerVocabulary(router);
   registerProjects(router, ctx.pool);
+  registerProjectExportRoutes(router, { pool: ctx.pool, callerSub, onError: refuse });
   registerPhases(router, ctx.pool);
   registerReads(router, ctx.pool);
   registerOrders(router, { pool: ctx.pool, callerSub, withProject });
-  registerPrintSet(router, { pool: ctx.pool, dataRoot: resolveDataRoot(process.env as Record<string, string | undefined>), withProject });
+  registerPrintSet(router, { pool: ctx.pool, dataRoot: resolveDataRoot(process.env as Record<string, string | undefined>), callerSub, withProject });
   registerMechanism(router, { pool: ctx.pool, withProject });
   return router;
 }

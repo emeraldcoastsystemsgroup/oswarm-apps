@@ -29,6 +29,7 @@ import json
 import statistics
 import time
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 
 from . import config, db, enrich, score
 
@@ -43,6 +44,8 @@ UNDECIDED_PREFIX = '{"undecided":'
 # After the pass's time is up, a job already started may still finish its runs for this long; then it stops between
 # runs, so a hanging model cannot carry the run past the kernel's 1800-second limit for a kept run.
 GRACE_SECONDS = 180
+# The latest pull's jobs: a daily pull takes about six hours, so a day and a quarter reaches back past its start.
+ARRIVAL_HOURS = 30
 BOUNDS = {'limit': (1, 2000), 'concurrency': (1, 3), 'band': (0, 15), 'budget': (60, 1500)}
 
 
@@ -224,8 +227,9 @@ def score_night(title_any, remote_only, night) -> dict:
         raise RuntimeError("No AI auth found. Log into Claude Code, or set ANTHROPIC_API_KEY.")
     identity = enrich.resolve_scoring_identity(config.ANTHROPIC_SCORE_MODEL)
     prof_summary, scope = score.pass_context()
+    arrived_since = (datetime.now(timezone.utc) - timedelta(hours=ARRIVAL_HOURS)).isoformat(timespec='seconds')
     select, params, count, count_params = score.settled_sql(title_any, scope, remote_only, UNDECIDED_PREFIX,
-                                                            UNDECIDED_NIGHTS)
+                                                            UNDECIDED_NIGHTS, arrived_since)
     with db.connect() as conn:
         candidates = conn.execute(count, count_params).fetchone()[0]
         rows = [dict(row) for row in conn.execute(select + f" LIMIT {int(night.limit)}", params).fetchall()]

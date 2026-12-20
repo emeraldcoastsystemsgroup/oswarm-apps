@@ -3,6 +3,7 @@ import multer from 'multer';
 import { extname } from 'node:path';
 import { CaptureError, NativeCaptureStore } from './native-capture-store';
 import { MAX_MODEL_BYTES } from './native-import-format';
+import { mountScanCatalogRoutes } from './scan-catalog-export';
 
 const utf8 = (value: string) => value.trim().replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 120);
 const upload = multer({ storage: multer.memoryStorage(), limits: {fileSize: MAX_MODEL_BYTES, files: 1} }).single('model');
@@ -66,11 +67,28 @@ function modelResponse(root: string, original: boolean) {
   });
 }
 
+function mountNativeCatalog(router: Router, root: string): void {
+  mountScanCatalogRoutes(router, {
+    resolveCaller: (req) => {
+      const user = (req as Request & {oidc?: {user?: {principalId?: string}}}).oidc?.user;
+      return user?.principalId ? String(user.principalId) : null;
+    },
+    listScans: async (caller) => (await new NativeCaptureStore(root, caller).list()) as unknown as Record<string, unknown>[],
+    unauthenticatedMessage: 'Sign in to open your scans.',
+    onError: (err, res) => {
+      const refused = err instanceof CaptureError ? err
+        : new CaptureError(503, 'Spaces could not open its capture storage. Try again.');
+      res.status(refused.status).json({ error: refused.message });
+    },
+  });
+}
+
 export function createNativeCaptureRoutes(root: string): Router {
   const router = Router();
   router.get('/scans', owned(root, async (store, _req, res) => {
     res.set('Cache-Control', 'private, no-store').json({scans: await store.list(), ...unavailable});
   }));
+  mountNativeCatalog(router, root);
   router.post('/scans/import', owned(root, async (store, req, res) => {
     await readUpload(req, res);
     const file = req.file;

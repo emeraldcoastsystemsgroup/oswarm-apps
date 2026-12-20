@@ -15,7 +15,7 @@ description: >-
   separation checks. A flight-planning concierge drafts single or fleet
   missions from natural language; a human approves every flight. Sim engine
   built in, MAVLink (ArduPilot/PX4) at the drone node.
-version: 1.4.4
+version: 1.4.8
 testing:
   version: 1
   catalog: tests/test-lab.yaml
@@ -189,10 +189,24 @@ summary:
   itemsPointer: /items
 
 integrations:
+  accepts:
+    - id: receive-fleet-draft
+      contextType: fleet-mission-draft
+      version: 1
+      surface: drone-ops
+      fields:
+        - title
+        - draft
   offers:
     - id: prepare-document
       label: Prepare a diagnostic brief
       targetApp: presentations
       targetAction: prepare-brief
       contextType: research-brief
+      version: 1
+    - id: send-corridor-to-relay
+      label: Size relay chain in Drone Relay
+      targetApp: drone-relay
+      targetAction: plan-corridor
+      contextType: relay-corridor
       version: 1

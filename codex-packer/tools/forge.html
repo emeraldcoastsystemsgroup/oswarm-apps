@@ -9,7 +9,8 @@
   <script src="/shared/ui/js/surface-theme.js"></script>
 </head>
 <body>
-  <main class="forge-shell">
+  <a class="forge-skip-link" id="skipForge" href="#mainForge">Skip to Bot Forge editor</a>
+  <main id="mainForge" class="forge-shell" tabindex="-1">
     <header class="forge-toolbar">
       <div class="forge-toolbar-title">
         <h1>Bot Forge</h1>
@@ -92,7 +93,37 @@
         </div>
       </section>
 
-      <aside style="display:flex;flex-direction:column;gap:16px;">
+      <aside class="forge-rail">
+        <section id="blueprints-card" class="forge-card" aria-labelledby="blueprints-heading">
+          <h2 id="blueprints-heading">Starter Blueprints</h2>
+          <p class="forge-hint">Load a vetted single-purpose template into the editor or export filtered blueprints.</p>
+          <div class="forge-filter-bar">
+            <input id="blueprint-search" class="forge-input" type="search" maxlength="80" placeholder="Search blueprints…" aria-label="Search starter blueprints" autocomplete="off" />
+            <select id="blueprint-suite-filter" class="forge-select" aria-label="Filter blueprints by catalog shelf">
+              <option value="all">All shelves</option>
+              <option value="ai-productivity">Productivity</option>
+              <option value="ai-knowledge">Knowledge</option>
+              <option value="ai-engineering">Engineering</option>
+              <option value="ai-finance">Finance</option>
+              <option value="ai-creative">Creative</option>
+              <option value="ai-home">Home</option>
+            </select>
+            <select id="blueprint-approval-filter" class="forge-select" aria-label="Filter blueprints by approval gate">
+              <option value="all">All approval modes</option>
+              <option value="required">Approval gate required</option>
+              <option value="direct">Direct completion</option>
+            </select>
+          </div>
+          <div id="blueprint-approval-chips" class="forge-chips" role="group" aria-label="Filter blueprints by approval gate"></div>
+          <p id="blueprint-summary" class="forge-hint" role="status" hidden></p>
+          <ul id="blueprint-list" class="forge-draft-list"></ul>
+          <div id="blueprint-export-actions" class="forge-export-actions" hidden>
+            <a id="blueprints-export-csv" class="forge-btn forge-btn-link" href="/api/codex-packer/blueprints/export.csv" download="bot-forge-blueprints.csv">Export CSV</a>
+            <a id="blueprints-export-json" class="forge-btn forge-btn-link" href="/api/codex-packer/blueprints/export.json" download="bot-forge-blueprints.json">Export JSON</a>
+            <a id="blueprints-export-md" class="forge-btn forge-btn-link" href="/api/codex-packer/blueprints/export.md" download="bot-forge-blueprints.md">Brief (.md)</a>
+          </div>
+        </section>
+
         <section class="forge-card" aria-labelledby="import-heading">
           <h2 id="import-heading">Load from Concierge YAML</h2>
           <p class="forge-hint">Paste the YAML block drafted by the Forge concierge to populate the editor.</p>
@@ -105,6 +136,15 @@
 
         <section class="forge-card" aria-labelledby="list-heading">
           <h2 id="list-heading">Your Authored Bots</h2>
+          <div id="authored-tools" class="forge-filter-bar" hidden>
+            <input id="authored-search" class="forge-input" type="search" maxlength="80" placeholder="Filter authored bots…" aria-label="Filter authored bots" autocomplete="off" />
+            <select id="authored-status-filter" class="forge-select" aria-label="Filter authored bots by publication status">
+              <option value="all">All states</option>
+              <option value="live">Live</option>
+              <option value="draft">Draft</option>
+            </select>
+          </div>
+          <p id="authored-summary" class="forge-hint" role="status" hidden></p>
           <p id="authored-empty" class="forge-hint">No caller-scoped bots drafted yet.</p>
           <ul id="authored-list" class="forge-draft-list"></ul>
         </section>

@@ -25,7 +25,7 @@ const UI_FILES = [
   'workbench.mjs', 'editor-foundation-adapter.mjs', 'editor-handoff.mjs', 'workbench.css',
   'native-json.mjs', 'bundle-client.mjs', 'sha256-stream.mjs', 'value-patch.mjs',
   'render-client.mjs', 'media-workbench.mjs', 'canvas-overlay.mjs', 'timeline-drag.mjs',
-  'history-sheet.mjs', 'busy-retry.mjs', 'command-params.mjs',
+  'history-sheet.mjs', 'busy-retry.mjs', 'command-params.mjs', 'layer-controls.mjs',
 ];
 
 let browser;

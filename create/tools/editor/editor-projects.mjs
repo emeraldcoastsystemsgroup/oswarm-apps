@@ -1,5 +1,5 @@
-import { $, state, dirty, canEdit, api, jsonRequest, openDocument, notify, error, handle } from './editor-state.mjs';
-import { createProject, serializeProject } from './model.mjs';
+import { $, state, dirty, canEdit, api, edit, jsonRequest, openDocument, notify, error, handle } from './editor-state.mjs';
+import { createProject, LIMITS, resizeProjectToFormats, serializeProject } from './model.mjs';
 let saveTimer;
 
 /** Save a captured snapshot; edits made during the request retain their unsaved baseline. */
@@ -53,7 +53,11 @@ function action(label, callback, disabled = false) {
 async function openSaved(id) {
   if (!mayReplace()) return;
   state.loading = true; notify();
-  try { const { project } = await api(`/projects/${id}`); openDocument(project.document, project); $('projectDialog').close(); }
+  try {
+    const { project } = await api(`/projects/${id}`); openDocument(project.document, project);
+    if ($('projectDialog')?.open) $('projectDialog').close();
+    if ($('resizeFormatsDialog')?.open) $('resizeFormatsDialog').close();
+  }
   finally { state.loading = false; notify(); }
 }
 
@@ -103,6 +107,108 @@ export async function showProjects() {
   } catch (failure) { $('projectList').textContent = failure.message; }
 }
 
+function selectedResizeFormats() {
+  const formats = [];
+  for (const input of document.querySelectorAll('#resizeFormatsDialog [data-resize-preset]')) {
+    if (input.checked) formats.push({ preset: input.dataset.resizePreset });
+  }
+  if ($('resizeCustomToggle')?.checked) {
+    formats.push({
+      width: Number($('resizeCustomWidth').value),
+      height: Number($('resizeCustomHeight').value),
+      label: ($('resizeCustomLabel').value || '').trim() || 'Custom',
+    });
+  }
+  return formats;
+}
+
+function renderResizedResults(created) {
+  const rows = created.map(({ project, width, height }) => {
+    const row = document.createElement('article'); row.className = 'project-row'; row.dataset.resizedProjectId = project.id;
+    const name = document.createElement('strong'), meta = document.createElement('small'), buttons = document.createElement('div');
+    name.textContent = project.title; meta.textContent = `${width} × ${height} · Revision ${project.revision}`;
+    buttons.className = 'project-buttons'; buttons.append(action('Open', () => openSaved(project.id)));
+    row.append(name, meta, buttons); return row;
+  });
+  $('resizeFormatsResults').replaceChildren(...rows);
+}
+
+/** Create independent resized project copies for every chosen format in one action. */
+async function createResizedCopies() {
+  await state.foundation?.flushPending();
+  if (state.saving || state.loading) throw new Error('Wait for the current action to finish.');
+  if (!state.permissions.create) throw new Error('Your role does not allow creating resized project copies.');
+  const formats = selectedResizeFormats();
+  if (!formats.length) { $('resizeFormatsStatus').textContent = 'Choose at least one format to create.'; return; }
+  const snapshot = JSON.parse(serializeProject(state.project, { assetMode: 'reference' }));
+  const copies = resizeProjectToFormats(snapshot, formats, { assetMode: 'reference' });
+  state.saving = true; $('confirmResizeFormats').disabled = true;
+  $('resizeFormatsStatus').textContent = `Creating ${copies.length} resized ${copies.length === 1 ? 'copy' : 'copies'}…`;
+  notify();
+  try {
+    const created = [];
+    for (const doc of copies) {
+      const { project } = await api('/projects', jsonRequest('POST', { title: doc.name, document: doc }));
+      created.push({ project, width: doc.width, height: doc.height });
+    }
+    renderResizedResults(created);
+    $('resizeFormatsStatus').textContent = `Created ${created.length} resized ${created.length === 1 ? 'project' : 'projects'}.`;
+    error('');
+  } finally { state.saving = false; $('confirmResizeFormats').disabled = false; notify(); }
+}
+
+/** Open the multi-format resize dialog for the active canvas. */
+export function showResizeFormats() {
+  const dialog = $('resizeFormatsDialog'); if (!dialog) return;
+  $('resizeFormatsStatus').textContent = '';
+  $('resizeFormatsResults').replaceChildren();
+  $('documentMenu').open = false;
+  if (!dialog.open) dialog.showModal();
+}
+
+function placeOwnedAssetOnCanvas(asset) {
+  if (!canEdit()) throw new Error('Your role does not allow adding images.');
+  if (state.project.layers.length >= LIMITS.layers) throw new Error('This project has reached its layer limit.');
+  const existingKey = Object.entries(state.project.images).find(([, img]) => img.src === asset.src)?.[0];
+  if (!existingKey && Object.keys(state.project.images).length >= LIMITS.images) throw new Error('This project has reached its image limit.');
+  const assetKey = existingKey ?? (Object.hasOwn(state.project.images, asset.id) ? `asset-${asset.id}` : asset.id);
+  const scale = Math.min((state.project.width * 0.8) / asset.width, (state.project.height * 0.8) / asset.height, 1);
+  const w = Math.max(1, Math.round(asset.width * scale)), h = Math.max(1, Math.round(asset.height * scale));
+  const x = Math.round((state.project.width - w) / 2), y = Math.round((state.project.height - h) / 2);
+  const layer = { id: crypto.randomUUID(), type: 'image', name: 'Uploaded image', assetId: assetKey, x, y, w, h };
+  const images = existingKey ? undefined : { [assetKey]: { src: asset.src, width: asset.width, height: asset.height } };
+  edit({ type: 'add', layer, ...(images ? { images } : {}) });
+  state.selected = layer.id; notify();
+  if ($('myImagesDialog')?.open) $('myImagesDialog').close();
+}
+
+function uploadedImageCard(asset) {
+  const card = document.createElement('article'); card.className = 'uploaded-image-card'; card.dataset.assetId = asset.id;
+  const img = document.createElement('img'); img.src = asset.src; img.alt = `Uploaded image ${asset.width} by ${asset.height}`; img.loading = 'lazy';
+  const meta = document.createElement('small');
+  const when = asset.createdAt ? ` · ${new Date(asset.createdAt).toLocaleString()}` : '';
+  meta.textContent = `${asset.width} × ${asset.height}${when}`;
+  const place = action('Place on canvas', () => placeOwnedAssetOnCanvas(asset), !canEdit());
+  card.append(img, meta, place);
+  return card;
+}
+
+/** Load and display the signed-in person's own uploaded images newest first. */
+export async function showMyImages() {
+  const dialog = $('myImagesDialog'); if (!dialog) return;
+  $('documentMenu').open = false;
+  $('myImagesStatus').textContent = 'Loading your uploaded images…';
+  $('myImagesGrid').replaceChildren();
+  if (!dialog.open) dialog.showModal();
+  try {
+    const { assets } = await api('/project-assets');
+    $('myImagesGrid').replaceChildren(...assets.map(uploadedImageCard));
+    $('myImagesStatus').textContent = assets.length
+      ? `${assets.length} uploaded ${assets.length === 1 ? 'image' : 'images'} ready to place.`
+      : 'No uploaded images yet. Upload a PNG, JPEG or WebP image to keep it here.';
+  } catch (failure) { $('myImagesStatus').textContent = failure.message; }
+}
+
 export function bindProjects() {
   $('cleanupUploads').onclick = handle(async () => {
     if (!window.confirm('Remove your unattached image uploads older than 24 hours? Saved project revisions keep their images.')) return;
@@ -110,6 +216,11 @@ export function bindProjects() {
     $('cleanupResult').textContent = `Removed ${deleted.length} unused uploads.`;
   });
   $('saveProject').onclick = handle(() => saveProject()); $('saveCopy').onclick = handle(() => saveProject(true));
+  if ($('myUploadedImages')) $('myUploadedImages').onclick = handle(showMyImages);
+  if ($('closeMyImages')) $('closeMyImages').onclick = () => $('myImagesDialog').close();
+  if ($('resizeFormats')) $('resizeFormats').onclick = handle(showResizeFormats);
+  if ($('closeResizeFormats')) $('closeResizeFormats').onclick = () => $('resizeFormatsDialog').close();
+  if ($('confirmResizeFormats')) $('confirmResizeFormats').onclick = handle(createResizedCopies);
   $('openProjects').onclick = handle(showProjects); $('closeProjects').onclick = () => $('projectDialog').close();
   $('newProject').onclick = handle(() => { if (state.permissions.create && mayReplace()) openDocument(createProject()); });
   $('autosave').onchange = () => notify();

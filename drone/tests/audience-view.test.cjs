@@ -103,6 +103,7 @@ function loadRoutes(file) {
   ['get', 'post', 'put', 'patch', 'delete', 'use'].forEach((method) => { router[method] = (p, ...fns) => { routes.push({ method, path: p, handler: fns[fns.length - 1] }); }; });
   const load = (name) => {
     if (name === 'express') return { Router: () => router };
+    if (name === './drone-missions-export') return require(path.join(ROOT, 'routes', 'drone-missions-export.js'));
     if (['path', 'fs', 'crypto'].includes(name)) return require(name);
     assert.ok(Object.prototype.hasOwnProperty.call(DRONE_STUBS, name), 'unexpected import in ' + file + ': ' + name);
     return DRONE_STUBS[name];

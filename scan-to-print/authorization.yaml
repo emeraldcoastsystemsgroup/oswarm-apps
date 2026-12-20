@@ -43,6 +43,10 @@ bindings:
     - { id: list-artifacts, method: GET, path: /artifacts, allOf: [scan.read] }
     - { id: printable-markers, method: GET, path: /markers, allOf: [scan.read] }
     - { id: list-jobs, method: GET, path: /jobs, allOf: [scan.read] }
+    - { id: jobs-summary, method: GET, path: /summary, allOf: [scan.read] }
+    - { id: jobs-summary-head, method: HEAD, path: /summary, allOf: [scan.read] }
+    - { id: export-jobs-get, method: GET, path: /exports/jobs, allOf: [scan.read] }
+    - { id: export-jobs-head, method: HEAD, path: /exports/jobs, allOf: [scan.read] }
     - { id: create-job, method: POST, path: /jobs, allOf: [scan.source.change] }
     - { id: read-calibration, method: GET, path: /jobs/:jobId/calibration, allOf: [scan.read] }
     - { id: change-calibration, method: PATCH, path: /jobs/:jobId/calibration, allOf: [scan.read, scan.source.change] }
@@ -77,6 +81,8 @@ bindings:
     - { id: printer-status, method: POST, path: /printers/:printerId/status, allOf: [scan.read] }
     - { id: service-printer-status, method: GET, path: /printers/:printerId/status, allOf: [scan.read] }
     - { id: job-submissions, method: GET, path: /jobs/:jobId/submissions, allOf: [scan.read] }
+    - { id: read-print-prep, method: GET, path: /jobs/:jobId/print-prep, allOf: [scan.read] }
+    - { id: save-print-prep, method: PUT, path: /jobs/:jobId/print-prep, allOf: [scan.edit] }
     - { id: recent-submissions, method: GET, path: /submissions, allOf: [scan.read] }
     - { id: print-job, method: POST, path: /jobs/:jobId/print, allOf: [print.send] }
     - { id: print-model, method: POST, path: /print, allOf: [print.send] }

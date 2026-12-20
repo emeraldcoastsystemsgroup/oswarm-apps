@@ -206,6 +206,7 @@ cases:
       - In a web view without windows, the same click takes the whole window to the sign-in, with no permission error.
       - With pop-ups blocked, the click takes the whole window to the sign-in and the callback returns to the shell.
       - A refused start is said in the kernel's words and Reconnect can be pressed again.
+      - At 412x915 #addBtn, #reviewBtn, #manageBtn and account card action buttons are each at least 44px tall with zero horizontal overflow.
     prerequisites:
       - runner:node-test
       - runner:playwright
@@ -244,4 +245,65 @@ cases:
     limits:
       timeoutMs: 120000
       maxMemoryMb: 1024
+    installation: never
+  - id: catalog-hidden-cascade
+    name: Identity hidden attribute cascade on catalog Show more button
+    purpose: Verify identity.html honors [hidden] on #catalogMore with zero leaked [hidden] elements and zero horizontal overflow at 412x915 and 1440x900.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/catalog-hidden-cascade.test.cjs
+    expected:
+      - At 412x915 phone and 1440x900 desktop, #catalogMore[hidden] computes display none with zero broken [hidden] elements and zero page errors.
+    prerequisites:
+      - runner:node-test
+      - fixture:store-toolchain
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: identity-inventory-export
+    name: Identity Hub connection inventory filtering, redaction, and native CSV/JSON export routes
+    purpose: Verify allowlisted query validation, email local-part redaction, credential stripping, RFC 4180 formula-prefix neutralization, and compiled identity-routes 401/400/503/200 behavior for GET /api/identity/inventory/export.csv and export.json.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/identity-inventory-export.test.cjs
+    expected:
+      - Unauthenticated callers receive 401 with private, no-store, invalid queries and all 6 caller-override headers receive 400, GET/HEAD /inventory/summary and /inventory/export.{csv,json} emit X-Export-Count and Content-Length, raw email addresses and credentials are redacted/dropped, and leading-whitespace formula labels are neutralized.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: identity-inventory-export-browser
+    name: Identity Hub Your accounts filter bar and redacted CSV/JSON exports in Chromium
+    purpose: Verify in headless Chromium at 1440x900 and 412x915 that #accountsSearch, #accountsStatus, #accountsCount, and native #identityExportCsv/#identityExportJson links work with >= 44px phone targets and zero horizontal overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/identity-inventory-export-browser.test.cjs
+    expected:
+      - Status and search filters update visible account cards, pure-DOM summary chips, Clear filters, Escape-to-clear, skip-link, and export hrefs, native attachment downloads return redacted formula-safe CSV and schema-tagged JSON, phone controls measure >= 44px tall, and overflow and page errors are zero.
+    prerequisites:
+      - runner:node-test
+      - fixture:store-toolchain
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
     installation: never

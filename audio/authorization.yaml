@@ -113,6 +113,16 @@ bindings:
     - { id: editor-concierge-post, method: POST, path: '/editor/concierge', allOf: [editor.view, editor.read, editor.change] }
     - { id: editor-render-mixdown, method: POST, path: '/editor/projects/:id/render', allOf: [editor.view, editor.read, editor.export] }
     - { id: editor-mixdowns-list, method: GET, path: '/editor/projects/:id/mixdowns', allOf: [editor.view, editor.read] }
+    - { id: editor-mix-sheet-csv, method: GET, path: '/editor/projects/:id/mix-sheet.csv', allOf: [editor.view, editor.read] }
+    - { id: editor-mix-sheet-csv-head, method: HEAD, path: '/editor/projects/:id/mix-sheet.csv', allOf: [editor.view, editor.read] }
+    - { id: editor-mixdowns-csv, method: GET, path: '/editor/projects/:id/mixdowns.csv', allOf: [editor.view, editor.read] }
+    - { id: editor-mixdowns-csv-head, method: HEAD, path: '/editor/projects/:id/mixdowns.csv', allOf: [editor.view, editor.read] }
+    - { id: editor-session-report-json, method: GET, path: '/editor/projects/:id/report.json', allOf: [editor.view, editor.read] }
+    - { id: editor-session-report-json-head, method: HEAD, path: '/editor/projects/:id/report.json', allOf: [editor.view, editor.read] }
+    - { id: editor-catalog-summary, method: GET, path: /editor/catalog/summary, allOf: [editor.view, editor.read] }
+    - { id: editor-catalog-summary-head, method: HEAD, path: /editor/catalog/summary, allOf: [editor.view, editor.read] }
+    - { id: editor-catalog-export-json, method: GET, path: /editor/catalog/export.json, allOf: [editor.view, editor.read] }
+    - { id: editor-catalog-export-json-head, method: HEAD, path: /editor/catalog/export.json, allOf: [editor.view, editor.read] }
     - { id: editor-stem-ingest, method: POST, path: '/editor/projects/:id/stems', allOf: [editor.view, editor.read, editor.change] }
     - { id: editor-project-delete, method: DELETE, path: '/editor/projects/:id', allOf: [editor.view, editor.delete] }
     - { id: editor-media-cleanup, method: POST, path: /editor/media/cleanup, allOf: [editor.view, editor.delete] }

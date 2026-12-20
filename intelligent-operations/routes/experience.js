@@ -23,6 +23,7 @@ const commands_1 = require("./commands");
 const promotion_1 = require("./promotion");
 const execution_1 = require("./execution");
 const investigations_1 = require("./investigations");
+const investigations_export_1 = require("./investigations-export");
 const specialist_analyses_1 = require("./specialist-analyses");
 const external_evidence_1 = require("./external-evidence");
 const incident_trace_1 = require("./incident-trace");
@@ -112,7 +113,7 @@ function createOperationsExperienceRoutes(ctx) {
     };
     router.get('/app', asset('experience/index.html'));
     router.get('/evaluation', asset('deploy/evidence/recorded-bgl.json'));
-    for (const file of ['desks.js', 'computers.js', 'cloud-inventory.js', 'console.js', 'skin.css', 'runbooks.js', 'git-explorer.js', 'provisioning.js', 'swarms.js', 'live-cluster.js', 'git-promotion.js', 'command-helper.js', 'anomaly-controls.js', 'response.js', 'operator-workspace.js', 'incident-trace.js', 'external-evidence.js', 'pod-console.js', 'rca-library.js', 'resource-tree.js', 'ticket-sync.js', 'experience.js', 'experience.css', 'explorer.js', 'graph-space.js', 'lifecycle.js', 'processing-controls.js', 'telemetry-controls.js', 'policy-workbench.js', 'monitor-enroll.js'])
+    for (const file of ['desks.js', 'computers.js', 'cloud-inventory.js', 'console.js', 'skin.css', 'runbooks.js', 'git-explorer.js', 'provisioning.js', 'swarms.js', 'live-cluster.js', 'git-promotion.js', 'command-helper.js', 'anomaly-controls.js', 'response.js', 'operator-workspace.js', 'incident-trace.js', 'external-evidence.js', 'pod-console.js', 'rca-library.js', 'investigations-export.js', 'resource-tree.js', 'ticket-sync.js', 'experience.js', 'experience.css', 'explorer.js', 'graph-space.js', 'lifecycle.js', 'processing-controls.js', 'telemetry-controls.js', 'policy-workbench.js', 'monitor-enroll.js'])
         router.get('/assets/' + file, asset('experience/' + file));
     router.get('/assets/operations.css', asset('ui/operations.css'));
     router.get('/assets/replay-scenarios.js', asset('ui/replay-scenarios.js'));
@@ -242,6 +243,7 @@ function createOperationsExperienceRoutes(ctx) {
     router.post('/ticket-sync/report', handle(async (req, res) => res.json(await (0, ticket_sync_1.reportSync)(ctx, req.oidc?.user?.sub, req.body))));
     router.post('/ticket-sync/reconcile', handle(async (req, res) => res.json(await (0, ticket_sync_1.reconcileSync)(ctx, req.oidc?.user?.sub, req.body))));
     router.get('/investigations', handle(async (req, res) => res.json(await (0, investigations_1.investigationRecords)(ctx, req.oidc?.user?.sub))));
+    (0, investigations_export_1.registerInvestigationExportRoutes)(router, ctx, handle);
     router.post('/investigations', handle(async (req, res) => res.json(await (req.body?.again === true ? investigations_1.investigateAgain : investigations_1.prepareInvestigation)(ctx, req.oidc?.user?.sub, req.body?.workId))));
     router.post('/specialist-analyses', handle(async (req, res) => res.status(201).json(await (0, specialist_analyses_1.createSpecialistAnalysis)(ctx, req.oidc?.user?.sub, req.body))));
     router.get('/specialist-analyses/:ticketId', handle(async (req, res) => res.json(await (0, specialist_analyses_1.readSpecialistAnalysis)(ctx, req.oidc?.user?.sub, req.params.ticketId))));

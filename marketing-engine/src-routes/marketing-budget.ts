@@ -19,6 +19,8 @@ import {
 import {
   UUID_RE, authed, loadCampaign, logger, rows, safeRows, type QueryablePool,
 } from './marketing-support';
+import { listCampaignActualRows } from './marketing-actuals';
+import { summarizeCampaignActuals } from './marketing-actuals-model';
 
 /** Lazy-DDL mirror of migrations/009-marketing-finance-link.sql. */
 const BUDGET_LINK_DDL: string[] = [
@@ -144,7 +146,10 @@ export async function getCampaignBudgetSummary(
   const financeProjectId = campaign.finance_project_id ? String(campaign.finance_project_id) : null;
   const channelAllocations = normalizeChannelAllocations(campaign.channel_allocations);
   const payload = buildBudgetProjectPayload(campaign);
-  const linked = await readLinkedFinanceSummary(ctx.pool, sub, financeProjectId);
+  const [linked, actualRows] = await Promise.all([
+    readLinkedFinanceSummary(ctx.pool, sub, financeProjectId),
+    listCampaignActualRows(ctx.pool, sub, campaignId),
+  ]);
   res.json({
     campaignId,
     financeProjectId,
@@ -154,6 +159,7 @@ export async function getCampaignBudgetSummary(
     budgetPayload: payload.ok ? payload.value : null,
     financeAvailable: linked.available,
     linkedSummary: linked.summary,
+    campaignActuals: summarizeCampaignActuals(actualRows),
   });
 }
 
@@ -198,6 +204,14 @@ export async function loadRecordedChannelMetrics(
   const conversionsByChannel: Record<string, number> = {};
   const financeProjectId = campaign.finance_project_id ? String(campaign.finance_project_id) : null;
   await loadFinanceProjectSpendByChannel(pool, sub, financeProjectId, spendCentsByChannel);
+  const actualRows = await listCampaignActualRows(pool, sub, String(campaign.campaign_id || ''));
+  for (const r of actualRows) {
+    const ch = normalizeChannelKey(r.channel);
+    const cents = Number(r.amount_cents ?? 0);
+    if (ch && Number.isSafeInteger(cents) && cents > 0) {
+      spendCentsByChannel[ch] = (spendCentsByChannel[ch] ?? 0) + cents;
+    }
+  }
   const slug = typeof campaign.slug === 'string' ? campaign.slug : '';
   if (slug) {
     const eventRows = await safeRows(

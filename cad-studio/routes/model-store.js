@@ -25,7 +25,7 @@ async function createModel(pool, sub, input) {
     const r = await pool.query(`INSERT INTO cad_model (owner_sub, title, base, features, source, settings) VALUES ($1, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6::jsonb) RETURNING ${MODEL_COLUMNS}`, [sub, input.title, JSON.stringify(input.base), JSON.stringify(input.features), JSON.stringify(input.source), JSON.stringify(input.settings)]);
     return r.rows[0];
 }
-/** @description Update title / base / features / settings (whatever is given). */
+/** @description Update title / base / features / source / settings (whatever is given). */
 async function updateModel(pool, sub, modelId, patch) {
     const sets = ['updated_at = now()'];
     const values = [sub, modelId];
@@ -36,6 +36,8 @@ async function updateModel(pool, sub, modelId, patch) {
         add('base', JSON.stringify(patch.base), '::jsonb');
     if (patch.features !== undefined)
         add('features', JSON.stringify(patch.features), '::jsonb');
+    if (patch.source !== undefined)
+        add('source', JSON.stringify(patch.source), '::jsonb');
     if (patch.settings !== undefined)
         add('settings', JSON.stringify(patch.settings), '::jsonb');
     const r = await pool.query(`UPDATE cad_model SET ${sets.join(', ')} WHERE owner_sub = $1 AND model_id = $2 RETURNING ${MODEL_COLUMNS}`, values);

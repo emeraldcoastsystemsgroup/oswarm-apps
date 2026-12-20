@@ -10,10 +10,14 @@ exports.spread = spread;
 exports.elasticTargetsAround = elasticTargetsAround;
 exports.spreadAround = spreadAround;
 exports.elasticTargets = elasticTargets;
+exports.elasticTargetsForSpec = elasticTargetsForSpec;
+exports.hardRangeBetween = hardRangeBetween;
 exports.guardMove = guardMove;
 exports.hopMarginDb = hopMarginDb;
 exports.controlChannelIds = controlChannelIds;
 const lattice_1 = require("./lattice");
+const dual_radio_1 = require("./dual-radio");
+const leg_exponents_1 = require("./leg-exponents");
 const path_1 = require("./path");
 const spec_error_1 = require("./spec-error");
 const transports_1 = require("./transports");
@@ -155,6 +159,12 @@ function validateSpec(input) {
         groundNodes: [],
     };
     spec.groundNodes = readGroundNodes(m.groundNodes, (0, path_1.pathLength)(spec.path));
+    const legExponents = (0, leg_exponents_1.validateLegExponents)(m.legExponents, spec.path, L.pathLossExponent.min, L.pathLossExponent.max);
+    if (legExponents)
+        spec.legExponents = legExponents;
+    const radiosPerRelay = (0, dual_radio_1.validateRadiosPerRelay)(m.radiosPerRelay);
+    if (radiosPerRelay === 2)
+        spec.radiosPerRelay = 2;
     const branches = (0, path_1.validateBranches)(m.branches, spec.path);
     if (branches.length)
         spec.branches = treeOnly(spec, branches);
@@ -171,6 +181,8 @@ function validateSpec(input) {
  * single corridor, the control plane and the courier are sized for one tip.
  */
 function treeOnly(spec, branches) {
+    if (spec.legExponents)
+        throw new spec_error_1.SpecError('legExponents', 'per-leg path-loss exponents apply to a single corridor; size a tree with pathLossExponent');
     if (spec.groundNodes.length)
         throw new spec_error_1.SpecError('groundNodes', 'ground nodes pin slots on a single corridor; size a tree without them');
     if (spec.controlChannel !== 'in-band')
@@ -183,6 +195,8 @@ function treeOnly(spec, branches) {
 function latticeOnly(spec, m, area) {
     if (m.path !== undefined)
         throw new spec_error_1.SpecError('path', 'give an area or a path, not both: the lattice joins itself to the base');
+    if (spec.legExponents)
+        throw new spec_error_1.SpecError('legExponents', 'give an area or legExponents, not both');
     if (spec.branches)
         throw new spec_error_1.SpecError('branches', 'give an area or branches, not both');
     if (spec.groundNodes.length)
@@ -201,6 +215,38 @@ function latticeOnly(spec, m, area) {
 function anchorsOf(spec, pathLengthM) {
     return [0, ...spec.groundNodes.filter((s) => s > 0 && s < pathLengthM), pathLengthM];
 }
+function weightedCorridorGeometry(spec, transport, pathLengthM, anchors) {
+    const legExponents = spec.legExponents;
+    const worstN = Math.max(...legExponents);
+    const designRangeM = (0, transports_1.rangeAtMarginM)(transport, spec.requiredMarginDb, worstN);
+    const slots = [];
+    let hops = 0;
+    let actualHop = 0;
+    let minMarginDb = Number.POSITIVE_INFINITY;
+    for (let a = 1; a < anchors.length; a += 1) {
+        const sized = (0, leg_exponents_1.sizeWeightedSegment)(spec.path, legExponents, transport, spec.requiredMarginDb, spec.spacingFactor, anchors[a - 1], anchors[a]);
+        for (const s of sized.slotArcs) {
+            const leg = (0, leg_exponents_1.legIndexAt)(spec.path, legExponents, s);
+            slots.push({ ...relaySlot(spec, slots.length + 1, s), legIndex: leg.index, pathLossExponent: leg.exponent });
+        }
+        if (a < anchors.length - 1) {
+            const leg = (0, leg_exponents_1.legIndexAt)(spec.path, legExponents, anchors[a]);
+            slots.push({ ...relaySlot(spec, slots.length + 1, anchors[a]), ground: true, legIndex: leg.index, pathLossExponent: leg.exponent });
+        }
+        hops += sized.segHops;
+        actualHop = Math.max(actualHop, sized.maxHopM);
+        minMarginDb = Math.min(minMarginDb, sized.minMarginDb);
+    }
+    const mobileSlots = slots.filter((s) => !s.ground);
+    const tipLeg = (0, leg_exponents_1.legIndexAt)(spec.path, legExponents, pathLengthM);
+    const tip = { index: hops, s: pathLengthM, pt: withAltitude((0, path_1.pointAt)(spec.path, pathLengthM), spec.altitudes.tipM), legIndex: tipLeg.index, pathLossExponent: tipLeg.exponent };
+    const legs = (0, leg_exponents_1.summarizeLegs)(spec.path, legExponents, transport, spec.requiredMarginDb);
+    return {
+        transport, hardRangeM: (0, transports_1.rangeAtMarginM)(transport, 0, worstN), designRangeM, degradedRangeM: (0, transports_1.rangeAtMarginM)(transport, spec.degradedMarginDb, worstN),
+        pathLengthM, hops, relaysNeeded: mobileSlots.length, sparesAvailable: spec.fleetSize - mobileSlots.length, actualHop, perHopMarginDb: minMarginDb,
+        slots, mobileSlots, tip, hopFrames: hops, longestLaneHops: hops, legs,
+    };
+}
 /** Hop from the budget, relays from the corridor; mobile slots fill the stretches the ground nodes leave. */
 function geometry(spec) {
     if (spec.branches && spec.branches.length)
@@ -208,11 +254,13 @@ function geometry(spec) {
     if (spec.area)
         return latticePlanGeometry(spec, spec.area);
     const transport = (0, transports_1.findTransport)(spec.transport);
+    const pathLengthM = (0, path_1.pathLength)(spec.path);
+    const anchors = anchorsOf(spec, pathLengthM);
+    if (spec.legExponents)
+        return weightedCorridorGeometry(spec, transport, pathLengthM, anchors);
     const n = spec.pathLossExponent;
     const designRangeM = (0, transports_1.rangeAtMarginM)(transport, spec.requiredMarginDb, n);
     const hopM = spec.spacingFactor * designRangeM;
-    const pathLengthM = (0, path_1.pathLength)(spec.path);
-    const anchors = anchorsOf(spec, pathLengthM);
     const slots = [];
     let hops = 0;
     let actualHop = 0;
@@ -371,9 +419,12 @@ function planCourier(spec, g, endToEndKbps, warnings) {
 function planChain(spec) {
     const g = geometry(spec);
     const { transport, relaysNeeded, hops, actualHop } = g;
-    const endToEndKbps = transport.throughputKbps / g.hopFrames;
+    const radiosPerRelay = spec.radiosPerRelay === 2 ? 2 : 1;
+    const branchCount = g.tree ? g.tree.branches.length : 1;
+    const endToEndKbps = (0, dual_radio_1.computeEndToEndKbps)(transport, g.hopFrames, radiosPerRelay, branchCount);
     const reasons = [];
     const warnings = [];
+    const dualRadio = (0, dual_radio_1.buildDualRadioPlan)(transport, g.hopFrames, radiosPerRelay, branchCount, warnings);
     if (g.sparesAvailable < 0)
         reasons.push(`the ${g.lattice ? 'lattice' : 'corridor'} needs ${relaysNeeded} relays at a ${Math.round(spec.spacingFactor * g.designRangeM)} m hop and the fleet has ${spec.fleetSize}`);
     if (relaysNeeded > 0 && g.sparesAvailable === 0)
@@ -390,12 +441,15 @@ function planChain(spec) {
     const courier = planCourier(spec, g, endToEndKbps, warnings);
     return {
         transport, pathLengthM: round1(g.pathLengthM), hardRangeM: Math.round(g.hardRangeM), designRangeM: Math.round(g.designRangeM), degradedRangeM: Math.round(g.degradedRangeM),
-        hopM: round1(actualHop), hops, relaysNeeded, sparesAvailable: g.sparesAvailable, slots: g.slots, tip: g.tip, perHopMarginDb: round1((0, transports_1.marginDb)(transport, actualHop, spec.pathLossExponent)),
+        hopM: round1(actualHop), hops, relaysNeeded, sparesAvailable: g.sparesAvailable, slots: g.slots, tip: g.tip,
+        perHopMarginDb: round1(g.perHopMarginDb ?? (0, transports_1.marginDb)(transport, actualHop, spec.pathLossExponent)),
         endToEndKbps: round1(endToEndKbps), endToEndLatencyMs: g.longestLaneHops * transport.latencyMs, throughputOk, onStationS: Math.round(onStationS), sustainFleet, perchAntennaHeightM, control, courier,
         mobileSlots: g.mobileSlots, groundNodes: g.slots.filter((s) => s.ground).map((s) => s.s),
         feasible: reasons.length === 0, reasons, warnings,
         ...(g.tree ? { tree: g.tree } : {}),
         ...(g.lattice ? { lattice: g.lattice } : {}),
+        ...(g.legs ? { legs: g.legs } : {}),
+        ...(dualRadio ? { dualRadio } : {}),
     };
 }
 /** Why the shared channel cannot carry the tip — or, on a tree, every tip at once across the trunk. */
@@ -442,6 +496,11 @@ function rotationFleet(spec, slots) {
  * @returns Arc length the tip may hold, metres.
  */
 function allowedTipS(spec, plan, k) {
+    if (spec.legExponents) {
+        const margin = spec.gapPolicy === 'hold-degraded' ? spec.degradedMarginDb : spec.requiredMarginDb;
+        const factor = spec.gapPolicy === 'hold-degraded' ? 1 : spec.spacingFactor;
+        return (0, leg_exponents_1.allowedTipWeighted)(spec.path, spec.legExponents, plan.transport, margin, factor, k, plan.pathLengthM);
+    }
     const allowedHop = spec.gapPolicy === 'hold-degraded' ? Math.max(plan.hopM, plan.degradedRangeM) : plan.hopM;
     return Math.min(plan.pathLengthM, (k + 1) * allowedHop);
 }
@@ -514,6 +573,32 @@ function elasticTargets(tipS, k) {
     return spread((tipS * k) / (k + 1), k);
 }
 /**
+ * @description Elastic targets weighted by per-leg path-loss exponents when `spec.legExponents` is set.
+ * @param spec - Chain spec.
+ * @param plan - Sized plan.
+ * @param tipS - Tip arc length, m.
+ * @param k - Connected relay count.
+ * @returns Targets in inner -> outer order.
+ */
+function elasticTargetsForSpec(spec, plan, tipS, k) {
+    if (!spec.legExponents)
+        return elasticTargets(tipS, k);
+    return (0, leg_exponents_1.distributeWeighted)(spec.path, spec.legExponents, plan.transport, spec.requiredMarginDb, spec.spacingFactor, 0, tipS, k);
+}
+/**
+ * @description Local modelled edge range between corridor arc lengths `fromS` and `toS`.
+ * @param spec - Chain spec.
+ * @param plan - Sized plan.
+ * @param fromS - Inner endpoint arc length, m.
+ * @param toS - Outer endpoint arc length, m.
+ * @returns Hard range (0 dB margin), m.
+ */
+function hardRangeBetween(spec, plan, fromS, toS) {
+    if (!spec.legExponents)
+        return plan.hardRangeM;
+    return (0, transports_1.rangeAtMarginM)(plan.transport, 0, (0, leg_exponents_1.effectiveExponentBetween)(spec.path, spec.legExponents, spec.pathLossExponent, fromS, toS));
+}
+/**
  * @description Clamp a commanded move so no link that is good now is broken by it.
  * @param toS - Wanted position.
  * @param innerS - The inward neighbour (or the base at 0).
@@ -528,14 +613,19 @@ function guardMove(toS, innerS, outerS, hardRangeM) {
     return Math.max(0, s);
 }
 /**
- * @description Margin of a hop of `distanceM` under this plan's transport and exponent.
+ * @description Margin of a hop of `distanceM` under this plan's transport and exponent (per-leg weighted when `fromS` and `toS` are given).
  * @param spec - The spec.
  * @param plan - The plan.
  * @param distanceM - Hop length.
+ * @param fromS - Optional inner endpoint arc length, m.
+ * @param toS - Optional outer endpoint arc length, m.
  * @returns Margin, dB.
  */
-function hopMarginDb(spec, plan, distanceM) {
-    return round1((0, transports_1.marginDb)(plan.transport, distanceM, spec.pathLossExponent));
+function hopMarginDb(spec, plan, distanceM, fromS, toS) {
+    const n = fromS !== undefined && toS !== undefined
+        ? (0, leg_exponents_1.effectiveExponentBetween)(spec.path, spec.legExponents, spec.pathLossExponent, fromS, toS)
+        : spec.pathLossExponent;
+    return round1((0, transports_1.marginDb)(plan.transport, distanceM, n));
 }
 /**
  * @description The control-channel choices a designer has: in band, or any catalog radio.

@@ -12,7 +12,7 @@ displayName: Capability Ideator
 description: >-
   Discover sourced tools and integration opportunities for business processes, grounded in installed applications and
   explicit connection requirements.
-version: 1.1.11
+version: 1.1.14
 testing:
   version: 1
   catalog: tests/test-lab.yaml

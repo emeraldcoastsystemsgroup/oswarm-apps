@@ -20,7 +20,7 @@ description: >-
   and reliability against the other sources, with the counts and dates behind it),
   entity co-mention graph, and historical series. Ask the analyst "what's the press
   saying about X" and get a structured, bias-contextualized read, not a misleading average.
-version: 1.4.11
+version: 1.5.2
 
 testing:
   version: 1

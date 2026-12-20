@@ -435,3 +435,184 @@ cases:
       timeoutMs: 30000
       maxMemoryMb: 256
     installation: never
+  - id: sports-edge-phone-ux
+    name: Phone header fits multi-line status and hides host orb via single assistant entry
+    purpose: >-
+      In Chromium at 412x915 (touch) and 1440x900 inside a host shell carrying Cockpit's data-ef-concierge rule, prove header #statusline fits inside header without vertical clipping, manifest declares ribbon.hideAssistant, and host #jarvisOrbFab stays hidden until pagehide.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/sports-edge-phone-ux.test.js
+    expected:
+      - Manifest declares ribbon.hideAssistant true.
+      - At 412x915 multi-line #statusline sits completely inside header bounds without clipping.
+      - Host #jarvisOrbFab stays display none while Sports Quant owns the frame and restores on pagehide.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: scorecard-median-clv-browser
+    name: Record scorecard Median CLV (n) and per-league filters at 1440x900 and 412x915 (Item D)
+    purpose: >-
+      Verify in headless Chromium at 1440x900 and 412x915 backed by real scorecardFromRows() that the Record tab renders Median CLV (n) beside Mean CLV, shows — (n=0) honestly when closing lines are absent, filters NFL/NBA/All via GET /scorecard?league=..., and keeps >= 44px phone chips with zero overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/scorecard-median-clv-browser.test.cjs
+    expected:
+      - Record scorecard renders Median CLV (n), per-league summary with sample size and verdict, and — (n=0) for missing closing prices.
+      - Clicking NFL/NBA chips queries GET /scorecard?league=... and keeps >= 44px phone touch targets with zero overflow.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: sports-calibration-export
+    name: Record calibration diagnostics, ledger filters and CSV exports (0.12.9)
+    purpose: >-
+      Verify calibrationDiagnostics() (Brier Skill Score, CLV beat rate, 5 probability calibration buckets, moneyline vs spread split), ledger query filter parsing and SQL parameterization, formula-safe scorecard.csv and ledger.csv serialization, and 401/400/200 compiled route behavior.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/sports-calibration-export.test.js
+    expected:
+      - Calibration diagnostics compute exact Brier Skill Score, CLV beat rate, probability buckets, and moneyline vs spread rollups without fabricating values on empty data.
+      - Ledger filter parsing rejects invalid league/market/status/strategy values with 400 and parameterizes valid SQL clauses cleanly.
+      - Scorecard and ledger CSV exports neutralize leading spreadsheet formula triggers while retaining exact numeric precision.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+      maxMemoryMb: 256
+    installation: never
+  - id: sports-calibration-browser
+    name: Record calibration diagnostics, ledger filter bar and CSV exports at 1440x900 and 412x915 (0.12.9)
+    purpose: >-
+      Verify in headless Chromium at 1440x900 and 412x915 backed by real compiled sports-ledger and sports-ledger-export that the Record tab renders Brier Skill Score, CLV beat rate, market split and calibration buckets, filters the ledger by league/market/status, serves formula-safe Scorecard CSV and Ledger CSV downloads, and keeps >= 44px phone controls with zero overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/sports-calibration-browser.test.cjs
+    expected:
+      - Record renders Brier skill vs market, CLV beat rate, moneyline vs spread table, and probability calibration buckets using DOM-only construction.
+      - Selecting league/market/status updates GET /ledger and #ledgerCsvLink, and both CSV links return HTTP 200 formula-safe CSVs.
+      - All visible phone controls at 412x915 measure >= 44px with zero horizontal overflow and zero page errors.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: sports-follow-export
+    name: Sports Edge followed-teams CSV/JSON exports and prediction ledger JSON export
+    purpose: Verify allowlisted query validation, RFC 4180 formula neutralization, owner-free projection, and compiled sports-routes 401/400/200 owner isolation for GET /follow/export.csv, GET /follow/export.json, and GET /ledger.json.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/sports-follow-export.test.js
+    expected:
+      - Unauthenticated callers receive 401, invalid queries receive 400, followed-team exports stay isolated per caller, owner identifiers never leak, and formula-leading team labels are neutralized.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: sports-follow-export-browser
+    name: Sports Edge followed-teams filter/export, games slate filter, and ledger JSON link in Chromium
+    purpose: Verify in headless Chromium at 1440x900 and 412x915 that #followTools, #gamesTools, and #ledgerJsonLink filter and export cleanly with >= 44px phone targets and zero horizontal overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/sports-follow-export-browser.test.cjs
+    expected:
+      - Filtering followed teams and upcoming games updates visible rows and export hrefs, CSV/JSON attachment routes return formula-safe payloads, phone controls measure >= 44px tall, and overflow and page errors are zero.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: sports-slate-export
+    name: Sports Edge upcoming slate summary, GET/HEAD CSV & JSON exports, and scorecard JSON export
+    purpose: 'Verify strict allowlisted slate query validation, formula-safe RFC 4180 CSV escaping, owner-free slate & scorecard JSON projections, caller isolation, and GET/HEAD parity with Cache-Control: private, no-store across /games/{summary,export.csv,export.json}, /scorecard.{csv,json}, /follow/export.{csv,json}, and /ledger.{csv,json}.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/sports-slate-export.test.js
+    expected:
+      - 'Unauthenticated callers receive 401, scope-override/invalid query params receive 400, formula triggers are neutralized, and owner subjects never leak.'
+      - 'GET and HEAD responses carry Cache-Control: private, no-store, X-Content-Type-Options: nosniff, X-Export-Count, and matching Content-Length.'
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: sports-slate-export-browser
+    name: Sports Edge Games slate edge filter, summary chips, and GET/HEAD CSV/JSON + Scorecard JSON E2E
+    purpose: 'Verify in headless Chromium at 1440x900 and 412x915 that Games #gamesEdgeOnly, #gamesSummaryChips, #gamesExportCsv, #gamesExportJson, and Record #scorecardJsonLink filter and export cleanly with >= 44px phone targets and zero overflow or console errors.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/sports-slate-export-browser.test.cjs
+    expected:
+      - 'Edge-only, league, and search filters hide non-matching rows visually, update #gamesSummaryChips, and sync #gamesExportCsv, #gamesExportJson, and #scorecardJsonLink native GET/HEAD attachment URLs.'
+      - 'Phone 412x915 controls measure >= 44px tall with zero horizontal overflow and zero console/page errors.'
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never

@@ -13,6 +13,7 @@ import {validDay,sessionDates,portfolioResearchWindow} from './trading-portfolio
 import {recordAccountValues,registerAccountValueRoutes} from './trading-account-values';
 import {researchView,researchBrief,strategyDetail} from './trading-portfolio-research-brief';
 const continuity=require('../routes/live/continuity/monitor') as {registerContinuityRoutes:(route:PlanRouteRegister,ctx:AppContext,deps:{clock:()=>Date;selected:(owner:string,binding:Data,at:Date)=>Promise<Data>})=>void};
+const quantLive=require('./quant/live-routes') as {registerQuantLiveRoutes:(route:PlanRouteRegister,ctx:AppContext,deps:{snapshot:(owner:string,at:Date)=>Promise<Data>})=>void};
 const running=new Set<string>();
 function portfolioWindow(now:Date) {
  const w=portfolioResearchWindow(now);
@@ -65,6 +66,7 @@ export function registerTradingPortfolioRoutes(router:Router,ctx:AppContext,opti
  registerNativeManagementRoutes(route,ctx,{clock,selected:(owner:string,binding:Data,now:Date)=>selected(ctx,owner,binding,now)});
  continuity.registerContinuityRoutes(route,ctx,{clock,selected:(owner:string,binding:Data,now:Date)=>selected(ctx,owner,binding,now)});
  registerAccountValueRoutes(route,ctx,{selected:(owner:string,binding:Data,now:Date)=>selected(ctx,owner,binding,now)});
+ quantLive.registerQuantLiveRoutes(route,ctx,{snapshot:(owner:string,at:Date)=>portfolioSnapshot(ctx,owner,at)});
  route('get','/portfolio',async(_req,owner,at)=>{const snapshot=await portfolioSnapshot(ctx,owner,at);await recordAccountValues(ctx,owner,snapshot.native);return snapshot.report;});
  route('get','/portfolio/research',async(req,owner,at)=>{
   const view=researchView(req.query);

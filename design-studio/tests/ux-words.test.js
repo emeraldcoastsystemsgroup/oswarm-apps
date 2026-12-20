@@ -261,3 +261,76 @@ test('APP-DESIGN-STUDIO-BRIEF-CLOSURE-001 keeps approval tied to the measured CA
   const noTarget = [{ phase: 'design', revision: '55b3db46@r1', step: null }];
   assert.equal(S.closureOf('design', noTarget, view(undefined, 22.164)).stale, false);
 });
+
+test('B4: Electrical reads holds on day one from Circuit Lab published example solve while saying it is the example solve and not the person\'s', () => {
+  const entry = { kind: 'electrical', engine: 'circuit-lab' };
+  const binding = { electrical: { artifact: { engine: 'circuit-lab', kind: 'example', example: 'hexapod-power' } } };
+  const pubEval = {
+    exampleId: 'hexapod-power', scope: 'example-solve', isUserSolve: false, holds: true,
+    sourceDoc: 'docs/evaluations/2026-10-30-hexapod-power.md', solvedOn: '2026-10-30',
+    report: {
+      readings: [
+        { id: 'REG1', type: 'regulator', voltsFinal: 5.0, inDropout: false, overMax: false },
+        { id: 'B1', type: 'battery', runtimeHours: 17.5 / 60 },
+      ],
+      warnings: [],
+    },
+  };
+  const baseReads = {
+    circuits: { ok: true, status: 200, url: '/api/circuit-lab/designs', body: { designs: [] } },
+    examples: { ok: true, status: 200, url: '/api/circuit-lab/examples', body: { examples: [{ id: 'hexapod-power', title: 'Hexapod power (spider-18)' }] } },
+    exampleEvaluation: { ok: true, status: 200, url: '/api/circuit-lab/examples/hexapod-power/evaluation', body: { exampleId: 'hexapod-power', title: 'Hexapod power (spider-18)', evaluation: pubEval } },
+  };
+  const dayOne = S.phaseView({ brief: {} }, entry, { reads: baseReads }, binding, [], {});
+  assert.equal(dayOne.stage, 'holds');
+  assert.equal(dayOne.tone, 'ok');
+  assert.equal(dayOne.met, false, 'example solve does not silently unlock personal phase closure');
+  assert.equal(dayOne.exampleSolve, true);
+  assert.deepEqual(Array.from(dayOne.figure), ['5.00 V', "example's solve, not yours"]);
+  assert.match(dayOne.line, /^holds · example's solve \(not yours\) of Hexapod power \(spider-18\) \(2026-10-30\): REG1 5\.00 V · 17\.5 min at the run's average draw/);
+  assert.equal(dayOne.action.label, 'Open in Circuit Lab');
+  assert.equal(dayOne.read.isUserSolve, false);
+
+  // Without a published evaluation, it stays drafted rather than inventing holds.
+  const noEval = S.phaseView({ brief: {} }, entry, {
+    reads: { ...baseReads, exampleEvaluation: { ok: false, status: 404, body: { error: 'evaluation_not_published' } } },
+  }, binding, [], {});
+  assert.equal(noEval.stage, 'drafted');
+  assert.equal(noEval.tone, 'warn');
+
+  // A published evaluation with a regulator dropout reads solved (warn), not holds.
+  const badEval = S.phaseView({ brief: {} }, entry, {
+    reads: {
+      ...baseReads,
+      exampleEvaluation: {
+        ok: true, status: 200, url: '/api/circuit-lab/examples/hexapod-power/evaluation',
+        body: { exampleId: 'hexapod-power', evaluation: { ...pubEval, report: { readings: [{ id: 'REG1', type: 'regulator', voltsFinal: 4.1, inDropout: true, overMax: false }], warnings: [] } } },
+      },
+    },
+  }, binding, [], {});
+  assert.equal(badEval.stage, 'solved');
+  assert.equal(badEval.tone, 'warn');
+  assert.match(badEval.line, /example's solve \(not yours\).*REG1 in dropout/);
+
+  // Once the person creates their own copy (even unsolved), the person's copy takes precedence — never masked by the example's green verdict.
+  const ownUnsolved = S.phaseView({ brief: {} }, entry, {
+    reads: {
+      ...baseReads,
+      circuits: { ok: true, status: 200, url: '/api/circuit-lab/designs', body: { designs: [{ design_id: 'circ-1', title: 'My spider power', source: { example: 'hexapod-power' }, parts: [{}, {}], run_count: 0, state: 'draft', updated_at: '2026-11-01T00:00:00Z' }] } },
+    },
+  }, binding, [], {});
+  assert.equal(ownUnsolved.stage, 'drafted');
+  assert.match(ownUnsolved.line, /My spider power is not solved yet/);
+
+  // Once solved, the person's own run reads holds with met: true and unlocks Close the phase.
+  const ownSolved = S.phaseView({ brief: {} }, entry, {
+    reads: {
+      ...baseReads,
+      circuits: { ok: true, status: 200, url: '/api/circuit-lab/designs', body: { designs: [{ design_id: 'circ-1', title: 'My spider power', source: { example: 'hexapod-power' }, parts: [{}, {}], run_count: 1, state: 'solved', updated_at: '2026-11-01T00:01:00Z', report: pubEval.report }] } },
+    },
+  }, binding, [], {});
+  assert.equal(ownSolved.stage, 'holds');
+  assert.equal(ownSolved.met, true);
+  assert.equal(ownSolved.exampleSolve, undefined);
+  assert.match(ownSolved.line, /^holds · run 1 of My spider power: REG1 5\.00 V/);
+});

@@ -323,7 +323,12 @@ function knownValues(s: RenderSources): number[] {
  * @returns CSV text with a header row.
  */
 export function renderRegisterCsv(assumptions: readonly Assumption[]): string {
-  const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const esc = (v: unknown) => {
+    if (typeof v === 'number') return `"${Number.isFinite(v) ? String(v) : ''}"`;
+    let s = String(v ?? '');
+    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    return `"${s.replace(/"/g, '""')}"`;
+  };
   const head = ['key', 'domain', 'label', 'unit', 'value', 'low', 'high', 'source_kind',
     'source_detail', 'source_url', 'confidence', 'authored_by', 'created_at'];
   const rows = assumptions.map((a) => [

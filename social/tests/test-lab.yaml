@@ -50,7 +50,7 @@ cases:
     installation: never
   - id: linkedin-content-queue
     name: LinkedIn content queue intake
-    purpose: Prove the package creates owner-bound linkedin-content-post tickets, preserves bounded citation provenance, lists only the caller's queue, denies unauthenticated intake, and registers the workflow shape the kernel queue binding admits.
+    purpose: Verify that unacceptable briefs fail before reservation and the LinkedIn Assistant still points at the registered canonical workflow.
     level: unit
     runner:
       kind: node-test
@@ -58,10 +58,9 @@ cases:
       files:
         - tests/linkedin-content-queue.core.test.js
     expected:
-      - Queue intake uses the caller's OIDC subject and never accepts a caller-supplied owner.
-      - Source citations are deduplicated and carried into the ticket metadata for the kernel binding.
-      - Unauthenticated intake is denied before ticket creation.
-      - The shipped manifest registers linkedin-content-post with pipeline manifest-worker and workerBot social-writer, and intake files tickets of exactly that type with no provider or target override.
+      - Intake requires the verified caller and refuses a mismatch with the signed-in subject.
+      - It refuses unsafe source URLs and over-limit briefs before ticket creation.
+      - The LinkedIn Assistant opens the package queue panel and registers the linkedin-content-post workflow with its existing worker.
     prerequisites: []
     sideEffects: none
     isolation:
@@ -317,4 +316,110 @@ cases:
       cleanup: Close browser contexts and retire the writer, temporary database and session journal.
     limits:
       timeoutMs: 120000
+    installation: never
+  - id: native-linkedin-queue-review-browser
+    name: Reopen a LinkedIn request and approve a saved draft
+    purpose: Verify durable owner-scoped queue requests and exact saved revisions through the signed-in Native browser.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files: [tests/social-native-linkedin-queue-browser.mjs]
+    expected:
+      - SOCIAL-NATIVE-QUEUE-REVIEW-001 reopens the same ticket, exact brief and citations after restart and concurrent retry.
+      - The second member sees no request or draft, and a signed-in outsider cannot open the queue.
+      - The approved draft reopens with exact text after restart, and approval of an older revision is refused.
+      - Existing Social drafts remain visible to their owner and no publication is requested.
+    prerequisites: [runner:node, runner:playwright, browser:chromium, fixture:disposable-native-social-workspace, fixture:loopback-synthetic-inference]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close the browser and retire the test provider, database, fixture identities and credential journals.
+    limits: { timeoutMs: 120000 }
+    installation: never
+  - id: native-linkedin-approved-publish-browser
+    name: Confirm a public LinkedIn post from an exact approved draft
+    purpose: Drive the signed-in panel and Native confirmation route, with a synthetic provider acknowledgement.
+    level: browser
+    runner:
+      kind: external
+      scope: package
+      files: [tests/social-native-linkedin-queue-browser.mjs]
+    expected:
+      - SOCIAL-NATIVE-LINKEDIN-PUBLISH-001 refuses an unapproved draft and an equally entitled foreign member.
+      - Declining the public confirmation sends no connector request. Confirming sends the exact approved text and saved draft UUID to the selected personal connector.
+      - The returned public post ID is shown and the completed action cannot be clicked again.
+    prerequisites: [runner:node, runner:playwright, browser:chromium, fixture:disposable-native-social-workspace, fixture:synthetic-linkedin-publication]
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close browser contexts and retire the temporary database, fixture identities and credential journals.
+    limits: { timeoutMs: 120000 }
+    installation: never
+  - id: phone-taps
+    name: Phone 412x915 and desktop 1440x900 Social Workspace focus controls
+    purpose: Verify Social Workspace focus-terms input (#focus), Save button (#focusSave), and refresh button (#refreshFeed) meet >= 44px touch targets on 412x915 phones with zero horizontal overflow.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/phone-taps.test.cjs] }
+    expected:
+      - At 412x915 phone, #focus, #focusSave, and #refreshFeed measure >= 44px tall with zero horizontal overflow and zero page errors.
+      - At 1440x900 desktop, Social Workspace renders cleanly with zero horizontal overflow and zero page errors.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Close headless Chromium contexts; all requests intercepted in memory." }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never
+  - id: linkedin-facebook-phone
+    name: LinkedIn Queue hidden cascade and Facebook Stream phone links
+    purpose: Verify LinkedIn Queue honors [hidden] on #account-label with >= 44px inputs and Facebook Stream keeps phone empty-state links >= 44px with zero overflow at 412x915 and 1440x900.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/linkedin-facebook-phone.test.cjs] }
+    expected:
+      - At 412x915 phone and 1440x900 desktop, #account-label[hidden] computes display none, topic input meets >= 44px (16px font on phone), and Facebook empty-state links meet >= 44px on phone.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: social-drafts-export
+    name: Owner-scoped Social saved-drafts summary, CSV export, delete, and authorization bindings
+    purpose: Verify parseDraftFilters, filterDrafts, summarizeDrafts, formula-safe draftsToCsv, compiled GET /drafts/summary, GET /drafts/export.csv, and DELETE /drafts/:draftId enforce OIDC auth, UUID validation, owner isolation, attachment headers, and explicit authorization.yaml bindings.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/social-drafts-export.test.cjs] }
+    expected:
+      - Unauthenticated requests return 401; invalid target or UUID returns 400; deleting another user's draft returns 404.
+      - CSV neutralizes leading formula prefixes with attachment and nosniff headers.
+      - authorization.yaml explicitly binds GET/HEAD /api/social/content/drafts/summary, GET/HEAD /api/social/content/drafts/export.csv, and DELETE /api/social/content/drafts/:draftId.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: social-drafts-browser
+    name: Social Workspace Saved drafts filter/stats, CSV export, and delete E2E
+    purpose: Run real headless Chromium at 1440x900 desktop and 412x915 touch phone against compiled Social content routes verifying Saved drafts stats, network/keyword filtering, direct CSV download, Delete action, >= 44px controls, and zero overflow.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/social-drafts-browser.test.cjs] }
+    expected:
+      - Saved drafts render DOM-only stats and filter controls with zero innerHTML and zero console or page errors.
+      - Direct /api/social/content/drafts/export.csv download returns formula-safe attachment CSV with nosniff, and Delete removes the owned draft cleanly.
+      - Network filter, search input, Export CSV link, and draft overflow button measure >= 44px height with zero horizontal overflow at 1440x900 and 412x915.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Close loopback Express server and headless Chromium contexts; synthetic in-memory draft store only." }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never
+  - id: social-drafts-brief-browser
+    name: Social Saved drafts Markdown brief, strict header/query guards, and network filter chips E2E
+    purpose: Verify scrubSocialText, strict allowlisted query validation, 7-header caller-override refusal, GET/HEAD /drafts/export.md attachment headers and authorization.yaml parity (<= 256), plus headless Chromium 1440x900 and 412x915 E2E for keyboard skip link, clickable network chips, and Brief (.md) export.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/social-drafts-brief-browser.test.cjs] }
+    expected:
+      - Unauthenticated callers receive 401; all 7 caller-override headers return 400 caller_override_refused; unknown query keys return 400 unsupported_query_param.
+      - GET and HEAD /api/social/content/drafts/export.md scrub OAuth/social tokens, enforce owner isolation, return private no-store + nosniff + attachment headers, and bind under app.open within the 256 HTTP cap.
+      - At 1440x900 desktop and 412x915 phone, Tab focuses #skipWorkspace, clickable #savedDraftsNetworkChips sync #savedNetFilter and #exportDraftsMd, and all controls measure >= 44px with zero overflow or errors.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Close loopback Express server and headless Chromium contexts; synthetic in-memory draft store only." }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
     installation: never

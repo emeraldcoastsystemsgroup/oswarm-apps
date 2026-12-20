@@ -122,9 +122,97 @@ test('B1: refusals are 4xx with reasons, and another owner cannot reach the job'
   } finally { fixture.control.sub = 'alice'; }
 });
 
-test('B1: /capabilities lists the depth lane and its bounds', async () => {
+test('B1/B2: /capabilities lists the depth lane, projections, and bounds', async () => {
   const caps = await call('/capabilities');
   assert.ok(caps.body.lanes.includes('depth'));
   assert.deepEqual(caps.body.depth.formats, ['png16', 'f32le']);
+  assert.deepEqual(caps.body.depth.projections, ['orthographic', 'perspective']);
+  assert.deepEqual(caps.body.depth.depthKinds, ['z', 'range']);
   assert.equal(caps.body.upload.depthBytes, caps.body.depth.maxPixels * 4);
+});
+
+test('B2: a tilted perspective range image (f32le and 16-bit PNG) reprojects over HTTP and recovers the cup cavity', async () => {
+  const id = await cylinderJob('cup-perspective');
+  const hull = await call(`/jobs/${id}/reconstruct`, json('POST', { resolution: 64, smoothIterations: 0 }));
+  assert.equal(hull.status, 200);
+
+  // Build the fine cup grid and render a tilted perspective z-depth image from above.
+  const g = e.createOccupancyGrid({ x: 40, y: 40, z: 50 }, 0.5, 1, 0);
+  for (let k = 0; k < g.nz; k += 1) for (let j = 0; j < g.ny; j += 1) for (let i = 0; i < g.nx; i += 1) {
+    const p = e.voxelCenter(g, i, j, k);
+    const r = Math.hypot(p.x, p.y);
+    if (r < 20 && p.z > 0 && p.z < 50 && !(r < 14 && p.z > 5)) g.data[e.gridIndex(g, i, j, k)] = 1;
+  }
+  const rot = e.cameraRotationFromEulerDeg('top', 2.5, -2.5, 0);
+  const persp = e.renderPerspectiveDepth(g, {
+    width: 240, height: 240,
+    intrinsics: { fx: 500, fy: 500, cx: 120, cy: 120 },
+    pose: { positionMm: { x: 4, y: -4, z: 150 }, rotation: rot },
+    depthKind: 'z',
+  });
+
+  // 1. Float32 upload with explicit poseRotation and view=auto (nearestCanonicalView picks top)
+  const form = new FormData();
+  form.append('depth', new Blob([f32(persp)]), 'persp.f32');
+  for (const [k, v] of Object.entries({
+    projection: 'perspective', format: 'f32le', width: 240, height: 240,
+    depthKind: 'z', fx: 500, fy: 500, cx: 120, cy: 120,
+    posX: 4, posY: -4, posZ: 150, poseRotation: JSON.stringify(rot), view: 'auto',
+    mmPerPx: 0.5, targetWidth: 120, targetHeight: 120, uCenterPx: 60, vCenterPx: 60,
+    resolution: 64, smoothIterations: 0,
+  })) form.append(k, String(v));
+  const out = await call(`/jobs/${id}/depth`, { method: 'POST', body: form });
+  assert.equal(out.status, 200, JSON.stringify(out.body));
+  assert.equal(out.body.report.lane, 'depth');
+  assert.deepEqual(out.body.report.depthViews, ['top']);
+  assert.equal(out.body.reprojection.depthKind, 'z');
+  assert.equal(out.body.reprojection.stats.view, 'top');
+  assert.ok(out.body.reprojection.stats.landed > 10000, JSON.stringify(out.body.reprojection.stats));
+  const cavity = hull.body.report.gridVolumeMm3 - out.body.report.gridVolumeMm3;
+  assert.ok(Math.abs(cavity - CAVITY) / CAVITY < 0.05, `perspective cavity ${cavity.toFixed(0)} mm3 vs ${CAVITY.toFixed(0)}`);
+
+  // 2. Real 16-bit PNG upload with Euler tilt angles (view=top + pitchDeg + yawDeg)
+  const scale = 0.01;
+  const samples = Uint16Array.from(persp.data, (d) => (Number.isFinite(d) ? Math.round(d / scale) : 0));
+  const png = await sharp(samples, { raw: { width: 240, height: 240, channels: 1 } }).toColourspace('grey16').png().toBuffer();
+  const formPng = new FormData();
+  formPng.append('depth', new Blob([png]), 'persp.png');
+  for (const [k, v] of Object.entries({
+    projection: 'perspective', format: 'png16', depthScale: scale, depthKind: 'z',
+    fx: 500, fy: 500, posX: 4, posY: -4, posZ: 150, view: 'top', pitchDeg: 2.5, yawDeg: -2.5, rollDeg: 0,
+    mmPerPx: 0.5, targetWidth: 120, targetHeight: 120, uCenterPx: 60, vCenterPx: 60,
+    resolution: 64, smoothIterations: 0,
+  })) formPng.append(k, String(v));
+  const outPng = await call(`/jobs/${id}/depth`, { method: 'POST', body: formPng });
+  assert.equal(outPng.status, 200, JSON.stringify(outPng.body));
+  assert.equal(outPng.body.reprojection.stats.view, 'top');
+  const cavityPng = hull.body.report.gridVolumeMm3 - outPng.body.report.gridVolumeMm3;
+  assert.ok(Math.abs(cavityPng - CAVITY) / CAVITY < 0.05, `png16 perspective cavity ${cavityPng.toFixed(0)} mm3 vs ${CAVITY.toFixed(0)}`);
+  assert.ok(Math.abs(outPng.body.report.gridVolumeMm3 - out.body.report.gridVolumeMm3) / out.body.report.gridVolumeMm3 < 0.02, 'png16 perspective agrees with f32le within 2 %');
+
+  // 3. Fail-closed 422 refusals on bad projection, bad fx, non-orthonormal poseRotation, and zero-landed view
+  const badProj = new FormData();
+  badProj.append('depth', new Blob([f32(persp)]), 'persp.f32');
+  badProj.append('projection', 'fisheye');
+  assert.equal((await call(`/jobs/${id}/depth`, { method: 'POST', body: badProj })).status, 422);
+
+  const badRot = new FormData();
+  badRot.append('depth', new Blob([f32(persp)]), 'persp.f32');
+  for (const [k, v] of Object.entries({
+    projection: 'perspective', format: 'f32le', width: 240, height: 240,
+    fx: 500, fy: 500, posX: 0, posY: 0, posZ: 150, poseRotation: '[2,0,0,0,2,0,0,0,2]', mmPerPx: 0.5,
+  })) badRot.append(k, String(v));
+  const badRotRes = await call(`/jobs/${id}/depth`, { method: 'POST', body: badRot });
+  assert.equal(badRotRes.status, 422);
+  assert.match(badRotRes.body.message, /proper rotation/);
+
+  const zeroLand = new FormData();
+  zeroLand.append('depth', new Blob([f32(persp)]), 'persp.f32');
+  for (const [k, v] of Object.entries({
+    projection: 'perspective', format: 'f32le', width: 240, height: 240,
+    fx: 500, fy: 500, posX: 0, posY: 0, posZ: 150, view: 'bottom', targetView: 'top', mmPerPx: 0.5,
+  })) zeroLand.append(k, String(v));
+  const zeroRes = await call(`/jobs/${id}/depth`, { method: 'POST', body: zeroLand });
+  assert.equal(zeroRes.status, 422);
+  assert.match(zeroRes.body.message, /zero samples/);
 });

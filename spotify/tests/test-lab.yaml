@@ -132,3 +132,83 @@ cases:
     limits:
       timeoutMs: 15000
     installation: never
+  - id: spotify-phone-ux
+    name: Spotify hides host orb and meets 44px phone CTA touch target
+    purpose: >-
+      In Chromium at 412x915 (touch) and 1440x900 inside a host shell carrying Cockpit's data-ef-concierge orb rule, prove Spotify declares ribbon.hideAssistant, hides the host orb while active, restores it on pagehide, and renders #connectSpotify at 44px or taller on phones.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/spotify-phone-ux.test.cjs
+    expected:
+      - Manifest declares ribbon.hideAssistant true.
+      - Host #jarvisOrbFab stays display none while Spotify owns the frame and restores cleanly on pagehide.
+      - At 412x915 #connectSpotify is at least 44px tall with zero horizontal overflow.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: taste-and-library-exports
+    name: Playlist filter, music taste editor, and native CSV/JSON exports
+    purpose: >-
+      Verify pure filter/CSV/JSON helpers, compiled read-only export routes (auth, override-header rejection, filter validation, disconnected behavior, formula neutralization, credential-free payloads), and the Chromium UI at 1440x900 and 412x915.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/spotify-taste-export-browser.test.cjs
+        - tests/spotify-routes-harness.cjs
+    expected:
+      - Playlist filter narrows displayed playlists and updates the native CSV export link query string.
+      - Edit taste saves favorite genres and artists through POST /api/spotify/profile and updates the taste summary and JSON export.
+      - GET /export/playlists.csv and GET /export/library.json send Content-Disposition attachments with formula-safe CSV cells, zero credentials, and 44px touch targets with zero overflow.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/spotify-routes-harness.cjs
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: summary-top-tracks-and-taste-exports
+    name: Owner-scoped library summary, Top Tracks CSV, and filtered Taste Notes CSV exports
+    purpose: >-
+      Verify pure Top Tracks/Taste CSV and library summary helpers, full caller-override header refusal, GET/HEAD read-only summary and CSV attachment routes (private, no-store, Content-Length, formula safety, disconnected behavior), and the Music taste filter UI in Chromium at 1440x900 and 412x915.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/spotify-summary-exports-browser.test.cjs
+        - tests/spotify-routes-harness.cjs
+    expected:
+      - GET/HEAD /export/summary, /export/top-tracks.csv, and /export/notes.csv enforce auth, reject all six caller identity override headers and unknown query keys, keep listeners isolated, emit private, no-store with explicit Content-Length, and allow offline summary and taste-notes exports when Spotify is disconnected.
+      - Taste filter narrows visible genres, artists, and notes, updates #tasteSummary and the native Taste CSV href, and meets 44px touch targets with zero horizontal overflow at 1440x900 and 412x915.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      fixtures:
+        - tests/spotify-routes-harness.cjs
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never

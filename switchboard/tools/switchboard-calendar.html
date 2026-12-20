@@ -131,6 +131,44 @@
   .previewpill.show { display:inline-flex; }
   .previewpill svg { width:13px; height:13px; }
 
+  /* ── auto-publish policy bar ──────────────────────────────────────────────────────────────── */
+  .policybar {
+    display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
+    background:var(--card); border:1px solid var(--line); border-radius:var(--r-md);
+    padding:10px 14px; margin-bottom:16px;
+  }
+  .policybadges { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:12.5px; }
+  .pbadge {
+    display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:var(--pill);
+    font-weight:600; border:1px solid var(--line); background:var(--surface); color:var(--text2);
+  }
+  .pbadge.on { color:var(--ok); border-color:color-mix(in srgb, var(--ok) 45%, var(--line)); background:color-mix(in srgb, var(--ok) 12%, transparent); }
+  .pbadge.off { color:var(--muted); }
+  .policyact { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .pbtn {
+    appearance:none; border:1px solid var(--line); background:var(--surface); color:var(--text2);
+    font:inherit; font-size:13px; font-weight:600; padding:0 14px; min-height:36px; border-radius:var(--pill);
+    cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px;
+    transition:border-color var(--ease) .15s, color var(--ease) .15s;
+  }
+  .pbtn:hover { border-color:var(--accent); color:var(--accent); }
+  .pbtn.disarm { color:var(--err); border-color:color-mix(in srgb, var(--err) 45%, var(--line)); }
+  .pbtn.confirm { background:var(--accent-grad); border-color:transparent; color:var(--on-accent); }
+  .pbtn[disabled] { opacity:.5; cursor:not-allowed; }
+  .policyconfirm {
+    display:none; align-items:center; gap:8px; flex-wrap:wrap; width:100%;
+    padding-top:8px; border-top:1px solid var(--line); font-size:12.5px; color:var(--text2);
+  }
+  .policyconfirm.show { display:flex; }
+  .policyerr { color:var(--err); font-size:12px; width:100%; display:none; }
+  .policyerr.show { display:block; }
+  .pill.approved { color:var(--ok); background:color-mix(in srgb,var(--ok) 15%,transparent); }
+  .approvalrow {
+    display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
+    padding:10px 12px; border-radius:var(--r-sm); background:var(--card); border:1px solid var(--line);
+    font-size:12.5px; color:var(--text2);
+  }
+
   /* ── week grid ────────────────────────────────────────────────────────────────────────────── */
   .grid { display:grid; grid-template-columns:repeat(7,1fr); gap:11px; }
   .col {
@@ -252,6 +290,7 @@
     select.wsfilter { height:44px; }
     .btn { width:44px; height:44px; }
     .newbtn { height:44px; }
+    .pbtn, .mbtn { min-height:44px; }
   }
   @media (max-width:620px) {
     .wrap { padding:20px 15px 50px; }
@@ -296,6 +335,22 @@
       <button class="newbtn" id="newBtn"><svg><use href="#i-plus"/></svg> New post</button>
     </div>
   </header>
+
+  <section class="policybar" id="autoPublishBar" aria-label="Scheduled auto-publishing policy">
+    <div class="policybadges">
+      <span class="pbadge off" id="deploySwitchBadge">Server executor: checking…</span>
+      <span class="pbadge off" id="ownerOptInBadge">Your auto-publish: Off</span>
+    </div>
+    <div class="policyact">
+      <button type="button" class="pbtn" id="toggleAutoPublishBtn">Enable auto-publish</button>
+    </div>
+    <div class="policyconfirm" id="autoPublishConfirm" role="region" aria-label="Confirm enabling scheduled auto-publish">
+      <span id="autoPublishConfirmCopy">Only pre-approved scheduled posts publish when both switches are on.</span>
+      <button type="button" class="pbtn confirm" id="confirmArmBtn">Confirm enable</button>
+      <button type="button" class="pbtn" id="cancelArmBtn">Cancel</button>
+    </div>
+    <div class="policyerr" id="policyErr" role="alert"></div>
+  </section>
 
   <div id="content">
     <div class="grid" id="skel">
@@ -354,6 +409,10 @@
         <label for="fBody">Post</label>
         <textarea id="fBody" placeholder="What do you want to say?" maxlength="8000"></textarea>
         <div class="cc" id="cc">0</div>
+      </div>
+      <div class="approvalrow" id="approvalRow" style="display:none">
+        <span id="approvalState">Not yet pre-approved for auto-publish</span>
+        <button type="button" class="pbtn" id="approveBtn">Approve for auto-publish</button>
       </div>
     </div>
     <div class="merr" id="merr"></div>
@@ -417,12 +476,13 @@
     var dot=wsColor(p.workspaceId);
     var wsHtml=dot?'<span class="wsdot" title="workspace" style="background:'+dot+'"></span>':"";
     var st=p.status||"draft";
+    var apHtml=p.approved?'<span class="pill approved">Approved</span>':"";
     return ''
       +'<div class="post" data-id="'+esc(p.postId)+'" style="--pc:var('+m.v+')">'
       +  '<div class="prow"><span class="pmark"></span><span class="plabel">'+esc(m.label)+'</span>'
       +    '<span class="ptime tnum">'+esc(clockTime(p.scheduledAt))+'</span></div>'
       +  '<div class="pbody">'+esc(p.body)+'</div>'
-      +  '<div class="pfoot"><span class="pill '+esc(st)+'">'+esc(STLABEL[st]||st)+'</span>'+wsHtml+'</div>'
+      +  '<div class="pfoot"><span class="pill '+esc(st)+'">'+esc(STLABEL[st]||st)+'</span>'+apHtml+wsHtml+'</div>'
       +'</div>';
   }
 
@@ -504,6 +564,7 @@
     el("delBtn").style.display=post?"inline-flex":"none";
     // A new post cannot start as Published; the button names what Save does with the chosen status.
     var pub=el("fStatus").querySelector('option[value="published"]'); if(pub){ pub.hidden=!post; pub.disabled=!post; }
+    syncApprovalRow(post);
     syncSaveLabel();
     updateCount(); clearErr();
     el("scrim").classList.add("show");
@@ -596,6 +657,80 @@
     ];
   }
 
+  var policyState={ deploymentArmed:false, ownerOptIn:false, effectiveArmed:false };
+
+  function paintPolicy(p){
+    policyState=p||policyState;
+    var dep=el("deploySwitchBadge"), own=el("ownerOptInBadge"), btn=el("toggleAutoPublishBtn");
+    dep.textContent=policyState.deploymentArmed?"Server executor: Armed":"Server executor: Off";
+    dep.className="pbadge "+(policyState.deploymentArmed?"on":"off");
+    own.textContent=policyState.ownerOptIn?"Your auto-publish: On":"Your auto-publish: Off";
+    own.className="pbadge "+(policyState.ownerOptIn?"on":"off");
+    btn.textContent=policyState.ownerOptIn?"Disarm":"Enable auto-publish";
+    btn.className=policyState.ownerOptIn?"pbtn disarm":"pbtn";
+    el("autoPublishConfirm").classList.remove("show");
+  }
+
+  function showPolicyErr(msg){
+    var e=el("policyErr"); e.textContent=msg||""; e.classList.toggle("show",!!msg);
+  }
+
+  function loadPolicy(){
+    fetch(API+"/publish-policy",{headers:{Accept:"application/json"}})
+      .then(function(r){ return r.ok? r.json() : Promise.reject(r.status); })
+      .then(function(d){ showPolicyErr(""); paintPolicy(d); })
+      .catch(function(){ paintPolicy({deploymentArmed:false,ownerOptIn:false,effectiveArmed:false}); });
+  }
+
+  function armPolicy(){
+    var b=el("confirmArmBtn"); b.disabled=true; showPolicyErr("");
+    fetch(API+"/publish-policy",{
+      method:"PUT",
+      headers:{"Content-Type":"application/json",Accept:"application/json"},
+      body:JSON.stringify({ownerOptIn:true,confirm:true})
+    })
+      .then(function(r){ return r.ok? r.json() : r.json().then(function(j){ throw new Error(j.message||j.error||("HTTP "+r.status)); }); })
+      .then(function(d){ paintPolicy(d); })
+      .catch(function(e){ showPolicyErr(String(e.message||e)); })
+      .finally(function(){ b.disabled=false; });
+  }
+
+  function disarmPolicy(){
+    var b=el("toggleAutoPublishBtn"); b.disabled=true; showPolicyErr("");
+    fetch(API+"/publish-policy/disarm",{method:"POST",headers:{Accept:"application/json"}})
+      .then(function(r){ return r.ok? r.json() : r.json().then(function(j){ throw new Error(j.message||j.error||("HTTP "+r.status)); }); })
+      .then(function(d){ paintPolicy(d); })
+      .catch(function(e){ showPolicyErr(String(e.message||e)); })
+      .finally(function(){ b.disabled=false; });
+  }
+
+  function syncApprovalRow(post){
+    var row=el("approvalRow"), st=el("approvalState"), btn=el("approveBtn");
+    if(!post || post.status==="published"){ row.style.display="none"; return; }
+    row.style.display="flex";
+    st.textContent=post.approved?"Pre-approved for scheduled auto-publish":"Not yet pre-approved — required before auto-publish";
+    btn.disabled=!!post.approved;
+    btn.textContent=post.approved?"Pre-approved":"Approve for auto-publish";
+  }
+
+  function approveEditing(){
+    if(!editing) return;
+    var btn=el("approveBtn"); btn.disabled=true; clearErr();
+    fetch(API+"/posts/"+encodeURIComponent(editing.postId)+"/approve",{method:"POST",headers:{Accept:"application/json"}})
+      .then(function(r){ return r.ok? r.json() : r.json().then(function(j){ throw new Error(j.error||("HTTP "+r.status)); }); })
+      .then(function(d){ if(d&&d.post){ editing=d.post; el("fStatus").value=d.post.status; syncApprovalRow(d.post); syncSaveLabel(); } load(false); })
+      .catch(function(e){ showErr(String(e.message||e)); btn.disabled=false; });
+  }
+
+  el("toggleAutoPublishBtn").addEventListener("click",function(){
+    if(policyState.ownerOptIn){ disarmPolicy(); }
+    else { el("autoPublishConfirm").classList.add("show"); }
+  });
+  el("confirmArmBtn").addEventListener("click",armPolicy);
+  el("cancelArmBtn").addEventListener("click",function(){ el("autoPublishConfirm").classList.remove("show"); });
+  el("approveBtn").addEventListener("click",approveEditing);
+
+  loadPolicy();
   loadWorkspaces();
   load(false);
 })();

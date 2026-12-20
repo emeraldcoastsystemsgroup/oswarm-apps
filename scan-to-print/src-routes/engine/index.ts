@@ -17,6 +17,7 @@ export * from './raster/fiducial';
 export * from './grid/views';
 export * from './grid/occupancy-grid';
 export * from './grid/silhouette-carver';
+export * from './grid/reconciliation';
 export * from './grid/depth-carver';
 export * from './grid/depth-reproject';
 export * from './grid/depth-decode';

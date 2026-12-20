@@ -5,6 +5,7 @@ exports.integrateUnicycle = integrateUnicycle;
 exports.driveStep = driveStep;
 exports.liftStep = liftStep;
 const vec_1 = require("../math/vec");
+const rover_localization_1 = require("./rover-localization");
 /** @description The hardware design's limits. */
 exports.DEFAULT_BASE_LIMITS = {
     vStowed: 0.8,
@@ -15,6 +16,7 @@ exports.DEFAULT_BASE_LIMITS = {
     liftMin: 0.30,
     liftMax: 1.00,
     liftSpeed: 0.04,
+    odometry: rover_localization_1.DEFAULT_ROVER_ODOMETRY,
 };
 /** @description True when the carriage is at its bottom stop (within 1 cm). */
 const isStowed = (s, limits) => s.liftZ <= limits.liftMin + 0.01;

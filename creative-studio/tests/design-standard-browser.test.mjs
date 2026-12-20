@@ -102,9 +102,9 @@ const controls=(frame,selector)=>frame.locator(selector).evaluateAll(list=>list.
   size:cs.fontSize,weight:cs.fontWeight,radius:cs.borderRadius,fill:cs.backgroundColor,edge:cs.borderLeftWidth==='0px'?'none':cs.borderLeftColor,
   inside:box.left>=b.parentElement.getBoundingClientRect().left-1&&box.right<=b.parentElement.getBoundingClientRect().right+1};}));
 const clear='rgba(0, 0, 0, 0)';
-function assertWordButton(b,{h,size}){
+function assertWordButton(b,{h,size,weight='600',radius='10px'}){
  assert.equal(b.lines,1,`${b.name} keeps its label on one line (${b.w}x${b.h})`);assert.ok(b.slack<=2,`${b.name} hugs its label (${b.slack}px to spare)`);
- assert.equal(b.h,h,`${b.name} is ${h}px tall, not ${b.h}`);assert.equal(b.size,size,`${b.name} text`);assert.equal(b.weight,'600',`${b.name} weight`);assert.equal(b.radius,'10px',`${b.name} corner`);
+ assert.equal(b.h,h,`${b.name} is ${h}px tall, not ${b.h}`);assert.equal(b.size,size,`${b.name} text`);assert.match(b.weight,weight instanceof RegExp?weight:new RegExp('^'+weight+'$'),`${b.name} weight`);assert.equal(b.radius,radius,`${b.name} corner`);
 }
 
 test('on a phone (412x915, touch): every button hugs a one-line label at 44px and 16px; the app row icons have no fill or edge',async t=>{
@@ -118,12 +118,12 @@ test('on a phone (412x915, touch): every button hugs a one-line label at 44px an
  assert.deepEqual(errors,[]);
 });
 
-test('at 1440x900: the app row is a 36px toolbar at 15px, content buttons 44px at 15px on one line, a saved project is a list row',async t=>{
+test('at 1440x900, the professional skin: the app row and content buttons are 24px at 12px with a 6px corner, 600 only on the one primary, a saved project is a list row',async t=>{
  const {frame,errors}=await fixture(t,{project:{id:'22222222-2222-4222-8222-222222222222',model:{title:'Customer Case Study Ep 1'}}});
  const row=await controls(frame,'.source-project-actions button');
- assert.equal(row.filter(b=>!b.icon).length,1,'the one primary is in the row; saving is automatic with a Saved caption');for(const b of row.filter(b=>!b.icon))assertWordButton(b,{h:36,size:'15px'});
- for(const name of ['Undo','Redo','Comment','More']){const b=row.find(x=>x.name===name);assert.deepEqual([b.w,b.h],[36,36],`${name} is a 36px icon button`);assert.equal(b.fill,clear,`${name} has no fill`);}
- for(const b of await controls(frame,'#refresh, .brief-doc button, .source-story>button'))assertWordButton(b,{h:44,size:'15px'});
+ assert.equal(row.filter(b=>!b.icon).length,1,'the one primary is in the row; saving is automatic with a Saved caption');const pro={h:24,size:'12px',weight:/^(400|600)$/,radius:'6px'};for(const b of row.filter(b=>!b.icon))assertWordButton(b,{...pro,weight:'600'});
+ for(const name of ['Undo','Redo','Comment','More']){const b=row.find(x=>x.name===name);assert.deepEqual([b.w,b.h],[24,24],`${name} is a 24px square icon button`);assert.equal(b.fill,clear,`${name} has no fill`);}
+ for(const b of await controls(frame,'#refresh, .brief-doc button, .source-story>button'))assertWordButton(b,{...pro,weight:'400'});
  const [saved]=await controls(frame,'.source-library-row');assert.ok(saved,'the saved project is listed');
  assert.equal(saved.fill,clear,'a saved project is a list row, not a filled button');assert.equal(saved.radius,'0px','a list row has no button corner');
  assert.deepEqual(errors,[]);

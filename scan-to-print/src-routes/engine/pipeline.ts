@@ -7,7 +7,9 @@ import { toObj } from './geometry/export-obj';
 import type { Mask } from './raster/raster-types';
 import { type OccupancyGrid, MAX_VOXELS_PER_AXIS, clearBorder, createOccupancyGrid, projectGrid, solidVolumeMm3, countSolid, solidBounds, mirrorUnion } from './grid/occupancy-grid';
 import { type Axis, type ViewName, VIEW_FRAMES, VIEW_NAMES, readAxis } from './grid/views';
-import { type DimensionSource, type KnownDimension, type Registration, type ViewSilhouette, carveSilhouettes, chooseVoxelMm, registerSilhouettes } from './grid/silhouette-carver';
+import { type DimensionSource, type KnownDimension, type Registration, type ViewResidual, type ViewSilhouette, carveSilhouettes, chooseVoxelMm, registerSilhouettes } from './grid/silhouette-carver';
+import { type MeasurementReconciliation, buildReconciliation } from './grid/reconciliation';
+import { type MeasurementConfidence, buildMeasurementConfidence } from './grid/measurement-confidence';
 import { type DepthMap, carveDepth } from './grid/depth-carver';
 import { type PrintCheckOptions, type PrintChecks, evaluatePrintChecks } from './grid/print-checks';
 import { surfaceNets } from './mesh/surface-nets';
@@ -76,6 +78,10 @@ export interface LaneMeta {
   mirrored?: MirrorRecord;
   /** Views that contributed a range image (depth lane); `viewsUsed` lists them too. */
   depthViews?: ViewName[];
+  /** Optional user-entered ruler dimensions used during registration. */
+  knownDimensions?: KnownDimension[];
+  /** Optional per-view misfits reported by joint silhouette registration. */
+  residuals?: ViewResidual[];
 }
 
 /** @description The complete, serialisable result record. */
@@ -142,6 +148,16 @@ export interface ReconstructionReport {
    * contributing view, silhouettes first; this names which of them were measured in depth.
    */
   depthViews?: ViewName[];
+  /**
+   * Measurement reconciliation comparing requested/nominal drawing dimensions against actual exported
+   * mesh bounds and per-view residuals (BACKLOG B3 / CAD-07). Never claims manufacturing accuracy.
+   */
+  reconciliation: MeasurementReconciliation;
+  /**
+   * Measurement confidence, coverage, unseen views/details, and voxel quantization uncertainty
+   * (CAD-07). Explicitly states voxel spacing is not accuracy and makes no manufacturing claim.
+   */
+  confidence: MeasurementConfidence;
 }
 
 /** @description Everything a lane produces. */
@@ -197,8 +213,29 @@ export function finishFromGrid(grid: OccupancyGrid, sizeMm: Vec3, meta: LaneMeta
   const mesh = surfaceNets(grid, { smoothIterations });
   const validation = validateMesh(mesh);
   const bounds = solidBounds(grid) ?? { min: { x: 0, y: 0, z: 0 }, max: { x: 0, y: 0, z: 0 } };
+  const meshBoundsMm = mesh.vertices.length ? meshBounds(mesh) : bounds;
+  const reconciliation = buildReconciliation({
+    sizeMm,
+    boundsMm: meshBoundsMm,
+    sources: meta.sources,
+    voxelMm: grid.voxelMm,
+    knownDimensions: meta.knownDimensions,
+    residuals: meta.residuals,
+  });
+  const confidence = buildMeasurementConfidence({
+    lane: meta.lane,
+    viewsUsed: meta.viewsUsed,
+    depthViews: meta.depthViews,
+    sources: meta.sources,
+    voxelMm: grid.voxelMm,
+    smoothIterations,
+    reconciliation,
+    sealedBase: meta.sealedBase,
+    mirrored: Boolean(meta.mirrored),
+  });
   const projections = Object.fromEntries(VIEW_NAMES.map((v) => [v, projectGrid(grid, VIEW_FRAMES[v])])) as Record<ViewName, Mask>;
   const warnings = [...meta.warnings];
+  if (reconciliation.requiresReview) warnings.push(reconciliation.summary);
   if (meta.sealedBase) warnings.push('The underside was not scanned: the lowest layer was capped on the assertion that the object rests on a flat plane, so the base face is an assumption and not a measurement.');
   if (meta.mirrored) warnings.push(describeMirror(meta.mirrored));
   if (!validation.watertight) warnings.push(`Mesh is not watertight (${validation.openEdges} open edges); a slicer may refuse it.`);
@@ -207,12 +244,14 @@ export function finishFromGrid(grid: OccupancyGrid, sizeMm: Vec3, meta: LaneMeta
     lane: meta.lane, partName: options.partName ?? 'part', generatedAt: options.generatedAt ?? new Date().toISOString(),
     sizeMm, dimensionSources: meta.sources, voxelMm: grid.voxelMm, gridDims: { nx: grid.nx, ny: grid.ny, nz: grid.nz },
     solidVoxels, gridVolumeMm3: solidVolumeMm3(grid), meshVolumeMm3: meshVolume(mesh), surfaceAreaMm2: meshSurfaceArea(mesh),
-    boundsMm: mesh.vertices.length ? meshBounds(mesh) : bounds, triangleCount: mesh.triangles.length, vertexCount: mesh.vertices.length,
+    boundsMm: meshBoundsMm, triangleCount: mesh.triangles.length, vertexCount: mesh.vertices.length,
     validation, printable: validation.watertight && validation.consistentWinding && validation.outwardFacing && validation.degenerate === 0,
     printChecks, viewsUsed: meta.viewsUsed, warnings, limitations: [...LANE_LIMITATIONS[meta.lane]], method: meta.method,
     ...(meta.sealedBase === undefined ? {} : { sealedBase: meta.sealedBase }),
     ...(meta.mirrored === undefined ? {} : { mirrored: meta.mirrored }),
     ...(meta.depthViews === undefined ? {} : { depthViews: meta.depthViews }),
+    reconciliation,
+    confidence,
   };
   return { grid, mesh, report, projections };
 }
@@ -277,6 +316,7 @@ export function reconstructFromSilhouettes(silhouettes: ViewSilhouette[], known:
   const hull = carvePhotoHull(silhouettes, known, options);
   return finishFromGrid(hull.grid, hull.registration.sizeMm, {
     lane: 'silhouettes', viewsUsed: hull.viewsUsed, sources: hull.registration.sources, warnings: hull.registration.warnings, mirrored: hull.mirrored, method: hull.method,
+    knownDimensions: known, residuals: hull.registration.residuals,
   }, options);
 }
 
@@ -312,6 +352,7 @@ export function reconstructHullWithDepth(silhouettes: ViewSilhouette[], known: K
   const viewsUsed = [...new Set([...hull.viewsUsed, ...depthViews])];
   return finishFromGrid(hull.grid, hull.registration.sizeMm, {
     lane: 'depth', viewsUsed, depthViews, sources: hull.registration.sources, mirrored: hull.mirrored,
+    knownDimensions: known, residuals: hull.registration.residuals,
     warnings: [...hull.registration.warnings, ...carved.filter((c) => c.carved === 0).map((c) => `${c.view} depth map carved nothing; check its plane and scale.`)],
     method: `${hull.method}, depth-carved from ${maps.length} range image${maps.length === 1 ? '' : 's'} (${depthViews.join(', ')})`,
   }, options);
@@ -359,10 +400,13 @@ export interface Artifacts {
  */
 export function exportArtifacts(result: ReconstructionResult, drawingNumber: string): Artifacts {
   const { report } = result;
+  const orderedNotes = report.reconciliation.requiresReview
+    ? [...report.warnings, ...report.printChecks.failures, ...report.limitations]
+    : [...report.limitations, ...report.warnings, ...report.printChecks.failures];
   const drawing: DrawingInput = {
     partName: report.partName, drawingNumber, sizeMm: report.sizeMm, sources: report.dimensionSources, voxelMm: report.voxelMm,
     views: result.projections, method: report.method, volumeMm3: report.gridVolumeMm3, triangleCount: report.triangleCount,
-    printable: report.printable, generatedAt: report.generatedAt, notes: [...report.limitations, ...report.warnings, ...report.printChecks.failures],
+    printable: report.printable, generatedAt: report.generatedAt, notes: orderedNotes, reconciliation: report.reconciliation,
   };
   return { stl: toStlBinary(result.mesh), obj: toObj(result.mesh, report.partName), svg: renderEngineeringDrawing(drawing), report };
 }

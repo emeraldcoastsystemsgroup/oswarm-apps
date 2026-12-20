@@ -62,6 +62,7 @@ function makeRouter() {
   return {
     routes,
     get: add('GET'),
+    head: add('HEAD'),
     post: add('POST'),
     put: add('PUT'),
     patch: add('PATCH'),
@@ -150,7 +151,7 @@ test('segmentContacts filters by list, tag, consentState, channel, purpose, supp
   assert.equal(model.parseAudienceFilters({ suppressed: 'maybe' }).error, 'invalid_suppressed_filter');
 });
 
-test('route-table parity: marketing-routes preserves all 20 legacy routes and adds all 12 audience, 5 compliance/template, 7 double opt-in, 7 broadcast/unsubscribe/preference, 8 sequence, 6 launch/calendar, 3 P2 budget/reallocation, 3 P5 attribution/engagement, and 4 P4 SMS consent/quiet-hours routes', () => {
+test('route-table parity: marketing-routes preserves all 20 legacy routes and adds all 12 audience, 5 compliance/template, 7 double opt-in, 7 broadcast/unsubscribe/preference, 8 sequence, 6 launch/calendar, 3 P2 budget/reallocation, 5 P2 actuals, 5 P5 attribution/engagement/ROI, 6 P4 SMS consent/quiet-hours/inbound, 3 P1 email delivery-event, and 5 P6 paid ads routes', () => {
   const routesMod = loadCompiledModule('routes/marketing-routes.js');
   const router = routesMod.createMarketingRoutes({ pool: { query: async () => ({ rows: [], rowCount: 0 }) }, appPackageDir: pkgDir });
   const table = router.routes.map((r) => `${r.method} ${r.path}`);
@@ -223,13 +224,35 @@ test('route-table parity: marketing-routes preserves all 20 legacy routes and ad
     'POST /campaigns/:id/finance-project',
     'GET /campaigns/:id/budget-summary',
     'POST /campaigns/:id/reallocation-proposals',
+    'GET /campaigns/:id/actuals',
+    'POST /campaigns/:id/actuals',
+    'DELETE /campaigns/:id/actuals/by-tag/:transactionId',
+    'DELETE /campaigns/:id/actuals/:actualId',
+    'POST /campaigns/:id/actuals/sync-messaging',
     'GET /attribution/funnel',
+    'GET /attribution/roi',
+    'GET /attribution/roi.csv',
     'POST /attribution/conversions',
     'POST /deliveries/:deliveryId/event',
     'POST /audience/sms-opt-in',
     'POST /audience/sms/schedule',
     'GET /audience/sms/queue',
     'POST /audience/sms/keyword',
+    'POST /audience/sms/inbound',
+    'GET /audience/sms/inbound-events',
+    'POST /deliveries/email-webhook',
+    'GET /deliveries/email-events',
+    'POST /deliveries/email-events/simulate',
+    'GET /ads/summary',
+    'POST /ads/spend',
+    'POST /ads/proposals',
+    'POST /ads/proposals/:proposalId/decide',
+    'POST /ads/proposals/:proposalId/apply',
+    'GET /campaigns/portfolio-summary',
+    'HEAD /campaigns/export.csv',
+    'HEAD /campaigns/export.json',
+    'GET /campaigns/export.csv',
+    'GET /campaigns/export.json',
   ]);
 });
 

@@ -87,3 +87,55 @@ cases:
     isolation: { mode: disposable, cleanup: Retire the isolated database and all three disposable people. }
     limits: { timeoutMs: 135000, maxMemoryMb: 1536 }
     installation: never
+  - id: processing-phone-ux
+    name: Phone media query keeps queue select, inputs and buttons at 44px
+    purpose: Verify ui/index.html enforces 44px minimum height on select, input and button controls at <=640px.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/processing-phone-ux.test.cjs] }
+    expected:
+      - The <=640px media query sets min-height 44px on select, non-checkbox/radio inputs and buttons.
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: processing-phone-ux-browser
+    name: Queue controls meet 44px phone touch targets in Chromium
+    purpose: In Chromium at 412x915 (touch) and 1440x900 prove #filter, #refresh, #alert-title and File the alert button are at least 44px tall on phones with zero overflow.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/processing-phone-ux-browser.test.mjs] }
+    expected:
+      - At 412x915 #filter, #refresh, #alert-title and File the alert submit button are each at least 44px tall.
+      - Neither 412x915 nor 1440x900 overflows horizontally.
+    prerequisites: [runner:node-test, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never
+  - id: queue-export
+    name: Caller-scoped queue summary and formula-safe CSV/JSON/Markdown exports
+    purpose: Verify strict 403 caller-override refusal, allowlisted query pollution rejection (400), RFC-4180 formula-safe CSV, Markdown, and credential-free JSON exports, 401 unauthenticated fail-closed, exact GET/HEAD Content-Length parity, and Cache-Control/nosniff headers over GET/HEAD /api/intelligent-processing/queue/{,summary,export.csv,export.json,export.md}.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/queue-export.test.cjs] }
+    expected:
+      - Caller-identity override headers receive 403 with zero ticket port reads; unauthenticated callers receive 401; unknown or polluted query params receive 400.
+      - GET and HEAD requests match exact UTF-8 Content-Length, private, no-store, and nosniff headers; CSV formulas and credential fragments are neutralized cleanly.
+    prerequisites: [runner:node-test, dependency:express]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: queue-export-browser
+    name: Intelligent Processing pure-DOM queue search, Clear filters, Escape clear, and native CSV/JSON/MD export E2E at 1440x900 and 412x915
+    purpose: Drive real ui/index.html, ui/queue-model.js, ui/queue-export.js, and compiled routes/processing-queue.js in headless Chromium verifying zero innerHTML/URL.createObjectURL, skip-link, Escape search clear, filtered-empty Clear filters recovery, inert XSS/formula payloads, native GET/HEAD CSV, JSON & Markdown downloads, >= 44px controls, >= 16px mobile inputs, and zero horizontal overflow.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/queue-export-browser.test.cjs] }
+    expected:
+      - ui/index.html and ui/queue-export.js contain zero innerHTML or URL.createObjectURL; .skip-link targets <main id="processing-main" tabindex="-1">.
+      - Filtering synchronizes #ipExportCsv, #ipExportJson, and #ipExportMd native downloads with GET/HEAD Content-Length parity; Escape clears search and filtered-empty Clear filters restores rows and focus to #ipQueueSearch.
+      - Desktop 1440x900 and phone 412x915 render with zero overflow, >= 44px controls, >= 16px mobile inputs, inert XSS payload, and zero console/page errors.
+    prerequisites: [runner:node-test, dependency:express, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never

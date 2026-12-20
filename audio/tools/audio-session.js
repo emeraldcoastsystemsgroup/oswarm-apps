@@ -14,30 +14,141 @@ window.AudioSession = class AudioSession {
       } catch {}
     }
 
+    buildProjectRow(p) {
+      const tr = document.createElement('tr');
+      if (this.state.currentProject?.id === p.id) tr.className = 'active';
+      const bpm = p.master?.tempo || p.tempo || 120;
+      const tdTitle = document.createElement('td');
+      tdTitle.textContent = String(p.title || '');
+      const tdBpm = document.createElement('td');
+      tdBpm.className = 'num';
+      tdBpm.textContent = String(bpm);
+      const tdRev = document.createElement('td');
+      tdRev.className = 'num';
+      tdRev.textContent = String(p.revision || 1);
+      tr.append(tdTitle, tdBpm, tdRev);
+      tr.addEventListener('click', () => this.loadProjectById(p.id));
+      return tr;
+    }
+
     renderProjectsSelectorAndTable() {
       const sel = this.el('select-project-list');
       const tbody = this.el('projects-tbody');
+      const rawFilter = String(this.el('input-project-filter')?.value || '').trim();
+      const filterText = rawFilter.toLowerCase();
+      const catalogLink = this.el('link-export-sessions-json');
+      if (catalogLink) {
+        catalogLink.href = rawFilter
+          ? `/api/audio/editor/catalog/export.json?q=${encodeURIComponent(rawFilter)}`
+          : '/api/audio/editor/catalog/export.json';
+      }
       if (sel) {
-        sel.innerHTML = '<option value="">Unsaved Session</option>';
-        this.state.projects.forEach((p) => {
+        const blank = document.createElement('option');
+        blank.value = '';
+        blank.textContent = 'Unsaved Session';
+        const opts = [blank, ...this.state.projects.map((p) => {
           const opt = document.createElement('option');
           opt.value = p.id;
           opt.textContent = `${p.title} (Rev ${p.revision || 1})`;
           if (this.state.currentProject?.id === p.id) opt.selected = true;
-          sel.appendChild(opt);
-        });
+          return opt;
+        })];
+        sel.replaceChildren(...opts);
       }
       if (tbody) {
-        tbody.innerHTML = '';
-        this.state.projects.forEach((p) => {
-          const tr = document.createElement('tr');
-          if (this.state.currentProject?.id === p.id) tr.className = 'active';
-          const bpm = p.master?.tempo || p.tempo || 120;
-          tr.innerHTML = `<td>${p.title}</td><td class="num">${bpm}</td><td class="num">${p.revision || 1}</td>`;
-          tr.addEventListener('click', () => this.loadProjectById(p.id));
-          tbody.appendChild(tr);
-        });
+        const filtered = filterText
+          ? this.state.projects.filter((p) => String(p.title || '').toLowerCase().includes(filterText))
+          : this.state.projects;
+        const sumEl = this.el('session-catalog-summary');
+        if (sumEl) {
+          const total = this.state.projects.length;
+          sumEl.textContent = !total
+            ? 'No saved sessions'
+            : filterText ? `${filtered.length} of ${total} sessions` : `${total} ${total === 1 ? 'session' : 'sessions'}`;
+        }
+        tbody.replaceChildren(...filtered.map((p) => this.buildProjectRow(p)));
       }
+    }
+
+    syncExportLinks(projectId) {
+      const box = this.el('mixdown-history-box');
+      if (!box) return;
+      if (!projectId) { box.hidden = true; return; }
+      const enc = encodeURIComponent(projectId);
+      const sheet = this.el('link-export-mix-sheet');
+      const csv = this.el('link-export-mixdowns-csv');
+      const rep = this.el('link-export-session-json');
+      if (sheet) sheet.href = `/api/audio/editor/projects/${enc}/mix-sheet.csv`;
+      if (csv) csv.href = `/api/audio/editor/projects/${enc}/mixdowns.csv`;
+      if (rep) rep.href = `/api/audio/editor/projects/${enc}/report.json`;
+      box.hidden = false;
+    }
+
+    buildMixdownRow(m) {
+      const row = document.createElement('div');
+      row.className = 'mixdown-row';
+      row.setAttribute('role', 'listitem');
+      const meta = document.createElement('div');
+      meta.className = 'mixdown-meta';
+      const title = document.createElement('span');
+      title.className = 'mixdown-title';
+      const fmt = String(m.format || 'wav').toUpperCase();
+      const dur = Number.isFinite(Number(m.durationSeconds)) ? `${Number(m.durationSeconds).toFixed(1)}s` : '';
+      title.textContent = [fmt, dur].filter(Boolean).join(' · ');
+      const stats = document.createElement('span');
+      const lufs = Number.isFinite(Number(m.lufsIntegrated)) ? `${Number(m.lufsIntegrated).toFixed(1)} LUFS` : 'LUFS n/a';
+      const peak = Number.isFinite(Number(m.truePeakDb)) ? `${Number(m.truePeakDb).toFixed(1)} dBTP` : '';
+      stats.textContent = [lufs, peak].filter(Boolean).join(' · ');
+      meta.append(title, stats);
+      const dl = document.createElement('a');
+      dl.className = 'btn ghost';
+      dl.textContent = 'Download';
+      dl.href = `/api/audio/blobs/${encodeURIComponent(String(m.blobHash || ''))}?download=1`;
+      row.append(meta, dl);
+      return row;
+    }
+
+    renderMixdownHistory(mixdowns) {
+      const list = this.el('mixdown-history-list');
+      const badge = this.el('mixdown-count-badge');
+      const fmtSel = this.el('select-mixdown-format-filter');
+      if (fmtSel && !fmtSel.dataset.wired) {
+        fmtSel.dataset.wired = '1';
+        fmtSel.addEventListener('change', () => this.renderMixdownHistory(this.state.mixdowns || []));
+      }
+      const allItems = Array.isArray(mixdowns) ? mixdowns : [];
+      this.state.mixdowns = allItems;
+      const fmtFilter = String(fmtSel?.value || '').trim().toLowerCase();
+      const items = fmtFilter
+        ? allItems.filter((m) => String(m.format || 'wav').toLowerCase() === fmtFilter)
+        : allItems;
+      if (badge) {
+        badge.textContent = fmtFilter
+          ? `${items.length} of ${allItems.length} ${allItems.length === 1 ? 'render' : 'renders'}`
+          : `${allItems.length} ${allItems.length === 1 ? 'render' : 'renders'}`;
+      }
+      if (!list) return;
+      if (!items.length) {
+        const empty = document.createElement('p');
+        empty.className = 'mixdown-empty';
+        empty.textContent = allItems.length
+          ? `No ${fmtFilter.toUpperCase()} renders match this filter.`
+          : 'No rendered masters yet. Press Render & Download to create a mastered WAV or MP3.';
+        list.replaceChildren(empty);
+        return;
+      }
+      list.replaceChildren(...items.map((m) => this.buildMixdownRow(m)));
+    }
+
+    async refreshMixdownHistory(projectId) {
+      this.syncExportLinks(projectId);
+      if (!projectId) return;
+      try {
+        const res = await fetch(`/api/audio/editor/projects/${encodeURIComponent(projectId)}/mixdowns`);
+        if (!res.ok) return;
+        const data = await res.json();
+        this.renderMixdownHistory(data.mixdowns || []);
+      } catch {}
     }
 
     async loadProjectById(projectId) {
@@ -85,6 +196,7 @@ window.AudioSession = class AudioSession {
       this.syncChannelStripFromSelectedTrack();
       this.renderProjectsSelectorAndTable();
       this.emitSurfaceContext();
+      void this.refreshMixdownHistory(project.id);
     }
 
     async createNewProject({ preserveDraft = false } = {}) {

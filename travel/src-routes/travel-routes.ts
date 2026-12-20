@@ -30,6 +30,7 @@ import { runDuffelProviderOperation } from '@/app/routes/provider-operation-clie
 import { ensureTravelSchema, routeKeyFor, recordObservations, priceRead } from '@/app/routes/travel-farewatch';
 import * as travelHandoff from './travel-handoff';
 import * as duffelEgress from './duffel-egress';
+import { registerTravelExportRoutes } from './travel-export';
 
 const logger = createChildLogger({ module: 'travel-routes' });
 
@@ -84,7 +85,7 @@ async function duffelProviderOperation(pool: Pool, sub: string, args: string[]):
     ['duffel'],
     'fixed-server-operation',
   );
-  const run = (a: string[]): Promise<any> => runDuffelProviderOperation(creds.OSHAL_CRED_DUFFEL, a);
+  const run = (args: string[]): Promise<any> => runDuffelProviderOperation(creds.OSHAL_CRED_DUFFEL, args);
   if (runtimeRail === null || args[0] === 'status') {
     const st = await run(['status']);
     runtimeRail = !!st && st.mode === 'not_connected' ? 'handoff' : 'provider';
@@ -317,6 +318,7 @@ export function createTravelRoutes(ctx: AppContext): Router {
     const rows = (await pool.query(`SELECT * FROM travel_watches WHERE user_sub = $1 ORDER BY created_at DESC`, [sub])).rows;
     res.json({ items: rows });
   }));
+  registerTravelExportRoutes(router, pool, traveller);
 
   // ── Profile ────────────────────────────────────────────────────────────────
   router.get('/profile', traveller(async (_req, res, sub) => { res.json({ profile: await loadProfile(pool, sub) }); }));

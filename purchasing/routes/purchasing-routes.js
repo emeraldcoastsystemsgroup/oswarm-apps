@@ -51,20 +51,20 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.PURCHASING_NO_RAIL = void 0;
+exports.ORDER_NOTE = exports.PURCHASING_NO_RAIL = void 0;
 exports.walmartFallbackMetadata = walmartFallbackMetadata;
 exports.walmartCatalogAllowsActions = walmartCatalogAllowsActions;
 exports.enforceWalmartCatalogActionPolicy = enforceWalmartCatalogActionPolicy;
 exports.lookupCatalogProduct = lookupCatalogProduct;
 exports.ensurePurchasingSchema = ensurePurchasingSchema;
-exports.checkoutProposal = checkoutProposal;
 exports.walmartSearchUrl = walmartSearchUrl;
-exports.ORDER_NOTE = void 0;
+exports.checkoutProposal = checkoutProposal;
 exports.createPurchasingRoutes = createPurchasingRoutes;
 const express_1 = require("express");
 const path = __importStar(require("path"));
 const crypto_1 = require("crypto");
 const cart_totals_1 = require("./cart-totals");
+const shopping_export_1 = require("./shopping-export");
 const logger_1 = require("@/shared/logger");
 const database_1 = require("@/shared/services/database");
 const authz_1 = require("@/shared/middleware/authz");
@@ -80,11 +80,13 @@ const CONCIERGE_AGENT_ID = 'b0070000-0000-0000-0000-000000000001';
  * @returns 1 to 30 {title, quantity} entries, or null when any entry has no title or the count is out of range.
  */
 function freeTextItems(raw) {
-    if (!Array.isArray(raw) || raw.length < 1 || raw.length > 30) return null;
+    if (!Array.isArray(raw) || raw.length < 1 || raw.length > 30)
+        return null;
     const out = [];
     for (const entry of raw) {
         const title = String((entry && entry.title) || '').replace(/\s+/g, ' ').trim().slice(0, 300);
-        if (!title) return null;
+        if (!title)
+            return null;
         const q = Math.floor(Number(entry.quantity));
         out.push({ title, quantity: q >= 1 && q <= 99 ? q : 1 });
     }
@@ -836,26 +838,24 @@ function createPurchasingRoutes(ctx) {
         res.json({ profile: await loadProfile(pool, sub) });
     }));
     router.post('/profile', shopper(async (req, res, sub) => {
-      const b = req.body || {};
-      // An UPDATE keeps every field the body leaves out. A first save INSERTs with the NOT NULL columns filled here: an explicit
-      // NULL into a NOT NULL column is refused even when it has a DEFAULT, so 'set my monthly budget' failed with "SQL NOT NULL
-      // constraint failed" (dietary, brands) on every installation. No ON CONFLICT: one row per shopper, read by its key.
-      let r = await pool.query(`UPDATE shop_profile SET display_name=COALESCE($2, display_name), household_size=COALESCE($3, household_size),
-           dietary=COALESCE($4, dietary), brands_love=COALESCE($5, brands_love), brands_avoid=COALESCE($6, brands_avoid),
-           preferred_retailer=COALESCE($7, preferred_retailer), preferred_store=COALESCE($8, preferred_store),
-           budget_monthly=COALESCE($9, budget_monthly), notes=COALESCE($10, notes), onboarded=(COALESCE($11, false) OR onboarded), updated_at=NOW()
-         WHERE user_sub=$1 RETURNING *`,
-        [sub, b.displayName ?? null, b.householdSize ?? null, b.dietary ?? null, b.brandsLove ?? null, b.brandsAvoid ?? null,
-         b.preferredRetailer ?? null, b.preferredStore ?? null, b.budgetMonthly ?? null, b.notes ?? null, b.onboarded ?? null]);
-      if (!r.rowCount) {
-        r = await pool.query(`INSERT INTO shop_profile
-             (user_sub, display_name, household_size, dietary, brands_love, brands_avoid,
-              preferred_retailer, preferred_store, budget_monthly, notes, onboarded, updated_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW()) RETURNING *`,
-          [sub, b.displayName ?? null, b.householdSize ?? null, b.dietary ?? [], b.brandsLove ?? [], b.brandsAvoid ?? [],
-           b.preferredRetailer ?? 'walmart', b.preferredStore ?? null, b.budgetMonthly ?? null, b.notes ?? null, b.onboarded ?? false]);
-      }
-      res.json({ profile: r.rows[0] });
+        const b = req.body || {};
+        // An UPDATE keeps every field the body leaves out. A first save INSERTs with the NOT NULL columns filled here: an explicit
+        // NULL into a NOT NULL column is refused even when it has a DEFAULT, so 'set my monthly budget' failed with "SQL NOT NULL
+        // constraint failed" (dietary, brands) on every installation. No ON CONFLICT: one row per shopper, read by its key.
+        let r = await pool.query(`UPDATE shop_profile SET display_name=COALESCE($2, display_name), household_size=COALESCE($3, household_size),
+         dietary=COALESCE($4, dietary), brands_love=COALESCE($5, brands_love), brands_avoid=COALESCE($6, brands_avoid),
+         preferred_retailer=COALESCE($7, preferred_retailer), preferred_store=COALESCE($8, preferred_store),
+         budget_monthly=COALESCE($9, budget_monthly), notes=COALESCE($10, notes), onboarded=(COALESCE($11, false) OR onboarded), updated_at=NOW()
+       WHERE user_sub=$1 RETURNING *`, [sub, b.displayName ?? null, b.householdSize ?? null, b.dietary ?? null, b.brandsLove ?? null, b.brandsAvoid ?? null,
+            b.preferredRetailer ?? null, b.preferredStore ?? null, b.budgetMonthly ?? null, b.notes ?? null, b.onboarded ?? null]);
+        if (!r.rowCount) {
+            r = await pool.query(`INSERT INTO shop_profile
+           (user_sub, display_name, household_size, dietary, brands_love, brands_avoid,
+            preferred_retailer, preferred_store, budget_monthly, notes, onboarded, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW()) RETURNING *`, [sub, b.displayName ?? null, b.householdSize ?? null, b.dietary ?? [], b.brandsLove ?? [], b.brandsAvoid ?? [],
+                b.preferredRetailer ?? 'walmart', b.preferredStore ?? null, b.budgetMonthly ?? null, b.notes ?? null, b.onboarded ?? false]);
+        }
+        res.json({ profile: r.rows[0] });
     }));
     // The shopper's ONE open cart + items — what the assistant works on.
     // Shape: { listId, items, total } unchanged (other surfaces read it); totalCents is the exact
@@ -867,6 +867,7 @@ function createPurchasingRoutes(ctx) {
     router.get('/suggestions', shopper(async (_req, res, sub) => {
         res.json({ suggestions: await loadSuggestions(pool, sub) });
     }));
+    (0, shopping_export_1.registerShoppingExportRoutes)(router, pool, shopper, findDefaultList, loadProfile);
     // The shopper's most recent conversation + its messages — so the surface RESUMES
     // the session instead of starting over each time you switch views.
     router.get('/conversation', shopper(async (_req, res, sub) => {

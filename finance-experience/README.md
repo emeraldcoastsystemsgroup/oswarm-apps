@@ -20,14 +20,15 @@ So the entry lives here, with a catalog of its own that grants one thing: openin
 |---|---|
 | `oshal-app.yaml` | The manifest: the `experience` block (label Finance, entry `/api/finance-experience/app`), the `member` role template, the two routes. |
 | `authorization.yaml` | One permission, `app.open` (read), one role, `member`. |
-| `src-routes/experience.ts`, `routes/experience.js` | `GET /app` answers 302 to `/api/finance/app`. |
+| `src-routes/experience.ts`, `routes/experience.js` | `GET`/`HEAD /app` answers the script-free accessible hand-off page to `/api/finance/app`; `GET`/`HEAD /` answers read-only entry readiness JSON. |
 | `src-routes/package-smoke.ts`, `routes/package-smoke.js` | Install readiness: the package's name and version, for the service only. |
-| `tests/package-contract.test.cjs` | The contract described below. |
+| `tests/package-contract.test.cjs` | Manifest, role-closure, 256-entry catalog-cap, fail-closed auth, and kernel-bridge route contract checks. |
+| `tests/entry-browser.test.cjs` | Playwright Chromium desktop (`1440x900`) and phone (`412x915`) hand-off layout and navigation proof. |
 
 ## The member role
 
-Giving a person **Finance member** gives them this entry and Finance. Intelligent Trades, World Intelligence and Kalshi
-Edge are choices on the same role; each is given only when chosen. The Daily recap is not part of the role: it requires
+Giving a person **Finance member** gives them this entry and Finance. Intelligent Trades, World Intelligence, Kalshi
+Edge, and Business Ledger are choices on the same role; each is given only when chosen. The Daily recap is not part of the role: it requires
 Vids Studio, whose role a person is given separately.
 
 What a person may do inside each application stays with that application. This role never grants more than opening.

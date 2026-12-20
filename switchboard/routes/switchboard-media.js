@@ -22,48 +22,57 @@
  * @module switchboard-media
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.MAX_MEDIA_BYTES = exports.X_CHUNK_BYTES = exports.X_MEDIA_UPLOAD = void 0;
+exports.MAX_VIDEO_BYTES = exports.MAX_MEDIA_BYTES = exports.X_CHUNK_BYTES = exports.LINKEDIN_REGISTER_UPLOAD = exports.X_MEDIA_UPLOAD = void 0;
 exports.readMediaRef = readMediaRef;
 exports.uploadToX = uploadToX;
+exports.uploadToLinkedIn = uploadToLinkedIn;
 /** The X v2 media upload base on the X connector's API host. */
 exports.X_MEDIA_UPLOAD = 'https://api.twitter.com/2/media/upload';
+/** LinkedIn digitalmedia asset registration endpoint. */
+exports.LINKEDIN_REGISTER_UPLOAD = 'https://api.linkedin.com/v2/assets?action=registerUpload';
 /** Raw bytes per append: base64 (4/3) plus the JSON framing stays under the kernel egress's 1 MiB request limit. */
 exports.X_CHUNK_BYTES = 512 * 1024;
-/** X's limit for a Post image (tweet_image) and the most this package attaches. */
+/** X's limit for a Post image (tweet_image). */
 exports.MAX_MEDIA_BYTES = 5 * 1024 * 1024;
-/** The longest a publish waits for X to finish processing an upload. */
+/** Short video attachment ceiling for X and LinkedIn (15 MB, chunked under 1 MiB per append). */
+exports.MAX_VIDEO_BYTES = 15 * 1024 * 1024;
+/** The longest a publish waits for X to finish processing an image or video upload. */
 const PROCESSING_WAIT_MS = 20_000;
-/** The image types X attaches to a Post, with the media category each uploads under. */
+const VIDEO_PROCESSING_WAIT_MS = 60_000;
+/** The image and video types Switchboard attaches to a Post, with X's media category. */
 const MEDIA_TYPES = {
-    'image/png': 'tweet_image',
-    'image/jpeg': 'tweet_image',
-    'image/webp': 'tweet_image',
-    'image/gif': 'tweet_gif',
+    'image/png': { category: 'tweet_image', kind: 'image' },
+    'image/jpeg': { category: 'tweet_image', kind: 'image' },
+    'image/webp': { category: 'tweet_image', kind: 'image' },
+    'image/gif': { category: 'tweet_gif', kind: 'image' },
+    'video/mp4': { category: 'tweet_video', kind: 'video' },
 };
 /**
- * @description Read a post's attached image from its mediaRef. Only an image data URL this package can attach is
- * accepted; anything else is refused in words so a post never goes out without the image the person attached.
- * @param ref - The mediaRef (a `data:image/…;base64,…` URL).
- * @returns The image, or a refusal.
+ * @description Read a post's attached image or short MP4 video from its mediaRef. Only supported image/video data URLs
+ * are accepted; anything else is refused in words so a post never goes out without the media the person attached.
+ * @param ref - The mediaRef (a `data:image/…;base64,…` or `data:video/mp4;base64,…` URL).
+ * @returns The decoded media, or a refusal.
  */
 function readMediaRef(ref) {
     const raw = typeof ref === 'string' ? ref.trim() : '';
-    const match = /^data:(image\/[a-z]+);base64,([A-Za-z0-9+/=\r\n]+)$/.exec(raw);
+    const match = /^data:((?:image|video)\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=\r\n]+)$/.exec(raw);
     if (!match) {
-        return { ok: false, code: 400, error: 'media_unreadable', message: 'The attached image could not be read. Attach the image again, or remove it, then publish. Nothing was posted.' };
+        return { ok: false, code: 400, error: 'media_unreadable', message: 'The attached media could not be read. Attach the file again, or remove it, then publish. Nothing was posted.' };
     }
     const mime = match[1].toLowerCase();
-    const category = MEDIA_TYPES[mime];
-    if (!category) {
-        return { ok: false, code: 400, error: 'media_type_unsupported', message: `X attaches PNG, JPEG, GIF or WEBP images; this one is ${mime}. Nothing was posted.` };
+    const spec = MEDIA_TYPES[mime];
+    if (!spec) {
+        return { ok: false, code: 400, error: 'media_type_unsupported', message: `Switchboard attaches PNG, JPEG, GIF, WEBP images or MP4 videos; this one is ${mime}. Nothing was posted.` };
     }
     const bytes = Buffer.from(match[2].replace(/[\r\n]/g, ''), 'base64');
     if (!bytes.length)
-        return { ok: false, code: 400, error: 'media_unreadable', message: 'The attached image is empty. Attach the image again, then publish. Nothing was posted.' };
-    if (bytes.length > exports.MAX_MEDIA_BYTES) {
-        return { ok: false, code: 413, error: 'media_too_large', message: `The attached image is ${(bytes.length / 1048576).toFixed(1)} MB; X takes images up to 5 MB. Nothing was posted.` };
+        return { ok: false, code: 400, error: 'media_unreadable', message: 'The attached media is empty. Attach the file again, then publish. Nothing was posted.' };
+    const limit = spec.kind === 'video' ? exports.MAX_VIDEO_BYTES : exports.MAX_MEDIA_BYTES;
+    if (bytes.length > limit) {
+        const label = spec.kind === 'video' ? 'videos up to 15 MB' : 'images up to 5 MB';
+        return { ok: false, code: 413, error: 'media_too_large', message: `The attached ${spec.kind} is ${(bytes.length / 1048576).toFixed(1)} MB; Switchboard takes ${label}. Nothing was posted.` };
     }
-    return { mime, category, bytes };
+    return { mime, kind: spec.kind, category: spec.category, bytes };
 }
 /** Read a JSON answer, or {} when X sent none. */
 async function answer(r) {
@@ -84,13 +93,13 @@ function processing(body) {
     return info?.state ? { state: String(info.state), after: Number(info.check_after_secs) || 1 } : null;
 }
 /** Wait while X processes the upload; answers a refusal when it fails or does not finish in time. */
-async function awaitProcessing(xfetch, id, first, sleep) {
+async function awaitProcessing(xfetch, id, first, maxWaitMs, sleep) {
     let info = first;
     let waited = 0;
     while (info && (info.state === 'pending' || info.state === 'in_progress')) {
         const pause = Math.min(info.after, 5) * 1000;
-        if (waited + pause > PROCESSING_WAIT_MS) {
-            return { ok: false, code: 504, error: 'media_processing_timeout', message: 'X was still processing the image after 20 seconds. Publish again in a minute. Nothing was posted.' };
+        if (waited + pause > maxWaitMs) {
+            return { ok: false, code: 504, error: 'media_processing_timeout', message: `X was still processing the media after ${Math.round(maxWaitMs / 1000)} seconds. Publish again in a minute. Nothing was posted.` };
         }
         await sleep(pause);
         waited += pause;
@@ -101,7 +110,7 @@ async function awaitProcessing(xfetch, id, first, sleep) {
         info = processing(body);
     }
     if (info && info.state === 'failed') {
-        return { ok: false, code: 502, error: 'media_processing_failed', message: 'X could not process the image. Try another image. Nothing was posted.' };
+        return { ok: false, code: 502, error: 'media_processing_failed', message: 'X could not process the media. Try another file. Nothing was posted.' };
     }
     return null;
 }
@@ -135,8 +144,71 @@ async function uploadToX(xfetch, media, sleep = (ms) => new Promise((resolve) =>
     const finished = await answer(fin);
     if (fin.status < 200 || fin.status >= 300)
         return uploadRefused('finalize', fin.status, finished);
-    const stalled = await awaitProcessing(xfetch, id, processing(finished), sleep);
+    const waitBudget = media.kind === 'video' ? VIDEO_PROCESSING_WAIT_MS : PROCESSING_WAIT_MS;
+    const stalled = await awaitProcessing(xfetch, id, processing(finished), waitBudget, sleep);
     if (stalled)
         return stalled;
     return { ok: true, mediaId: id };
+}
+function linkedInUploadRefused(step, status, detail) {
+    if (status === 401 || status === 403) {
+        return {
+            ok: false, code: 403, error: 'linkedin_media_not_allowed',
+            message: `LinkedIn refused the media ${step} (HTTP ${status}): reconnect LinkedIn in Connections so it may upload media. Nothing was posted.`,
+        };
+    }
+    return {
+        ok: false, code: 502, error: 'media_upload_failed',
+        message: `LinkedIn did not accept the media (${step}, HTTP ${status}${detail ? `: ${detail.slice(0, 160)}` : ''}). Nothing was posted.`,
+    };
+}
+/**
+ * @description Register a LinkedIn digitalmedia asset (feedshare-image or feedshare-video) and upload the binary bytes
+ * to the returned uploadUrl. Refusals stop before posting anything.
+ */
+async function uploadToLinkedIn(liFetch, authorUrn, media) {
+    const recipe = media.kind === 'video' ? 'urn:li:digitalmediaRecipe:feedshare-video' : 'urn:li:digitalmediaRecipe:feedshare-image';
+    const regRes = await liFetch(exports.LINKEDIN_REGISTER_UPLOAD, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Restli-Protocol-Version': '2.0.0' },
+        body: JSON.stringify({
+            registerUploadRequest: {
+                recipes: [recipe],
+                owner: authorUrn,
+                serviceRelationships: [{ relationshipType: 'OWNER', identifier: 'urn:li:userGeneratedContent' }],
+            },
+        }),
+    });
+    const regBody = await answer(regRes);
+    if (regRes.status < 200 || regRes.status >= 300) {
+        return linkedInUploadRefused('registration', regRes.status, typeof regBody.message === 'string' ? regBody.message : undefined);
+    }
+    const value = (regBody.value ?? {});
+    const assetUrn = typeof value.asset === 'string' ? value.asset : '';
+    const mech = (value.uploadMechanism ?? {});
+    const uploadUrl = typeof mech['com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest']?.uploadUrl === 'string'
+        ? String(mech['com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest'].uploadUrl)
+        : '';
+    if (!/^urn:li:digitalmediaAsset:[A-Za-z0-9:_-]+$/.test(assetUrn)) {
+        return linkedInUploadRefused('registration', 502, 'missing valid digitalmediaAsset URN');
+    }
+    let parsedUrl;
+    try {
+        parsedUrl = new URL(uploadUrl);
+    }
+    catch {
+        return linkedInUploadRefused('registration', 502, 'invalid uploadUrl');
+    }
+    if (parsedUrl.protocol !== 'https:')
+        return linkedInUploadRefused('registration', 502, 'uploadUrl must be HTTPS');
+    const rawBuf = media.bytes.buffer.slice(media.bytes.byteOffset, media.bytes.byteOffset + media.bytes.byteLength);
+    const putRes = await liFetch(parsedUrl.toString(), {
+        method: 'PUT',
+        headers: { 'Content-Type': media.mime },
+        body: rawBuf,
+    });
+    if (putRes.status < 200 || putRes.status >= 300) {
+        return linkedInUploadRefused('upload', putRes.status);
+    }
+    return { ok: true, assetUrn, mediaCategory: media.kind === 'video' ? 'VIDEO' : 'IMAGE' };
 }

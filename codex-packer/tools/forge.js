@@ -8,6 +8,7 @@ const model = window.OshalBotForgeModel;
 const state = {
   agents: [],
   definitions: [],
+  blueprints: [],
   activeId: null,
   activeVersion: null,
   pendingPreview: null,
@@ -61,7 +62,7 @@ function readSpecFromForm() {
 function renderAgentsSelect() {
   const select = el('worker-bot');
   const previous = select.value;
-  select.innerHTML = '';
+  select.replaceChildren();
   if (!state.agents.length) {
     const opt = document.createElement('option');
     opt.value = '';
@@ -81,35 +82,179 @@ function renderAgentsSelect() {
   if (preferred) select.value = preferred.name;
 }
 
+function syncBlueprintExportLinks() {
+  const suite = el('blueprint-suite-filter')?.value || 'all';
+  const approval = el('blueprint-approval-filter')?.value || 'all';
+  const q = (el('blueprint-search')?.value || '').trim();
+  const params = new URLSearchParams();
+  if (suite !== 'all') params.set('suite', suite);
+  if (approval !== 'all') params.set('approval', approval);
+  if (q) params.set('q', q);
+  const qs = params.toString() ? `?${params.toString()}` : '';
+  const csv = el('blueprints-export-csv');
+  const json = el('blueprints-export-json');
+  const md = el('blueprints-export-md');
+  if (csv) csv.setAttribute('href', `/api/codex-packer/blueprints/export.csv${qs}`);
+  if (json) json.setAttribute('href', `/api/codex-packer/blueprints/export.json${qs}`);
+  if (md) md.setAttribute('href', `/api/codex-packer/blueprints/export.md${qs}`);
+}
+
+function renderApprovalChips() {
+  const host = el('blueprint-approval-chips');
+  if (!host) return;
+  const current = el('blueprint-approval-filter')?.value || 'all';
+  const reqCount = state.blueprints.filter((b) => b.requireApproval).length;
+  const defs = [
+    ['all', `All (${state.blueprints.length})`],
+    ['required', `Approval gate (${reqCount})`],
+    ['direct', `Direct (${state.blueprints.length - reqCount})`],
+  ];
+  host.replaceChildren();
+  for (const [val, label] of defs) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'forge-chip';
+    btn.dataset.approval = val;
+    btn.setAttribute('aria-pressed', current === val ? 'true' : 'false');
+    btn.textContent = label;
+    btn.addEventListener('click', () => {
+      const sel = el('blueprint-approval-filter');
+      if (sel) sel.value = val;
+      renderBlueprintsList();
+    });
+    host.appendChild(btn);
+  }
+}
+
+function loadBlueprintIntoForm(bp) {
+  state.activeId = null;
+  state.activeVersion = null;
+  state.pendingPreview = null;
+  el('bot-name').value = bp.name || '';
+  el('bot-suite').value = bp.suite || 'ai-productivity';
+  el('bot-task').value = bp.task || '';
+  el('bot-io').value = bp.ioContract || '';
+  el('bot-guardrails').value = bp.guardrails || '';
+  el('require-approval').checked = Boolean(bp.requireApproval);
+  el('publication-receipt').hidden = true;
+  el('draft-status-pill').textContent = `Blueprint: ${bp.name}`;
+  showError('');
+  el('bot-name').focus();
+}
+
+function buildBlueprintRow(bp) {
+  const li = document.createElement('li');
+  li.className = 'forge-draft-row';
+  const info = document.createElement('div');
+  const title = document.createElement('strong');
+  title.textContent = bp.name;
+  const badge = document.createElement('span');
+  badge.className = bp.requireApproval ? 'forge-badge forge-badge-live' : 'forge-badge';
+  badge.textContent = bp.requireApproval ? 'Approval gate' : 'Direct';
+  info.append(title, document.createTextNode(' '), badge);
+  const loadBtn = document.createElement('button');
+  loadBtn.type = 'button';
+  loadBtn.className = 'forge-btn';
+  loadBtn.textContent = 'Load';
+  loadBtn.addEventListener('click', () => loadBlueprintIntoForm(bp));
+  li.append(info, loadBtn);
+  return li;
+}
+
+function renderBlueprintsList() {
+  const card = el('blueprints-card');
+  const list = el('blueprint-list');
+  const summary = el('blueprint-summary');
+  const exportsBar = el('blueprint-export-actions');
+  if (!list) return;
+  syncBlueprintExportLinks();
+  list.replaceChildren();
+  const hasAny = state.blueprints.length > 0;
+  if (card) card.hidden = !hasAny;
+  if (exportsBar) exportsBar.hidden = !hasAny;
+  if (!hasAny) {
+    if (summary) summary.hidden = true;
+    return;
+  }
+  renderApprovalChips();
+  const suite = el('blueprint-suite-filter')?.value || 'all';
+  const approval = el('blueprint-approval-filter')?.value || 'all';
+  const needle = (el('blueprint-search')?.value || '').trim().toLowerCase();
+  const matched = state.blueprints.filter((b) => {
+    if (suite !== 'all' && b.suite !== suite) return false;
+    if (approval === 'required' && !b.requireApproval) return false;
+    if (approval === 'direct' && b.requireApproval) return false;
+    if (!needle) return true;
+    return [b.id, b.name, b.suite, b.task, b.ioContract, b.guardrails].join(' ').toLowerCase().includes(needle);
+  });
+  if (summary) {
+    summary.textContent = `Showing ${matched.length} of ${state.blueprints.length} blueprints`;
+    summary.hidden = false;
+  }
+  if (!matched.length) {
+    const li = document.createElement('li');
+    li.className = 'forge-hint';
+    li.textContent = 'No starter blueprints match this filter.';
+    list.appendChild(li);
+    return;
+  }
+  for (const bp of matched) list.appendChild(buildBlueprintRow(bp));
+}
+
+function buildDefinitionRow(def) {
+  const li = document.createElement('li');
+  li.className = 'forge-draft-row';
+  const info = document.createElement('div');
+  const title = document.createElement('strong');
+  title.textContent = def.name || 'Untitled bot';
+  const badge = document.createElement('span');
+  const published = Boolean(def.publication && def.publication.published);
+  badge.className = published ? 'forge-badge forge-badge-live' : 'forge-badge';
+  badge.textContent = published ? `Live (${def.publication.package})` : `Draft v${def.version || 1}`;
+  info.append(title, document.createTextNode(' '), badge);
+  const loadBtn = document.createElement('button');
+  loadBtn.type = 'button';
+  loadBtn.className = 'forge-btn';
+  loadBtn.textContent = 'Select';
+  loadBtn.addEventListener('click', () => loadDefinitionIntoForm(def.id));
+  li.append(info, loadBtn);
+  return li;
+}
+
 function renderDefinitionsList() {
   const list = el('authored-list');
   const empty = el('authored-empty');
-  list.innerHTML = '';
+  const tools = el('authored-tools');
+  const summary = el('authored-summary');
+  list.replaceChildren();
   if (!state.definitions.length) {
+    if (tools) tools.hidden = true;
+    if (summary) summary.hidden = true;
+    empty.textContent = 'No caller-scoped bots drafted yet.';
+    empty.hidden = false;
+    return;
+  }
+  if (tools) tools.hidden = false;
+  const q = (el('authored-search')?.value || '').trim().toLowerCase();
+  const statusFilter = el('authored-status-filter')?.value || 'all';
+  const filtered = state.definitions.filter((def) => {
+    const published = Boolean(def.publication && def.publication.published);
+    if (statusFilter === 'live' && !published) return false;
+    if (statusFilter === 'draft' && published) return false;
+    if (!q) return true;
+    return [def.name || '', def.description || '', def.publication?.package || ''].join(' ').toLowerCase().includes(q);
+  });
+  if (summary) {
+    summary.textContent = `Showing ${filtered.length} of ${state.definitions.length} ${state.definitions.length === 1 ? 'bot' : 'bots'}`;
+    summary.hidden = false;
+  }
+  if (!filtered.length) {
+    empty.textContent = 'No authored bots match this filter.';
     empty.hidden = false;
     return;
   }
   empty.hidden = true;
-  for (const def of state.definitions) {
-    const li = document.createElement('li');
-    li.className = 'forge-draft-row';
-    const info = document.createElement('div');
-    const title = document.createElement('strong');
-    title.textContent = def.name || 'Untitled bot';
-    const badge = document.createElement('span');
-    const published = Boolean(def.publication && def.publication.published);
-    badge.className = published ? 'forge-badge forge-badge-live' : 'forge-badge';
-    badge.textContent = published ? `Live (${def.publication.package})` : `Draft v${def.version || 1}`;
-    info.append(title, document.createTextNode(' '), badge);
-
-    const loadBtn = document.createElement('button');
-    loadBtn.type = 'button';
-    loadBtn.className = 'forge-btn';
-    loadBtn.textContent = 'Select';
-    loadBtn.addEventListener('click', () => loadDefinitionIntoForm(def.id));
-    li.append(info, loadBtn);
-    list.appendChild(li);
-  }
+  for (const def of filtered) list.appendChild(buildDefinitionRow(def));
 }
 
 async function loadDefinitionIntoForm(id) {
@@ -135,9 +280,10 @@ async function loadDefinitionIntoForm(id) {
 }
 
 async function refreshWorkspace() {
-  const [agentsRes, defsRes] = await Promise.all([
+  const [agentsRes, defsRes, bpRes] = await Promise.all([
     apiJson('/api/agents'),
     apiJson('/api/workflow-studio/definitions'),
+    apiJson('/api/codex-packer/blueprints/summary'),
   ]);
   if (agentsRes.ok && Array.isArray(agentsRes.data?.agents)) {
     state.agents = agentsRes.data.agents
@@ -149,6 +295,12 @@ async function refreshWorkspace() {
     state.definitions = defsRes.data.definitions;
   }
   renderDefinitionsList();
+  if (bpRes.ok && Array.isArray(bpRes.data?.blueprints)) {
+    state.blueprints = bpRes.data.blueprints;
+  } else {
+    state.blueprints = [];
+  }
+  renderBlueprintsList();
 }
 
 async function saveAndCompileDraft(spec) {
@@ -186,7 +338,7 @@ function renderPermissionModal(previewInfo) {
 
   const fillList = (id, items) => {
     const ul = el(id);
-    ul.innerHTML = '';
+    ul.replaceChildren();
     for (const line of items) {
       const li = document.createElement('li');
       li.textContent = line;
@@ -256,13 +408,13 @@ async function handleConfirmInject() {
       return;
     }
     const pub = pubRes.data.publication;
+    await refreshWorkspace();
     el('receipt-package').textContent = pub.package;
     el('receipt-ticket-type').textContent = pub.ticketType;
     el('receipt-version').textContent = `v${pub.version}`;
     el('receipt-mode').textContent = pub.executionMode || 'supported-sequential';
-    el('publication-receipt').hidden = false;
     el('draft-status-pill').textContent = `Live: ${pub.package}`;
-    await refreshWorkspace();
+    el('publication-receipt').hidden = false;
   } catch {
     el('permission-preview-modal').hidden = true;
     showError('Network error while publishing caller-scoped package.');
@@ -307,6 +459,11 @@ function wireEvents() {
   });
   el('new-draft-btn').addEventListener('click', resetDraftForm);
   el('import-yaml-btn').addEventListener('click', importDraftYaml);
+  el('blueprint-search')?.addEventListener('input', renderBlueprintsList);
+  el('blueprint-suite-filter')?.addEventListener('change', renderBlueprintsList);
+  el('blueprint-approval-filter')?.addEventListener('change', renderBlueprintsList);
+  el('authored-search')?.addEventListener('input', renderDefinitionsList);
+  el('authored-status-filter')?.addEventListener('change', renderDefinitionsList);
 }
 
 wireEvents();

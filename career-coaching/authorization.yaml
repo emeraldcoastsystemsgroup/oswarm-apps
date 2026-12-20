@@ -37,9 +37,13 @@ bindings:
     - { id: card-publish, method: POST, path: /card, allOf: [coaching.card.change] }
     - { id: card-off, method: DELETE, path: /card, allOf: [coaching.card.change] }
     - { id: shares-read, method: GET, path: /shares, allOf: [coaching.share.read] }
+    - { id: shares-export-csv, method: GET, path: /shares/export.csv, allOf: [coaching.share.read] }
+    - { id: shares-export-csv-head, method: HEAD, path: /shares/export.csv, allOf: [coaching.share.read] }
     - { id: preview, method: POST, path: /previews, allOf: [coaching.share.change] }
     - { id: preview-prepare, method: POST, path: /previews/:previewId/prepare, allOf: [coaching.share.change, coaching.share.confirm] }
     - { id: preview-activate, method: POST, path: /previews/:previewId/activate, allOf: [coaching.share.change, coaching.share.confirm] }
     - { id: share-revoke, method: POST, path: /shares/:linkId/revoke, allOf: [coaching.share.change] }
     - { id: shared-read, method: GET, path: /shared-with-me, allOf: [coaching.summary.read] }
+    - { id: shared-export-csv, method: GET, path: /shared-with-me/export.csv, allOf: [coaching.summary.read] }
+    - { id: shared-export-csv-head, method: HEAD, path: /shared-with-me/export.csv, allOf: [coaching.summary.read] }
     - { id: shared-stop, method: POST, path: /shared-with-me/:linkId/stop, allOf: [coaching.card.change] }

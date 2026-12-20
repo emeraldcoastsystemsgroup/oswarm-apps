@@ -690,6 +690,304 @@ cases:
     limits:
       timeoutMs: 120000
     installation: never
+  - id: marketing-actuals-p2
+    name: "P2 campaign actuals (manual, tagged transaction, messaging usage) unit and handler proof"
+    purpose: "Exercise compiled routes/marketing-actuals-model.js, routes/marketing-actuals.js, and routes/marketing-budget.js with synthetic in-memory storage: validate mandatory evidence on manual actuals, idempotent Plaid transaction tagging and clean untag removal by transactionId, deterministic email/SMS usage cost sync from delivered ledger rows without inventing spend on zero deliveries, two-owner 404 isolation, and budget-summary rollup parity."
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/marketing-actuals-p2.test.mjs
+    expected:
+      - "Manual actuals refuse 400 actual_evidence_required without a note/reference/evidence; Plaid tags require transactionId and re-tagging updates idempotently."
+      - "Messaging usage sync computes exact integer cents from delivered email and sent SMS rows (ignoring skipped/held rows and zero-delivery channels) with full sample-ID evidence."
+      - "DELETE /campaigns/:id/actuals/by-tag/:transactionId removes the tagged actual cleanly and drops totalActualCents; foreign owners receive 404."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: All fixture records are synthetic in-memory objects; nothing is written to disk.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: marketing-actuals-browser
+    name: "P2 Spend Actuals expanded campaign card desktop and phone browser contract"
+    purpose: "Run headless Playwright Chromium at 1440x900 desktop and 412x915 phone against tools/marketing-engine.html over a stateful mock API: expand a campaign, record a manual actual, tag a Plaid transaction, sync email & SMS usage from the delivery ledger, click Untag to remove the tagged transaction actual, and assert exact integer-cent totals, >= 44px phone controls, zero dialogs, zero errors, and zero horizontal overflow."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/marketing-actuals-browser.test.mjs
+    expected:
+      - "Manual entry ($45.50), Plaid tag ($29.00), and email/SMS usage sync ($1.29) accumulate to $75.79 across four evidence-backed rows."
+      - "Clicking Untag on the tagged Plaid transaction removes the row and updates total spend to $46.79 without browser alert or confirm dialogs."
+      - "Both 1440x900 desktop and 412x915 phone layouts keep zero page errors, zero horizontal overflow, and >= 44px phone tap targets."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: marketing-sms-inbound
+    name: "P4 inbound SMS STOP/HELP/START compliance, Twilio signature verification, and TwiML proof"
+    purpose: "Exercise compiled routes/marketing-sms-model.js and routes/marketing-sms.js with synthetic storage: verify constant-time Twilio X-Twilio-Signature HMAC-SHA1 verification (accepting valid signatures and refusing forged/tampered/missing-token requests 401 with zero DB writes), XML-escaped TwiML reply generation, STOP suppression + held-queue cancellation, HELP support replies, START suppression clearance + re-opt-in consent without arming outbound channels, inbound audit counts, and two-owner isolation."
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/marketing-sms-inbound.test.mjs
+    expected:
+      - "Forged or tampered Twilio signatures refuse 401 invalid_twilio_signature with zero suppression or audit rows written."
+      - "Signed STOP suppresses phone_hash, revokes SMS consent, cancels held quiet-hours queue items, and returns valid TwiML; HELP replies without altering suppression."
+      - "Signed START/UNSTOP/YES clears SMS suppression, records re-opt-in consent evidence without arming outbound channels, and logs to owner-scoped inbound events (foreign owners see 0)."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: All fixture records are synthetic in-memory objects; nothing is written to disk.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: marketing-sms-inbound-browser
+    name: "P4 inbound SMS STOP/HELP/START compliance & audit log browser contract"
+    purpose: "Run headless Playwright Chromium at 1440x900 desktop and 412x915 phone against tools/marketing-engine.html over a stateful mock API: open Compliance, test STOP, HELP, and START keywords, verify TwiML preview and live Inbound SMS Compliance Log counts/table, with zero dialogs, zero page errors, and zero horizontal overflow."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/marketing-sms-inbound-browser.test.mjs
+    expected:
+      - "STOP, HELP, and START each display their compliance status badge, valid XML TwiML reply, and increment STOP 1 / HELP 1 / START 1 in #smsInboundLog."
+      - "Desktop 1440x900 and phone 412x915 layouts render cleanly with zero dialogs, zero page errors, and zero horizontal overflow."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: marketing-roi-p5
+    name: "P5 channel ROI, multi-touch attribution, and formula-safe CSV export"
+    purpose: "Exercise compiled marketing-roi-model and marketing-attribution routes: integer-cent ROAS/CAC/net math, first-touch vs last-touch multi-conversion attribution split, date-window filtering, honest NO DATA on zero spend or conversions, RFC-4180 CSV formula-injection neutralization, and GET /attribution/roi + GET /attribution/roi.csv auth, date validation, and two-owner isolation."
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/marketing-roi-p5.test.mjs
+    expected:
+      - "buildChannelRoiBreakdown computes exact integer-cent spend/revenue/net/ROAS/CAC, distinguishes first-touch vs last-touch campaign revenue across multi-conversion contacts, filters by date window, and reports NO DATA when spend or conversions are absent."
+      - "renderAttributionRoiCsv neutralizes spreadsheet formula prefixes (=, +, -, @) and escapes RFC-4180 quotes."
+      - "GET /attribution/roi and GET /attribution/roi.csv require session auth (401), reject malformed or inverted date windows (400), and isolate foreign owners."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: All fixture records are synthetic in-memory objects; nothing is written to disk.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: marketing-roi-browser
+    name: "P5 Channel ROI, multi-touch breakdown & CSV export browser contract"
+    purpose: "Run headless Playwright Chromium at 1440x900 desktop and 412x915 phone against tools/marketing-engine.html over a stateful mock API: open Scorecard, verify Channel ROI & Multi-Touch tables and Spend/Revenue/ROAS/CAC badges, apply a date window filter, verify authenticated CSV download href and Copy CSV preview, with zero dialogs, zero page errors, and zero horizontal overflow."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/marketing-roi-browser.test.mjs
+    expected:
+      - "Desktop 1440x900 and phone 412x915 Scorecard views display Spend, Revenue, ROAS, CAC, and first-touch vs last-touch tables with zero overflow and zero page errors."
+      - "Applying a date window updates ROI badges and the authenticated /api/marketing/attribution/roi.csv link; Copy CSV populates the formula-safe CSV preview without browser dialogs."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: marketing-email-events
+    name: "P1 signed Resend/Svix email delivery events, auto-suppression, and idempotency"
+    purpose: "Exercise compiled marketing-email-events-model and marketing-email-events routes: constant-time Svix v1 HMAC-SHA256 signature verification and replay-window enforcement, 401 zero-write refusal on forged signatures, hard bounce and complaint auto-suppression with consent revocation, soft bounce non-suppression, delivered and clicked delivery ledger updates, duplicate provider_event_id idempotency, and two-owner isolation."
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/marketing-email-events.test.mjs
+    expected:
+      - "Forged or expired Svix signatures return 401 invalid_webhook_signature with zero DB writes."
+      - "Signed hard bounce and spam complaint events suppress the recipient, revoke email consent, update the delivery row, and deduplicate replays by provider_event_id."
+      - "Soft bounces log without suppressing, delivered/clicked update the delivery row, and foreign owners see zero events."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: All fixture records are synthetic in-memory objects; nothing is written to disk.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: marketing-email-events-browser
+    name: "P1 Email Delivery Events card Compliance browser contract"
+    purpose: "Run headless Playwright Chromium at 1440x900 desktop and 412x915 phone against tools/marketing-engine.html over a stateful mock API: open Compliance, record hard bounce, spam complaint, and delivered events, and verify counters, audit table, zero browser dialogs, zero page errors, and zero horizontal overflow."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/marketing-email-events-browser.test.mjs
+    expected:
+      - "Hard bounce and complaint each increment Suppressed and record rows in #emailEvtTable; delivered increments Delivered without suppressing."
+      - "Desktop 1440x900 and phone 412x915 layouts render cleanly with zero dialogs, zero page errors, and zero horizontal overflow."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: marketing-ads-p6
+    name: "P6 paid ads spend actuals & approval-gated budget proposals"
+    purpose: "Exercise compiled marketing-ads-model and marketing-ads routes: platform/amount/cycle normalization, idempotent daily spend mirroring into oshal_marketing_campaign_actuals, strict 409 zero-write refusal when applying unapproved or rejected proposals, 428 confirmation gate, deterministic SHA-256 write-intent receipts across three monthly reallocation cycles, two-owner 404 isolation, and migration 015 FORCE RLS assertions."
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/marketing-ads-p6.test.mjs
+    expected:
+      - "POST /ads/spend upserts daily ad spend idempotently and mirrors exact integer-cent spend into oshal_marketing_campaign_actuals with source='ads' and deterministic platform reference_id."
+      - "POST /ads/proposals/:proposalId/apply refuses proposed, rejected, and already-applied rows with 409 and zero DB writes, requires confirm:true (428), and records deterministic write-intent receipts across three consecutive monthly cycles."
+      - "Two-owner isolation returns 404 on foreign campaigns and proposals, and migration 015 enforces ENABLE + FORCE ROW LEVEL SECURITY on both tables."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: All fixture records are synthetic in-memory objects; nothing is written to disk.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: marketing-ads-browser
+    name: "P6 Paid Ads Spend & Budget Proposals Approvals browser contract"
+    purpose: "Run headless Playwright Chromium at 1440x900 desktop and 412x915 phone against tools/marketing-engine.html over a stateful mock API: open Approvals, record Google Ads daily spend, create a budget proposal proving Apply stays locked until approved, confirm Approve and Apply via in-page modal, and verify write-intent hash, >= 44px phone buttons, zero dialogs, zero page errors, and zero horizontal overflow."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/marketing-ads-browser.test.mjs
+    expected:
+      - "Recording daily ad spend updates #adsSummaryBadge and per-platform CPC/CPA rollup; drafting a proposal shows disabled Apply (approval required) until confirmed Approve unlocks Apply approved change."
+      - "Desktop 1440x900 and phone 412x915 layouts render cleanly with >= 44px phone buttons, zero dialogs, zero page errors, and zero horizontal overflow."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: marketing-readiness
+    name: "Setup readiness probes compiled route contract"
+    purpose: "Exercise compiled routes/marketing-readiness.js with stubbed runtime imports: session gate (401 before DB read), owner-scoped user_sub filtering, armed-means-enabled-and-daily-cap-at-least-one rule, email sender address + Resend connection check, and honest failure degradation without leaking DB errors."
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/marketing-readiness.test.mjs
+    expected:
+      - "Unauthenticated callers receive 401 Cache-Control: no-store before any DB query; authenticated reads filter strictly by session user_sub."
+      - "An enabled channel with daily_cap=0 reports not ready; sender requires both MARKETING_EMAIL_FROM and a Resend connection; DB failures degrade cleanly without leaking internals."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: handoff-notes
+    name: "Connected-action handoff notes prose formatting contract"
+    purpose: "Execute the real marketing:selected-brief listener from tools/marketing-engine.html against synthetic campaign records and verify handoff notes render readable prose (drafted copy, product, audience, key messages, brief) clipped cleanly at a word boundary within 2000 characters instead of raw JSON."
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/handoff-notes.test.mjs
+    expected:
+      - "Handoff notes lead with drafted copy when present, contain no JSON braces or quoted keys, and clip cleanly at a word boundary <= 2000 characters."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: marketing-readiness-runbook
+    name: "P0-P6 operator runbook & 100% Test Lab registration parity"
+    purpose: "Verify docs/RUNBOOK.md covers emergency instant disarm and every phase P0 through P6 with zero home-path leaks, verify 100% of standalone test files under marketing-engine/tests/ are registered in tests/test-lab.yaml, and verify #readinessCard sits in #pane-channels with zero innerHTML and zero object-URL downloads."
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/marketing-readiness-runbook.test.mjs
+    expected:
+      - "docs/RUNBOOK.md documents Emergency Instant Disarm, P0-P6 setup/arm/disarm steps, and Test Lab commands with zero local home paths."
+      - "Zero standalone test suites under marketing-engine/tests/ remain unregistered in tests/test-lab.yaml; renderReadiness uses zero innerHTML."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: marketing-readiness-browser
+    name: "Setup & Phase Readiness Channels browser contract"
+    purpose: "Run headless Playwright Chromium at 1440x900 desktop and 412x915 phone against tools/marketing-engine.html: open Channels, verify #readinessCard surfaces the enabled + daily_cap:0 trap from GET /api/marketing-engine/readiness, refreshes to 3 / 3 ready on #btnCheckReadiness, degrades honestly on HTTP 503, keeps phone button >= 44px, and causes zero dialogs, zero unexpected errors, and zero horizontal overflow."
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/marketing-readiness-browser.test.mjs
+    expected:
+      - "Channels #readinessCard does not fetch before Channels opens, surfaces the cap-0 trap verbatim, refreshes to 3 / 3 ready, and degrades honestly on 503."
+      - "Desktop 1440x900 and phone 412x915 render cleanly with #btnCheckReadiness >= 44px on phone and zero horizontal overflow."
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 120000
+    installation: never
 
   - id: native-content-studio-browser
     name: Create and reopen a campaign draft in Content Studio
@@ -715,6 +1013,49 @@ cases:
     isolation:
       mode: disposable
       cleanup: Close both browser contexts and retire the provider, actors, temporary database, and credential journal.
+    limits:
+      timeoutMs: 120000
+    installation: never
+  - id: marketing-portfolio-export
+    name: Campaign portfolio summary, filters, and native CSV/JSON exports
+    purpose: Verify caller-scoped campaign portfolio filtering, integer-cent budget and content/proposal rollups, armed-channel counting, formula-safe RFC-4180 CSV and credential-free JSON GET/HEAD attachment exports on /campaigns/portfolio-summary, /campaigns/export.csv, and /campaigns/export.json, scope-spoof 400 rejection, Cache-Control private no-store, 401 refusal, and two-owner isolation.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/marketing-portfolio-export.test.mjs
+    expected:
+      - Scope-spoof parameters and invalid status/motion/stage filters refuse 400; anonymous callers receive 401 before SQL.
+      - CSV exports neutralize formula prefixes and JSON snapshots omit user_sub and secrets; GET/HEAD return Cache-Control private no-store, X-Content-Type-Options nosniff, and Content-Disposition attachment with zero SQL writes.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: All fixture records are synthetic in-memory objects; nothing is written to disk.
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: marketing-portfolio-export-browser
+    name: Campaign Portfolio Summary and Export Scorecard browser contract
+    purpose: Run headless Playwright Chromium at 1440x900 desktop and 412x915 phone against tools/marketing-engine.html verifying #portfolioExportCard inside #pane-scorecard renders DOM-only campaign rollups, syncs status/motion/search filters to /campaigns/export.{csv,json} hrefs, delivers formula-safe CSV and credential-free JSON GET/HEAD exports with private no-store headers, keeps phone controls >= 44px, and produces zero horizontal overflow, zero dialogs, and zero page errors.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/marketing-portfolio-export-browser.test.mjs
+    expected:
+      - Desktop 1440x900 and phone 412x915 Scorecard views render #portfolioExportCard with exact totals and armed-channel counts.
+      - Filtering updates #pfCampaignTable and both export hrefs; GET CSV neutralizes formulas and HEAD/GET JSON returns marketing-portfolio-v1 with private no-store headers.
+      - Phone controls measure >= 44px with zero horizontal overflow, zero dialogs, and zero page errors.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
     limits:
       timeoutMs: 120000
     installation: never

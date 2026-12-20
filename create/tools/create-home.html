@@ -2,7 +2,7 @@
 <!--
   Create — Home workspace (/api/create/home): your work first, one New at the bottom right.
 -->
-<html lang="en" data-theme="create">
+<html lang="en" data-theme="create" data-ds-skin="pro">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -191,8 +191,31 @@
   .mock.phone .screen svg { width: 22px; height: 22px; } .mock.design { width: 92%; height: 92%; background: #231f42; }
   #status { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); background: var(--text); color: var(--bg); padding: 9px 14px; border-radius: 12px; font-size: 13px; box-shadow: var(--shadow-deep); opacity: 0; pointer-events: none; transition: opacity .2s ease; z-index: 6; }
   #status.show { opacity: 1; } @media (prefers-reduced-motion: reduce) { #status { transition: none; } }
+  @media (pointer: fine) and (min-width: 801px) {
+    :root[data-ds-skin~="pro"] main { padding-bottom: 48px; }
+    :root[data-ds-skin~="pro"] .approw { min-height: 48px; padding: 10px 0 8px; gap: 12px; }
+    :root[data-ds-skin~="pro"] .approw h1 { font: 600 14px/20px var(--pro-font, system-ui); letter-spacing: 0; }
+    :root[data-ds-skin~="pro"] .approw .search { height: 28px; max-width: 420px; margin-right: 84px; padding: 0 4px 0 10px; border-radius: 6px; gap: 6px; }
+    :root[data-ds-skin~="pro"][data-ds-skin] .search input { height: 24px; min-height: 0; padding: 0; border: 0; background: transparent; font-size: 12px; }
+    :root[data-ds-skin~="pro"] .search svg { width: 14px; height: 14px; }
+    :root[data-ds-skin~="pro"][data-ds-skin] .search .clear { width: 24px; height: 24px; min-height: 24px; padding: 0; font-size: 14px; }
+    :root[data-ds-skin~="pro"][data-ds-skin] .fab { position: absolute; top: 10px; bottom: auto; right: max(24px, calc((100vw - 1240px) / 2 + 24px)); height: 28px; min-height: 28px; padding: 0 12px; gap: 6px; border-radius: 6px; box-shadow: none; font: 600 12px/16px var(--pro-font, system-ui); }
+    :root[data-ds-skin~="pro"] .fab svg { width: 14px; height: 14px; }
+    :root[data-ds-skin~="pro"] .grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 16px 12px; }
+    :root[data-ds-skin~="pro"] .thumb { border-radius: 6px; margin-bottom: 6px; }
+    :root[data-ds-skin~="pro"] .wcard .title { font-size: 12px; font-weight: 600; line-height: 16px; }
+    :root[data-ds-skin~="pro"] :is(.wcard .meta, .wcard .state) { font-size: 12px; line-height: 16px; }
+    :root[data-ds-skin~="pro"][data-ds-skin] .wcard .more { right: 0; bottom: 0; width: 24px; height: 24px; min-height: 24px; min-width: 24px; padding: 0; border-radius: 6px; font-size: 14px; }
+    :root[data-ds-skin~="pro"] .sec-head { margin-bottom: 8px; }
+    :root[data-ds-skin~="pro"][data-ds-skin] .sec-head h2 { font: 600 12px/16px var(--pro-font, system-ui); }
+    :root[data-ds-skin~="pro"] .metrics { gap: 6px; }
+    :root[data-ds-skin~="pro"] .metric { gap: 6px; padding: 4px 10px; border-radius: 6px; }
+    :root[data-ds-skin~="pro"] .metric strong { font-size: 12px; font-weight: 700; letter-spacing: 0; }
+    :root[data-ds-skin~="pro"] .metric span { font-size: 12px; }
+    :root[data-ds-skin~="pro"] .metric .sw { width: 8px; height: 8px; }
+  }
 </style>
-</head>
+<link rel="stylesheet" href="/shared/ui/css/pro-suite.css"></head>
 <body>
 <main id="work" data-ds-work>
   <div class="approw" id="appRow">

@@ -2,8 +2,10 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.WorldSim = exports.handleHold = exports.SWEEP_STEP_RAD = exports.PAD_FIX_RADIUS = exports.MAP_SHELL_M = exports.DRONE_LIDAR_Z = exports.TOPS_MIN_GAIN_CELLS = exports.TOPS_FOOTPRINT_M = exports.FENCE_DRIFT_BUFFER_M = exports.RECOVERY_TRAIL_MAX = exports.DRONE_BACKOUT_M = exports.MAX_UNREGISTERED_M = exports.DRONE_KNOWN_RING_M = exports.LAYER_HOLD_MARGIN_M = exports.DRONE_CLEARANCE_MARGIN_M = exports.SELF_BUBBLE_M = exports.ROVER_LIDAR_Z = exports.STEP_S = exports.ARM_GRIP_CLOSED_RAD = exports.ARM_GRIP_OPEN_RAD = exports.GRASP_TOLERANCE = exports.GRIPPER_MAX_WIDTH = exports.DRONE_NODE_ID = exports.UNIT_NODE_ID = exports.ARM_MOUNT_X = void 0;
 const arm_model_1 = require("../arm/arm-model");
+const grasp_geometry_1 = require("../arm/grasp-geometry");
 const inverse_kinematics_1 = require("../arm/inverse-kinematics");
 const diff_drive_1 = require("../base/diff-drive");
+const rover_localization_1 = require("../base/rover-localization");
 const stability_1 = require("../base/stability");
 const camera_model_1 = require("../drone/camera-model");
 const quad_model_1 = require("../drone/quad-model");
@@ -21,7 +23,7 @@ const scene_1 = require("../world/scene");
 const raycast_1 = require("../sense/raycast");
 const voxel_map_1 = require("../world/voxel-map");
 const world_model_1 = require("../world/world-model");
-const explore_1 = require("../world/explore");
+const sim_helpers_1 = require("./sim-helpers");
 /** @description Where the arm base sits relative to the base frame origin (floor centre): 0.20 m forward, on the carriage. */
 exports.ARM_MOUNT_X = 0.20;
 /** @description Node identifiers the sim exposes. */
@@ -71,34 +73,6 @@ exports.SWEEP_STEP_RAD = 0.1;
 const handleHold = (applianceId) => `handle:${applianceId}`;
 exports.handleHold = handleHold;
 /** @description The simulation environment. */
-/** @description Cells whose centre lies outside the fence are never flown to and never count as unknown: the wall margin is the fence's, in metres, not a count of grid cells. */
-function insetByFence(flight, fence, unknown, buffer = exports.FENCE_DRIFT_BUFFER_M) {
-    for (let j = 0; j < flight.height; j += 1)
-        for (let i = 0; i < flight.width; i += 1) {
-            const x = flight.originX + (i + 0.5) * flight.res;
-            const y = flight.originY + (j + 0.5) * flight.res;
-            if (x < fence.minX + buffer || x > fence.maxX - buffer || y < fence.minY + buffer || y > fence.maxY - buffer) {
-                flight.cells[j * flight.width + i] = 1;
-                if (unknown)
-                    unknown.cells[j * flight.width + i] = 0;
-            }
-        }
-}
-/** @description Mark the cells within `r` of a point flyable: the drone is where it is, and may back out of a pocket the map has since closed around it. */
-function openBubble(flight, at, r) {
-    const cells = Math.ceil(r / flight.res);
-    const i0 = Math.floor((at.x - flight.originX) / flight.res);
-    const j0 = Math.floor((at.y - flight.originY) / flight.res);
-    for (let dj = -cells; dj <= cells; dj += 1)
-        for (let di = -cells; di <= cells; di += 1) {
-            if (di * di + dj * dj > cells * cells)
-                continue;
-            const i = i0 + di;
-            const j = j0 + dj;
-            if (i >= 0 && j >= 0 && i < flight.width && j < flight.height)
-                flight.cells[j * flight.width + i] = 0;
-        }
-}
 class WorldSim {
     scene;
     armSpec;
@@ -114,6 +88,10 @@ class WorldSim {
     droneClearanceZM;
     timeMs = 0;
     unit;
+    /** Where the rover really is. Base/wrist sensors cast from here and physical grasps meet the scene here; nothing else reads it. */
+    roverTruth;
+    /** How well the rover knows where it is — updated on every base LiDAR scan. */
+    roverLocalization = (0, rover_localization_1.initialRoverLocalization)();
     /** The drone as the machine BELIEVES it to be — what the autopilot flies and every guard reads. */
     drone;
     /** Where the drone really is. Sensors cast from here and the hidden scene is struck here; nothing else reads it. */
@@ -164,6 +142,7 @@ class WorldSim {
         this.droneLimits = { ...this.droneLimits, cruiseAlt: this.world.map.voxelCentreZ(this.sensorSet.cruiseAltM ?? this.droneLimits.cruiseAlt) };
         const park = this.scene.basePark;
         this.unit = { base: { x: park.x, y: park.y, yaw: park.yaw, v: 0, w: 0, liftZ: this.baseLimits.liftMin }, q: [...arm_model_1.STOW_Q], qTarget: null, gripper: { width: exports.GRIPPER_MAX_WIDTH, holding: null }, enabled: true, estop: false, driveGoal: null, jog: null, liftTarget: null, phase: 'idle' };
+        this.roverTruth = { x: park.x, y: park.y, yaw: park.yaw };
         this.drone = (0, quad_model_1.landedDrone)(this.scene.droneHome, 0);
         this.truth = { x: this.drone.x, y: this.drone.y, z: this.drone.z, yaw: 0 };
         this.plant = opts.plant ?? null;
@@ -182,6 +161,8 @@ class WorldSim {
         const copy = new WorldSim({ scene: JSON.parse(JSON.stringify(this.scene)), armSpec: this.armSpec, baseLimits: this.baseLimits, droneLimits: this.droneLimits, intrinsics: this.intrinsics, sensorSet: this.sensorSet, plant: this.plant?.clone() ?? undefined, armPlant: this.armPlant?.clone() ?? undefined });
         copy.timeMs = this.timeMs;
         copy.unit = JSON.parse(JSON.stringify(this.unit));
+        copy.roverTruth = { ...this.roverTruth };
+        copy.roverLocalization = { ...this.roverLocalization };
         copy.drone = JSON.parse(JSON.stringify(this.drone));
         copy.truth = { ...this.truth };
         copy.localization = { ...this.localization };
@@ -196,22 +177,7 @@ class WorldSim {
     // ── Sensing (the only way the machine learns the room) ─────────────────────
     /** @description What a sensor can hit: the hidden scene's solids, doors, unheld objects, floor, walls and ceiling — never the machine or the drone. */
     sensingSolids() {
-        const paintOf = (o) => (o.name.endsWith('-door') ? 'door' : o.kind === 'counter' || o.kind === 'island' ? 'counter' : o.kind === 'fixture' ? 'fixture' : o.kind === 'table' ? 'table' : 'appliance');
-        const out = (0, scene_1.sceneSolids)(this.scene).map((o) => ({ name: o.name, min: o.min, max: o.max, paint: paintOf(o) }));
-        for (const o of this.scene.objects) {
-            if (o.location.kind === 'gripper')
-                continue;
-            const s = scene_1.OBJECT_CLASSES[o.cls].size;
-            out.push({ name: o.id, min: [o.pose.x - s.l / 2, o.pose.y - s.w / 2, o.pose.z - s.h / 2], max: [o.pose.x + s.l / 2, o.pose.y + s.w / 2, o.pose.z + s.h / 2], paint: o.cls });
-        }
-        const r = this.scene.room;
-        out.push({ name: 'floor', min: [r.minX, r.minY, -0.05], max: [r.maxX, r.maxY, 0], paint: 'floor' });
-        out.push({ name: 'wall-south', min: [r.minX, r.minY - 0.05, 0], max: [r.maxX, r.minY, r.ceiling], paint: 'wall' });
-        out.push({ name: 'wall-north', min: [r.minX, r.maxY, 0], max: [r.maxX, r.maxY + 0.05, r.ceiling], paint: 'wall' });
-        out.push({ name: 'wall-west', min: [r.minX - 0.05, r.minY, 0], max: [r.minX, r.maxY, r.ceiling], paint: 'wall' });
-        out.push({ name: 'wall-east', min: [r.maxX, r.minY, 0], max: [r.maxX + 0.05, r.maxY, r.ceiling], paint: 'wall' });
-        out.push({ name: 'ceiling', min: [r.minX, r.minY, r.ceiling], max: [r.maxX, r.maxY, r.ceiling + 0.05], paint: 'wall' });
-        return out;
+        return (0, sim_helpers_1.buildSensingSolids)(this.scene);
     }
     /** @description The wrist camera: at the tool, looking along the tool axis. */
     wristCamera() {
@@ -224,8 +190,7 @@ class WorldSim {
         if (this.droneDown)
             throw new Error(`drone is down: ${this.droneDown}`);
         const set = this.sensorSet;
-        const solids = this.sensingSolids();
-        const { sensed, nadirM } = this.plant ? this.plantSensing(solids) : this.kinematicSensing(set, { ...this.truth }, solids);
+        const { sensed, nadirM } = this.plant ? this.plantSensing(this.sensingSolids()) : this.kinematicSensing(set, { ...this.truth }, (0, sim_helpers_1.buildRaycastSolids)(this.scene));
         // Everything was measured in the BODY frame of the pose the sensing reports (a plant tells where it sensed from,
         // and a vehicle's own estimate moves between steps); each sensor keeps its own origin for the carving.
         const truth = { ...this.truth };
@@ -348,103 +313,75 @@ class WorldSim {
         const dyaw = Math.atan2(Math.sin(this.drone.yaw - this.truth.yaw), Math.cos(this.drone.yaw - this.truth.yaw));
         return { positionM: Math.hypot(this.drone.x - this.truth.x, this.drone.y - this.truth.y, this.drone.z - this.truth.z), yawRad: Math.abs(dyaw) };
     }
-    /** @description The base LiDAR sweep from the machine's front. Integrates into the map. */
-    scanRover() {
-        const b = this.unit.base;
-        const sweep = (0, raycast_1.lidarSweep)([b.x + 0.3 * Math.cos(b.yaw), b.y + 0.3 * Math.sin(b.yaw), exports.ROVER_LIDAR_Z], b.yaw, this.sensingSolids(), raycast_1.DEFAULT_LIDAR);
-        this.world.map.integrateSweep(sweep);
-        this.world.refresh();
-        this.lastSweep = sweep;
-        this.record(exports.UNIT_NODE_ID, `base LiDAR sweep: ${sweep.hits.length} returns, map ${(0, vec_1.round)(this.world.stats().knownFraction * 100, 0)}% known`);
-        return sweep;
+    /** @description Sim-only ground truth: the gap between the believed and the true rover pose. */
+    roverLocalizationError() {
+        return (0, rover_localization_1.roverPoseError)(this.basePose(), this.roverTruth);
     }
-    /** @description A depth picture from the wrist camera, integrated into the map (close range, dense). */
+    /** @description The base LiDAR sweep cast from true pose, registered scan-to-map, and integrated when not lost. */
+    scanRover(opts = {}) {
+        const t = this.roverTruth;
+        const mapWasEmpty = this.world.map.anchorCount === 0;
+        const sensed = (0, raycast_1.lidarSweep)([t.x + 0.3 * Math.cos(t.yaw), t.y + 0.3 * Math.sin(t.yaw), exports.ROVER_LIDAR_Z], t.yaw, (0, sim_helpers_1.buildRaycastSolids)(this.scene), raycast_1.DEFAULT_LIDAR);
+        const body = (0, register_1.toBodyFrame)(sensed, { x: t.x, y: t.y, z: 0, yaw: t.yaw });
+        const outcome = (0, rover_localization_1.registerRoverSweep)(this.world.map, body, this.basePose(), this.roverLocalization, opts);
+        this.roverLocalization = outcome.localization;
+        if (outcome.note)
+            this.record(exports.UNIT_NODE_ID, outcome.note, outcome.warn ? 'warn' : 'info');
+        if (outcome.localization.status !== 'lost') {
+            this.unit.base = { ...this.unit.base, x: outcome.pose.x, y: outcome.pose.y, yaw: outcome.pose.yaw };
+        }
+        const belief = { x: this.unit.base.x, y: this.unit.base.y, z: 0, yaw: this.unit.base.yaw };
+        const placed = mapWasEmpty ? sensed : (0, register_1.fromBodyFrame)(body, belief);
+        if (outcome.localization.status !== 'lost') {
+            this.world.map.integrateSweep(placed);
+            this.world.refresh();
+        }
+        this.lastSweep = placed;
+        const loc = this.roverLocalization;
+        this.record(exports.UNIT_NODE_ID, `${opts.wide ? 'wide ' : ''}base LiDAR sweep: ${placed.hits.length} returns, map ${(0, vec_1.round)(this.world.stats().knownFraction * 100, 0)}% known, localisation ${loc.status}${loc.status === 'tracking' ? ` (corrected ${(0, vec_1.round)(loc.correctionM * 100, 1)} cm, ${loc.matched} matches)` : ''}`, loc.status === 'lost' ? 'warn' : 'info');
+        return placed;
+    }
+    /** @description A depth picture from the true wrist camera, placed in the map at the believed rover pose. */
     scanWrist() {
-        const pic = (0, raycast_1.renderDepthPicture)(this.intrinsics, this.wristCamera(), this.sensingSolids(), 2.5, 4);
-        this.world.map.integrateSweep(pic.sweep);
+        const t = this.roverTruth;
+        const pic = (0, raycast_1.renderDepthPicture)(this.intrinsics, this.trueWristCamera(), (0, sim_helpers_1.buildRaycastSolids)(this.scene), 2.5, 4);
+        const body = (0, register_1.toBodyFrame)(pic.sweep, { x: t.x, y: t.y, z: 0, yaw: t.yaw });
+        const placed = (0, register_1.fromBodyFrame)(body, { x: this.unit.base.x, y: this.unit.base.y, z: 0, yaw: this.unit.base.yaw });
+        this.world.map.integrateSweep(placed);
         this.world.refresh();
-        this.lastPictures.wrist = pic;
-        this.record(exports.UNIT_NODE_ID, `wrist depth picture: ${pic.sweep.hits.length} returns`);
-        return pic;
+        this.world.recordCloseLook(this.basePose(), this.tcpWorld());
+        const out = { ...pic, sweep: placed };
+        this.lastPictures.wrist = out;
+        this.record(exports.UNIT_NODE_ID, `wrist depth picture: ${placed.hits.length} returns`);
+        return out;
     }
     /** @description A picture from a camera, NOT integrated — what the surface shows as the live view. */
     picture(sensor) {
-        const cam = sensor === 'wrist' ? this.wristCamera() : sensor === 'drone' ? this.droneCamera() : { position: [this.unit.base.x + 0.3 * Math.cos(this.unit.base.yaw), this.unit.base.y + 0.3 * Math.sin(this.unit.base.yaw), exports.ROVER_LIDAR_Z], yaw: this.unit.base.yaw, pitch: 0 };
-        const pic = (0, raycast_1.renderDepthPicture)(this.intrinsics, cam, this.sensingSolids(), sensor === 'wrist' ? 2.5 : 6, 4);
+        const t = this.roverTruth;
+        const cam = sensor === 'wrist' ? this.trueWristCamera() : sensor === 'drone' ? this.droneCamera() : { position: [t.x + 0.3 * Math.cos(t.yaw), t.y + 0.3 * Math.sin(t.yaw), exports.ROVER_LIDAR_Z], yaw: t.yaw, pitch: 0 };
+        const pic = (0, raycast_1.renderDepthPicture)(this.intrinsics, cam, (0, sim_helpers_1.buildRaycastSolids)(this.scene), sensor === 'wrist' ? 2.5 : 6, 4);
         this.lastPictures[sensor] = pic;
         return pic;
     }
+    /** @description Integrate an external world-frame sweep, depth image, or `.ply` point cloud into the discovered map (BACKLOG B5). */
+    ingestExternalSweep(sweep, label = 'external scan') {
+        this.world.map.integrateSweep(sweep);
+        this.world.refresh();
+        this.lastSweep = sweep;
+        this.record(exports.UNIT_NODE_ID, `${label}: ${sweep.hits.length} returns, ${sweep.misses.length} misses, map ${(0, vec_1.round)(this.world.stats().knownFraction * 100, 0)}% known`);
+        return sweep;
+    }
     /** @description Is a point clear for the drone in the discovered map: known free, nothing occupied within 5 cm sideways or 15 cm above or below. */
     droneClear(p, knownRing = true) {
-        const map = this.world.map;
-        const s = map.stateAt(p);
-        if (s === voxel_map_1.UNKNOWN)
-            return 'unknown space';
-        if (s === voxel_map_1.OCCUPIED)
-            return 'a mapped obstacle';
-        const cells = Math.ceil(this.droneClearanceM / map.res);
-        const layers = Math.ceil(this.droneClearanceZM / map.res);
-        const ring = Math.ceil(exports.DRONE_KNOWN_RING_M / map.res);
-        for (let dk = -layers; dk <= layers; dk += 1)
-            for (let dj = -cells; dj <= cells; dj += 1)
-                for (let di = -cells; di <= cells; di += 1) {
-                    if (di * di + dj * dj > cells * cells)
-                        continue;
-                    const v = map.stateAt([p[0] + di * map.res, p[1] + dj * map.res, p[2] + dk * map.res]);
-                    if (v === voxel_map_1.OCCUPIED)
-                        return 'a mapped obstacle';
-                    if (knownRing && dk === 0 && v === voxel_map_1.UNKNOWN && di * di + dj * dj <= ring * ring)
-                        return 'unknown space beside the path';
-                }
-        return null;
+        return (0, sim_helpers_1.checkDroneClear)(this.world.map, p, this.droneClearanceM, this.droneClearanceZM, exports.DRONE_KNOWN_RING_M, knownRing);
     }
     /** @description The next place the drone should look from: the nearest frontier at its altitude, held back into known space, with the legs to fly there through known-free cells. */
     nextExplorationGoal(scannedFrom = []) {
-        // Legs fly at the MISSION altitude, not wherever the estimate has drifted to: registration corrects the
-        // estimate, the next command restores the altitude. Flying "level at the current estimate" ratchets down.
-        const alt = this.droneLimits.cruiseAlt;
-        const flight = this.world.map.flightGrid(alt, this.droneClearanceM, exports.DRONE_KNOWN_RING_M, this.droneClearanceZM);
-        const unknown = this.sensorSet.frontier === 'tops' ? this.world.map.topUnknownGrid() : this.world.map.unknownGrid(alt, exports.DRONE_KNOWN_RING_M);
-        // The drone keeps the fence's wall margin: those cells are never goals, and never frontiers.
-        insetByFence(flight, this.fence, unknown);
-        const here = { x: this.drone.x, y: this.drone.y };
-        openBubble(flight, here, exports.DRONE_BACKOUT_M); // the drone is where it is, and may back out of a spot the map has since closed around
-        if (this.sensorSet.frontier === 'tops') {
-            // A downward camera learns only what it flies over: go where the most unseen tops fit under its footprint, nearest first.
-            const gain = (0, explore_1.gainFrontier)(flight, unknown, here, Math.round(exports.TOPS_FOOTPRINT_M / flight.res), exports.TOPS_MIN_GAIN_CELLS, 2, scannedFrom.map((p) => ({ x: p[0], y: p[1] })));
-            if (!gain)
-                return null;
-            const legs = (0, occupancy_grid_1.simplifyPath)(flight, gain.path, true).slice(1).map((q) => [q.x, q.y, alt]);
-            return { point: [gain.goal.x, gain.goal.y, alt], legs: legs.length ? legs : [[gain.goal.x, gain.goal.y, alt]], frontierCount: gain.frontierCount };
-        }
-        const goal = (0, explore_1.nextFrontier)(flight, unknown, here);
-        if (!goal)
-            return null;
-        const p = (0, explore_1.standBack)(goal);
-        const end = goal.path.findIndex((q) => q.x === p.x && q.y === p.y);
-        const legs = (0, occupancy_grid_1.simplifyPath)(flight, goal.path.slice(0, end + 1), true).slice(1).map((q) => [q.x, q.y, alt]);
-        return { point: [p.x, p.y, alt], legs: legs.length ? legs : [[p.x, p.y, alt]], frontierCount: goal.frontierCount };
+        return (0, sim_helpers_1.computeExplorationGoal)(this.world.map, this.fence, { x: this.drone.x, y: this.drone.y }, this.droneLimits.cruiseAlt, this.droneClearanceM, this.droneClearanceZM, exports.DRONE_KNOWN_RING_M, exports.DRONE_BACKOUT_M, this.sensorSet, exports.TOPS_FOOTPRINT_M, exports.TOPS_MIN_GAIN_CELLS, scannedFrom);
     }
-    /**
-     * @description Waypoints from the drone to a target through cells the flight grid shows flyable at the
-     * drone's altitude (breadth-first, then simplified) — a straight line is only a route when the map says so.
-     * Falls back to the straight line when no route exists; the guard then refuses it honestly.
-     */
+    /** @description Waypoints from the drone to a target through cells the flight grid shows flyable at the drone's altitude. */
     flightLegs(target) {
-        const flight = this.world.map.flightGrid(target[2], this.droneClearanceM, exports.DRONE_KNOWN_RING_M, this.droneClearanceZM);
-        insetByFence(flight, this.fence);
-        const here = { x: this.drone.x, y: this.drone.y };
-        openBubble(flight, here, exports.DRONE_BACKOUT_M);
-        const goal = { x: target[0], y: target[1] };
-        const path = (0, occupancy_grid_1.planPath)(flight, here, goal);
-        if (!path)
-            return [target];
-        const pts = (0, occupancy_grid_1.simplifyPath)(flight, path, true).slice(1);
-        if (!pts.length)
-            return [target];
-        const legs = pts.map((p) => [p.x, p.y, target[2]]);
-        legs[legs.length - 1] = target;
-        return legs;
+        return (0, sim_helpers_1.computeFlightLegs)(this.world.map, this.fence, { x: this.drone.x, y: this.drone.y }, target, this.droneClearanceM, this.droneClearanceZM, exports.DRONE_KNOWN_RING_M, exports.DRONE_BACKOUT_M);
     }
     // ── Solids that move ───────────────────────────────────────────────────────
     /** @description Every solid right now, doors included at their current swing. */
@@ -470,13 +407,26 @@ class WorldSim {
      * @returns The mount pose.
      */
     armMount() {
-        const b = this.unit.base;
-        return { x: b.x + exports.ARM_MOUNT_X * Math.cos(b.yaw), y: b.y + exports.ARM_MOUNT_X * Math.sin(b.yaw), z: b.liftZ, yaw: b.yaw };
+        const t = this.roverTruth;
+        return { x: t.x + exports.ARM_MOUNT_X * Math.cos(t.yaw), y: t.y + exports.ARM_MOUNT_X * Math.sin(t.yaw), z: this.unit.base.liftZ, yaw: t.yaw };
     }
-    /** @description World-from-arm-base transform for the current base pose and lift. */
+    /** @description World-from-arm-base transform for the current BELIEVED base pose and lift. */
     armBaseTransform() {
-        const b = this.unit.base;
-        return (0, transform_1.multiply)((0, transform_1.multiply)((0, transform_1.translation)(b.x, b.y, b.liftZ), (0, transform_1.rotationRpy)(0, 0, b.yaw)), (0, transform_1.translation)(exports.ARM_MOUNT_X, 0, 0));
+        return (0, sim_helpers_1.armBaseMatrix)(this.unit.base, this.unit.base.liftZ, exports.ARM_MOUNT_X);
+    }
+    /** @description World-from-arm-base transform for the TRUE rover pose and lift. */
+    trueArmBaseTransform() {
+        return (0, sim_helpers_1.armBaseMatrix)(this.roverTruth, this.unit.base.liftZ, exports.ARM_MOUNT_X);
+    }
+    /** @description The true tool centre point in the world frame (where the gripper physically is). */
+    tcpTrueWorld() {
+        return (0, transform_1.toPose)((0, transform_1.multiply)(this.trueArmBaseTransform(), (0, arm_model_1.forwardKinematics)(this.armSpec, this.unit.q).tcp));
+    }
+    /** @description The true wrist camera pose (where wrist depth rays physically originate). */
+    trueWristCamera() {
+        const T = (0, transform_1.multiply)(this.trueArmBaseTransform(), (0, arm_model_1.forwardKinematics)(this.armSpec, this.unit.q).tcp);
+        const z = [T[2], T[6], T[10]];
+        return { position: [T[3], T[7], T[11]], yaw: Math.atan2(z[1], z[0]), pitch: Math.asin(Math.max(-1, Math.min(1, z[2]))) };
     }
     /** @description The tool centre point in the world frame. */
     tcpWorld() {
@@ -542,10 +492,12 @@ class WorldSim {
      */
     driveTo(goal) {
         this.requireLive();
+        if (this.roverLocalization.status === 'lost')
+            throw new Error('refused: rover localisation lost — re-localise before driving');
         const b = this.unit.base;
         if (!(0, occupancy_grid_1.isFree)(this.grid, goal))
             throw new Error(`refused: goal (${(0, vec_1.round)(goal.x, 2)}, ${(0, vec_1.round)(goal.y, 2)}) is inside an inflated obstacle`);
-        if (!(0, occupancy_grid_1.lineClear)(this.grid, b, goal))
+        if (!(0, rover_localization_1.roverLineClear)(this.grid, b, goal))
             throw new Error('refused: the straight leg crosses an obstacle');
         const check = (0, stability_1.speedCheck)(this.tipBudget(), this.unit.base.liftZ <= this.baseLimits.liftMin + 0.01 ? this.baseLimits.vStowed : this.baseLimits.vLifted);
         if (!check.ok)
@@ -563,6 +515,8 @@ class WorldSim {
      */
     jog(v, w, seconds) {
         this.requireLive();
+        if (this.roverLocalization.status === 'lost')
+            throw new Error('refused: rover localisation lost — re-localise before driving');
         const dur = Math.min(2, Math.max(0.05, seconds));
         const b = this.unit.base;
         const vLimit = b.liftZ <= this.baseLimits.liftMin + 0.01 ? this.baseLimits.vStowed : this.baseLimits.vLifted;
@@ -652,38 +606,11 @@ class WorldSim {
         }
         throw new Error(`refused: the arm would sweep through ${sweepHit} on the way`);
     }
-    /**
-     * @description The obstacle (or 'the floor') a configuration's links pass through, or null when
-     * clear. Every link is sampled along its length at ≤ 5 cm, not just at the joints, so a forearm
-     * crossing a cabinet wall between two clear joints is caught.
-     */
+    /** @description The obstacle (or 'the floor') a configuration's links pass through, or null when clear. */
     configurationCollision(q) {
-        const pts = this.armPointsWorld(q);
-        const base = pts[0];
-        // A door the gripper holds moves with the tool: its (stale) voxels are not an obstacle to the arm.
         const held = this.heldAppliance();
         const heldDoor = held ? (0, scene_1.doorSlices)((0, scene_1.applianceById)(this.scene, held).door, (0, scene_1.applianceById)(this.scene, held).angle, `${held}-door`) : [];
-        const inHeldDoor = (p) => heldDoor.some((s) => p[0] >= s.min[0] - 0.06 && p[0] <= s.max[0] + 0.06 && p[1] >= s.min[1] - 0.06 && p[1] <= s.max[1] + 0.06 && p[2] >= s.min[2] && p[2] <= s.max[2]);
-        for (let i = 1; i < pts.length; i += 1) {
-            const a = pts[i - 1];
-            const b = pts[i];
-            const n = Math.max(1, Math.ceil((0, vec_1.distance)(a, b) / 0.05));
-            for (let k = i === 1 ? n : 1; k <= n; k += 1) {
-                const p = [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n, a[2] + ((b[2] - a[2]) * k) / n];
-                if (p[2] < 0.02)
-                    return 'the floor';
-                if (inHeldDoor(p))
-                    continue;
-                if (this.contact && (0, vec_1.distance)(p, this.contact.center) <= this.contact.radius)
-                    continue;
-                const s = this.world.map.stateAt(p);
-                if (s === voxel_map_1.OCCUPIED)
-                    return `a mapped obstacle at (${(0, vec_1.round)(p[0], 2)}, ${(0, vec_1.round)(p[1], 2)}, ${(0, vec_1.round)(p[2], 2)})`;
-                if (s === voxel_map_1.UNKNOWN && (0, vec_1.distance)(p, base) > exports.SELF_BUBBLE_M)
-                    return `unknown space at (${(0, vec_1.round)(p[0], 2)}, ${(0, vec_1.round)(p[1], 2)}, ${(0, vec_1.round)(p[2], 2)})`;
-            }
-        }
-        return null;
+        return (0, sim_helpers_1.checkArmConfigurationCollision)(this.armPointsWorld(q), this.world.map, heldDoor, this.contact, exports.SELF_BUBBLE_M);
     }
     /** @description Refuse a configuration whose links pass through an obstacle. Surfaces objects rest on are not solids above their top. */
     assertArmConfigurationClear(q) {
@@ -691,11 +618,7 @@ class WorldSim {
         if (hit)
             throw new Error(`refused: the arm would pass through ${hit}`);
     }
-    /**
-     * @description Swept-volume check: the straight joint-space path from `from` to `to`, sampled
-     * every {@link SWEEP_STEP_RAD} on the largest joint delta, must be clear at every sample. Both
-     * endpoints being clear is not enough — the elbow can cut through a counter between them.
-     */
+    /** @description Swept-volume check: the straight joint-space path from `from` to `to`, sampled every {@link SWEEP_STEP_RAD}, must be clear at every sample. */
     assertSweepClear(from, to) {
         const hit = this.sweepCollision(from, to);
         if (hit)
@@ -703,15 +626,7 @@ class WorldSim {
     }
     /** @description The first solid the interpolated joint path passes through, or null when the sweep is clear. */
     sweepCollision(from, to) {
-        const span = Math.max(...to.map((v, i) => Math.abs(v - from[i])));
-        const n = Math.max(1, Math.ceil(span / exports.SWEEP_STEP_RAD));
-        for (let k = 1; k < n; k += 1) {
-            const q = from.map((v, i) => v + ((to[i] - v) * k) / n);
-            const hit = this.configurationCollision(q);
-            if (hit)
-                return hit;
-        }
-        return null;
+        return (0, sim_helpers_1.checkJointSweepCollision)(from, to, exports.SWEEP_STEP_RAD, (q) => this.configurationCollision(q));
     }
     // ── Door handles ───────────────────────────────────────────────────────────
     /** @description Where the gripper must be to hold an appliance's handle right now. */
@@ -731,7 +646,7 @@ class WorldSim {
         if (this.unit.gripper.holding)
             throw new Error('refused: the gripper already holds something');
         const { point } = this.handleTarget(applianceId);
-        const tcp = this.tcpWorld();
+        const tcp = this.tcpTrueWorld();
         if ((0, vec_1.distance)([tcp.x, tcp.y, tcp.z], point) > exports.GRASP_TOLERANCE)
             throw new Error(`refused: the tool is ${(0, vec_1.round)((0, vec_1.distance)([tcp.x, tcp.y, tcp.z], point), 3)} m from the ${applianceId} handle`);
         this.unit.gripper = { width: 0.03, holding: (0, exports.handleHold)(applianceId) };
@@ -757,19 +672,26 @@ class WorldSim {
         this.requireLive();
         if (this.unit.gripper.holding)
             throw new Error('refused: the gripper already holds an object');
-        const tcp = this.tcpWorld();
-        const here = [tcp.x, tcp.y, tcp.z];
-        const candidate = this.scene.objects.find((o) => o.location.kind === 'surface' && !(0, scene_1.isEnclosed)(this.scene, o) && (0, vec_1.distance)(here, [o.pose.x, o.pose.y, o.pose.z]) <= exports.GRASP_TOLERANCE);
+        const T = (0, transform_1.multiply)(this.trueArmBaseTransform(), (0, arm_model_1.forwardKinematics)(this.armSpec, this.unit.q).tcp);
+        const here = [T[3], T[7], T[11]];
+        const believed = this.tcpWorld();
+        const candidate = this.scene.objects.find((o) => (o.location.kind === 'surface' || o.location.kind === 'floor') && !(0, scene_1.isEnclosed)(this.scene, o) && (0, vec_1.distance)(here, [o.pose.x, o.pose.y, o.pose.z]) <= exports.GRASP_TOLERANCE);
         if (!candidate)
             throw new Error('refused: nothing within grasp tolerance of the tool');
+        const known = this.world.objects.map((o) => ({ o, d: (0, vec_1.distance)([believed.x, believed.y, believed.z], o.centroid) })).filter((x) => x.d <= 0.12).sort((a, b) => a.d - b.d)[0];
+        const check = (0, grasp_geometry_1.evaluateGraspGeometry)(T, this.roverTruth, known?.o ?? null, scene_1.OBJECT_CLASSES[candidate.cls].size, candidate.cls, exports.GRIPPER_MAX_WIDTH);
+        if (!check.ok)
+            throw new Error(check.reason);
         candidate.location = { kind: 'gripper', nodeId: exports.UNIT_NODE_ID };
-        this.unit.gripper = { width: Math.min(scene_1.OBJECT_CLASSES[candidate.cls].size.w, exports.GRIPPER_MAX_WIDTH), holding: candidate.id };
-        // The machine knows it lifted whatever it had mapped under the tool: drop it from the world.
-        const known = this.world.objects.map((o) => ({ o, d: (0, vec_1.distance)(here, o.centroid) })).filter((x) => x.d <= 0.12).sort((a, b) => a.d - b.d)[0];
+        this.unit.gripper = { width: check.jawWidthM, holding: candidate.id };
         if (known)
             this.world.lift(known.o.id);
-        this.record(exports.UNIT_NODE_ID, `grasped ${candidate.id}${known ? ` (mapped as ${known.o.id})` : ''}`);
+        this.record(exports.UNIT_NODE_ID, `grasped ${candidate.id}${known ? ` (mapped as ${known.o.id})` : ''} (${check.approach}, ${Math.round(check.jawWidthM * 1000)} mm)`);
         return candidate.id;
+    }
+    /** @description Believed-world grasp geometry readiness at the current tool pose (never reads hidden scene). */
+    graspCheck() {
+        return (0, grasp_geometry_1.inspectBelievedGrasp)((0, transform_1.multiply)(this.armBaseTransform(), (0, arm_model_1.forwardKinematics)(this.armSpec, this.unit.q).tcp), this.basePose(), this.world.objects, exports.GRIPPER_MAX_WIDTH);
     }
     /** @description The discovered object nearest the tool, within a radius. */
     discoveredNearTool(radius = 0.12) {
@@ -794,7 +716,7 @@ class WorldSim {
         if (!id)
             return null;
         const o = (0, scene_1.objectById)(this.scene, id);
-        const tcp = this.tcpWorld();
+        const tcp = this.tcpTrueWorld();
         const surface = this.surfaceUnder(tcp.x, tcp.y, tcp.z);
         if (surface) {
             o.pose = { x: tcp.x, y: tcp.y, z: (0, scene_1.restingZ)(o.cls, surface.z), yaw: tcp.yaw };
@@ -815,18 +737,9 @@ class WorldSim {
         this.world.map.markBox([o.pose.x - s.l / 2, o.pose.y - s.w / 2, o.pose.z - s.h / 2 + 0.005], [o.pose.x + s.l / 2, o.pose.y + s.w / 2, o.pose.z + s.h / 2]);
         this.world.refresh();
     }
-    /**
-     * @description The highest resting place under (x, y) at or below z within 35 cm: a declared
-     * surface, or the top face of any solid (a counter top is a real place to set things down
-     * whether or not the scene named it). Doors are not resting places.
-     */
+    /** @description Highest resting surface or solid top under (x, y) within 35 cm below z (doors excluded). */
     surfaceUnder(x, y, z) {
-        const declared = this.scene.surfaces.filter((s) => (0, scene_1.pointOnSurface)(s, x, y) && s.z <= z + 0.005 && z - s.z <= 0.35).map((s) => ({ id: s.id, name: s.name, z: s.z }));
-        const tops = this.solids()
-            .filter((b) => !(b.name ?? '').endsWith('-door') && x >= b.min[0] && x <= b.max[0] && y >= b.min[1] && y <= b.max[1] && b.max[2] <= z + 0.005 && z - b.max[2] <= 0.35)
-            .map((b) => ({ id: `top:${b.name ?? 'solid'}`, name: `the top of ${b.name ?? 'a solid'}`, z: b.max[2] }));
-        const candidates = [...declared, ...tops].sort((a, b) => b.z - a.z);
-        return candidates[0] ?? null;
+        return (0, sim_helpers_1.surfaceUnderPoint)(this.scene.surfaces, this.solids(), x, y, z);
     }
     /** @description Latch the e-stop: every target is cleared, motion stops, the arm holds. Confirm-exempt. */
     eStop() {
@@ -1056,11 +969,7 @@ class WorldSim {
             this.drone = { ...this.drone, mode: before.mode, target: before.target };
         return r.contact;
     }
-    /**
-     * @description A nadir ranger is an altitude hold: every step in flight the believed altitude is the ranger's
-     * reading plus what the map says is under the drone (the column's discovered top; the floor when nothing is).
-     * Over a column whose top is unknown the reading cannot be placed and dead reckoning stands.
-     */
+    /** @description A nadir ranger is an altitude hold against the floor or any nearby discovered surface top. */
     altitudeHold() {
         const range = this.sensorSet.nadirRangerM;
         if (range === null)
@@ -1069,35 +978,9 @@ class WorldSim {
         const hit = (0, raycast_1.castRay)([this.truth.x, this.truth.y, this.truth.z - drop], [0, 0, -1], this.sensingSolids(), range);
         if (!hit)
             return;
-        // The ranger does not say WHAT it is reading. Candidates: the floor, or any discovered top within one cell of
-        // where the drone believes it is (an edge is a cell boundary). Take the one that moves the belief least; a
-        // reading no candidate explains within half a metre is left alone — dead reckoning stands.
-        const map = this.world.map;
-        const candidates = [0];
-        const [i0, j0] = map.toCell([this.drone.x, this.drone.y, 0]);
-        for (let dj = -1; dj <= 1; dj += 1)
-            for (let di = -1; di <= 1; di += 1) {
-                const i = i0 + di;
-                const j = j0 + dj;
-                if (i < 0 || j < 0 || i >= map.nx || j >= map.ny)
-                    continue;
-                const t = map.topWithClearance(j * map.nx + i);
-                if (Number.isFinite(t) && t > 0)
-                    candidates.push(t);
-            }
-        let best = Number.NaN;
-        let bestGap = 0.5;
-        for (const t of candidates) {
-            const z = hit.t + drop + t;
-            const gap = Math.abs(z - this.drone.z);
-            if (gap < bestGap) {
-                bestGap = gap;
-                best = z;
-            }
-        }
-        if (Number.isNaN(best))
-            return;
-        this.drone = { ...this.drone, z: best };
+        const best = (0, sim_helpers_1.resolveAltitudeHoldZ)(this.world.map, this.drone, hit.t, drop);
+        if (best !== null)
+            this.drone = { ...this.drone, z: best };
     }
     /** @description Landing within reach of the pad's fiducial: the machine learns exactly where it sits and the belief snaps to the truth. */
     padFix() {
@@ -1120,13 +1003,17 @@ class WorldSim {
                 this.stopBase();
                 return;
             }
+            const before = { x: u.base.x, y: u.base.y, yaw: u.base.yaw };
             u.base = (0, diff_drive_1.integrateUnicycle)(u.base, u.jog.v, u.jog.w, exports.STEP_S, this.baseLimits);
+            this.roverTruth = (0, rover_localization_1.propagateRoverTruth)(this.roverTruth, before, u.base, this.baseLimits.odometry);
             return;
         }
         if (!u.driveGoal)
             return;
+        const before = { x: u.base.x, y: u.base.y, yaw: u.base.yaw };
         const r = (0, diff_drive_1.driveStep)(u.base, u.driveGoal, this.baseLimits, exports.STEP_S);
         u.base = r.next;
+        this.roverTruth = (0, rover_localization_1.propagateRoverTruth)(this.roverTruth, before, u.base, this.baseLimits.odometry);
         u.phase = r.phase === 'done' ? 'idle' : `driving:${r.phase}`;
         if (r.done) {
             u.driveGoal = null;
@@ -1184,7 +1071,7 @@ class WorldSim {
         const appliance = this.heldAppliance();
         if (appliance) {
             const a = (0, scene_1.applianceById)(this.scene, appliance);
-            const tcp = this.tcpWorld();
+            const tcp = this.tcpTrueWorld();
             if (a.door) {
                 const before = a.angle;
                 a.angle = (0, scene_1.doorAngleFromPoint)(a.door, tcp.x, tcp.y);
@@ -1194,7 +1081,7 @@ class WorldSim {
         }
         else if (u.gripper.holding) {
             const o = (0, scene_1.objectById)(this.scene, u.gripper.holding);
-            const tcp = this.tcpWorld();
+            const tcp = this.tcpTrueWorld();
             o.pose = { x: tcp.x, y: tcp.y, z: tcp.z, yaw: tcp.yaw };
         }
         for (const a of this.scene.appliances)
@@ -1208,6 +1095,8 @@ class WorldSim {
             return;
         const d = a.door;
         this.world.map.markPanel([d.hinge.x, d.hinge.y], (0, scene_1.doorDirection)(d, from), (0, scene_1.doorNormal)(d, from), d.width, d.thickness, d.height, voxel_map_1.FREE);
+        for (const h of (0, sim_helpers_1.doorHandleSolids)({ ...this.scene, appliances: [{ ...a, angle: from }] }))
+            this.world.map.clearBox(h.min, h.max, h.min[2]);
         this.world.map.markPanel([d.hinge.x, d.hinge.y], (0, scene_1.doorDirection)(d, to), (0, scene_1.doorNormal)(d, to), d.width, d.thickness, d.height, voxel_map_1.OCCUPIED);
         this.gridCache = null;
     }
@@ -1228,7 +1117,7 @@ class WorldSim {
             scenario: this.scene.name,
             scene: { name: this.scene.name, room: this.scene.room, obstacles: this.scene.obstacles, solids: this.solids(), surfaces: this.scene.surfaces, zones: this.scene.zones, appliances: this.scene.appliances.map((a) => ({ ...a, handle: a.door ? (0, scene_1.handleGrasp)(a.door, a.angle).point : null })) },
             objects,
-            unit: { nodeId: exports.UNIT_NODE_ID, ...this.unit, tcp, armPoints: this.armPointsWorld(), tipBudget: budget, payloadKg: this.heldMass(), stowed: this.unit.base.liftZ <= this.baseLimits.liftMin + 0.01, speedLimit: this.unit.base.liftZ <= this.baseLimits.liftMin + 0.01 ? this.baseLimits.vStowed : this.baseLimits.vLifted, backend: this.armPlant ? this.armPlant.backend : 'kinematic', plant: this.armPlant ? { engine: this.armPlant.engine, version: this.armPlant.version, seed: this.armPlant.seed } : null, node: (0, arm_plant_1.isArmNode)(this.armPlant) ? { nodeId: this.armPlant.nodeId, link: this.armPlant.link, endpoint: this.armPlant.endpoint } : null, servos: this.armTelemetry },
+            unit: { nodeId: exports.UNIT_NODE_ID, ...this.unit, tcp, armPoints: this.armPointsWorld(), tipBudget: budget, payloadKg: this.heldMass(), stowed: this.unit.base.liftZ <= this.baseLimits.liftMin + 0.01, speedLimit: this.unit.base.liftZ <= this.baseLimits.liftMin + 0.01 ? this.baseLimits.vStowed : this.baseLimits.vLifted, graspCheck: this.graspCheck(), backend: this.armPlant ? this.armPlant.backend : 'kinematic', plant: this.armPlant ? { engine: this.armPlant.engine, version: this.armPlant.version, seed: this.armPlant.seed } : null, node: (0, arm_plant_1.isArmNode)(this.armPlant) ? { nodeId: this.armPlant.nodeId, link: this.armPlant.link, endpoint: this.armPlant.endpoint } : null, servos: this.armTelemetry, truth: { ...this.roverTruth, simOnly: true }, localization: { ...this.roverLocalization, errorM: this.roverLocalizationError().positionM, yawErrorRad: this.roverLocalizationError().yawRad } },
             drone: { nodeId: exports.DRONE_NODE_ID, ...this.drone, gimbalPitch: this.gimbalPitch, down: this.droneDown, sensorSet: this.sensorSet.id, radiusM: this.droneRadiusM, clearanceM: this.droneClearanceM, clearanceZM: this.droneClearanceZM, backend: this.plant ? ((0, plant_1.isDroneNode)(this.plant) && this.plant.link === 'rail' ? 'node' : 'physics') : 'kinematic', plant: this.plant ? { engine: this.plant.engine, version: this.plant.version, seed: this.plant.seed, controller: this.plant.controller } : null, node: (0, plant_1.isDroneNode)(this.plant) ? { nodeId: this.plant.nodeId, link: this.plant.link, endpoint: this.plant.endpoint } : null, truth: { ...this.truth, simOnly: true }, localization: { ...this.localization, errorM: this.localizationError().positionM, yawErrorRad: this.localizationError().yawRad, trail: this.registeredTrail.length } },
             world: this.world.snapshot(),
             lastSweep: this.lastSweep ? { origin: this.lastSweep.origin, points: this.lastSweep.hits.filter((_, i) => i % 4 === 0).map((h) => h.point.map((v) => (0, vec_1.round)(v, 3))) } : null,

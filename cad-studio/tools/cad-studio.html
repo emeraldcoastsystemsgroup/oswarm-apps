@@ -69,6 +69,7 @@
           --cs-float: var(--ds-elev-float, 0 2px 6px rgb(0 0 0 / .08), 0 12px 32px rgb(0 0 0 / .16)); --cs-scrim: var(--ds-scrim, rgb(0 0 0 / .4)); }
   html, body { overscroll-behavior: contain; }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body { margin: 0; font: 400 14px/20px var(--ds-font, system-ui, sans-serif); color: var(--cs-text); background: var(--cs-bg); }
   :focus-visible { outline: 2px solid var(--ds-focus, var(--cs-accent)); outline-offset: 2px; }
   header { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 4px 16px; border-bottom: 1px solid var(--cs-hairline); background: var(--cs-bg); }
@@ -215,14 +216,50 @@ body.cad-foundation {margin:0;background:var(--cs-bg);color:var(--cs-text)}
 .ef-editor .ef-assistant-controls>.ef-assistant-send{border-radius:10px;font-size:14px!important}
 .ef-editor .ef-assistant button:disabled{opacity:1;color:var(--cs-disabled)}
 .ef-editor .ef-assistant-help{font-size:12px}
-@media(max-width:800px){.cad-foundation header {flex-wrap:nowrap;gap:8px;padding:4px 8px 4px 16px}.cad-foundation header #engine-pill{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cad-foundation header #part-menu{display:none}.cad-foundation #viewer {height:45vh}.cad-foundation .ef-navigation,.cad-foundation .ef-inspector {max-height:none;border:0}
+/* Phones: Parts and Properties are the shared editor's bottom sheets, held to the screen (max-height:100%) and scrolled
+   inside. A max-height:none here once let Parts grow to every part's height (2,395 px for 37 parts), so its top, the
+   newest parts, sat above the screen and nothing scrolled. */
+@media(max-width:800px){header{flex-wrap:nowrap;gap:6px;padding:4px 8px;max-width:100%;overflow:hidden}header h1{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}header #engine-pill{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}header #export-model{flex:0 0 auto;padding:0 12px}.cad-foundation header {flex-wrap:nowrap;gap:8px;padding:4px 8px 4px 16px}.cad-foundation header #engine-pill{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cad-foundation header #part-menu{display:none}.cad-foundation #viewer {height:45vh}.cad-foundation .ef-navigation,.cad-foundation .ef-inspector {border:0}
  .toast{top:56px;bottom:auto;left:12px;right:12px;max-width:none}
  dialog.cs-sheet{width:100%;max-width:100%;margin:auto 0 0;border-radius:20px 20px 0 0;max-height:85dvh}
  .ef-editor .ef-navigation,.ef-editor .ef-inspector,.ef-editor .ef-sheet,.ef-editor .ef-concierge{border-radius:20px 20px 0 0}
  .cad-foundation input,.cad-foundation select{font-size:16px}}
+ .tpl-tabs{display:flex;flex-wrap:wrap;gap:6px}
+ .tpl-tab{min-height:44px;padding:6px 12px}
+ .tpl-tab[aria-selected="true"]{border-color:var(--cs-accent);background:color-mix(in srgb,var(--cs-accent) 14%,transparent);font-weight:600}
+ .tpl-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .tpl-field{display:grid;gap:4px}
+ .tpl-field input,#template-title-input{min-height:44px;padding:8px 10px;border:1px solid var(--cs-line);border-radius:10px;background:var(--cs-panel2);color:var(--cs-text);width:100%;box-sizing:border-box}
+ .tpl-error{margin:0;padding:8px 10px;border-radius:8px;border:1px solid var(--cs-danger);color:var(--cs-danger);font-size:13px}
+ .tpl-summary{margin:0;padding:8px 10px;border-radius:8px;border:1px solid var(--cs-line);background:var(--cs-panel2);font-size:13px}
+ .bom-add-row{display:grid;grid-template-columns:minmax(0,1fr) 88px auto;gap:8px;align-items:end}
+ .bom-add-row select,.bom-add-row input{min-height:44px;padding:8px 10px;border:1px solid var(--cs-line);border-radius:10px;background:var(--cs-panel2);color:var(--cs-text);width:100%;box-sizing:border-box}
+ .bom-rows{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+ .bom-row{padding:10px 12px;border:1px solid var(--cs-line);border-radius:10px;background:var(--cs-panel2);display:grid;gap:4px}
+ .bom-row-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+ .bom-kind{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+ .bom-kind-printed{background:color-mix(in srgb,var(--cs-accent) 18%,transparent);color:var(--cs-accent)}
+ .bom-kind-bought{background:color-mix(in srgb,var(--cs-ok,#1f8a4c) 18%,transparent);color:var(--cs-ok,#1f8a4c)}
+ .bom-row-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:4px}
+ .bom-upload-label{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 12px;cursor:pointer}
+ .bom-step-input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+ .bom-step-badge{font-size:12px;font-family:monospace;padding:2px 6px;border-radius:6px;border:1px solid var(--cs-line);background:var(--cs-panel)}
+ .bom-totals{margin:0;padding:8px 10px;border-radius:8px;border:1px solid var(--cs-line);background:var(--cs-panel2);font-size:13px;font-weight:600}
+ .sref-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+ .sref-grid3 input,.sref-grid3 select,#scan-ref-select,#scan-ref-basis,#scan-ref-title-input{min-height:44px;padding:8px 10px;border:1px solid var(--cs-line);border-radius:10px;background:var(--cs-panel2);color:var(--cs-text);width:100%;box-sizing:border-box}
+ .sref-ack{display:flex;align-items:flex-start;gap:8px;min-height:44px;padding:6px 4px;font-size:13px;cursor:pointer}
+ .sref-ack input[type=checkbox]{width:20px;height:20px;flex:none;margin-top:1px}
+ .sref-resize{border-top:1px solid var(--cs-hairline);padding-top:10px;display:grid;gap:8px}
+ .asm-drawing{width:100%;border:1px solid var(--cs-line);border-radius:10px;background:#fff;display:block}
+ [hidden]{display:none!important}
+ .cs-skip-link{position:fixed;top:8px;left:8px;z-index:9999;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:10px;background:var(--cs-panel);color:var(--cs-text);border:2px solid var(--cs-accent);font-weight:600;text-decoration:none}
+ .cs-skip-link:where(:not(:focus-within,:active)){clip-path:inset(50%);height:1px;min-height:0;overflow:hidden;position:absolute;white-space:nowrap;width:1px;padding:0;border:0}
+ :where(a:any-link,button,input,select,textarea,summary):focus-visible{outline:2px solid var(--cs-accent);outline-offset:2px}
+ @media(max-width:800px){.tpl-grid{grid-template-columns:1fr}.tpl-field input,#template-title-input,.bom-add-row select,.bom-add-row input,.sref-grid3 input,.sref-grid3 select,#scan-ref-select,#scan-ref-basis,#scan-ref-title-input,#asm-tolerance,#asm-part-select,#asm-part-tz,#asm-mate-kind{font-size:16px}.bom-add-row,.sref-grid3{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
+<a class="cs-skip-link" href="#cad-workspace">Skip to CAD workspace</a>
 <header>
   <h1 data-ef-phone="brand">CAD Studio</h1>
   <span id="header-title" class="header-title"></span>
@@ -232,6 +269,11 @@ body.cad-foundation {margin:0;background:var(--cs-bg);color:var(--cs-text)}
   <button id="part-menu" type="button" class="ghost" aria-haspopup="menu" aria-expanded="false" popovertarget="part-menu-items">Part <span aria-hidden="true">▾</span></button>
   <div id="part-menu-items" class="cs-menu" popover role="menu" aria-label="Part">
     <button id="new-model" type="button" role="menuitem" data-ef-phone="more">New part</button>
+    <button id="open-templates" type="button" role="menuitem" data-ef-phone="more">Start from template…</button>
+    <button id="open-scan-ref" type="button" role="menuitem" data-ef-phone="more">Reference scan…</button>
+    <button id="open-assembly" type="button" role="menuitem" data-ef-phone="more" disabled>Assembly &amp; drawing…</button>
+    <button id="open-review" type="button" role="menuitem" data-ef-phone="more" disabled>Review &amp; analysis…</button>
+    <button id="open-bom" type="button" role="menuitem" data-ef-phone="more" disabled>Bill of materials…</button>
     <button id="rename-model" type="button" role="menuitem" data-ef-phone="more" disabled>Rename</button>
     <button id="rebuild-model" type="button" role="menuitem" data-ef-phone="more" disabled>Rebuild</button>
     <button id="delete-model" type="button" role="menuitem" class="danger" data-ef-phone="more" disabled>Delete part</button>
@@ -240,9 +282,10 @@ body.cad-foundation {margin:0;background:var(--cs-bg);color:var(--cs-text)}
 </header>
 <div class="layout">
   <aside>
+    <div id="modelExportMount"></div>
     <div id="model-list"></div>
   </aside>
-  <main>
+  <main id="cad-workspace" tabindex="-1">
     <div id="engine-banner" class="banner" hidden>
       <strong>The CAD engine container is not answering.</strong>
       <div id="engine-reason" class="small"></div>
@@ -313,6 +356,10 @@ body.cad-foundation {margin:0;background:var(--cs-bg);color:var(--cs-text)}
         <div class="row">
           <select id="feature-type"></select>
           <span id="feature-doc" class="small muted"></span>
+        </div>
+        <div class="row pick-place-row">
+          <button id="cad-pick-place" type="button" class="ghost" aria-pressed="false">Pick on 3D model</button>
+          <span id="cad-pick-readout" class="small muted" role="status">Tap any face on the 3D part to fill coordinates and axis.</span>
         </div>
         <div id="params-form" class="params-form"></div>
         <div class="row">
@@ -387,6 +434,123 @@ body.cad-foundation {margin:0;background:var(--cs-bg);color:var(--cs-text)}
     </div>
   </div>
 </dialog>
+<dialog id="template-sheet" class="cs-sheet" aria-labelledby="template-sheet-title">
+  <div class="cs-sheet-head"><h2 id="template-sheet-title">Part templates</h2><button type="button" class="link" data-cs-close>Done</button></div>
+  <div class="cs-sheet-body" style="gap:10px">
+    <div id="template-tabs" class="tpl-tabs" role="tablist" aria-label="Practical part templates"></div>
+    <p id="template-desc" class="small muted" style="margin:0"></p>
+    <label class="tpl-field"><span class="small">Part name</span><input id="template-title-input" type="text" maxlength="200" /></label>
+    <div id="template-fields" class="tpl-grid"></div>
+    <p id="template-summary" class="tpl-summary" role="status" hidden></p>
+    <p id="template-error" class="tpl-error" role="alert" hidden></p>
+  </div>
+  <div class="cs-sheet-foot"><button id="template-preview-btn" type="button" class="ghost">Check constraints</button><button id="template-create-btn" type="button" class="ghost">Create part</button></div>
+</dialog>
+<dialog id="bom-sheet" class="cs-sheet" aria-labelledby="bom-sheet-title">
+  <div class="cs-sheet-head"><h2 id="bom-sheet-title">Bill of materials</h2><button type="button" class="link" data-cs-close>Done</button></div>
+  <div class="cs-sheet-body" style="gap:10px">
+    <p id="bom-policy" class="small muted" style="margin:0"></p>
+    <div class="bom-add-row">
+      <label class="tpl-field"><span class="small">Bought catalog part</span><select id="bom-part-select" aria-label="Bought catalog part"></select></label>
+      <label class="tpl-field"><span class="small">Qty</span><input id="bom-qty-input" type="number" min="1" max="1000" step="1" value="1" aria-label="Quantity" /></label>
+      <button id="bom-add-btn" type="button" class="ghost">Add part</button>
+    </div>
+    <p id="bom-error" class="tpl-error" role="alert" hidden></p>
+    <ul id="bom-rows" class="bom-rows"></ul>
+    <p id="bom-totals" class="bom-totals" role="status"></p>
+  </div>
+</dialog>
+<dialog id="scan-ref-sheet" class="cs-sheet" aria-labelledby="scan-ref-title">
+  <div class="cs-sheet-head"><h2 id="scan-ref-title">Reference scan (CAD-04)</h2><button type="button" class="link" data-cs-close>Done</button></div>
+  <div class="cs-sheet-body" style="gap:10px">
+    <label class="tpl-field"><span class="small">Scan to Print artifact</span><select id="scan-ref-select" aria-label="Scan to Print artifact"></select></label>
+    <p id="scan-ref-provenance" class="tpl-summary" role="status"></p>
+    <p id="scan-ref-conflict" class="tpl-error" role="alert" hidden></p>
+    <label id="scan-ref-review-row" class="sref-ack" hidden><input id="scan-ref-review-ack" type="checkbox" /><span>I reviewed the nominal vs actual scan mismatch and confirm the target dimensions below.</span></label>
+    <div class="tpl-grid">
+      <label class="tpl-field"><span class="small">Part name</span><input id="scan-ref-title-input" type="text" maxlength="200" /></label>
+      <label class="tpl-field"><span class="small">Dimension basis</span><select id="scan-ref-basis" aria-label="Dimension basis"><option value="nominal">Nominal (mm)</option><option value="actual">Actual mesh (mm)</option><option value="custom">Custom (mm)</option></select></label>
+    </div>
+    <div class="sref-grid3">
+      <label class="tpl-field"><span class="small">Target X (mm)</span><input id="scan-ref-x" type="number" min="1" max="2000" step="0.1" /></label>
+      <label class="tpl-field"><span class="small">Target Y (mm)</span><input id="scan-ref-y" type="number" min="1" max="2000" step="0.1" /></label>
+      <label class="tpl-field"><span class="small">Target Z (mm)</span><input id="scan-ref-z" type="number" min="1" max="2000" step="0.1" /></label>
+    </div>
+    <div class="sref-grid3">
+      <label class="tpl-field"><span class="small">Up axis</span><select id="scan-ref-up" aria-label="Up axis"><option value="z">Z-up</option><option value="y">Y-up</option></select></label>
+      <label class="tpl-field"><span class="small">Origin</span><select id="scan-ref-origin" aria-label="Origin"><option value="center">Center</option><option value="min-corner">Min corner</option></select></label>
+      <label class="tpl-field"><span class="small">Rotate Z</span><select id="scan-ref-rot" aria-label="Rotate Z"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label>
+    </div>
+    <div class="row"><button id="scan-ref-create-btn" type="button" class="ghost" disabled>Create editable part</button></div>
+    <div id="scan-ref-resize-panel" class="sref-resize" hidden>
+      <strong class="small">Structured axis resize (active scan-reference part)</strong>
+      <div class="sref-grid3">
+        <label class="tpl-field"><span class="small">Resize X (mm)</span><input id="scan-ref-resize-x" type="number" min="1" max="2000" step="0.1" /></label>
+        <label class="tpl-field"><span class="small">Resize Y (mm)</span><input id="scan-ref-resize-y" type="number" min="1" max="2000" step="0.1" /></label>
+        <label class="tpl-field"><span class="small">Resize Z (mm)</span><input id="scan-ref-resize-z" type="number" min="1" max="2000" step="0.1" /></label>
+      </div>
+      <div class="row"><button id="scan-ref-resize-btn" type="button" class="ghost">Apply structured axis resize</button></div>
+    </div>
+    <p id="scan-ref-status" class="tpl-summary" role="status" hidden></p>
+    <p id="scan-ref-error" class="tpl-error" role="alert" hidden></p>
+  </div>
+</dialog>
+<dialog id="assembly-sheet" class="cs-sheet" aria-labelledby="assembly-sheet-title">
+  <div class="cs-sheet-head"><h2 id="assembly-sheet-title">Assembly &amp; dimensioned drawing (CAD-09)</h2><button type="button" class="link" data-cs-close>Done</button></div>
+  <div class="cs-sheet-body" style="gap:10px">
+    <label class="tpl-field"><span class="small">General tolerance standard</span><select id="asm-tolerance" aria-label="General tolerance standard"><option value="iso2768-f">ISO 2768-f fine (±0.05 mm)</option><option value="iso2768-m">ISO 2768-m medium (±0.10 mm)</option><option value="iso2768-c">ISO 2768-c coarse (±0.20 mm)</option></select></label>
+    <div class="bom-add-row">
+      <label class="tpl-field"><span class="small">Add part instance</span><select id="asm-part-select" aria-label="Add part instance"></select></label>
+      <label class="tpl-field"><span class="small">Z pos (mm)</span><input id="asm-part-tz" type="number" step="0.5" value="25" aria-label="Instance Z position in mm" /></label>
+      <button id="asm-add-instance" type="button" class="ghost">Add instance</button>
+    </div>
+    <ul id="asm-instances" class="bom-rows"></ul>
+    <div class="bom-add-row">
+      <label class="tpl-field"><span class="small">Constraint kind</span><select id="asm-mate-kind" aria-label="Assembly constraint kind"><option value="coincident-face">Coincident face (top↔bottom)</option><option value="concentric-axis">Concentric Z axis</option><option value="clearance-gap">Clearance gap (0..2 mm)</option></select></label>
+      <span></span>
+      <button id="asm-add-constraint" type="button" class="ghost" disabled>Add mate</button>
+    </div>
+    <ul id="asm-constraints" class="bom-rows"></ul>
+    <p id="asm-summary" class="bom-totals" role="status"></p>
+    <img id="asm-drawing-img" class="asm-drawing" alt="Dimensioned and toleranced assembly engineering drawing" hidden />
+    <div class="row">
+      <button id="asm-release-btn" type="button" class="ghost" disabled>Release assembly export</button>
+      <a id="asm-drawing-dl" class="link" href="#" download hidden>Download SVG drawing</a>
+    </div>
+    <p id="asm-release-note" class="small muted" role="status" style="margin:0"></p>
+    <p id="asm-error" class="tpl-error" role="alert" hidden></p>
+  </div>
+</dialog>
+<dialog id="review-sheet" class="cs-sheet" aria-labelledby="review-sheet-title">
+  <div class="cs-sheet-head"><h2 id="review-sheet-title">Review, analysis &amp; release (CAD-10)</h2><button type="button" class="link" data-cs-close>Done</button></div>
+  <div class="cs-sheet-body" style="gap:10px">
+    <p id="rev-scan-dev" class="tpl-summary" role="status"></p>
+    <div class="bom-add-row">
+      <label class="tpl-field"><span class="small">Compare with candidate</span><select id="rev-compare-select" aria-label="Compare with candidate"></select></label>
+      <span></span>
+      <button id="rev-compare-btn" type="button" class="ghost" disabled>Compare</button>
+    </div>
+    <ul id="rev-compare-list" class="bom-rows"></ul>
+    <div class="sref-grid3">
+      <label class="tpl-field"><span class="small">Material</span><select id="rev-material" aria-label="Analysis material"></select></label>
+      <label class="tpl-field"><span class="small">Load case</span><select id="rev-load-case" aria-label="Load case"><option value="cantilever-tip">Cantilever tip</option><option value="simply-supported-center">Simply supported center</option><option value="axial-tension">Axial tension</option><option value="axial-compression">Axial compression</option></select></label>
+      <label class="tpl-field"><span class="small">Force (N)</span><input id="rev-force-n" type="number" min="0.01" max="1000000" step="1" value="100" aria-label="Applied force in Newtons" /></label>
+    </div>
+    <div class="row"><button id="rev-analyze-btn" type="button" class="ghost">Run structural screen</button></div>
+    <div id="rev-analysis-result"></div>
+    <div>
+      <strong class="small">Specialist workflow handoff (ADR-139 artifacts only)</strong>
+      <ul id="rev-compat-list" class="bom-rows"></ul>
+    </div>
+    <div class="bom-add-row">
+      <label class="tpl-field"><span class="small">Release notes</span><input id="rev-release-notes" type="text" maxlength="500" placeholder="Revision release summary" aria-label="Release notes" /></label>
+      <span></span>
+      <button id="rev-release-btn" type="button" class="ghost" disabled>Release revision</button>
+    </div>
+    <ul id="rev-release-list" class="bom-rows"></ul>
+    <p id="rev-error" class="tpl-error" role="alert" hidden></p>
+  </div>
+</dialog>
 <dialog id="ask-sheet" class="cs-sheet" aria-labelledby="ask-title">
   <div class="cs-sheet-head"><h2 id="ask-title">Are you sure?</h2></div>
   <div class="cs-sheet-body"><p id="ask-text" style="margin:0;white-space:pre-line"></p></div>
@@ -399,5 +563,10 @@ body.cad-foundation {margin:0;background:var(--cs-bg);color:var(--cs-text)}
 <script src="/api/cad-studio/assets/cad-studio-gl.js"></script>
 <script src="/api/cad-studio/assets/cad-studio.js"></script>
 <script src="/api/cad-studio/assets/cad-viewport-tools.js"></script>
+<script src="/api/cad-studio/assets/cad-templates-ui.js"></script>
+<script src="/api/cad-studio/assets/cad-bom-ui.js"></script>
+<script src="/api/cad-studio/assets/cad-scan-ref-ui.js"></script>
+<script src="/api/cad-studio/assets/cad-assembly-ui.js"></script>
+<script src="/api/cad-studio/assets/cad-review-ui.js"></script>
 </body>
 </html>

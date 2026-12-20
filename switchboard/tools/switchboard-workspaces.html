@@ -81,6 +81,7 @@
   .hero a.btn{ text-decoration:none; }
   .toast{ position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--text);color:var(--bg);padding:10px 18px;border-radius:var(--pill);font-size:13px;font-weight:600;opacity:0;transition:all var(--ease) .25s;pointer-events:none;z-index:50; }
   .toast.show{ opacity:1;transform:translateX(-50%); }
+  @media (max-width:760px){ .btn, .btn.sm, .newrow input{ min-height:44px; } .newrow input{ font-size:16px; } .noacct a{ display:inline-flex; align-items:center; min-height:44px; } }
   @media (prefers-reduced-motion:reduce){ *{transition:none!important} }
 </style>
 </head>

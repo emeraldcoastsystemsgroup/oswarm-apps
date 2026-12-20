@@ -69,5 +69,5 @@ test('deleting a hand-typed league deletes its own weeks and calls only', async 
 test('the page asks for the record of the league on screen', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'tools', 'fantasy-football.html'), 'utf8');
   assert.match(html, /shownBoard\.source === 'manual' \? 'manual:' \+ shownBoard\.id : shownBoard\.id/);
-  assert.match(html, /'\/record\?limit=50' \+ \(key \? '&leagueKey=' \+ encodeURIComponent\(key\) : ''\)/);
+  assert.match(html, /'\/record\?limit=50&leagueKey=' \+ encodeURIComponent\(key\)/);
 });

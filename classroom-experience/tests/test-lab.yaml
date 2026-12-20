@@ -137,3 +137,47 @@ cases:
     limits:
       timeoutMs: 90000
     installation: never
+  - id: experience-hardening
+    name: Fail-closed Classroom experience authorization, asset headers, and catalog closure
+    purpose: '1.0.8: verify authorizeExperienceAccess fails closed on malformed inputs, createExperienceRoutes validates ports, GET/HEAD assets emit Cache-Control private no-store and X-Content-Type-Options nosniff, Classroom and presentations catalogs stay <= 256 bindings.http, and featured apps/surfaces/roles resolve cleanly.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/experience-hardening.test.cjs
+    expected:
+      - authorizeExperienceAccess returns true only for active own-scope callers with empty fields and returns false without throwing on malformed inputs.
+      - GET and HEAD /app, /assets/config.js, and /assets/homebase.css emit Cache-Control private no-store and X-Content-Type-Options nosniff while traversal and POST return 404.
+      - Classroom catalog stays <= 256 bindings.http and all featured apps belong to dependencies.required.apps.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 30000
+      maxMemoryMb: 256
+    installation: never
+  - id: experience-surface-browser
+    name: Classroom experience mobile touch targets and asset delivery E2E in Chromium
+    purpose: '1.0.8: verify Classroom assets served by compiled routes/experience.js render cleanly in headless Chromium at 1440x900 desktop and 412x915 phone with >= 44px phone controls, >= 16px mobile inputs, zero horizontal overflow, and zero page errors.'
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/experience-surface-browser.test.cjs
+    expected:
+      - Real compiled /api/classroom-experience/app, /assets/config.js, and /assets/homebase.css load cleanly with title Classroom and aligned featured apps.
+      - Phone 412x915 nav links, search/composer/add inputs, tabs, and action/icon buttons measure >= 44px tall (>= 16px inputs) with zero horizontal overflow and zero page errors.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never

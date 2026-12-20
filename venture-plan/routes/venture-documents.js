@@ -293,7 +293,14 @@ function knownValues(s) {
  * @returns CSV text with a header row.
  */
 function renderRegisterCsv(assumptions) {
-    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const esc = (v) => {
+        if (typeof v === 'number')
+            return `"${Number.isFinite(v) ? String(v) : ''}"`;
+        let s = String(v ?? '');
+        if (/^[=+\-@\t\r]/.test(s))
+            s = `'${s}`;
+        return `"${s.replace(/"/g, '""')}"`;
+    };
     const head = ['key', 'domain', 'label', 'unit', 'value', 'low', 'high', 'source_kind',
         'source_detail', 'source_url', 'confidence', 'authored_by', 'created_at'];
     const rows = assumptions.map((a) => [

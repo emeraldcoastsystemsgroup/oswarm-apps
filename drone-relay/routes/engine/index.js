@@ -29,4 +29,8 @@ __exportStar(require("./tree-sim"), exports);
 __exportStar(require("./fleet-draft"), exports);
 __exportStar(require("./lattice"), exports);
 __exportStar(require("./lattice-sim"), exports);
+__exportStar(require("./loss-model"), exports);
+__exportStar(require("./leg-exponents"), exports);
+__exportStar(require("./dual-radio"), exports);
+__exportStar(require("./link-transport"), exports);
 //# sourceMappingURL=index.js.map

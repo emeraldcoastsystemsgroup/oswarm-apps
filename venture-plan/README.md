@@ -1,5 +1,16 @@
 # Venture Plan
 
+1.6.1 hardens the **Assumption Ledger** summary and native export pipeline with owner-scoped
+`GET`/`HEAD /api/venture/ventures/:id/assumptions/summary` (bound in `authorization.yaml` to
+existing `[venture.read]`) and explicit `HEAD` parity (`Content-Length`, `Cache-Control: private, no-store`,
+`X-Content-Type-Options: nosniff`, empty body) on `export.csv` and `export.json` (`[venture.export]`,
+`59/256` total HTTP bindings), deterministic register sorting (`weakest_first`, `key_asc`, `domain_asc`,
+`newest_desc`), leading-whitespace spreadsheet formula neutralization, pure-DOM `#asmSummaryChips`,
+`#asmSortFilter`, and `#asmClearBtn` (+ `Escape` search reset), and keyboard accessibility polish
+(`.vp-skip-link` to `#vp-main`, `:focus-visible`, `>= 44px` phone controls, `>= 16px` mobile inputs/selects).
+Proven by `tests/venture-catalog-bindings.test.js`, `tests/venture-register-export.test.js`, and
+`tests/venture-register-export-browser.test.mjs` (`1440×900` & `412×915` Chromium).
+
 1.5.7 adds the **Saved-quote inbox** inside the **Assumptions** tab of `tools/venture.html`, backed by the pure deterministic quote document parser (`src-routes/venture-quote-parser.ts` / `routes/venture-quote-parser.js`) and the owner-scoped `venture_quote_inbox` table (`migrations/006-venture-quote-inbox.sql` + `migrations/native/002-venture-quote-inbox.sql`). Operators attach or paste supplier quotes (`.txt`, `.csv`, `.md`, `.eml`, or selectable-text `.pdf`; image-only PDFs honestly note that no selectable text was found), review the extracted candidate fields (vendor, exact integer micro-currency unit price, currency, MOQ, lead time days, incoterm, quote ref, SHA-256 digest, and plain-English extraction notes) — nothing ever auto-commits — and explicitly **Promote to Quotes** (enforcing the exact foreign-currency `fxAssumptionId` contract and stamping the quote's provenance notes with the source filename and SHA-256) or **Dismiss**. All four routes bind in `authorization.yaml` strictly to existing `[venture.read]` and `[venture.change]` permissions. Proven by `tests/venture-quote-inbox.test.js` and `tests/venture-quote-inbox-browser.test.mjs` (registered in `tests/test-lab.yaml`).
 
 1.5.6 adds the **FX Evidence Console and foreign-currency quote binding** inside the **Assumptions** tab of `tools/venture.html`, backed by the pure decimal-string helper `tools/venture-fx-console.js`. Operators record immutable, sourced exchange-rate snapshots (`POST /api/venture/ventures/:id/fx-assumptions`) using exact string-to-integer nano-unit parsing (`1.085` -> `1085000000`, zero floating-point error), inspect saved snapshots (`GET /api/venture/ventures/:id/fx-assumptions/:fxId`) with safe `http:`/`https:` link handling and zero Edit/Delete actions, and bind foreign-currency supplier quotes (`POST /api/venture/ventures/:id/quotes`) to a recorded FX snapshot with live exact BigInt conversion previews matching `routes/venture-currency.js`. Saved foreign quote rows display both the original supplier currency amount and the converted reporting-currency amount alongside the FX snapshot provenance badge; quotes in a currency lacking a recorded snapshot are refused inline. No route, schema, or `authorization.yaml` changes were needed. Proven by `tests/venture-fx-console.test.js` and `tests/venture-fx-console-browser.test.mjs` (registered in `tests/test-lab.yaml`).
@@ -214,6 +225,14 @@ node --test tests/*.test.js
 ```
 
 Venture tests never start real paid research or provider work. The example and dataset suites remain registered and pending; excluding runtime data from the sandbox is deliberate. Store stubs verify call contracts, while real forced-RLS and deployed scheduler proof remain separate acceptance work.
+
+### Assumption register triage & native exports (`1.6.0`)
+
+- The **Assumptions** tab includes a live triage toolbar (`#asmSearch`, `#asmConfFilter` with `Needs quote (estimated/guessed)`, `#asmDomainFilter`, `#asmFilterCount`) and direct native attachment downloads (`#asmExportCsv`, `#asmExportJson`) alongside links on the **Documents** tab.
+- Authenticated, owner-scoped read-only routes bound to existing `[venture.export]` in `authorization.yaml`:
+  - `GET /api/venture/ventures/:id/assumptions/export.csv` (`Content-Disposition: attachment`, RFC 4180 formula-safe CSV)
+  - `GET /api/venture/ventures/:id/assumptions/export.json` (`Content-Disposition: attachment`, engine-graded, owner-subject-redacted JSON)
+  - Works directly over the live assumption ledger without requiring a prior model snapshot, and fails closed with `400` on unknown/invalid query parameters (`confidence`, `domain`, `q`).
 
 <!-- oshal-rating:start -->
 ## Models and requirements

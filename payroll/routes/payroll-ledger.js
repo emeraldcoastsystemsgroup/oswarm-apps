@@ -59,6 +59,8 @@ exports.getLineEarnings = getLineEarnings;
 exports.getDeductionRows = getDeductionRows;
 exports.recomputeLineV2 = recomputeLineV2;
 exports.settleDeductionBalances = settleDeductionBalances;
+exports.computeRestoredBalances = computeRestoredBalances;
+exports.rollbackDeductionBalances = rollbackDeductionBalances;
 exports.createPayments = createPayments;
 const crypto = __importStar(require("crypto"));
 const payroll_payrun_1 = require("./payroll-payrun");
@@ -184,10 +186,10 @@ async function recomputeLineV2(q, sub, run, emp, earnings, deductions, opts) {
         run_id, employee_id, user_sub, gross_cents, cash_earnings_cents, imputed_cents,
         nontaxable_paid_cents, fit_taxable_cents, fica_taxable_cents, ss_taxable_cents,
         supplemental_taxable_cents, fit_cents, supplemental_fit_cents, ss_cents, medicare_cents,
-        addl_medicare_cents, state_cents, pretax_cents, posttax_cents, garnishment_cents,
+        addl_medicare_cents, state_cents, local_tax_cents, local_tax_breakdown, pretax_cents, posttax_cents, garnishment_cents,
         disposable_cents, qualified_ot_cents, tips_cents, net_cents, er_ss_cents, er_medicare_cents,
         futa_cents, suta_cents, uses_earning_rows, workweek_hours, computed, warnings, updated_at)
-     SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,true,$29,$30,$31,now()
+     SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,true,$31,$32,$33,now()
       WHERE EXISTS (SELECT 1 FROM payroll_runs r WHERE r.run_id = $1 AND r.user_sub = $3 AND r.status = 'draft')
      ON CONFLICT (run_id, employee_id) DO UPDATE SET
         gross_cents = EXCLUDED.gross_cents, cash_earnings_cents = EXCLUDED.cash_earnings_cents,
@@ -197,6 +199,7 @@ async function recomputeLineV2(q, sub, run, emp, earnings, deductions, opts) {
         fit_cents = EXCLUDED.fit_cents, supplemental_fit_cents = EXCLUDED.supplemental_fit_cents,
         ss_cents = EXCLUDED.ss_cents, medicare_cents = EXCLUDED.medicare_cents,
         addl_medicare_cents = EXCLUDED.addl_medicare_cents, state_cents = EXCLUDED.state_cents,
+        local_tax_cents = EXCLUDED.local_tax_cents, local_tax_breakdown = EXCLUDED.local_tax_breakdown,
         pretax_cents = EXCLUDED.pretax_cents, posttax_cents = EXCLUDED.posttax_cents,
         garnishment_cents = EXCLUDED.garnishment_cents, disposable_cents = EXCLUDED.disposable_cents,
         qualified_ot_cents = EXCLUDED.qualified_ot_cents, tips_cents = EXCLUDED.tips_cents,
@@ -207,7 +210,7 @@ async function recomputeLineV2(q, sub, run, emp, earnings, deductions, opts) {
         warnings = EXCLUDED.warnings, updated_at = now()`, [run.run_id, emp.employee_id, sub, check.grossCents, check.cashEarningsCents, check.imputedCents,
         check.nontaxablePaidCents, check.bases.fitCents, check.bases.ficaCents, t.ssTaxableCents,
         check.bases.supplementalCents, t.fitCents, t.supplementalFitCents, t.ssCents, t.medicareCents,
-        t.addlMedicareCents, t.stateCents, check.preTaxCents, check.postTaxCents, check.garnishmentCents,
+        t.addlMedicareCents, t.stateCents, t.localTaxCents, JSON.stringify(t.localTaxes || []), check.preTaxCents, check.postTaxCents, check.garnishmentCents,
         check.disposableEarningsCents, check.qualifiedOvertimeCents, check.reportedTipsCents, check.netCents,
         t.employer.ssCents, t.employer.medicareCents, t.employer.futaCents, t.employer.sutaCents,
         JSON.stringify(check.workweekHours), JSON.stringify(check), JSON.stringify(check.warnings)]);
@@ -233,20 +236,110 @@ async function recomputeLineV2(q, sub, run, emp, earnings, deductions, opts) {
  * @param runId - The run being approved.
  */
 async function settleDeductionBalances(q, sub, runId) {
-    const rows = (await q.query(`SELECT employee_id, code, applied_cents, arrears_added_cents, election_id
+    const rows = (await q.query(`SELECT deduction_id, employee_id, code, applied_cents, arrears_added_cents, election_id
        FROM payroll_line_deductions WHERE user_sub = $1 AND run_id = $2`, [sub, runId])).rows;
     for (const d of rows) {
         if (!(0, payroll_codes_1.deductionCode)(String(d.code)))
             continue;
         const byElection = String(d.election_id || '') !== '';
+        const key = byElection ? d.election_id : d.code;
+        if (d.deduction_id) {
+            const before = (await q.query(`SELECT arrears_cents FROM payroll_deduction_elections
+          WHERE user_sub = $1 AND employee_id = $2 AND active = true
+            AND ${byElection ? 'election_id = $3' : 'code = $3'} LIMIT 1`, [sub, d.employee_id, key])).rows[0];
+            if (before) {
+                await q.query(`UPDATE payroll_line_deductions SET prior_arrears_cents = $3
+            WHERE user_sub = $1 AND deduction_id = $2`, [sub, d.deduction_id, (0, payroll_store_1.money)(before.arrears_cents)]);
+            }
+        }
         await q.query(`UPDATE payroll_deduction_elections
           SET ytd_cents = ytd_cents + $4,
               lifetime_cents = lifetime_cents + $4,
               arrears_cents = $5,
               updated_at = now()
         WHERE user_sub = $1 AND employee_id = $2 AND active = true
-          AND ${byElection ? 'election_id = $3' : 'code = $3'}`, [sub, d.employee_id, byElection ? d.election_id : d.code, (0, payroll_store_1.money)(d.applied_cents), (0, payroll_store_1.money)(d.arrears_added_cents)]);
+          AND ${byElection ? 'election_id = $3' : 'code = $3'}`, [sub, d.employee_id, key, (0, payroll_store_1.money)(d.applied_cents), (0, payroll_store_1.money)(d.arrears_added_cents)]);
     }
+}
+/**
+ * @description Compute the restored year-to-date, lifetime, and arrears balances
+ * for one election when a paid run is voided.
+ *
+ * Approval added `applied_cents` to both year-to-date and lifetime, and moved
+ * `arrears_cents` from `prior_arrears_cents` to `arrears_added_cents` (a delta
+ * of `arrears_added_cents - prior_arrears_cents`). Subtracting both moves leaves
+ * every balance exactly where it began after approve-then-void, and also remains
+ * exact if a later run changed arrears in between.
+ * @param election - Current stored election row.
+ * @param row - Deduction row from the run being voided.
+ * @returns Restored non-negative balances in cents.
+ */
+function computeRestoredBalances(election, row) {
+    const applied = (0, payroll_store_1.money)(row.applied_cents);
+    const ytdCents = Math.max(0, (0, payroll_store_1.money)(election.ytd_cents) - applied);
+    const lifetimeCents = Math.max(0, (0, payroll_store_1.money)(election.lifetime_cents) - applied);
+    const hasPrior = row.prior_arrears_cents !== null && row.prior_arrears_cents !== undefined;
+    let priorArrears;
+    if (hasPrior) {
+        priorArrears = (0, payroll_store_1.money)(row.prior_arrears_cents);
+    }
+    else if (String(row.code || '') === 'GARN_LEVY') {
+        priorArrears = 0;
+    }
+    else if (election.order_pct === null || election.order_pct === undefined) {
+        const fixedOnly = election.percent_of_gross === null || election.percent_of_gross === undefined;
+        priorArrears = fixedOnly ? Math.max(0, (0, payroll_store_1.money)(row.requested_cents) - (0, payroll_store_1.money)(election.amount_cents)) : 0;
+    }
+    else {
+        priorArrears = 0;
+    }
+    const deltaArrears = (0, payroll_store_1.money)(row.arrears_added_cents) - priorArrears;
+    const arrearsCents = Math.max(0, (0, payroll_store_1.money)(election.arrears_cents) - deltaArrears);
+    return { ytdCents, lifetimeCents, arrearsCents };
+}
+/**
+ * @description Roll back every deduction election balance that a paid run moved
+ * at approval, and record negated deduction rows on the void run so period
+ * deduction registers self-correct cleanly.
+ *
+ * Runs inside the void transaction: the unique index `payroll_runs_one_void`
+ * guarantees a run can be voided at most once, so balances can never be rolled
+ * back twice.
+ * @param q - Void transaction client.
+ * @param sub - Owning OIDC sub.
+ * @param originalRunId - The paid run being voided.
+ * @param voidRunId - The linked void run receiving negated deduction rows.
+ * @param actor - Caller recorded on the audit trail.
+ */
+async function rollbackDeductionBalances(q, sub, originalRunId, voidRunId, actor) {
+    const rows = (await q.query(`SELECT deduction_id, employee_id, code, requested_cents, applied_cents, arrears_added_cents,
+            prior_arrears_cents, election_id
+       FROM payroll_line_deductions WHERE user_sub = $1 AND run_id = $2`, [sub, originalRunId])).rows;
+    let restored = 0;
+    for (const d of rows) {
+        await q.query(`INSERT INTO payroll_line_deductions
+         (deduction_id, user_sub, run_id, employee_id, code, requested_cents, applied_cents, arrears_added_cents,
+          reason, election_id, prior_arrears_cents)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [crypto.randomUUID(), sub, voidRunId, d.employee_id, d.code,
+            -(0, payroll_store_1.money)(d.requested_cents), -(0, payroll_store_1.money)(d.applied_cents), -(0, payroll_store_1.money)(d.arrears_added_cents),
+            'Void reversal', String(d.election_id || ''), null]);
+        if (!(0, payroll_codes_1.deductionCode)(String(d.code)))
+            continue;
+        const byElection = String(d.election_id || '') !== '';
+        const key = byElection ? d.election_id : d.code;
+        const current = (await q.query(`SELECT * FROM payroll_deduction_elections
+        WHERE user_sub = $1 AND employee_id = $2 AND ${byElection ? 'election_id = $3' : 'code = $3'}
+        ORDER BY active DESC LIMIT 1`, [sub, d.employee_id, key])).rows[0];
+        if (!current)
+            continue;
+        const next = computeRestoredBalances(current, d);
+        const updated = (await q.query(`UPDATE payroll_deduction_elections
+          SET ytd_cents = $4, lifetime_cents = $5, arrears_cents = $6, updated_at = now()
+        WHERE user_sub = $1 AND employee_id = $2 AND election_id = $3 RETURNING *`, [sub, d.employee_id, current.election_id, next.ytdCents, next.lifetimeCents, next.arrearsCents])).rows[0];
+        await recordAudit(q, sub, 'deduction_election', String(current.election_id), 'void-rollback', actor, current, updated || null);
+        restored += 1;
+    }
+    return restored;
 }
 /**
  * @description Create the payment records for an approved run — one per employee,
@@ -304,4 +397,3 @@ async function createPayments(q, sub, runId, payDate) {
     }
     return written;
 }
-//# sourceMappingURL=payroll-ledger.js.map

@@ -7,7 +7,8 @@ import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {requireRuntime} from './fixtures/runtime.mjs';
-import {digest,CONTRACT} from '../routes/model.mjs';
+import {digest,CONTRACT,parseCatalogQuery,filterAndSortDocuments,summarizeDocuments,csvCell,documentsToCsv,buildDocumentsJsonExport} from '../routes/model.mjs';
+import {ownerKey} from '../routes/project-store.mjs';
 const {createPublishingRoutes,artifactBytes}=await import('../routes/application.mjs');
 const express=requireRuntime('express'),yaml=requireRuntime('js-yaml');
 const root=resolve(import.meta.dirname,'..');
@@ -59,4 +60,120 @@ test('Publishing edit keys match backend UUIDv4 grammar and fresh contract respo
  const {id}=await import('../routes/model.mjs'),{editingContract}=await import('../routes/application.mjs'),first=editingContract(),second=editingContract();assert.notEqual(first.requestKey,second.requestKey);assert.equal(id(first.requestKey),first.requestKey);assert.equal(Object.hasOwn(CONTRACT,'requestKey'),false);
  const manifest=yaml.load(await readFile(resolve(root,'oshal-app.yaml'),'utf8')),schema=manifest.tools.find(t=>t.name==='publishing-apply-edits').inputSchema.properties.requestKey;assert.equal(schema.format,'uuid');const pattern=new RegExp(schema.pattern);assert.ok(pattern.test(first.requestKey));
  for(const bad of ['not-a-uuid'.padEnd(36,'x'),'11111111-1111-7111-8111-111111111111','00000000-0000-0000-0000-000000000000']){assert.equal(pattern.test(bad),false);assert.throws(()=>id(bad),{code:'publishing_id_invalid'});}
+});
+
+test('publishing catalog summary & CSV/JSON exports enforce allowlists, formula safety, owner isolation, HEAD parity, and <=256 bindings',async()=>{
+ assert.equal(csvCell('=SUM(A1)'),"'=SUM(A1)");
+ assert.equal(csvCell('  +CMD, 1'),`"'  +CMD, 1"`);
+ assert.equal(csvCell('\t@DROP'),"'\t@DROP");
+ assert.deepEqual(parseCatalogQuery({q:' flyer ',sort:'TITLE_ASC',minRevisions:'2'}),{q:'flyer',sort:'title_asc',minRevisions:2});
+ for(const bad of [{owner:'bob'},{q:['a']},{q:'a'.repeat(121)},{sort:'random'},{minRevisions:'0'},{minRevisions:'101'}]){
+  assert.throws(()=>parseCatalogQuery(bad),err=>err.status===400);
+ }
+ const aliceKey=ownerKey({issuer:'https://fixture.invalid',sub:'original-owner',principalId:'person-alice',tenant:'fixture-tenant'});
+ const bobKey=ownerKey({issuer:'https://fixture.invalid',sub:'bob',principalId:'person-bob',tenant:'fixture-tenant'});
+ const sampleRows=[
+  {owner_key:aliceKey,id:'11111111-1111-4111-8111-111111111111',title:'=CMD Spring, Flyer',current_revision:4,updated_at:'2026-12-19T12:00:00.000Z'},
+  {owner_key:aliceKey,id:'22222222-2222-4222-8222-222222222222',title:'+Annual Report',current_revision:2,updated_at:'2026-12-18T12:00:00.000Z'},
+  {owner_key:aliceKey,id:'33333333-3333-4333-8333-333333333333',title:'Draft Poster',current_revision:1,updated_at:'2026-12-17T12:00:00.000Z'},
+  {owner_key:bobKey,id:'44444444-4444-4444-8444-444444444444',title:'Foreign Bob Brochure',current_revision:9,updated_at:'2026-12-19T15:00:00.000Z'},
+ ];
+ const filtered=filterAndSortDocuments(sampleRows.filter(r=>r.owner_key===aliceKey).map(r=>({id:r.id,title:r.title,revision:r.current_revision,updatedAt:r.updated_at})),{q:'',sort:'revisions_desc',minRevisions:2});
+ assert.deepEqual(filtered.map(d=>d.id),['11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222']);
+ assert.equal(summarizeDocuments(sampleRows.slice(0,3),filtered).totalRevisions,6);
+ assert.match(documentsToCsv(filtered),/"'=CMD Spring, Flyer",4/);
+ assert.equal(JSON.stringify(buildDocumentsJsonExport(sampleRows.slice(0,3),filtered,{q:'',sort:'revisions_desc',minRevisions:2},'2026-12-19T13:00:00.000Z')).includes(aliceKey),false);
+
+ let sqlQueries=0;
+ const {ctx,state}=inspection();
+ ctx.pool={
+  async connect(){
+   return{
+    async query(sql,params=[]){
+     if(/^SELECT id,title,current_revision,updated_at FROM publishing_documents/.test(sql)){
+      sqlQueries++;
+      return{rows:sampleRows.filter(r=>r.owner_key===params[0])};
+     }
+     return{rows:[]};
+    },
+    release(){},
+   };
+  },
+ };
+ const app=await mounted(ctx);
+ try{
+  const sumRes=await request(app.url+'/catalog/summary?minRevisions=2&sort=title_asc');
+  assert.equal(sumRes.status,200);
+  assert.equal(sumRes.headers.get('cache-control'),'private, no-store');
+  assert.equal(sumRes.headers.get('x-content-type-options'),'nosniff');
+  const sumJson=await sumRes.json();
+  assert.equal(sumJson.summary.total,3);
+  assert.equal(sumJson.summary.matched,2);
+  assert.equal(sumJson.summary.totalRevisions,6);
+  assert.equal(sumJson.summary.multiRevisionCount,2);
+  assert.deepEqual(sumJson.documents.map(d=>d.title),['+Annual Report','=CMD Spring, Flyer']);
+  assert.equal(JSON.stringify(sumJson).includes('Foreign Bob Brochure'),false);
+
+  const csvRes=await request(app.url+'/catalog/export.csv?sort=updated_desc');
+  assert.equal(csvRes.status,200);
+  assert.equal(csvRes.headers.get('content-disposition'),'attachment; filename="publishing-documents.csv"');
+  assert.equal(csvRes.headers.get('cache-control'),'private, no-store');
+  assert.equal(csvRes.headers.get('x-content-type-options'),'nosniff');
+  const csvText=await csvRes.text();
+  assert.match(csvText,/^id,title,revision,updated_at\r\n/);
+  assert.match(csvText,/"'=CMD Spring, Flyer",4/);
+  assert.match(csvText,/'\+Annual Report,2/);
+  assert.equal(csvText.includes('Foreign Bob Brochure'),false);
+
+  const jsonRes=await request(app.url+'/catalog/export.json?q=Draft');
+  assert.equal(jsonRes.status,200);
+  assert.equal(jsonRes.headers.get('content-disposition'),'attachment; filename="publishing-documents.json"');
+  const jsonBody=JSON.parse(await jsonRes.text());
+  assert.equal(jsonBody.summary.total,3);
+  assert.equal(jsonBody.summary.matched,1);
+  assert.equal(jsonBody.documents[0].title,'Draft Poster');
+
+  for(const p of ['/catalog/summary','/catalog/export.csv','/catalog/export.json']){
+   const g=await request(app.url+p);
+   const gBytes=Buffer.byteLength(await g.text(),'utf8');
+   const h=await request(app.url+p,{method:'HEAD'});
+   assert.equal(h.status,200,`HEAD ${p}`);
+   assert.equal(h.headers.get('cache-control'),'private, no-store');
+   assert.equal(h.headers.get('x-content-type-options'),'nosniff');
+   assert.equal(await h.text(),'',`HEAD ${p} empty body`);
+   const hLen=Number(h.headers.get('content-length'));
+   assert.ok(Number.isFinite(hLen)&&hLen>0,`HEAD ${p} Content-Length`);
+   if(p!=='/catalog/export.json')assert.equal(hLen,gBytes,`HEAD ${p} matches GET length`);
+  }
+
+  const beforeDenied=sqlQueries;
+  state.denied.add('document.export');
+  const noExport=await request(app.url+'/catalog/export.csv');
+  assert.equal(noExport.status,403);
+  assert.equal(noExport.headers.get('cache-control'),'private, no-store');
+  assert.equal(noExport.headers.get('x-content-type-options'),'nosniff');
+  assert.equal((await request(app.url+'/catalog/summary')).status,200,'summary needs read not export');
+  state.denied.add('document.read');
+  assert.equal((await request(app.url+'/catalog/summary')).status,403);
+  state.denied.clear();
+  state.actor.isActive=false;
+  const anon=await request(app.url+'/catalog/summary');
+  assert.equal(anon.status,401);
+  assert.equal(anon.headers.get('cache-control'),'private, no-store');
+  state.actor.isActive=true;
+  const bad=await request(app.url+'/catalog/export.json?owner=bob');
+  assert.equal(bad.status,400);
+  assert.equal(bad.headers.get('cache-control'),'private, no-store');
+  assert.equal(sqlQueries,beforeDenied+1,'only the allowed summary call executed SQL; denied/anon/bad-query executed zero');
+
+  const auth=yaml.load(await readFile(resolve(root,'authorization.yaml'),'utf8'));
+  assert.ok(auth.bindings.http.length<=256,`publishing-studio bindings.http (${auth.bindings.http.length}) <= 256`);
+  for(const path of ['/catalog/summary','/catalog/export.csv','/catalog/export.json']){
+   for(const method of ['GET','HEAD']){
+    const hit=auth.bindings.http.find(b=>b.method===method&&b.path===path);
+    assert.ok(hit,`authorization.yaml binds ${method} ${path}`);
+    assert.deepEqual(hit.allOf,path.endsWith('/summary')?['document.view','document.read']:['document.view','document.read','document.export']);
+   }
+  }
+ }finally{await app.close();}
 });

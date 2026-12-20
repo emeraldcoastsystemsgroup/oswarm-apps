@@ -291,3 +291,30 @@ test('B16 Option C: engine slice_gcode via engine.exchange configures slicer and
     assert.equal(exchangeCalls.length, 3);
   } finally { await fx.close(); }
 });
+
+test('B3 / CAD-07: contradictory 60x40x30 views with 80x40x30 ruler entries expose requested vs actual mesh reconciliation over HTTP', async () => {
+  const created = await call('/jobs', json('POST', { title: 'Conflicting ruler box' }));
+  assert.equal(created.status, 201);
+  const id = created.body.job.job_id;
+  const up = await uploadPhotos(id, [['front.png', await photo(60, 30)], ['top.png', await photo(60, 40)], ['right.png', await photo(40, 30)]]);
+  assert.equal(up.status, 201);
+  for (const [i, view] of ['front', 'top', 'right'].entries()) {
+    assert.equal((await call(`/jobs/${id}/images/${up.body.images[i].image_id}`, json('PATCH', { view }))).status, 200);
+  }
+  assert.equal((await call(`/jobs/${id}`, json('PATCH', { knownDimensions: [{ axis: 'x', mm: 80 }, { axis: 'y', mm: 40 }, { axis: 'z', mm: 30 }] }))).status, 200);
+  const rec = await call(`/jobs/${id}/reconstruct`, json('POST', { resolution: 48, smoothIterations: 0 }));
+  assert.equal(rec.status, 200, JSON.stringify(rec.body));
+  const { report } = rec.body;
+  assert.equal(report.reconciliation.requiresReview, true);
+  assert.equal(report.reconciliation.manufacturingAccuracyClaimed, false);
+  assert.deepEqual(report.reconciliation.requestedMm, { x: 80, y: 40, z: 30 });
+  assert.ok(report.reconciliation.actualMeshMm.x >= 67 && report.reconciliation.actualMeshMm.x <= 73, JSON.stringify(report.reconciliation.actualMeshMm));
+  assert.deepEqual([...report.reconciliation.conflictingViews].sort(), ['front', 'top']);
+  assert.ok(report.warnings.some((w) => /front/i.test(w) && /%/.test(w)));
+  assert.ok(report.warnings.some((w) => /top/i.test(w) && /%/.test(w)));
+  const svg = await call(`/jobs/${id}/artifacts/svg`);
+  assert.equal(svg.status, 200);
+  assert.ok(svg.text.includes('REVIEW REQUIRED — REQUESTED VS ACTUAL MESH MISMATCH'));
+  assert.match(svg.text, /mesh \(req 80\.0\)/);
+  assert.equal((await call(`/jobs/${id}`, { method: 'DELETE' })).status, 200);
+});

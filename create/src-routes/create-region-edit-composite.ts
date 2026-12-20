@@ -142,3 +142,28 @@ export function regionPrompt(instruction: string): string {
     'Return one image with exactly the same framing and aspect ratio, with no border, caption, text overlay or watermark.',
   ].join('\n');
 }
+
+/**
+ * @description Normalize a provider's generated expansion image into an exact newWidth x newHeight PNG backdrop.
+ * @param generated - Provider image bytes. @param newWidth - Expanded canvas width. @param newHeight - Expanded canvas height.
+ * @returns Validated PNG bytes bounded by PROJECT_LIMITS.imageBytes.
+ */
+export async function expandCanvasComposite(generated: Buffer, newWidth: number, newHeight: number): Promise<Buffer> {
+  const rgba = await generatedPatch(generated, { left: 0, top: 0, width: newWidth, height: newHeight });
+  const png = await sharp(rgba, { raw: { width: newWidth, height: newHeight, channels: 4 } }).png().toBuffer();
+  if (png.length > PROJECT_LIMITS.imageBytes) throw new ProjectError(413, 'project_image_too_large');
+  return png;
+}
+
+/**
+ * @description Prompt asking the image provider to extend the scene outward across newly added canvas margins.
+ * @param prompt - Optional user guidance. @param added - Pixels added per side.
+ * @returns Prompt text.
+ */
+export function expandPrompt(prompt: string, added: { top: number; right: number; bottom: number; left: number }): string {
+  return [
+    `Extend this scene outward by top=${added.top}px, right=${added.right}px, bottom=${added.bottom}px, left=${added.left}px.`,
+    `Guidance: ${prompt}`,
+    'Match the lighting, colour palette, perspective and texture seamlessly across the extended borders with no border, frame, caption or watermark.',
+  ].join('\n');
+}

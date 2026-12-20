@@ -17,7 +17,7 @@ description: >-
   spread. Every call is registered before kickoff and graded on closing-line value, so the model
   has to beat the market before it is allowed to stake anything. No order path. Fantasy leagues
   moved to their own app, Fantasy Football, grouped with this one as Intelligent Sports.
-version: 0.12.6
+version: 0.12.11
 status: active
 chatBot: sports-quant
 
@@ -279,6 +279,7 @@ ribbon:
     - addressbook
     - logs
     - operations
+  hideAssistant: true
   defaultView: sports-edge-home
 
 surface:

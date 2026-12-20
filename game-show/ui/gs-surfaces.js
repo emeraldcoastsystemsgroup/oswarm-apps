@@ -569,13 +569,75 @@
       });
       recent.appendChild(row);
       fame.appendChild(GS.el('div', { class: 'gs-center gs-muted' }, '🏆 Hall of fame — your table\'s best'));
-      entries.forEach(function (e, i) {
-        fame.appendChild(GS.el('div', { class: 'gs-row', style: 'justify-content:space-between;align-items:center' },
-          GS.el('span', {}, (i + 1) + '. ' + e.name + (e.team ? ' (Team ' + e.team + ')' : '') + ' · ' + showTitle(e.showId)),
-          GS.el('span', { class: 'gs-chip' }, String(e.score))));
-      });
+      renderFameBoard(fame, entries);
     }).catch(function () {});
     return { recent: recent, fame: fame };
+  }
+
+  function renderFameShowChips(host, shows, entries, activeId, onPick) {
+    host.textContent = '';
+    var counts = {};
+    entries.forEach(function (e) { if (e.showId) counts[e.showId] = (counts[e.showId] || 0) + 1; });
+    var items = [{ id: '', label: 'All (' + entries.length + ')' }].concat(shows.map(function (id) {
+      return { id: id, label: showTitle(id) + ' (' + (counts[id] || 0) + ')' };
+    }));
+    items.forEach(function (item) {
+      var btn = GS.el('button', {
+        type: 'button',
+        class: 'gs-fame-chip',
+        'data-fame-show': item.id,
+        'aria-pressed': String(activeId === item.id),
+      }, item.label);
+      btn.addEventListener('click', function () { onPick(item.id); });
+      host.appendChild(btn);
+    });
+  }
+
+  function renderFameBoard(fame, entries) {
+    var shows = [];
+    entries.forEach(function (e) { if (e.showId && shows.indexOf(e.showId) < 0) shows.push(e.showId); });
+    var chips = GS.el('div', { id: 'fameShowChips', class: 'gs-fame-chips', role: 'group', 'aria-label': 'Filter Hall of Fame by show' });
+    var sel = GS.el('select', { id: 'fameShowFilter', class: 'gs-input gs-fame-ctrl', 'aria-label': 'Filter Hall of Fame by show' },
+      GS.el('option', { value: '' }, 'All shows'));
+    shows.forEach(function (id) { sel.appendChild(GS.el('option', { value: id }, showTitle(id))); });
+    var search = GS.el('input', { id: 'fameSearch', class: 'gs-input gs-fame-ctrl', type: 'search', placeholder: 'Filter players…', 'aria-label': 'Filter Hall of Fame players' });
+    var csvLink = GS.el('a', { id: 'fameExportCsv', class: 'gs-btn ghost gs-fame-export', href: '/api/game-show/leaderboard/export.csv' }, 'Export CSV');
+    var jsonLink = GS.el('a', { id: 'fameExportJson', class: 'gs-btn ghost gs-fame-export', href: '/api/game-show/leaderboard/export.json' }, 'Export JSON');
+    var summary = GS.el('div', { id: 'fameSummary', class: 'gs-muted gs-fame-summary', role: 'status', 'aria-live': 'polite' });
+    var list = GS.el('div', { id: 'fameRows', class: 'gs-col' });
+    function paint() {
+      var sid = sel.value, q = search.value.trim().toLowerCase();
+      var shown = entries.filter(function (e) {
+        if (sid && e.showId !== sid) return false;
+        if (!q) return true;
+        return (String(e.name || '') + ' ' + (e.team ? 'team ' + e.team : '') + ' ' + showTitle(e.showId)).toLowerCase().indexOf(q) >= 0;
+      });
+      list.textContent = '';
+      if (!shown.length) {
+        list.appendChild(GS.el('div', { class: 'gs-center gs-muted' }, 'No scores match this filter.'));
+      } else {
+        shown.forEach(function (e, i) {
+          list.appendChild(GS.el('div', { class: 'gs-row gs-fame-row', style: 'justify-content:space-between;align-items:center' },
+            GS.el('span', {}, (i + 1) + '. ' + e.name + (e.team ? ' (Team ' + e.team + ')' : '') + ' · ' + showTitle(e.showId)),
+            GS.el('span', { class: 'gs-chip' }, String(e.score))));
+        });
+      }
+      summary.textContent = (sid || q) ? ('Showing ' + shown.length + ' of ' + entries.length + ' scores') : '';
+      var qs = [];
+      if (sid) qs.push('showId=' + encodeURIComponent(sid));
+      if (search.value.trim()) qs.push('q=' + encodeURIComponent(search.value.trim()));
+      var suffix = qs.length ? ('?' + qs.join('&')) : '';
+      csvLink.href = '/api/game-show/leaderboard/export.csv' + suffix;
+      jsonLink.href = '/api/game-show/leaderboard/export.json' + suffix;
+      renderFameShowChips(chips, shows, entries, sid, function (nextId) { sel.value = nextId; paint(); });
+    }
+    sel.addEventListener('change', paint);
+    search.addEventListener('input', paint);
+    fame.appendChild(chips);
+    fame.appendChild(GS.el('div', { class: 'gs-fame-tools' }, sel, search, csvLink, jsonLink));
+    fame.appendChild(summary);
+    fame.appendChild(list);
+    paint();
   }
 
   function lobby() {

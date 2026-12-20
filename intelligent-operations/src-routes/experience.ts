@@ -15,6 +15,7 @@ import {recordCommand,commandRecords} from './commands';
 import {reservePromotion,reportPromotion,promotionRecords} from './promotion';
 import {preparePlan,approvePlan,reserveExecution,reportExecution,reserveVerification,reportVerification,recordTicketUpdate,responseRecords,artifactContent,executionReceipt} from './execution';
 import {prepareInvestigation,investigationRecords,investigateAgain} from './investigations';
+import {registerInvestigationExportRoutes} from './investigations-export';
 import {createSpecialistAnalysis,readSpecialistAnalysis} from './specialist-analyses';
 import {externalConfig,saveExternalConfig,externalRecords} from './external-evidence';
 import {incidentTrace} from './incident-trace';
@@ -92,7 +93,7 @@ export function createOperationsExperienceRoutes(ctx) {
   };
   router.get('/app',asset('experience/index.html'));
   router.get('/evaluation',asset('deploy/evidence/recorded-bgl.json'));
-  for(const file of ['desks.js','computers.js','cloud-inventory.js','console.js','skin.css','runbooks.js','git-explorer.js','provisioning.js','swarms.js','live-cluster.js','git-promotion.js','command-helper.js','anomaly-controls.js','response.js','operator-workspace.js','incident-trace.js','external-evidence.js','pod-console.js','rca-library.js','resource-tree.js','ticket-sync.js','experience.js','experience.css','explorer.js','graph-space.js','lifecycle.js','processing-controls.js','telemetry-controls.js','policy-workbench.js','monitor-enroll.js'])router.get('/assets/'+file,asset('experience/'+file));
+  for(const file of ['desks.js','computers.js','cloud-inventory.js','console.js','skin.css','runbooks.js','git-explorer.js','provisioning.js','swarms.js','live-cluster.js','git-promotion.js','command-helper.js','anomaly-controls.js','response.js','operator-workspace.js','incident-trace.js','external-evidence.js','pod-console.js','rca-library.js','investigations-export.js','resource-tree.js','ticket-sync.js','experience.js','experience.css','explorer.js','graph-space.js','lifecycle.js','processing-controls.js','telemetry-controls.js','policy-workbench.js','monitor-enroll.js'])router.get('/assets/'+file,asset('experience/'+file));
   router.get('/assets/operations.css',asset('ui/operations.css'));
   router.get('/assets/replay-scenarios.js',asset('ui/replay-scenarios.js'));
  router.get('/assets/response-artifacts.js',asset('ui/response-artifacts.js'));
@@ -187,6 +188,7 @@ export function createOperationsExperienceRoutes(ctx) {
   router.post('/ticket-sync/report',handle(async(req,res)=>res.json(await reportSync(ctx,req.oidc?.user?.sub,req.body))));
   router.post('/ticket-sync/reconcile',handle(async(req,res)=>res.json(await reconcileSync(ctx,req.oidc?.user?.sub,req.body))));
   router.get('/investigations',handle(async(req,res)=>res.json(await investigationRecords(ctx,req.oidc?.user?.sub))));
+  registerInvestigationExportRoutes(router,ctx,handle);
   router.post('/investigations',handle(async(req,res)=>res.json(await (req.body?.again===true?investigateAgain:prepareInvestigation)(ctx,req.oidc?.user?.sub,req.body?.workId))));
   router.post('/specialist-analyses',handle(async(req,res)=>res.status(201).json(await createSpecialistAnalysis(ctx,req.oidc?.user?.sub,req.body))));
   router.get('/specialist-analyses/:ticketId',handle(async(req,res)=>res.json(await readSpecialistAnalysis(ctx,req.oidc?.user?.sub,req.params.ticketId))));

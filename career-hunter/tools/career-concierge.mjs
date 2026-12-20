@@ -54,6 +54,17 @@ function keepMark(win,outer,host){
  observer.observe(outer,{attributes:true,attributeFilter:['data-ef-concierge']});
  return()=>observer.disconnect();
 }
+/** On pagehide, hold `data-ef-concierge="closed"` during in-Career page switches and clear it when leaving Career. */
+function releaseOuterMark(outer){
+ if(!outer)return;
+ try{
+  const pdoc=outer.ownerDocument;
+  if(outer.hasAttribute('data-career-concierge-host')&&pdoc?.querySelector?.('iframe[data-career-dedicated]')){
+   outer.setAttribute('data-ef-concierge','closed');return;
+  }
+ }catch{/* host unreadable */}
+ outer.removeAttribute('data-ef-concierge');
+}
 /**
  * @description The page's surface name: the one the page declares, else the last part of its address.
  * @param {Window} win The page. @returns {string} For example `work-history`, `board-native`, `settings`.
@@ -213,6 +224,6 @@ async function mount(win){
  const release=keepMark(win,outer,host);
  // A press that came while this module was on its way (career-frame.js) opens the concierge now.
  show(html.dataset.careerConcierge==='wanted');assistant.refresh();
- win.addEventListener('pagehide',()=>{skin.stop();release();releaseTidy();follow?.disconnect();panes.delete(win);doc.removeEventListener('input',drafted);doc.removeEventListener('click',click);doc.removeEventListener('keydown',key);win.removeEventListener('oshal-package-tool-done',approved);assistant.destroy();host.remove();delete html.dataset.careerConcierge;outer?.removeAttribute('data-ef-concierge');},{once:true});
+ win.addEventListener('pagehide',()=>{skin.stop();release();releaseTidy();follow?.disconnect();panes.delete(win);doc.removeEventListener('input',drafted);doc.removeEventListener('click',click);doc.removeEventListener('keydown',key);win.removeEventListener('oshal-package-tool-done',approved);assistant.destroy();host.remove();delete html.dataset.careerConcierge;releaseOuterMark(outer);},{once:true});
  return{open(from){opener=from||null;show(true);}};
 }

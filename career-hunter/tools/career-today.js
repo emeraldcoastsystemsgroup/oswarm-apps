@@ -42,17 +42,31 @@
     return (Array.isArray(recruiters) ? recruiters : []).filter(function (r) { return r && r.followup_date && String(r.followup_date).slice(0, 10) <= today; });
   }
 
-  function replyStep(input, now) {
+  function mailAlertStep(input, now) {
     var updates = input.updates, replies = recentReplies(updates, now);
+    if (!updates || !replies.length) return null;
+    if (updates.status === 'unavailable') {
+      return { id: 'replies-broken', kind: 'mail', alert: true, title: 'Career cannot read your inbox for replies',
+        detail: String(updates.error || 'Open Settings to reconnect your mailbox.'), action: { label: 'Fix it in Settings', view: 'settings' } };
+    }
+    return null;
+  }
+
+  function replyStep(input, now) {
+    var updates = input.updates, replies = recentReplies(updates, now), skipped = count(updates && updates.skippedCount);
+    var skippedNote = skipped ? plural(skipped, 'oversized or unreadable message was', 'oversized or unreadable messages were') + ' skipped so newer mail could still be read.' : '';
     if (replies.length) {
       var first = replies[0], open = first.postingId ? { view: 'board', query: 'application=' + first.postingId } : null;
       return { id: 'replies', kind: 'mail', title: plural(replies.length, 'reply', 'replies') + ' from employers this week',
+        ...(skippedNote ? { detail: skippedNote } : {}),
         lines: replies.slice(0, 3).map(function (r) { return { text: r.words + ': ' + String(r.subject || '').slice(0, 90), posting: r.postingId || null, review: Boolean(r.needsReview) }; }),
         action: open ? Object.assign({ label: 'Open the newest' }, open) : { label: 'See applications', view: 'board', query: 'view=status' } };
     }
     var sent = count(input.stats && input.stats.applied) + count(input.stats && input.stats.tracked);
-    if (!updates || !sent) return null;
-    if (updates.status === 'unavailable') return { id: 'replies-broken', kind: 'mail', title: 'Career cannot read your inbox for replies', detail: String(updates.error || 'Open Settings to reconnect your mailbox.'), action: { label: 'Fix it in Settings', view: 'settings' } };
+    if (!updates) return null;
+    if (updates.status === 'unavailable' && (sent || updates.lastCheckedAt)) return { id: 'replies-broken', kind: 'mail', alert: true, title: 'Career cannot read your inbox for replies', detail: String(updates.error || 'Open Settings to reconnect your mailbox.'), action: { label: 'Fix it in Settings', view: 'settings' } };
+    if (skipped && sent) return { id: 'replies-skipped', kind: 'mail', alert: true, title: 'Some mailbox messages could not be read', detail: skippedNote, action: { label: 'See applications', view: 'board', query: 'view=status' } };
+    if (!sent) return null;
     if (updates.status === 'not-checked') return { id: 'replies-off', kind: 'mail', title: 'Have Career watch for replies', detail: 'It checks your inbox for answers to your applications and files each one against its job.', action: { label: 'Turn it on', view: 'settings' } };
     return null;
   }
@@ -117,7 +131,9 @@
     // The step opens ?view=approve, the picks address: the Job Board puts back no remembered filter over an address that names what to show.
     var steps = [], fresh = count(data.counts && data.counts.matches), approve = count(data.counts && data.counts.approve);
     var interviews = count(data.stats && data.stats.interviewing) || count(data.counts && data.counts.interview);
-    steps.push(replyStep(data, now));
+    var pull = data.pullLine;
+    if (pull && pull.text) steps.push({ id: 'pull', kind: 'clock', title: pull.text, detail: pull.detail, alert: Boolean(pull.alert), action: { label: 'Open Job market', view: 'insights' } });
+    steps.push(mailAlertStep(data, now), replyStep(data, now));
     if (fresh) steps.push({ id: 'matches', kind: 'star', title: plural(fresh, 'new match is', 'new matches are') + ' ready to review', detail: 'Save the ones worth a closer look and pass on the rest.', action: { label: 'Review them', view: 'board', query: 'view=matches&page=1' } });
     if (approve) steps.push({ id: 'approve', kind: 'send', title: plural(approve, 'job Career picked is', 'jobs Career picked are') + ' waiting for you', detail: 'Prepare the ones you want to apply to and remove the rest. Nothing is sent until you say so.', action: { label: 'See Career\'s picks', view: 'board', query: 'view=approve' } });
     steps = steps.concat(followSteps(data, now));
@@ -127,7 +143,8 @@
       action: { label: 'Prepare', view: 'board', query: 'view=interviewing' } });
     steps.push(presenceStep(data), strongerStep(data));
     steps = steps.filter(allowed).slice(0, 6);
-    if (steps.length) steps[0].first = true;
+    var lead = steps.find(function (step) { return step.id !== 'pull' && !step.alert; }) || steps[0];
+    if (lead) lead.first = true;
     return { firstRun: false, steps: steps };
   }
 

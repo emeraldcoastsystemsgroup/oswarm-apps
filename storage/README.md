@@ -1,5 +1,9 @@
 # Storage — Open Swarm app package
 
+1.4.8 adds read-only `GET`/`HEAD /api/storage/local/export.json` (structured Open Swarm local inventory attachment) and `GET`/`HEAD /api/storage/local/notes/export.md` (filtered Markdown notes bundle attachment) with `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, and caller-override rejection, plus a keyboard skip-to-content link, clickable pure-DOM category summary pills, and **Export JSON** / **Export Notes (.md)** links on Storage Settings. Proven at `1440x900` and `412x915` by `tests/local-json-notes-export.test.cjs`.
+
+1.4.7 adds read-only `GET /api/storage/local/summary` and formula-safe CSV export `GET /api/storage/local/export.csv` plus a DOM-only **Open Swarm local files** inspector card on Storage Settings (quota progress meter, keyword/category/sort filtering, direct CSV export link, inline `.txt`/`.md` note preview, quick note composer, and confirm-gated note removal). Proven by `tests/local-inventory-export.test.cjs` and Playwright Chromium E2E `tests/local-inventory-browser.test.cjs` (`1440x900` & `412x915`).
+
 1.4.4 makes the Storage Assistant page (`/api/storage/assistant/ui`, and Open the assistant on the audience views) the kernel's one chat window as Storage's concierge, the same window the shell's Concierge opens, with its model menu, New conversation, Recent conversations, Files, Tap to talk and Keep trying; the page draws no chat of its own. It needs a kernel with `/shared/ui/js/jarvis-chat-frame.js` (`00c62f98` or later). Proven by `tests/storage-ux-batch7.test.cjs` and `tests/audience-view.test.cjs`.
 
 1.4.3 names the product Open Swarm in every answer, card, picker label, surface, tool description and persona sentence a person reads or hears, while keeping technical identifiers (`oshal-local`, headers, env vars and paths) unchanged. Proven by `tests/product-name.test.cjs` (Test Lab case `product-name`).

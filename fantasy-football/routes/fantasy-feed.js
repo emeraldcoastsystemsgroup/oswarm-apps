@@ -19,6 +19,7 @@ exports.seasonFeeds = seasonFeeds;
 const logger_1 = require("@/shared/logger");
 const fantasy_leagues_1 = require("@/features/fantasy-leagues");
 const fantasy_context_1 = require("./fantasy-context");
+const fantasy_plan_1 = require("./fantasy-plan");
 const fantasy_store_1 = require("./fantasy-store");
 const log = (0, logger_1.createChildLogger)({ module: 'fantasy-football-feed' });
 /** Hours before a person's cached projection feed is considered stale enough to refetch. */
@@ -59,6 +60,20 @@ function sharedFeedFetch(season, week, opts = fantasy_context_1.espn) {
     }
     return pending;
 }
+/** Normalize optional multi-week projection maps carried alongside the current week's feed. */
+function normalizeWeeklyFeeds(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object')
+        return out;
+    const entries = raw instanceof Map ? [...raw.entries()] : Object.entries(raw);
+    for (const [k, v] of entries) {
+        const w = Number(k);
+        if (Number.isInteger(w) && w >= 1 && w <= 25 && v && typeof v === 'object') {
+            out[w] = v;
+        }
+    }
+    return out;
+}
 /**
  * @description Read the public feed live, capturing the client's own failure reason. The client
  * reports an unreachable or refused read through onError and returns an empty feed, so the reason is
@@ -73,11 +88,13 @@ async function fetchFeed(season, week) {
             reason = why; } };
     try {
         const feed = await sharedFeedFetch(season, week, opts);
-        return { players: feed.players || {}, weeks: feed.weeks || [], reason };
+        const weeklyFeeds = normalizeWeeklyFeeds(feed.weeklyFeeds || feed.futureFeeds);
+        const byes = (0, fantasy_plan_1.extractProTeamByes)(feed.byes);
+        return { players: feed.players || {}, weeks: feed.weeks || [], weeklyFeeds, byes, reason };
     }
     catch (err) {
         log.error({ err, season, week }, 'projection feed read failed');
-        return { players: {}, weeks: [], reason: err.message || 'the projection feed read failed' };
+        return { players: {}, weeks: [], weeklyFeeds: {}, byes: {}, reason: err.message || 'the projection feed read failed' };
     }
 }
 /**
@@ -94,6 +111,12 @@ async function persistFeed(pool, sub, at, fetched, ms) {
     try {
         if (Object.keys(fetched.players).length)
             await (0, fantasy_store_1.writeProjections)(pool, sub, at.season, at.week, fetched.players, ms);
+        for (const [wKey, weekPlayers] of Object.entries(fetched.weeklyFeeds || {})) {
+            const w = Number(wKey);
+            if (w !== at.week && Object.keys(weekPlayers).length) {
+                await (0, fantasy_store_1.writeProjections)(pool, sub, at.season, w, weekPlayers, ms);
+            }
+        }
         // The completed weeks came back in the SAME response, so accumulating them costs no extra read.
         const stored = fetched.weeks.length ? await (0, fantasy_store_1.writePlayerWeeks)(pool, sub, at.season, fetched.weeks) : 0;
         log.info({ ...at, players: Object.keys(fetched.players).length, playerWeeks: stored, ms }, 'projection feed refreshed');
@@ -124,7 +147,14 @@ async function projectionsFor(pool, sub, season, week, opts = {}) {
     if (opts.persist !== false)
         await persistFeed(pool, sub, { season, week }, fetched, Date.now() - started);
     if (Object.keys(fetched.players).length) {
-        return { players: fetched.players, generatedAt: new Date().toISOString(), weeks: fetched.weeks, feed: { ok: true, source: 'live', reason: null } };
+        return {
+            players: fetched.players,
+            generatedAt: new Date().toISOString(),
+            weeks: fetched.weeks,
+            weeklyFeeds: fetched.weeklyFeeds,
+            byes: fetched.byes,
+            feed: { ok: true, source: 'live', reason: null },
+        };
     }
     const reason = fetched.reason || 'the projection feed returned no players for this week';
     log.warn({ season, week, reason, cached: Boolean(cached) }, 'projection feed gave no players');
@@ -149,7 +179,13 @@ async function seasonFeeds(pool, sub, season, currentWeek, lastWeek, opts = {}) 
     for (const [week, players] of await (0, fantasy_store_1.readProjectionWeeks)(pool, sub, season, Math.max(1, currentWeek - 1), lastWeek)) {
         feeds.set(week, players);
     }
+    for (const [wKey, weekPlayers] of Object.entries(current.weeklyFeeds || {})) {
+        const w = Number(wKey);
+        if (w >= Math.max(1, currentWeek - 1) && w <= lastWeek && Object.keys(weekPlayers).length) {
+            feeds.set(w, weekPlayers);
+        }
+    }
     feeds.set(currentWeek, current.players);
-    return { feeds, generatedAt: current.generatedAt, feed: current.feed, weeks: current.weeks };
+    return { feeds, generatedAt: current.generatedAt, feed: current.feed, weeks: current.weeks, byes: current.byes || {} };
 }
 //# sourceMappingURL=fantasy-feed.js.map

@@ -27,7 +27,9 @@ test('the package declares something runnable: a concierge or a workflow, each b
   for (const binding of imported) assert.ok(manifest.dependencies.required.apps.includes(binding.app), binding.app);
   const readiness = { module: 'routes/package-smoke.js', factory: 'createPackageSmokeRoutes',
     mountPath: `/api/${manifest.name}/_smoke`, auth: 'service', requiresContext: true, requiresAi: false };
-  assert.deepEqual(manifest.routes, [readiness], 'only the canonical readiness route is declared');
+  const ideation = { module: 'routes/ideation-routes.js', factory: 'createIdeationRoutes',
+    mountPath: `/api/${manifest.name}`, auth: 'oidc', requiresAuth: true, requiresContext: true, requiresAi: false };
+  assert.deepEqual(manifest.routes, [readiness, ideation], 'only the canonical readiness route and owner-scoped ideation summary/export route are declared');
   for (const file of ['routes/package-smoke.js', 'src-routes/package-smoke.ts']) {
     assert.equal(fs.readFileSync(path.join(root, file), 'utf8'), fs.readFileSync(path.join(store, 'brand-graphics', file), 'utf8'), file);
   }

@@ -21,6 +21,7 @@ import { Router, type Request, type Response, type RequestHandler } from 'expres
 import * as path from 'path';
 import { randomUUID } from 'crypto';
 import { cartTotalCents, centsToDollars, formatCents, lineQuantity, type CartTotal } from './cart-totals';
+import { registerShoppingExportRoutes } from './shopping-export';
 import { createChildLogger } from '@/shared/logger';
 import { buildOwnerRlsPolicyStatements, runRuntimeSchemaBootstrap } from '@/shared/services/database';
 import type { AppContext } from '@/app/composition/app-context';
@@ -897,6 +898,8 @@ export function createPurchasingRoutes(ctx: AppContext): Router {
   router.get('/suggestions', shopper(async (_req, res, sub) => {
     res.json({ suggestions: await loadSuggestions(pool, sub) });
   }));
+
+  registerShoppingExportRoutes(router, pool, shopper, findDefaultList, loadProfile);
 
   // The shopper's most recent conversation + its messages — so the surface RESUMES
   // the session instead of starting over each time you switch views.

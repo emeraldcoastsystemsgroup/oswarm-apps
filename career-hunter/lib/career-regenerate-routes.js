@@ -204,6 +204,15 @@ async function advance(sub,dir,deps,options={}){
  });
  return answer?.busy?q.publicQueue(q.read(dir)):answer;
 }
+/**
+ * @description Whether moving the queue on has anything to do: it is going (advance takes, starts or finishes it), or a
+ * job it started is still being written and must be settled, whatever the queue's state. A paused, stopped or finished
+ * queue with nothing being written, or no queue, has nothing to do. @param {object|null} state The stored queue.
+ * @returns {boolean} Whether the next advance would change anything.
+ */
+function isDue(state){
+ return Boolean(state)&&(state.state==='running'||state.entries.some(entry=>entry.state==='running'));
+}
 function checkBody(body){
  const jobs=body?.jobs;
  if(Object.keys(body||{}).some(key=>!['jobs','confirmed'].includes(key))||body.confirmed!==true||!Array.isArray(jobs)||!jobs.length||jobs.length>q.MOST
@@ -268,7 +277,11 @@ async function press(sub,dir,name,deps){
   q.write(dir,state,now);return {};
  },{wait:10000});
  if(result.cleared)return null;
- return name==='go-on'?advance(sub,dir,deps,{skipGrace:true}):q.publicQueue(q.read(dir));
+ if(name==='go-on'){
+  try{return await advance(sub,dir,deps,{skipGrace:true});}
+  catch(error){logger.error({err:error},'regenerate advance after go-on degraded to saved queue');return q.publicQueue(q.read(dir));}
+ }
+ return q.publicQueue(q.read(dir));
 }
 /** @description The person's open jobs whose documents are older than today's Career. @returns {{version:string,count:number,jobs:object[]}} */
 function olderList(sub,dir){
@@ -295,9 +308,10 @@ function register(router,deps){
  router.get('/regenerate',run(async(_req,res,_sub,dir)=>res.json({queue:dir?q.publicQueue(q.read(dir)):null})));
  router.get('/regenerate/older',run(async(_req,res,sub,dir)=>res.json(dir?olderList(sub,dir):{version:q.careerVersion(),count:0,jobs:[]})));
  router.post('/regenerate',run(async(req,res,sub,dir)=>res.json(await queueJobs(sub,needStore(dir),req.body||{}))));
+ router.get('/regenerate/due',run(async(_req,res,_sub,dir)=>res.json({due:dir?isDue(q.read(dir)):false})));
  router.post('/regenerate/advance',run(async(req,res,sub,dir)=>{empty(req);res.json({queue:dir?await advance(sub,dir,deps):null});}));
  const plain=name=>run(async(req,res,sub,dir)=>{empty(req);res.json({queue:await press(sub,needStore(dir),name,deps)});});
  router.post('/regenerate/pause',plain('pause'));router.post('/regenerate/go-on',plain('go-on'));
  router.post('/regenerate/stop',plain('stop'));router.post('/regenerate/clear',plain('clear'));
 }
-module.exports={register,advance,queueJobs,queueBecause,press,olderList,REASONS,W};
+module.exports={register,advance,isDue,queueJobs,queueBecause,press,olderList,REASONS,W};

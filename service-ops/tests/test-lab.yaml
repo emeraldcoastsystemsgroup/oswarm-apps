@@ -1,0 +1,68 @@
+version: 1
+cases:
+  - id: service-ops-engine
+    name: Service Ops compliance, scheduling, voicemail, ledger bridge and contractors
+    purpose: >-
+      Run the pure Service Ops engine: handyman scope limits and sales tax, recurring plans and iCal checkouts, drive-buffer conflicts and crew routing, TwiML and SMS keywords, the balanced ledger bridge and the contractor payout gate.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/service-ops-engine.test.cjs] }
+    expected:
+      - 'A handyman job of $2,500 or more, a split job and a permit trade are refused.'
+      - 'Short-term rental and home cleaning carry 0% sales tax; commercial cleaning carries 7%.'
+      - 'A biweekly recurring plan yields 8 weeks of dates and an iCal feed yields its checkouts.'
+      - 'The corridor drive buffer finds a conflict and crews route across corridor zones.'
+      - 'TwiML parses, the callback alert is made and STOP and START are honoured.'
+      - 'Balanced ledger lines pass and unbalanced lines are refused.'
+      - 'A contractor without a W-9 or an unexpired COI is refused, the payout split is exact and 1099-NEC starts at $2,000.'
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: service-ops-routes
+    name: Service Ops routes refuse unsafe calls
+    purpose: >-
+      Load the route module with a stand-in router and pool: no signed-in owner answers 401, every write without confirm true answers 428 before any query, and the TwiML route answers XML for the caller's own business.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/service-ops-routes.test.cjs] }
+    expected:
+      - 'GET /today without an owner is 401.'
+      - 'POST to businesses/seed, leads, voicemails/ingest, quotes, invoices and payments without confirm true is 428 and the pool is never called.'
+      - 'GET /businesses/:id/twiml answers 200 application/xml with a Response element and queries with the caller''s own sub.'
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: service-ops-export
+    name: Service Ops summary, exports, redaction and authorization contract
+    purpose: >-
+      Verify pure CSV/JSON export formatting, formula neutralization, redaction of owner_sub, public_token, and vault doc refs, cross-owner isolation, GET/HEAD attachment headers, and unambiguous authorization.yaml read bindings.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/service-ops-export.test.cjs] }
+    expected:
+      - 'Formula prefixes (including leading-whitespace, newline-flattened, NBSP/ZWSP/BOM, and NUL prefixes) are neutralized in CSV exports, and owner_sub, public_token, and vault doc refs are omitted across CSV, JSON, and Markdown exports.'
+      - 'Caller-identity override headers return strict 403 before SQL, and GET/HEAD /summary plus /exports/* return Cache-Control private no-store, nosniff, and exact Content-Length.'
+      - 'authorization.yaml stays within the 256 HTTP binding cap (including summary-head under ops.read) with zero ambiguous collisions.'
+    prerequisites: [runner:node-test, fixture:store-toolchain]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: service-ops-browser
+    name: Service Ops browser workflow and native exports at desktop and phone widths
+    purpose: >-
+      Drive the Service Ops console over compiled createServiceOpsRoutes() in Chromium at 1440x900 and 412x915 —
+      seed sample businesses, log voicemail callback alert, verify KPIs, filter leads/quotes/unpaid/contractors,
+      download formula-safe CSV/JSON attachments, inspect TwiML XML, and verify >= 44px phone taps and zero overflow.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/service-ops-browser.test.cjs] }
+    expected:
+      - 'Voicemail modal logs callback alerts, restores focus to #btn-open-vm on Escape, and renders XSS input strictly as text.'
+      - 'Skip-link, ARIA Arrow tablist navigation, filtered-empty Clear filters controls, and native Chromium CSV/JSON/Markdown downloads work with zero innerHTML/URL.createObjectURL.'
+      - 'Desktop (1440x900) and phone (412x915) keep controls >= 44px with zero horizontal overflow and zero console errors.'
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Close loopback Express server and headless Chromium contexts; all SQL runs against an in-memory store." }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never

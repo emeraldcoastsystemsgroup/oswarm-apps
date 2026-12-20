@@ -45,7 +45,7 @@ import { confirmationRequiredPayload, hasExplicitWriteConfirmation } from '@/sha
 import { resolveStoryboardImageProvider, recordStoryboardImageCost, type StoryboardImageResult } from '@/features/video-generation';
 import { isNotConnected, kernelEgress, readConnections, usableConnections } from './switchboard-kernel-egress';
 import { readVariantReply, VARIANT_ANSWER_SHAPE } from './switchboard-variant-reply';
-import { readMediaRef, uploadToX, type XFetch } from './switchboard-media';
+import { readMediaRef, uploadToLinkedIn, uploadToX, type LiFetch, type XFetch } from './switchboard-media';
 
 /** Load-time-only fallback for frameworks predating ctx.appPackageDir (D10). */
 const LOAD_TIME_PACKAGE_DIR = process.env.OSHAL_APP_PACKAGE_DIR || '';
@@ -252,22 +252,37 @@ function mediaUnsupported(label: string): Record<string, unknown> {
   return { ok: false, code: 501, error: 'media_unsupported', message: `${label} posts from Switchboard carry text only. Remove the image to post the text, or post the image on ${label}. Nothing was posted.` };
 }
 
-/** Publish approved text to LinkedIn via the connector token (UGC Posts / w_member_social). Mirrors social-routes. */
-async function publishToLinkedIn(ctx: AppContext, sub: string, text: string): Promise<Record<string, unknown>> {
+/** Publish approved text (and optional image or short video asset) to LinkedIn via the connector token (UGC Posts / w_member_social). */
+async function publishToLinkedIn(ctx: AppContext, sub: string, text: string, mediaRef?: string | null): Promise<Record<string, unknown>> {
   if (kernelEgress()) return kernelPublishUnavailable('LinkedIn');
+  const media = mediaRef ? readMediaRef(mediaRef) : null;
+  if (media && 'ok' in media) return media;
   const token = await getValidAccessToken(ctx.pool, sub, 'linkedin');
   if (!token) return { ok: false, code: 409, error: 'no_linkedin_connection', message: 'Connect LinkedIn at /utilities first.' };
   const authorId = (await ctx.pool.query("SELECT account_id FROM oshal_connections WHERE user_sub = $1 AND provider = 'linkedin'", [sub])).rows[0]?.account_id;
   if (!authorId) return { ok: false, code: 409, error: 'reconnect', message: 'Missing LinkedIn author id — reconnect at /utilities.' };
+  const authorUrn = `urn:li:person:${authorId}`;
+  const liFetch: LiFetch = (url, init) => fetch(url, { ...init, headers: { Authorization: `Bearer ${token}`, ...(init.headers || {}) } });
+  let uploaded: { ok: true; assetUrn: string; mediaCategory: 'IMAGE' | 'VIDEO' } | null = null;
+  if (media) {
+    const resUp = await uploadToLinkedIn(liFetch, authorUrn, media);
+    if (!resUp.ok) return resUp;
+    uploaded = resUp;
+  }
+  const shareContent: Record<string, unknown> = uploaded
+    ? { shareCommentary: { text }, shareMediaCategory: uploaded.mediaCategory, media: [{ status: 'READY', media: uploaded.assetUrn }] }
+    : { shareCommentary: { text }, shareMediaCategory: 'NONE' };
   const body = {
-    author: `urn:li:person:${authorId}`, lifecycleState: 'PUBLISHED',
-    specificContent: { 'com.linkedin.ugc.ShareContent': { shareCommentary: { text }, shareMediaCategory: 'NONE' } },
+    author: authorUrn, lifecycleState: 'PUBLISHED',
+    specificContent: { 'com.linkedin.ugc.ShareContent': shareContent },
     visibility: { 'com.linkedin.ugc.MemberNetworkVisibility': 'PUBLIC' },
   };
-  const r = await fetch('https://api.linkedin.com/v2/ugcPosts', {
-    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'X-Restli-Protocol-Version': '2.0.0' }, body: JSON.stringify(body),
+  const r = await liFetch('https://api.linkedin.com/v2/ugcPosts', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Restli-Protocol-Version': '2.0.0' }, body: JSON.stringify(body),
   });
-  if (r.status >= 200 && r.status < 300) return { ok: true, target: 'linkedin', postId: r.headers.get('x-restli-id') };
+  if (r.status >= 200 && r.status < 300) {
+    return { ok: true, target: 'linkedin', postId: r.headers.get('x-restli-id'), ...(uploaded ? { assetUrn: uploaded.assetUrn, mediaCategory: uploaded.mediaCategory } : {}) };
+  }
   return { ok: false, code: 502, status: r.status, error: (await r.text()).slice(0, 300) };
 }
 
@@ -304,9 +319,9 @@ async function publishToFacebook(ctx: AppContext, sub: string, text: string): Pr
  */
 export function publishTo(ctx: AppContext, sub: string, platform: string, text: string, mediaRef?: string | null): Promise<Record<string, unknown>> {
   if (platform === 'x' || platform === 'twitter') return publishToX(ctx, sub, text, mediaRef);
+  if (platform === 'linkedin') return publishToLinkedIn(ctx, sub, text, mediaRef);
   if (mediaRef && PUBLISHABLE.has(platform)) return Promise.resolve(mediaUnsupported(PLATFORMS[platform]?.label || platform));
   if (platform === 'facebook') return publishToFacebook(ctx, sub, text);
-  if (platform === 'linkedin') return publishToLinkedIn(ctx, sub, text);
   return Promise.resolve({ ok: false, code: 400, error: 'unsupported_platform', message: 'Publish supports x, linkedin, facebook.' });
 }
 

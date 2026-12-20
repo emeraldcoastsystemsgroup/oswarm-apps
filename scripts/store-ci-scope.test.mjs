@@ -1,13 +1,13 @@
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  ALWAYS_JOBS, PUBLISH_WALL, catalogChanges, placePaths, selectPackages,
+  ALWAYS_JOBS, PUBLISH_WALL, catalogChanges, placePaths, selectPackages, treeFingerprint,
 } from './store-ci-scope.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -520,4 +520,31 @@ test('mutation: a job taken out of the always set turns the scoped cases red', {
     // The mutant fails safe: with the job unplaced the mapper runs the whole suite, never less.
     assert.match(output, /scope: FULL — job \S+ is neither in the always set nor about a package/);
   }
+});
+
+test('treeFingerprint hashes untracked directory symlinks without EISDIR and detects target changes', { skip: MUTANT }, (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'store-ci-scope-symlink-'));
+  const targetA = join(dir, 'target-a');
+  const targetB = join(dir, 'target-b');
+  const repo = join(dir, 'repo');
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(targetA, { recursive: true });
+  mkdirSync(targetB, { recursive: true });
+  mkdirSync(repo, { recursive: true });
+  const runGit = (args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' });
+  runGit(['init', '-q']);
+  runGit(['config', 'user.email', 'test@example.invalid']);
+  runGit(['config', 'user.name', 'Test']);
+  writeFileSync(join(repo, 'README.md'), 'fixture\n');
+  runGit(['add', 'README.md']);
+  runGit(['commit', '-q', '-m', 'init']);
+  const link = join(repo, 'node_modules');
+  symlinkSync(targetA, link);
+  const first = treeFingerprint(repo);
+  assert.match(first, /^[0-9a-f]{64}$/);
+  unlinkSync(link);
+  symlinkSync(targetB, link);
+  const second = treeFingerprint(repo);
+  assert.match(second, /^[0-9a-f]{64}$/);
+  assert.notEqual(first, second, 'changing a symlink target must change the fingerprint');
 });

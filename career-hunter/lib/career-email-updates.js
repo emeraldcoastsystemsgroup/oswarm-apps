@@ -13,6 +13,8 @@ const READER_REVISION=2,READ_AGAIN=50;
 const INTERVIEW_REVISION=3,RECHECK_PER_RUN=4;
 const MAX_THREAD_LINKS=2000;
 const STATUS_RANK={applied:0,interview:1,rejected:2,offer:3};
+/** Job sites whose own mailers send an employer's replies (Greenhouse, Workday, Lever, Ashby, SmartRecruiters, iCIMS and others). */
+const JOB_SITE_MAILERS=/(?:^|\.)(?:greenhouse-mail\.io|greenhouse\.io|myworkday\.com|myworkdayjobs\.com|lever\.co|ashbyhq\.com|smartrecruiters\.com|icims\.com|jobvite\.com|workablemail\.com|workable\.com|bamboohr\.com|recruitee\.com|successfactors\.com|taleo\.net|breezy\.hr|jazzhr\.com|dover\.com|rippling\.com|paylocity\.com|ultipro\.com|ukg\.com)$/i;
 const COMPANY_ALIASES={'lockheed martin':['lmco','lockheedmartin'],'bae systems':['baesystems'],'northrop grumman':['ngc','northropgrumman'],
   'general dynamics':['gdit','gdms','generaldynamics'],'booz allen hamilton':['booz allen','boozallen'],'home depot':['the home depot','homedepot']};
 const checks=new Map();
@@ -274,6 +276,10 @@ function match(message,jobs,ownOnly=false,ackedIds=null){
   const named=job=>companyTokens(job.company).some(token=>employerText.includes(' '+token+' '));
   const dated=jobs.filter(job=>Number.isFinite(timestamp(job.applied_at))&&at>=timestamp(job.applied_at)-SLACK);
   let candidates=matchCandidatesByTitle(dated,named,text);
+  if(!candidates.length&&['interview','rejected','offer'].includes(kind)&&!ownOnly){
+    const guess=likely(message,from,subject,date,kind,dated.filter(named),at);
+    if(guess)return guess;
+  }
   if(kind==='rejected'){
     const old=candidates.filter(job=>at>=timestamp(job.applied_at)+SLACK);
     if(old.length)candidates=old;else kind=said.otherwise;
@@ -286,6 +292,23 @@ function match(message,jobs,ownOnly=false,ackedIds=null){
     ...(meetingAt?{meetingAt}:{}),
     postingId:chosen?Number(chosen.id):null,
     candidateIds:candidates.map(j=>Number(j.id)),needsReview:!chosen};
+}
+
+/**
+ * @description A decision that names only the employer, kept as a suggestion: the sender is the employer's own address or its job
+ * site's mailer and the person has exactly one open application there. It carries no posting, so it changes no status until the
+ * person says Yes. A rejection sent before five minutes after that application is no rejection of it. @returns {object|null}
+ */
+function likely(message,from,subject,date,kind,atEmployer,at){
+  const open=atEmployer.filter(job=>['applied','interview'].includes(job.status||'applied'));
+  const domain=(String(from).match(/@([A-Za-z0-9.-]+)/)?.[1]||'').toLowerCase();
+  if(open.length!==1||!domain)return null;
+  const job=open[0],word=normal(job.company).split(' ').find(part=>part.length>=4)||'';
+  const own=word&&domain.replace(/[^a-z0-9.]/g,'').split('.').slice(0,-1).some(label=>label.replace(/-/g,'').includes(word));
+  if(!own&&!JOB_SITE_MAILERS.test(domain))return null;
+  if(kind==='rejected'&&at<timestamp(job.applied_at)+SLACK)return null;
+  return {messageId:String(message.id),threadId:String(message.threadId||''),subject,date,kind,postingId:null,
+    candidateIds:[Number(job.id)],needsReview:true,suggested:true};
 }
 
 function indexThreads(state,mailbox){
@@ -344,9 +367,10 @@ function inThread(message,jobs,owners,ackedIds=null){
     kind,postingId,candidateIds,needsReview:!postingId};
 }
 
+/** Moves the job up to the event's status when the event is no older than the newest stored event that carries a status of its own. */
 function bumpStatus(db,event,job,events){
   if(!job)return;
-  const prior=events.filter(row=>row!==event&&row.postingId===job.id&&!row.needsReview&&row.kind!=='reply')
+  const prior=events.filter(row=>row!==event&&row.postingId===job.id&&!row.needsReview&&STATUS_RANK[row.kind]!==undefined)
     .reduce((latest,row)=>row.date>latest?row.date:latest,'');
   const status=event.kind;
   if(STATUS_RANK[status]>STATUS_RANK[job.status]&&event.date>=prior){
@@ -568,7 +592,7 @@ function reviews(state,db){
       const job=cache.get(id);
       if(job)choices.push({ id:job.id,title:job.title,company:job.company,appliedAt:job.applied_at });
     }
-    return {messageId:event.messageId,subject:event.subject,kind:event.kind,choices};
+    return {messageId:event.messageId,subject:event.subject,kind:event.kind,suggested:Boolean(event.suggested),choices};
   });
 }
 
@@ -592,6 +616,18 @@ function resolve(dir,db,messageId,postingId){
   write(dir,state);
   return {status:200,mail:publicState(state,db)};
 }
+/**
+ * @description "Not a reply": set aside a reply held for the person's choice. It stays on record, filed against nothing, and no
+ * status changes. @param {string} dir @param {object} db @param {string} messageId @returns {{status:number,mail?:object,error?:string}}
+ */
+function setAside(dir,db,messageId){
+  if(checks.has(dir))return {status:409,error:'Email is being checked. Try again when the check finishes.'};
+  if(typeof messageId!=='string'||!messageId||messageId.length>512)return {status:400,error:'Choose a reply.'};
+  const state=read(dir),event=state.events.find(row=>row.messageId===messageId);
+  if(!event)return {status:404,error:'This reply is no longer on your application list.'};
+  if(event.needsReview){event.needsReview=false;event.setAside=true;write(dir,state);}
+  return {status:200,mail:publicState(state,db)};
+}
 function expectedMailbox(dir){
   const file=path.join(dir,'career_db.json'),s=fs.lstatSync(file);
   if(!s.isFile()||s.isSymbolicLink()||s.size>20*1024*1024)throw Error('Resume profile unavailable');
@@ -607,9 +643,10 @@ function keptRecruiters(db){
    email:String(row.contact_email||(String(row.contact_link||'').match(/^mailto:([^?\s]+)/i)||[])[1]||'').trim().toLowerCase()})).filter(row=>row.name||row.email);}
  catch{return [];} // A list that cannot be read only leaves its messages unlinked; the check itself goes on.
 }
-function publicState(state,db){return {mailbox:state.mailbox||null,expectedMailbox:state.expectedMailbox||null,lastCheckedAt:state.lastCheckedAt||null,
+function publicState(state,db){const skipped=Array.isArray(state.skippedMessages)?state.skippedMessages:[];return {mailbox:state.mailbox||null,expectedMailbox:state.expectedMailbox||null,lastCheckedAt:state.lastCheckedAt||null,
   lastSuccessAt:state.lastSuccessAt||null,error:state.error||null,status:state.status||'not-checked',
-  pending:!!(state.window||state.pageToken||state.pendingIds?.length),events:state.events.slice(-50).reverse(),reviews:reviews(state,db)};}
+  pending:!!(state.window||state.pageToken||state.pendingIds?.length),events:state.events.slice(-50).reverse(),reviews:reviews(state,db),
+  skippedCount:skipped.length,skippedMessages:skipped.slice(-20)};}
 
 function liveJobs(db,since,threads){
   let jobs;
@@ -652,7 +689,8 @@ async function runCheck(dir,db,fetcher,now,monotonic,deadline){
       delete state.window;delete state.pendingIds;delete state.pageToken;
     }
     // Replies to applications come first: recruiter messages are read only once this check has caught up with them.
-    if(!state.window)await inbound.readSources({dir,fs,path,api,content,mailbox:state.mailbox,now,kept:keptRecruiters(db),isApplicationReply:message=>Boolean(match(message,jobs))});
+    const skippedIds=new Set((state.skippedMessages||[]).map(entry=>entry&&entry.id).filter(Boolean));
+    if(!state.window)await inbound.readSources({dir,fs,path,api,content,mailbox:state.mailbox,now,kept:keptRecruiters(db),skippedIds,isApplicationReply:message=>Boolean(match(message,jobs))});
     state.status='connected';state.error=null;
   }catch(error){
     const pause=error===scan.OUT_OF_TIME;
@@ -673,6 +711,6 @@ function check(dir,db,fetcher=fetch,now=Date.now(),{clock=()=>performance.now(),
   checks.set(dir,pending);
   return pending;
 }
-module.exports={read,write,match,decorate,publicState,check,timestamp,reading,repair,reconcileConfirmations,reconcileRecruiterLeads,resolve,
+module.exports={read,write,match,decorate,publicState,check,timestamp,reading,repair,reconcileConfirmations,reconcileRecruiterLeads,resolve,setAside,
   content,ownText,icsTime,calendarPart,scheduling,INVITE_SUBJECT,normal,plain,stated,DECISION,invitation,titleVariants,companyTokens,liveJobs,
-  application,bumpStatus,inThread,describeEvent,keepUnmatched,match};
+  application,bumpStatus,inThread,describeEvent,keepUnmatched};

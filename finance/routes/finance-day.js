@@ -56,8 +56,21 @@ async function readDay(db, sub, bookId, today) {
  */
 async function afterRecordsChange(db, sub, today, stopAt) {
     const txns = await (0, finance_ledger_store_1.listMonths)(db, sub, finance_ledger_store_1.HOME_BOOK, (0, finance_day_model_1.recentMonths)(today, finance_day_model_1.DAY_MONTHS));
-    const proposed = Date.now() < stopAt ? await (0, finance_bills_1.proposeBills)(db, sub, finance_ledger_store_1.HOME_BOOK, (0, finance_day_model_1.findRepeating)(txns, 'out')) : 0;
+    const repeating = (0, finance_day_model_1.findRepeating)(txns, 'out');
+    const proposed = Date.now() < stopAt ? await (0, finance_bills_1.proposeBills)(db, sub, finance_ledger_store_1.HOME_BOOK, repeating) : 0;
     const settled = Date.now() < stopAt ? await (0, finance_bills_1.syncBills)(db, sub, finance_ledger_store_1.HOME_BOOK, today, txns, stopAt) : { paid: 0 };
+    if (Date.now() < stopAt && txns.length) {
+        const marks = (0, finance_day_model_1.detectUnusual)(txns, repeating);
+        for (const t of txns) {
+            if (Date.now() >= stopAt)
+                break;
+            const next = (0, finance_day_model_1.withMarks)(t.flags, marks.get(t.txnId) || []);
+            if (next.changed)
+                await (0, finance_ledger_store_1.saveTransaction)(db, sub, { ...t, flags: next.flags });
+        }
+    }
+    if (Date.now() < stopAt)
+        await (0, finance_month_1.carryPlan)(db, sub, finance_ledger_store_1.HOME_BOOK, (0, finance_ledger_store_2.monthOf)(today), today).catch(() => 0);
     return { proposed, paid: settled.paid };
 }
 /**
@@ -72,4 +85,3 @@ function createFinanceDayRoutes(ctx) {
     router.get('/', (0, finance_day_kit_1.route)('day', (sub, req) => readDay(db, sub, (0, finance_day_kit_1.bookOf)(req), (0, finance_day_kit_1.dayOf)(req))));
     return router;
 }
-//# sourceMappingURL=finance-day.js.map

@@ -61,6 +61,8 @@ async function fromRecord(sub,dir,run,card,deps){
   const placed=history.settle({question:card.text,options:card.options,entry:card.entry},person);
   if(placed||!card.required)return placed&&!placed.none?placed:null;
  }
+ // A card that is not plain takes only the person's own answer to its words (career-answers-settle settle). A block's box
+ // above is matched by its whole label (career-apply-record-history.js boxOf), so nothing can hide beside it.
  // A written or pay answer only for the jobs it was given for, an employer's own only there, as every approval's packet.
  // Career's kept reading of the record too (a direct answer only), never a model call while the form waits.
  const ctx={employer:run.company||'',postingId:run.postingId,judgements:meaning.judged(dir),reading:analysis.reader(dir),buckets:bucket.read(dir)};

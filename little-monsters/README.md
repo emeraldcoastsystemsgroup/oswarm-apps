@@ -1,5 +1,7 @@
 # Little Monsters — an oshal app package
 
+1.10.5 consolidates tenant- and enrollment-scoped assignment analytics and spreadsheet-safe CSV export onto the existing `GET`/`HEAD /api/education/assignments` route (`?view=summary` for overdue, due-soon, completed, class, status, and type breakdowns with `Cache-Control: no-store`; `?format=csv` for formula-neutralized RFC-4180 CSV attachments with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`; supporting `classId`, `status`, `type`, and `q` filters) and inlines the DOM-only My Day filter/export toolbar while preserving `+ Add to my day` as the sole primary button, keeping `authorization.yaml` `bindings.http` at 253 entries (within `oshald`'s 256-entry cap). Proven by `tests/lm-assignments-export.test.cjs` and `tests/lm-assignments-export-browser.test.cjs` (Test Lab case `lm-assignments-export`).
+
 Voice-first ADHD study companion for K‑12 students: record lectures, auto-generate
 flashcards and quizzes, and chat with a Socratic tutor grounded in each class's
 approved materials and the student's own private uploads via RAG.

@@ -290,7 +290,8 @@ test('the manifest mounts the route and holds the Google add for the person\'s a
 test('a repeat sent to the OSHAL-only add is refused instead of saved as one event (the 20-weeks defect)', async () => {
   const sync = load('sync.js', { express: { Router: router }, '@/shared/logger': logger });
   const live = load('google-live.js', { '@/shared/logger': logger, './google-events': google(), './event-time': time, './sync': sync });
-  const own = load('own-events.js', { express: { Router: router }, crypto: require('node:crypto'), '@/shared/logger': logger, './event-time': time, './google-live': live });
+  const freeSlotsMod = load('free-slots.js', {});
+  const own = load('own-events.js', { express: { Router: router }, crypto: require('node:crypto'), '@/shared/logger': logger, './event-time': time, './google-live': live, './ical-export': load('ical-export.js', {}), './free-slots': freeSlotsMod, './agenda-summary': load('agenda-summary.js', { './free-slots': freeSlotsMod }) });
   const parsed = own.parseEvent({ title: "Jordan's chess club", start: '2027-02-05T18:00', end: '2027-02-05T19:00', timeZone: 'America/Chicago', repeat: { every: 'week', times: 20 } });
   assert.equal(parsed.ok, false);
   assert.match(parsed.error, /keeps single events only/);

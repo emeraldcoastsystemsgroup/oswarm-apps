@@ -2,7 +2,7 @@ import { migrateMultitrack, applyMultitrack } from './multitrack-model.mjs';
 import { timelineFrames } from './timeline-validation.mjs';
 import { mediaUrl } from './editor-api.mjs';
 import { clipDurationFrames, formatSpeed } from './editor-effects.mjs';
-let selected = null, renamingTrack = null;
+let selected = null, renamingTrack = null, editingText = null;
 const $ = id => document.getElementById(id);
 const fields = ['start', 'in', 'out', 'volume', 'x', 'y', 'scale', 'opacity', 'fadeIn', 'fadeOut', 'brightness', 'contrast', 'saturation'];
 const button = (text, run, disabled = false) => { const node = document.createElement('button'); node.type = 'button'; node.textContent = text; node.disabled = disabled; node.onclick = run; return node; };
@@ -83,11 +83,56 @@ export function createMultitrackEditor(ctx) {
     }
   }
 
+  function syncMultiTextBg() {
+    if ($('multiTextBgColorWrap')) $('multiTextBgColorWrap').hidden = $('multiTextBgMode')?.value !== 'color';
+  }
+
+  function resetMultiTextForm() {
+    editingText = null;
+    if ($('multiAddText')) $('multiAddText').textContent = 'Add timed text';
+    if ($('cancelMultiTextEdit')) $('cancelMultiTextEdit').hidden = true;
+    if ($('multiTextKind')) $('multiTextKind').disabled = !ctx.editable();
+    if ($('multiText')) $('multiText').value = '';
+    if ($('multiTextFont')) $('multiTextFont').value = 'sans';
+    if ($('multiTextColor')) $('multiTextColor').value = '#ffffff';
+    if ($('multiTextBgMode')) $('multiTextBgMode').value = 'none';
+    if ($('multiTextBgColor')) $('multiTextBgColor').value = '#000000';
+    syncMultiTextBg();
+  }
+
+  function beginEditMultiText(trackKey, entry) {
+    editingText = { track: trackKey, id: entry.id };
+    $('multiTextKind').value = trackKey;
+    $('multiTextKind').disabled = true;
+    $('multiText').value = entry.text;
+    $('multiTextStart').value = String(entry.start);
+    $('multiTextEnd').value = String(entry.end);
+    $('multiTextPosition').value = entry.position;
+    $('multiTextSize').value = entry.size;
+    $('multiTextFont').value = entry.font ?? 'sans';
+    $('multiTextColor').value = entry.color ?? '#ffffff';
+    const hasBg = Boolean(entry.background && entry.background !== 'none');
+    $('multiTextBgMode').value = hasBg ? 'color' : 'none';
+    $('multiTextBgColor').value = hasBg ? entry.background : '#000000';
+    syncMultiTextBg();
+    $('multiAddText').textContent = 'Save text changes';
+    $('cancelMultiTextEdit').hidden = false;
+    $('multiText').focus();
+  }
+
   function renderText(timeline) {
     const list = $('multiTextList'); list.replaceChildren();
+    if (editingText && !timeline[editingText.track]?.some(item => item.id === editingText.id)) resetMultiTextForm();
     for (const key of ['titles', 'captions']) for (const entry of timeline[key]) {
-      const row = document.createElement('li'), text = document.createElement('span'); text.textContent = `${key}: ${entry.text} · ${entry.start}–${entry.end}f`;
-      const choose=button(entry.text,()=>ctx.selectText?.(key,entry.id));choose.dataset.selectText=entry.id;choose.dataset.textKind=key;row.append(choose, text, button('Remove', () => operate({ type: 'removeText', track: key, id: entry.id }), !ctx.editable())); list.append(row);
+      const row = document.createElement('li'), text = document.createElement('span');
+      const styleMeta = [entry.font && entry.font !== 'sans' ? entry.font : '', entry.color && entry.color !== '#ffffff' ? entry.color : '', entry.background ? `bg ${entry.background}` : ''].filter(Boolean);
+      text.textContent = `${key}: ${entry.text} · ${entry.start}–${entry.end}f${styleMeta.length ? ' · ' + styleMeta.join(' · ') : ''}`;
+      const choose = button(entry.text, () => ctx.selectText?.(key, entry.id)); choose.dataset.selectText = entry.id; choose.dataset.textKind = key;
+      const editBtn = button('Edit', () => beginEditMultiText(key, entry), !ctx.editable()); editBtn.dataset.editMultiText = entry.id; editBtn.dataset.textKind = key;
+      editBtn.setAttribute('aria-label', `Edit ${key.slice(0, -1)}: ${entry.text}`);
+      const removeBtn = button('Remove', () => operate({ type: 'removeText', track: key, id: entry.id }), !ctx.editable());
+      removeBtn.setAttribute('aria-label', `Remove ${key.slice(0, -1)}: ${entry.text}`);
+      row.append(choose, text, editBtn, removeBtn); list.append(row);
     }
   }
 
@@ -169,8 +214,19 @@ export function createMultitrackEditor(ctx) {
     const own = find(); if (!own) return; const key = { property: $('multiKeyProperty').value, frame: Number($('multiKeyFrame').value), value: Number($('multiKeyValue').value), interpolation: $('multiKeyInterpolation').value };
     operate({ type: 'clip', id: selected, patch: { keys: [...own.clip.keys.filter(value => value.property !== key.property || value.frame !== key.frame), key] } });
   };
-  $('multiAddText').onclick = () => operate({ type: 'text', track: $('multiTextKind').value, entry: { text: $('multiText').value,
-    start: Number($('multiTextStart').value), end: Number($('multiTextEnd').value), position: $('multiTextPosition').value, size: $('multiTextSize').value } });
+  $('multiTextBgMode')?.addEventListener('change', syncMultiTextBg);
+  $('cancelMultiTextEdit')?.addEventListener('click', resetMultiTextForm);
+  $('multiAddText').onclick = () => {
+    const payload = { text: $('multiText').value, start: Number($('multiTextStart').value), end: Number($('multiTextEnd').value),
+      position: $('multiTextPosition').value, size: $('multiTextSize').value, font: $('multiTextFont')?.value || 'sans',
+      color: $('multiTextColor')?.value || '#ffffff',
+      background: $('multiTextBgMode')?.value === 'color' ? ($('multiTextBgColor')?.value || '#000000') : 'none' };
+    if (editingText) {
+      if (operate({ type: 'updateText', track: editingText.track, id: editingText.id, patch: payload })) resetMultiTextForm();
+      return;
+    }
+    if (operate({ type: 'text', track: $('multiTextKind').value, entry: payload })) resetMultiTextForm();
+  };
   $('multiShowWaveform').onclick = safe(waveform);
   return { render, appendSource, selected: find, deselect: () => { selected = null; render(); } };
 }

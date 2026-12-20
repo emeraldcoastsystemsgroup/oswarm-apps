@@ -23,7 +23,6 @@
  *    ARREARS instead of silently vanishing or driving the check negative.
  *
  *
- * @module payroll-payrun
  */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.unknownEarningsCodes = unknownEarningsCodes;
@@ -343,9 +342,12 @@ function computeCheck(earnings, deductions, w4, opts) {
     const pre = applyPreTax(active, grossCents, bases, opts.age, opts.ytd.deferralCents);
     warnings.push(...pre.warnings);
     // ── Taxes (the verified core) ─────────────────────────────────────────────
-    const taxes = (0, payroll_engine_1.computeTaxes)(bases, w4, periods, opts.ytd, opts.state, opts.employerTax);
+    const taxes = (0, payroll_engine_1.computeTaxes)(bases, w4, periods, opts.ytd, opts.state, opts.employerTax, false, {
+        jurisdictions: opts.localJurisdictions,
+        payDate: opts.payDate,
+    });
     warnings.push(...taxes.warnings);
-    const totalTax = taxes.fitCents + taxes.ssCents + taxes.medicareCents + taxes.addlMedicareCents + taxes.stateCents;
+    const totalTax = taxes.fitCents + taxes.ssCents + taxes.medicareCents + taxes.addlMedicareCents + taxes.stateCents + taxes.localTaxCents;
     // Disposable earnings for the CCPA test = gross less LEGALLY REQUIRED
     // deductions (taxes) only. Voluntary elections never reduce it.
     const disposableEarningsCents = Math.max(0, grossCents - totalTax);
@@ -417,4 +419,3 @@ function computeCheck(earnings, deductions, w4, opts) {
         warnings,
     };
 }
-//# sourceMappingURL=payroll-payrun.js.map

@@ -30,6 +30,7 @@ cases:
       - Profile & Cards tab renders the owner's continuously learned profile, teaches new facts, and creates/updates Eavesdrop Business Cards.
       - Recall, Asks, People, Trends, and Projection render clean empty states when transcript arrays are empty.
       - Pre-promotion HTTP 404 responses on /api/jarvis/ambient/person/* render calm empty-preview notices without page errors.
+      - At 412x915 Recall input #q and submit button #go are each at least 44px tall with zero horizontal overflow.
     prerequisites: [runner:node-test]
     sideEffects: none
     isolation:
@@ -104,4 +105,28 @@ cases:
       cleanup: Close both browser contexts and retire the synthetic actors, database and credential journal.
     limits:
       timeoutMs: 120000
+    installation: never
+  - id: cards-export
+    name: Ambient Recall business-card filtering and privacy-redacted CSV/JSON exports
+    purpose: Verify allowlisted query validation, strict PII/secret redaction (excluding selfProfile, household facts, emails, phones, notes, and verbatim quotes), RFC 4180 formula safety, 403/400/200 route contracts, and headless Chromium 1440x900 and 412x915 Profile & Cards filtering and native exports.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/cards-export.test.cjs
+    expected:
+      - Unauthenticated callers receive 403 with private, no-store, invalid queries and all 6 caller-override headers receive 400, GET/HEAD /profile-cards/summary and export.{csv,json,md} emit X-Export-Count and Content-Length with schema tags, sensitive PII/facts/emails/phones/quotes are never exported, leading-whitespace formula names are neutralized, pure-DOM summary chips, skip-link, Clear/Escape reset, and Arrow tab navigation work, phone controls measure >= 44px tall, and horizontal overflow and page errors are zero.
+    prerequisites:
+      - runner:node-test
+      - dependency:express
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close ephemeral loopback server, browser context, and temporary dataDir.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
     installation: never

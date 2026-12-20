@@ -36,6 +36,11 @@ import { extractEnvelopeJson, asStringArray, sayOr } from '@/app/routes/concierg
 import { ConciergeStore } from '@/app/routes/concierge-store';
 import * as kernelClient from './kernel-spotify';
 import { SpotifyNotConnected, kernelEgress, kernelSpotifyToken, readConnections } from './kernel-spotify';
+import {
+  buildLibrarySummary, buildTasteLibraryExport, filterPlaylists, filterTopTracks,
+  parseSpotifyExportFilter, parseTopTracksFilter, playlistsToCsv,
+  rejectClientOverrideHeaders, tasteNotesToCsv, topTracksToCsv,
+} from './spotify-export';
 
 const logger = createChildLogger({ module: 'spotify-routes' });
 
@@ -97,6 +102,8 @@ const NOT_CONNECTED = {
   playlists: (res: Response) => { res.json({ playlists: [] }); },
   topTracks: (res: Response) => { res.json({ items: [] }); },
   playlist: (res: Response) => { res.status(409).json({ error: 'not_connected' }); },
+  exportCsv: (res: Response) => { res.status(409).json({ error: 'not_connected', message: 'Connect your Spotify account to export playlists.' }); },
+  exportTopTracks: (res: Response) => { res.status(409).json({ error: 'not_connected', message: 'Connect your Spotify account to export top tracks.' }); },
   chat: (res: Response) => { res.status(409).json({ error: 'not_connected', reply: 'Connect your Spotify first (the Cloud / Connections page), then I can find tracks and build playlists for you.' }); },
 };
 
@@ -269,6 +276,136 @@ export function createSpotifyRoutes(ctx: AppContext): Router {
     if (!t) { NOT_CONNECTED.playlists(res); return; }
     res.json({ playlists: await api().spotifyMyPlaylists(t) });
   }, NOT_CONNECTED.playlists));
+
+  // ── Read-only summary & native attachment exports (1.2.0 / 1.2.1) ───────────
+  const registerGetAndHead = (routePath: string, handler: RequestHandler): void => {
+    router.get(routePath, handler);
+    if (typeof (router as any).head === 'function') router.head(routePath, handler);
+  };
+
+  const sendReadOnlyPayload = (
+    req: Request,
+    res: Response,
+    opts: { contentType: string; body: string; filename?: string },
+  ): void => {
+    const contentLength = Buffer.byteLength(opts.body, 'utf8');
+    res.setHeader('Content-Type', opts.contentType);
+    if (opts.filename) res.setHeader('Content-Disposition', `attachment; filename="${opts.filename}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Content-Length', String(contentLength));
+    if (String(req.method || '').toUpperCase() === 'HEAD') {
+      res.status(200).end();
+      return;
+    }
+    res.status(200).send(opts.body);
+  };
+
+  registerGetAndHead('/export/summary', listener(async (req, res, sub) => {
+    const overrideErr = rejectClientOverrideHeaders(req, getTrustedServiceUserSub(req));
+    if (overrideErr) { res.status(400).json({ error: overrideErr.error, message: overrideErr.message }); return; }
+    const parsed = parseSpotifyExportFilter(req.query as Record<string, unknown>, false);
+    if (!parsed.ok) { res.status(400).json({ error: parsed.error, message: parsed.message }); return; }
+    const [profile, rememberedNotes] = await Promise.all([loadProfile(pool, sub), store.loadNotes(sub, 50)]);
+    const t = await token(ctx, sub);
+    let connected = false;
+    let me: any = null;
+    let playlists: any[] = [];
+    let topTracks: any[] = [];
+    if (t) {
+      try {
+        [me, playlists, topTracks] = await Promise.all([
+          api().spotifyMe(t),
+          api().spotifyMyPlaylists(t),
+          api().spotifyTopTracks(t),
+        ]);
+        connected = true;
+      } catch (err) {
+        if (!(err instanceof SpotifyNotConnected)) throw err;
+      }
+    }
+    const payload = buildLibrarySummary({ connected, me, profile, rememberedNotes, playlists, topTracks });
+    sendReadOnlyPayload(req, res, {
+      contentType: 'application/json; charset=utf-8',
+      body: JSON.stringify(payload, null, 2),
+    });
+  }));
+
+  registerGetAndHead('/export/playlists.csv', listener(async (req, res, sub) => {
+    const overrideErr = rejectClientOverrideHeaders(req, getTrustedServiceUserSub(req));
+    if (overrideErr) { res.status(400).json({ error: overrideErr.error, message: overrideErr.message }); return; }
+    const parsed = parseSpotifyExportFilter(req.query as Record<string, unknown>, true);
+    if (!parsed.ok) { res.status(400).json({ error: parsed.error, message: parsed.message }); return; }
+    const t = await token(ctx, sub);
+    if (!t) { NOT_CONNECTED.exportCsv(res); return; }
+    const playlists = await api().spotifyMyPlaylists(t);
+    const filtered = filterPlaylists(playlists || [], parsed.q);
+    sendReadOnlyPayload(req, res, {
+      contentType: 'text/csv; charset=utf-8',
+      filename: 'spotify-playlists.csv',
+      body: playlistsToCsv(filtered),
+    });
+  }, NOT_CONNECTED.exportCsv));
+
+  registerGetAndHead('/export/top-tracks.csv', listener(async (req, res, sub) => {
+    const overrideErr = rejectClientOverrideHeaders(req, getTrustedServiceUserSub(req));
+    if (overrideErr) { res.status(400).json({ error: overrideErr.error, message: overrideErr.message }); return; }
+    const parsed = parseTopTracksFilter(req.query as Record<string, unknown>);
+    if (!parsed.ok) { res.status(400).json({ error: parsed.error, message: parsed.message }); return; }
+    const t = await token(ctx, sub);
+    if (!t) { NOT_CONNECTED.exportTopTracks(res); return; }
+    const tracks = await api().spotifyTopTracks(t);
+    const filtered = filterTopTracks(tracks || [], parsed);
+    sendReadOnlyPayload(req, res, {
+      contentType: 'text/csv; charset=utf-8',
+      filename: 'spotify-top-tracks.csv',
+      body: topTracksToCsv(filtered),
+    });
+  }, NOT_CONNECTED.exportTopTracks));
+
+  registerGetAndHead('/export/notes.csv', listener(async (req, res, sub) => {
+    const overrideErr = rejectClientOverrideHeaders(req, getTrustedServiceUserSub(req));
+    if (overrideErr) { res.status(400).json({ error: overrideErr.error, message: overrideErr.message }); return; }
+    const parsed = parseSpotifyExportFilter(req.query as Record<string, unknown>, true);
+    if (!parsed.ok) { res.status(400).json({ error: parsed.error, message: parsed.message }); return; }
+    const [profile, rememberedNotes] = await Promise.all([loadProfile(pool, sub), store.loadNotes(sub, 100)]);
+    sendReadOnlyPayload(req, res, {
+      contentType: 'text/csv; charset=utf-8',
+      filename: 'spotify-taste-notes.csv',
+      body: tasteNotesToCsv({ profile, rememberedNotes, q: parsed.q }),
+    });
+  }));
+
+  registerGetAndHead('/export/library.json', listener(async (req, res, sub) => {
+    const overrideErr = rejectClientOverrideHeaders(req, getTrustedServiceUserSub(req));
+    if (overrideErr) { res.status(400).json({ error: overrideErr.error, message: overrideErr.message }); return; }
+    const parsed = parseSpotifyExportFilter(req.query as Record<string, unknown>, false);
+    if (!parsed.ok) { res.status(400).json({ error: parsed.error, message: parsed.message }); return; }
+    const [profile, rememberedNotes] = await Promise.all([loadProfile(pool, sub), store.loadNotes(sub, 50)]);
+    const t = await token(ctx, sub);
+    let connected = false;
+    let me: any = null;
+    let playlists: any[] = [];
+    let topTracks: any[] = [];
+    if (t) {
+      try {
+        [me, playlists, topTracks] = await Promise.all([
+          api().spotifyMe(t),
+          api().spotifyMyPlaylists(t),
+          api().spotifyTopTracks(t),
+        ]);
+        connected = true;
+      } catch (err) {
+        if (!(err instanceof SpotifyNotConnected)) throw err;
+      }
+    }
+    const payload = buildTasteLibraryExport({ connected, me, profile, rememberedNotes, playlists, topTracks });
+    sendReadOnlyPayload(req, res, {
+      contentType: 'application/json; charset=utf-8',
+      filename: 'spotify-taste-library.json',
+      body: JSON.stringify(payload, null, 2),
+    });
+  }));
 
   router.get('/top-tracks', listener(async (_req, res, sub) => {
     const t = await token(ctx, sub);

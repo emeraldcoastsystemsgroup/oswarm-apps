@@ -11,6 +11,7 @@ const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)
 
 /** The store's shipped service-route schedules and the class each package declares. */
 const DECLARED = [
+  ['advocate', 'advocate-heartbeat', 'user'],
   ['calendar', 'calendar-meeting-briefs', 'system'],
   ['career-hunter', 'career-goals-wake', 'user'],
   ['career-hunter', 'career-application-updates', 'user'],
@@ -29,10 +30,13 @@ const DECLARED = [
   ['finance', 'finance-mail-bills', 'user'],
   ['intelligent-operations', 'operations-process-recorded-alerts', 'user'],
   ['kalshi', 'background-scan', 'user'],
+  ['local-growth', 'local-growth-pulse', 'user'],
   ['lora', 'lora-autonomous-overnight', 'system'],
   ['marketing-engine', 'daily-metrics-ingest', 'system'],
   ['marketing-engine', 'weekly-campaign-review', 'system'],
   ['publishing-studio', 'publishing-social-publish', 'user'],
+  ['purchasing', 'purchasing-price-watch-daily', 'user'],
+  ['service-ops', 'service-ops-voicemail-poll', 'user'],
   ['sports-edge', 'refresh-pass', 'user'],
   ['trading', 'oshal-daily-report', 'user'],
   ['trading', 'report-video', 'user'],

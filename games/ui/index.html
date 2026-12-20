@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en" data-ds-category="dashboard" data-ds-first-action="tap">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Games Hub</title>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
+<script src="/shared/ui/js/surface-theme.js"></script>
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css">
+<script src="games-hub.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; overscroll-behavior: contain; }
+  body { background: var(--bg-primary, #f5f8ff); color: var(--text-primary, #142034); font: 15px/1.5 system-ui, sans-serif; }
+  .wrap { max-width: 860px; min-height: 100dvh; margin: 0 auto; padding: 18px; }
+  .panel { background: var(--bg-card, #ffffff); border: 1px solid var(--ds-line, var(--border-color, #d6e0f0)); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip-btn, button, a.btn-link { min-height: 44px; padding: 0 16px; border-radius: 10px; font: 600 14px/1.2 system-ui, sans-serif;
+    border: 1px solid var(--ds-line-control, var(--border-color, #b8c7dc)); background: var(--ds-surface-2, var(--bg-secondary, #eef3fb));
+    color: inherit; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+  button:disabled { opacity: 0.65; cursor: not-allowed; }
+  .chip-btn[aria-pressed="true"], a.btn-link.primary, button.primary {
+    background: var(--ds-accent, var(--accent-primary, #2563eb)); border-color: var(--ds-accent, var(--accent-primary, #2563eb));
+    color: var(--ds-on-accent, var(--text-on-accent, #ffffff)); }
+  button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--ds-accent, var(--accent-primary, #2563eb)); outline-offset: 2px; }
+  input[type="search"] { min-height: 44px; width: 100%; max-width: 300px; padding: 8px 12px; border-radius: 10px; font: 15px/1.3 system-ui, sans-serif;
+    border: 1px solid var(--ds-line-control, var(--border-color, #b8c7dc)); background: var(--bg-card, #ffffff); color: inherit; }
+  .summary-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .summary-chip { display: inline-flex; align-items: center; min-height: 26px; padding: 2px 10px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
+    background: var(--ds-surface-2, var(--bg-secondary, #eef3fb)); border: 1px solid var(--ds-line, var(--border-color, #d6e0f0));
+    color: var(--ds-ink-2, var(--text-secondary, #4a5a73)); }
+  .summary-chip.ok { color: var(--status-success, #047857); }
+  .summary-chip.warn { color: var(--status-warning, #b45309); }
+  .games-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  .game-card { background: var(--bg-card, #ffffff); border: 1px solid var(--ds-line, var(--border-color, #d6e0f0)); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+  .game-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .game-head-badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .game-head h2 { margin: 0; font-size: 18px; }
+  .game-desc { margin: 0; font-size: 14px; color: var(--ds-ink-2, var(--text-secondary, #4a5a73)); }
+  .badge { display: inline-flex; align-items: center; min-height: 28px; padding: 2px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; border: 1px solid currentColor; }
+  .badge.ok { color: var(--status-success, #047857); }
+  .badge.warn { color: var(--status-warning, #b45309); }
+  .badge.muted { color: var(--ds-ink-2, var(--text-secondary, #4a5a73)); }
+  .modes { display: flex; flex-wrap: wrap; gap: 8px; }
+  .empty-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+  .status-line { margin: 0; font-size: 13.5px; color: var(--ds-ink-2, var(--text-secondary, #4a5a73)); }
+  @media (max-width: 640px) {
+    .wrap { padding: 14px; }
+    .games-grid { grid-template-columns: 1fr; }
+    input[type="search"] { max-width: none; font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <section class="panel" data-ds-work data-no-glass aria-label="Games Hub controls">
+    <div class="toolbar">
+      <div class="chips" id="categoryChips" role="group" aria-label="Filter game modes"></div>
+      <div class="toolbar-actions">
+        <button type="button" id="checkGamesBtn">Check installed games</button>
+        <button type="button" id="copyCatalogBtn">Copy catalog JSON</button>
+      </div>
+    </div>
+    <div class="toolbar" style="margin-bottom:0">
+      <div class="toolbar-actions" style="flex:1 1 260px">
+        <input type="search" id="gamesSearch" placeholder="Search D&D, Game Show, TV, or Clicker" maxlength="120" aria-label="Search games and modes">
+        <button type="button" id="clearFiltersBtn" disabled>Clear filters</button>
+      </div>
+      <p class="status-line" id="hubStatus" role="status" aria-live="polite"></p>
+    </div>
+    <div class="summary-chips" id="hubSummaryChips" role="status" aria-live="polite"></div>
+  </section>
+  <section class="games-grid" id="gamesGrid" aria-label="Available game launchers"></section>
+</main>
+<script type="module">
+const H = window.GamesHub;
+const chipsHost = document.getElementById('categoryChips');
+const grid = document.getElementById('gamesGrid');
+const searchIn = document.getElementById('gamesSearch');
+const checkBtn = document.getElementById('checkGamesBtn');
+const copyBtn = document.getElementById('copyCatalogBtn');
+const clearBtn = document.getElementById('clearFiltersBtn');
+const summaryHost = document.getElementById('hubSummaryChips');
+const statusLine = document.getElementById('hubStatus');
+const initial = H.parseHubQuery(window.location.search);
+let activeCategory = initial.category;
+searchIn.value = initial.q;
+const availability = {};
+
+function el(tag, attrs, text) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) node.setAttribute(k, v);
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function syncChipStates() {
+  for (const btn of chipsHost.querySelectorAll('button')) {
+    btn.setAttribute('aria-pressed', String(btn.getAttribute('data-cat') === activeCategory));
+  }
+}
+
+function syncUrlState() {
+  const next = H.buildHubSearchParams(activeCategory, searchIn.value);
+  const target = `${window.location.pathname}${next}${window.location.hash}`;
+  if (`${window.location.pathname}${window.location.search}${window.location.hash}` !== target) {
+    window.history.replaceState(null, '', target);
+  }
+}
+
+function renderSummary(list) {
+  const s = H.summarizeHub(list, availability);
+  const chips = [
+    el('span', { class: 'summary-chip' }, `${s.shownGames} of ${s.totalGames} games`),
+    el('span', { class: 'summary-chip' }, `${s.shownModes} ${s.shownModes === 1 ? 'mode' : 'modes'}`),
+  ];
+  if (s.probedCount > 0) {
+    chips.push(el('span', { class: `summary-chip${s.installedCount > 0 ? ' ok' : ''}` }, `${s.installedCount} installed`));
+    if (s.missingCount > 0) chips.push(el('span', { class: 'summary-chip warn' }, `${s.missingCount} not installed`));
+    if (s.authRequiredCount > 0) chips.push(el('span', { class: 'summary-chip warn' }, `${s.authRequiredCount} sign-in required`));
+  }
+  summaryHost.replaceChildren(...chips);
+}
+
+function buildGameCard(game) {
+  const card = el('article', { class: 'game-card', 'data-game': game.app, 'data-ds-work': '', 'data-no-glass': '' });
+  const head = el('div', { class: 'game-head' });
+  head.append(el('h2', {}, game.title));
+  const badges = el('div', { class: 'game-head-badges' });
+  badges.append(el('span', { class: 'badge muted' }, `${game.modes.length} ${game.modes.length === 1 ? 'mode' : 'modes'}`));
+  const probe = availability[game.app];
+  if (probe) badges.append(el('span', { class: `badge ${probe.tone}`, 'data-probe-state': probe.state }, probe.label));
+  head.append(badges);
+  card.append(head, el('p', { class: 'game-desc' }, game.tagline));
+
+  const modes = el('div', { class: 'modes' });
+  if (probe && probe.state === 'missing') {
+    modes.append(el('a', { class: 'btn-link primary', href: '/cockpit/?view=store', target: '_top' }, 'Install in App Store'));
+  } else {
+    for (const m of game.modes) {
+      modes.append(el('a', { class: `btn-link${m.primary ? ' primary' : ''}`, href: m.url }, m.label));
+    }
+  }
+  card.append(modes);
+  return card;
+}
+
+function resetFilters() {
+  activeCategory = 'all';
+  searchIn.value = '';
+  syncChipStates();
+  render();
+}
+
+function render() {
+  const list = H.filterGames(activeCategory, searchIn.value);
+  const hasFilter = activeCategory !== 'all' || searchIn.value.trim().length > 0;
+  clearBtn.disabled = !hasFilter;
+  grid.setAttribute('data-active-filters', hasFilter ? 'true' : 'false');
+  syncUrlState();
+  renderSummary(list);
+  grid.replaceChildren();
+  if (!list.length) {
+    const empty = el('div', { class: 'panel empty-state' });
+    empty.append(el('span', {}, 'No games match the current filter.'));
+    const resetBtn = el('button', { type: 'button', id: 'resetFiltersBtn' }, 'Reset filters');
+    resetBtn.addEventListener('click', resetFilters);
+    empty.append(resetBtn);
+    grid.append(empty);
+    statusLine.textContent = '0 games shown.';
+    return;
+  }
+  for (const game of list) grid.append(buildGameCard(game));
+  statusLine.textContent = `${list.length} ${list.length === 1 ? 'game' : 'games'} available.`;
+}
+
+function onChipKeydown(event) {
+  const buttons = Array.from(chipsHost.querySelectorAll('button'));
+  const idx = buttons.indexOf(event.currentTarget);
+  if (idx < 0) return;
+  let nextIdx = -1;
+  if (event.key === 'ArrowRight') nextIdx = (idx + 1) % buttons.length;
+  else if (event.key === 'ArrowLeft') nextIdx = (idx - 1 + buttons.length) % buttons.length;
+  else if (event.key === 'Home') nextIdx = 0;
+  else if (event.key === 'End') nextIdx = buttons.length - 1;
+  if (nextIdx < 0) return;
+  event.preventDefault();
+  buttons[nextIdx].focus();
+  buttons[nextIdx].click();
+}
+
+function buildChips() {
+  chipsHost.replaceChildren();
+  for (const cat of H.CATEGORIES) {
+    const btn = el('button', { type: 'button', class: 'chip-btn', 'data-cat': cat.id, 'aria-pressed': String(cat.id === activeCategory) }, cat.label);
+    btn.addEventListener('click', () => {
+      activeCategory = cat.id;
+      syncChipStates();
+      render();
+    });
+    btn.addEventListener('keydown', onChipKeydown);
+    chipsHost.append(btn);
+  }
+}
+
+async function copyCatalogJson() {
+  const list = H.filterGames(activeCategory, searchIn.value);
+  const payload = JSON.stringify(H.buildCatalogJson(list, availability, { category: activeCategory, q: searchIn.value }), null, 2);
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    try {
+      await navigator.clipboard.writeText(payload);
+      statusLine.textContent = `Copied ${list.length} ${list.length === 1 ? 'game' : 'games'} catalog JSON.`;
+      return;
+    } catch { /* fall through */ }
+  }
+  statusLine.textContent = 'Clipboard unavailable in this browser context.';
+}
+
+async function checkInstalled() {
+  checkBtn.disabled = true;
+  statusLine.textContent = 'Checking installed games…';
+  await Promise.all(H.GAMES.map(async (game) => {
+    try {
+      const res = await fetch(game.probeUrl, { method: 'HEAD', credentials: 'same-origin', cache: 'no-store' });
+      availability[game.app] = H.readinessState(res.status);
+    } catch {
+      availability[game.app] = H.readinessState(0);
+    }
+  }));
+  checkBtn.disabled = false;
+  render();
+  statusLine.textContent = 'Checked installed game status.';
+}
+
+buildChips();
+searchIn.addEventListener('input', render);
+searchIn.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && (searchIn.value || activeCategory !== 'all')) {
+    event.preventDefault();
+    resetFilters();
+  }
+});
+clearBtn.addEventListener('click', resetFilters);
+copyBtn.addEventListener('click', () => { void copyCatalogJson(); });
+checkBtn.addEventListener('click', () => { void checkInstalled(); });
+render();
+</script>
+</body>
+</html>

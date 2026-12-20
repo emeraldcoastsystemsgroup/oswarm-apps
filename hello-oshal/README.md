@@ -1,5 +1,14 @@
 # hello-oshal — the minimal working example
 
+1.2.10 adds `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `HEAD` support,
+fail-closed `405 Method Not Allowed` on non-read verbs, and a read-only diagnostic endpoint
+`GET`/`HEAD /api/hello-oshal/status.json` (with allowlisted `?download=1` native
+`Content-Disposition: attachment` export and `400` on invalid flags), plus a zero-`innerHTML`
+diagnostics summary, `Check route again` button, and native `Download status JSON` link (`>= 44px`
+touch targets, zero `URL.createObjectURL`, preserving audience-view isolation). Proven by
+`tests/hello.test.js`, `tests/audience-view.test.cjs`, and `tests/hello-surface-browser.test.cjs`
+(Chromium `1440x900` & `412x915`).
+
 1.2.3 adds the family audience view beside the company one (ADR-164 D6): Jarvis (the Home shell) opens this package's first surface with `?audience=family`, and the shared kit paints the same account-scoped card in the family grammar; the reads and the model are unchanged. Proven by `tests/audience-view.test.cjs` (Test Lab case `audience-view`) and the store's `scripts/audience-views.browser.cjs` over `tests/audience-view.fixture.cjs`, which expects the same card under both audiences.
 
 The smallest real OSHAL app package: one self-contained route + one themed ribbon surface. Use it to

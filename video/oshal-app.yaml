@@ -25,7 +25,7 @@ rating:
       degrade: disable
 displayName: Video Studio
 description: "Edit video clips, captions, audio and transforms on a saved timeline; export real video and bring generated clips into the editor."
-version: 1.14.18
+version: 1.14.23
 status: active
 lastingStorage: true
 chatBot: video-editor
@@ -743,6 +743,83 @@ tools:
       Use when the person asks to undo the last edit or restore an earlier saved version. Omit revision to restore
       the immediately previous retained revision, or pass a specific prior revision from video-list-revisions.
       Always saves a new immutable revision without erasing prior history.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: video-export-captions-srt
+    displayName: Export SRT captions
+    type: api
+    category: creative
+    description: Export the current timed captions of an owned video project as SubRip (.srt) text.
+    executor:
+      executorType: api
+      apiEndpoint: GET /api/video/editor/projects/{input.id}/captions
+    defaultAuthMode: auto
+    requiresApproval: false
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+      required:
+        - id
+      additionalProperties: false
+    usageInstructions: >-
+      Read an owned project's timed captions formatted as standard SubRip (.srt) subtitles (30fps). Returns
+      cueCount, a safe .srt filename, and the formatted srt text without mutating the project.
+    routingTags:
+      - creative
+      - editing
+    skills:
+      - creative-editing
+    tags:
+      - route-backed
+  - name: video-import-captions-srt
+    displayName: Import SRT captions
+    type: api
+    category: creative
+    description: Import SubRip (.srt) caption cues into an owned video project as a new saved revision.
+    executor:
+      executorType: api
+      apiEndpoint: POST /api/video/editor/projects/{input.id}/captions/import-srt
+    defaultAuthMode: ask
+    requiresApproval: true
+    cardText: Imports these SubRip (.srt) captions into your video project as a new revision.
+    inputSchema:
+      type: object
+      properties:
+        id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        baseRevision:
+          type: integer
+          minimum: 1
+          maximum: 100000
+        srt:
+          type: string
+          minLength: 1
+          maxLength: 65536
+        mode:
+          type: string
+          enum:
+            - replace
+            - append
+      required:
+        - id
+        - baseRevision
+        - srt
+      additionalProperties: false
+    usageInstructions: >-
+      Read the project first for its current baseRevision and timeline length. Pass standard SubRip (.srt) text
+      (up to 50 cues within the timeline duration; optional mode replace or append, defaulting to replace).
+      Saves a new immutable revision after approval.
     routingTags:
       - creative
       - editing

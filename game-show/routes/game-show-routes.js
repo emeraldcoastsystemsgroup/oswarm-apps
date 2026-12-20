@@ -10,6 +10,10 @@ const { createMediaService } = require('../lib/media-service');
 const { createLeaseStore } = require('../lib/speaker-lease');
 const cutaways = require('../lib/cutaway-catalog');
 const hostOverride = require('../lib/host-override');
+const {
+  buildLeaderboardJsonExport, filterLeaderboardEntries, hasOverrideHeader,
+  leaderboardToCsv, parseLeaderboardExportQuery, summarizeLeaderboard,
+} = require('../lib/leaderboard-export');
 const { resolveSub, resolveName, sendJson, serveFile, readBody, readBytes } = require('../lib/route-helpers');
 
 const FALLBACK_ROOT = process.env.OSHAL_APP_PACKAGE_DIR || path.resolve(__dirname, '..');
@@ -227,9 +231,50 @@ async function servePresence(env, sub, pathname, res) {
   res.end(frame.frame);
 }
 
-/** @description Dispatch authenticated GET reads. */
-async function dispatchGet(env, sub, res, parsed) {
+/** @description Serve caller-scoped Hall of Fame summary stats on GET/HEAD /leaderboard/summary. */
+async function serveLeaderboardSummary(env, sub, req, res, parsed, isHead) {
+  res.setHeader('cache-control', 'private, no-store');
+  res.setHeader('x-content-type-options', 'nosniff');
+  if (hasOverrideHeader(req.headers)) { sendJson(res, 400, { ok: false, error: 'Caller override header is not allowed.' }); return; }
+  const query = parseLeaderboardExportQuery(parsed.searchParams);
+  if (!query.ok) { sendJson(res, 400, query); return; }
+  const data = await env.room.leaderboard(sub);
+  const all = (data && data.entries) || [];
+  const filtered = filterLeaderboardEntries(all, query);
+  const titleById = Object.fromEntries(registry.list().map((s) => [s.id, s.title]));
+  const body = JSON.stringify({ ok: true, summary: summarizeLeaderboard(all, filtered, titleById, query) });
+  res.statusCode = 200;
+  res.setHeader('content-type', 'application/json; charset=utf-8');
+  res.end(isHead ? '' : body);
+}
+
+/** @description Export the caller's Hall of Fame leaderboard as formula-safe CSV or allowlisted JSON. */
+async function serveLeaderboardExport(env, sub, req, res, parsed, format, isHead) {
+  res.setHeader('cache-control', 'private, no-store');
+  res.setHeader('x-content-type-options', 'nosniff');
+  if (hasOverrideHeader(req.headers)) { sendJson(res, 400, { ok: false, error: 'Caller override header is not allowed.' }); return; }
+  const query = parseLeaderboardExportQuery(parsed.searchParams);
+  if (!query.ok) { sendJson(res, 400, query); return; }
+  const data = await env.room.leaderboard(sub);
+  const filtered = filterLeaderboardEntries((data && data.entries) || [], query);
+  const titleById = Object.fromEntries(registry.list().map((s) => [s.id, s.title]));
+  const isCsv = format === 'csv';
+  const body = isCsv
+    ? leaderboardToCsv(filtered, titleById)
+    : JSON.stringify(buildLeaderboardJsonExport(filtered, titleById, query), null, 2);
+  res.statusCode = 200;
+  res.setHeader('content-type', isCsv ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8');
+  res.setHeader('content-disposition', `attachment; filename="game-show-hall-of-fame.${isCsv ? 'csv' : 'json'}"`);
+  res.end(isHead ? '' : body);
+}
+
+/** @description Dispatch authenticated GET and HEAD reads. */
+async function dispatchGet(env, sub, req, res, parsed, isHead) {
   const pathname = parsed.pathname;
+  if (pathname === '/leaderboard/summary') { await serveLeaderboardSummary(env, sub, req, res, parsed, isHead); return true; }
+  if (pathname === '/leaderboard/export.csv') { await serveLeaderboardExport(env, sub, req, res, parsed, 'csv', isHead); return true; }
+  if (pathname === '/leaderboard/export.json') { await serveLeaderboardExport(env, sub, req, res, parsed, 'json', isHead); return true; }
+  if (isHead) return false;
   const roomId = parsed.searchParams.get('roomId');
   const handlers = {
     '/shows': () => ({ ok: true, shows: registry.list() }),
@@ -273,7 +318,7 @@ function createGameShowRoutes(ctx) {
     if (!sub) return sendJson(res, 401, { error: 'not signed in' });
     if (!env.pool) return sendJson(res, 503, { error: 'database unavailable' });
     try {
-      if (method === 'GET' && await dispatchGet(env, sub, res, parsed)) return;
+      if ((method === 'GET' || method === 'HEAD') && await dispatchGet(env, sub, req, res, parsed, method === 'HEAD')) return;
       if (method === 'POST' && await dispatchPost(env, sub, req, res, parsed)) return;
     } catch (error) {
       if (env.context.logger && env.context.logger.error) env.context.logger.error({ err: error }, 'Game Show route failed');

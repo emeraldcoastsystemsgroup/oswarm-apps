@@ -16,6 +16,9 @@ const crypto_1 = require("crypto");
 const logger_1 = require("@/shared/logger");
 const event_time_1 = require("./event-time");
 const google_live_1 = require("./google-live");
+const ical_export_1 = require("./ical-export");
+const free_slots_1 = require("./free-slots");
+const agenda_summary_1 = require("./agenda-summary");
 const log = (0, logger_1.createChildLogger)({ module: 'calendar.own-events' });
 /** The most events one person keeps here; a full calendar answers 409 instead of growing without bound. */
 exports.MAX_OWN_EVENTS = 500;
@@ -276,31 +279,157 @@ async function removeEvent(ctx, sub, id) {
  * @param options - `liveBudgetMs` shortens the agenda's Google budget for a test; the kernel mounts the factory with the context alone.
  * @returns The router.
  */
+function readAccessGuard(req, res) {
+    res.setHeader('Cache-Control', 'no-store');
+    const sub = caller(req, res);
+    if (!sub)
+        return null;
+    if (['x-oshal-tenant-id', 'x-tenant-id', 'x-oshal-owner', 'x-oshal-principal-id'].some(k => req.headers[k] != null)) {
+        res.status(400).json({ error: 'caller_override_refused' });
+        return null;
+    }
+    return sub;
+}
+function agendaReadGuard(req, res) {
+    const sub = readAccessGuard(req, res);
+    if (!sub)
+        return null;
+    try {
+        return { sub, window: agendaWindow(req.query) };
+    }
+    catch (_) {
+        res.status(400).json({ error: 'invalid_calendar_window' });
+        return null;
+    }
+}
+function exportReadGuard(req, res) {
+    const sub = readAccessGuard(req, res);
+    if (!sub)
+        return null;
+    try {
+        const parsed = (0, free_slots_1.parseExportFilter)(req.query);
+        return { sub, window: agendaWindow(parsed.windowQuery), q: parsed.q, source: parsed.source };
+    }
+    catch (err) {
+        res.status(400).json({ error: err instanceof Error && err.message === 'invalid_calendar_filter' ? 'invalid_calendar_filter' : 'invalid_calendar_window' });
+        return null;
+    }
+}
+function freeSlotsReadGuard(req, res) {
+    const sub = readAccessGuard(req, res);
+    if (!sub)
+        return null;
+    try {
+        const parsed = (0, free_slots_1.parseFreeSlotsQuery)(req.query);
+        return { sub, window: agendaWindow(parsed.windowQuery), options: parsed.options };
+    }
+    catch (err) {
+        res.status(400).json({ error: err instanceof Error && err.message === 'invalid_free_slots_params' ? 'invalid_free_slots_params' : 'invalid_calendar_window' });
+        return null;
+    }
+}
+function sendReadError(res, err, label) {
+    log.error({ err }, label);
+    res.status(503).json({ error: err instanceof Error && /^calendar_/.test(err.message) ? err.message : 'calendar_read_unavailable' });
+}
+function sendAttachment(res, contentType, filename, payload, headOnly) {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Length', String(Buffer.byteLength(payload, 'utf8')));
+    if (headOnly) {
+        res.status(200).end();
+        return;
+    }
+    res.send(payload);
+}
+function mountExportHandler(r, routePath, contentType, ext, ctx, options, render) {
+    const handle = (headOnly) => async (req, res) => {
+        const g = exportReadGuard(req, res);
+        if (!g)
+            return;
+        try {
+            const agenda = await readAgenda(ctx, g.sub, g.window, options.liveBudgetMs);
+            const events = (0, free_slots_1.filterAgendaEvents)(agenda.events || [], { q: g.q, source: g.source });
+            sendAttachment(res, contentType, `calendar-${g.window.from}-to-${g.window.to}.${ext}`, render(events, g), headOnly);
+        }
+        catch (err) {
+            sendReadError(res, err, `Calendar ${ext.toUpperCase()} export failed`);
+        }
+    };
+    r.get(routePath, handle(false));
+    if (typeof r.head === 'function')
+        r.head(routePath, handle(true));
+}
+function mountExportAndSummaryRoutes(r, ctx, options) {
+    r.get('/summary', async (req, res) => {
+        const g = exportReadGuard(req, res);
+        if (!g)
+            return;
+        try {
+            const agenda = await readAgenda(ctx, g.sub, g.window, options.liveBudgetMs);
+            const events = (0, free_slots_1.filterAgendaEvents)(agenda.events || [], { q: g.q, source: g.source });
+            const conflicts = (0, ical_export_1.findEventConflicts)(events);
+            res.setHeader('Cache-Control', 'private, no-store');
+            res.json({
+                window: g.window,
+                filter: { q: g.q || null, source: g.source },
+                summary: (0, agenda_summary_1.summarizeAgenda)(events, conflicts),
+                partial: Boolean(agenda.partial),
+                warnings: agenda.warnings || [],
+            });
+        }
+        catch (err) {
+            sendReadError(res, err, 'Calendar summary read failed');
+        }
+    });
+    mountExportHandler(r, '/export.ics', 'text/calendar; charset=utf-8', 'ics', ctx, options, (events) => (0, ical_export_1.eventsToIcs)(events, { calName: 'Open Swarm Calendar' }));
+    mountExportHandler(r, '/export.csv', 'text/csv; charset=utf-8', 'csv', ctx, options, (events) => (0, free_slots_1.eventsToCsv)(events));
+    mountExportHandler(r, '/export.json', 'application/json; charset=utf-8', 'json', ctx, options, (events, g) => (0, agenda_summary_1.agendaToJsonBundle)(events, (0, agenda_summary_1.summarizeAgenda)(events, (0, ical_export_1.findEventConflicts)(events)), g.window, { q: g.q, source: g.source }));
+    mountExportHandler(r, '/export.md', 'text/markdown; charset=utf-8', 'md', ctx, options, (events, g) => (0, agenda_summary_1.agendaToMarkdown)(events, (0, agenda_summary_1.summarizeAgenda)(events, (0, ical_export_1.findEventConflicts)(events)), g.window));
+}
 function createOwnEventsRoutes(ctx, options = {}) {
     const r = (0, express_1.Router)();
     r.get('/agenda', async (req, res) => {
-        res.setHeader('Cache-Control', 'no-store');
-        const sub = caller(req, res);
-        if (!sub)
+        const g = agendaReadGuard(req, res);
+        if (!g)
             return;
-        if (['x-oshal-tenant-id', 'x-tenant-id', 'x-oshal-owner', 'x-oshal-principal-id'].some(k => req.headers[k] != null)) {
-            res.status(400).json({ error: 'caller_override_refused' });
-            return;
-        }
-        let window;
         try {
-            window = agendaWindow(req.query);
-        }
-        catch (_) {
-            res.status(400).json({ error: 'invalid_calendar_window' });
-            return;
-        }
-        try {
-            res.json(await readAgenda(ctx, sub, window, options.liveBudgetMs));
+            res.json(await readAgenda(ctx, g.sub, g.window, options.liveBudgetMs));
         }
         catch (err) {
-            log.error({ err }, 'Personal calendar read failed');
-            res.status(503).json({ error: err instanceof Error && /^calendar_/.test(err.message) ? err.message : 'calendar_read_unavailable' });
+            sendReadError(res, err, 'Personal calendar read failed');
+        }
+    });
+    mountExportAndSummaryRoutes(r, ctx, options);
+    r.get('/free-slots', async (req, res) => {
+        const g = freeSlotsReadGuard(req, res);
+        if (!g)
+            return;
+        try {
+            const agenda = await readAgenda(ctx, g.sub, g.window, options.liveBudgetMs);
+            const result = (0, free_slots_1.findFreeSlots)(agenda.events || [], g.window, g.options, event_time_1.wallToInstant);
+            res.json({
+                window: g.window, options: g.options, count: result.slots.length, truncated: result.truncated,
+                slots: result.slots, partial: Boolean(agenda.partial), warnings: agenda.warnings || [],
+            });
+        }
+        catch (err) {
+            sendReadError(res, err, 'Calendar free slots read failed');
+        }
+    });
+    r.get('/conflicts', async (req, res) => {
+        const g = agendaReadGuard(req, res);
+        if (!g)
+            return;
+        try {
+            const agenda = await readAgenda(ctx, g.sub, g.window, options.liveBudgetMs);
+            const conflicts = (0, ical_export_1.findEventConflicts)(agenda.events || []);
+            res.json({ window: g.window, count: conflicts.length, conflicts });
+        }
+        catch (err) {
+            sendReadError(res, err, 'Calendar conflict check failed');
         }
     });
     r.get('/', async (req, res) => {

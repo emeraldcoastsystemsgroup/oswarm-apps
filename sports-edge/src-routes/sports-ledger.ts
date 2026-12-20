@@ -232,7 +232,9 @@ export interface StrategyRollup {
   marketBrier: number;
   /** Mean closing-line value in probability points. Positive means we beat the close. */
   meanClv: number;
-  /** Calls where a closing price was available, so meanClv has a denominator. */
+  /** Median closing-line value in probability points, or null when no closing prices were recorded. */
+  medianClv: number | null;
+  /** Calls where a closing price was available, so meanClv and medianClv have a denominator. */
   clvSamples: number;
   /** Total profit in units, at the prices taken. */
   pnlUnits: number;
@@ -270,19 +272,29 @@ export function classify(rollup: StrategyRollup): StrategyVerdict {
   const beatsMarket = rollup.brier < rollup.marketBrier;
   const beatsClose = rollup.clvSamples > 0 && rollup.meanClv > 0;
   if (beatsMarket && beatsClose) {
+    const medText = rollup.medianClv === null ? '' : `, median ${(rollup.medianClv * 100).toFixed(2)}`;
     return {
       ...base, verdict: 'PROVEN', mayStake: true,
-      reason: `Brier ${rollup.brier.toFixed(4)} beats the market's ${rollup.marketBrier.toFixed(4)}, and it beats the close by ${(rollup.meanClv * 100).toFixed(2)} probability points on average over ${rollup.clvSamples} calls.`,
+      reason: `Brier ${rollup.brier.toFixed(4)} beats the market's ${rollup.marketBrier.toFixed(4)}, and it beats the close by ${(rollup.meanClv * 100).toFixed(2)} probability points on average${medText} over ${rollup.clvSamples} calls.`,
     };
   }
   const why: string[] = [];
   if (!beatsMarket) why.push(`Brier ${rollup.brier.toFixed(4)} does not beat the market's ${rollup.marketBrier.toFixed(4)}`);
   if (!beatsClose) {
+    const medText = rollup.medianClv === null ? '' : ` (median ${(rollup.medianClv * 100).toFixed(2)} over ${rollup.clvSamples} calls)`;
     why.push(rollup.clvSamples === 0
       ? 'no closing prices recorded, so closing-line value cannot be measured'
-      : `it loses to the close by ${(Math.abs(rollup.meanClv) * 100).toFixed(2)} probability points on average`);
+      : `it loses to the close by ${(Math.abs(rollup.meanClv) * 100).toFixed(2)} probability points on average${medText}`);
   }
   return { ...base, verdict: 'FAILING', mayStake: false, reason: `${why.join('; ')}. Stake stays at zero.` };
+}
+
+/** @description Exact sample median, or null when no observations exist. */
+export function medianNumber(values: readonly number[]): number | null {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
 /**
@@ -294,15 +306,47 @@ export function classify(rollup: StrategyRollup): StrategyVerdict {
  */
 export function rollup(strategy: string, rows: Array<{ won: boolean; brier: number; marketBrier: number; clv: number | null; pnlUnits: number }>): StrategyRollup {
   const graded = rows.length;
-  const clvRows = rows.filter((r) => r.clv !== null && Number.isFinite(r.clv as number));
+  const clvValues = rows.filter((r) => r.clv !== null && Number.isFinite(r.clv as number)).map((r) => r.clv as number);
   const sum = (xs: number[]): number => xs.reduce((a, b) => a + b, 0);
   return {
     strategy, graded,
     wins: rows.filter((r) => r.won).length,
     brier: graded ? sum(rows.map((r) => r.brier)) / graded : 0,
     marketBrier: graded ? sum(rows.map((r) => r.marketBrier)) / graded : 0,
-    meanClv: clvRows.length ? sum(clvRows.map((r) => r.clv as number)) / clvRows.length : 0,
-    clvSamples: clvRows.length,
+    meanClv: clvValues.length ? sum(clvValues) / clvValues.length : 0,
+    medianClv: medianNumber(clvValues),
+    clvSamples: clvValues.length,
     pnlUnits: sum(rows.map((r) => r.pnlUnits)),
   };
+}
+
+/** @description Group graded rows into strategy verdicts sorted by Brier. */
+function verdictsForRows(rows: Array<{ strategy: string; won: boolean; brier: number; marketBrier: number; clv: number | null; pnlUnits: number }>): StrategyVerdict[] {
+  const byStrategy = new Map<string, typeof rows>();
+  for (const r of rows) {
+    if (!byStrategy.has(r.strategy)) byStrategy.set(r.strategy, []);
+    (byStrategy.get(r.strategy) as typeof rows).push(r);
+  }
+  return [...byStrategy.entries()]
+    .map(([strategy, rs]) => classify(rollup(strategy, rs)))
+    .sort((a, b) => a.rollup.brier - b.rollup.brier);
+}
+
+/** @description Build the full and per-league scorecard payload from settled rows (optional league filter). */
+export function scorecardFromRows(
+  rows: Array<{ strategy: string; league?: League; won: boolean; brier: number; marketBrier: number; clv: number | null; pnlUnits: number }>,
+  leagueFilter?: League,
+): { verdicts: StrategyVerdict[]; settledCalls: number; league: League | 'all'; byLeague: Record<string, { settledCalls: number; verdicts: StrategyVerdict[] }> } {
+  const grouped = new Map<string, typeof rows>();
+  for (const r of rows) {
+    if (!r.league) continue;
+    if (!grouped.has(r.league)) grouped.set(r.league, []);
+    (grouped.get(r.league) as typeof rows).push(r);
+  }
+  const byLeague: Record<string, { settledCalls: number; verdicts: StrategyVerdict[] }> = {};
+  for (const [lg, rs] of [...grouped.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    byLeague[lg] = { settledCalls: rs.length, verdicts: verdictsForRows(rs) };
+  }
+  const scoped = leagueFilter ? rows.filter((r) => r.league === leagueFilter) : rows;
+  return { verdicts: verdictsForRows(scoped), settledCalls: scoped.length, league: leagueFilter ?? 'all', byLeague };
 }

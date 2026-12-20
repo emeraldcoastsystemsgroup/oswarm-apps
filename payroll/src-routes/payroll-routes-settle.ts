@@ -24,11 +24,15 @@ import { confirmationRequiredPayload, hasExplicitWriteConfirmation } from '@/sha
 import { outcomeFor, parseAchReturnFile, type AchEvent } from './payroll-ach-returns';
 import { allocateCheckNumbers, checkDocument } from './payroll-checks';
 import {
-  calendarCoverage, depositDueDate, fedBankingClosures, irsLegalHolidays, isCalendarCoverageError,
+  buildPaydayCalendar, calendarCoverage, depositDueDate, fedBankingClosures, irsLegalHolidays, isCalendarCoverageError,
   resolvePayDate,
 } from './payroll-calendar';
 import { buildEfw2, type Efw2Employee } from './payroll-efw2';
-import { formRt6 } from './payroll-rt6';
+import { formRt6, rt6MonthlyEmployment, validateRt6FilingRecord } from './payroll-rt6';
+import {
+  formStateQuarterly, supportedStateQuarterlyCatalog, validateStateQuarterlyFilingRecord,
+} from './payroll-state-quarterly';
+import { buildAnnualReconciliation, formatAnnualReconciliationCsv } from './payroll-annual-reconciliation';
 import { last4, maskAccount, normalizeRouting, openIdentifier, sealIdentifier } from './payroll-identity';
 import { recordAudit } from './payroll-ledger';
 import { TAX_YEAR } from './payroll-tax-tables';
@@ -374,15 +378,176 @@ function settlementArtifactRoutes(router: Router, ctx: AppContext, guarded: Guar
     res.json({ ...check, deposit: deposit.value || null, depositRefusal: deposit.refusal });
   }));
 
-  /** GET /forms/rt6 — the Florida quarterly reemployment return. */
+  /** GET /calendar/schedule — full-year preview of paydays, Federal Reserve holiday shifts, and IRS deposit due dates. */
+  router.get('/calendar/schedule', guarded('calendar.schedule', async (req, res, sub) => {
+    const year = Number(String(req.query.year || TAX_YEAR).replace(/\D/g, '')) || TAX_YEAR;
+    const company = await getCompany(ctx.pool, sub);
+    const freq = typeof req.query.frequency === 'string' && req.query.frequency ? req.query.frequency : String(company.pay_frequency || 'biweekly');
+    const firstPayDate = typeof req.query.firstPayDate === 'string' && req.query.firstPayDate ? req.query.firstPayDate : undefined;
+    const shiftOffHolidays = req.query.shift !== undefined ? String(req.query.shift) !== 'false' : company.shift_pay_date !== false;
+    res.json(buildPaydayCalendar(year, freq, {
+      firstPayDate, depositorStatus: String(company.depositor_status || 'monthly'), shiftOffHolidays,
+    }));
+  }));
+
+  /** GET /forms/rt6 — the Florida quarterly reemployment return with Line 1 monthly counts and filing confirmation state. */
   router.get('/forms/rt6', guarded('forms.rt6', async (req, res, sub) => {
     const year = Number(String(req.query.year || TAX_YEAR).replace(/\D/g, '')) || TAX_YEAR;
     const quarter = Math.min(4, Math.max(1, Number(req.query.quarter) || 1));
     const company = await getCompany(ctx.pool, sub);
-    res.json(await formRt6(ctx.pool, sub, company, year, quarter, {
-      filedOn: req.query.filedOn ? isoDate(req.query.filedOn) : undefined,
+    const rawFiledOn = typeof req.query.filedOn === 'string' ? req.query.filedOn.trim() : '';
+    const worksheet = await formRt6(ctx.pool, sub, company, year, quarter, {
+      filedOn: /^\d{4}-\d{2}-\d{2}$/.test(rawFiledOn) ? rawFiledOn : undefined,
       installment: req.query.installment === 'true',
-    }));
+    });
+    const monthlyEmployment = await rt6MonthlyEmployment(ctx.pool, sub, year, quarter);
+    const period = `${year}-Q${quarter}`;
+    const fr = await ctx.pool.query(
+      `SELECT filing_id, period, totals, note, produced_by, produced_at FROM payroll_filings
+        WHERE user_sub = $1 AND kind = 'rt6' AND period = $2 ORDER BY produced_at DESC`,
+      [sub, period]);
+    const filings = fr.rows.map((row: Row) => {
+      const t = (typeof row.totals === 'string' ? JSON.parse(row.totals) : row.totals || {}) as Row;
+      return {
+        filingId: String(row.filing_id), period: String(row.period),
+        confirmationNumber: String(t.confirmationNumber || ''), filedOn: String(t.filedOn || ''),
+        amountCents: Number(t.amountCents || 0), installment: Boolean(t.installment),
+        note: String(row.note || ''), producedAt: row.produced_at,
+      };
+    });
+    res.json({ ...worksheet, monthlyEmployment, filingRecord: filings[0] || null, filings });
+  }));
+
+  /** POST /forms/rt6/record — record a manual Florida DOR RT-6 filing confirmation (confirm-gated, audited, zero transmission). */
+  router.post('/forms/rt6/record', guarded('forms.rt6.record', async (req, res, sub) => {
+    if (!hasExplicitWriteConfirmation(req.body)) {
+      res.status(428).json(confirmationRequiredPayload('rt6-filing-record',
+        'Recording a Florida RT-6 filing confirmation'));
+      return;
+    }
+    let parsed;
+    try { parsed = validateRt6FilingRecord((req.body || {}) as Row); } catch (e) {
+      res.status(400).json({ error: 'invalid_rt6_filing', message: e instanceof Error ? e.message : String(e) });
+      return;
+    }
+    const filingId = crypto.randomUUID();
+    const totals = {
+      year: parsed.year, quarter: parsed.quarter, confirmationNumber: parsed.confirmationNumber,
+      filedOn: parsed.filedOn, amountCents: parsed.amountCents, installment: parsed.installment,
+    };
+    const ins = await ctx.pool.query(
+      `INSERT INTO payroll_filings (filing_id, user_sub, kind, period, totals, note, produced_by)
+       VALUES ($1,$2,'rt6',$3,$4,$5,$6) RETURNING *`,
+      [filingId, sub, parsed.period, JSON.stringify(totals), parsed.note, sub]);
+    await recordAudit(ctx.pool, sub, 'rt6_filing', filingId, 'record', sub, null, ins.rows[0]);
+    res.status(201).json({
+      filing: {
+        filingId, period: parsed.period, confirmationNumber: parsed.confirmationNumber,
+        filedOn: parsed.filedOn, amountCents: parsed.amountCents, installment: parsed.installment,
+        note: parsed.note, producedAt: ins.rows[0]?.produced_at,
+      },
+    });
+  }));
+
+  /** DELETE /forms/rt6/record/:filingId — remove a recorded manual Florida RT-6 filing confirmation (confirm-gated, owner-scoped). */
+  router.delete('/forms/rt6/record/:filingId', guarded('forms.rt6.delete', async (req, res, sub) => {
+    if (!hasExplicitWriteConfirmation(req.body)) {
+      res.status(428).json(confirmationRequiredPayload('rt6-filing-delete',
+        'Removing a recorded Florida RT-6 filing confirmation'));
+      return;
+    }
+    const filingId = String(req.params.filingId);
+    const del = await ctx.pool.query(
+      `DELETE FROM payroll_filings WHERE filing_id = $1 AND user_sub = $2 AND kind = 'rt6' RETURNING *`,
+      [filingId, sub]);
+    if (!del.rows.length) { res.status(404).json({ error: 'not_found' }); return; }
+    await recordAudit(ctx.pool, sub, 'rt6_filing', filingId, 'remove', sub, del.rows[0], null);
+    res.json({ removed: true, filingId });
+  }));
+
+  /** GET /forms/state-quarterly — CA DE 9/9C, TX C-3, NY NYS-45, PA UC-2/REV-1667, IL UI-3/40 & IL-941. */
+  router.get('/forms/state-quarterly', guarded('forms.state_quarterly', async (req, res, sub) => {
+    const year = Number(String(req.query.year || TAX_YEAR).replace(/\D/g, '')) || TAX_YEAR;
+    const quarter = Math.min(4, Math.max(1, Number(req.query.quarter) || 1));
+    const company = await getCompany(ctx.pool, sub);
+    const stateRaw = typeof req.query.state === 'string' && req.query.state.trim()
+      ? req.query.state.trim() : String(company.state_code || 'CA');
+    const ratePct = req.query.ratePct !== undefined && req.query.ratePct !== '' ? Number(req.query.ratePct) : undefined;
+    const ettRatePct = req.query.ettRatePct !== undefined && req.query.ettRatePct !== '' ? Number(req.query.ettRatePct) : undefined;
+    let worksheet;
+    try {
+      worksheet = await formStateQuarterly(ctx.pool, sub, company, stateRaw, year, quarter, { ratePct, ettRatePct });
+    } catch (e) {
+      res.status(400).json({ error: 'unsupported_quarterly_state', message: e instanceof Error ? e.message : String(e) });
+      return;
+    }
+    const period = `${worksheet.stateCode}-${year}-Q${quarter}`;
+    const fr = await ctx.pool.query(
+      `SELECT filing_id, period, totals, note, produced_by, produced_at FROM payroll_filings
+        WHERE user_sub = $1 AND kind = 'state_quarterly' AND period = $2 ORDER BY produced_at DESC`,
+      [sub, period]);
+    const filings = fr.rows.map((row: Row) => {
+      const t = (typeof row.totals === 'string' ? JSON.parse(row.totals) : row.totals || {}) as Row;
+      return {
+        filingId: String(row.filing_id), stateCode: String(t.stateCode || worksheet.stateCode),
+        period: String(row.period), confirmationNumber: String(t.confirmationNumber || ''),
+        filedOn: String(t.filedOn || ''), amountCents: Number(t.amountCents || 0),
+        note: String(row.note || ''), producedAt: row.produced_at,
+      };
+    });
+    res.json({
+      ...worksheet,
+      supportedStates: supportedStateQuarterlyCatalog(),
+      filingRecord: filings[0] || null,
+      filings,
+    });
+  }));
+
+  /** POST /forms/state-quarterly/record — record a manual state quarterly filing confirmation (confirm-gated, audited). */
+  router.post('/forms/state-quarterly/record', guarded('forms.state_quarterly.record', async (req, res, sub) => {
+    if (!hasExplicitWriteConfirmation(req.body)) {
+      res.status(428).json(confirmationRequiredPayload('state-quarterly-filing-record',
+        'Recording a state quarterly return filing confirmation'));
+      return;
+    }
+    let parsed;
+    try { parsed = validateStateQuarterlyFilingRecord((req.body || {}) as Row); } catch (e) {
+      res.status(400).json({ error: 'invalid_state_quarterly_filing', message: e instanceof Error ? e.message : String(e) });
+      return;
+    }
+    const filingId = crypto.randomUUID();
+    const totals = {
+      stateCode: parsed.stateCode, year: parsed.year, quarter: parsed.quarter,
+      confirmationNumber: parsed.confirmationNumber, filedOn: parsed.filedOn, amountCents: parsed.amountCents,
+    };
+    const ins = await ctx.pool.query(
+      `INSERT INTO payroll_filings (filing_id, user_sub, kind, period, totals, note, produced_by)
+       VALUES ($1,$2,'state_quarterly',$3,$4,$5,$6) RETURNING *`,
+      [filingId, sub, parsed.period, JSON.stringify(totals), parsed.note, sub]);
+    await recordAudit(ctx.pool, sub, 'state_quarterly_filing', filingId, 'record', sub, null, ins.rows[0]);
+    res.status(201).json({
+      filing: {
+        filingId, stateCode: parsed.stateCode, period: parsed.period,
+        confirmationNumber: parsed.confirmationNumber, filedOn: parsed.filedOn,
+        amountCents: parsed.amountCents, note: parsed.note, producedAt: ins.rows[0]?.produced_at,
+      },
+    });
+  }));
+
+  /** DELETE /forms/state-quarterly/record/:filingId — remove a manual state quarterly confirmation (confirm-gated, owner-scoped). */
+  router.delete('/forms/state-quarterly/record/:filingId', guarded('forms.state_quarterly.delete', async (req, res, sub) => {
+    if (!hasExplicitWriteConfirmation(req.body)) {
+      res.status(428).json(confirmationRequiredPayload('state-quarterly-filing-delete',
+        'Removing a recorded state quarterly filing confirmation'));
+      return;
+    }
+    const filingId = String(req.params.filingId);
+    const del = await ctx.pool.query(
+      `DELETE FROM payroll_filings WHERE filing_id = $1 AND user_sub = $2 AND kind = 'state_quarterly' RETURNING *`,
+      [filingId, sub]);
+    if (!del.rows.length) { res.status(404).json({ error: 'not_found' }); return; }
+    await recordAudit(ctx.pool, sub, 'state_quarterly_filing', filingId, 'remove', sub, del.rows[0], null);
+    res.json({ removed: true, filingId });
   }));
 
   /**
@@ -533,6 +698,42 @@ async function efw2Employees(ctx: AppContext, sub: string, year: number): Promis
   })));
 }
 
+/** Register Annual Employer Tax Reconciliation JSON + native CSV download routes. */
+function annualReconciliationRoutes(router: Router, ctx: AppContext, guarded: Guarded): void {
+  router.get('/forms/annual-reconciliation', guarded('forms.annual_reconciliation', async (req, res, sub) => {
+    const company = await getCompany(ctx.pool, sub);
+    try {
+      const report = await buildAnnualReconciliation(ctx.pool, sub, company, req.query.year, TAX_YEAR);
+      res.json(report);
+    } catch (err) {
+      if (err instanceof RangeError) {
+        res.status(400).json({ error: 'invalid_year', message: err.message });
+        return;
+      }
+      throw err;
+    }
+  }));
+
+  router.get('/forms/annual-reconciliation/csv', guarded('forms.annual_reconciliation.csv', async (req, res, sub) => {
+    const company = await getCompany(ctx.pool, sub);
+    try {
+      const report = await buildAnnualReconciliation(ctx.pool, sub, company, req.query.year, TAX_YEAR);
+      const csv = formatAnnualReconciliationCsv(report);
+      res.type('text/csv; charset=utf-8')
+        .set('Content-Disposition', `attachment; filename="payroll-annual-reconciliation-${report.year}.csv"`)
+        .set('X-Content-Type-Options', 'nosniff')
+        .set('Cache-Control', 'no-store')
+        .send(csv);
+    } catch (err) {
+      if (err instanceof RangeError) {
+        res.status(400).json({ error: 'invalid_year', message: err.message });
+        return;
+      }
+      throw err;
+    }
+  }));
+}
+
 /**
  * @description Mount the settlement routes onto the payroll router.
  * @param router - The router createPayrollRoutes built.
@@ -542,4 +743,5 @@ async function efw2Employees(ctx: AppContext, sub: string, year: number): Promis
 export function registerSettlementRoutes(router: Router, ctx: AppContext, guarded: Guarded): void {
   returnRoutes(router, ctx, guarded);
   settlementArtifactRoutes(router, ctx, guarded);
+  annualReconciliationRoutes(router, ctx, guarded);
 }

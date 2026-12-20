@@ -11,7 +11,7 @@ const vehicle_routes_1 = require("./vehicle-routes");
 const logger = (0, logger_1.createChildLogger)({ module: 'ocean-lab-routes' });
 /** The engine scripts both bundled pages load, served from one mount so a page-relative
  * `assets/<file>` and an absolute `/api/ocean-lab/assets/<file>` reach the same bytes. */
-const SURFACE_SCRIPTS = ['harvest-console.js', 'blade-studio.js', 'blade-studio-gl.js', 'blade-studio-download.js', 'explorer.js'];
+const SURFACE_SCRIPTS = ['harvest-console.js', 'blade-studio.js', 'blade-studio-gl.js', 'blade-studio-download.js', 'explorer.js', 'explorer-displacement-ui.js'];
 /**
  * @description Build the `/api/ocean-lab` router.
  *

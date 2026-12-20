@@ -23,7 +23,34 @@ function textContextFields(layer) {
     ...(layer.lineHeight !== undefined ? { lineHeight: layer.lineHeight } : {}),
     ...(layer.letterSpacing !== undefined ? { letterSpacing: layer.letterSpacing } : {}),
     ...(layer.stroke && layer.strokeWidth > 0 ? { stroke: layer.stroke, strokeWidth: layer.strokeWidth } : {}),
+  };
+}
+
+function paintContextFields(layer) {
+  return {
+    flipX: Boolean(layer.flipX), flipY: Boolean(layer.flipY),
+    ...(layer.blendMode ? { blendMode: layer.blendMode } : {}),
     ...(layer.shadow ? { shadow: { ...layer.shadow } } : {}),
+    ...(layer.glow ? { glow: { ...layer.glow } } : {}),
+  };
+}
+
+function colorContextFields(layer) {
+  return {
+    ...(layer.hue !== undefined ? { hue: layer.hue } : {}),
+    ...(layer.vibrance !== undefined ? { vibrance: layer.vibrance } : {}),
+    ...(layer.temperature !== undefined ? { temperature: layer.temperature } : {}),
+    ...(layer.sharpen !== undefined ? { sharpen: layer.sharpen } : {}),
+  };
+}
+
+function shapeContextFields(layer) {
+  return {
+    ...(layer.shape ? { shape: layer.shape } : {}),
+    ...(layer.radius !== undefined ? { radius: layer.radius } : {}),
+    ...(layer.sides !== undefined ? { sides: layer.sides } : {}),
+    ...(layer.starPoints !== undefined ? { starPoints: layer.starPoints } : {}),
+    ...(layer.innerRadius !== undefined ? { innerRadius: layer.innerRadius } : {}),
   };
 }
 
@@ -40,7 +67,9 @@ export function editorSnapshot(reason) {
   if (selected) Object.assign(fields, { layerId: clipped(selected.id, 100), layerType: selected.type,
     layerName: clipped(selected.name, 120), locked: selected.locked,
     x: selected.x, y: selected.y, width: selected.w, height: selected.h,
-    ...(selected.type !== 'adjustment' ? { flipX: Boolean(selected.flipX), flipY: Boolean(selected.flipY) } : {}),
+    ...(selected.type !== 'adjustment' ? paintContextFields(selected) : {}),
+    ...(['image', 'adjustment'].includes(selected.type) ? colorContextFields(selected) : {}),
+    ...(['rect', 'ellipse'].includes(selected.type) ? shapeContextFields(selected) : {}),
     ...(selected.type === 'text' ? textContextFields(selected) : {}) });
   const region = !fields.regionKind ? '' : fields.regionState === 'ready'
     ? ` Region selected (${fields.regionKind}, ${fields.regionWidth} × ${fields.regionHeight} source pixels).` : ' The selected region must be reselected.';

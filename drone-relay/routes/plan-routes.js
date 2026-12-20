@@ -5,6 +5,7 @@ exports.createPlanRoutes = createPlanRoutes;
 const express_1 = require("express");
 const logger_1 = require("@/shared/logger");
 const engine_1 = require("./engine");
+const plan_export_1 = require("./plan-export");
 const plan_store_1 = require("./plan-store");
 const logger = (0, logger_1.createChildLogger)({ module: 'drone-relay-plan-routes' });
 const BASE = '/api/drone-relay';
@@ -190,6 +191,7 @@ function createPlanRoutes(deps) {
             }
         }
     });
+    (0, plan_export_1.registerPlanExportRoutes)(router, deps.pool);
     registerPlanCrud(router, deps);
     registerPlanActions(router, deps);
     return router;

@@ -59,6 +59,124 @@ export interface BuiltPlan {
   fromFeed: number[];
   /** Weeks priced from the current week's projection as a rate. */
   fromRate: number[];
+  /** True when bye weeks are known explicitly or every remaining week came from its own feed. */
+  byesKnown: boolean;
+  /** Merged explicit + feed-inferred pro-team bye weeks (proTeamId -> week). */
+  effectiveByes: Record<number, number>;
+}
+
+/** One upcoming week where rostered players are on bye. */
+export interface RosterByeWeek {
+  week: number;
+  players: Array<{ playerId: number; name: string; proTeamId: number | null }>;
+}
+
+/** Summary of a roster's upcoming bye-week exposure across a season plan. */
+export interface RosterByeSummary {
+  known: boolean;
+  affectedWeeks: number;
+  maxPlayersOut: number;
+  byWeek: RosterByeWeek[];
+}
+
+/**
+ * @description Extract validated proTeamId -> byeWeek entries from ESPN's proTeamSchedules_wl view
+ * (`settings.proTeams` / `proTeams`) or a plain `{ [proTeamId]: byeWeek }` map.
+ */
+export function extractProTeamByes(payload: unknown): Record<number, number> {
+  const out: Record<number, number> = {};
+  if (!payload || typeof payload !== 'object') return out;
+  const record = payload as Record<string, unknown>;
+  const settings = record.settings && typeof record.settings === 'object'
+    ? (record.settings as Record<string, unknown>) : null;
+  const list = Array.isArray(settings?.proTeams)
+    ? settings.proTeams
+    : (Array.isArray(record.proTeams) ? record.proTeams : null);
+  if (list) {
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue;
+      const team = item as Record<string, unknown>;
+      const id = Number(team.id);
+      const bye = Number(team.byeWeek);
+      if (Number.isInteger(id) && id >= 1 && id <= 1000 && Number.isInteger(bye) && bye >= 1 && bye <= 25) {
+        out[id] = bye;
+      }
+    }
+    return out;
+  }
+  for (const [k, v] of Object.entries(record)) {
+    const id = Number(k);
+    const bye = Number(v);
+    if (Number.isInteger(id) && id >= 1 && id <= 1000 && Number.isInteger(bye) && bye >= 1 && bye <= 25) {
+      out[id] = bye;
+    }
+  }
+  return out;
+}
+
+/**
+ * @description Infer pro-team bye weeks when at least two weekly feeds are present: a pro team
+ * whose players appear in other read weeks but have zero projected players in exactly one read week
+ * is on bye that week. Explicit league byes always take precedence.
+ */
+export function inferByesFromFeeds(
+  feeds: Map<number, Record<number, FantasyPlayer>>,
+  currentWeek: number,
+  lastWeek: number,
+): Record<number, number> {
+  const readWeeks: number[] = [];
+  for (let w = currentWeek; w <= lastWeek; w += 1) {
+    const feed = feeds.get(w);
+    if (feed && Object.keys(feed).length > 0) readWeeks.push(w);
+  }
+  if (readWeeks.length < 2) return {};
+  const teamsInWeek = new Map<number, Set<number>>();
+  const allTeams = new Set<number>();
+  for (const w of readWeeks) {
+    const set = new Set<number>();
+    for (const player of Object.values(feeds.get(w) || {})) {
+      const tid = Number((player as { proTeamId?: number }).proTeamId);
+      if (Number.isInteger(tid) && tid >= 1 && tid <= 1000) {
+        set.add(tid);
+        allTeams.add(tid);
+      }
+    }
+    teamsInWeek.set(w, set);
+  }
+  const inferred: Record<number, number> = {};
+  for (const tid of allTeams) {
+    const missing = readWeeks.filter((w) => !teamsInWeek.get(w)?.has(tid));
+    if (missing.length === 1) inferred[tid] = missing[0];
+  }
+  return inferred;
+}
+
+/**
+ * @description Summarize upcoming bye weeks affecting a specific roster across the season plan.
+ */
+export function analyzeRosterByes(
+  rosterIds: number[],
+  built: BuiltPlan,
+  resolvePlayer: (id: number) => { name: string; proTeamId: number | null },
+): RosterByeSummary {
+  if (!built.byesKnown) return { known: false, affectedWeeks: 0, maxPlayersOut: 0, byWeek: [] };
+  const uniqueIds = [...new Set(rosterIds)];
+  const byWeek: RosterByeWeek[] = [];
+  let maxPlayersOut = 0;
+  for (const { week } of built.plan.weeks) {
+    const out: RosterByeWeek['players'] = [];
+    for (const id of uniqueIds) {
+      const info = resolvePlayer(id);
+      const explicitBye = info.proTeamId !== null && built.effectiveByes[info.proTeamId] === week;
+      const absentFromFeed = built.fromFeed.includes(week) && built.plan.playerFor(id, week) === null && info.proTeamId !== null;
+      if (explicitBye || absentFromFeed) out.push({ playerId: id, name: info.name, proTeamId: info.proTeamId });
+    }
+    if (out.length) {
+      byWeek.push({ week, players: out.sort((a, b) => a.name.localeCompare(b.name)) });
+      if (out.length > maxPlayersOut) maxPlayersOut = out.length;
+    }
+  }
+  return { known: true, affectedWeeks: byWeek.length, maxPlayersOut, byWeek };
 }
 
 /**
@@ -79,6 +197,10 @@ function atRate(p: FantasyPlayer): FantasyPlayer {
  */
 export function buildSeasonPlan(input: PlanInputs): BuiltPlan {
   const weight = input.playoffWeight ?? DEFAULT_PLAYOFF_WEIGHT;
+  const effectiveByes: Record<number, number> = {
+    ...inferByesFromFeeds(input.feeds, input.currentWeek, input.lastWeek),
+    ...extractProTeamByes(input.byes),
+  };
   // The rate is this week's projection; a player on a bye THIS week is absent from it, so his rate
   // comes from the nearest other week the caller has read.
   const rateSources = [...input.feeds.entries()]
@@ -99,15 +221,16 @@ export function buildSeasonPlan(input: PlanInputs): BuiltPlan {
     const p = rateFor(playerId);
     if (!p) return null;
     const proTeam = Number((p as { proTeamId?: number }).proTeamId);
-    if (Number.isFinite(proTeam) && input.byes[proTeam] === week) return null;
+    if (Number.isFinite(proTeam) && effectiveByes[proTeam] === week) return null;
     return atRate(p);
   };
   // Every rate-priced week with the same pro teams on bye has identical inputs; a read week is its own.
   const signature = (week: number): string | null => {
     if (!planned.has(week)) return null;
     if (input.feeds.has(week)) return `feed:${week}`;
-    const off = Object.entries(input.byes).filter(([, w]) => w === week).map(([team]) => team).sort();
+    const off = Object.entries(effectiveByes).filter(([, w]) => w === week).map(([team]) => team).sort();
     return `rate:${off.join(',')}`;
   };
-  return { plan: { weeks, slots: input.slots, scoring: input.scoring, playerFor, signature }, fromFeed, fromRate };
+  const byesKnown = Object.keys(effectiveByes).length > 0 || fromRate.length === 0;
+  return { plan: { weeks, slots: input.slots, scoring: input.scoring, playerFor, signature }, fromFeed, fromRate, byesKnown, effectiveByes };
 }

@@ -1,5 +1,5 @@
 
-import { ContractError, LIMITS, axisMap, requireWithinLimits, type RigSpec } from './rig-contract';
+import { ContractError, FRAME_HZ, LIMITS, axisMap, requireWithinLimits, type RigSpec } from './rig-contract';
 
 /** @description Easing curves a move may use. */
 export const EASINGS = Object.freeze(['linear', 'in', 'out', 'in-out', 'snap'] as const);
@@ -15,9 +15,68 @@ export type Pose = Record<string, number>;
 export type Step =
   | { kind: 'move'; pose?: string; axes?: Record<string, number>; ms: number; ease: Ease }
   | { kind: 'hold'; ms: number }
+  | { kind: 'talk'; envelopeHz: number; envelope: number[]; axis?: string }
   | { kind: 'together'; steps: Step[] }
   | { kind: 'run'; scenario: string }
   | { kind: 'repeat'; times: number; steps: Step[] };
+
+/** @description Resolve the rig's primary jaw open axis (`<jawId>.open`), or null if none. */
+export function jawAxisOf(rig: RigSpec): string | null {
+  const axes = axisMap(rig);
+  for (const mech of rig.mechanisms) {
+    if (mech.kind === 'jaw' && mech.axes.open) {
+      const key = `${mech.id}.open`;
+      if (axes.has(key)) return key;
+    }
+  }
+  return null;
+}
+
+/**
+ * @description Extract a normalized [0, 1] RMS amplitude envelope at `envelopeHz` from mono PCM samples.
+ */
+export function extractAmplitudeEnvelope(
+  samples: ArrayLike<number>,
+  sampleRateHz: number,
+  envelopeHz = 10,
+): number[] {
+  if (!samples || !samples.length || !Number.isFinite(sampleRateHz) || sampleRateHz <= 0) return [];
+  const hz = Math.min(FRAME_HZ, Math.max(1, Math.round(envelopeHz)));
+  const hop = Math.max(1, Math.round(sampleRateHz / hz));
+  const rms: number[] = [];
+  let peak = 0;
+  for (let start = 0; start < samples.length && rms.length < LIMITS.frames; start += hop) {
+    const end = Math.min(samples.length, start + hop);
+    let sumSq = 0;
+    for (let i = start; i < end; i += 1) {
+      const v = Number(samples[i]) || 0;
+      sumSq += v * v;
+    }
+    const level = Math.sqrt(sumSq / Math.max(1, end - start));
+    rms.push(level);
+    if (level > peak) peak = level;
+  }
+  if (peak <= 1e-6) return rms.map(() => 0);
+  return rms.map((v) => Math.round(Math.min(1, v / peak) * 1000) / 1000);
+}
+
+/**
+ * @description Synthesize a deterministic [0, 1] speech-cadence envelope from spoken text (e.g. a
+ * Pumpkin speak hand-off carrying text only), ending at 0 so the jaw closes cleanly.
+ */
+export function speechEnvelopeForText(text: string, envelopeHz = 10): number[] {
+  const clean = typeof text === 'string' ? text.trim() : '';
+  if (!clean) return [0];
+  const hz = Math.min(FRAME_HZ, Math.max(1, Math.round(envelopeHz)));
+  const perChar = Math.max(1, Math.round(hz / 10));
+  const out: number[] = [];
+  for (const ch of clean.slice(0, 400)) {
+    const level = /[aeiouy]/i.test(ch) ? 0.92 : /[a-z0-9]/i.test(ch) ? 0.42 : /[,;:.!?]/.test(ch) ? 0 : 0.1;
+    for (let k = 0; k < perChar && out.length < LIMITS.frames - 1; k += 1) out.push(level);
+  }
+  out.push(0);
+  return out;
+}
 
 /** @description A named scenario. */
 export interface Scenario { steps: Step[]; description?: string }
@@ -85,6 +144,30 @@ function ms(value: unknown, field: string): number {
   return Math.round(n);
 }
 
+function validateTalkStep(s: Record<string, unknown>, rig: RigSpec, field: string): Extract<Step, { kind: 'talk' }> {
+  for (const k of Object.keys(s)) if (!['kind', 'envelopeHz', 'envelope', 'axis'].includes(k)) throw new ContractError(`${field}.${k} is not a talk property`, `${field}.${k}`);
+  const hz = Number(s.envelopeHz);
+  if (!Number.isFinite(hz) || hz < 1 || hz > FRAME_HZ) throw new ContractError(`${field}.envelopeHz must be 1…${FRAME_HZ} Hz`, `${field}.envelopeHz`);
+  if (!Array.isArray(s.envelope) || !s.envelope.length) throw new ContractError(`${field}.envelope must be a non-empty list of 0…1 amplitudes`, `${field}.envelope`);
+  if (s.envelope.length > LIMITS.frames) throw new ContractError(`${field}.envelope is capped at ${LIMITS.frames} samples`, `${field}.envelope`);
+  const durationMs = Math.round((s.envelope.length / hz) * 1000);
+  if (durationMs > LIMITS.durationMs) throw new ContractError(`${field}.envelope exceeds ${LIMITS.durationMs} ms`, `${field}.envelope`);
+  const envelope = s.envelope.map((raw, idx) => {
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0 || n > 1) throw new ContractError(`${field}.envelope[${idx}] must be between 0 and 1`, `${field}.envelope[${idx}]`);
+    return Math.round(n * 1000) / 1000;
+  });
+  const axes = axisMap(rig);
+  let axis: string | undefined;
+  if (s.axis !== undefined) {
+    if (typeof s.axis !== 'string' || !axes.has(s.axis)) throw new ContractError(`${field}.axis ${String(s.axis)} is not an axis of this rig`, `${field}.axis`);
+    axis = s.axis;
+  } else if (!jawAxisOf(rig)) {
+    throw new ContractError(`${field}.axis is required because this rig has no jaw mechanism`, `${field}.axis`);
+  }
+  return axis ? { kind: 'talk', envelopeHz: hz, envelope, axis } : { kind: 'talk', envelopeHz: hz, envelope };
+}
+
 function validateStep(input: unknown, rig: RigSpec, lib: Library, field: string, depth: number, count: { n: number }): Step {
   if (depth > LIMITS.depth) throw new ContractError(`${field} nests deeper than ${LIMITS.depth}`, field);
   if ((count.n += 1) > LIMITS.steps) throw new ContractError(`a scenario is capped at ${LIMITS.steps} steps`, field);
@@ -100,6 +183,7 @@ function validateStep(input: unknown, rig: RigSpec, lib: Library, field: string,
       return step;
     }
     case 'hold': return { kind: 'hold', ms: ms(s.ms, `${field}.ms`) };
+    case 'talk': return validateTalkStep(s, rig, field);
     case 'run': { const name = behaviourId(s.scenario, `${field}.scenario`); if (!lib.scenarios[name]) throw new ContractError(`${field}.scenario ${name} is not in the library`, `${field}.scenario`); return { kind: 'run', scenario: name }; }
     case 'together': case 'repeat': {
       if (!Array.isArray(s.steps) || !s.steps.length) throw new ContractError(`${field}.steps must be a non-empty list`, `${field}.steps`);
@@ -109,7 +193,7 @@ function validateStep(input: unknown, rig: RigSpec, lib: Library, field: string,
       if (!Number.isInteger(times) || times < 1 || times > LIMITS.repeat) throw new ContractError(`${field}.times must be 1…${LIMITS.repeat}`, `${field}.times`);
       return { kind: 'repeat', times, steps };
     }
-    default: throw new ContractError(`${field}.kind must be move, hold, together, run or repeat`, `${field}.kind`);
+    default: throw new ContractError(`${field}.kind must be move, hold, talk, together, run or repeat`, `${field}.kind`);
   }
 }
 
@@ -168,6 +252,7 @@ export function describeBehaviourContract(): Record<string, unknown> {
     steps: {
       move: '{kind:"move", pose?:POSE_ID, axes?:{axisKey:deg}, ms, ease?} — axes override the pose',
       hold: '{kind:"hold", ms}',
+      talk: '{kind:"talk", envelopeHz, envelope:[0..1], axis?} — maps a normalized amplitude envelope onto the jaw axis within limits',
       together: '{kind:"together", steps:[…]} — children start at once; lasts as long as the longest',
       run: '{kind:"run", scenario:SCENARIO_ID}',
       repeat: '{kind:"repeat", times, steps:[…]}',

@@ -13,14 +13,17 @@ const node_path_1 = __importDefault(require("node:path"));
 const express_1 = require("express");
 const logger_1 = require("@/shared/logger");
 const circuit_contract_1 = require("./circuit-contract");
+const bought_catalog_1 = require("./bought-catalog");
 const driver_catalog_1 = require("./driver-catalog");
 const engine_build_hash_1 = require("./engine-build-hash");
 const engine_client_1 = require("./engine-client");
 const data_dir_1 = require("./data-dir");
+const design_export_1 = require("./design-export");
 const design_routes_1 = require("./design-routes");
 const examples_1 = require("./examples");
+const example_evaluations_1 = require("./example-evaluations");
 const logger = (0, logger_1.createChildLogger)({ module: 'circuit-lab-routes' });
-const SURFACE_SCRIPTS = ['circuit-lab.js', 'circuit-lab-canvas.js', 'circuit-lab-geometry.js', 'circuit-lab-plot.js', 'circuit-lab-board-model.js', 'circuit-lab-board.js'];
+const SURFACE_SCRIPTS = ['circuit-lab.js', 'circuit-lab-canvas.js', 'circuit-lab-geometry.js', 'circuit-lab-plot.js', 'circuit-lab-board-model.js', 'circuit-lab-board.js', 'circuit-lab-export.mjs'];
 const LOAD_TIME_PACKAGE_DIR = process.env.OSHAL_APP_PACKAGE_DIR || '';
 /** @description Resolve the authenticated caller's sub (oidc session, or the mounter's service-rail sub). */
 function callerSub(req) {
@@ -36,6 +39,7 @@ function serveFile(filePath, contentType) {
         try {
             const source = node_fs_1.default.readFileSync(filePath, 'utf8');
             res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+            res.setHeader('X-Content-Type-Options', 'nosniff');
             res.type(contentType).send(source);
         }
         catch (error) {
@@ -102,14 +106,17 @@ function createCircuitLabRoutes(ctx, opts = {}) {
     router.use('/assets', assets);
     const catalogFile = packageFile(appPackageDir, 'catalog', 'drivers.json');
     const booted = (0, driver_catalog_1.loadDriverCatalog)(catalogFile);
-    logger.info({ drivers: booted.drivers.length, unresolved: booted.unresolved.length, catalogFile }, 'Loaded the shaft-driver catalog');
-    // A shared row's owner is a sibling package that may be installed or uninstalled while this
-    // process runs, so the answer is re-read per call. A catalog this package itself got wrong
-    // already failed the mount above; if the file becomes unreadable afterwards the boot answer is
-    // served rather than a 500, and the reason is logged.
-    const currentCatalog = () => {
+    const boughtCatalogFile = packageFile(appPackageDir, 'catalog', 'bought-parts.json');
+    const boughtCatalog = (0, bought_catalog_1.loadBoughtCatalog)(boughtCatalogFile);
+    const readPackageData = opts.readPackageData ?? (0, driver_catalog_1.nativePackageDataReader)(ctx);
+    logger.info({ drivers: booted.drivers.length, unresolved: booted.unresolved.length, boughtParts: boughtCatalog.parts.length, nativeCatalog: Boolean(readPackageData), catalogFile }, 'Loaded the shaft-driver and bought-parts catalogs');
+    // A shared row's owner is a sibling package (or native dataExport provider) that may be installed
+    // or uninstalled while this process runs, so the answer is re-read per call. A catalog this
+    // package itself got wrong already failed the mount above; if the file becomes unreadable
+    // afterwards the boot answer is served rather than a 500, and the reason is logged.
+    const currentCatalog = async () => {
         try {
-            return (0, driver_catalog_1.loadDriverCatalog)(catalogFile);
+            return await (0, driver_catalog_1.loadDriverCatalogAsync)(catalogFile, { readPackageData });
         }
         catch (err) {
             logger.error({ err, catalogFile }, 'Re-reading the shaft-driver catalog failed; serving the catalog loaded at mount');
@@ -119,24 +126,57 @@ function createCircuitLabRoutes(ctx, opts = {}) {
     router.get('/capabilities', async (_req, res) => {
         try {
             const readiness = await engine.refreshStatus();
-            const catalog = currentCatalog();
-            res.json({ app: 'circuit-lab', solver: 'ngspice (engine container)', contract: (0, circuit_contract_1.describeContract)(), examples: (0, examples_1.listExamples)(), engine: readiness, catalog: { drivers: catalog.drivers.length, unresolved: catalog.unresolved, path: '/api/circuit-lab/catalog/drivers' } });
+            const catalog = await currentCatalog();
+            res.json({ app: 'circuit-lab', solver: 'ngspice (engine container)', contract: (0, circuit_contract_1.describeContract)(), examples: (0, examples_1.listExamples)(), engine: readiness, catalog: { drivers: catalog.drivers.length, unresolved: catalog.unresolved, path: '/api/circuit-lab/catalog/drivers', boughtParts: boughtCatalog.parts.length, boughtPartsPath: '/api/circuit-lab/catalog/bought-parts', automatedRetrieval: boughtCatalog.automatedRetrieval } });
         }
         catch (_error) {
             res.status(503).json({ error: 'engine_status_unavailable', message: 'Engine readiness is unavailable. Try again shortly.' });
         }
     });
-    router.get('/examples', (_req, res) => { res.json({ examples: (0, examples_1.listExamples)() }); });
-    router.get('/catalog/drivers', (req, res) => {
+    router.get('/examples', (_req, res) => {
+        const examples = (0, examples_1.listExamples)().map((ex) => {
+            const evaluation = (0, example_evaluations_1.findExampleEvaluation)(ex.id);
+            return evaluation ? { ...ex, hasEvaluation: true, evaluation } : { ...ex, hasEvaluation: false };
+        });
+        res.json({ examples });
+    });
+    router.get('/examples/:id/evaluation', (req, res) => {
+        const id = String(req.params.id || '');
+        const example = (0, examples_1.findExample)(id);
+        if (!example) {
+            res.status(404).json({ error: 'example_not_found', exampleId: id, message: `Unknown starter example: ${id}.` });
+            return;
+        }
+        const evaluation = (0, example_evaluations_1.findExampleEvaluation)(example.id);
+        if (!evaluation) {
+            res.status(404).json({ error: 'evaluation_not_published', exampleId: example.id, message: `No engine evaluation is published for ${example.title}.` });
+            return;
+        }
+        res.json({ exampleId: example.id, title: example.title, evaluation });
+    });
+    router.get('/catalog/drivers', async (req, res) => {
         const type = typeof req.query.type === 'string' ? req.query.type : undefined;
         if (type && !circuit_contract_1.DRIVER_TYPES.includes(type)) {
             res.status(400).json({ error: 'invalid_input', field: 'type', message: `type must be one of ${circuit_contract_1.DRIVER_TYPES.join(', ')}` });
             return;
         }
-        const catalog = currentCatalog();
+        const catalog = await currentCatalog();
         res.json({ drivers: (0, driver_catalog_1.listDrivers)(catalog.drivers, type), unresolved: catalog.unresolved.filter((u) => !type || u.type === type) });
     });
+    router.get('/catalog/bought-parts', (req, res) => {
+        const category = typeof req.query.category === 'string' ? req.query.category : undefined;
+        if (category && !bought_catalog_1.BOUGHT_CATEGORIES.includes(category)) {
+            res.status(400).json({ error: 'invalid_input', field: 'category', message: `category must be one of ${bought_catalog_1.BOUGHT_CATEGORIES.join(', ')}` });
+            return;
+        }
+        res.json({
+            schemaVersion: boughtCatalog.schemaVersion,
+            automatedRetrieval: boughtCatalog.automatedRetrieval,
+            parts: (0, bought_catalog_1.listBoughtParts)(boughtCatalog.parts, category),
+        });
+    });
     // Natively the build a run records is the one the engine reported, since the sandbox holds no engine sources.
+    router.use((0, design_export_1.createDesignExportRoutes)({ pool: ctx.pool, callerSub }));
     router.use((0, design_routes_1.createDesignRoutes)({ pool: ctx.pool, engine, dataRoot, get engineBuild() { return packageBuild ?? engine.status().buildHash; }, callerSub, timeoutMs: opts.runTimeoutMs }));
     return router;
 }

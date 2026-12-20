@@ -222,16 +222,106 @@
     return syncActive;
   }
 
-  function bindMeasureTools(app) {
+  function roundCoord(value) {
+    const rounded = Math.round(Number(value) * 100) / 100;
+    return Math.abs(rounded) < 1e-9 ? 0 : rounded;
+  }
+
+  function mapPickToFeatureParams(pick, featureType, spec) {
+    if (!pick || !Array.isArray(pick.point) || pick.point.length < 3) return { fields: {}, summary: '' };
+    const rx = roundCoord(pick.point[0]), ry = roundCoord(pick.point[1]), rz = roundCoord(pick.point[2]);
+    const axis = pick.axis || 'z', face = pick.face || 'top';
+    const along = axis === 'x' ? rx : axis === 'y' ? ry : rz;
+    const known = new Set([...Object.keys(spec?.required || {}), ...Object.keys(spec?.optional || {})]);
+    const fields = {};
+    if (known.has('axis')) fields.axis = axis;
+    if (known.has('face')) fields.face = face;
+    if (known.has('openFace')) fields.openFace = face;
+    if (known.has('center')) fields.center = JSON.stringify([rx, ry, rz]);
+    if (known.has('at')) fields.at = String(along);
+    if (featureType !== 'text') {
+      if (known.has('x')) fields.x = String(rx);
+      if (known.has('y')) fields.y = String(ry);
+      if (known.has('z')) fields.z = String(rz);
+    }
+    if (known.has('from')) fields.from = String(along);
+    const filled = Object.keys(fields);
+    const suffix = filled.length ? ` — filled ${filled.join(', ')}.` : '.';
+    return { fields, summary: `Picked (${rx}, ${ry}, ${rz}) mm on ${face} face (axis ${axis})${suffix}` };
+  }
+
+  function applyPickToForm(app, pick) {
+    const form = document.getElementById('params-form');
+    const typeEl = document.getElementById('feature-type');
+    const readout = document.getElementById('cad-pick-readout');
+    const featureType = typeEl ? typeEl.value : '';
+    const spec = typeof app.specFor === 'function' ? app.specFor(featureType) : null;
+    const mapped = mapPickToFeatureParams(pick, featureType, spec);
+    if (form) {
+      Object.entries(mapped.fields).forEach(([name, value]) => {
+        const input = form.querySelector(`[data-param="${name}"]`);
+        if (!input) return;
+        input.value = String(value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    }
+    if (readout && mapped.summary) readout.textContent = mapped.summary;
+    return mapped;
+  }
+
+  function bindClickToPlace(app, closeMeasure) {
+    const btn = document.getElementById('cad-pick-place');
+    let placeActive = false;
+    const setPlaceActive = (next) => {
+      placeActive = Boolean(next);
+      if (btn) btn.setAttribute('aria-pressed', String(placeActive));
+      const v = app.getViewer();
+      if (v && v.setPlaceMode) v.setPlaceMode(placeActive);
+    };
+    if (btn) {
+      btn.addEventListener('click', () => {
+        const next = !placeActive;
+        if (next && typeof closeMeasure === 'function') closeMeasure();
+        setPlaceActive(next);
+        if (next && window.matchMedia && window.matchMedia('(max-width:800px)').matches) {
+          app.showViewport?.();
+          document.getElementById('viewer')?.scrollIntoView?.({ block: 'center' });
+          app.toast('Tap a face on the 3D part to fill coordinates and axis.', 'info');
+        }
+      });
+    }
+    const onPick = (pick) => {
+      const mapped = applyPickToForm(app, pick);
+      if (placeActive) {
+        setPlaceActive(false);
+        app.showFeatureForm?.();
+        const form = document.getElementById('params-form');
+        const firstEmpty = form ? [...form.querySelectorAll('[data-param]')].find((el) => el.value === '') : null;
+        if (firstEmpty) firstEmpty.focus();
+        if (mapped.summary) app.toast(mapped.summary, 'ok');
+      }
+    };
+    return { onPick, cancelPlace: () => setPlaceActive(false) };
+  }
+
+  function bindMeasureTools(app, onOpenMeasure) {
     const btn = document.getElementById('tool-measure'), bar = document.getElementById('cad-measure-bar');
     const readout = document.getElementById('cad-measure-readout'), unitSel = document.getElementById('cad-measure-unit');
     const clearBtn = document.getElementById('cad-measure-clear');
-    if (!btn || !bar) return () => {};
+    if (!btn || !bar) return { onMeasure: () => {}, close: () => {} };
     let activeMode = 'point';
     const modeBtns = [...bar.querySelectorAll('[data-measure-mode]')];
     const syncModes = () => modeBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.getAttribute('data-measure-mode') === activeMode)));
+    const close = () => {
+      bar.hidden = true;
+      btn.setAttribute('aria-pressed', 'false');
+      const v = app.getViewer();
+      if (v && v.setMeasureMode) v.setMeasureMode('off');
+    };
     btn.addEventListener('click', () => {
       const open = bar.hidden;
+      if (open && typeof onOpenMeasure === 'function') onOpenMeasure();
       bar.hidden = !open;
       btn.setAttribute('aria-pressed', String(open));
       const v = app.getViewer();
@@ -252,7 +342,7 @@
       if (v && v.clearMeasure) v.clearMeasure();
     });
     syncModes();
-    return (payload) => { if (readout) readout.textContent = formatMeasureReadout(payload); };
+    return { onMeasure: (payload) => { if (readout) readout.textContent = formatMeasureReadout(payload); }, close };
   }
 
   function bindArSheet(app) {
@@ -401,13 +491,15 @@
 
   function initCadViewportTools(app) {
     const syncCube = bindViewCube(app);
-    const onMeasure = bindMeasureTools(app);
+    let placeCtrl = null;
+    const measureCtrl = bindMeasureTools(app, () => placeCtrl?.cancelPlace());
+    placeCtrl = bindClickToPlace(app, measureCtrl.close);
     const openAr = bindArSheet(app);
     const openPrinterSheet = bindPrinterSheet(app);
     return {
       attachViewer(viewer) {
         if (!viewer || !viewer.setCallbacks) return;
-        viewer.setCallbacks({ onMeasure, onViewChange: syncCube });
+        viewer.setCallbacks({ onMeasure: measureCtrl.onMeasure, onViewChange: syncCube, onPick: placeCtrl.onPick });
       },
       onModelLoaded() {
         const q = new URLSearchParams(window.location.search);
@@ -420,5 +512,5 @@
   }
 
   window.CadStudioQr = { encodeQrMatrix, renderQrSvg };
-  window.CadViewportTools = { initCadViewportTools, formatMeasureReadout, queueViaScanToPrint };
+  window.CadViewportTools = { initCadViewportTools, formatMeasureReadout, queueViaScanToPrint, mapPickToFeatureParams };
 })();

@@ -67,7 +67,9 @@ summary:focus-visible { outline:3px solid var(--lm-accent); outline-offset:3px; 
 .prep-flag input { width:22px; height:22px; margin:0; flex:0 0 auto; accent-color:var(--lm-accent); }
 @media (max-width:720px) {
   .prep-tabs { width:100%; }
-  .prep-tabs button { flex:1 1 0; padding:0 8px; }
+  .prep-tabs button { flex:1 1 0; padding:0 8px; min-height:44px; }
+  .prep-controls select, .prep-controls input:not([type=checkbox]) { min-height:44px; font-size:16px; }
+  .prep-curriculum-group > summary { min-height:44px; }
   #prep-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 

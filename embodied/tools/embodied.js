@@ -7,7 +7,7 @@ function embodiedSurface() {
   'use strict';
   const API = '/api/embodied';
   const $ = (id) => document.getElementById(id);
-  const state = { snapshot: null, task: null, voxels: null, voxelsVersion: -1, world: null, sensorSetChosen: false, scenarioChosen: false, media: null };
+  const state = { snapshot: null, task: null, dismissedDraftId: null, loadingDraftId: null, voxels: null, voxelsVersion: -1, world: null, sensorSetChosen: false, scenarioChosen: false, media: null };
 
   async function call(path, init) {
     const res = await fetch(API + path, { credentials: 'same-origin', ...init });
@@ -66,13 +66,21 @@ function embodiedSurface() {
       }
     }
     if (s.lastSweep) { g.fillStyle = 'rgba(255,255,255,.35)'; for (const pt of s.lastSweep.points) { const pr = project(pt); if (pr) g.fillRect(pr[0], pr[1], 1, 1); } }
-    for (const sf of (s.world.surfaces || [])) { box3(g, [sf.bbox.minX, sf.bbox.minY, sf.z], [sf.bbox.maxX, sf.bbox.maxY, sf.z + 0.005], '#3fb950', 1.2); const pr = project([sf.centroid[0], sf.centroid[1], sf.z + 0.02]); if (pr) { g.fillStyle = '#3fb950'; g.font = '11px system-ui'; g.fillText(sf.label || sf.id, pr[0] + 3, pr[1] - 3); } }
-    for (const o of (s.world.objects || [])) { box3(g, o.min, o.max, '#f6c177', 1.5); const pr = project([o.centroid[0], o.centroid[1], o.max[2] + 0.03]); if (pr) { g.fillStyle = '#f6c177'; g.font = '11px system-ui'; g.fillText(`${o.label || o.id} · ${o.guess}`, pr[0] + 3, pr[1]); } }
+    for (const sf of (s.world.surfaces || [])) { box3(g, [sf.bbox.minX, sf.bbox.minY, sf.z], [sf.bbox.maxX, sf.bbox.maxY, sf.z + 0.005], '#3fb950', 1.2); const pr = project([sf.centroid[0], sf.centroid[1], sf.z + 0.02]); if (pr) { g.fillStyle = '#3fb950'; g.font = '11px system-ui'; g.fillText(`${sf.label || sf.id}${sf.label && sf.labelGuess ? ' (guess)' : ''}`, pr[0] + 3, pr[1] - 3); } }
+    for (const o of (s.world.objects || [])) { box3(g, o.min, o.max, '#f6c177', 1.5); const pr = project([o.centroid[0], o.centroid[1], o.max[2] + 0.03]); if (pr) { g.fillStyle = '#f6c177'; g.font = '11px system-ui'; g.fillText(`${o.label || o.id}${o.label && o.labelGuess ? ' (guess)' : ''} · ${o.guess}`, pr[0] + 3, pr[1]); } }
     const u = s.unit; const b = u.base; const c = Math.cos(b.yaw); const sn = Math.sin(b.yaw);
     const corner = (dx, dy, z) => [b.x + c * dx - sn * dy, b.y + sn * dx + c * dy, z];
     const foot = [corner(0.325, 0.275, 0), corner(0.325, -0.275, 0), corner(-0.325, -0.275, 0), corner(-0.325, 0.275, 0)];
     const deck = foot.map((p) => [p[0], p[1], 0.22]);
     for (let i = 0; i < 4; i += 1) { line3(g, foot[i], foot[(i + 1) % 4], u.estop ? '#e5534b' : '#4f8cff', 1.5); line3(g, deck[i], deck[(i + 1) % 4], '#4f8cff', 1.5); line3(g, foot[i], deck[i], '#4f8cff'); }
+    if (u.truth && u.localization && u.localization.errorM > 0.005) {
+      const rt = u.truth; const rc = Math.cos(rt.yaw); const rs = Math.sin(rt.yaw);
+      const tCorner = (dx, dy) => [rt.x + rc * dx - rs * dy, rt.y + rs * dx + rc * dy, 0.02];
+      const tFoot = [tCorner(0.325, 0.275), tCorner(0.325, -0.275), tCorner(-0.325, -0.275), tCorner(-0.325, 0.275)];
+      for (let i = 0; i < 4; i += 1) line3(g, tFoot[i], tFoot[(i + 1) % 4], 'rgba(79,140,255,.45)', 1);
+      line3(g, [b.x, b.y, 0.14], [rt.x, rt.y, 0.14], 'rgba(229,83,75,.8)', 1.2);
+      const pr = project([rt.x, rt.y, 0.30]); if (pr) { g.fillStyle = 'rgba(130,175,255,.85)'; g.font = '10px system-ui'; g.fillText(`rover truth (sim) · off by ${(u.localization.errorM * 100).toFixed(1)} cm`, pr[0] + 3, pr[1]); }
+    }
     line3(g, corner(-0.05, 0, 0.22), corner(-0.05, 0, 1.45), '#4f8cff', 4);
     line3(g, corner(-0.05, 0, 1.45), corner(0.25, 0, 1.6), '#4f8cff', 2);
     const pts = u.armPoints;
@@ -149,14 +157,32 @@ function embodiedSurface() {
     const img = g.createImageData(pic.width, pic.height);
     for (let i = 0; i < pic.width * pic.height; i += 1) { img.data[i * 4] = bytes[i * 3]; img.data[i * 4 + 1] = bytes[i * 3 + 1]; img.data[i * 4 + 2] = bytes[i * 3 + 2]; img.data[i * 4 + 3] = 255; }
     g.putImageData(img, 0, 0);
-    $(caption).textContent = `${pic.sensor} camera · ${pic.returns} returns · at (${pic.camera.position.map((v) => v.toFixed(2)).join(', ')}) pitch ${(pic.camera.pitch * 57.3).toFixed(0)}° · SIMULATED`;
+    const vis = Array.isArray(pic.visibleEntities) ? pic.visibleEntities : [];
+    for (const e of vis) {
+      if (!Array.isArray(e.bboxPx) || e.bboxPx.length !== 4) continue;
+      const [x0, y0, x1, y1] = e.bboxPx;
+      g.strokeStyle = e.kind === 'object' ? '#f6c177' : e.kind === 'door' ? '#4f8cff' : '#3fb950';
+      g.lineWidth = 1;
+      g.strokeRect(x0 + 0.5, y0 + 0.5, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
+    }
+    canvas.dataset.visibleCount = String(vis.length);
+    if (pic.imageDataUrl) canvas.dataset.pngReady = '1';
+    const visText = vis.length ? ` · ${vis.length} in view (${vis.slice(0, 3).map((e) => e.label ? `${e.label}${e.labelGuess ? '?' : ''}` : e.id).join(', ')})` : '';
+    $(caption).textContent = `${pic.sensor} camera · ${pic.returns} returns · at (${pic.camera.position.map((v) => v.toFixed(2)).join(', ')}) pitch ${(pic.camera.pitch * 57.3).toFixed(0)}°${visText} · SIMULATED`;
   }
 
   // ── Panels ────────────────────────────────────────────────────────────────
   function dl(id, rows) { const node = $(id); node.innerHTML = ''; for (const [k, v] of rows) { const dt = document.createElement('dt'); dt.textContent = k; const dd = document.createElement('dd'); dd.textContent = v; node.append(dt, dd); } }
   function drawNodes(s) {
     const u = s.unit; const b = u.base;
-    dl('unit', [['pose', `(${b.x.toFixed(2)}, ${b.y.toFixed(2)}) ${(b.yaw * 180 / Math.PI).toFixed(0)}°`], ['speed', `${b.v.toFixed(2)} m/s (limit ${u.speedLimit} — ${u.stowed ? 'stowed' : 'lifted'})`], ['lift', `${b.liftZ.toFixed(2)} m`], ['tool', `(${u.tcp.x.toFixed(2)}, ${u.tcp.y.toFixed(2)}, ${u.tcp.z.toFixed(2)})`], ['gripper', u.gripper.holding ? `holding ${u.gripper.holding}` : `open ${(u.gripper.width * 1000).toFixed(0)} mm`], ['phase', u.estop ? 'E-STOP' : u.phase]]);
+    const uLoc = u.localization || {};
+    const gc = u.graspCheck || {};
+    const graspLine = gc.targetId
+      ? (gc.ok ? `${gc.approach} ready on ${gc.targetId} (${gc.spanMm} / ${gc.maxStrokeMm} mm stroke)` : `${gc.approach} refused on ${gc.targetId}: ${gc.reason || 'stroke limit'}`)
+      : `${gc.approach || '—'} · max stroke ${gc.maxStrokeMm || 85} mm (no mapped target at tool)`;
+    dl('unit', [['believed pose', `(${b.x.toFixed(2)}, ${b.y.toFixed(2)}) ${(b.yaw * 180 / Math.PI).toFixed(0)}°`], ['speed', `${b.v.toFixed(2)} m/s (limit ${u.speedLimit} — ${u.stowed ? 'stowed' : 'lifted'})`], ['lift', `${b.liftZ.toFixed(2)} m`], ['tool', `(${u.tcp.x.toFixed(2)}, ${u.tcp.y.toFixed(2)}, ${u.tcp.z.toFixed(2)})`], ['gripper', u.gripper.holding ? `holding ${u.gripper.holding} (${(u.gripper.width * 1000).toFixed(0)} mm)` : `open ${(u.gripper.width * 1000).toFixed(0)} mm`], ['grasp check', graspLine], ['phase', u.estop ? 'E-STOP' : u.phase],
+      ['localisation', `${uLoc.status || '—'} · ${uLoc.registrations || 0} registration(s) · last correction ${((uLoc.correctionM || 0) * 100).toFixed(1)} cm · ${uLoc.matched || 0} matches`],
+      ['truth (sim only)', `off by ${((uLoc.errorM || 0) * 100).toFixed(1)} cm, ${(((uLoc.yawErrorRad || 0) * 180) / Math.PI).toFixed(2)}°`]]);
     const factor = u.tipBudget.momentCapacity.front / 66;
     const gauge = $('tip-gauge'); gauge.className = `gauge ${factor < 1.5 ? 'bad' : factor < 2 ? 'warn' : ''}`; gauge.firstElementChild.style.width = `${Math.min(100, factor / 3 * 100).toFixed(0)}%`;
     $('tip-text').textContent = `front ${u.tipBudget.momentCapacity.front.toFixed(0)} N·m → factor ${factor.toFixed(2)} · mass ${u.tipBudget.totalMass.toFixed(1)} kg · CoM z ${u.tipBudget.com[2].toFixed(2)} m · payload ${u.payloadKg.toFixed(2)} kg`;
@@ -280,25 +306,265 @@ function embodiedSurface() {
   $('arm-check').addEventListener('click', runArmCheck);
   void pollArm();
 
+  function buildLabelCell(entity) {
+    const td = document.createElement('td');
+    const wrap = document.createElement('span');
+    wrap.className = 'label-wrap';
+    const inp = document.createElement('input');
+    inp.dataset.label = entity.id;
+    inp.value = entity.label || '';
+    inp.placeholder = 'name it';
+    inp.addEventListener('change', async () => {
+      try {
+        await post('/world/label', { id: entity.id, label: inp.value, guess: false, source: 'human' });
+        toast(`Labelled ${entity.id}.`, 'ok');
+        await pollState();
+      } catch (e) { toast(e.message, 'error'); }
+    });
+    wrap.append(inp);
+    if (entity.label && entity.labelGuess) {
+      const tag = document.createElement('span');
+      tag.className = 'badge warn label-guess-badge';
+      tag.dataset.guessId = entity.id;
+      tag.textContent = entity.labelConfidence ? `guess · ${entity.labelConfidence}` : 'guess';
+      tag.title = `Semantic guess (${entity.labelSource || 'picture-guess'}) — unconfirmed`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ghost label-confirm';
+      btn.dataset.confirmLabel = entity.id;
+      btn.textContent = 'Confirm';
+      btn.addEventListener('click', async () => {
+        try {
+          await post('/world/label', { id: entity.id, label: entity.label, guess: false, source: 'human' });
+          toast(`Confirmed label "${entity.label}" on ${entity.id}.`, 'ok');
+          await pollState();
+        } catch (e) { toast(e.message, 'error'); }
+      });
+      wrap.append(tag, btn);
+    }
+    td.append(wrap);
+    return td;
+  }
+
+  function appendWorldCell(tr, text, badge) {
+    const td = document.createElement('td');
+    td.textContent = text;
+    if (badge) td.append(badge);
+    tr.append(td);
+  }
+
   function drawWorld(s) {
-    const w = s.world; const st = w.stats;
-    $('world-stats').textContent = st.scans ? `${(st.knownFraction * 100).toFixed(0)} % of the room known after ${st.scans} scan(s) · ${st.occupied} occupied voxels · ${w.surfaces.length} surface(s) · ${w.objects.length} object(s)` : 'No scans yet — the map is entirely unknown. Explore the room first.';
-    const sb = $('surfaces').querySelector('tbody'); sb.innerHTML = '';
-    for (const sf of w.surfaces) { const tr = document.createElement('tr'); tr.innerHTML = `<td>${sf.id}</td><td>${sf.z.toFixed(2)} m</td><td>${sf.areaM2.toFixed(2)} m²</td><td><input data-label="${sf.id}" value="${sf.label || ''}" placeholder="name it" /></td>`; sb.appendChild(tr); }
-    const ob = $('objects').querySelector('tbody'); ob.innerHTML = '';
-    for (const o of w.objects) { const tr = document.createElement('tr'); tr.innerHTML = `<td>${o.id}</td><td>${o.guess}</td><td>(${o.centroid.map((v) => v.toFixed(2)).join(', ')})</td><td>${o.surfaceId}</td><td><input data-label="${o.id}" value="${o.label || ''}" placeholder="name it" /></td>`; ob.appendChild(tr); }
-    document.querySelectorAll('input[data-label]').forEach((inp) => inp.addEventListener('change', async () => { try { await post('/world/label', { id: inp.dataset.label, label: inp.value }); toast(`Labelled ${inp.dataset.label}.`, 'ok'); } catch (e) { toast(e.message, 'error'); } }));
-    const fill = (sel) => { const cur = sel.value; sel.innerHTML = ''; for (const sf of w.surfaces) { const opt = document.createElement('option'); opt.value = sf.id; opt.textContent = `${sf.label || sf.id} · ${sf.z.toFixed(2)} m · ${sf.areaM2.toFixed(2)} m²`; sel.appendChild(opt); } if ([...sel.options].some((o) => o.value === cur)) sel.value = cur; };
+    const w = s.world; const st = w.stats; const doors = w.doors || [];
+    $('world-stats').textContent = st.scans ? `${(st.knownFraction * 100).toFixed(0)} % of the room known after ${st.scans} scan(s) · ${st.occupied} occupied voxels · ${w.surfaces.length} surface(s) · ${w.objects.length} object(s) · ${doors.length} door(s)` : 'No scans yet — the map is entirely unknown. Explore the room first.';
+    const sb = $('surfaces').querySelector('tbody'); sb.textContent = '';
+    for (const sf of w.surfaces) {
+      const tr = document.createElement('tr');
+      let badge = null;
+      if (sf.nearWall) {
+        badge = document.createElement('span');
+        badge.className = sf.closeLookDone ? 'badge ok' : 'badge warn';
+        badge.textContent = sf.closeLookDone ? 'close look ok' : 'near wall';
+        badge.title = sf.closeLookDone ? 'Two-standoff low close wrist look complete' : `Within 15 cm of ${(sf.wallEdges || []).join('/')} wall — low two-standoff wrist look recommended`;
+      }
+      appendWorldCell(tr, sf.id, badge);
+      appendWorldCell(tr, `${sf.z.toFixed(2)} m`);
+      appendWorldCell(tr, `${sf.areaM2.toFixed(2)} m²`);
+      tr.append(buildLabelCell(sf));
+      sb.appendChild(tr);
+    }
+    const ob = $('objects').querySelector('tbody'); ob.textContent = '';
+    for (const o of w.objects) {
+      const tr = document.createElement('tr');
+      appendWorldCell(tr, o.id);
+      appendWorldCell(tr, o.guess);
+      appendWorldCell(tr, `(${o.centroid.map((v) => v.toFixed(2)).join(', ')})`);
+      appendWorldCell(tr, o.surfaceId);
+      tr.append(buildLabelCell(o));
+      ob.appendChild(tr);
+    }
+    const db = $('doors') && $('doors').querySelector('tbody');
+    if (db) {
+      db.textContent = '';
+      for (const dr of doors) {
+        const tr = document.createElement('tr');
+        appendWorldCell(tr, dr.id);
+        appendWorldCell(tr, `${dr.width.toFixed(2)}×${dr.height.toFixed(2)} m`);
+        appendWorldCell(tr, `(${dr.hinge.x.toFixed(2)}, ${dr.hinge.y.toFixed(2)})`);
+        appendWorldCell(tr, `(${dr.handlePoint.map((v) => v.toFixed(2)).join(', ')})`);
+        tr.append(buildLabelCell(dr));
+        db.appendChild(tr);
+      }
+    }
+    const fill = (sel) => { const cur = sel.value; sel.textContent = ''; for (const sf of w.surfaces) { const opt = document.createElement('option'); opt.value = sf.id; opt.textContent = `${sf.label || sf.id}${sf.label && sf.labelGuess ? ' (guess)' : ''} · ${sf.z.toFixed(2)} m · ${sf.areaM2.toFixed(2)} m²${sf.nearWall ? ' · near wall' : ''}`; sel.appendChild(opt); } if ([...sel.options].some((o) => o.value === cur)) sel.value = cur; };
     if (document.activeElement !== $('from') && document.activeElement !== $('to')) { fill($('from')); fill($('to')); }
+    const fillObjects = (sel) => { const cur = sel.value; sel.textContent = ''; for (const o of w.objects) { const opt = document.createElement('option'); opt.value = o.id; opt.textContent = `${o.label || o.id}${o.label && o.labelGuess ? ' (guess)' : ''} · ${o.guess} on ${o.surfaceId}`; sel.appendChild(opt); } if ([...sel.options].some((o) => o.value === cur)) sel.value = cur; };
+    if (document.activeElement !== $('fetch-object')) fillObjects($('fetch-object'));
+    const doorSel = $('door');
+    if (doorSel && document.activeElement !== doorSel) {
+      const cur = doorSel.value; doorSel.textContent = '';
+      for (const dr of doors) { const opt = document.createElement('option'); opt.value = dr.id; opt.textContent = `${dr.label || dr.id}${dr.label && dr.labelGuess ? ' (guess)' : ''} (discovered · hinge ${dr.hinge.x.toFixed(2)}, ${dr.hinge.y.toFixed(2)})`; doorSel.appendChild(opt); }
+      const fb = document.createElement('option'); fb.value = 'fridge'; fb.textContent = 'fridge (taught fixture)'; doorSel.appendChild(fb);
+      if ([...doorSel.options].some((o) => o.value === cur)) doorSel.value = cur;
+    }
+  }
+  function renderProposal(row, c) {
+    const card = $('proposal-card');
+    const prop = row && row.status === 'draft' && row.plan && row.plan.proposal ? row.plan.proposal : null;
+    if (!prop || state.dismissedDraftId === row.task_id) { card.hidden = true; $('proposal-execute').disabled = true; return; }
+    const r = row.rehearsal || {};
+    card.hidden = false;
+    $('proposal-by').textContent = `Proposed by ${prop.proposedBy || 'embodied-operator'}`;
+    const verdict = $('proposal-verdict');
+    verdict.textContent = r.ok ? `Rehearsal OK · ${r.stepsCompleted}/${r.stepsTotal} steps` : 'Rehearsal REFUSED';
+    verdict.className = `badge ${r.ok ? 'ok' : 'bad'}`;
+    $('proposal-title').textContent = row.title || 'Drafted plan';
+    const parts = [];
+    if (prop.rationale) parts.push(prop.rationale);
+    parts.push(r.ok ? `Clone rehearsal passed in ${Number(r.durationS || 0).toFixed(0)} simulated s. Click Review & Execute to confirm.` : `Refused: ${(r.issues || []).join('; ') || 'rehearsal failed'}`);
+    $('proposal-rationale').textContent = parts.join(' — ');
+    $('proposal-execute').disabled = !(r.ok === true && (!c || c.mode === 'idle'));
+  }
+  function renderTask(row) {
+    state.task = row;
+    $('task-summary').textContent = `${row.title} — ${row.plan.summary.join(' ')}`;
+    const r = row.rehearsal;
+    $('rehearsal').textContent = r.ok ? `Rehearsal OK on a clone: ${r.stepsCompleted}/${r.stepsTotal} steps in ${r.durationS.toFixed(0)} simulated s.` : `Rehearsal REFUSED: ${r.issues.join('; ')}`;
+    $('rehearsal').style.color = r.ok ? '' : 'var(--em-danger)';
+    const c = state.snapshot ? state.snapshot.control : null;
+    renderProposal(row, c);
+    if (c) drawSteps(row, c);
+  }
+  async function syncLatestDraft(id) {
+    if (!id || state.loadingDraftId === id) return;
+    state.loadingDraftId = id;
+    try {
+      const row = await call(`/tasks/${id}`);
+      if (row && row.status === 'draft' && state.dismissedDraftId !== row.task_id) renderTask(row);
+    } catch (_) { /* keep current view */ } finally { if (state.loadingDraftId === id) state.loadingDraftId = null; }
+  }
+  function summarizeTaskRowsLocal(rows) {
+    const list = Array.isArray(rows) ? rows : [];
+    const status = ($('task-status-filter').value || 'all').trim().toLowerCase();
+    const sort = ($('task-sort') ? $('task-sort').value : 'updated_desc').trim().toLowerCase();
+    const needle = ($('task-search').value || '').trim().toLowerCase();
+    const byStatus = { draft: 0, executing: 0, done: 0, failed: 0, aborted: 0 };
+    let rehearsalPassed = 0; let rehearsalRefused = 0;
+    for (const r of list) {
+      if (Object.prototype.hasOwnProperty.call(byStatus, r.status)) byStatus[r.status] += 1;
+      if (r.rehearsal && typeof r.rehearsal === 'object') { if (r.rehearsal.ok) rehearsalPassed += 1; else rehearsalRefused += 1; }
+    }
+    const matched = list.filter((r) => {
+      if (status !== 'all' && r.status !== status) return false;
+      if (!needle) return true;
+      return `${r.task_id || ''} ${r.task || ''} ${r.title || ''} ${r.status || ''} ${r.failure || ''}`.toLowerCase().includes(needle);
+    });
+    const byUpdatedDesc = (a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')) || String(a.title || a.task || '').localeCompare(String(b.title || b.task || ''));
+    if (sort === 'updated_asc') matched.sort((a, b) => -byUpdatedDesc(a, b));
+    else if (sort === 'title_asc') matched.sort((a, b) => String(a.title || a.task || '').localeCompare(String(b.title || b.task || ''), undefined, { sensitivity: 'base' }) || byUpdatedDesc(a, b));
+    else if (sort === 'steps_desc') matched.sort((a, b) => ((b.plan && Array.isArray(b.plan.steps) ? b.plan.steps.length : 0) - (a.plan && Array.isArray(a.plan.steps) ? a.plan.steps.length : 0)) || byUpdatedDesc(a, b));
+    else matched.sort(byUpdatedDesc);
+    return {
+      summary: { total: list.length, filtered: matched.length, byStatus, rehearsalPassed, rehearsalRefused },
+      tasks: matched.map((r) => ({ taskId: String(r.task_id || ''), task: String(r.task || ''), title: String(r.title || ''), status: r.status, currentStep: Number(r.current_step) || 0, stepsTotal: r.plan && Array.isArray(r.plan.steps) ? r.plan.steps.length : 0 })),
+    };
+  }
+  async function refreshTaskList() {
+    syncTaskExportLinks();
+    try { renderTaskHistory(summarizeTaskRowsLocal(await call('/tasks'))); } catch (_) { /* optional refresh */ }
+  }
+  async function checkInitialProposal() {
+    try {
+      syncTaskExportLinks();
+      const rows = await call('/tasks');
+      renderTaskHistory(summarizeTaskRowsLocal(rows));
+      if (state.task) return;
+      const hit = Array.isArray(rows) ? rows.find((r) => r && r.status === 'draft' && r.plan && r.plan.proposal) : null;
+      if (hit && !state.task && state.dismissedDraftId !== hit.task_id) renderTask(hit);
+    } catch (_) { /* optional boot sync */ }
+  }
+  function buildTaskExportQuery() {
+    const status = ($('task-status-filter').value || 'all').trim();
+    const sort = ($('task-sort') ? $('task-sort').value : 'updated_desc').trim();
+    const q = ($('task-search').value || '').trim();
+    const parts = [];
+    if (status && status !== 'all') parts.push(`status=${encodeURIComponent(status)}`);
+    if (sort && sort !== 'updated_desc') parts.push(`sort=${encodeURIComponent(sort)}`);
+    if (q) parts.push(`q=${encodeURIComponent(q)}`);
+    return parts.length ? `?${parts.join('&')}` : '';
+  }
+  function syncTaskExportLinks() {
+    const qs = buildTaskExportQuery();
+    $('task-export-csv').href = `${API}/tasks/export.csv${qs}`;
+    $('task-export-json').href = `${API}/tasks/export.json${qs}`;
+    return qs;
+  }
+  function renderTaskHistoryChips(s) {
+    const host = $('task-history-chips');
+    if (!host) return;
+    host.textContent = '';
+    if (!s) return;
+    const by = s.byStatus || {};
+    const labels = [
+      `${by.done || 0} done`,
+      `${by.draft || 0} draft`,
+      `${(by.failed || 0) + (by.aborted || 0)} stopped`,
+      `${s.rehearsalPassed || 0} rehearsed ok`,
+    ];
+    for (const label of labels) {
+      const chip = document.createElement('span');
+      chip.className = 'task-history-chip';
+      chip.textContent = label;
+      host.append(chip);
+    }
+  }
+  function renderTaskHistory(data) {
+    const summaryEl = $('task-history-summary');
+    const listEl = $('task-history-list');
+    const s = data && data.summary ? data.summary : null;
+    const tasks = data && Array.isArray(data.tasks) ? data.tasks : [];
+    const by = (s && s.byStatus) || {};
+    renderTaskHistoryChips(s);
+    summaryEl.textContent = s
+      ? `Showing ${s.filtered} of ${s.total} saved task(s) · ${by.done || 0} done · ${by.draft || 0} draft · ${(by.failed || 0) + (by.aborted || 0)} stopped`
+      : 'Saved task summary unavailable.';
+    listEl.textContent = '';
+    if (!tasks.length) {
+      const li = document.createElement('li');
+      const span = document.createElement('span');
+      span.className = 'muted';
+      span.textContent = s && s.total > 0 ? 'No saved tasks match the active filter.' : 'No saved tasks yet.';
+      li.append(span);
+      listEl.append(li);
+      return;
+    }
+    for (const item of tasks.slice(0, 12)) {
+      const li = document.createElement('li');
+      const label = document.createElement('span');
+      label.className = 'task-history-title';
+      label.textContent = `${item.title || item.task} (${item.currentStep}/${item.stepsTotal} steps)`;
+      const badge = document.createElement('span');
+      const tone = item.status === 'done' ? 'ok' : item.status === 'failed' || item.status === 'aborted' ? 'bad' : item.status === 'executing' ? 'auto' : '';
+      badge.className = `badge ${tone}`.trim();
+      badge.textContent = item.status || 'unknown';
+      li.append(label, badge);
+      listEl.append(li);
+    }
+  }
+  async function pollTaskHistory() {
+    const qs = syncTaskExportLinks();
+    try { renderTaskHistory(await call(`/tasks/summary${qs}`)); } catch (_) { /* optional refresh */ }
   }
   function drawControl(s) {
     const c = s.control; const mode = $('mode'); mode.textContent = c.mode; mode.className = `badge ${c.mode}`;
     $('holder').textContent = c.holder ? `held by ${c.holder}` : c.executor === 'running' ? `running: ${c.currentStep || ''} (${c.stepIndex + 1}/${c.stepsTotal})` : c.failure ? c.failure : '';
     $('take').hidden = c.mode === 'manual' || c.mode === 'estop'; $('release').hidden = c.mode !== 'manual'; $('reset-estop').hidden = c.mode !== 'estop';
     document.querySelectorAll('button.jog:not(.build)').forEach((btn) => { btn.disabled = c.mode !== 'manual'; }); // the designer's buttons share the style, not the command gate
-    $('execute').disabled = !(state.task && state.task.status === 'draft' && c.mode === 'idle');
+    const canExec = Boolean(state.task && state.task.status === 'draft' && (!state.task.rehearsal || state.task.rehearsal.ok === true) && c.mode === 'idle');
+    $('execute').disabled = !canExec;
     $('abort').disabled = c.executor !== 'running';
     $('draft').disabled = c.executor === 'running'; $('explore').disabled = c.executor === 'running' || c.mode !== 'idle';
+    if (c.latestDraftId && c.latestDraftId !== state.dismissedDraftId && (!state.task || state.task.task_id !== c.latestDraftId)) void syncLatestDraft(c.latestDraftId);
+    renderProposal(state.task, c);
     if (state.task) drawSteps(state.task, c);
   }
   function drawSteps(task, c) {
@@ -343,26 +609,51 @@ function embodiedSurface() {
   async function pollLog() { try { drawLog(await call('/log?limit=60')); } catch (_) { /* transient */ } }
 
   // ── Actions ───────────────────────────────────────────────────────────────
-  $('task').addEventListener('change', () => { const task = $('task').value; document.querySelectorAll('[data-task]').forEach((el2) => { el2.hidden = el2.dataset.task !== task; }); });
+  $('task').addEventListener('change', () => {
+    const task = $('task').value;
+    document.querySelectorAll('[data-task]').forEach((el2) => { el2.hidden = !el2.dataset.task.split(' ').includes(task); });
+    if (state.snapshot && state.snapshot.world) {
+      const surfaces = state.snapshot.world.surfaces || [];
+      if (task === 'tidy-floor') {
+        const cur = surfaces.find((sf) => sf.id === $('to').value);
+        const elevated = surfaces.find((sf) => sf.z > 0.15);
+        if ((!cur || cur.z <= 0.15) && elevated) $('to').value = elevated.id;
+      } else if (task === 'survey-surface') {
+        const cur = surfaces.find((sf) => sf.id === $('from').value);
+        const nearWall = surfaces.find((sf) => sf.nearWall) || surfaces.find((sf) => sf.z > 0.15);
+        if ((!cur || !cur.nearWall) && nearWall) $('from').value = nearWall.id;
+      }
+    }
+  });
   async function draft(body) {
     const row = await post('/tasks/draft', body);
-    state.task = row;
-    $('task-summary').textContent = `${row.title} — ${row.plan.summary.join(' ')}`;
-    const r = row.rehearsal;
-    $('rehearsal').textContent = r.ok ? `Rehearsal OK on a clone: ${r.stepsCompleted}/${r.stepsTotal} steps in ${r.durationS.toFixed(0)} simulated s.` : `Rehearsal REFUSED: ${r.issues.join('; ')}`;
-    $('rehearsal').style.color = r.ok ? '' : 'var(--em-danger)';
+    state.dismissedDraftId = null;
+    renderTask(row);
     await pollState();
+    void refreshTaskList();
     return row;
   }
   async function execute(row) {
     await post(`/tasks/${row.task_id}/execute`, { confirm: true });
     state.task.status = 'executing';
+    renderProposal(state.task, state.snapshot ? state.snapshot.control : null);
     await pollState();
+    void refreshTaskList();
+  }
+  async function confirmAndExecute() {
+    if (!state.task) return;
+    if (!window.confirm(`Execute "${state.task.title}" on the simulated machine?\n\nThe plan is rehearsed again on the live world first, and every kinetic step is re-validated as it runs against the discovered map. You can take command, abort or E-STOP at any time.`)) return;
+    try { await execute(state.task); toast('Executing.', 'ok'); } catch (e) { toast(`Execute refused: ${e.message}${e.body && e.body.rehearsal ? ` — ${e.body.rehearsal.issues.join('; ')}` : ''}`, 'error'); }
   }
   $('draft').addEventListener('click', async () => {
     try {
       const task = $('task').value;
-      const body = task === 'explore' ? { task, maxScans: Number($('max-scans').value) || 12, droneFirst: $('drone-first').checked } : task === 'fetch-from-appliance' ? { task, appliance: 'fridge', object: $('object').value, to: 'island' } : { task, from: $('from').value, to: $('to').value };
+      const body = task === 'explore' ? { task, maxScans: Number($('max-scans').value) || 12, droneFirst: $('drone-first').checked }
+        : task === 'survey-surface' ? { task, surface: $('from').value }
+          : task === 'fetch-from-appliance' ? { task, door: ($('door') && $('door').value) || 'fridge', object: $('object').value, to: 'island', openAngleDeg: Number(($('door-angle') && $('door-angle').value) || 50) }
+            : task === 'fetch-object' ? { task, object: $('fetch-object').value, to: $('to').value }
+              : task === 'tidy-floor' ? { task, to: $('to').value }
+                : { task, from: $('from').value, to: $('to').value };
       const row = await draft(body);
       toast(row.rehearsal.ok ? 'Plan drafted and rehearsed. Execute when ready.' : 'Plan drafted but the rehearsal refused it.', row.rehearsal.ok ? 'ok' : 'error');
     } catch (e) { toast(`Draft refused: ${e.message}`, 'error'); }
@@ -372,17 +663,42 @@ function embodiedSurface() {
     if (!window.confirm(droneFirst ? 'Explore the room — drone first?\n\nThe rover stays parked. The drone clears its own climb with its upward ranger, maps the room frontier to frontier, and registers every sweep against the map it has built. You can abort or E-STOP at any time.' : 'Explore the room?\n\nThe base LiDAR and the drone will map it: the drone flies frontier to frontier through space it has already seen free. You can abort or E-STOP at any time.')) { toast('Explore not started: it was cancelled at the question.', 'error'); return; }
     try { const row = await draft({ task: 'explore', maxScans: Number($('max-scans').value) || 12, droneFirst }); if (!row.rehearsal.ok) throw new Error(row.rehearsal.issues.join('; ')); await execute(row); toast('Exploring.', 'ok'); } catch (e) { toast(`Explore refused: ${e.message}`, 'error'); }
   });
-  $('execute').addEventListener('click', async () => {
-    if (!state.task) return;
-    if (!window.confirm(`Execute "${state.task.title}" on the simulated machine?\n\nThe plan is rehearsed again on the live world first, and every kinetic step is re-validated as it runs against the discovered map. You can take command, abort or E-STOP at any time.`)) return;
-    try { await execute(state.task); toast('Executing.', 'ok'); } catch (e) { toast(`Execute refused: ${e.message}${e.body && e.body.rehearsal ? ` — ${e.body.rehearsal.issues.join('; ')}` : ''}`, 'error'); }
+  $('execute').addEventListener('click', confirmAndExecute);
+  $('proposal-execute').addEventListener('click', confirmAndExecute);
+  $('proposal-dismiss').addEventListener('click', () => {
+    if (state.task) state.dismissedDraftId = state.task.task_id;
+    renderProposal(null, state.snapshot ? state.snapshot.control : null);
+    toast('Proposal dismissed. Nothing was executed.', 'ok');
   });
-  $('abort').addEventListener('click', async () => { if (!state.task) return; try { await post(`/tasks/${state.task.task_id}/abort`); await refreshTask(state.task.task_id); await pollState(); toast('Aborted.', 'ok'); } catch (e) { toast(e.message, 'error'); } });
+  $('abort').addEventListener('click', async () => { if (!state.task) return; try { await post(`/tasks/${state.task.task_id}/abort`); await refreshTask(state.task.task_id); await pollState(); void refreshTaskList(); toast('Aborted.', 'ok'); } catch (e) { toast(e.message, 'error'); } });
+  $('task-status-filter').addEventListener('change', () => { void pollTaskHistory(); });
+  if ($('task-sort')) $('task-sort').addEventListener('change', () => { void pollTaskHistory(); });
+  $('task-search').addEventListener('input', () => { void pollTaskHistory(); });
+  syncTaskExportLinks();
   const controlBtn = (id, path, msg) => $(id).addEventListener('click', async () => { try { await post(path); await pollState(); if (msg) toast(msg, 'ok'); } catch (e) { toast(e.message, 'error'); } });
   controlBtn('take', '/control/take', 'You hold command. The plan (if any) is paused.');
   controlBtn('release', '/control/release', 'Command released.');
   controlBtn('estop', '/control/estop', 'E-STOP latched. Reset when the area is safe.');
   controlBtn('reset-estop', '/control/reset', 'E-stop reset.');
+  if ($('ply-seed-btn') && $('ply-file')) {
+    $('ply-seed-btn').addEventListener('click', () => $('ply-file').click());
+    $('ply-file').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      const st = $('external-scan-status');
+      try {
+        const ply = await file.text();
+        const r = await post('/scan', { mode: 'ply', ply });
+        if (st) st.textContent = `Seeded ${file.name}: ${r.returns} point(s) → ${r.world.surfaces.length} surface(s), ${r.world.objects.length} object(s)`;
+        toast(`Seeded map from ${file.name} (${r.returns} returns).`, 'ok');
+        await Promise.all([pollState(), pollVoxels()]);
+      } catch (err) {
+        if (st) st.textContent = `PLY seed refused: ${err.message}`;
+        toast(`PLY seed refused: ${err.message}`, 'error');
+      }
+    });
+  }
   async function certify(file) {
     try { const r = await post('/physics/certify', { file }); toast(r.certification.ok ? `Certified: ${r.certification.checked} points passed the fence and the map guards.` : `Refused at ${r.certification.refusedCount} of ${r.certification.checked} points — first: ${r.certification.refused[0].reason} at (${r.certification.refused[0].point.map((v) => v.toFixed(2)).join(', ')}). Explore more, then certify again.`, r.certification.ok ? 'ok' : 'error'); await pollPolicies(); } catch (e) { toast(e.message, 'error'); }
   }
@@ -456,6 +772,7 @@ function embodiedSurface() {
       case 'jog': return manual('rover-arm-1', 'jog', { v: Number(d.v), w: Number(d.w), seconds: 1 });
       case 'stop': return manual('rover-arm-1', 'stop', {});
       case 'lift': return manual('rover-arm-1', 'lift', { z: s.unit.base.liftZ + Number(d.dz) });
+      case 'rover-recover': return manual('rover-arm-1', 'recover', {});
       case 'arm': return manual('rover-arm-1', 'move-to-pose', { dx: Number(d.dx || 0), dy: Number(d.dy || 0), dz: Number(d.dz || 0), toolDown: true });
       case 'joints': return manual('rover-arm-1', 'move-joints', { q: d.q });
       case 'grasp': return manual('rover-arm-1', 'grasp', {});
@@ -571,7 +888,7 @@ function embodiedSurface() {
   $('drop-height').addEventListener('change', describeMedium);
   $('drop-hull').addEventListener('click', dropHull);
 
-  pollState(); pollVoxels(); pollPictures(); pollLog(); pollPhysics(); pollPolicies(); pollScenarios(); pollMedia();
+  pollState().then(checkInitialProposal); pollVoxels(); pollPictures(); pollLog(); pollPhysics(); pollPolicies(); pollScenarios(); pollMedia();
   setInterval(pollState, 600); setInterval(pollVoxels, 2000); setInterval(pollPictures, 2500); setInterval(pollLog, 3000);
 }
 // The full page only: under an audience view (ADR-164 D6) the shared kit paints instead (see the page's head block).

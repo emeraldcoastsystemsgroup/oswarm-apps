@@ -8,7 +8,7 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..');
 const botCalls = [];
 const STUBS = {
-  express: { Router: () => { const routes = {}; const add = (m) => (p, ...h) => { routes[`${m} ${p}`] = h[h.length - 1]; }; return { routes, get: add('GET'), post: add('POST') }; } },
+  express: { Router: () => { const routes = {}; const add = (m) => (p, ...h) => { routes[`${m} ${p}`] = h[h.length - 1]; }; return { routes, get: add('GET'), post: add('POST'), delete: add('DELETE') }; } },
   '@/shared/logger': { createChildLogger: () => ({ error() {}, info() {}, warn() {}, debug() {} }) },
   '@/features/agent-management': { BotNodeClient: class {}, createRegistryEndpointResolver: () => ({}) },
   '@/app/routes/inline-bot-execution': { executeBotOrInline: async (_ctx, _client, agentId, req) => { botCalls.push({ agentId, text: req.text }); return { response: ' drafted ' }; } },

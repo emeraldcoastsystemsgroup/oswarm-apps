@@ -271,3 +271,50 @@ cases:
     limits:
       timeoutMs: 15000
     installation: never
+  - id: review-phone-taps
+    name: Pumpkin Review phone link touch target
+    purpose: Verify Pumpkin Review #openPumpkinControl meets >= 44px height with zero horizontal overflow at 412x915 phone and 1440x900 desktop.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/review-phone-taps.test.cjs
+    expected:
+      - At 412x915 phone, #openPumpkinControl measures >= 44px tall with zero horizontal overflow and zero page errors.
+      - At 1440x900 desktop, Pumpkin Review renders cleanly with zero horizontal overflow and zero page errors.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: responses-export
+    name: Owner-scoped saved lines summary, sorting, filtering, and formula-safe CSV/JSON export
+    purpose: Verify compiled GET/HEAD /responses/summary, /responses/export.csv, and /responses/export.json routes, strict allowlists, deterministic sort modes, owner isolation, RFC-4180 formula neutralization, and Pumpkin Control Saved lines filter/sort/chips/Clear/Escape/export UX and a11y in desktop (1440x900) and phone (412x915) Chromium.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/pumpkin-responses-export.test.cjs
+        - tests/pumpkin-responses-export-browser.test.cjs
+    expected:
+      - Unauthenticated callers receive 401 and unknown query keys, array params, or invalid source/expression/pinned/sort values receive 400.
+      - GET/HEAD /responses/summary, /responses/export.csv, and /responses/export.json return owner-free, formula-neutralized payloads with Cache-Control private no-store, X-Content-Type-Options nosniff, Content-Length, and empty HEAD bodies.
+      - Pumpkin Control Saved lines toolbar at 1440x900 and 412x915 renders 4 summary chips, reorders rows via #pumpkinSavedSort, syncs CSV/JSON hrefs, clears on Clear/Escape, keeps collapsed .pk-skip-link, meets >= 44px phone controls and >= 16px mobile inputs/selects with zero overflow and zero console errors.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+      cleanup: Close headless Chromium contexts and local loopback fixture server cleanly.
+    limits:
+      timeoutMs: 60000
+    installation: never

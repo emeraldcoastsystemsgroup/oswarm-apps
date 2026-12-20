@@ -78,7 +78,7 @@ test('the phone app row is one row of document menu, Undo, Redo, a Saved caption
   const body = await page.locator('body').innerText(); assert.doesNotMatch(body, /Unsaved changes|Autosave saved projects/);
   await page.locator('#addPrimary').tap(); const sheet = page.locator('.ef-sheet'); await sheet.waitFor();
   assert.equal(await page.locator('.ef-sheet-heading').textContent(), 'Add');
-  assert.deepEqual((await sheet.locator('.tool-label').allTextContents()), ['Image', 'Text', 'Rectangle', 'Ellipse', 'Draw', 'Vector pen', 'Adjustment layer', 'Open Swarm files', 'Templates']);
+  assert.deepEqual((await sheet.locator('.tool-label').allTextContents()), ['Image', 'Text', 'Rectangle', 'Rounded rect', 'Ellipse', 'Line', 'Arrow', 'Polygon', 'Star', 'Draw', 'Vector pen', 'Adjustment layer', 'Open Swarm files', 'Templates']);
   await shot(page, 'phone-insert-sheet');
   await sheet.locator('#addText').tap(); await sheet.waitFor({ state: 'hidden' });
   await page.locator('#saveStatus').filter({ hasText: 'Saved · revision 1' }).waitFor({ timeout: 6000 });

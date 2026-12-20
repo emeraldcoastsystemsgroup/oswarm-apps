@@ -17,6 +17,7 @@ const authz_1 = require("@/shared/middleware/authz");
 const rag_1 = require("@/features/rag");
 const print_classify_1 = require("./print-classify");
 const print_fanout_1 = require("./print-fanout");
+const print_export_1 = require("./print-export");
 const logger = (0, logger_1.createChildLogger)({ module: 'print-ingest-routes' });
 /** Driver exceptions may contain rejected row values, including the document's text. */
 function logArtifactFailure(error, label) {
@@ -393,6 +394,17 @@ function createPrintIngestRoutes(ctx) {
         WHERE owner_sub = $1 AND ($2::text IS NULL OR state = $2)
         ORDER BY created_at DESC LIMIT 200`, [sub, state]);
         res.json({ documents: rows.map(presentIntake) });
+    });
+    (0, print_export_1.registerPrintExportRoutes)(router, {
+        callerSub,
+        listOwnerDocuments: async (ownerSub) => {
+            const { rows } = await ctx.pool.query('SELECT * FROM print_intake WHERE owner_sub = $1 ORDER BY created_at DESC LIMIT 200', [ownerSub]);
+            return rows.map(presentIntake);
+        },
+        resolveUiFile: (filename) => {
+            const dir = ctx.appPackageDir;
+            return dir ? node_path_1.default.join(node_fs_1.default.realpathSync(dir), 'ui', filename) : null;
+        },
     });
     /** Approve: write only what was ticked, record where every copy went. */
     router.post('/documents/:id/approve', async (req, res) => {

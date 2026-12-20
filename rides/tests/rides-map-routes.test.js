@@ -19,11 +19,12 @@ const ROUTE_FILE = path.join(PKG, 'routes', 'rides-routes.js');
  * exercise the real handler bodies without a network call, a DB, or a bot node.
  */
 function loadRoutes(opts = {}) {
-  const handlers = { get: new Map(), post: new Map() };
+  const handlers = { get: new Map(), head: new Map(), post: new Map() };
   const mounts = [];
   const cliCalls = [];
   const fakeRouter = {
     get(p, h) { handlers.get.set(p, h); return this; },
+    head(p, h) { handlers.head.set(p, h); return this; },
     post(p, h) { handlers.post.set(p, h); return this; },
     use(p) { mounts.push(p); return this; },
   };
@@ -60,6 +61,7 @@ function loadRoutes(opts = {}) {
     },
     '@/app/routes/inline-bot-execution': { executeBotOrInline: async () => ({ response: '{}' }) },
     './rides-keyless': require(path.join(__dirname, '..', 'routes', 'rides-keyless.js')),
+    './rides-export': require(path.join(__dirname, '..', 'routes', 'rides-export.js')),
   };
   const shimRequire = (id) => {
     if (Object.prototype.hasOwnProperty.call(stubs, id)) return stubs[id];

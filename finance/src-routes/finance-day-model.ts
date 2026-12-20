@@ -278,20 +278,55 @@ function median(values: number[]): number {
 
 /* ─── what repeats ──────────────────────────────────────────────────────────── */
 
-/** The cadence two gaps fit: about a month for a charge; weekly, two-weekly or monthly for income. */
+/** Outgoing repeating charge bands: weekly, biweekly, monthly, quarterly and yearly (ADR-233). */
+export const OUTGOING_GAPS: ReadonlyArray<readonly [string, number, number]> = Object.freeze([
+  Object.freeze(['weekly', 6, 8] as const),
+  Object.freeze(['every-two-weeks', 12, 17] as const),
+  Object.freeze(['monthly', 26, 33] as const),
+  Object.freeze(['quarterly', 84, 98] as const),
+  Object.freeze(['yearly', 350, 380] as const),
+]);
+
+/** The cadence two gaps fit: multi-cadence for charges; weekly, two-weekly or monthly for income. */
 function cadenceOf(gaps: number[], direction: 'in' | 'out'): string {
-  const bands = direction === 'out' ? [['monthly', REPEAT_GAP_DAYS[0], REPEAT_GAP_DAYS[1]] as const] : INCOME_GAPS;
+  const bands = direction === 'out' ? OUTGOING_GAPS : INCOME_GAPS;
   return bands.find(([, low, high]) => gaps.every((gap) => gap >= low && gap <= high))?.[0] || '';
 }
 
-/** A merchant's last three transactions as a repeating series, when their gaps and amounts fit the rule. */
+/** Whether three charges fit steady-amount tolerance or represent a clean price-hike step from two steady charges. */
+function amountsFitSeries(last: LedgerTransaction[], direction: 'in' | 'out'): boolean {
+  const middle = median(last.map((t) => t.amountCents));
+  if (last.every((t) => Math.abs(t.amountCents - middle) <= middle * REPEAT_TOLERANCE)) return true;
+  if (direction !== 'out') return false;
+  const [a, b, c] = last.map((t) => t.amountCents);
+  const steadyPrior = Math.abs(a - b) <= Math.max(a, b) * REPEAT_TOLERANCE;
+  return steadyPrior && c > b && c <= Math.max(a, b) * 1.5;
+}
+
+/** A merchant's last two (yearly) or three transactions as a repeating series, when gaps and amounts fit. */
 function seriesOf(key: string, group: LedgerTransaction[], direction: 'in' | 'out'): RepeatingSeries | null {
+  if (group.length === 2 && direction === 'out') {
+    const [first, second] = group;
+    const gap = daysBetween(first.date, second.date);
+    if (gap < 350 || gap > 380) return null;
+    const maxAmt = Math.max(first.amountCents, second.amountCents);
+    if (Math.abs(first.amountCents - second.amountCents) > maxAmt * REPEAT_TOLERANCE && !(second.amountCents > first.amountCents && second.amountCents <= first.amountCents * 1.5)) return null;
+    const dueDay = Number(second.date.slice(8, 10));
+    return {
+      key, payee: second.merchant || second.description, direction, cadence: 'yearly', gapDays: gap, amountCents: second.amountCents, dueDay,
+      nextDate: dayInMonth(addMonths(monthOf(second.date), 12), dueDay),
+      accountId: second.accountId, category: second.category, isNew: true, charges: group, last: second,
+    };
+  }
   if (group.length < 3) return null;
   const last = group.slice(-3), gaps = [daysBetween(last[0].date, last[1].date), daysBetween(last[1].date, last[2].date)];
-  const cadence = cadenceOf(gaps, direction), middle = median(last.map((t) => t.amountCents));
-  if (!cadence || last.some((t) => Math.abs(t.amountCents - middle) > middle * REPEAT_TOLERANCE)) return null;
+  const cadence = cadenceOf(gaps, direction);
+  if (!cadence || !amountsFitSeries(last, direction)) return null;
   const latest = last[2], gapDays = Math.round((gaps[0] + gaps[1]) / 2), dueDay = Number(latest.date.slice(8, 10));
-  const nextDate = cadence === 'monthly' ? dayInMonth(addMonths(monthOf(latest.date), 1), dueDay) : addDays(latest.date, gapDays);
+  const nextDate = cadence === 'monthly' ? dayInMonth(addMonths(monthOf(latest.date), 1), dueDay)
+    : cadence === 'quarterly' ? dayInMonth(addMonths(monthOf(latest.date), 3), dueDay)
+    : cadence === 'yearly' ? dayInMonth(addMonths(monthOf(latest.date), 12), dueDay)
+    : addDays(latest.date, gapDays);
   return {
     key, payee: latest.merchant || latest.description, direction, cadence, gapDays, amountCents: latest.amountCents, dueDay, nextDate,
     accountId: latest.accountId, category: latest.category, isNew: group.length === 3, charges: last, last: latest,
@@ -606,6 +641,56 @@ export function runway(accounts: LedgerAccount[], linked: Set<string>, closes: M
   };
 }
 
+/** Deterministic 30/60/90-day household cashflow projection from depository cash, repeating income, bills and recurring outflow. */
+export function forecastCashflow90d(input: DayInput, income: RepeatingSeries | null): Record<string, unknown> | null {
+  const cashFigs = counted(input.accounts, input.linked).filter((a) => a.type === 'depository').map(balanceFigure).filter((f): f is Figure => Boolean(f));
+  const start = totalOf(cashFigs.reduce((s, f) => s + f.cents, 0), cashFigs);
+  if (!start) return null;
+  const currency = start.currency;
+  const recurringOut = findRepeating(input.transactions, 'out');
+  const perDayIn = income && income.gapDays > 0 ? Math.round(income.amountCents / income.gapDays) : 0;
+  const perDayRecOut = recurringOut.reduce((s, r) => s + (r.gapDays > 0 ? Math.round(r.amountCents / r.gapDays) : 0), 0);
+  const dueMap = new Map<string, number>();
+  for (const d of [...input.bills.overdue, ...input.bills.week, ...input.bills.later]) {
+    if (d.amount && d.dueDate >= input.today) dueMap.set(d.dueDate, (dueMap.get(d.dueDate) || 0) + d.amount.cents);
+  }
+  let balance = start.cents, minCents = start.cents, minDate = input.today;
+  const checkpoints: Record<string, Figure> = {};
+  for (let day = 1; day <= 90; day += 1) {
+    const date = addDays(input.today, day);
+    balance += perDayIn - perDayRecOut - (dueMap.get(date) || 0);
+    if (balance < minCents) { minCents = balance; minDate = date; }
+    if (day === 30 || day === 60 || day === 90) {
+      checkpoints[`d${day}`] = forward(figure(balance, currency, `Projected ${day}-day cashflow`, 'derived', date), 'estimate');
+    }
+  }
+  return {
+    startCash: start,
+    horizonDays: 90,
+    d30: checkpoints.d30,
+    d60: checkpoints.d60,
+    d90: checkpoints.d90,
+    lowPoint: { date: minDate, balance: forward(figure(minCents, currency, 'Lowest projected cash in next 90 days', 'derived', minDate), 'estimate'), dipsBelowZero: minCents < 0 },
+    assumptions: { dailyIncomeCents: perDayIn, dailyRecurringOutCents: perDayRecOut, scheduledBillsIncluded: dueMap.size },
+  };
+}
+
+/** Required monthly contribution and ETA status for each active goal with a target date. */
+export function goalProjections(goals: GoalProgress[], today: string): Array<Record<string, unknown>> {
+  return goals.filter((g) => g && g.target && g.saved).map((g) => {
+    const remaining = Math.max(0, (g.target?.cents || 0) - (g.saved?.cents || 0));
+    const daysLeft = g.targetDate && isDate(g.targetDate) ? Math.max(0, daysBetween(today, g.targetDate)) : null;
+    const monthsLeft = daysLeft !== null ? Math.max(1, Math.ceil(daysLeft / 30)) : null;
+    const requiredMonthlyCents = monthsLeft !== null ? Math.ceil(remaining / monthsLeft) : null;
+    return {
+      goalId: g.goalId, name: g.name, remainingCents: remaining, targetDate: g.targetDate || null,
+      monthsLeft, requiredMonthlyCents,
+      requiredMonthly: requiredMonthlyCents !== null ? forward(figure(requiredMonthlyCents, g.target?.currency || 'USD', 'Needed each month to reach target date', 'derived', today), 'planned') : null,
+      complete: remaining === 0,
+    };
+  });
+}
+
 /**
  * @description The day: every input Home's steps and its week, month and net worth need, each amount
  * a figure with its source and date. Invoices are not in this answer; they belong to the business records.
@@ -615,12 +700,18 @@ export function runway(accounts: LedgerAccount[], linked: Set<string>, closes: M
 export function buildDay(input: DayInput): Record<string, unknown> {
   const open = counted(input.accounts, input.linked);
   const income = mainIncome(input.transactions);
+  const detected = detectUnusual(input.transactions);
+  const enrichedTxns = input.transactions.map((t) => {
+    const live = detected.get(t.txnId);
+    if (!live || !live.length || t.flags.some((f) => UNUSUAL_FLAGS.includes(f))) return t;
+    return { ...t, flags: withMarks(t.flags, live).flags };
+  });
   return {
     book: input.bookId, asOf: input.today, currency: input.currency, accounts: open.length, firstRun: open.length === 0,
     sample: open.length > 0 && open.every((a) => a.posture === 'sample'),
     window: { months: recentMonths(input.today, DAY_MONTHS) },
-    newTransactions: newTransactions(input.transactions),
-    unusual: unusualItems(input.transactions),
+    newTransactions: newTransactions(enrichedTxns),
+    unusual: unusualItems(enrichedTxns),
     bills: input.bills,
     plannedLow: plannedLow(input, income),
     payday: payday(input, income),
@@ -631,6 +722,8 @@ export function buildDay(input: DayInput): Record<string, unknown> {
     week: weekView(input, income),
     month: input.month,
     goals: input.goals,
+    goalProjections: goalProjections(input.goals, input.today),
+    forecast90d: forecastCashflow90d(input, income),
     netWorth: netWorth(input.accounts, input.linked),
     runway: runway(input.accounts, input.linked, input.closes),
     income: income ? { payee: income.payee, cadence: income.cadence, nextDate: income.nextDate, amount: expectedIncome(income) } : null,

@@ -1,7 +1,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { readManifestDependencies } from './manifest-dependencies.mjs';
 
@@ -318,7 +318,11 @@ export function treeFingerprint(root) {
   const untracked = git(root, ['ls-files', '--others', '--exclude-standard', '-z']);
   if ([head, status, diff, untracked].includes(null)) return '';
   const hash = createHash('sha256').update(head).update(status).update(diff);
-  for (const file of untracked.split('\0').filter(Boolean)) hash.update(file).update(readFileSync(join(root, file)));
+  for (const file of untracked.split('\0').filter(Boolean)) {
+    const full = join(root, file);
+    const stat = lstatSync(full);
+    hash.update(file).update(stat.isSymbolicLink() ? `symlink\0${readlinkSync(full)}` : readFileSync(full));
+  }
   return hash.digest('hex');
 }
 

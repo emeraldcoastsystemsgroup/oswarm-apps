@@ -129,3 +129,13 @@ test('the empty viewer names the upload controls instead of a side of the screen
   assert.match(html, /id="submit-btn" disabled>Reconstruct 3D scene</);
 });
 
+test('spaces.html stays pure DOM with zero innerHTML/URL.createObjectURL and accessible skip-link/focus/motion cues', () => {
+  const html = read(path.join(TOOLS_ROOT, 'spaces.html'));
+  assert.doesNotMatch(html, /\binnerHTML\b|URL\.createObjectURL/);
+  assert.match(html, /class="skip-link"/);
+  assert.match(html, /<main id="spaces-main" tabindex="-1">/);
+  assert.match(html, /:focus-visible/);
+  assert.match(html, /prefers-reduced-motion:\s*reduce/);
+  assert.match(html, /id="scan-export-md"/);
+});
+

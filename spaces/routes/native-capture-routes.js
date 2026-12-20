@@ -12,6 +12,7 @@ const multer_1 = __importDefault(require("multer"));
 const node_path_1 = require("node:path");
 const native_capture_store_1 = require("./native-capture-store");
 const native_import_format_1 = require("./native-import-format");
+const scan_catalog_export_1 = require("./scan-catalog-export");
 const utf8 = (value) => value.trim().replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 120);
 const upload = (0, multer_1.default)({ storage: multer_1.default.memoryStorage(), limits: { fileSize: native_import_format_1.MAX_MODEL_BYTES, files: 1 } }).single('model');
 const format = (name) => {
@@ -75,11 +76,27 @@ function modelResponse(root, original) {
         res.send(model.bytes);
     });
 }
+function mountNativeCatalog(router, root) {
+    (0, scan_catalog_export_1.mountScanCatalogRoutes)(router, {
+        resolveCaller: (req) => {
+            const user = req.oidc?.user;
+            return user?.principalId ? String(user.principalId) : null;
+        },
+        listScans: async (caller) => await new native_capture_store_1.NativeCaptureStore(root, caller).list(),
+        unauthenticatedMessage: 'Sign in to open your scans.',
+        onError: (err, res) => {
+            const refused = err instanceof native_capture_store_1.CaptureError ? err
+                : new native_capture_store_1.CaptureError(503, 'Spaces could not open its capture storage. Try again.');
+            res.status(refused.status).json({ error: refused.message });
+        },
+    });
+}
 function createNativeCaptureRoutes(root) {
     const router = (0, express_1.Router)();
     router.get('/scans', owned(root, async (store, _req, res) => {
         res.set('Cache-Control', 'private, no-store').json({ scans: await store.list(), ...unavailable });
     }));
+    mountNativeCatalog(router, root);
     router.post('/scans/import', owned(root, async (store, req, res) => {
         await readUpload(req, res);
         const file = req.file;

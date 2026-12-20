@@ -111,9 +111,62 @@ bindings:
       allOf:
         - project.view
         - project.read
+    - id: smoke
+      method: GET
+      path: /_smoke
+      allOf:
+        - project.view
     - id: projects
       method: GET
       path: /projects
+      allOf:
+        - project.view
+        - project.read
+    - id: catalog-summary
+      method: GET
+      path: /catalog/summary
+      allOf:
+        - project.view
+        - project.read
+    - id: catalog-summary-head
+      method: HEAD
+      path: /catalog/summary
+      allOf:
+        - project.view
+        - project.read
+    - id: catalog-export-csv
+      method: GET
+      path: /catalog/export.csv
+      allOf:
+        - project.view
+        - project.read
+    - id: catalog-export-csv-head
+      method: HEAD
+      path: /catalog/export.csv
+      allOf:
+        - project.view
+        - project.read
+    - id: catalog-export-json
+      method: GET
+      path: /catalog/export.json
+      allOf:
+        - project.view
+        - project.read
+    - id: catalog-export-json-head
+      method: HEAD
+      path: /catalog/export.json
+      allOf:
+        - project.view
+        - project.read
+    - id: catalog-export-md
+      method: GET
+      path: /catalog/export.md
+      allOf:
+        - project.view
+        - project.read
+    - id: catalog-export-md-head
+      method: HEAD
+      path: /catalog/export.md
       allOf:
         - project.view
         - project.read

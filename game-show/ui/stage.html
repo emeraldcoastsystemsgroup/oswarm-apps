@@ -130,8 +130,9 @@
   <link rel="stylesheet" href="/api/game-show/gs-set-whammy.css">
 </head>
 <body>
+  <a class="gs-skip-link" href="#gs-root">Skip to studio</a>
   <div class="gs-lights"></div>
-  <div id="gs-root"><div class="gs-wrap gs-center"><p class="gs-muted">Loading the studio…</p></div></div>
+  <div id="gs-root" tabindex="-1"><div class="gs-wrap gs-center"><p class="gs-muted">Loading the studio…</p></div></div>
   <audio id="gs-audio"></audio>
   <video class="gs-cam-src" id="gs-cam" playsinline muted autoplay></video>
   <canvas id="gs-canvas" width="320" height="320" style="display:none"></canvas>

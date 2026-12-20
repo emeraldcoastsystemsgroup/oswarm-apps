@@ -99,3 +99,96 @@ test('the servo sim reports lag, saturation, settling and travel', () => {
   const never = E.rehearse(t.rig, E.compileSteps(t.rig, L, [{ kind: 'move', axes: { 'eyes.pan': 30 }, ms: 20, ease: 'linear' }]));
   assert.equal(never.verdict.settled, false, 'no hold after a step the servo cannot follow = never settled');
 });
+
+test('talk compiles an amplitude envelope onto the jaw within limits, rehearses ok, and detects together conflicts', () => {
+  const L = lib(skull);
+  const jawIdx = skull.rig.channels.findIndex((c) => c.id === 'jaw');
+  const jawCh = skull.rig.channels[jawIdx];
+  const step = { kind: 'talk', envelopeHz: 10, envelope: [0, 0.5, 1, 0.5, 0] };
+  const compiled = E.compileSteps(skull.rig, L, [step]);
+  assert.equal(compiled.durationMs, 500);
+  assert.equal(compiled.angles[0][jawIdx], 0);
+  const jawAngles = compiled.angles.map((row) => row[jawIdx]);
+  assert.equal(Math.max(...jawAngles), jawCh.maxDeg, 'amplitude 1 reaches jaw maxDeg');
+  assert.equal(Math.min(...jawAngles), jawCh.minDeg, 'amplitude 0 stays at jaw minDeg');
+  assert.equal(compiled.end['jaw.open'], 0, 'ends closed at 0°');
+  compiled.pulses.forEach((row) => {
+    assert.ok(row[jawIdx] >= jawCh.minUs && row[jawIdx] <= jawCh.maxUs, 'jaw pulse stays inside clamps');
+  });
+  const reh = E.rehearse(skull.rig, compiled);
+  assert.ok(reh.verdict.ok, reh.verdict.reasons.join('; '));
+  const combined = E.compileSteps(skull.rig, L, [{
+    kind: 'together',
+    steps: [step, { kind: 'move', pose: 'LOOK_LEFT', ms: 400, ease: 'linear' }],
+  }]);
+  assert.equal(combined.durationMs, 500);
+  assert.equal(combined.end['eyes.pan'], -25);
+  refused(() => E.compileSteps(skull.rig, L, [{
+    kind: 'together',
+    steps: [step, { kind: 'move', pose: 'JAW_OPEN', ms: 300, ease: 'linear' }],
+  }]), 'steps[0].steps[1]');
+});
+
+test('extractAmplitudeEnvelope and speechEnvelopeForText produce deterministic bounded envelopes', () => {
+  const sr = 8000;
+  const pcm = new Float32Array(sr); // 1 second: 0.2s silent, 0.4s 440Hz sine, 0.4s silent
+  for (let i = Math.floor(sr * 0.2); i < Math.floor(sr * 0.6); i += 1) {
+    pcm[i] = Math.sin((2 * Math.PI * 440 * i) / sr) * 0.7;
+  }
+  const env = E.extractAmplitudeEnvelope(pcm, sr, 10);
+  assert.equal(env.length, 10);
+  assert.equal(env[0], 0);
+  assert.equal(Math.max(...env), 1);
+  assert.equal(env[env.length - 1], 0);
+  assert.deepEqual(E.extractAmplitudeEnvelope(new Float32Array(800), sr, 10), [0]);
+  const speech = E.speechEnvelopeForText('Beware the porch!', 10);
+  assert.ok(speech.length > 5 && speech[speech.length - 1] === 0);
+  assert.ok(speech.every((v) => v >= 0 && v <= 1));
+  const compiled = E.compileSteps(skull.rig, lib(skull), [{ kind: 'talk', envelopeHz: 10, envelope: speech }]);
+  const reh = E.rehearse(skull.rig, compiled);
+  assert.ok(reh.verdict.ok, reh.verdict.reasons.join('; '));
+});
+
+test('BACKLOG B5 dynamics: loaded skull jaw stalls on SG90 (refused) and passes on MG996R (accepted) with Circuit Lab companion', () => {
+  const jawLoad = { gravityKgCm: 2.4, inertiaKgCm2: 18, gravityPeakDeg: 0, deadbandDeg: 0.5 };
+  const sg90Row = rows.get('sg90');
+  const mg996rRow = rows.get('mg996r');
+  const withJaw = (modelRow) => E.validateRig({
+    ...skull.rig,
+    channels: skull.rig.channels.map((c) => (c.id === 'jaw' ? {
+      ...c, model: modelRow.id, usPerDeg: E.usPerDegOf(modelRow),
+      minUs: modelRow.pulseMinUs, maxUs: modelRow.pulseMaxUs,
+      centerUs: Math.round((modelRow.pulseMinUs + modelRow.pulseMaxUs) / 2),
+      maxDegPerS: E.maxDegPerSOf(modelRow), load: jawLoad,
+    } : c)),
+  });
+
+  const sg90Rig = withJaw(sg90Row);
+  const sg90Compiled = E.compileSteps(sg90Rig, lib(skull), run('TALK'));
+  const sg90Reh = E.rehearse(sg90Rig, sg90Compiled, undefined, rows);
+  const sg90Jaw = sg90Reh.channels.find((c) => c.id === 'jaw');
+  assert.equal(sg90Reh.verdict.ok, false, 'SG90 must fail on 2.4 kg·cm skull jaw');
+  assert.equal(sg90Reh.verdict.noStall, false);
+  assert.equal(sg90Jaw.stalled, true);
+  assert.ok(sg90Jaw.stalledFrames > 0 && sg90Reh.warningFrames.length > 0);
+  assert.equal(sg90Jaw.stallKgCm, 1.8);
+  assert.ok(sg90Jaw.peakTorqueKgCm >= 2.4);
+  assert.match(sg90Reh.verdict.reasons[0], /jaw stalls under load/);
+
+  const mgRig = withJaw(mg996rRow);
+  const mgCompiled = E.compileSteps(mgRig, lib(skull), run('TALK'));
+  const mgReh = E.rehearse(mgRig, mgCompiled, undefined, rows);
+  const mgJaw = mgReh.channels.find((c) => c.id === 'jaw');
+  assert.equal(mgReh.verdict.ok, true, mgReh.verdict.reasons.join('; '));
+  assert.equal(mgReh.verdict.noStall, true);
+  assert.equal(mgJaw.stalled, false);
+  assert.equal(mgJaw.stallKgCm, 11);
+  assert.ok(mgJaw.torqueMarginPct > 50, `expected >50% torque margin on MG996R (got ${mgJaw.torqueMarginPct}%)`);
+  assert.equal(mgReh.electricalCompanion.package, 'circuit-lab');
+  assert.equal(mgReh.electricalCompanion.part, 'servo');
+
+  // Hobby servo dead-band holds still for micro-commands within deadbandDeg.
+  const micro = E.compileSteps(mgRig, lib(skull), [{ kind: 'move', axes: { 'jaw.open': 0.3 }, ms: 100, ease: 'linear' }]);
+  const microReh = E.rehearse(mgRig, micro, undefined, rows);
+  assert.equal(microReh.channels.find((c) => c.id === 'jaw').travelDeg, 0, '0.3° move stays inside 0.5° dead-band');
+});

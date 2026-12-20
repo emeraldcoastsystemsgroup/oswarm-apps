@@ -3,7 +3,7 @@ import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
 import {bindRequest,access,permissions} from './authorization.mjs';
 import {PublishingStore} from './project-store.mjs';
-import {PublishingError,id,key,integer,exact,fail,LIMITS,CONTRACT,FONTS,ANIMATION_PRESETS,digest} from './model.mjs';
+import {PublishingError,id,key,integer,exact,fail,LIMITS,CONTRACT,FONTS,ANIMATION_PRESETS,digest,parseCatalogQuery,filterAndSortDocuments,summarizeDocuments,documentsToCsv,buildDocumentsJsonExport} from './model.mjs';
 import {TEMPLATES} from './templates.mjs';
 import {removeAssetBackground} from './cutout.mjs';
 import {resizeDocument} from './resize.mjs';
@@ -41,6 +41,10 @@ OPERATION_SCHEMAS['replace-model']={type:'object',additionalProperties:false,pro
 OPERATION_SCHEMAS['move-page']={type:'object',additionalProperties:false,properties:{op:{type:'string',const:'move-page'},page:{type:'string',minLength:1,maxLength:64},index:{type:'integer',minimum:0,maximum:7}},required:['op','page','index']};
 OPERATION_SCHEMAS['create-master']={type:'object',additionalProperties:false,properties:{op:{type:'string',const:'create-master'},master:{type:'string',minLength:1,maxLength:64},objects:{type:'array',minItems:0,maxItems:128,items:MASTER_OBJ_ITEM}},required:['op','master']};
 OPERATION_SCHEMAS['replace-image']={type:'object',additionalProperties:false,properties:{op:{type:'string',const:'replace-image'},page:{type:'string',minLength:1,maxLength:64},object:{type:'string',minLength:1,maxLength:64},asset:{type:'object',additionalProperties:false,properties:{id:{type:'string',minLength:1,maxLength:64},sha256:{type:'string',minLength:64,maxLength:64},bytes:{type:'integer',minimum:1,maximum:4194304},mime:{type:'string',enum:['image/png','image/jpeg']}},required:['id','sha256','bytes','mime']}},required:['op','page','object','asset']};
+OPERATION_SCHEMAS['add-page']={type:'object',additionalProperties:false,properties:{op:{type:'string',const:'add-page'},page:{type:'string',minLength:1,maxLength:64},index:{type:'integer',minimum:0,maximum:7},copyFromPage:{type:'string',minLength:1,maxLength:64},width:{type:'number',minimum:72,maximum:1440},height:{type:'number',minimum:72,maximum:1440},bleed:{type:'number',minimum:0,maximum:36},margin:{type:'number',minimum:0,maximum:720},duration:{type:['number','null'],minimum:0.5,maximum:30},guides:{type:'object',additionalProperties:false,properties:{x:{type:'array',minItems:0,maxItems:32,items:{type:'number',minimum:0,maximum:1440}},y:{type:'array',minItems:0,maxItems:32,items:{type:'number',minimum:0,maximum:1440}}},required:['x','y']},masterId:{type:['string','null'],maxLength:64}},required:['op']};
+OPERATION_SCHEMAS['remove-page']={type:'object',additionalProperties:false,properties:{op:{type:'string',const:'remove-page'},page:{type:'string',minLength:1,maxLength:64}},required:['op','page']};
+OPERATION_SCHEMAS['add-object']={type:'object',additionalProperties:false,properties:{op:{type:'string',const:'add-object'},page:{type:'string',minLength:1,maxLength:64},object:PAGE_OBJ_ITEM,asset:{type:'object',additionalProperties:false,properties:{id:{type:'string',minLength:1,maxLength:64},sha256:{type:'string',minLength:64,maxLength:64},bytes:{type:'integer',minimum:1,maximum:4194304},mime:{type:'string',enum:['image/png','image/jpeg']}},required:['id','sha256','bytes','mime']}},required:['op','page','object']};
+OPERATION_SCHEMAS['remove-object']={type:'object',additionalProperties:false,properties:{op:{type:'string',const:'remove-object'},page:{type:'string',minLength:1,maxLength:64},object:{type:'string',minLength:1,maxLength:64}},required:['op','page','object']};
 
 export const editingContract=()=>({...CONTRACT,requestKey:randomUUID(),requestKeyRule:"Copy requestKey unchanged from the just-read editing contract response for this new edit; never invent it. Read a fresh contract for each new intent; retry an uncertain result with the identical key and body.",operationSchemas:OPERATION_SCHEMAS,agentTransport:{endpoint:'/documents/:document/edits',field:'operationsJson',encoding:'JSON array of canonical operations; never code. Raw null retains model semantics.',maxInputBytes:16384,contractFirst:true,requestKey:'Fresh UUIDv4, exactly 36 characters including hyphens; never a label or counter.',approval:'Invoke publishing-apply-edits to hold a real native card; prose or ordinary JSON is not a proposal.',example:[{op:'replace-story',story:'story',paragraphs:[{style:'body',runs:[{style:'default',text:'Replacement text'}]}]}]}});
 function selectedRevision(value){if(value===undefined)return;if(typeof value!=='string'||!/^(?:[1-9][0-9]?|100)$/.test(value))fail(400,'publishing_revision_invalid');return Number(value);}
@@ -85,9 +89,9 @@ export function createPublishingRoutes(packageCtx,fixtureRuns){
  if(!packageCtx?.authorization?.registerResource)throw new Error('publishing_native_authorization_required');
  for(const resource of ['documents','assets'])packageCtx.authorization.registerResource(resource,{authorize:({actor,operation,grant})=>actor.isActive&&!!actor.issuer&&!!actor.sub&&!!actor.principalId&&Array.isArray(actor.tenantIds)&&actor.tenantIds.length===1&&grant.scope==='own'&&!grant.fields&&!operation.tenantId});
  const router=Router(),root=packageCtx.appPackageDir??resolve(import.meta.dirname,'..');
- const run=(permission,work,{body=false,queries=[]}={})=>async(req,res)=>{let ctx;try{query(req,queries);ctx=bindRequest(packageCtx);await access(ctx,permission);if(body)await middleware(body==='upload'?upload:parse,req,res);const result=await work(req,new PublishingStore(ctx),ctx);await access(ctx,permission);res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Content-Type-Options','nosniff');if(result?.send)await result.send(res);else{const{httpStatus,...value}=result;if(httpStatus)res.status(httpStatus);res.json(value);}}catch(error){if(ctx)try{await access(ctx,permission);}catch(denial){error=denial;}if(res.headersSent)return;const busy=['55P03','40P01','40001'].includes(error.code),limited=error.code?.startsWith('LIMIT_');res.status(busy?503:limited?413:error.status??503).json({error:busy?'publishing_storage_busy':error instanceof PublishingError?error.code:limited?'publishing_upload_limit':'publishing_service_unavailable',...(error instanceof PublishingError&&error.details?{details:error.details}:{}),...(busy?{retryAfterMs:100}:{})});}};
+ const run=(permission,work,{body=false,queries=[]}={})=>async(req,res)=>{let ctx;try{query(req,queries);ctx=bindRequest(packageCtx);await access(ctx,permission);if(body)await middleware(body==='upload'?upload:parse,req,res);const result=await work(req,new PublishingStore(ctx),ctx);await access(ctx,permission);res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Content-Type-Options','nosniff');if(result?.send)await result.send(res);else{const{httpStatus,...value}=result;if(httpStatus)res.status(httpStatus);res.json(value);}}catch(error){if(ctx)try{await access(ctx,permission);}catch(denial){error=denial;}if(res.headersSent)return;res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Content-Type-Options','nosniff');const busy=['55P03','40P01','40001'].includes(error.code),limited=error.code?.startsWith('LIMIT_');res.status(busy?503:limited?413:error.status??503).json({error:busy?'publishing_storage_busy':error instanceof PublishingError?error.code:limited?'publishing_upload_limit':'publishing_service_unavailable',...(error instanceof PublishingError&&error.details?{details:error.details}:{}),...(busy?{retryAfterMs:100}:{})});}};
  router.get('/app',run('view',async(req)=>{if(req.query.document!==undefined)id(req.query.document);return{send:res=>res.type('html').sendFile(resolve(root,'tools/workbench.html'))};},{queries:['document','v','audience']}));
- for(const file of ['workbench.mjs','workbench.css','editor-foundation-adapter.mjs','publishing-shell.mjs','publishing-features.mjs','publishing-timeline.mjs','publishing-parity.mjs'])router.get('/ui/'+file,run('view',async(req)=>{if(req.query.v!==undefined&&(typeof req.query.v!=='string'||!/^[A-Za-z0-9._-]{1,128}$/.test(req.query.v)))fail(400,'publishing_asset_version_invalid');return{send:res=>res.type(file.endsWith('.css')?'text/css':'text/javascript').sendFile(resolve(root,'tools',file))};},{queries:['v']}));
+ for(const file of ['workbench.mjs','workbench.css','editor-foundation-adapter.mjs','publishing-shell.mjs','publishing-features.mjs','publishing-timeline.mjs','publishing-parity.mjs','story-runs.mjs','story-flow.mjs','publishing-inline.mjs'])router.get('/ui/'+file,run('view',async(req)=>{if(req.query.v!==undefined&&(typeof req.query.v!=='string'||!/^[A-Za-z0-9._-]{1,128}$/.test(req.query.v)))fail(400,'publishing_asset_version_invalid');return{send:res=>res.type(file.endsWith('.css')?'text/css':'text/javascript').sendFile(resolve(root,'tools',file))};},{queries:['v']}));
  router.get('/permissions',run('view',async(_req,_store,ctx)=>({permissions:await permissions(ctx),createProbe:Boolean(packageCtx.publicLinks||packageCtx.createProbe)})));
  router.get('/editing-contract',run('view',async()=>editingContract()));
  router.get('/templates',run('view',async()=>({templates:TEMPLATES})));
@@ -99,6 +103,26 @@ export function createPublishingRoutes(packageCtx,fixtureRuns){
  router.get('/assets/:asset/content',run('asset.read',async(req,store)=>{const saved=await store.assetContent(key(req.params.asset));return{send:res=>res.type(saved.mime).send(saved.data)};}));
  router.delete('/assets/:asset',run('asset.delete',(req,store)=>{exact(assetPathBody(req),[]);return store.assetRemove(key(req.params.asset));},{body:true}));
  router.get('/documents',run('read',(_req,store)=>store.list()));
+ const sendCatalog=(kind,forceHead)=>run(kind==='summary'?'read':'export',async(req,store)=>{
+  const filter=parseCatalogQuery(req.query);
+  const all=(await store.list()).documents;
+  const filtered=filterAndSortDocuments(all,filter);
+  const isHead=forceHead||String(req.method||'GET').toUpperCase()==='HEAD';
+  const mime=kind==='csv'?'text/csv; charset=utf-8':'application/json; charset=utf-8';
+  const body=kind==='summary'?JSON.stringify({app:'publishing-studio',filter,summary:summarizeDocuments(all,filtered),documents:filtered})
+   :kind==='csv'?documentsToCsv(filtered):`${JSON.stringify(buildDocumentsJsonExport(all,filtered,filter),null,2)}\n`;
+  return {send:res=>{
+   if(kind!=='summary')res.setHeader('Content-Disposition',`attachment; filename="publishing-documents.${kind}"`);
+   res.setHeader('Content-Type',mime);
+   res.setHeader('Content-Length',String(Buffer.byteLength(body,'utf8')));
+   if(isHead){res.status(200).end();return;}
+   res.status(200).send(body);
+  }};
+ },{queries:['q','sort','minRevisions']});
+ const bindCatalog=(route,kind)=>{router.get(route,sendCatalog(kind,false));if(typeof router.head==='function')router.head(route,sendCatalog(kind,true));};
+ bindCatalog('/catalog/summary','summary');
+ bindCatalog('/catalog/export.csv','csv');
+ bindCatalog('/catalog/export.json','json');
  router.post('/documents',run('create',(req,store)=>{exact(req.body,['title','pageCount','requestKey'],['size','templateId']);return store.create(req.body);},{body:true}));
  router.post('/documents/:document/resize',run('create',async(req,store,ctx)=>{await access(ctx,'read');return{...await resizeDocument(store,id(req.params.document),pathBody(req,'document')),httpStatus:201};},{body:true}));
  router.post('/documents/:document/apply-brand-kit',run('change',(req,store)=>applyBrandKit(store,id(req.params.document),pathBody(req,'document')),{body:true}));

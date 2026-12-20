@@ -27,7 +27,8 @@ displayName: Vids Studio
 description: >-
   Saved editable video briefs with native AI source operations, recorded clip preview and
   handoff to the Video editor.
-version: 1.6.13
+version: 1.6.15
+runtime: process
 lastingStorage: true
 authorization:
   version: 1

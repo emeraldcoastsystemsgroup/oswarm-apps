@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const answerIds=require('./career-apply-answers'),applySync=require('./career-apply-sync'),rules=require('./career-apply-record-rules'),meaning=require('./career-answers-meaning');
 const groups=require('./career-apply-record-groups'),settleOf=require('./career-answers-settle'),{employerKey}=require('./career-apply-for-me');
-const analysis=require('./career-answers-analysis'),bucket=require('./career-answers-bucket');
+const analysis=require('./career-answers-analysis'),bucket=require('./career-answers-bucket'),check=require('./career-answers-check');
 /** The most employers a choice keeps lists for, lists a job holds and choices a list holds. */
 const MAX_EMPLOYERS=5,MAX_LISTS=2,MAX_CHOICES=20,MAX_CHOICE=300;
 const FILE='apply-questions.json',MOST=500,MAX_BYTES=768*1024,MAX_OPTIONS=100,MAX_TEXT=500,MAX_JOBS=20;
@@ -104,35 +104,59 @@ function waiting(run){
  return found;
 }
 /**
+ * @description A question that is not plain (it may hide a check): the person's own Saved answer to the same words, as this job
+ * may carry it (the person view's saved list is forJob's), else nothing. Never one Career kept by itself, never one by meaning,
+ * bucket or rule, so an answer the person gave one job's form is never carried to a form that asked something else.
+ * @param {{text:string,options:string[]}} question @param {object} person The job's person view. @returns {{value:string,rule:string}|null}
+ */
+function ownOnly(question,person){
+ const saved=(person.saved||[]).find(item=>item.value&&!item.automatic&&settleOf.sameWords(item.text,question.text));
+ const value=!saved?'':question.options.length?meaning.optionFor(saved.value,question.options,person.job?.company||''):saved.value;
+ return value?{value,rule:'saved-answer-same-words'}:null;
+}
+/**
+ * @description A plain question's answer from Saved answers or the general answer bucket: one kept in words that fold to the
+ * same (sameWords), else the general answer bucket, else one in other words by meaning, with the code's checks. career: Career kept it.
+ * @returns {{value:string,rule:string,career?:boolean}|null}
+ */
+function savedOf(question,person,judgements,buckets){
+ const employer=person.job?.company||'',saved=(person.saved||[]).find(item=>item.value&&settleOf.sameWords(item.text,question.text));
+ if(saved){const value=question.options.length?meaning.optionFor(saved.value,question.options,employer):saved.value;if(value)return {value,rule:'saved-answer-same-words',...(saved.automatic?{career:true}:{})};}
+ if(buckets?.length){const hit=bucket.fastLookup(buckets,{text:question.text,options:question.options,ids:[question.id]},{employer});if(hit)return {value:hit.value,rule:hit.rule};}
+ const near=meaning.match({text:question.text,options:question.options},person.saved||[],{employer,judgements});
+ return near?{value:near.value,rule:near.rule,...(near.automatic?{career:true}:{})}:null;
+}
+/**
  * @description The answer one kept question takes for this approval: a saved answer in other words that fold to the same (career-
  * answers-settle sameWords), a list's answer when the question is a choice of a list kept for this employer, else the record
  * rules', else Career's kept direct reading of the record (reading, career-answers-analysis.js) unless the rules leave the
- * question to the person. A "none" choice with no list kept here is never answered alone. @returns {{value:string,rule:string}|null}
+ * question to the person. A "none" choice with no list kept here is never answered alone. career: the answer is Career's own, not
+ * the person's (a Saved answer Career kept by itself, reached in the same or other words, or Career's reading of the record).
+ * @returns {{value:string,rule:string,career?:boolean}|null}
  */
 function answerOf(question,person,judgements=new Map(),reading=null,buckets=[]){
- const employer=person.job?.company||'',saved=(person.saved||[]).find(item=>item.value&&settleOf.sameWords(item.text,question.text));
- if(saved){const value=question.options.length?meaning.optionFor(saved.value,question.options,employer):saved.value;if(value)return {value,rule:'saved-answer-same-words'};}
- if(buckets?.length){const hit=bucket.fastLookup(buckets,{text:question.text,options:question.options,ids:[question.id]},{employer});if(hit)return {value:hit.value,rule:hit.rule};}
- // In other words by meaning, with the code's checks: the person's own answer, never one they did not give.
- const near=meaning.match({text:question.text,options:question.options},person.saved||[],{employer,judgements});if(near)return {value:near.value,rule:near.rule};
+ const kind=check.classOf(question.text);if(kind==='check')return null;
+ // A question that may hide a check takes the person's own answer to its words, else only its list's answer (a list's "none"
+ // choice, which the list's other choices settle, each by the record's plain-only rules); never bucket, meaning, rules or a reading.
+ const own=kind==='plain'?savedOf(question,person,judgements,buckets):ownOnly(question,person);if(own)return own;
  const lists=question.lists?.[employerKey(person.job?.company||'')];
  if(lists?.length){
   const items=lists.flatMap((words,i)=>[...(i?[{text:'?',kind:'text'}]:[]),...words.map(text=>({text,kind:'checkbox'}))]),found=groups.answerIn(question.text,items,person);
   if(found)return {value:found.answer,rule:found.rule};
  }
- if(groups.sentinelKind(question.text))return null;
+ if(kind!=='plain'||groups.sentinelKind(question.text))return null;
  const result=rules.settle(question.text,question.options,person);
  if(rules.answered(result))return {value:Number.isInteger(result.option)?question.options[result.option]:result.answer,rule:result.rule};
  // Career's kept reading of the record: a direct answer only, never one the rules leave to the person.
  const read=result?.none||!reading?null:reading.direct({text:question.text,options:question.options},person);
- return read?{value:read.value,rule:read.rule}:null;
+ return read?{value:read.value,rule:read.rule,career:true}:null;
 }
 /**
  * @description What the record answers of the questions Career kept, for one job's approval: for each question Saved
  * answers do not answer, the answer it takes as the run takes it (an option's exact words, or the words for a box). The
  * questions that stopped this very job come first, so the packet's room for answers holds them. An option answer needs the
  * options its card listed. @param {string} dir @param {object} person The person view (its postingId is the job).
- * @param {Set<string>} answeredIds The question ids Saved answers already answer. @returns {object[]} [{id, text, value, rule}]
+ * @param {Set<string>} answeredIds The question ids Saved answers already answer. @returns {object[]} [{id, text, value, rule, career?}]
  */
 function answersFor(dir,person,answeredIds){
  const all=read(dir).questions,job=person?.postingId,mine=all.filter(question=>Number.isSafeInteger(job)&&question.jobs.includes(job)),out=[],judgements=meaning.judged(dir);
@@ -140,7 +164,7 @@ function answersFor(dir,person,answeredIds){
  for(const question of [...mine,...all.filter(question=>!mine.includes(question))]){
   if(answeredIds.has(question.id))continue;
   const found=answerOf(question,person,judgements,reading,buckets);if(!found||!clean(found.value,2000))continue;
-  out.push({id:question.id,text:question.text,value:String(found.value).trim().slice(0,2000),rule:found.rule});
+  out.push({id:question.id,text:question.text,value:String(found.value).trim().slice(0,2000),rule:found.rule,...(found.career?{career:true}:{})});
  }
  return out.slice(0,200);
 }
@@ -160,7 +184,8 @@ function cardAnswers(dir,run,cards,person){
  for(const card of own){
   const listed=lists.get(rules.norm(card.question));
   if(listed){out.push({card:card.id,answer:listed.answer,rule:listed.rule});continue;}
-  if(groups.sentinelKind(card.question))continue;
+  // The record's rules settle a plain question only: a card that may hide a check stays the person's.
+  if(groups.sentinelKind(card.question)||check.classOf(card.question)!=='plain')continue;
   const options=(Array.isArray(card.options)?card.options:[]).map(option=>clean(option,300)).filter(Boolean),result=rules.settle(card.question,options,person);
   if(!rules.answered(result))continue;
   out.push(Number.isInteger(result.option)?{card:card.id,option:result.option,rule:result.rule}:{card:card.id,answer:result.answer,rule:result.rule});

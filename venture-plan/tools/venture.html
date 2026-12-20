@@ -466,6 +466,15 @@ function ventureDisplayStage(venture) {
   .qi-meta { font-size: 11.5px; color: var(--vp-faint); overflow-wrap: anywhere; }
   .qi-item input[type="file"] { max-width: 100%; }
   #inboxPasteText { width: 100%; min-height: 82px; box-sizing: border-box; font-family: var(--vp-mono, monospace); font-size: 12.5px; }
+  .asm-filter-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .asm-filter-bar input[type=search] { flex: 2 1 180px; min-width: 0; }
+  .asm-filter-bar select { flex: 1 1 140px; min-width: 0; }
+  .asm-filter-count { font-size: 12px; color: var(--vp-muted); margin-bottom: 8px; }
+  .asm-summary-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .asm-chip { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--vp-line2); font-size: 12px; color: var(--vp-ink); font-variant-numeric: tabular-nums; }
+  .vp-skip-link { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+  .vp-skip-link:focus-visible { position: fixed; left: 12px; top: 12px; width: auto; height: auto; margin: 0; padding: 10px 14px; overflow: visible; clip-path: none; z-index: 999; background: var(--vp-accent); color: #fff; border-radius: 8px; font-weight: 700; text-decoration: none; }
+  :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--vp-accent); outline-offset: 2px; }
 
   @media (max-width: 940px) {
     .shell { padding: 8px 10px 10px; }
@@ -478,6 +487,9 @@ function ventureDisplayStage(venture) {
   }
   @media (max-width: 640px) {
     body.has-venture { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
+    button:not(.link):not(.figref):not(.tile), .btn { min-height: 44px; }
+    input[type=text], input[type=number], input[type=date], input[type=url], select { min-height: 44px; font-size: 16px; }
+    input[type=search] { min-height: 44px; font-size: 16px; }
     .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 85; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
             gap: 2px; margin: 0; padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
             background: linear-gradient(var(--vp-panel), var(--vp-panel)), var(--vp-bg);
@@ -497,9 +509,10 @@ function ventureDisplayStage(venture) {
 <script src="/api/artifacts/send-to.js" defer></script>
 </head>
 <body>
+<a class="vp-skip-link" href="#vp-main">Skip to Venture Plan workspace</a>
 <div class="shell">
 
-  <main>
+  <main id="vp-main" tabindex="-1">
     <div class="card tight" id="newCard" hidden>
       <h2>Start from a plain idea</h2>
       <label class="f"><span>The idea, in your own words</span>
@@ -647,6 +660,7 @@ function ventureDisplayStage(venture) {
   var S = {
     ventures: [], ventureId: null, venture: null,
     model: null, assumptions: [], summary: null,
+    asmFilter: { q: '', confidence: 'all', domain: 'all', sort: 'weakest_first' },
     fxAssumptions: [], fxInspected: null, fxFeedback: null, fxSubmitting: false,
     quotes: [], vendors: [], bomLines: [], quoteFeedback: null, quoteSubmitting: false,
     quoteDraft: null,
@@ -959,6 +973,7 @@ function ventureDisplayStage(venture) {
       S.compareData = null; S.compareError = ''; S.compareLoading = false;
       S.assumptions = ((res[1] && res[1].assumptions) || []).map(normAssumption);
       S.summary = (res[1] && res[1].summary) || null;
+      S.asmFilter = { q: '', confidence: 'all', domain: 'all', sort: 'weakest_first' };
       S.model = normModel(res[2] && (res[2].model !== undefined ? res[2].model : res[2])) ||
                 normModel(detail.latestModel);
       S.documents = (res[3] && res[3].documents) || [];
@@ -1028,6 +1043,7 @@ function ventureDisplayStage(venture) {
     var btn = $('deleteYes'); btn.disabled = true;
     api('DELETE', '/ventures/' + encodeURIComponent(S.ventureId)).then(function () {
       S.ventureId = null; S.model = null; S.doc = null; S.tornado = null; S.assumptions = [];
+      S.asmFilter = { q: '', confidence: 'all', domain: 'all', sort: 'weakest_first' };
       S.fxAssumptions = []; S.fxInspected = null; S.fxFeedback = null; S.fxSubmitting = false;
       S.quotes = []; S.vendors = []; S.bomLines = []; S.quoteFeedback = null; S.quoteSubmitting = false; S.quoteDraft = null;
       S.quoteInbox = []; S.inboxFeedback = null; S.inboxSubmitting = false; S.inboxBusyId = null;
@@ -1621,6 +1637,159 @@ function ventureDisplayStage(venture) {
 
   /* ═══ view: assumptions ══════════════════════════════════════════════ */
 
+  function assumptionExportHref(kind) {
+    var qs = new URLSearchParams();
+    var f = S.asmFilter || { q: '', confidence: 'all', domain: 'all', sort: 'weakest_first' };
+    if (f.confidence && f.confidence !== 'all') qs.set('confidence', f.confidence);
+    if (f.domain && f.domain !== 'all') qs.set('domain', f.domain);
+    if (f.sort && f.sort !== 'weakest_first') qs.set('sort', f.sort);
+    if (f.q) qs.set('q', f.q);
+    var tail = qs.toString();
+    return API + '/ventures/' + encodeURIComponent(S.ventureId || '') + '/assumptions/export.' + kind + (tail ? '?' + tail : '');
+  }
+
+  function filteredAssumptions() {
+    var f = S.asmFilter || { q: '', confidence: 'all', domain: 'all', sort: 'weakest_first' };
+    var needle = (f.q || '').toLowerCase();
+    return S.assumptions.filter(function (a) {
+      if (f.confidence === 'needs-quote') {
+        if (a.confidence !== 'estimated' && a.confidence !== 'guessed') return false;
+      } else if (f.confidence && f.confidence !== 'all') {
+        if (a.confidence !== f.confidence) return false;
+      }
+      if (f.domain && f.domain !== 'all' && String(a.domain || '').toLowerCase() !== f.domain) return false;
+      if (!needle) return true;
+      var hay = [a.key, a.label, a.domain, a.sourceDetail, a.sourceKind].filter(Boolean).join(' ').toLowerCase();
+      return hay.indexOf(needle) >= 0;
+    });
+  }
+
+  function renderAssumptionSummaryChips(list) {
+    var chipsHost = $('asmSummaryChips');
+    if (!chipsHost) return;
+    chipsHost.textContent = '';
+    var needsQuote = 0, solid = 0, domains = {};
+    list.forEach(function (a) {
+      if (a.confidence === 'estimated' || a.confidence === 'guessed') needsQuote += 1;
+      if (a.confidence === 'quoted' || a.confidence === 'observed') solid += 1;
+      if (a.domain) domains[String(a.domain).toLowerCase()] = true;
+    });
+    [
+      list.length + '/' + S.assumptions.length + ' shown',
+      needsQuote + ' needs quote',
+      solid + ' quoted/observed',
+      Object.keys(domains).length + ' domains',
+    ].forEach(function (text) {
+      chipsHost.appendChild(domEl('span', 'asm-chip', text));
+    });
+  }
+
+  function syncAssumptionGroups() {
+    var host = $('asmGroupsHost');
+    var countEl = $('asmFilterCount');
+    var csvLink = $('asmExportCsv');
+    var jsonLink = $('asmExportJson');
+    var clearBtn = $('asmClearBtn');
+    if (!host) return;
+    var list = filteredAssumptions();
+    renderAssumptionSummaryChips(list);
+    if (clearBtn) {
+      var f = S.asmFilter || {};
+      clearBtn.disabled = !(f.q || (f.confidence && f.confidence !== 'all') || (f.domain && f.domain !== 'all') || (f.sort && f.sort !== 'weakest_first'));
+    }
+    if (csvLink) {
+      var csvHref = assumptionExportHref('csv');
+      csvLink.setAttribute('href', csvHref);
+      csvLink.setAttribute('data-artifact-source', csvHref);
+    }
+    if (jsonLink) {
+      var jsonHref = assumptionExportHref('json');
+      jsonLink.setAttribute('href', jsonHref);
+      jsonLink.setAttribute('data-artifact-source', jsonHref);
+    }
+    if (countEl) {
+      countEl.textContent = list.length === S.assumptions.length
+        ? (S.assumptions.length + ' assumption' + (S.assumptions.length === 1 ? '' : 's'))
+        : ('Showing ' + list.length + ' of ' + S.assumptions.length + ' assumptions');
+    }
+    if (!list.length) {
+      host.textContent = '';
+      host.appendChild(domEl('p', 'muted small', 'No assumptions match the active filter.'));
+      return;
+    }
+    host.innerHTML = assumptionGroupsHtml(list);
+  }
+
+  function buildAssumptionSelect(id, label, pairs, current, onChange) {
+    var sel = domEl('select');
+    sel.id = id;
+    sel.setAttribute('aria-label', label);
+    pairs.forEach(function (pair) {
+      var opt = domEl('option', '', pair[1]);
+      opt.value = pair[0];
+      sel.appendChild(opt);
+    });
+    sel.value = current;
+    sel.addEventListener('change', function () { onChange(sel.value); syncAssumptionGroups(); });
+    return sel;
+  }
+
+  function buildAssumptionFilterBar() {
+    var bar = domEl('div', 'asm-filter-bar');
+    bar.id = 'asmFilterBar';
+    var search = domEl('input');
+    search.type = 'search';
+    search.id = 'asmSearch';
+    search.placeholder = 'Search key, label, or source…';
+    search.setAttribute('aria-label', 'Search assumptions');
+    search.value = S.asmFilter.q || '';
+    search.addEventListener('input', function () { S.asmFilter.q = search.value.trim(); syncAssumptionGroups(); });
+    search.addEventListener('keydown', function (e) { if (e.key === 'Escape' && search.value) { search.value = ''; S.asmFilter.q = ''; syncAssumptionGroups(); } });
+    bar.appendChild(search);
+
+    var confSel = buildAssumptionSelect('asmConfFilter', 'Filter assumptions by confidence', [
+      ['all', 'All confidences'], ['needs-quote', 'Needs quote (estimated/guessed)'],
+      ['quoted', 'Quoted'], ['observed', 'Observed'], ['benchmarked', 'Benchmarked'], ['estimated', 'Estimated'], ['guessed', 'Guessed'],
+    ], S.asmFilter.confidence || 'all', function (v) { S.asmFilter.confidence = v || 'all'; });
+    bar.appendChild(confSel);
+
+    var domainSet = {};
+    S.assumptions.forEach(function (a) { var d = String(a.domain || '').toLowerCase(); if (d) domainSet[d] = true; });
+    if (S.asmFilter.domain !== 'all' && !domainSet[S.asmFilter.domain]) S.asmFilter.domain = 'all';
+    var domPairs = [['all', 'All domains']].concat(Object.keys(domainSet).sort().map(function (d) { return [d, d]; }));
+    var domSel = buildAssumptionSelect('asmDomainFilter', 'Filter assumptions by domain', domPairs, S.asmFilter.domain || 'all', function (v) { S.asmFilter.domain = v || 'all'; });
+    bar.appendChild(domSel);
+
+    var sortSel = buildAssumptionSelect('asmSortFilter', 'Sort assumptions', [
+      ['weakest_first', 'Weakest first'], ['key_asc', 'Key A–Z'], ['domain_asc', 'Domain A–Z'], ['newest_desc', 'Newest first'],
+    ], S.asmFilter.sort || 'weakest_first', function (v) { S.asmFilter.sort = v || 'weakest_first'; });
+    bar.appendChild(sortSel);
+
+    var clearBtn = domEl('button', 'btn subtle', 'Clear');
+    clearBtn.type = 'button';
+    clearBtn.id = 'asmClearBtn';
+    clearBtn.addEventListener('click', function () {
+      S.asmFilter = { q: '', confidence: 'all', domain: 'all', sort: 'weakest_first' };
+      search.value = ''; confSel.value = 'all'; domSel.value = 'all'; sortSel.value = 'weakest_first';
+      syncAssumptionGroups();
+    });
+    bar.appendChild(clearBtn);
+
+    [['csv', 'asmExportCsv', 'CSV', 'text/csv', 'assumptions.csv'],
+     ['json', 'asmExportJson', 'JSON', 'application/json', 'assumptions.json']].forEach(function (cfg) {
+      var link = domEl('a', 'btn subtle', cfg[2]);
+      link.id = cfg[1];
+      var href = assumptionExportHref(cfg[0]);
+      link.setAttribute('href', href);
+      link.setAttribute('data-artifact-source', href);
+      link.setAttribute('data-artifact-type', cfg[3]);
+      link.setAttribute('data-artifact-name', cfg[4]);
+      link.setAttribute('data-artifact-ui', 'context');
+      bar.appendChild(link);
+    });
+    return bar;
+  }
+
   function renderAssumptions() {
     if (S.view !== 'assumptions') return;
     var el = $('view-assumptions');
@@ -1634,11 +1803,28 @@ function ventureDisplayStage(venture) {
         'carrying a source and a confidence — that is the rule that stops a plan being fluent nonsense. ' +
         '<b>Run the analysts</b> to have the bots draft them, then replace the ones that matter with real quotes.</p></div>';
     } else {
-      ledgerHost.innerHTML = ledgerSummaryHtml() + '<div class="card">' + assumptionGroupsHtml() +
-        '<div class="footnote">Editing writes a NEW revision and supersedes the old one — a quote never erases the guess it ' +
-        'replaced, so the evidence that a number used to be invented survives.</div></div>';
+      ledgerHost.innerHTML = ledgerSummaryHtml();
+      var card = domEl('div', 'card');
+      card.id = 'asmLedgerCard';
+      card.appendChild(buildAssumptionFilterBar());
+      var chipsEl = domEl('div', 'asm-summary-chips');
+      chipsEl.id = 'asmSummaryChips';
+      chipsEl.setAttribute('aria-label', 'Assumption register metrics');
+      card.appendChild(chipsEl);
+      var countEl = domEl('div', 'asm-filter-count');
+      countEl.id = 'asmFilterCount';
+      countEl.setAttribute('role', 'status');
+      card.appendChild(countEl);
+      var groupsHost = domEl('div');
+      groupsHost.id = 'asmGroupsHost';
+      card.appendChild(groupsHost);
+      var foot = domEl('div', 'footnote',
+        'Editing writes a NEW revision and supersedes the old one — a quote never erases the guess it replaced, so the evidence that a number used to be invented survives.');
+      card.appendChild(foot);
+      ledgerHost.appendChild(card);
     }
     el.appendChild(ledgerHost);
+    if (S.assumptions.length) syncAssumptionGroups();
     el.appendChild(buildQuoteInboxSection());
     el.appendChild(buildQuotesSection());
     el.appendChild(buildFxEvidenceSection());
@@ -1674,16 +1860,21 @@ function ventureDisplayStage(venture) {
       '</div></div>';
   }
 
-  /** Weakest-confidence-first inside each group, and groups holding a guess open by default. */
-  function assumptionGroupsHtml() {
+  /** Weakest-confidence-first (or active #asmSortFilter) inside each group, and groups holding a guess open by default. */
+  function assumptionGroupsHtml(sourceList) {
     var groups = {};
-    S.assumptions.forEach(function (a) { (groups[a.domain] = groups[a.domain] || []).push(a); });
+    var rows = Array.isArray(sourceList) ? sourceList : S.assumptions;
+    rows.forEach(function (a) { (groups[a.domain] = groups[a.domain] || []).push(a); });
+    var sortMode = (S.asmFilter && S.asmFilter.sort) || 'weakest_first';
+    var filtering = Boolean(S.asmFilter && (S.asmFilter.q || S.asmFilter.confidence !== 'all' || S.asmFilter.domain !== 'all' || sortMode !== 'weakest_first'));
     return Object.keys(groups).sort().map(function (g) {
       var list = groups[g].slice().sort(function (a, b) {
+        if (sortMode === 'key_asc') return (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+        if (sortMode === 'newest_desc') return String(b.createdAt || '').localeCompare(String(a.createdAt || '')) || (a.key < b.key ? -1 : 1);
         return CONFIDENCE.indexOf(b.confidence) - CONFIDENCE.indexOf(a.confidence) || (a.key < b.key ? -1 : 1);
       });
       var weak = list.filter(function (a) { return a.confidence === 'estimated' || a.confidence === 'guessed'; }).length;
-      return '<details class="agroup" ' + (weak ? 'open' : '') + '><summary>' +
+      return '<details class="agroup" ' + ((weak || filtering) ? 'open' : '') + '><summary>' +
         '<i class="codicon codicon-folder"></i>' + esc(g) +
         '<span class="g">' + list.length + ' assumption' + (list.length === 1 ? '' : 's') +
         (weak ? ' · ' + weak + ' still a guess' : '') + '</span></summary>' +
@@ -3447,7 +3638,16 @@ function ventureDisplayStage(venture) {
              ' data-artifact-name="' + esc(f) + '" data-artifact-ui="context">' +
              '<i class="codicon codicon-desktop-download"></i>' + esc(f) + '</a>';
     }).join('');
-    return '<div class="card"><h2>Export</h2><div class="row">' + links + '</div>' +
+    var regLinks = [
+      ['assumptions.csv', API + '/ventures/' + encodeURIComponent(S.ventureId) + '/assumptions/export.csv', 'text/csv'],
+      ['assumptions.json', API + '/ventures/' + encodeURIComponent(S.ventureId) + '/assumptions/export.json', 'application/json'],
+    ].map(function (r) {
+      return '<a class="btn subtle" href="' + r[1] + '"' +
+             ' data-artifact-source="' + r[1] + '" data-artifact-type="' + r[2] + '"' +
+             ' data-artifact-name="' + esc(r[0]) + '" data-artifact-ui="context">' +
+             '<i class="codicon codicon-desktop-download"></i>' + esc(r[0]) + '</a>';
+    }).join('');
+    return '<div class="card"><h2>Export</h2><div class="row">' + links + regLinks + '</div>' +
       '<div class="footnote">Exports render from the stored model snapshot. Without one the server answers 409 rather than ' +
       'producing a document from unresolved inputs. There is no PDF renderer in this platform — the print view is the ' +
       'path to a PDF, through your browser.</div></div>';

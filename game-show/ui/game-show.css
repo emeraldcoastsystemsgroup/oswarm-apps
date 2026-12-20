@@ -46,6 +46,10 @@ body {
   overflow-x: hidden; overflow-y: auto;
 }
 #gs-root { min-height: 100vh; display: flex; flex-direction: column; }
+.gs-skip-link { position: fixed; left: -9999px; top: 8px; z-index: 2000; min-height: 44px; display: inline-flex; align-items: center;
+  padding: 8px 14px; border-radius: 10px; background: var(--gs-blue); color: var(--text-on-accent, #fff); font-weight: 700; text-decoration: none; }
+.gs-skip-link:focus { left: 8px; }
+:is(button, a, input, select, textarea):focus-visible { outline: 2px solid var(--gs-cyan); outline-offset: 2px; }
 
 /* Stage lights sweeping the top of the broadcast */
 .gs-lights { position: fixed; inset: 0 0 auto 0; height: 40vh; pointer-events: none; opacity: .5;
@@ -411,6 +415,17 @@ body[data-gs-view="audience"] #gs-root { padding-bottom: 76px; }   /* reactions 
 .gp-recent-card { display: flex; flex-direction: column; gap: 4px; align-items: center; text-align: center; padding: 12px; border-radius: 14px;
   border: 1px solid var(--gs-line); background: var(--gs-surface-2); }
 .gp-recent-card .gp-poster-art { font-size: 32px; }
+/* Hall of Fame filter & native export bar */
+.gs-fame-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+.gs-fame-chip { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 12px;
+  border-radius: 999px; border: 1px solid var(--gs-line); background: var(--gs-surface-2); color: var(--gs-ink);
+  font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.gs-fame-chip[aria-pressed="true"] { background: var(--gs-blue); border-color: var(--gs-blue); color: var(--text-on-accent, #fff); }
+.gs-fame-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 6px; }
+.gs-fame-ctrl { flex: 1 1 150px; min-width: 0; min-height: 44px; }
+.gs-fame-export { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; text-decoration: none; white-space: nowrap; }
+.gs-fame-summary { font-size: 13px; margin-bottom: 4px; }
+.gs-fame-summary:empty { display: none; }
 @media (max-width: 700px) {
   #gs-sheets .gs-sheet { left: 0; right: 0; top: auto; bottom: 0; transform: none; width: auto; max-height: 85vh; border-radius: 20px 20px 0 0; }
   #gs-sheets .gs-sheet.full { top: 8px; max-height: none; }

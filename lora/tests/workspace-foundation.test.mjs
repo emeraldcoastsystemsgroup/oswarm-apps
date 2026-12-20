@@ -3,8 +3,8 @@ const root=fileURLToPath(new URL('../',import.meta.url)),core=process.env.OSHAL_
 const requireCore=createRequire(resolve(core,'package.json')),express=requireCore('express'),{chromium}=requireCore('playwright');let browser;
 const PNG_2X2=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR42mNk+M9QzwAEjDAGACCKAoFF72hGAAAAAElFTkSuQmCC','base64');
 before(async()=>{browser=await chromium.launch({headless:true});});after(async()=>{await browser?.close();});
-async function fixture(t,width=1280,metadata=true,worker=null,scorecard=null){
- const app=express(),writes=[],uploads=[],dataset=[],character={subject:'test-character',display_name:'Test character',trigger_word:'testcharacter',hero_image:'hero.png',ident_prompt:'A blue test character',storage_key:'owned-test'};
+async function fixture(t,width=1280,metadata=true,worker=null,scorecard=null,name='Test character'){
+ const app=express(),writes=[],uploads=[],dataset=[],character={subject:'test-character',display_name:name,trigger_word:'testcharacter',hero_image:'hero.png',ident_prompt:'A blue test character',storage_key:'owned-test'};
  app.use(express.json({limit:'8mb'}));
  scorecard?.install(app);
  app.get('/api/lora/ui',(_req,res)=>res.sendFile(resolve(root,'tools/lora.html')));
@@ -48,6 +48,14 @@ test('the studio opens ready on New character step 1 with no duplicate form and 
  assert.equal(await page.locator('.ef-concierge').count(),1,'LoRA Studio carries its own concierge');assert.equal(await page.locator('.ef-concierge').isVisible(),false,'the concierge starts closed so New character keeps the work area');
  assert.equal(await page.locator('[data-step="identity"]').getAttribute('aria-current'),'step');for(const step of ['dataset','train','scorecards'])assert.equal(await page.locator('[data-step="'+step+'"]').isDisabled(),true,step+' waits for a character');
  assert.equal(await page.getByText('Select a character',{exact:false}).isVisible(),false);assert.equal(await page.locator('#characterForm label').filter({hasText:/on the worker|UTF-8|GPU worker/}).count(),0,'no worker jargon or byte limits in the labels');assert.deepEqual(errors,[]);
+});
+test('1.10.16 desktop skin: a long character name stays on one 12px line, its state badge is whole and + New character is one 24px line',async t=>{
+ const{page,errors}=await fixture(t,1440,true,null,null,'Cyclops the long-named test character (oshbrainrot)');await page.locator('[data-char-index]').first().waitFor();
+ const got=await page.evaluate(()=>{const r=s=>document.querySelector(s).getBoundingClientRect(),card=r('#chars [data-char-index]'),badge=r('#chars [data-char-state]'),name=r('#chars .nm');
+  return{cardRight:Math.round(card.right),badgeRight:Math.round(badge.right),nameH:Math.round(name.height),nameFont:getComputedStyle(document.querySelector('#chars .nm')).fontSize,addH:Math.round(r('#newCharacterBtn').height),addRight:Math.round(r('#newCharacterBtn').right),listRight:Math.round(r('.ef-navigation').right),listW:Math.round(r('.ef-navigation').width)};});
+ assert.ok(got.badgeRight<=got.cardRight,'the state badge is whole inside its card '+JSON.stringify(got));
+ assert.ok(got.nameFont==='12px'&&got.nameH<24,'the name is one 12px line '+JSON.stringify(got));
+ assert.equal(got.addH,24,'+ New character is one 24px line');assert.ok(got.listRight-got.addRight>=8,'+ New character stays inside the list\'s padding '+JSON.stringify(got));assert.ok(got.listW>=240,'the character list is at least 240px '+JSON.stringify(got));assert.deepEqual(errors,[]);
 });
 test('a phone opens on the character list with one New character, and a tap opens the character',async t=>{
  const{page,writes,errors}=await fixture(t,412);const row=page.locator('[data-home-index]').filter({hasText:'Test character'});await row.waitFor();

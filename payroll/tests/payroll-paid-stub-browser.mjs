@@ -9,7 +9,7 @@ const {origin, token, version} = JSON.parse(await readFile(journal, 'utf8'));
 assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
 const port = Number(new URL(origin).port);
 assert.ok(port >= 32768 && ![38788, 38798].includes(port), 'Use a disposable Native listener');
-assert.equal(version, '2.4.3');
+assert.equal(version, '2.4.22');
 const ready = await fetch(origin + '/readyz', {redirect: 'error'});
 assert.ok(ready.ok);
 assert.equal((await ready.json()).schedulerEnabled, false);

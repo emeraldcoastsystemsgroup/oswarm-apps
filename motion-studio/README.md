@@ -1,5 +1,7 @@
 # Motion Studio
 
+0.4.23 delivers two tool-parity milestones (`CREATE-TOOL-MOTION-STUDIO-06` and `-07`): dedicated labelled on-screen controls (`tools/layer-controls.mjs`) for **Null object** layers (`+ Add` menu and `#add`), **Blend modes** (all 38 EffectCraft blend modes in Properties and `#layerSettings`), **Track mattes** (layer selector + Alpha/Alpha Inverted/Luma/Luma Inverted kind), **Text animation presets** (all 8 presets in `#textPanel`), **Layer styles** (all 9 styles with add, enable/disable toggle, remove, and remove all in `#layerStylesPanel`), and **Markers** (composition & layer markers with jump-to-time and clear in `#markersPanel` and More → Markers…), plus real-route verification of typed generic command form parameters (`command-params.mjs`) for `shape.newPath`, `puppet.addPin`, `roto.stroke` and `layer.style.dropShadow`. Proven by `tests/named-controls-and-form-types.test.mjs` (Test Lab case `named-controls-and-form-types`) at `1440x900` and `412x915` with touch.
+
 0.4.4 delivers four tool-parity capabilities (`CREATE-TOOL-MOTION-STUDIO-01`, `-04`, `-05`, `-09`): the read-only `motion-preview` concierge tool (`GET /api/motion-studio/projects/:id/revisions/:revision/preview-frame/:timeTicks/:compId/:maxSide`) returning a bounded revision-pinned PNG frame under 60 KiB with persona visual-verification guidance, interactive on-canvas drag/scale/rotate overlay handles (mouse and touch), draggable timeline layer bars (with trim grips) and keyframe diamonds (mouse and touch), and an on-screen Revision History sheet with non-destructive Restore synchronized with project-scoped Undo and Redo. Proven by `tests/tool-parity.test.mjs` (Test Lab case `tool-parity`) at `1440x900` and `412x915` with touch.
 
 0.4.3 closes Motion Studio's phone Concierge sheet when the one Jarvis chat window's own Close button is pressed (`editor-concierge:hide`), both standalone and as Create's Motion Studio screen (`create-motion-studio`), so the editor takes the next tap instead of leaving the modal sheet open over the workbench. Proven at 412x915 with touch and at 1440x900 by `tests/motion-one-chat-window.test.mjs` (Test Lab case `one-chat-window`).
@@ -1794,3 +1796,14 @@ Run with `OSHAL_TEST_POSTGRES` pointing only at shared disposable PostgreSQL3568
 `MOTION_ENGINE_BINARY` naming the reviewed built compositor, `MOTION_RASTER_DEPS`
 naming the pinned Sharp dependency root, and `OSHAL_PLATFORM_ROOT` naming the kernel
 platform source. The fixture never uses live application data.
+
+## 0.4.24 Saved Compositions Catalog & Exports
+
+- Added owner-scoped `GET`/`HEAD /catalog/summary`, `GET`/`HEAD /catalog/export.csv` (`motion-studio-compositions.csv`, formula-safe RFC 4180), and `GET`/`HEAD /catalog/export.json` (`motion-studio-compositions.json`, credential-free) bound exclusively to existing `project.view` + `project.read` permissions with `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`.
+- Added collapsible **Saved compositions & exports** panel (`#catalogPanel` via `tools/catalog-tools.mjs`) with live title/ID search, sort selector, revision summary, native CSV/JSON attachment links, keyboard skip-to-canvas link (`#skipCanvas`), global `[hidden]` safety, and `:focus-visible` outlines.
+- Registered `tests/catalog-export.test.mjs` and `tests/catalog-export-browser.test.mjs` (`1440x900` & `412x915`) in `tests/test-lab.yaml`.
+
+## 0.4.25 Markdown Brief Export, Strict Caller-Override Guards & Quick Sort Chips
+
+- Added owner-scoped `GET`/`HEAD /catalog/export.md` (`motion-studio-compositions.md`, `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `Content-Disposition: attachment`) explicitly bound under existing `project.view` + `project.read` in `authorization.yaml` (`77/256` bindings), 7-header caller-override refusal (`400 motion_caller_override_refused`), and token/secret scrubbing across all catalog responses.
+- Added pure-DOM quick sort chips (`#catalogSortChips`, `>= 44px`, synced bi-directionally with `#catalogSort`) and native **Brief (.md)** (`#exportCatalogMd`) attachment link inside `#catalogPanel`. Proven by `tests/catalog-brief-browser.test.mjs` (`1440x900` & `412x915`).

@@ -5,7 +5,7 @@ description: >-
   intake, per-channel consent (explicit opt-in, default OFF), UTM-tagged links, a deterministic
   metrics scorecard, experiment registry, budget proposals a human approves, and weekly review
   tickets worked by inline concierge bots only after human approval.
-version: 0.6.11
+version: 0.6.18
 status: active
 suite: ai-productivity
 rating:
@@ -284,6 +284,10 @@ migrations:
   - migrations/009-marketing-finance-link.sql
   - migrations/010-marketing-attribution.sql
   - migrations/011-marketing-sms-consent.sql
+  - migrations/012-marketing-actuals.sql
+  - migrations/013-marketing-sms-inbound.sql
+  - migrations/014-marketing-email-events.sql
+  - migrations/015-marketing-ads-proposals.sql
 
 integrations:
   accepts:

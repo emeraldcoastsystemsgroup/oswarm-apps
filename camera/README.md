@@ -1,5 +1,7 @@
 # Camera Ops (camera) — OSHAL app package
 
+1.3.1 adds an honest operator fleet health summary endpoint (`GET /api/camera/fleet/summary`), structured command audit JSON attachment export (`GET`/`HEAD /api/camera/audit/export.json`) with `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`, a zero-`innerHTML` Fleet Health summary strip on the Cameras screen, and live search filtering on Command history. Verified at `1440x900` and `412x915` by `tests/camera-fleet-summary-audit-json.test.cjs`.
+
 1.2.1 clarifies in the manifest and operator persona that Camera Ops drives GoPro action cameras and Wi-Fi/USB field camera nodes and does not read SmartThings devices, smart-home cameras, or refrigerator/appliance interior cameras (which belong to Smart Home).
 
 1.1.2 adds the company audience view beside the family one (ADR-164 D6): Studio, Orbit and Commons (the Business shells) open this package's first surface with `?audience=company`, and the shared kit paints the same account-scoped card in the company grammar; the reads and the model are unchanged. Proven by `tests/audience-view.test.cjs` (Test Lab case `audience-view`) and the store's `scripts/audience-views.browser.cjs` over `tests/audience-view.fixture.cjs`, which expects the same card under both audiences.
@@ -72,6 +74,12 @@ Tests: `node --test tests/audience-view.test.cjs` (static contract plus behaviou
 and both page scripts against stubs); `tests/audience-view.fixture.cjs` for the store's
 `scripts/audience-views.browser.cjs` (headless Chromium over the real page and kit). The Test Lab case `audience-view`
 is registered in `tests/test-lab.yaml`.
+
+## Operator command audit log & filtered captures exports (1.3.0)
+
+- **Remote captures filter & native exports:** Filter captures on the Cameras screen by kind or file name (`#capFilter`, `#capKindFilter` via `tools/camera-ops-tools.js`, served at `GET /api/camera/ops-tools.js`) and export matching captures via read-only native attachments `GET /api/camera/captures/export.csv` (formula-safe RFC 4180) and `GET /api/camera/captures/export.json` (allowlisted metadata without untrusted thumbnail URLs).
+- **Per-operator command audit history:** Query your own recorded commands via `GET /api/camera/audit` and export them via `GET /api/camera/audit/export.csv` (strictly scoped by `user_sub`, rejecting spoofed caller-override headers and unknown query keys, with zero raw `user_sub` or secrets in output).
+- **Guard:** `tests/camera-audit-export-browser.test.cjs` (unit, compiled-route, and headless Chromium at `1440x900` and `412x915`, registered as `camera-audit-and-exports` in `tests/test-lab.yaml`).
 
 <!-- oshal-rating:start -->
 ## Models and requirements

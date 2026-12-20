@@ -47,6 +47,7 @@
   h2 { font-size: 16px; line-height: 1.35; margin: 0 0 8px; }
   .sub { color: var(--dim); font-size: 14px; margin: 0 0 10px; max-width: 70ch; }
   .grid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+  .grid > div { min-width: 0; }
   .col-editor { order: -1; }
   @media (min-width: 960px) {
     .grid { grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); }
@@ -72,10 +73,16 @@
     font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap;
     transition: background-color 150ms ease, border-color 150ms ease;
   }
-  button.ghost {
+  button.ghost, a.link-btn {
     background: var(--bg-secondary, var(--bg)); color: var(--text);
     border: 1px solid var(--edge); font-weight: 600;
   }
+  a.link-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-height: 44px; min-width: 44px; border-radius: 10px; padding: 10px 14px;
+    font: inherit; font-size: 14px; text-decoration: none; white-space: nowrap;
+  }
+  a.link-btn:hover { border-color: var(--blue); }
   button:disabled {
     opacity: 1; background: var(--bg-secondary, var(--bg));
     color: color-mix(in srgb, var(--text) 52%, var(--bg));
@@ -85,6 +92,29 @@
     #run:disabled, #verdict:disabled, #del:disabled { display: none; }
   }
   :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .skip-link {
+    position: fixed; inset-block-start: -100px; inset-inline-start: 12px; z-index: 60;
+    min-height: 44px; padding: 10px 14px; border-radius: 10px; background: var(--blue);
+    color: var(--ds-on-accent, #ffffff); font-weight: 700; text-decoration: none;
+    display: inline-flex; align-items: center;
+  }
+  .skip-link:focus, .skip-link:focus-visible { inset-block-start: 12px; }
+  .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  button.chip {
+    min-height: 44px; padding: 8px 12px; border-radius: 999px; font-size: 13px;
+    background: var(--bg-secondary, var(--bg)); color: var(--text); border: 1px solid var(--edge);
+  }
+  button.chip[aria-pressed="true"] {
+    background: var(--blue); border-color: var(--blue); color: var(--ds-on-accent, #ffffff);
+  }
+  .empty-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 10px 12px; margin-top: 8px; border-radius: 10px;
+    border: 1px dashed var(--edge); background: var(--bg);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  }
   .scroll { overflow-x: auto; }
   table { border-collapse: collapse; width: 100%; font-size: 14px; min-width: 46rem; }
   th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
@@ -106,7 +136,7 @@
   .lane { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-bottom: 1px solid var(--border); }
   .lane:last-child { border-bottom: 0; }
   .lane code { font-size: 12px; color: var(--dim); overflow-wrap: anywhere; }
-  .jobs button.ghost { width: 100%; text-align: left; margin-bottom: 6px; }
+  .jobs button.ghost { width: 100%; text-align: left; margin-bottom: 6px; white-space: normal; overflow-wrap: anywhere; }
   .jobs button.ghost.sel { border-color: var(--blue); background: color-mix(in srgb, var(--blue) 12%, var(--bg)); }
   .msg { font-size: 14px; margin-top: 8px; }
   .msg.err { color: var(--red); }
@@ -124,9 +154,11 @@
 </style>
 </head>
 <body>
+<a class="skip-link" id="skipBakeOff" href="#main-content">Skip to main content</a>
 <h1>AI Bake-Off</h1>
 <p class="sub">Race one job across your lanes to find the lowest-cost match.</p>
 
+<main id="main-content" tabindex="-1">
 <div class="grid" data-ds-work>
   <div>
     <div class="card">
@@ -139,8 +171,20 @@
 
     <div class="card" style="margin-top:14px">
       <h2>Jobs</h2>
+      <p class="sub" id="jobsSummary" style="margin:0 0 8px"></p>
+      <div class="chip-row" id="jobScopeChips" role="group" aria-label="Filter saved jobs by lane scope"></div>
+      <input id="jobFilter" type="search" placeholder="Filter saved jobs…" aria-label="Filter saved jobs" maxlength="120" style="margin-bottom:8px">
       <div class="jobs" id="jobs"></div>
+      <div class="empty-bar" id="jobsEmptyBar" role="status" aria-live="polite" hidden>
+        <span class="sub" style="margin:0">No saved jobs match the current filters.</span>
+        <button type="button" class="ghost" id="clearJobFilter">Clear filters</button>
+      </div>
       <button class="ghost" id="newJob" style="width:100%;margin-top:8px">+ New job</button>
+      <div class="row" style="margin-top:8px" aria-label="Export saved jobs">
+        <a class="link-btn" id="exportJobsCsv" href="/api/bake-off/jobs/export?format=csv" download="bake-off-jobs.csv" style="flex:1 1 7rem">Export jobs CSV</a>
+        <a class="link-btn" id="exportJobsJson" href="/api/bake-off/jobs/export?format=json" download="bake-off-jobs.json" style="flex:1 1 7rem">Export jobs JSON</a>
+        <a class="link-btn" id="exportJobsMd" href="/api/bake-off/jobs/export?format=md" download="bake-off-jobs.md" style="flex:1 1 7rem">Brief (.md)</a>
+      </div>
     </div>
   </div>
 
@@ -170,6 +214,11 @@
 
     <div class="card" style="margin-top:14px">
       <h2>Report</h2>
+      <div class="row" id="reportExportBar" style="margin-bottom:10px" aria-label="Export report" hidden>
+        <a class="link-btn" id="exportReportCsv" href="/api/bake-off/jobs/export?format=csv" download="bake-off-report.csv">Export report CSV</a>
+        <a class="link-btn" id="exportReportJson" href="/api/bake-off/jobs/export?format=json" download="bake-off-report.json">Export report JSON</a>
+        <a class="link-btn" id="exportReportMd" href="/api/bake-off/jobs/export?format=md" download="bake-off-report.md">Brief (.md)</a>
+      </div>
       <p class="msg warn" id="edited" role="status" hidden><strong>Not run with your edits.</strong> You changed the prompt, rubric or reference above; the results below measure the saved job. Save the changes (as a new job when this one has a run) and run it to measure them.</p>
       <div id="report">No run yet. Save a job, then Run bake-off.</div>
     </div>
@@ -180,6 +229,7 @@
     </div>
   </div>
 </div>
+</main>
 
 <div id="askSheet" class="ask-sheet" role="dialog" aria-modal="true" data-ds-sheet data-no-glass hidden>
   <p id="askText" style="margin:0 0 12px;font-size:14px"></p>
@@ -200,6 +250,7 @@ let POLL = null;     // report poll timer
 let LANES_REASON = ''; // the server's reason this installation has no lanes, when it gives one
 let DEFAULT_RUBRIC = []; // the server's default rubric: a blank rubric field saves as this
 let SHOWN_RUN = null;    // the run the report shows, or null when it shows none
+let JOB_SCOPE = 'all';   // active saved-jobs lane scope filter chip ('all' | 'custom' | 'default')
 
 /** Fetch JSON, surfacing the server's error text rather than a bare status code. */
 async function api(pathname, init) {
@@ -252,17 +303,99 @@ async function loadLanes() {
 }
 
 // ── Jobs ─────────────────────────────────────────────────────────────────────
+function syncJobsExportLinks() {
+  const input = $('jobFilter');
+  const q = input ? input.value.trim() : '';
+  const tail = (q ? '&q=' + encodeURIComponent(q) : '') + (JOB_SCOPE !== 'all' ? '&laneScope=' + encodeURIComponent(JOB_SCOPE) : '');
+  [['exportJobsCsv', 'csv'], ['exportJobsJson', 'json'], ['exportJobsMd', 'md']].forEach((pair) => {
+    const link = $(pair[0]);
+    if (link && link.setAttribute) link.setAttribute('href', API + '/jobs/export?format=' + pair[1] + tail);
+  });
+}
+
+function renderJobScopeChips() {
+  const host = $('jobScopeChips');
+  if (!host) return;
+  const customCount = JOBS.filter((j) => Array.isArray(j.laneAgentIds) && j.laneAgentIds.length > 0).length;
+  const defs = [['all', 'All', JOBS.length], ['custom', 'Custom lanes', customCount], ['default', 'All lanes', JOBS.length - customCount]];
+  host.replaceChildren(...defs.map(([val, label, count]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip';
+    b.setAttribute('data-scope', val);
+    b.setAttribute('aria-pressed', JOB_SCOPE === val ? 'true' : 'false');
+    b.textContent = label + ' (' + count + ')';
+    b.onclick = () => { JOB_SCOPE = val; renderJobsList(); };
+    return b;
+  }));
+}
+
+function clearJobFilters() {
+  if ($('jobFilter')) $('jobFilter').value = '';
+  JOB_SCOPE = 'all';
+  renderJobsList();
+  if ($('jobFilter')) $('jobFilter').focus();
+}
+
+function renderJobsList() {
+  const host = $('jobs');
+  if (!host) return;
+  renderJobScopeChips();
+  const input = $('jobFilter');
+  const q = input ? input.value.trim().toLowerCase() : '';
+  const shown = JOBS.filter((j) => {
+    const hasCustom = Array.isArray(j.laneAgentIds) && j.laneAgentIds.length > 0;
+    if (JOB_SCOPE === 'custom' && !hasCustom) return false;
+    if (JOB_SCOPE === 'default' && hasCustom) return false;
+    return !q || (j.name + ' ' + j.id).toLowerCase().includes(q);
+  });
+  while (host.firstChild) host.removeChild(host.firstChild);
+  const emptyBar = $('jobsEmptyBar');
+  const hasFilter = Boolean(q || JOB_SCOPE !== 'all');
+  if (emptyBar) emptyBar.hidden = !(JOBS.length > 0 && hasFilter && !shown.length);
+  if (!shown.length) {
+    if (!hasFilter) {
+      const p = document.createElement('p');
+      p.className = 'sub';
+      p.style.margin = '0';
+      p.textContent = 'No jobs yet.';
+      host.appendChild(p);
+    }
+    syncJobsExportLinks();
+    return;
+  }
+  shown.forEach((j) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'ghost' + (j.id === SEL ? ' sel' : '');
+    b.setAttribute('data-id', j.id);
+    b.textContent = j.name;
+    b.onclick = () => select(j.id);
+    host.appendChild(b);
+  });
+  syncJobsExportLinks();
+}
+
+async function loadJobsSummary() {
+  const el = $('jobsSummary');
+  if (!el) return;
+  try {
+    const s = await api('/summary');
+    el.textContent = s.totalJobs
+      ? s.totalJobs + ' saved · avg bar ' + s.avgQualityBar + '/100 · ' + s.totalMonthlyVolume.toLocaleString() + ' runs/mo'
+      : 'No saved jobs yet.';
+  } catch (_) { el.textContent = ''; }
+}
+
 async function loadJobs() {
   try {
     JOBS = (await api('/jobs')).jobs || [];
-    $('jobs').innerHTML = JOBS.length
-      ? JOBS.map((j) => '<button class="ghost' + (j.id === SEL ? ' sel' : '') + '" data-id="' + esc(j.id) + '">'
-          + esc(j.name) + '</button>').join('')
-      : '<p class="sub" style="margin:0">No jobs yet.</p>';
-    Array.prototype.forEach.call($('jobs').querySelectorAll('button'), (b) => {
-      b.onclick = () => select(b.getAttribute('data-id'));
-    });
-  } catch (e) { $('jobs').innerHTML = '<p class="msg err">' + esc(e.message) + '</p>'; }
+    renderJobsList();
+    loadJobsSummary();
+  } catch (e) {
+    const host = $('jobs');
+    if (host) { host.textContent = e.message; }
+  }
 }
 
 function fillEditor(job) {
@@ -350,10 +483,27 @@ function headline(rec, run) {
     + rec.baseline.score.toFixed(1) + ' vs ' + rec.winner.score.toFixed(1) + ').</p>';
 }
 
+function syncReportExport(d) {
+  const bar = $('reportExportBar');
+  if (!bar) return;
+  const run = d && d.run;
+  const jobId = (d && d.job && d.job.id) || SEL;
+  if (!run || !jobId) { bar.hidden = true; return; }
+  const runQuery = run.id ? '&runId=' + encodeURIComponent(run.id) : '';
+  [['exportReportCsv', 'csv'], ['exportReportJson', 'json'], ['exportReportMd', 'md']].forEach((pair) => {
+    const link = $(pair[0]);
+    if (link && link.setAttribute) {
+      link.setAttribute('href', API + '/jobs/' + encodeURIComponent(jobId) + '/report/export?format=' + pair[1] + runQuery);
+    }
+  });
+  bar.hidden = false;
+}
+
 function renderReport(d) {
   verdictReady(d.run || null);
   SHOWN_RUN = d.run || null;
   markEdited();
+  if (typeof syncReportExport === 'function') syncReportExport(d);
   if (!d.run) { $('report').innerHTML = 'No run yet for this job. Run it, then the analyst can read the result.'; return; }
   const rep = d.report;
   const rec = rep.recommendation;
@@ -392,9 +542,9 @@ async function showOutput(runId, agentId) {
 
 async function loadReport() {
   if (POLL) { clearTimeout(POLL); POLL = null; }
-  if (!SEL) { SHOWN_RUN = null; markEdited(); verdictReady(null); $('report').innerHTML = 'Select or save a job.'; return; }
+  if (!SEL) { SHOWN_RUN = null; markEdited(); verdictReady(null); syncReportExport(null); $('report').innerHTML = 'Select or save a job.'; return; }
   try { renderReport(await api('/jobs/' + encodeURIComponent(SEL) + '/report')); }
-  catch (e) { SHOWN_RUN = null; markEdited(); verdictReady(null); $('report').innerHTML = '<p class="msg err">' + esc(e.message) + '</p>'; }
+  catch (e) { SHOWN_RUN = null; markEdited(); verdictReady(null); syncReportExport(null); $('report').innerHTML = '<p class="msg err">' + esc(e.message) + '</p>'; }
 }
 
 // ── Actions ──────────────────────────────────────────────────────────────────
@@ -403,12 +553,22 @@ $('newJob').onclick = () => { SEL = null; fillEditor(null); loadJobs(); say('');
 function askInPage(text) {
   return new Promise((resolve) => {
     const sheet = $('askSheet');
+    const opener = document.activeElement;
     $('askText').textContent = text;
     sheet.hidden = false;
+    $('askYes').focus();
     try { history.pushState({ dsLayer: 'ask' }, ''); } catch (_) {}
-    const finish = (ok) => { sheet.hidden = true; window.removeEventListener('popstate', onPop); resolve(ok); };
-    const onPop = () => { sheet.hidden = true; window.removeEventListener('popstate', onPop); resolve(false); };
+    const finish = (ok) => {
+      sheet.hidden = true;
+      window.removeEventListener('popstate', onPop);
+      document.removeEventListener('keydown', onKey);
+      if (opener && typeof opener.focus === 'function') opener.focus();
+      resolve(ok);
+    };
+    const onPop = () => finish(false);
+    const onKey = (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); finish(false); } };
     window.addEventListener('popstate', onPop);
+    document.addEventListener('keydown', onKey);
     $('askYes').onclick = () => finish(true);
     $('askNo').onclick = () => finish(false);
   });
@@ -475,6 +635,9 @@ $('del').onclick = async () => {
   } catch (e) { say(e.message, true); }
 };
 
+if ($('jobFilter')) $('jobFilter').addEventListener('input', renderJobsList);
+if ($('clearJobFilter')) $('clearJobFilter').addEventListener('click', clearJobFilters);
+syncJobsExportLinks();
 loadLanes();
 loadJobs();
 loadRecordedWork();

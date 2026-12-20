@@ -14,6 +14,7 @@ const mechanism_store_1 = require("./mechanism-store");
 const phase_model_1 = require("./phase-model");
 const print_set_routes_1 = require("./print-set-routes");
 const print_set_store_1 = require("./print-set-store");
+const project_export_1 = require("./project-export");
 const project_store_1 = require("./project-store");
 const surface_files_1 = require("./surface-files");
 const logger = (0, logger_1.createChildLogger)({ module: 'design-studio-routes' });
@@ -134,7 +135,7 @@ function registerVocabulary(router) {
         res.setHeader('Cache-Control', 'no-store');
         res.json({
             app: 'design-studio', phases: phase_model_1.PHASE_KINDS, engines: phase_model_1.ENGINES, briefs: phase_model_1.PHASE_BRIEFS, examples: (0, examples_1.listExamples)(),
-            thermalSolveModes: phase_model_1.THERMAL_SOLVE_MODES,
+            thermalSolveModes: phase_model_1.THERMAL_SOLVE_MODES, taskKinds: mechanism_model_1.TASK_KINDS,
             body: { schema: 'design-studio-body/1', route: 'GET /api/design-studio/projects/{id}/body' },
         });
     });
@@ -215,7 +216,8 @@ function registerProjects(router, pool) {
             return;
         try {
             await (0, project_store_1.deleteProject)(pool, c.sub, c.project.id);
-            res.json({ deleted: c.project.id });
+            const printSetRemoved = (0, print_set_store_1.removeSet)((0, print_set_store_1.setDir)((0, print_set_store_1.resolveDataRoot)(process.env), c.sub, c.project.id));
+            res.json({ deleted: c.project.id, printSetRemoved });
         }
         catch (error) {
             refuse(res, error, 'delete project');
@@ -331,10 +333,11 @@ function createDesignStudioRoutes(ctx) {
     registerSurface(router, ctx.appPackageDir);
     registerVocabulary(router);
     registerProjects(router, ctx.pool);
+    (0, project_export_1.registerProjectExportRoutes)(router, { pool: ctx.pool, callerSub, onError: refuse });
     registerPhases(router, ctx.pool);
     registerReads(router, ctx.pool);
     (0, order_routes_1.registerOrders)(router, { pool: ctx.pool, callerSub, withProject });
-    (0, print_set_routes_1.registerPrintSet)(router, { pool: ctx.pool, dataRoot: (0, print_set_store_1.resolveDataRoot)(process.env), withProject });
+    (0, print_set_routes_1.registerPrintSet)(router, { pool: ctx.pool, dataRoot: (0, print_set_store_1.resolveDataRoot)(process.env), callerSub, withProject });
     (0, mechanism_routes_1.registerMechanism)(router, { pool: ctx.pool, withProject });
     return router;
 }

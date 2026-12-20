@@ -126,7 +126,13 @@ for(const [width,height] of [[1440,900],[412,915]])test(`${width}x${height}: the
   assert.deepEqual(place.sections,['Selected sat','window','Pass windows'],'the window sits where the page\'s own chat was');
   assert.equal(place.inside,true,'inside the right pane');assert.equal(place.sideways,false,'nothing runs sideways');
   assert.ok(place.height>=320,`tall enough to read a conversation (${place.height}px)`);
-  if(width<600)assert.ok(place.width<=width,'the phone column holds it');
+  if(width<600){
+   assert.ok(place.width<=width,'the phone column holds it');
+   for(const sel of ['#btnHelp','#btnAutoRot','#btnFrame','#catAdd']){
+    const ctl=await page.locator(sel).boundingBox();
+    assert.ok(ctl&&ctl.height>=44&&ctl.width>=44,`phone ${sel} >= 44x44px (got ${ctl?Math.round(ctl.width)+'x'+Math.round(ctl.height):'null'})`);
+   }
+  }
   const composer=await chat.locator('.jc-composer').boundingBox(),box=await frame.boundingBox();
   assert.ok(composer.x>=box.x-1&&composer.x+composer.width<=box.x+box.width+1,'the message box sits inside the window');
   if(SHOTS){await chat.locator('#convo .msg.bot').last().scrollIntoViewIfNeeded();await page.screenshot({path:path.join(SHOTS,`sat-ops-window-${width}.png`),fullPage:width>=600});}

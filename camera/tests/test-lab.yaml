@@ -234,3 +234,57 @@ cases:
     limits:
       timeoutMs: 15000
     installation: never
+
+  - id: camera-audit-and-exports
+    name: Remote captures filter, command audit history, and native CSV/JSON exports
+    purpose: >-
+      Verify pure capture/audit filter and CSV/JSON helpers, compiled read-only export routes (auth, override-header rejection, per-operator audit isolation, formula neutralization), and the Cameras screen UI at 1440x900 and 412x915.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/camera-audit-export-browser.test.cjs
+    expected:
+      - Remote Captures filter narrows displayed items and updates native CSV/JSON attachment export links.
+      - Command history renders the signed-in operator's audit rows, filters by outcome, isolates foreign operators, and exports formula-safe CSV attachments.
+      - At 1440x900 and 412x915 every filter and export control meets 44x44 touch targets with zero horizontal overflow.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - dependency:express
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+
+  - id: camera-fleet-summary-audit-json
+    name: Fleet health summary, command history search, and structured audit JSON export
+    purpose: >-
+      Verify pure fleet-summary and audit-JSON allowlist helpers, compiled GET /fleet/summary and GET/HEAD /audit/export.json routes (auth, override-header rejection, per-operator isolation, private no-store, nosniff), and the Cameras screen Fleet Health strip and audit search filter at 1440x900 and 412x915.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/camera-fleet-summary-audit-json.test.cjs
+    expected:
+      - GET /api/camera/fleet/summary reports honest online/offline/recording counts and omits unreported battery or SD totals without leaking endpoint URLs or other operators' commands.
+      - GET and HEAD /api/camera/audit/export.json serve strictly allowlisted JSON attachments with private no-store and nosniff headers while enforcing 401 and 400 override/filter guards.
+      - At 1440x900 and 412x915 the Fleet Health strip, command history search input, and Export audit JSON link meet 44x44 touch targets with inert XSS escaping, zero horizontal overflow, and zero page or console errors.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - dependency:express
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never

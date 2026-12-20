@@ -21,6 +21,7 @@ import {
   type Recommendation,
 } from './print-classify';
 import { executeFanout, planFanout, stateForResults, type RagIngestPort } from './print-fanout';
+import { registerPrintExportRoutes } from './print-export';
 
 const logger = createChildLogger({ module: 'print-ingest-routes' });
 
@@ -446,6 +447,21 @@ export function createPrintIngestRoutes(ctx: AppContext): Router {
       [sub, state],
     );
     res.json({ documents: rows.map(presentIntake) });
+  });
+
+  registerPrintExportRoutes(router, {
+    callerSub,
+    listOwnerDocuments: async (ownerSub) => {
+      const { rows } = await ctx.pool.query(
+        'SELECT * FROM print_intake WHERE owner_sub = $1 ORDER BY created_at DESC LIMIT 200',
+        [ownerSub],
+      );
+      return rows.map(presentIntake);
+    },
+    resolveUiFile: (filename) => {
+      const dir = ctx.appPackageDir;
+      return dir ? path.join(fs.realpathSync(dir), 'ui', filename) : null;
+    },
   });
 
   /** Approve: write only what was ticked, record where every copy went. */

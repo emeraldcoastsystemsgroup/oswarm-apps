@@ -13,7 +13,7 @@ description: >-
   and weekly scorecard, Switchboard the compose desk and scheduled calendar,
   Social your social presence and the signals you follow, and Brand Graphics,
   AI Office and Video Studio the graphics, decks and clips a launch needs.
-version: 1.1.5
+version: 1.1.7
 testing:
   version: 1
   catalog: tests/test-lab.yaml
@@ -63,6 +63,7 @@ setup:
   - { label: Pick the signals you follow,             app: social,           readiness: signals,  fix: social-workspace }
 
 ribbon:
+  defaultView: marketing-engine
   hideFrameworkItems:
     - addressbook
     - logs

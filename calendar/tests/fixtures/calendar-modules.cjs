@@ -16,10 +16,10 @@ const router = () => { const routes = {}; const add = (m) => (p, f) => { routes[
 function modules(express = { Router: router }) {
   const loaded = {};
   const deps = {
-    'event-time': [], 'meeting-change': ['./event-time'], 'google-events': ['express', 'crypto', '@/shared/logger', './event-time'],
+    'event-time': [], 'ical-export': [], 'free-slots': [], 'agenda-summary': ['./free-slots'], 'meeting-change': ['./event-time'], 'google-events': ['express', 'crypto', '@/shared/logger', './event-time'],
     'google-meeting-edit': ['./event-time', './google-events', './meeting-change'], sync: ['express', '@/shared/logger'],
     'google-live': ['@/shared/logger', './google-events', './event-time', './sync'],
-    'own-events': ['express', 'crypto', '@/shared/logger', './event-time', './google-live'], 'home-summary': ['express', '@/shared/logger', './own-events', './google-live', './event-time'],
+    'own-events': ['express', 'crypto', '@/shared/logger', './event-time', './google-live', './ical-export', './free-slots', './agenda-summary'], 'home-summary': ['express', '@/shared/logger', './own-events', './google-live', './event-time'],
     'own-event-changes': ['@/shared/logger', './event-time', './meeting-change', './own-events'],
     'google-meetings': ['@/shared/logger', './google-events', './google-meeting-edit', './meeting-change', './sync'],
     meetings: ['express', '@/shared/logger', './event-time', './google-events', './google-meeting-edit', './google-meetings', './own-event-changes'],

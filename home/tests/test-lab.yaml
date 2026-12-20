@@ -296,3 +296,57 @@ cases:
     isolation: { mode: disposable, cleanup: The temporary data directory is removed. }
     limits: { timeoutMs: 20000 }
     installation: never
+  - id: phone-hidden-taps
+    name: Smart Home hidden attribute cascade and viewport layout
+    purpose: Verify Smart Home honors [hidden] on .crow/#schedConfirm and .dim/#fridgeGroceryEarlier with zero horizontal overflow at 412x915 phone and 1440x900 desktop.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/phone-hidden-taps.test.cjs] }
+    expected:
+      - At 412x915 phone and 1440x900 desktop, #fridgeGroceryEarlier and #schedConfirm compute display none when [hidden], zero [hidden] elements leak visibly, and horizontal overflow and page errors are zero.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: home-inventory-filter-export-browser
+    name: Smart Home category/room filters and per-person inventory CSV and diagnostics JSON exports
+    purpose: Verify formula-safe inventory CSV export, credential-free diagnostics JSON export, cross-user storage isolation, and interactive category/room filter chips in Chromium at 1440x900 and 412x915 against compiled home routes.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/home-inventory-filter-export-browser.test.cjs] }
+    expected:
+      - GET /api/home/export/inventory.csv neutralizes spreadsheet formulas, honors room/category/q filters, enforces 401/400 guards, and serves a native attachment without leaking another person's devices.
+      - GET /api/home/export/diagnostics.json strips saved tokens and credentials while summarizing the caller's own devices, scenes, TVs, and Operations Guide entries.
+      - At 1440x900 and 412x915, category chips, room selector, and native export links meet >= 44x44 targets with zero horizontal overflow, zero page errors, and zero writes.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain, runtime:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Temporary home data folder and browser contexts are removed after each test. }
+    limits: { timeoutMs: 60000 }
+    installation: never
+  - id: home-summary-runbook-export
+    name: Smart Home inventory summary, runbook Markdown export, and per-person note deletion
+    purpose: Verify pure inventory summary and Markdown runbook helpers plus compiled GET /export/summary, GET/HEAD /export/runbook.md, and DELETE /operations-guide/:id with auth, caller-override guards, and per-person isolation.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/home-summary-runbook-export.test.cjs] }
+    expected:
+      - GET /api/home/export/summary returns honest on/off/unreported switch counts and room/category breakdowns scoped to the caller with private no-store and nosniff headers.
+      - GET and HEAD /api/home/export/runbook.md return clean Markdown attachments honoring optional q filters without leaking tokens or other users' notes.
+      - DELETE /api/home/operations-guide/:id enforces 401 auth, 400 override/id guards, and 404 on missing or another person's note while removing only the caller's entry.
+    prerequisites: [runner:node-test, runtime:store-pinned-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Temporary home data folder is removed after each test. }
+    limits: { timeoutMs: 30000 }
+    installation: never
+  - id: home-summary-runbook-browser
+    name: Smart Home summary strip, runbook Markdown export, search, and in-page confirmed removal in Chromium
+    purpose: Drive the shipped Smart Home UI in headless Chromium at 1440x900 and 412x915 against compiled routes to verify the overview summary strip, native runbook Markdown attachment, zero-innerHTML Help & notes search filter, and in-page confirmed note deletion.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/browser/home-summary-runbook-browser.test.cjs] }
+    expected:
+      - Overview summary strip shows honest device, active, room, and TV counts updating live with room filters, and Export runbook (.md) downloads a native Markdown attachment.
+      - Help and notes renders saved entries with inert XSS escaping, filters live via #runbookSearch, updates #runbookExportMd query href, and removes personal notes via in-page two-step confirmation with zero window.confirm dialogs.
+      - At 1440x900 and 412x915 all visible controls meet >= 44x44 targets with zero horizontal overflow, zero console errors, zero page errors, and zero 404 responses.
+    prerequisites: [runner:node-test, dependency:playwright, browser:chromium]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: Temporary home data folder and browser contexts are removed after each test. }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never

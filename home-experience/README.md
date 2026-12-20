@@ -25,12 +25,16 @@ Layout and configuration were extracted from OSHAL Home. Shared rendering/transp
 
 The default front page starts with **Top Items Today**, then Today's Schedule, Recent Work
 and Applications. Top Items Today lists only caller-readable tickets in the shared review,
-approval, follow-up, escalation, blocked or failed status group, with exact owning-ticket
-links. The six most recently changed tickets appear first; equal or missing update times
+approval, follow-up, escalation, blocked or failed status group, with a concise status
+breakdown summary and exact owning-ticket links sized to `>= 44px` touch targets on desktop
+and phone. The six most recently changed tickets appear first; equal or missing update times
 use ticket ID as a stable tie-break. This is a ticket-attention list, not a due-date or
 per-learner completion aggregation. Empty requires a successful readable ticket feed with
-known statuses. Missing or unknown states and unusable record links remain explicitly
-incomplete; failed/unreadable reads stay unavailable and use the existing work retry.
+known statuses. Missing or unknown states, malformed snapshots, and unusable record links
+remain explicitly incomplete; failed/unreadable reads stay unavailable and use the existing
+work retry. The compiled experience router also serves the catalog-bound read-only readiness
+root (`GET`/`HEAD /`) and sets `Cache-Control: private, no-store` plus
+`X-Content-Type-Options: nosniff` on every response.
 
 The package's `home-attention.js` composes the exported `HOMEBASE_MODULES.create(ctx)`
 factory after the shared modules load and before Homebase boots. It retains the original

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="light-blue" data-ds-category="editor" data-ds-first-action="type">
+<html lang="en" data-theme="light-blue" data-ds-category="editor" data-ds-first-action="type" data-ds-skin="pro">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -9,8 +9,9 @@
 <link rel="stylesheet" href="/api/pdf-workbench/ui/workbench.css">
 <script src="/shared/ui/js/surface-theme.js"></script>
 <script src="/ui/kernel/table.js" defer></script>
-</head>
+<link rel="stylesheet" href="/shared/ui/css/pro-suite.css"></head>
 <body>
+<a class="skip-link" href="#pages">Skip to PDF pages</a>
 <main class="wb">
   <header class="wb-bar">
     <div class="wb-brand" data-ef-phone="brand"><p class="kicker">Documents</p><h1>PDF workbench</h1></div>
@@ -47,7 +48,7 @@
 
   <section class="pane wb-center" aria-label="Pages" data-ds-work>
     <p id="status" class="status" role="status" aria-live="polite"></p>
-    <div id="pages" class="pages"></div>
+    <div id="pages" class="pages" tabindex="-1"></div>
   </section>
   <section id="pdf-help" class="pdf-help" hidden>
     <p>Select text, images or shapes on the page to edit their properties. Double-click text to type in place. PDF text stays in its own object; it does not reflow like Word.</p>
@@ -60,13 +61,16 @@
     <section class="pane-section">
       <div class="pane-head"><h3>Selected pages</h3></div>
       <div class="btn-grid">
-        <button id="rotate" type="button">Rotate 90°</button>
+        <button id="rotate-left" type="button">Rotate left 90°</button>
+        <button id="rotate" type="button">Rotate right 90°</button>
         <button id="remove" type="button">Remove selected</button>
         <button id="extract" type="button">Keep selected only</button>
         <button id="split" type="button">Create selected-page copy</button>
-        <button id="merge" type="button" class="wide">Append chosen source</button>
+        <input id="merge-pages" type="text" placeholder="Pages (e.g. 2-3)" aria-label="Source pages to insert">
+        <select id="merge-position" aria-label="Insert position"><option value="end">At end</option><option value="start">At start</option></select>
+        <button id="merge" type="button" class="wide">Insert chosen pages</button>
       </div>
-      <p class="help">Tick pages to select them. Append adds the source chosen under Original sources to the end of the draft.</p>
+      <p class="help">Tick pages to select them, rotate left or right, drag to reorder in Pages, or insert chosen pages of another original at any position.</p>
     </section>
     <section class="pane-section">
       <div class="pane-head"><h3>Annotation</h3><span class="help">on the first selected page</span></div>
@@ -89,7 +93,17 @@
       <div class="pane-head"><h3>Find and OCR</h3></div>
       <div class="form">
         <div class="field wide"><label for="search">Search saved selectable text</label><div class="row"><input id="search" type="search"><button id="search-button" type="button">Search</button></div></div>
+        <div class="row pdf-search-opts">
+          <label class="pdf-search-check"><input id="search-case" type="checkbox"><span>Match case</span></label>
+          <label class="pdf-search-check"><input id="search-word" type="checkbox"><span>Whole word</span></label>
+        </div>
+        <div id="search-nav" class="row pdf-search-nav" hidden>
+          <button id="search-prev" type="button" class="pdf-tool" aria-label="Previous match">Previous</button>
+          <span id="search-count" class="help" role="status" aria-live="polite"></span>
+          <button id="search-next" type="button" class="pdf-tool" aria-label="Next match">Next</button>
+        </div>
       </div>
+      <ul id="search-match-list" class="pdf-search-matches" hidden></ul>
       <pre id="search-results" class="result"></pre>
       <div class="form">
         <div class="field wide"><label for="language">OCR language</label><div class="row"><select id="language"><option value="eng">English</option></select><button id="ocr" type="button">OCR selected saved pages</button></div></div>

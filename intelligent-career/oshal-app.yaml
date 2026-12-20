@@ -9,7 +9,10 @@ description: >-
   One front door for your job search: the board, search, resume and strengthen
   tools and your profile picture, with account setup inside Career Settings
   and optional Social workspace access when your role allows it.
-version: 1.1.15
+version: 1.1.17
+testing:
+  version: 1
+  catalog: tests/test-lab.yaml
 status: active
 scope: public
 theme: daylight
@@ -37,6 +40,7 @@ toolbar:
   - { app: career-hunter,   surface: career-goals }
   - { app: career-hunter,   surface: career-search,         group: Job Search }
   - { app: career-hunter,   surface: career-board,          group: Job Search }
+  - { app: career-hunter,   surface: career-interviews,     group: Job Search }
   - { app: career-hunter,   surface: career-recruiters,     group: Connections }
   - { app: career-hunter,   surface: career-insights,       group: Review }
   - { app: career-hunter,   surface: career-resume-studio,  group: Resume }

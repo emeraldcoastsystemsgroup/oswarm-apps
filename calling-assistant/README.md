@@ -1,5 +1,9 @@
 # Calling Assistant
 
+0.1.18 adds read-only owner-scoped `GET`/`HEAD /api/calling-assistant/reports/export.json` (bound to `calling.read` in `authorization.yaml`, `19/256` bindings) with strict query/caller-override validation, phone/Bearer/Twilio-SID redaction, and `private, no-store` + `nosniff` attachment headers, plus clickable status summary chips, direct **Export JSON** link, keyboard skip-link/`:focus-visible`, and `box-sizing: border-box` responsive input clamping (fixing `390px` settings horizontal overflow), verified by `tests/report-json-export-browser.test.cjs` (`1440x900`, `412x915`, `390x844`) and `tests/ui.test.cjs`.
+
+0.1.17 adds read-only owner-scoped `GET /api/calling-assistant/reports/summary` and formula-safe CSV export `GET /api/calling-assistant/reports/export.csv` (bound to `calling.read` in `authorization.yaml`) plus a live call count and direct **Export CSV** link in the Call reports toolbar, verified by `tests/report-export.test.cjs` and Playwright Chromium E2E `tests/report-export-browser.test.cjs` (`1440x900` & `412x915`).
+
 0.1.5 adds the family audience view beside the company one (ADR-164 D6): Jarvis (the Home shell) opens this package's first surface with `?audience=family`, and the shared kit paints the same account-scoped card in the family grammar; the reads and the model are unchanged. Proven by `tests/audience-view.test.cjs` (Test Lab case `audience-view`) and the store's `scripts/audience-views.browser.cjs` over `tests/audience-view.fixture.cjs`, which expects the same card under both audiences.
 
 An optional application package: `calling_task` tool, `calling-operator` bot, Assisted Phone Task

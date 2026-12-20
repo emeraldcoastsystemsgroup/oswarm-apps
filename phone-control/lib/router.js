@@ -40,6 +40,10 @@ class MiniRouter {
     this.addRoute("GET", pathStr, handlers);
   }
 
+  head(pathStr, ...handlers) {
+    this.addRoute("HEAD", pathStr, handlers);
+  }
+
   post(pathStr, ...handlers) {
     this.addRoute("POST", pathStr, handlers);
   }

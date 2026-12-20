@@ -441,3 +441,134 @@ cases:
     limits:
       timeoutMs: 15000
     installation: never
+  - id: example-evaluations
+    name: Published starter-example evaluation readings
+    purpose: 'Verify routes/example-evaluations.js and GET /examples + GET /examples/:id/evaluation publish the engine-measured readings from docs/evaluations/2026-10-30-hexapod-power.md with explicit example-solve provenance (isUserSolve: false) and return 404 for unevaluated or unknown examples.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/example-evaluations.test.js
+    expected:
+      - Published hexapod-power readings match docs/evaluations/2026-10-30-hexapod-power.md (REG1 5.000 V, B1 17.5 min runtime, 11.1/12.6/9.9 V operating points) with scope example-solve and isUserSolve false.
+      - GET /examples attaches evaluation on hexapod-power only and GET /examples/:id/evaluation returns 200 for hexapod-power, 404 evaluation_not_published for led-switch, and 404 example_not_found for unknown ids.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: circuit-lab-phone-taps
+    name: Phone 412x915 header controls and circuit list tap targets
+    purpose: Verify Circuit Lab #example-select, #new-design, and #design-list buttons meet >= 44px tap targets at 412x915 with zero horizontal overflow at 412x915 and 1440x900.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/phone-taps.test.js
+    expected:
+      - Examples select, New circuit button, and circuit list items render >= 44px tall at 412x915 with zero sideways overflow.
+      - Desktop 1440x900 renders with zero sideways overflow.
+    prerequisites:
+      - runner:node-test
+      - runner:playwright
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: shared-parts-native-browser
+    name: Native kernel package.data.read shared parts in Chromium (1440x900 and 412x915)
+    purpose: Prove BACKLOG B17 from an isolated no-siblings package root with a native ctx.intent('package.data.read') port serving embodied:parts-catalog and animatronics:servos-catalog — capabilities.catalog.unresolved is empty, all 10 drivers resolve, #from-catalog populates shared servos and fills the STS3215 12 V nameplate in Chromium at 1440x900 and 412x915 with >= 44px phone taps, zero overflow, and zero errors.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/shared-parts-native-browser.test.mjs
+    expected:
+      - GET /capabilities reports catalog.unresolved [] and catalog.drivers 10 from an isolated no-siblings directory.
+      - Dropping a servo in Chromium lists embodied STS3215 and animatronics SG90/DS3218 in #from-catalog and selecting STS3215 populates stallTorqueMnm > 2900 and nominalVolts 12.
+      - Desktop 1440x900 and phone 412x915 pass with >= 44px phone controls, zero horizontal overflow, and zero console/page errors.
+    prerequisites:
+      - runner:node-test
+      - runner:playwright
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close Chromium and the loopback Express server and remove the temporary isolated package and data directories.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never
+  - id: bought-parts-catalog
+    name: Bought parts catalog, native dataExport parity, and combined BOM (B13)
+    purpose: 'Prove BACKLOG B13 catalog contract: catalog/bought-parts.json validates kind bought rows with dimensionsMm, massG, approxUsd, https sourceUrl, and automatedRetrieval.enabled false; dataExports.bought-parts-catalog matches disk byte-for-byte with cad-studio as consumer; GET /catalog/bought-parts filters category and refuses unknown values; buildCombinedBom totals printed and bought rows together.'
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/bought-parts-catalog.test.js
+    expected:
+      - All bought catalog rows carry kind bought, positive mm dimensions/mass/USD, https sourceUrl, and automatedRetrieval.enabled false.
+      - oshal-app.yaml dataExports.bought-parts-catalog equals catalog/bought-parts.json under 16 KiB with consumers including cad-studio.
+      - GET /catalog/bought-parts returns all rows, filters valid category, and returns 400 on invalid category; buildCombinedBom sums printed and bought mass/cost.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 15000
+    installation: never
+  - id: design-export
+    name: Owner-scoped circuit portfolio summary, sorting, and formula-safe CSV/JSON exports
+    purpose: Verify strict query allowlists, array-param rejection, deterministic sorting, RFC-4180 formula-safe CSV and owner-free JSON serialization, 401 unauthenticated fail-closed, cross-owner isolation, private no-store + nosniff headers, explicit HEAD empty-body parity, and UI module serving across GET/HEAD /api/circuit-lab/designs/{summary,export.csv,export.json,:designId/parts/export.csv,:designId/export.json} and /assets/circuit-lab-export.mjs.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/design-export.test.cjs
+    expected:
+      - Unauthenticated callers receive 401, unknown query params or array params receive 400, and foreign owners receive empty summaries and 404 on design parts CSV and schematic JSON.
+      - Spreadsheet formula prefixes are neutralized, JSON exports omit owner_sub/internal paths and include BOM partsByType/wiresByKind counts, and HEAD requests return empty bodies with matching headers.
+    prerequisites:
+      - runner:node-test
+      - fixture:store-toolchain
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: design-export-browser
+    name: Circuit Lab design filter, sort, summary, a11y, and native CSV/JSON export E2E at 1440x900 and 412x915
+    purpose: Drive real circuit-lab.html, circuit-lab.js, circuit-lab-export.mjs, and compiled circuit-lab-routes.js in headless Chromium verifying state/search filtering, #clDesignSort deterministic DOM reordering, inert XSS/formula titles, native GET/HEAD CSV and JSON downloads, keyboard skip link, global [hidden], >= 44px phone tap targets, >= 16px mobile inputs, and zero horizontal overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/design-export-browser.test.cjs
+    expected:
+      - Design list filters cleanly by state and search query while native GET CSV attachment URLs stay synchronized and neutralize formula prefixes.
+      - Desktop 1440x900 and phone 412x915 render with zero overflow, >= 44px phone controls, >= 16px mobile inputs, and zero console/page errors.
+    prerequisites:
+      - runner:node-test
+      - browser:chromium
+      - fixture:store-toolchain
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Close loopback Express server, remove temporary waveform directory, and close Chromium.
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 1024
+    installation: never

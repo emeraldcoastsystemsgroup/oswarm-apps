@@ -30,10 +30,21 @@ bindings:
     - { id: app-script, method: GET, path: /assets/scene-studio.js, allOf: [app.open] }
     - { id: editor-script, method: GET, path: /assets/editor-foundation-adapter.mjs, allOf: [app.open] }
     - { id: object-model-script, method: GET, path: /assets/scene-object-model.mjs, allOf: [app.open] }
+    - { id: gltf-viewer-script, method: GET, path: /assets/gltf-viewer.mjs, allOf: [app.open] }
     - { id: capabilities, method: GET, path: /capabilities, allOf: [scene.read] }
+    - { id: catalog-summary, method: GET, path: /catalog/summary, allOf: [scene.read] }
+    - { id: catalog-summary-head, method: HEAD, path: /catalog/summary, allOf: [scene.read] }
+    - { id: catalog-export-csv, method: GET, path: /catalog/export.csv, allOf: [scene.read] }
+    - { id: catalog-export-csv-head, method: HEAD, path: /catalog/export.csv, allOf: [scene.read] }
+    - { id: catalog-export-json, method: GET, path: /catalog/export.json, allOf: [scene.read] }
+    - { id: catalog-export-json-head, method: HEAD, path: /catalog/export.json, allOf: [scene.read] }
     - { id: projects, method: GET, path: /projects, allOf: [scene.read] }
     - { id: project-create, method: POST, path: /projects, allOf: [scene.edit] }
     - { id: project, method: GET, path: /projects/:projectId, allOf: [scene.read] }
+    - { id: project-revisions-csv, method: GET, path: /projects/:projectId/revisions.csv, allOf: [scene.read] }
+    - { id: project-revisions-csv-head, method: HEAD, path: /projects/:projectId/revisions.csv, allOf: [scene.read] }
+    - { id: project-manifest-json, method: GET, path: /projects/:projectId/manifest.json, allOf: [scene.read] }
+    - { id: project-manifest-json-head, method: HEAD, path: /projects/:projectId/manifest.json, allOf: [scene.read] }
     - { id: project-rename, method: PATCH, path: /projects/:projectId, allOf: [scene.edit] }
     - { id: project-delete, method: DELETE, path: /projects/:projectId, allOf: [scene.edit] }
     - { id: file-read, method: POST, path: /projects/:projectId/files/read, allOf: [scene.read] }

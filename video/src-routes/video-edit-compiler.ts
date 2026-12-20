@@ -1,4 +1,6 @@
 
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { compileMultitrack, type TimelineTrack } from './video-edit-multitrack-compiler';
 // The native renderer flattens its admitted helpers under /helpers. Both layouts load the same canonical module.
 export const { titleFontSize, renderTitleText } = require(__dirname === '/helpers' ? './timeline-validation.mjs' : '../tools/editor/timeline-validation.mjs') as {
@@ -29,7 +31,11 @@ export interface TimelineSegment {
   id: string; source: string; in: number; out: number; volume: number;
   speed?: number; look?: ClipLook; stabilize?: string; chromaKey?: ClipChromaKey; removeBg?: ClipRemoveBg;
 }
-export interface TimelineTitle { id: string; text: string; start: number; end: number; position: 'top' | 'center' | 'bottom'; size: 'small' | 'medium' | 'large' }
+export type TitleFont = 'sans' | 'serif' | 'mono';
+export interface TimelineTitle {
+  id: string; text: string; start: number; end: number; position: 'top' | 'center' | 'bottom'; size: 'small' | 'medium' | 'large';
+  font?: TitleFont; color?: string; background?: string;
+}
 export interface TimelineDocument {
   version: 1 | 2; tracks?: TimelineTrack[]; captions?: TimelineTitle[]; stickers?: TimelineSticker[];
   name: string; profile: ExportProfileId; aspectRatio?: AspectRatio; sources: Record<string, TimelineSource>;
@@ -57,6 +63,49 @@ export const SAMPLES_PER_FRAME = SAMPLE_RATE / TIMELINE_FPS;
 export const OUTPUT_NAME = 'output.mp4';
 const MAX_FRAMES_30 = 1800;
 const FONT_PATH = /^\/[A-Za-z0-9/_.-]{1,255}\.(?:ttf|otf)$/;
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+const FONT_FAMILIES: Readonly<Record<'serif' | 'mono', readonly string[]>> = Object.freeze({
+  serif: ['DejaVuSerif-Bold.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf', '/usr/share/fonts/dejavu/DejaVuSerif-Bold.ttf', '/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf'],
+  mono: ['DejaVuSansMono-Bold.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf', '/usr/share/fonts/dejavu/DejaVuSansMono-Bold.ttf', '/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf'],
+});
+
+export function resolveTitleFontFile(baseFontFile: string, font: unknown, fail: () => never = failInvalid): string {
+  if (font === undefined || font === 'sans') return baseFontFile;
+  if (font !== 'serif' && font !== 'mono') fail();
+  const candidates = FONT_FAMILIES[font];
+  const sibling = join(dirname(baseFontFile), candidates[0]);
+  for (const candidate of [sibling, ...candidates.slice(1)]) {
+    if (FONT_PATH.test(candidate) && existsSync(candidate)) return candidate;
+  }
+  return baseFontFile;
+}
+
+export function compileDrawtextEntry(
+  title: TimelineTitle, index: number, total30: number, spec: ResolvedCompileSpec,
+  baseFontFile: string, files: Array<{ name: string; text: string }>, fail: () => never = failInvalid,
+): string {
+  const start30 = checkInt(title.start, 0, total30 - 1, fail), end30 = checkInt(title.end, start30 + 1, total30, fail);
+  if (typeof title.text !== 'string' || title.text.length > 240 || /[\u0000-\u001f]/.test(title.text)) fail();
+  const size = titleFontSize(title.text, title.size, spec.width, spec.height);
+  if (!size || !['top', 'center', 'bottom'].includes(title.position)) fail();
+  const fontFile = resolveTitleFontFile(baseFontFile, title.font, fail);
+  let fontColor = 'white';
+  if (title.color !== undefined) {
+    if (typeof title.color !== 'string' || !HEX_COLOR.test(title.color)) fail();
+    if (title.color.toLowerCase() !== '#ffffff') fontColor = `0x${title.color.slice(1).toUpperCase()}`;
+  }
+  let boxPart = '';
+  if (title.background !== undefined && title.background !== 'none') {
+    if (typeof title.background !== 'string' || !HEX_COLOR.test(title.background)) fail();
+    boxPart = `:box=1:boxcolor=0x${title.background.slice(1).toUpperCase()}@0.75:boxborderw=12`;
+  }
+  const margin = Math.round(spec.height / 12);
+  const y = title.position === 'top' ? `${margin}` : title.position === 'center' ? '(h-text_h)/2' : `h-text_h-${margin}`;
+  const name = `title-${index}.txt`;
+  files.push({ name, text: renderTitleText(title.text) });
+  return `drawtext=textfile=${name}:expansion=none:fontfile=${fontFile}:fontsize=${size}:fontcolor=${fontColor}:borderw=3:bordercolor=black${boxPart}:`
+    + `x=(w-text_w)/2:y=${y}:enable='between(n,${start30 * spec.fpsScale},${end30 * spec.fpsScale - 1})'`;
+}
 
 const LOOKS: Readonly<Record<string, { sat: number; con: number; bri: number; rs: number; gs: number; bs: number }>> = Object.freeze({
   none: { sat: 1, con: 1, bri: 0, rs: 0, gs: 0, bs: 0 },
@@ -298,18 +347,8 @@ function titleChain(graph: Graph, input: CompileInput, total30: number, spec: Re
   const entries = [...input.document.titles, ...(input.document.captions ?? [])];
   if (!entries.length) { graph.parts.push('[vcat]null[vtitled]'); return []; }
   if (entries.length > 60 || !FONT_PATH.test(input.fontFile)) throw new TimelineCompileError('timeline_font_unavailable');
-  const margin = Math.round(spec.height / 12), files: Array<{ name: string; text: string }> = [];
-  const filters = entries.map((title, index) => {
-    const start30 = checkInt(title.start, 0, total30 - 1), end30 = checkInt(title.end, start30 + 1, total30);
-    if (typeof title.text !== 'string' || title.text.length > 240 || /[\u0000-\u001f]/.test(title.text)) failInvalid();
-    const size = titleFontSize(title.text, title.size, spec.width, spec.height);
-    if (!size || !['top', 'center', 'bottom'].includes(title.position)) failInvalid();
-    const y = title.position === 'top' ? `${margin}` : title.position === 'center' ? '(h-text_h)/2' : `h-text_h-${margin}`;
-    const name = `title-${index}.txt`;
-    files.push({ name, text: renderTitleText(title.text) });
-    return `drawtext=textfile=${name}:expansion=none:fontfile=${input.fontFile}:fontsize=${size}:fontcolor=white:borderw=3:bordercolor=black:`
-      + `x=(w-text_w)/2:y=${y}:enable='between(n,${start30 * spec.fpsScale},${end30 * spec.fpsScale - 1})'`;
-  });
+  const files: Array<{ name: string; text: string }> = [];
+  const filters = entries.map((title, index) => compileDrawtextEntry(title, index, total30, spec, input.fontFile, files, failInvalid));
   graph.parts.push(`[vcat]${filters.join(',')}[vtitled]`);
   return files;
 }

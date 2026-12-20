@@ -28,7 +28,7 @@ their original setup destinations remain available. See the member's
 
 | Member | What it brings |
 |---|---|
-| `career-hunter` | Home, Find jobs, My jobs, Submission activity, Recruiters, Job market, My résumé, Other experience, Improve my résumé, Download my data, LinkedIn profile, Settings, Companies and source health (the names Career gives its pages since 1.55.0) |
+| `career-hunter` | Home, Goals, Find jobs, My jobs, Interviews, Submission activity, Recruiters, Job market, My résumé, Work history, Other experience, Improve my résumé, Download my data, LinkedIn profile, Settings, Companies and source health |
 | `portrait-studio` | the profile picture |
 | `social` | LinkedIn Assistant and the optional Social Workspace with its own account flows |
 
@@ -83,11 +83,19 @@ lands the subdomain on the group instead of on one member app.
 
 ## Navigation contract checks
 
-From the public store checkout, run `node --test intelligent-career/tests/toolbar.test.cjs`.
-The suite reads the actual group and member manifests, checks the delegated
-Career destinations, and verifies that every reference resolves exactly once without
-copying a URL or adding application code. It needs `js-yaml` from the core checkout
-at `OSHAL_CORE_ROOT` (default: sibling `oshal`).
+From the public store checkout, run `node --test intelligent-career/tests/toolbar.test.cjs`
+and `node --test intelligent-career/tests/career-ribbon-browser.test.cjs` (both registered in
+`tests/test-lab.yaml`). The unit suite reads the actual group and member manifests, verifies
+zero executable directories on disk, `audits/intelligent-career.json` and `marketplace.json`
+version parity, active member status, safe same-origin surface/readiness paths, member
+`authorization.yaml` `<= 256` HTTP binding cap with zero ambiguous collisions, and exact
+connector allow-list parity using `js-yaml` from `STORE_CI_TOOLCHAIN`, `scripts/toolchain`, or
+`OSHAL_CORE_ROOT`. The browser suite synthesizes the front-door ribbon and Setup checklist in
+headless Chromium at `1440x900` desktop and `412x915` phone widths to verify default Home open,
+band filter chips, filtered-empty Clear recovery, `Escape` mobile drawer focus restore, skip-link
+landmark navigation, fail-closed readiness rendering (including non-boolean and HTTP 503 probes),
+inert XSS handling, `private, no-store` / `nosniff` response headers, `>= 44px` touch targets,
+`>= 16px` mobile inputs, and zero horizontal overflow.
 
 The core regression `tests/unit/career-group-navigation.spec.ts` uses the real group
 resolver and `SwarmAppService` with an in-memory repository. Run it from core with

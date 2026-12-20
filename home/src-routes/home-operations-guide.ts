@@ -270,3 +270,72 @@ export function buildOperationsGuideSummary(sub?: string | null): {
     recentEntries,
   };
 }
+
+/** @description Filter Operations Guide notes by case-insensitive substring across title, device, category and content. */
+export function filterOperationsGuideEntries(entries: GuideEntry[], q: string): GuideEntry[] {
+  const needle = String(q || '').trim().toLowerCase();
+  if (!needle) return [...(entries || [])];
+  return (entries || []).filter((e) => (
+    [e.title, e.device, e.category, e.content].filter(Boolean).join(' ').toLowerCase().includes(needle)
+  ));
+}
+
+/** @description Remove a single personal Operations Guide entry owned by the caller without touching other users. */
+export function deleteOperationsGuideEntry(
+  sub: string | null | undefined,
+  entryId: unknown,
+): { ok: boolean; error?: string; deletedId?: string; guide?: OperationsGuideDocument } {
+  const id = typeof entryId === 'string' ? entryId.trim() : '';
+  if (!id || id.length > 120 || /[\\/\0]/.test(id)) {
+    return { ok: false, error: 'invalid_entry_id' };
+  }
+  const doc = readOperationsGuide(sub);
+  const idx = doc.entries.findIndex((e) => e.id === id);
+  if (idx < 0) return { ok: false, error: 'entry_not_found' };
+  doc.entries.splice(idx, 1);
+  const saved = writeOperationsGuide(sub, doc);
+  return { ok: true, deletedId: id, guide: saved };
+}
+
+/** @description Render a person's Operations Guide playbooks, discovered capabilities and notes as clean Markdown. */
+export function operationsGuideToMarkdown(
+  doc: OperationsGuideDocument,
+  opts: { q?: string; exportedAt?: string } = {},
+): string {
+  const query = String(opts.q || '').trim();
+  const entries = filterOperationsGuideEntries(doc.entries || [], query);
+  const lines: string[] = [
+    '# Open Swarm Smart Home Operations Guide',
+    '',
+    `Exported: ${opts.exportedAt || new Date().toISOString()}`,
+  ];
+  if (query) lines.push(`Filter: ${query}`);
+  lines.push('', '## Playbooks', '');
+  for (const pb of doc.playbooks || []) {
+    lines.push(`### ${pb.title}`, '', pb.summary, '');
+    (pb.steps || []).forEach((step, idx) => lines.push(`${idx + 1}. ${step}`));
+    lines.push('');
+  }
+  lines.push('## Discovered Devices', '');
+  if (!doc.discoveredDevices || !doc.discoveredDevices.length) {
+    lines.push('_No SmartThings devices discovered yet._', '');
+  } else {
+    for (const d of doc.discoveredDevices) {
+      const caps = (d.capabilities || []).slice(0, 12).join(', ') || 'indexed';
+      lines.push(`- **${d.name}** (${caps})`);
+    }
+    lines.push('');
+  }
+  lines.push('## Saved Notes', '');
+  if (!entries.length) {
+    lines.push(query ? '_No saved notes match this filter._' : '_No saved notes yet._', '');
+  } else {
+    for (const e of entries) {
+      const meta = [e.device ? `Device: ${e.device}` : null, e.updatedAt ? `Updated: ${e.updatedAt}` : null].filter(Boolean).join(' · ');
+      lines.push(`### ${e.title}`, '');
+      if (meta) lines.push(`_${meta}_`, '');
+      lines.push(e.content, '');
+    }
+  }
+  return `${lines.join('\n').trimEnd()}\n`;
+}

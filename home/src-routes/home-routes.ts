@@ -41,6 +41,7 @@ import {
 } from './home-device-inspect';
 import {
   buildOperationsGuideSummary,
+  deleteOperationsGuideEntry,
   readOperationsGuide,
   recordDiscoveredDevices,
   updateOperationsGuideEntry,
@@ -63,6 +64,7 @@ import {
   runWeeklyFridgeAssessment,
 } from './fridge-weekly-assessment';
 import { registerLanDeviceRoutes } from './home-lan-devices';
+import { registerHomeExportRoutes } from './home-inventory-export';
 
 /** Load-time-only fallback for frameworks predating ctx.appPackageDir (D10). */
 const LOAD_TIME_PACKAGE_DIR = process.env.OSHAL_APP_PACKAGE_DIR || '';
@@ -442,6 +444,12 @@ export function createHomeRoutes(ctx: AppContext): Router {
   const router = Router();
   registerLocalSwarmRoutes(router, ctx);
   registerLanDeviceRoutes(router, callerSub);
+  registerHomeExportRoutes(router, {
+    callerSub,
+    readDeviceIndex,
+    readScenes: (sub) => readStore<{ scenes?: Array<{ name?: string; key?: string; steps?: unknown[] }> }>(sub, 'scenes.json', { scenes: [] }).scenes || [],
+    readOperationsGuide,
+  });
   router.get('/home-summary',(req,res)=>{
     const oidc=(req as any).oidc,sub=oidc?.user?.sub||oidc?.user?.oid;
     if(!sub||oidc?.isAuthenticated?.()!==true){res.status(401).json({error:'not_authenticated'});return;}
@@ -694,6 +702,24 @@ export function createHomeRoutes(ctx: AppContext): Router {
       return;
     }
     res.json({ ok: true, entry: updated.entry, guide: updated.guide, summary: buildOperationsGuideSummary(sub) });
+  });
+
+  router.delete('/operations-guide/:id', (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    const sub = callerSub(req);
+    if (!sub) { res.status(401).json({ error: 'not_authenticated' }); return; }
+    if (['x-oshal-tenant-id', 'x-tenant-id', 'x-oshal-owner', 'x-oshal-principal-id'].some((k) => req.headers[k] != null)) {
+      res.status(400).json({ ok: false, error: 'caller_override_refused' });
+      return;
+    }
+    const removed = deleteOperationsGuideEntry(sub, req.params.id);
+    if (!removed.ok) {
+      const status = removed.error === 'entry_not_found' ? 404 : 400;
+      res.status(status).json({ ok: false, error: removed.error });
+      return;
+    }
+    res.json({ ok: true, deletedId: removed.deletedId, guide: removed.guide, summary: buildOperationsGuideSummary(sub) });
   });
 
   /** GET /api/home/scenes — the caller's bot-owned scenes. Cheap read (no LLM). */

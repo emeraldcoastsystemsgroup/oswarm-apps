@@ -21,6 +21,7 @@ __exportStar(require("./servo-sim"), exports);
 __exportStar(require("./power"), exports);
 __exportStar(require("./look-at"), exports);
 __exportStar(require("./protocol"), exports);
+__exportStar(require("./bus-state"), exports);
 __exportStar(require("./catalog"), exports);
 __exportStar(require("./templates"), exports);
 __exportStar(require("./kind"), exports);

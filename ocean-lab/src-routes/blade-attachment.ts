@@ -77,3 +77,20 @@ export function sendBladeAttachment(req: Request, res: Response): void {
   if (req.method === 'HEAD') res.end();
   else res.send(render(format, design, name, designCp));
 }
+
+/** Validate Blade Studio CSV query parameters and construct the matching blade/flow request body. */
+export function parseBladeCsvQuery(query: Query): { blade: unknown; flow: Record<string, number> } {
+  const design = readDesign(query);
+  const speed = bounded(query.speed, 0.05, 50);
+  const lambda = bounded(query.lambda, 0.1, 50);
+  const blade = geometry.buildBlade(design);
+  return {
+    blade,
+    flow: {
+      freeStreamMs: speed,
+      rotationRadS: (lambda * speed) / blade.tipRadiusM,
+      densityKgM3: 1025,
+      kinematicViscosityM2S: 1.05e-6,
+    },
+  };
+}

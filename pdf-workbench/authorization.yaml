@@ -408,6 +408,46 @@ bindings:
         - document.view
         - document.read
         - document.export
+    - id: pdf-document-search
+      method: GET
+      path: /documents/:document/search
+      allOf:
+        - document.view
+        - document.read
+    - id: pdf-document-annotations-csv-get
+      method: GET
+      path: /documents/:document/annotations.csv
+      allOf:
+        - document.view
+        - document.read
+        - document.export
+    - id: pdf-document-annotations-csv-head
+      method: HEAD
+      path: /documents/:document/annotations.csv
+      allOf:
+        - document.view
+        - document.read
+        - document.export
+    - id: pdf-document-annotations-summary
+      method: GET
+      path: /documents/:document/annotations/summary
+      allOf:
+        - document.view
+        - document.read
+    - id: pdf-document-annotations-json-get
+      method: GET
+      path: /documents/:document/annotations.json
+      allOf:
+        - document.view
+        - document.read
+        - document.export
+    - id: pdf-document-annotations-json-head
+      method: HEAD
+      path: /documents/:document/annotations.json
+      allOf:
+        - document.view
+        - document.read
+        - document.export
   tools:
     - id: pdf-editing-contract
       allOf:
@@ -485,6 +525,14 @@ bindings:
         - document.read
         - document.export
     - id: pdf-go-to-page
+      allOf:
+        - document.view
+        - document.read
+    - id: pdf-search-text
+      allOf:
+        - document.view
+        - document.read
+    - id: pdf-annotations-summary
       allOf:
         - document.view
         - document.read

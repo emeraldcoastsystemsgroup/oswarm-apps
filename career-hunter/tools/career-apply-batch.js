@@ -50,8 +50,11 @@
   return out;
  }
  function make(tag,text,parent,className){const el=document.createElement(tag);if(text!=null)el.textContent=text;if(className)el.className=className;if(parent)parent.append(el);return el;}
+ const SUBMIT_WORDS={press:'Career checks the Review page and presses Submit once.',stop:'Career stops before Submit; you press it.'};
+ const presses=packet=>packet.flags?.submit==='submit-after-approval';
  function jobLine(list,{job,packet}){
-  const item=make('li',null,list,'ab-job');make('b',packet.company||job.company,item);item.append(' · '+(packet.title||job.title));
+  const item=make('li',null,list,'ab-job');make('b',packet.job||`${packet.company||job.company} · ${packet.title||job.title}`,item);
+  make('span',presses(packet)?SUBMIT_WORDS.press:SUBMIT_WORDS.stop,item,'ab-submit');
   const files=packet.documents.map(doc=>DOCUMENT[doc.id]||doc.name).join(' · ');
   make('span',files,item,'ab-files');make('span',`${packet.site?.name||'Employer site'} · ${packet.host}`,item,'ab-site');
  }
@@ -59,8 +62,12 @@
  function batchWords(body,plan){
   const first=plan.ok[0].packet;
   make('p',`Career fills them in one after another on ${plan.device||'your Job Apply computer'}, each in a Chrome window of its own, and starts the next only when the one before has ended. Each job is its own approval of its own documents.`,body);
-  make('h3','How Career fills them in',body);const flags=make('ul',null,body,'ab-flags');for(const line of first.flagLines||[])make('li',line,flags);
-  const stop=first.flags?.submit==='submit-after-approval'?'Career checks each Review page and presses Submit once. You can stop it before then.':'Career stops at each employer’s Review page, or before any button that sends the application. You press Submit; Next job leaves it open and goes on.';
+  const pressing=plan.ok.filter(one=>presses(one.packet)),same=!pressing.length||pressing.length===plan.ok.length;
+  make('h3','How Career fills them in',body);const flags=make('ul',null,body,'ab-flags');
+  for(const line of first.flagLines||[])if(same||!/\bSubmit\b/.test(line))make('li',line,flags);
+  const stop=!same?'Whether Career presses Submit differs between these jobs: each job below says who presses it.'
+   :pressing.length?'Career checks each Review page and presses Submit once. You can stop it before then.'
+   :'Career stops at each employer’s Review page, or before any button that sends the application. You press Submit; Next job leaves it open and goes on.';
   make('p',stop,body,'ab-stop');
   make('h3','What Career does in your name',body);const attest=make('ul',null,body,'ab-attest');for(const line of first.attestLines||[])make('li',line,attest);
   const alone=first.assistLinesAny||first.assistLines||[];
@@ -163,12 +170,15 @@
    +`<div class="ab-actions">${buttons}</div>${compact?`<details class="ab-details"><summary>${plural(queue.entries.length,'job','jobs')} in the queue</summary>${list}</details>`:list}`
    +`<p class="hint">At most ${MOST} jobs wait at once. Career starts the next only when the job on your computer has ended.</p>`;
  }
- /** Stop the job on the person's computer through the kernel's own confirmed ticket cancel; its Chrome tab stays open. */
+ /** Stop the job on the person's computer through the job's own Stop (cancels in the kernel first). */
  async function stopCurrent(queue){
   const current=queue?.current;
-  if(!current?.ticketId||!['filling','needs-you','ready'].includes(current.state))return;
-  await CareerApplyAssist.stop({id:current.runId,nativeTicketId:current.ticketId});
+  if(!current?.runId)return null;
+  const done=await CareerApplyAssist.stopOnce({id:current.runId,postingId:current.postingId});
+  return {stopped:done.stopped,said:done.said,recorded:done.recorded};
  }
+ const WAITS=' The queue stops as soon as Career finishes; keep this page open.';
+ const busyAnswer=error=>error?.code==='career_run_in_progress'||error?.status===503;
  /**
   * @description Show the person's queue in `host` and keep it moving while it runs: every few seconds the queue is moved on, and
   * what the person kept on a question card of the job on the person's computer is handed to Career. Survives a reload: it reads the queue
@@ -176,7 +186,7 @@
   * @returns {{refresh:Function}}
   */
  function mount(host,options){
-  const say=options.say||(()=>{}),activeOnly=options.activeOnly===true,handled=new Set(),asked=new Set();let queue=null,timer=null,busy=false,pressing=false,sawActive=false;
+  const say=options.say||(()=>{}),activeOnly=options.activeOnly===true,handled=new Set(),asked=new Set();let queue=null,timer=null,busy=false,pressing=false,sawActive=false,pending=null;
   const moving=()=>!!queue&&(queue.state==='running'||!!queue.current);
   const draw=()=>{
    const going=!!queue&&!['done','stopped'].includes(queue.state);
@@ -203,22 +213,41 @@
   }
   async function tick(){
    clearTimeout(timer);if(busy)return;busy=true;
-   // A read that fails is tried again on the next tick and never written over the page's own status line.
-   try{if(!moving())queue=await read();if(moving())queue=note(await request('/apply-batch/advance',{},{batch:true}));if(moving()&&queue.current)await handCards();}
+   // A press Career was too busy to record goes first, and the queue is not moved on before it is.
+   try{if(pending&&await retry())return;if(!moving())queue=await read();if(moving())queue=note(await request('/apply-batch/advance',{},{batch:true}));if(moving()&&queue.current)await handCards();}
    catch(error){console.warn('career: fill-in queue unread',error.message);}
    finally{busy=false;}
    draw();if(moving())timer=setTimeout(tick,EVERY);
   }
+  async function lostSaid(list){
+   const all=await CareerApplyAssist.cancelTickets(list);
+   return all?CareerApplyAssist.STOP_SAID.lost+' Nothing more is filled in.':CareerApplyAssist.STOP_SAID.notCancelled;
+  }
+  async function retry(){
+   try{
+    const answer=await request('/apply-batch/'+pending.name,pending.body);queue=note(answer);
+    say(answer?.cancel?.length?await lostSaid(answer.cancel):pending.done);pending=null;return false;
+   }
+   catch(error){if(busyAnswer(error))return true;pending=null;say(error.message);return false;}
+  }
   async function press(name){
    clearTimeout(timer);
+   if(['skip','next','stop'].includes(name))say(window.CareerApplyAssist?CareerApplyAssist.STOP_SAID.stopping:'Stopping…');
    if(name==='again'){const jobs=queue.entries.filter(entry=>entry.expired&&entry.state==='needs-you').map(entry=>({id:entry.postingId,company:entry.company,title:entry.title,status:'generated',has_resume:true,has_cover:true}));
     await confirm(jobs,{say,prepare:options.prepare});return tick();}
-   if(['skip','next','stop'].includes(name))await stopCurrent(queue);
-   const body=['skip','next'].includes(name)?{postingId:queue.current.postingId}:{};
-   queue=note(await request('/apply-batch/'+name,body));
+   if(['skip','next','stop'].includes(name))queue=await read().catch(()=>queue);
+   const stopped=['skip','next','stop'].includes(name)?await stopCurrent(queue):null;
+   const body=['skip','next'].includes(name)?{postingId:queue?.current?.postingId}:{};
+   const words={pause:'Paused. Career finishes the job on your computer and starts no other.','go-on':'Going on.',stop:stopped?stopped.said+' Nothing more is filled in.':'Stopped. Nothing more is filled in.',skip:'Skipped. Nothing was submitted for it.',
+    next:'Left open in its Chrome window. Career goes on with the next job.',clear:'Cleared.'}[name];
+   if(stopped&&!stopped.recorded&&name==='stop'){pending={name,body,done:words};say(stopped.said+WAITS);draw();timer=setTimeout(tick,EVERY);return;}
+   if(stopped&&!stopped.stopped){say(stopped.said);queue=await read().catch(()=>queue);draw();if(moving())timer=setTimeout(tick,EVERY);return;}
+   let answer;
+   try{answer=await request('/apply-batch/'+name,body);queue=note(answer);}
+   catch(error){if(!busyAnswer(error)||name!=='stop')throw error;pending={name,body,done:words};say('Career is busy just now.'+WAITS);draw();timer=setTimeout(tick,EVERY);return;}
    if(name==='clear')sawActive=false;
-   say({pause:'Paused. Career finishes the job on your computer and starts no other.','go-on':'Going on.',stop:'Stopped. Nothing more is filled in.',skip:'Skipped. Nothing was submitted for it.',
-    next:'Left open in its Chrome window. Career goes on with the next job.',clear:'Cleared.'}[name]);
+   if(answer?.cancel?.length){say(await lostSaid(answer.cancel));draw();return;}
+   say(words);
    draw();if(moving())timer=setTimeout(tick,EVERY);
   }
   /** their own press on Turn the pause off: Applications paused is switched off in the person's store (Career's POST /saved-answers), which starts nothing. */

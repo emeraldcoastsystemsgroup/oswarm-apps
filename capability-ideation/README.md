@@ -1,15 +1,8 @@
 # Capability Ideation
 
-A ticket queue for Capability Ideator: a ticket of type `capability-ideation` describes a business
-process, and the imported `capability-ideator` bot proposes up to three tools or integrations for
-it. The ticket then completes.
+1.0.4 enforces `403 caller_override_refused` across all 12 caller-override headers (`Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`), strict array/object query pollution rejection, hardened leading-whitespace/NUL/NBSP/ZWSP/BOM/newline CSV formula neutralization & credential scrubbing, `HEAD /api/capability-ideation/summary` and native `GET`/`HEAD /api/capability-ideation/runs/export.md` Markdown briefs, plus `.skip-link`/`<main tabindex="-1">`, clickable `>= 44px` status summary chips, filtered-empty Clear filters recovery, and `Escape` mobile row-menu focus restore in `ui/index.html`.
 
-Opening the application shows Capability Ideator's review screen (`/api/capability-ideator/review`)
-with `capability-ideator` as its concierge. Capability Ideator must be installed and active, and a
-person needs access to it for the screen and concierge to be offered.
-
-This was a Workflow Studio flow whose one-stage graph (start, execute capability-ideator, deliver)
-is written here as the same two phases.
+A person-scoped brief composer, Capability directory, and workflow (`capability-ideation`) backed by the app's own inline `ideation-brief-concierge`. Describe a business process, review recorded runs or installed app actions, and hand off briefs to Presentations or Venture Plan when available.
 
 <!-- oshal-rating:start -->
 ## Models and requirements

@@ -27,6 +27,7 @@
      stretches every button; under an audience view the kit's page lays out as a block that grows and scrolls, keeps
      the skin's background, and its buttons keep their own width. */
   html[data-audience] body { display: block; height: auto; overflow: visible; }
+  html[data-audience] .skip-link { display: none; }
   html[data-audience] #av-root { background: transparent; }
   html[data-audience] #av-root button { width: auto; }
 </style>
@@ -135,6 +136,19 @@
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px;
     display: grid; grid-template-columns: 360px 1fr; height: 100vh; overflow: hidden;
   }
+  .skip-link {
+    position: fixed; top: 8px; left: 8px; z-index: 2000;
+    display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px;
+    border-radius: 8px; background: var(--accent); color: #fff; font-weight: 600; text-decoration: none;
+  }
+  .skip-link:not(:focus-visible):not(:focus) {
+    position: absolute; clip-path: inset(50%); overflow: hidden;
+    width: 1px; height: 1px; margin: -1px; padding: 0; white-space: nowrap;
+  }
+  main:focus { outline: none; }
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 3px solid var(--accent); outline-offset: 2px;
+  }
   aside {
     border-right: 1px solid var(--line); background: var(--panel);
     display: flex; flex-direction: column; min-height: 0;
@@ -145,12 +159,13 @@
   .scroll { overflow-y: auto; padding: 16px 18px; flex: 1; min-height: 0; }
   .card { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 16px; }
   label { display: block; font-size: 12px; color: var(--dim); margin: 0 0 6px; }
-  input[type=text], input[type=file] {
+  input[type=text], input[type=search], input[type=file], select {
     width: 100%; background: var(--bg); color: var(--text);
     border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; font-size: 13px;
   }
   input[type=file] { padding: 8px; }
-  input[type=text]:focus, input[type=file]:focus { outline: none; border-color: var(--accent); }
+  input[type=text]:focus-visible, input[type=search]:focus-visible, input[type=file]:focus-visible, select:focus-visible { border-color: var(--accent); }
+  [hidden] { display: none !important; }
   .row { margin-bottom: 12px; }
   button {
     background: var(--accent); color: #fff; border: 0; border-radius: 8px;
@@ -158,8 +173,19 @@
   }
   button:hover:not(:disabled) { background: var(--accent-h); }
   button:disabled { opacity: .5; cursor: not-allowed; }
-  button.ghost { background: transparent; color: var(--accent); border: 1px solid var(--line2); width: auto; padding: 6px 12px; font-weight: 500; }
-  button.ghost:hover:not(:disabled) { background: var(--bg); }
+  button.ghost, a.ghost {
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    background: transparent; color: var(--accent); border: 1px solid var(--line2);
+    border-radius: 8px; width: auto; padding: 6px 12px; font-size: 13px; font-weight: 500;
+    text-decoration: none; cursor: pointer;
+  }
+  button.ghost:hover:not(:disabled), a.ghost:hover { background: var(--bg); }
+  .scan-tools {
+    display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px;
+    padding: 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px;
+  }
+  .scan-tools-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .scan-tools-row select { flex: 1 1 130px; min-width: 0; width: auto; }
   h2.section { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin: 4px 0 12px; }
   .scan { border: 1px solid var(--line); border-radius: 10px; padding: 12px 13px; margin-bottom: 10px; cursor: default; transition: border-color .15s; }
   .scan:hover { border-color: var(--line2); }
@@ -173,7 +199,7 @@
   .badge.ready { color: var(--ok); background: color-mix(in srgb, var(--ok) 15%, transparent); }
   .badge.failed { color: var(--err); background: color-mix(in srgb, var(--err) 15%, transparent); }
   .scan .err { color: var(--err); font-size: 11.5px; margin-top: 6px; line-height: 1.4; }
-  .scan .actions { margin-top: 10px; }
+  .scan .actions { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; }
   .empty { color: var(--muted); font-size: 12.5px; text-align: center; padding: 20px 0; line-height: 1.6; }
   .note { color: var(--muted); font-size: 11px; line-height: 1.5; margin-top: 4px; }
   main { position: relative; min-width: 0; background: #0b0f14; }
@@ -202,14 +228,22 @@
     body { display: block; height: auto; overflow: visible; }
     aside { max-height: none; border-right: 0; border-bottom: 1px solid var(--line); }
     .scroll { overflow: visible; flex: none; }
+    input[type=text], input[type=file], select { min-height: 44px; font-size: 16px; }
+    input[type=search] { min-height: 44px; font-size: 16px; }
+    button, button.ghost { min-height: 44px; font-size: 14px; }
+    a.ghost { min-height: 44px; font-size: 14px; }
     main { height: 70vh; min-height: 320px; }
     /* The toast belongs to the screen, not to <main>: <main> is below the forms here, so an absolute toast (every
        success and failure message) was drawn under the visible screen. */
     .toast { position: fixed; bottom: 18px; }
   }
+  @media (prefers-reduced-motion: reduce) {
+    .scan, .toast { transition-duration: 0.001ms; }
+  }
 </style>
 </head>
 <body>
+  <a href="#spaces-main" class="skip-link">Skip to 3D viewer</a>
   <aside>
     <header class="brand">
       <h1>🌐 Spaces</h1>
@@ -248,10 +282,26 @@
         <p class="note">A sim drone flies an overlap-derived photo orbit (two altitude rings, camera facing in) and the captures flow the same pipeline. Real-drone media lands with the MAVLink media follow-up.</p>
       </div>
       <h2 class="section">Your scans</h2>
+      <div id="scan-tools" class="scan-tools" hidden>
+        <input type="search" id="scan-search" placeholder="Filter scans by name…" aria-label="Filter scans by name" />
+        <div class="scan-tools-row">
+          <select id="scan-status" aria-label="Filter scans by status">
+            <option value="all">All statuses</option>
+            <option value="ready">Ready</option>
+            <option value="building">Building</option>
+            <option value="failed">Failed</option>
+          </select>
+          <a id="scan-export-csv" class="ghost" href="/api/spaces/scans/export.csv">CSV</a>
+          <a id="scan-export-json" class="ghost" href="/api/spaces/scans/export.json">JSON</a>
+          <a id="scan-export-md" class="ghost" href="/api/spaces/scans/export.md">MD</a>
+          <button type="button" id="scan-filter-clear" class="ghost" hidden>Clear filters</button>
+        </div>
+        <div id="scan-filter-count" class="note" style="margin:0" role="status"></div>
+      </div>
       <div id="scan-list"><div class="empty">Loading your scans…</div></div>
     </div>
   </aside>
-  <main>
+  <main id="spaces-main" tabindex="-1">
     <div class="placeholder" id="placeholder">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
       <h3>Your 3D space appears here</h3>
@@ -268,6 +318,14 @@ if (!window.AppView || !AppView.active()) (() => {
   "use strict";
   const API = "/api/spaces";
   const listEl = document.getElementById("scan-list");
+  const scanToolsEl = document.getElementById("scan-tools");
+  const scanSearchEl = document.getElementById("scan-search");
+  const scanStatusEl = document.getElementById("scan-status");
+  const scanCountEl = document.getElementById("scan-filter-count");
+  const scanCsvEl = document.getElementById("scan-export-csv");
+  const scanJsonEl = document.getElementById("scan-export-json");
+  const scanMdEl = document.getElementById("scan-export-md");
+  const scanClearEl = document.getElementById("scan-filter-clear");
   const form = document.getElementById("upload-form");
   const submitBtn = document.getElementById("submit-btn");
   const viewer = document.getElementById("viewer");
@@ -275,6 +333,7 @@ if (!window.AppView || !AppView.active()) (() => {
   const toastEl = document.getElementById("toast");
   let scans = [];
   let activeId = null;
+  const scanFilter = { q: "", status: "all" };
   const polling = new Set();
   const dimsCache = {};          // scanId -> { unit, scaleSource, size, ... } (real-world footprint)
   const dimsLoading = new Set();
@@ -318,21 +377,29 @@ if (!window.AppView || !AppView.active()) (() => {
   // The to-scale footprint of a ready scan — the "it measured my real room" proof. Metres for a
   // LiDAR/photogrammetry import (metric by construction); labelled "relative scale" otherwise so a
   // viewer never mistakes an un-anchored video/sim size for a real measurement.
-  function fmtDims(d) {
-    if (!d || !d.size) return "";
+  function renderDimsInto(el, d) {
+    el.replaceChildren();
+    if (!d || !d.size) return;
     const n = (v) => (Math.round(v * 100) / 100).toFixed(2);
     const unit = d.unit === "meters" ? "m" : "units";
     const tag = d.unit === "meters" ? "metric · LiDAR" : "relative scale";
-    return '<span style="color:var(--accent);font-weight:600">\u{1F4D0} ' + n(d.size[0]) + " × " + n(d.size[1]) + " × " + n(d.size[2]) + " " + unit +
-      '</span> <span style="opacity:.55;font-size:.85em">' + tag + "</span>";
+    const mainSpan = document.createElement("span");
+    mainSpan.style.color = "var(--accent)";
+    mainSpan.style.fontWeight = "600";
+    mainSpan.textContent = "\u{1F4D0} " + n(d.size[0]) + " × " + n(d.size[1]) + " × " + n(d.size[2]) + " " + unit;
+    const tagSpan = document.createElement("span");
+    tagSpan.style.opacity = ".55";
+    tagSpan.style.fontSize = ".85em";
+    tagSpan.textContent = " " + tag;
+    el.append(mainSpan, tagSpan);
   }
   async function loadDims(id) {
     dimsLoading.add(id);
     try {
       const r = await j(API + "/scans/" + encodeURIComponent(id) + "/dimensions");
       dimsCache[id] = r.dimensions;
-      const el = listEl.querySelector('[data-dims="' + id + '"]');
-      if (el) el.innerHTML = fmtDims(r.dimensions);
+      const el = listEl.querySelector('[data-dims="' + CSS.escape(id) + '"]');
+      if (el) renderDimsInto(el, r.dimensions);
     } catch (e) { /* no dimensions yet (not ready / artifact unreadable) — leave blank, non-fatal */ }
     finally { dimsLoading.delete(id); }
   }
@@ -372,7 +439,14 @@ if (!window.AppView || !AppView.active()) (() => {
       const maxMiB = Number(data.maxImportBytes) / (1024 * 1024);
       note.textContent = "Import a finished PLY or SPLAT capture up to " + maxMiB + " MiB. Video reconstruction and guided capture require a connected scan engine.";
     } else if (absent) {
-      note.innerHTML = "<strong>Not available here:</strong> " + esc(absent) + " Video reconstruction, import, guided capture and the drone scan need a scan engine connected to this installation.";
+      const suffix = String(absent) + " Video reconstruction, import, guided capture and the drone scan need a scan engine connected to this installation.";
+      if (typeof document.createElement === "function" && typeof note.replaceChildren === "function") {
+        const strong = document.createElement("strong");
+        strong.textContent = "Not available here: ";
+        note.replaceChildren(strong, document.createTextNode(suffix));
+      } else {
+        note.textContent = "Not available here: " + suffix;
+      }
     } else {
       note.textContent = "Without a connected GPU reconstructor, video creates a synthetic practice room. You can also import a finished 3D capture.";
     }
@@ -395,34 +469,176 @@ if (!window.AppView || !AppView.active()) (() => {
     link.style.pointerEvents = "none";
     link.style.opacity = ".55";
   }
-  function render() {
-    if (!scans.length) {
-      listEl.innerHTML = importReady ? '<div class="empty">No scans yet.<br />Import a finished 3D capture to get started.</div>'
-        : '<div class="empty">No scans on this installation.<br />' + esc(unavailable) + '</div>';
+  function buildScanExportHref(kind) {
+    const qs = new URLSearchParams();
+    if (scanFilter.status && scanFilter.status !== "all") qs.set("status", scanFilter.status);
+    if (scanFilter.q) qs.set("q", scanFilter.q);
+    const tail = qs.toString();
+    return API + "/scans/export." + kind + (tail ? "?" + tail : "");
+  }
+  function filteredScans() {
+    const needle = scanFilter.q.toLowerCase();
+    return scans.filter((s) => {
+      const st = String(s.status || "").toLowerCase();
+      if (scanFilter.status === "building") { if (st !== "queued" && st !== "reconstructing") return false; }
+      else if (scanFilter.status !== "all" && st !== scanFilter.status) return false;
+      if (!needle) return true;
+      const hay = [s.title, s.sourceName, s.provider, s.id].filter(Boolean).join(" ").toLowerCase();
+      return hay.includes(needle);
+    });
+  }
+  function clearScanFilters() {
+    scanFilter.q = "";
+    scanFilter.status = "all";
+    if (scanSearchEl) scanSearchEl.value = "";
+    if (scanStatusEl) scanStatusEl.value = "all";
+    render();
+    if (scanSearchEl) scanSearchEl.focus();
+  }
+  function syncScanTools(visibleCount) {
+    if (!scanToolsEl) return;
+    scanToolsEl.hidden = scans.length === 0;
+    const isFiltered = Boolean(scanFilter.q || (scanFilter.status && scanFilter.status !== "all"));
+    if (scanClearEl) scanClearEl.hidden = !isFiltered;
+    if (scanCsvEl) scanCsvEl.setAttribute("href", buildScanExportHref("csv"));
+    if (scanJsonEl) scanJsonEl.setAttribute("href", buildScanExportHref("json"));
+    if (scanMdEl) scanMdEl.setAttribute("href", buildScanExportHref("md"));
+    if (scanCountEl) {
+      scanCountEl.textContent = visibleCount === scans.length
+        ? (scans.length + " scan" + (scans.length === 1 ? "" : "s"))
+        : ("Showing " + visibleCount + " of " + scans.length + " scans");
+    }
+  }
+  function buildScanCard(s) {
+    const card = document.createElement("div");
+    card.className = activeId === s.id ? "scan active" : "scan";
+    const sceneUrl = API + "/scans/" + encodeURIComponent(s.id) + "/scene";
+    if (s.status === "ready" && !nativeImportMode) {
+      card.setAttribute("data-artifact-source", sceneUrl);
+      card.setAttribute("data-artifact-type", "application/vnd.oshal.embodied-scene+json");
+      card.setAttribute("data-artifact-name", String(s.title || "") + ".scene.json");
+    }
+    const titleEl = document.createElement("div");
+    titleEl.className = "title";
+    titleEl.textContent = String(s.title || "");
+    const metaEl = document.createElement("div");
+    metaEl.className = "meta";
+    const badgeEl = document.createElement("span");
+    badgeEl.className = "badge " + String(s.status || "");
+    badgeEl.textContent = String(s.status || "");
+    metaEl.append(badgeEl);
+    if (s.status === "ready" && s.gaussianCount) {
+      const gEl = document.createElement("span");
+      gEl.textContent = s.gaussianCount.toLocaleString() + " gaussians";
+      metaEl.append(gEl);
+    }
+    if (s.provider) {
+      const pEl = document.createElement("span");
+      pEl.textContent = "· " + (s.provider === "sim" ? "Practice room" : s.provider === "import" ? "Imported capture" : "GPU");
+      metaEl.append(pEl);
+    }
+    card.append(titleEl, metaEl);
+    if (s.status === "failed" && s.error) {
+      const errEl = document.createElement("div");
+      errEl.className = "err";
+      errEl.textContent = String(s.error);
+      card.append(errEl);
+    }
+    if (s.status === "ready") {
+      const dimDiv = document.createElement("div");
+      dimDiv.className = "dims";
+      dimDiv.setAttribute("data-dims", s.id);
+      dimDiv.style.margin = "4px 0 2px";
+      dimDiv.style.fontSize = ".9em";
+      if (dimsCache[s.id]) renderDimsInto(dimDiv, dimsCache[s.id]);
+      const actions = document.createElement("div");
+      actions.className = "actions";
+      const viewBtn = document.createElement("button");
+      viewBtn.type = "button";
+      viewBtn.className = "ghost";
+      viewBtn.setAttribute("data-view", s.id);
+      viewBtn.textContent = activeId === s.id ? "Viewing" : "Open 3D scene";
+      viewBtn.addEventListener("click", () => openScene(s.id));
+      const dlLink = document.createElement("a");
+      dlLink.className = "ghost";
+      dlLink.href = API + "/scans/" + encodeURIComponent(s.id) + "/geometry";
+      dlLink.setAttribute("download", nativeImportMode ? String(s.sourceName || "") : "");
+      dlLink.style.textDecoration = "none";
+      dlLink.style.textAlign = "center";
+      dlLink.textContent = "⬇ Download model";
+      actions.append(viewBtn, dlLink);
+      if (nativeImportMode) {
+        const rmBtn = document.createElement("button");
+        rmBtn.type = "button";
+        rmBtn.className = "ghost";
+        rmBtn.setAttribute("data-remove", s.id);
+        rmBtn.textContent = "Delete capture";
+        rmBtn.addEventListener("click", () => removeCapture(rmBtn));
+        actions.append(rmBtn);
+      } else {
+        const rfBtn = document.createElement("button");
+        rfBtn.type = "button";
+        rfBtn.className = "ghost";
+        rfBtn.setAttribute("data-rf", s.id);
+        rfBtn.textContent = "Wi-Fi coverage";
+        rfBtn.addEventListener("click", () => rfDemo(s.id));
+        const scLink = document.createElement("a");
+        scLink.className = "ghost";
+        scLink.href = sceneUrl + "?download=1";
+        scLink.setAttribute("download", "");
+        scLink.title = "Download the room as a scene";
+        scLink.textContent = "🛸 Scene for drones";
+        actions.append(rfBtn, scLink);
+      }
+      card.append(dimDiv, actions);
+    }
+    return card;
+  }
+  function setListMessage(lines, onClear) {
+    if (typeof document.createElement !== "function" || typeof listEl.replaceChildren !== "function") {
+      listEl.textContent = lines.join(" ");
       return;
     }
-    listEl.innerHTML = scans.map((s) => {
-      const badge = '<span class="badge ' + s.status + '">' + s.status + "</span>";
-      const gauss = s.status === "ready" && s.gaussianCount ? '<span>' + s.gaussianCount.toLocaleString() + " gaussians</span>" : "";
-      const eng = s.provider ? '<span>· ' + (s.provider === "sim" ? "Practice room" : s.provider === "import" ? "Imported capture" : "GPU") + "</span>" : "";
-      const err = s.status === "failed" && s.error ? '<div class="err">' + esc(s.error) + "</div>" : "";
-      const dimDiv = s.status === "ready" ? '<div class="dims" data-dims="' + s.id + '" style="margin:4px 0 2px;font-size:.9em">' + (dimsCache[s.id] ? fmtDims(dimsCache[s.id]) : "") + "</div>" : "";
-      const sceneUrl = API + "/scans/" + encodeURIComponent(s.id) + "/scene";
-      const extras = nativeImportMode ? '<button class="ghost" data-remove="' + s.id + '">Delete capture</button>'
-        : '<button class="ghost" data-rf="' + s.id + '">Wi-Fi coverage</button><a class="ghost" href="' + sceneUrl + '?download=1" download title="Download the room as a scene">🛸 Scene for drones</a>';
-      const download = nativeImportMode ? 'download="' + esc(s.sourceName) + '"' : 'download';
-      const view = s.status === "ready" ? dimDiv + '<div class="actions"><button class="ghost" data-view="' + s.id + '">' + (activeId === s.id ? "Viewing" : "Open 3D scene") + '</button><a class="ghost" href="' + API + '/scans/' + encodeURIComponent(s.id) + '/geometry" ' + download + ' style="text-decoration:none;text-align:center">⬇ Download model</a>' + extras + '</div>' : "";
-      // ADR-139 source tag: a ready scan offers itself as an embodied scene (the send-to component wires the 📤 chip + right-click).
-      const artifactTag = s.status === "ready" && !nativeImportMode
-        ? ' data-artifact-source="' + esc(sceneUrl) + '" data-artifact-type="application/vnd.oshal.embodied-scene+json" data-artifact-name="' + esc(s.title) + '.scene.json"'
-        : "";
-      return '<div class="scan ' + (activeId === s.id ? "active" : "") + '"' + artifactTag + '><div class="title">' + esc(s.title) + "</div>" +
-        '<div class="meta">' + badge + gauss + eng + "</div>" + err + view + "</div>";
-    }).join("");
-    listEl.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => openScene(b.getAttribute("data-view"))));
-    listEl.querySelectorAll("[data-remove]").forEach((b) => b.addEventListener("click", () => removeCapture(b)));
-    listEl.querySelectorAll("[data-rf]").forEach((b) => b.addEventListener("click", () => rfDemo(b.getAttribute("data-rf"))));
-    // Lazily fetch the real-world footprint for each ready scan and fill its dimensions line.
+    const empty = document.createElement("div");
+    empty.className = "empty";
+    if (typeof onClear === "function") {
+      const msg = document.createElement("p");
+      msg.style.margin = "0 0 10px";
+      msg.textContent = lines.join(" ");
+      const clearBtn = document.createElement("button");
+      clearBtn.type = "button";
+      clearBtn.className = "ghost";
+      clearBtn.id = "scan-empty-clear";
+      clearBtn.textContent = "Clear filters";
+      clearBtn.addEventListener("click", onClear);
+      empty.append(msg, clearBtn);
+    } else {
+      lines.forEach((line, idx) => {
+        if (idx > 0) empty.append(document.createElement("br"));
+        empty.append(document.createTextNode(String(line || "")));
+      });
+    }
+    listEl.replaceChildren(empty);
+  }
+  function render() {
+    if (!scans.length) {
+      syncScanTools(0);
+      setListMessage(importReady
+        ? ["No scans yet.", "Import a finished 3D capture to get started."]
+        : ["No scans on this installation.", String(unavailable || "")]);
+      return;
+    }
+    const visible = filteredScans();
+    syncScanTools(visible.length);
+    if (!visible.length) {
+      setListMessage(["No scans match this filter."], clearScanFilters);
+      return;
+    }
+    if (typeof document.createElement !== "function" || typeof listEl.replaceChildren !== "function") {
+      listEl.textContent = visible.map((s) => String(s.title || "")).join("\n");
+      return;
+    }
+    listEl.replaceChildren(...visible.map(buildScanCard));
     scans.filter((s) => s.status === "ready" && !dimsCache[s.id] && !dimsLoading.has(s.id)).forEach((s) => loadDims(s.id));
   }
 
@@ -494,7 +710,7 @@ if (!window.AppView || !AppView.active()) (() => {
       setCaptureAvailability(message);
       document.getElementById("phase-note").textContent = message;
       retry.hidden = false;
-      if (!scans.length) listEl.innerHTML = '<div class="empty">Saved scans could not be loaded.</div>';
+      if (!scans.length) setListMessage(["Saved scans could not be loaded."]);
     } finally {
       refreshing = false;
       retry.disabled = false;
@@ -582,23 +798,64 @@ if (!window.AppView || !AppView.active()) (() => {
   let guideStep = 0;
   function renderGuide() {
     const st = guidePlan.steps[guideStep];
-    guidePanel.innerHTML = '<div class="card" style="margin-top:8px;margin-bottom:0">'
-      + '<div class="note" style="margin-bottom:6px">Step ' + (guideStep + 1) + ' of ' + guidePlan.steps.length + ' · ~' + st.seconds + 's · ' + esc(st.kind) + '</div>'
-      + '<strong>' + esc(st.title) + '</strong>'
-      + '<p style="margin:6px 0 0">' + esc(st.instruction) + '</p>'
-      + (st.kind === "scale" ? '<p class="note" style="margin-top:6px">' + esc(guidePlan.scaleNote) + '</p>' : "")
-      + '<div class="actions" style="margin-top:10px">'
-      + '<button type="button" class="ghost" id="guide-prev"' + (guideStep === 0 ? " disabled" : "") + '>Back</button>'
-      + '<button type="button" class="ghost" id="guide-next">' + (guideStep === guidePlan.steps.length - 1 ? "Done — now upload" : "Next step") + '</button>'
-      + '</div>'
-      + '<p class="note" style="margin-top:8px">' + guidePlan.tips.map(esc).join("<br/>") + '</p>'
-      + '</div>';
-    document.getElementById("guide-prev").addEventListener("click", () => { guideStep = Math.max(0, guideStep - 1); renderGuide(); });
-    document.getElementById("guide-next").addEventListener("click", () => {
+    const card = document.createElement("div");
+    card.className = "card";
+    card.style.marginTop = "8px";
+    card.style.marginBottom = "0";
+    const meta = document.createElement("div");
+    meta.className = "note";
+    meta.style.marginBottom = "6px";
+    meta.textContent = "Step " + (guideStep + 1) + " of " + guidePlan.steps.length + " · ~" + st.seconds + "s · " + String(st.kind || "");
+    const title = document.createElement("strong");
+    title.textContent = String(st.title || "");
+    const body = document.createElement("p");
+    body.style.margin = "6px 0 0";
+    body.textContent = String(st.instruction || "");
+    card.append(meta, title, body);
+    if (st.kind === "scale") {
+      const scale = document.createElement("p");
+      scale.className = "note";
+      scale.style.marginTop = "6px";
+      scale.textContent = String(guidePlan.scaleNote || "");
+      card.append(scale);
+    }
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    actions.style.marginTop = "10px";
+    const prevBtn = document.createElement("button");
+    prevBtn.type = "button";
+    prevBtn.className = "ghost";
+    prevBtn.id = "guide-prev";
+    prevBtn.disabled = guideStep === 0;
+    prevBtn.textContent = "Back";
+    prevBtn.addEventListener("click", () => { guideStep = Math.max(0, guideStep - 1); renderGuide(); });
+    const nextBtn = document.createElement("button");
+    nextBtn.type = "button";
+    nextBtn.className = "ghost";
+    nextBtn.id = "guide-next";
+    nextBtn.textContent = guideStep === guidePlan.steps.length - 1 ? "Done — now upload" : "Next step";
+    nextBtn.addEventListener("click", () => {
       if (guideStep >= guidePlan.steps.length - 1) { guidePanel.style.display = "none"; document.getElementById("video").focus(); return; }
       guideStep += 1; renderGuide();
     });
+    actions.append(prevBtn, nextBtn);
+    const tips = document.createElement("p");
+    tips.className = "note";
+    tips.style.marginTop = "8px";
+    (guidePlan.tips || []).forEach((tip, idx) => {
+      if (idx > 0) tips.append(document.createElement("br"));
+      tips.append(document.createTextNode(String(tip || "")));
+    });
+    card.append(actions, tips);
+    guidePanel.replaceChildren(card);
   }
+  guidePanel.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && guidePanel.style.display === "block") {
+      ev.preventDefault();
+      guidePanel.style.display = "none";
+      guideBtn.focus();
+    }
+  });
   guideBtn.addEventListener("click", async () => {
     if (guidePanel.style.display === "block") { guidePanel.style.display = "none"; return; }
     try {
@@ -624,6 +881,9 @@ if (!window.AppView || !AppView.active()) (() => {
     }
   });
 
+  if (scanSearchEl) scanSearchEl.addEventListener("input", () => { scanFilter.q = scanSearchEl.value.trim(); render(); });
+  if (scanStatusEl) scanStatusEl.addEventListener("change", () => { scanFilter.status = scanStatusEl.value || "all"; render(); });
+  if (scanClearEl) scanClearEl.addEventListener("click", clearScanFilters);
   retry.addEventListener("click", refresh);
   refresh();
   setInterval(refresh, 8000);
@@ -633,7 +893,7 @@ if (!window.AppView || !AppView.active()) (() => {
 <style>/* The hand-off panel floats beside the viewer on a wide screen; on a phone (the one-column page below 720px) it sits
    in the page flow after the viewer, so it never covers the capture forms or the toast. Guard: tests/browser/spaces-phone-layout.test.cjs. */
 .handoff-dock{position:fixed;right:16px;bottom:16px;z-index:1000;width:min(360px,calc(100vw - 32px))}
-@media (max-width:720px){.handoff-dock{position:static;width:auto;margin:16px}}</style>
+@media (max-width:720px){.handoff-dock{position:static;width:auto;margin:16px}#live-capture{display:inline-flex;align-items:center;min-height:44px}}</style>
 <details id="evidenceReview" class="handoff-dock" style="max-height:65vh;overflow:auto;background:#142034;color:#edf4ff;border:1px solid #557399;border-radius:14px;padding:12px;box-sizing:border-box;box-shadow:0 8px 30px #0005">
  <summary style="cursor:pointer;font-weight:600">Prepare a diagnostic brief</summary>
  <p id="evidenceState" role="status">Choose recorded evidence, then review what to share.</p>
@@ -649,6 +909,7 @@ const panel=document.getElementById('evidenceReview'),pick=document.getElementBy
 await mountConnectedActions({element:document.getElementById('evidenceActions'),app:"spaces",contextForOffer:()=>({title:records[pick.selectedIndex]?.text||'Diagnostic review',notes:notes.value})});
 pick.addEventListener('change',()=>{notes.value=records[pick.selectedIndex]?.actions?.find(a=>a.integration==='prepare-document')?.context?.notes||'';});
 panel.addEventListener('toggle',async()=>{if(!panel.open||loaded)return;try{const response=await fetch("/api/spaces/home-summary",{credentials:'same-origin',cache:'no-store'});if(!response.ok)throw Error();const body=await response.json();records=(body.items||[]).filter(i=>i.actions?.some(a=>a.integration==='prepare-document'));pick.replaceChildren(...records.map(i=>{const option=document.createElement('option');option.textContent=i.text;return option;}));pick.dispatchEvent(new Event('change'));state.textContent=body.partial?'Some evidence is unavailable. Review the saved details.':records.length?'Edit the brief before opening Office.':'No recorded evidence yet. You can write a review brief.';loaded=true;}catch{state.textContent='Saved evidence is unavailable. You can write a review brief.';}});
+panel.addEventListener('keydown',(ev)=>{if(ev.key==='Escape'&&panel.open){ev.preventDefault();panel.open=false;panel.querySelector('summary')?.focus();}});
 if(panel.open)panel.dispatchEvent(new Event('toggle'));
 })().catch(()=>{document.getElementById('evidenceState').textContent='Connected actions are unavailable.';});
 </script>

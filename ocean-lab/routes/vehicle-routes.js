@@ -12,6 +12,7 @@ const logger_1 = require("@/shared/logger");
 const vehicle_1 = require("./engine/vehicle");
 const wave_1 = require("./engine/wave");
 const vehicle_store_1 = require("./vehicle-store");
+const vehicle_portfolio_export_1 = require("./vehicle-portfolio-export");
 const logger = (0, logger_1.createChildLogger)({ module: 'ocean-lab-vehicle-routes' });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 /** The largest design vector or foreign run a person may post, bytes of JSON. */
@@ -317,6 +318,29 @@ const designDocHandler = async (req, res, sub, { pool }) => {
     res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
     res.send((0, vehicle_1.explorerDesignMarkdown)({ name: owned.row.name, vehicleId: owned.row.vehicle_id, stage: owned.stage, parts: owned.parts, budget: owned.gate.budget }));
 };
+/** @description POST /:id/displacement-check — evaluate real seawater displacement, ballast trim, and wave speed with user-weighed bought parts. */
+const displacementCheckHandler = async (req, res, sub, { pool }) => {
+    const row = await ownedVehicle(req, res, pool, sub);
+    if (!row)
+        return;
+    const [runs, limits] = await Promise.all([(0, vehicle_store_1.listRuns)(pool, sub, row.vehicle_id), (0, vehicle_store_1.listLimits)(pool, sub, row.vehicle_id)]);
+    let sizedBy = null;
+    (0, vehicle_1.stageOf)(vehicle_1.EXPLORER_KIND, row.design_vector, runsForStage(runs), openLimits(limits), (vector, sized) => {
+        sizedBy = sized;
+        return (0, vehicle_1.explorerPartsGate)(vector, sized);
+    });
+    try {
+        const evaluated = (0, vehicle_1.evaluateMeasuredDisplacement)(row.design_vector, sizedBy, req.body);
+        res.json({ vehicleId: row.vehicle_id, ...evaluated });
+    }
+    catch (err) {
+        if (err instanceof vehicle_1.DisplacementOverrideError) {
+            res.status(400).json({ error: 'invalid_displacement_override', field: err.field, message: err.message });
+            return;
+        }
+        throw err;
+    }
+};
 /** @description GET /kinds — the kind with its limit rows, the media, the envelopes and the committed seed. */
 function kindsBody() {
     const seed = (0, vehicle_1.explorerSeed)();
@@ -327,6 +351,64 @@ function kindsBody() {
         seed: { name: seed.name, designVector: seed.designVector, provenance: seed.provenance, study: seed.study },
     };
 }
+/** @description Build owner-scoped vehicle portfolio rows with computed stage and ADR-160 D5 run counts. */
+async function buildPortfolioRows(pool, sub) {
+    const rows = await (0, vehicle_store_1.listVehicles)(pool, sub);
+    const out = [];
+    for (const row of rows) {
+        const [runs, limits] = await Promise.all([(0, vehicle_store_1.listRuns)(pool, sub, row.vehicle_id), (0, vehicle_store_1.listLimits)(pool, sub, row.vehicle_id)]);
+        const published = runs.map(publishRun);
+        const displayableRuns = published.filter((p) => p.displayable).length;
+        const stage = stageWithParts(row, runs, limits).stage;
+        const vec = (row.design_vector || {});
+        const open = stage.openLimits || [];
+        out.push({
+            vehicleId: row.vehicle_id,
+            name: row.name,
+            kind: row.kind,
+            stage: stage.stage,
+            stopAngleDeg: typeof vec.wings?.stopAngleDeg === 'number' && Number.isFinite(vec.wings.stopAngleDeg) ? vec.wings.stopAngleDeg : null,
+            tetherLengthM: typeof vec.tether?.lengthM === 'number' && Number.isFinite(vec.tether.lengthM) ? vec.tether.lengthM : null,
+            displayableRuns,
+            withheldRuns: published.length - displayableRuns,
+            openLimits: open.length,
+            openBlockingLimits: open.filter((l) => l.blocking).length,
+            createdAt: String(row.created_at ?? ''),
+            updatedAt: String(row.updated_at ?? ''),
+        });
+    }
+    return out;
+}
+/** @description Load one owner-scoped vehicle's ADR-160 D5 displayable runs for CSV export. */
+async function loadOwnedDisplayableRuns(req, res, pool, sub) {
+    const row = await ownedVehicle(req, res, pool, sub);
+    if (!row)
+        return null;
+    const published = (await (0, vehicle_store_1.listRuns)(pool, sub, row.vehicle_id)).map(publishRun);
+    const runs = [];
+    let withheldCount = 0;
+    for (const entry of published) {
+        if (!entry.displayable) {
+            withheldCount += 1;
+            continue;
+        }
+        const run = entry.run;
+        const fp = (run.engineFingerprints || {});
+        runs.push({
+            sequence: Number(run.sequence ?? 0),
+            runId: String(run.runId ?? ''),
+            mediumId: String(run.mediumId ?? ''),
+            plant: String(run.plant ?? ''),
+            vectorFingerprint: String(run.vectorFingerprint ?? ''),
+            enginePackage: String(fp.package ?? ''),
+            engineVersion: String(fp.packageVersion ?? ''),
+            routesBuildHash: String(fp.routesBuildHash ?? ''),
+            resultSummary: (0, vehicle_portfolio_export_1.formatRunResultSummary)((run.result || {})),
+            createdAt: String(run.createdAt ?? ''),
+        });
+    }
+    return { vehicleId: row.vehicle_id, name: row.name, runs, withheldCount };
+}
 /**
  * @description Build the /vehicles router. Auth is the manifest's `requiresAuth: true` on the package's
  * one mount; every handler additionally reads the caller and 401s without one, and every query is
@@ -336,8 +418,15 @@ function kindsBody() {
  */
 function createVehicleRoutes(deps) {
     const d = { pool: deps.pool ?? null, packageDir: deps.packageDir ?? process.env.OSHAL_APP_PACKAGE_DIR ?? node_path_1.default.resolve(__dirname, '..') };
+    const portfolioDeps = {
+        packageDir: d.packageDir,
+        guard: (label, fn) => guarded(label, d, (req, res, sub) => fn(req, res, sub)),
+        listPortfolioRows: (sub) => buildPortfolioRows(d.pool, sub),
+        loadOwnedRuns: (req, res, sub) => loadOwnedDisplayableRuns(req, res, d.pool, sub),
+    };
     const router = (0, express_1.Router)();
     router.get('/', guarded('GET /vehicles', d, listHandler));
+    (0, vehicle_portfolio_export_1.registerVehiclePortfolioStaticRoutes)(router, portfolioDeps);
     router.get('/kinds', (req, res) => { if (!callerSub(req)) {
         res.status(401).json({ error: 'not_authenticated' });
         return;
@@ -363,6 +452,8 @@ function createVehicleRoutes(deps) {
     router.get('/:id/parts', guarded('GET /vehicles/:id/parts', d, partsHandler));
     router.get('/:id/parts/:partId', guarded('GET /vehicles/:id/parts/:partId', d, partHandler));
     router.get('/:id/design.md', guarded('GET /vehicles/:id/design.md', d, designDocHandler));
+    (0, vehicle_portfolio_export_1.registerVehicleRunsExportRoute)(router, portfolioDeps);
+    router.post('/:id/displacement-check', guarded('POST /vehicles/:id/displacement-check', d, displacementCheckHandler));
     router.patch('/:id/design', guarded('PATCH /vehicles/:id/design', d, designHandler));
     router.post('/:id/evaluate', guarded('POST /vehicles/:id/evaluate', d, evaluateHandler));
     router.post('/:id/runs', guarded('POST /vehicles/:id/runs', d, ingestHandler));

@@ -52,3 +52,20 @@ test('bad bearings and a rig with nothing to look with are refused', () => {
   const jawOnly = E.validateRig({ channels: [face.rig.channels[0]], mechanisms: [{ id: 'jaw', kind: 'jaw', axes: { open: 'eye-pan' } }] });
   refused(() => E.lookAt(jawOnly, { azDeg: 1, elDeg: 0 }), 'rig.mechanisms');
 });
+
+test('BACKLOG B3: bearingFromFrameTarget projects normalized coordinates and createTrackerGate enforces dead-band and rate limit', () => {
+  assert.deepEqual(E.bearingFromFrameTarget({ nx: 0.5, ny: 0.5 }), { azDeg: 0, elDeg: 0 });
+  assert.deepEqual(E.bearingFromFrameTarget({ nx: 0.1, ny: 0.25, fovAzDeg: 60, fovElDeg: 40, mirror: true }), { azDeg: 24, elDeg: 10 });
+  assert.deepEqual(E.bearingFromFrameTarget({ nx: 0.1, ny: 0.25, fovAzDeg: 60, fovElDeg: 40, mirror: false }), { azDeg: -24, elDeg: 10 });
+  refused(() => E.bearingFromFrameTarget({ nx: 1.2, ny: 0.5 }), 'nx');
+  refused(() => E.bearingFromFrameTarget({ nx: 0.5, ny: -0.1 }), 'ny');
+  refused(() => E.bearingFromFrameTarget({ nx: 0.5, ny: 0.5, fovAzDeg: 0 }), 'fovAzDeg');
+  refused(() => E.createTrackerGate({ deadbandDeg: 40 }), 'deadbandDeg');
+  refused(() => E.createTrackerGate({ minIntervalMs: 10 }), 'minIntervalMs');
+
+  const gate = E.createTrackerGate({ deadbandDeg: 3, minIntervalMs: 250 });
+  assert.equal(gate.next({ azDeg: 0, elDeg: 0 }, 1000).emit, true, 'first sample emits');
+  assert.deepEqual(gate.next({ azDeg: 25, elDeg: 0 }, 1100), { emit: false, azDeg: 25, elDeg: 0, reason: 'rate_limited' });
+  assert.deepEqual(gate.next({ azDeg: 1.5, elDeg: 1.0 }, 1300), { emit: false, azDeg: 1.5, elDeg: 1.0, reason: 'deadband' });
+  assert.equal(gate.next({ azDeg: 12, elDeg: 0 }, 1350).emit, true, 'move beyond dead-band after interval emits');
+});

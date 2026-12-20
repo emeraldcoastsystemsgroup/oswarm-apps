@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { createChildLogger } from '@/shared/logger';
 import { encryptField, isEncrypted } from '@/features/personal-data';
 import { confirmationRequiredPayload, hasExplicitWriteConfirmation } from '@/shared/security/explicit-write-confirmation';
-import { deletePrinter, insertPrinter, listPrinters, listSubmissions, updatePrinterSettings, type JobRow, type QueryablePool, updatePrinterKey } from './job-store';
+import { deletePrinter, insertPrinter, listPrinters, listSubmissions, updateJob, updatePrinterSettings, type JobRow, type QueryablePool, updatePrinterKey } from './job-store';
 import { artifactPath, jobDir, requireUuid } from './data-dir';
 import { BAMBU_KIND, type FetchLike, PRINTER_KINDS } from './engine/print/printer-adapters';
 import { type BambuIo } from './printing/bambu-lan';
@@ -18,6 +18,10 @@ import { type JobRequest, requireCurrentOutput, withCurrentJob } from './job-out
 import { randomBytes } from 'node:crypto';
 import { type PrintOutcome, type PrintServiceDeps, type StartDecision, attachLiveStatus, evaluateStart, loadPrinter, printerState, recordAttempt, sendToBambu, sendToHttpPrinter, PrinterKeyUnreadable } from './print-service';
 import { type PrinterDraft, parseHttpPrinter, parseSettingsChange, registerBambuPrinter } from './printer-registration';
+import {
+  type SliceBinding, buildPrintPrepPreview, checkPrintBindingMatch, gcodeMatchesBinding,
+  parsePrintProfile, readJobPrintProfile, writeGcodeBinding,
+} from './print-prep';
 
 const logger = createChildLogger({ module: 'scan-to-print-print-routes' });
 const execFile = promisify(execFileCb);
@@ -89,23 +93,30 @@ async function resolvePrintFile(
   printerKind: string,
   title: string,
   sliceSettings: GcodeSliceSettings,
+  binding?: SliceBinding,
 ): Promise<{ ok: true; path: string } | { ok: false; status: number; body: Record<string, unknown> }> {
   const stl = artifactPath(dir, 'stl');
   if (!fs.existsSync(stl)) return { ok: false, status: 409, body: { error: 'not_reconstructed', message: 'Reconstruct the object before printing.' } };
   if (fileKind === 'stl') return { ok: true, path: stl };
   const gcode = artifactPath(dir, 'gcode');
   const hasCustom = Object.keys(sliceSettings).length > 0;
-  if (!hasCustom && fs.existsSync(gcode)) return { ok: true, path: gcode };
+  const freshGcode = binding ? gcodeMatchesBinding(dir, binding.sliceBindingTag).matchesCurrent : fs.existsSync(gcode);
+  if (!hasCustom && freshGcode) return { ok: true, path: gcode };
   const resolved = resolveSlicerBackend(deps.env, isEngineGcodeConfigured(deps.slicer, deps.env));
   if (resolved.backend === 'none') {
     return { ok: false, status: 409, body: { error: 'needs_gcode', message: 'No slicer is configured on this swarm (SCAN_TO_PRINT_SLICER_CMD or slicer engine). Download the STL and slice it, or send the STL to an OctoPrint host that slices.' } };
   }
-  if (resolved.backend === 'engine') return sliceWithEngine(deps, stl, gcode, printerKind, title, sliceSettings);
+  if (resolved.backend === 'engine') {
+    const out = await sliceWithEngine(deps, stl, gcode, printerKind, title, sliceSettings);
+    if (out.ok && binding) writeGcodeBinding(dir, { ...binding, slicedAt: new Date().toISOString(), backend: 'engine', bytes: fs.statSync(gcode).size });
+    return out;
+  }
   let completed = false;
   try {
     const result = await sliceStl(resolved.command as NonNullable<typeof resolved.command>, stl, gcode, deps.execFile ?? ((f, a, o) => execFile(f, a, o)), (p) => fs.existsSync(p));
     if (!result.ok) return { ok: false, status: 502, body: { error: 'slicer_failed', message: result.error, stderr: result.stderr } };
     completed = true;
+    if (binding) writeGcodeBinding(dir, { ...binding, slicedAt: new Date().toISOString(), backend: 'command', bytes: fs.statSync(gcode).size });
   } finally { if (!completed) fs.rmSync(gcode, { force: true }); }
   return { ok: true, path: gcode };
 }
@@ -234,10 +245,10 @@ function registerHistory(router: Router, deps: PrintRouteDeps): void {
 }
 
 /** @description An HTTP host's outcome for a job's STL or (sliced) G-code. */
-async function httpJobOutcome(deps: PrintRouteDeps, sub: string, job: JobRow, printer: NonNullable<Awaited<ReturnType<typeof loadPrinter>>>, body: Record<string, unknown>, start: StartDecision): Promise<{ outcome: PrintOutcome; fileKind: string } | { status: number; body: Record<string, unknown> }> {
+async function httpJobOutcome(deps: PrintRouteDeps, sub: string, job: JobRow, printer: NonNullable<Awaited<ReturnType<typeof loadPrinter>>>, body: Record<string, unknown>, start: StartDecision, binding: SliceBinding): Promise<{ outcome: PrintOutcome; fileKind: string } | { status: number; body: Record<string, unknown> }> {
   const fileKind = body.fileKind === 'stl' ? 'stl' : 'gcode';
   const sliceSettings = parseGcodeSliceSettings(body.sliceSettings !== undefined ? body.sliceSettings : body);
-  const resolved = await resolvePrintFile(deps, jobDir(deps.dataRoot, sub, job.job_id), fileKind, printer.row.kind, job.title, sliceSettings);
+  const resolved = await resolvePrintFile(deps, jobDir(deps.dataRoot, sub, job.job_id), fileKind, printer.row.kind, job.title, sliceSettings, binding);
   if (!resolved.ok) return { status: resolved.status, body: resolved.body };
   const fileName = `${sanitizeSolidName(job.title, 'part')}-${job.job_id.slice(0, 8)}.${fileKind}`;
   // An HTTP host is told to start in the upload itself, so the decision is taken here, after slicing.
@@ -275,16 +286,48 @@ async function bambuJobOutcome(deps: PrintRouteDeps, sub: string, job: JobRow, p
  */
 export async function printJob(deps: PrintRouteDeps, sub: string, job: JobRow, body: Record<string, unknown>, start: StartDecision, requestedBy: 'person' | 'service'): Promise<{ status: number; body: Record<string, unknown> }> {
   if(deps.context)await assertCalibrationOwner(deps.context,job.job_id,await calibrationAccess(deps.context,'print.send'));
+  const activeProfile = readJobPrintProfile(job);
+  const bindingCheck = checkPrintBindingMatch(job, activeProfile, body);
+  if (!bindingCheck.ok) return { status: bindingCheck.status, body: bindingCheck.body };
   const printer = await loadPrinter(deps.pool, sub, requireUuid(body.printerId));
   if (!printer) return { status: 404, body: { error: 'printer_not_found' } };
   const result = printer.row.kind === BAMBU_KIND
     ? await bambuJobOutcome(deps, sub, job, printer, start, requestedBy)
-    : await httpJobOutcome(deps, sub, job, printer, body, start);
+    : await httpJobOutcome(deps, sub, job, printer, body, start, bindingCheck.binding);
   if (!('outcome' in result)) return result;
   const { outcome } = result;
   const submission = await recordAttempt(deps.pool, sub, { jobId: job.job_id, sourceName: null, printer, fileKind: result.fileKind, outcome, requestedBy });
   const failed = outcome.status >= 400 ? { error: 'print_not_sent', message: outcome.message, ...(outcome.installHint ? { installHint: outcome.installHint } : {}) } : {};
-  return { status: outcome.status, body: { ...failed, submission, outcome: { ok: outcome.uploaded, uploaded: outcome.uploaded, started: outcome.started, fileName: outcome.fileName, message: outcome.message, estimate: outcome.estimate, sliceProfile: outcome.sliceProfile, installHint: outcome.installHint } } };
+  const binding = { ...bindingCheck.binding, material: activeProfile.material, confirmedAt: new Date().toISOString() };
+  return { status: outcome.status, body: { ...failed, submission, binding, outcome: { ok: outcome.uploaded, uploaded: outcome.uploaded, started: outcome.started, fileName: outcome.fileName, message: outcome.message, estimate: outcome.estimate, sliceProfile: outcome.sliceProfile, installHint: outcome.installHint } } };
+}
+
+/** @description Register CAD-08 print preparation preview and profile persistence routes. */
+function registerPrintPrep(router: Router, deps: PrintRouteDeps): void {
+  const slicerStatus = () => {
+    const resolved = resolveSlicerBackend(deps.env, isEngineGcodeConfigured(deps.slicer, deps.env));
+    return { configured: resolved.backend !== 'none', backend: resolved.backend };
+  };
+  router.get('/jobs/:jobId/print-prep', withCurrentJob(deps, (req: JobRequest, res: Response) => {
+    const job = req.scanJob as JobRow;
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(buildPrintPrepPreview(job, jobDir(deps.dataRoot, req.scanSub as string, job.job_id), slicerStatus()));
+  }, 'read'));
+  router.put('/jobs/:jobId/print-prep', withCurrentJob(deps, async (req: JobRequest, res: Response) => {
+    const job = req.scanJob as JobRow;
+    const sub = req.scanSub as string;
+    try {
+      const profile = parsePrintProfile(req.body);
+      const nextSettings = { ...(job.settings ?? {}), printProfile: profile };
+      const updated = (await updateJob(deps.pool, sub, job.job_id, { settings: nextSettings })) ?? { ...job, settings: nextSettings };
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json(buildPrintPrepPreview(updated, jobDir(deps.dataRoot, sub, job.job_id), slicerStatus()));
+    } catch (error) {
+      if (error instanceof RangeError) { res.status(400).json({ error: 'invalid_print_profile', message: error.message }); return; }
+      logger.error({ err: error, jobId: job.job_id }, 'Save print prep profile failed');
+      res.status(500).json({ error: 'print_prep_save_failed' });
+    }
+  }, 'write'));
 }
 
 /** @description Register print routes with their existing caller and confirmation contracts. */
@@ -318,6 +361,7 @@ export function createPrintRoutes(deps: PrintRouteDeps): Router {
   registerSettings(router, deps);
   registerStatus(router, deps);
   registerHistory(router, deps);
+  registerPrintPrep(router, deps);
   registerPrint(router, deps);
   return router;
 }

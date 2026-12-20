@@ -265,13 +265,31 @@
   fieldset.preview { border:1px solid var(--pay-line); border-radius:12px; padding:14px; margin:16px 0 0; }
   fieldset.preview legend { padding:0 6px; }
   fieldset.preview input, fieldset.preview select, fieldset.preview .btn { opacity:1; background:var(--pay-control); color:var(--text-muted, var(--muted)); cursor:not-allowed; }
-  .field select { width:100%; min-height:40px; border:1px solid var(--pay-line); border-radius:8px; background:var(--pay-control); color:var(--pay-text); padding:0 10px; }
+  .field select { width:100%; min-height:44px; border:1px solid var(--pay-line); border-radius:8px; background:var(--pay-control); color:var(--pay-text); padding:0 10px; }
   .status-filter { max-width:240px; }
+  .ledger-bar { display:flex; flex-direction:column; gap:10px; margin-bottom:14px; }
+  .ledger-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+  .ledger-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .ledger-pills { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .ledger-pill { min-height:44px; min-width:44px; padding:8px 12px; border-radius:999px; border:1px solid var(--pay-line); background:var(--pay-control); color:var(--pay-text); font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+  .ledger-pill[aria-pressed="true"] { background:var(--accent-primary, var(--pay-accent)); color:var(--text-on-accent, #fff); border-color:transparent; }
+  .skip-link { position:absolute; left:-9999px; top:8px; z-index:30; min-height:44px; min-width:44px; padding:10px 14px; border-radius:8px; background:var(--accent-primary, var(--pay-accent)); color:var(--text-on-accent, #fff); font-weight:600; text-decoration:none; display:inline-flex; align-items:center; }
+  .skip-link:focus { left:12px; outline:2px solid var(--pay-accent); outline-offset:2px; }
+  :focus-visible { outline:2px solid var(--pay-accent); outline-offset:2px; }
+  .ledger-summary { font-size:13px; color:var(--pay-muted); }
+  .ledger-filters { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
+  .ledger-filters .field { margin:0; }
+  .ledger-filters input, .ledger-filters select, #histExportCsv, #histExportJson { min-height:44px; }
   tr[hidden] { display:none; }
+  @media (max-width:640px) {
+    .btn, a.btn, .field input, .field select { min-height:44px; font-size:16px; }
+    .ledger-filters { grid-template-columns:1fr; }
+  }
 </style>
   <link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to payments</a>
 <div class="page">
   <section class="panel" id="paymentReview" hidden><h2>Continue from a payment</h2><p id="paymentSelection" class="sub" role="status">Press Review on a payment under Recent payments to review its evidence in Finance or prepare a document.</p><div class="connected-app-actions" style="display:flex;gap:12px;flex-wrap:wrap" aria-label="Connected application actions"></div></section>
   <div id="main"><div class="spin"><span class="dot"></span> Loading…</div></div>
@@ -552,9 +570,99 @@ async function loadHistory() {
         $('paymentSelection').textContent=notes;$('paymentReview').scrollIntoView({block:'center'});
       };cell.append(button);row.append(cell);
       row.dataset.status=String(record.status||'');
+      row.dataset.provider=String(record.provider||'').toLowerCase();
+      row.dataset.mode=record.test_mode?'test':'live';
+      row.dataset.hay=[record.charge_id,record.provider,record.status,record.note||'',record.test_mode?'test':'live'].join(' ').toLowerCase();
     });
     $('histStatus').onchange=()=>{const want=$('histStatus').value;host.querySelectorAll('tbody tr').forEach((row)=>{row.hidden=!!want&&row.dataset.status!==want;});};
+    if (typeof document.createElement === 'function' && typeof host.prepend === 'function') {
+      mountHistoryLedgerTools(host, charges);
+    }
   } catch (e) { host.innerHTML = '<div class="sub err">' + e.message + '</div>'; }
+}
+
+function ledgerEl(tag, attrs, text) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v);
+  if (text !== undefined && text !== null) n.textContent = String(text);
+  return n;
+}
+
+function ledgerExportUrl(ext, provider, mode, status, q) {
+  const qs = new URLSearchParams();
+  if (provider && provider !== 'all') qs.set('provider', provider);
+  if (mode && mode !== 'all') qs.set('mode', mode);
+  if (status) qs.set('status', status);
+  if (q && q.trim()) qs.set('q', q.trim());
+  const text = qs.toString();
+  return `/api/payments/history/export.${ext}` + (text ? '?' + text : '');
+}
+
+function renderLedgerModePills(pillsHost, charges, curMode, onPick) {
+  const liveCount = charges.filter((c) => !c.test_mode).length;
+  const testCount = charges.length - liveCount;
+  const entries = [['all', `All (${charges.length})`], ['live', `Live (${liveCount})`], ['test', `Test (${testCount})`]];
+  pillsHost.replaceChildren(...entries.map(([val, label]) => {
+    const b = ledgerEl('button', { type: 'button', class: 'ledger-pill', 'data-ledger-mode': val, 'aria-pressed': String(curMode === val) }, label);
+    b.addEventListener('click', () => onPick(val));
+    return b;
+  }));
+}
+
+function buildLedgerSelectField(labelText, id, options) {
+  const field = ledgerEl('label', { class: 'field' });
+  const sel = ledgerEl('select', { id });
+  for (const [val, txt] of options) sel.append(ledgerEl('option', { value: val }, txt));
+  field.append(ledgerEl('span', {}, labelText), sel);
+  return { field, sel };
+}
+
+function mountHistoryLedgerTools(host, charges) {
+  const bar = ledgerEl('div', { class: 'ledger-bar', id: 'histLedgerTools' });
+  const head = ledgerEl('div', { class: 'ledger-head' });
+  const summary = ledgerEl('span', { class: 'ledger-summary', id: 'histSummary', role: 'status' }, '');
+  const actions = ledgerEl('div', { class: 'ledger-actions' });
+  const exportLink = ledgerEl('a', { class: 'btn ghost', id: 'histExportCsv', href: '/api/payments/history/export.csv' }, 'Export CSV');
+  const exportJsonLink = ledgerEl('a', { class: 'btn ghost', id: 'histExportJson', href: '/api/payments/history/export.json' }, 'Export JSON');
+  actions.append(exportLink, exportJsonLink);
+  head.append(summary, actions);
+  const pillsHost = ledgerEl('div', { class: 'ledger-pills', id: 'histModePills', role: 'group', 'aria-label': 'Filter payments by mode' });
+
+  const filters = ledgerEl('div', { class: 'ledger-filters' });
+  const prov = buildLedgerSelectField('Provider', 'histProvider', [['all', 'All providers'], ['stripe', 'Stripe'], ['square', 'Square'], ['paypal', 'PayPal']]);
+  const mode = buildLedgerSelectField('Mode', 'histMode', [['all', 'All modes'], ['live', 'Live only'], ['test', 'Test only']]);
+  const searchField = ledgerEl('label', { class: 'field' });
+  const searchIn = ledgerEl('input', { id: 'histSearch', type: 'search', maxlength: '120', placeholder: 'Note, charge ID, or status' });
+  searchField.append(ledgerEl('span', {}, 'Search'), searchIn);
+  filters.append(prov.field, mode.field, searchField);
+  bar.append(head, pillsHost, filters);
+  host.prepend(bar);
+
+  const statusSel = $('histStatus');
+  const sync = () => {
+    const p = prov.sel.value, m = mode.sel.value, s = statusSel ? statusSel.value : '', q = searchIn.value.trim();
+    const needle = q.toLowerCase();
+    exportLink.setAttribute('href', ledgerExportUrl('csv', p, m, s, q));
+    exportJsonLink.setAttribute('href', ledgerExportUrl('json', p, m, s, q));
+    renderLedgerModePills(pillsHost, charges, m, (val) => { mode.sel.value = val; sync(); });
+    const rows = [...host.querySelectorAll('tbody tr')];
+    let shown = 0, matchedCents = 0, liveCents = 0;
+    charges.forEach((c) => { if (!c.test_mode && /complet|paid|succeed|captur|settled/i.test(String(c.status || ''))) liveCents += Number(c.amount_cents) || 0; });
+    rows.forEach((row, idx) => {
+      const ok = (!s || row.dataset.status === s)
+        && (p === 'all' || row.dataset.provider === p)
+        && (m === 'all' || row.dataset.mode === m)
+        && (!needle || (row.dataset.hay || '').includes(needle));
+      row.hidden = !ok;
+      if (ok) { shown += 1; matchedCents += Number(charges[idx]?.amount_cents) || 0; }
+    });
+    summary.textContent = `Showing ${shown} of ${charges.length} payments (${money(matchedCents)}) · Live completed: ${money(liveCents)}`;
+  };
+  prov.sel.addEventListener('change', sync);
+  mode.sel.addEventListener('change', sync);
+  searchIn.addEventListener('input', sync);
+  if (statusSel) statusSel.addEventListener('change', sync);
+  sync();
 }
 
 /** Cockpit theme-sync: inherit the parent cockpit's CSS variables when available. */

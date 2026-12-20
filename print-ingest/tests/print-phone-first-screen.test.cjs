@@ -37,3 +37,34 @@ for (const size of SIZES) {
     } finally { await context.close(); }
   });
 }
+
+test('412x915: Print Inbox tabs, editable document title and decision actions meet 44px phone touch targets', { timeout: 60000 }, async () => {
+  const reads = {
+    '/api/print-ingest/documents': {
+      documents: [{
+        intakeId: 'doc-touch-1',
+        title: 'Hardware Store Receipt',
+        state: 'awaiting_approval',
+        textChars: 113,
+        createdAt: '2026-10-11T23:12:15Z',
+        recommendation: {
+          proposals: [{ id: 'private', label: 'Private to me', recommended: true, confidence: 'medium', reason: 'safe default', audienceSummary: 'Readable by only you' }],
+        },
+      }],
+    },
+  };
+  const { frame, context, errors } = await openInToday(browser, { width: 412, height: 915 }, {
+    url: '/api/print-ingest/app', files: { '/api/print-ingest/app': PAGE }, reads,
+    ready: (f) => f.waitForSelector('input.title-edit', { state: 'visible', timeout: 15000 }),
+  });
+  try {
+    const selectors = ['.tabs [role="tab"]:nth-child(1)', '.tabs [role="tab"]:nth-child(2)', 'input.title-edit', '.doc .actions button:nth-child(1)', '.doc .actions button:nth-child(2)'];
+    for (const sel of selectors) {
+      const box = await frame.locator(sel).boundingBox();
+      assert.ok(box && box.height >= 44, `phone ${sel} height >= 44px (got ${box ? Math.round(box.height) : 'null'})`);
+    }
+    const fit = await sideways(frame);
+    assert.ok(fit.scrollWidth <= fit.clientWidth, `no horizontal overflow (${fit.offenders.join(', ')})`);
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});

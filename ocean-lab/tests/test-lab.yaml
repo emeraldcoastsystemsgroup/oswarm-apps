@@ -570,3 +570,177 @@ cases:
     limits:
       timeoutMs: 120000
     installation: never
+  - id: blade-phone-taps
+    name: Blade Studio phone touch targets
+    purpose: Verify Blade Studio inline link button and header controls meet >= 44px height with zero horizontal overflow at 412x915 phone and 1440x900 desktop.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/blade-phone-taps.test.cjs
+    expected:
+      - At 412x915 touch phone, button.link.inline and header action buttons (#export-open, #brief-open, #help-open) measure >= 44px tall with zero horizontal overflow.
+      - At 1440x900 desktop, Blade Studio renders cleanly with zero horizontal overflow and zero page errors.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: physics-csv-export
+    name: Harvest time-series and BEMT spanwise CSV export routes
+    purpose: Verify formula-safe RFC 4180 CSV formatting and compiled POST /harvest/export.csv and POST /rotor/export-csv routes including input validation and requiresAuth guards.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/physics-csv-export.test.cjs
+    expected:
+      - csvCell neutralizes formula prefixes on string cells while preserving negative numeric scalars.
+      - POST /harvest/export.csv returns attachment text/csv for ground and marine budgets and rejects invalid domains with 400 and anonymous callers with 401.
+      - POST /rotor/export-csv returns solved BEMT annular elements as attachment text/csv and rejects invalid flow with 400 and anonymous callers with 401.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+      maxMemoryMb: 256
+    installation: never
+  - id: physics-csv-export-browser
+    name: Harvest Console and Blade Studio CSV export end-to-end
+    purpose: Drive Harvest Console Export CSV and Blade Studio Export stations CSV in real headless Chromium against compiled routes at 412x915 phone and 1440x900 desktop.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/physics-csv-export-browser.test.cjs
+    expected:
+      - Harvest Console Export CSV button measures >= 44px with zero horizontal overflow and streams valid RFC 4180 energy-budget CSV from POST /api/ocean-lab/harvest/export.csv.
+      - Blade Studio Export stations CSV button in Blade Analysis measures >= 44px with zero horizontal overflow and streams 48 solved BEMT spanwise elements from POST /api/ocean-lab/rotor/export-csv.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: engine-displacement-check
+    name: Measured-mass Explorer displacement budget and ballast trim route
+    purpose: Verify displacement-override validation, non-mutation of committed bought-part study fixtures, green/red/open seawater displacement and derived lead ballast calculation, and POST /api/ocean-lab/vehicles/:id/displacement-check auth and owner scoping.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/engine-displacement-check.test.js
+    expected:
+      - Empty overrides leave the budget open and committed null masses untouched; unknown ids, derived ballast overrides, negative masses, and reassigning published carriers fail 400.
+      - Realistic weighed masses close green with positive lead ballast and reserve buoyancy; overloaded float or sub fails red.
+      - POST /vehicles/:id/displacement-check returns 401 unauthenticated and 404 for foreign owners.
+    prerequisites:
+      - runner:node-test
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: displacement-check-browser
+    name: Explorer measured-mass displacement check UI E2E at 1440x900 and 412x915
+    purpose: Drive Explorer Parts & BOM #displacement-check-card in headless Chromium against compiled routes verifying OPEN -> GREEN -> RED transitions, derived lead ballast and reserve buoyancy figures, >= 44px phone tap targets, >= 16px inputs, and zero horizontal overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/displacement-check-browser.test.cjs
+    expected:
+      - Empty inputs yield OPEN; example weighed set closes GREEN showing derived lead ballast and reserve buoyancy; overloaded 35000 g battery yields RED (it sinks).
+      - Phone 412x915 controls and inputs measure >= 44px height and >= 16px font with zero overflow and zero console errors.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: vehicle-portfolio-export
+    name: Owner-scoped marine vehicle portfolio summary and formula-safe CSV exports
+    purpose: Verify portfolio/run filter validation, RFC-4180 formula-safe CSV serialization, owner isolation, 401 unauthenticated fail-closed, HEAD parity, and ADR-160 D5 withheld-run exclusion across GET/HEAD /api/ocean-lab/vehicles/{summary,export.csv,:id/runs/export.csv} and /portfolio-export.mjs.
+    level: unit
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/vehicle-portfolio-export.test.cjs
+    expected:
+      - Unauthenticated callers receive 401; foreign owners receive empty summaries and 404 on vehicle runs CSV.
+      - Runs missing engine fingerprints or medium id are excluded from runs CSV and counted in X-Ocean-Lab-Withheld-Runs; spreadsheet formula prefixes are neutralized.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+    sideEffects: none
+    isolation:
+      mode: none
+    limits:
+      timeoutMs: 30000
+    installation: never
+  - id: vehicle-portfolio-export-browser
+    name: Explorer runs filter, summary, and native CSV export E2E at 1440x900 and 412x915
+    purpose: Drive real explorer.html, explorer.js, explorer-portfolio-export.mjs, and compiled vehicle-routes.js in headless Chromium verifying displayable-run search and medium filter, inert XSS/formula payloads, native GET CSV downloads, >= 44px phone tap targets, >= 16px mobile inputs, and zero horizontal overflow.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/vehicle-portfolio-export-browser.test.cjs
+    expected:
+      - Displayable runs filter cleanly by medium and query while withheld runs remain excluded; native GET CSV attachment URLs stay synchronized and neutralize formula prefixes.
+      - Desktop 1440x900 and phone 412x915 render with zero overflow, >= 44px phone controls, >= 16px mobile inputs, and zero console/page errors.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: vehicle-json-export-browser
+    name: Explorer redacted JSON exports, clickable medium chips, and skip-link E2E
+    purpose: Verify GET/HEAD /vehicles/export.json and /:id/runs/export.json enforce auth, strict query/override guards, ADR-160 D5 withheld-run exclusion, bearer/token scrubbing, and Explorer medium chips + skip-link focus at 1440x900 and 412x915.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/vehicle-json-export-browser.test.cjs
+    expected:
+      - Unauthenticated callers receive 401, unknown query params and caller-override headers receive 400, withheld runs stay excluded from runs JSON, and bearer/token strings are scrubbed.
+      - Clicking #oceanRunsMediumChips filters displayable runs, syncs #oceanExportRunsJson, focuses .skip-link on Tab, keeps >= 44px phone controls, and produces zero overflow or console/page errors at 1440x900 and 412x915.
+    prerequisites:
+      - runner:node-test
+      - runtime:store-pinned-toolchain
+      - runtime:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+    installation: never

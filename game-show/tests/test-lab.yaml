@@ -336,3 +336,49 @@ cases:
     limits:
       timeoutMs: 120000
     installation: never
+  - id: leaderboard-export-browser
+    name: Lobby Hall of Fame filter and native CSV/JSON exports in Chromium
+    purpose: >-
+      Verify formula-safe Hall of Fame CSV/JSON export formatting, compiled-route 401/503/400/200 caller-scoped attachments on GET /leaderboard/export.{csv,json}, and Chromium 1440x900 and 412x915 lobby show/player filtering and native exports.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/leaderboard-export-browser.test.js
+    expected:
+      - Spreadsheet formula triggers are neutralized in CSV exports and caller-scoped queries exclude foreign scores.
+      - At 1440x900 and 412x915, #fameShowFilter and #fameSearch filter Hall of Fame rows and sync #fameExportCsv and #fameExportJson hrefs with >= 44px controls, zero horizontal overflow, and zero console/page errors.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+    installation: never
+  - id: leaderboard-summary-browser
+    name: Hall of Fame summary API, HEAD export parity, show chips, and keyboard a11y E2E
+    purpose: >-
+      Verify GET/HEAD /leaderboard/summary, HEAD parity on CSV/JSON exports, caller-override header rejection, bearer/token scrubbing, clickable #fameShowChips, and .gs-skip-link focus at 1440x900 and 412x915 in Chromium.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/leaderboard-summary-browser.test.js
+    expected:
+      - Unauthenticated callers receive 401, override headers and unknown query params receive 400, HEAD requests return 200 with private no-store and nosniff headers, and tokens are scrubbed.
+      - At 1440x900 and 412x915, .gs-skip-link receives Tab focus, #fameShowChips filters Hall of Fame rows and syncs export links, all controls measure >= 44px, and zero overflow or console/page errors occur.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+    sideEffects: none
+    isolation:
+      mode: disposable
+    limits:
+      timeoutMs: 60000
+    installation: never

@@ -147,3 +147,57 @@ cases:
     limits:
       timeoutMs: 30000
     installation: never
+  - id: audio-mixdown-history-export
+    name: Rendered masters vault, saved-session filter, and native session exports
+    purpose: >-
+      Verify formula-safe Mix Sheet CSV, Mixdowns CSV, and Session Report JSON helpers, authorized read-only export routes with RBAC and owner isolation, ?download=1 blob attachment downloads, and the Audio Studio UI at 1440x900 and 412x915.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audio-mixdown-history-export-browser.test.cjs
+    expected:
+      - GET /editor/projects/:id/mix-sheet.csv, /mixdowns.csv, and /report.json enforce 401/403/404 owner isolation, reject unexpected query keys (400), neutralize CSV formulas, and emit native attachments.
+      - Saved session filter and stem tables render strictly via textContent with zero XSS, and the Rendered masters vault lists LUFS/true-peak stats with one-click native attachment downloads.
+      - Desktop pro skin keeps all text >= 12px and touch phones meet >= 44px touch targets with zero horizontal overflow.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+      - harness:kernel-platform-export
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Closes the loopback HTTP server and removes the temporary SQLite/CAS directory in test.after.
+    limits:
+      timeoutMs: 90000
+      maxMemoryMb: 1024
+    installation: never
+  - id: audio-catalog-summary-head
+    name: Studio mastering summary, sessions catalog JSON export, HEAD parity, and format filter
+    purpose: >-
+      Verify pure summarizeAudioStudio and buildProjectsCatalogJson helpers, authorized GET/HEAD /editor/catalog/summary, GET/HEAD /editor/catalog/export.json, and HEAD parity on project CSV/JSON exports (401/403/400/owner isolation), plus session catalog summary/export and Rendered masters WAV/MP3 format filter at 1440x900 and 412x915.
+    level: browser
+    runner:
+      kind: node-test
+      scope: package
+      files:
+        - tests/audio-catalog-summary-head.test.cjs
+    expected:
+      - GET and HEAD /editor/catalog/summary and /editor/catalog/export.json enforce 401/403 RBAC and owner isolation, emit private no-store and nosniff headers, report honest null LUFS when unrendered, and return zero body bytes on HEAD.
+      - HEAD /editor/projects/:id/mix-sheet.csv, /mixdowns.csv, and /report.json mirror GET headers with empty response bodies.
+      - At 1440x900 and 412x915 the Saved sessions catalog summary and dynamic Export Catalog JSON link track #input-project-filter, and #select-mixdown-format-filter narrows Rendered masters between WAV and MP3 with >= 44px phone targets and zero overflow.
+    prerequisites:
+      - runner:node-test
+      - dependency:playwright
+      - browser:chromium
+      - harness:kernel-platform-export
+    sideEffects: fixture-write
+    isolation:
+      mode: disposable
+      cleanup: Closes the loopback HTTP server and removes the temporary SQLite/CAS directory in test.after.
+    limits:
+      timeoutMs: 90000
+      maxMemoryMb: 1024
+    installation: never

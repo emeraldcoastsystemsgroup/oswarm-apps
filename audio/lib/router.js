@@ -14,7 +14,8 @@ const STATIC_MIMES = {
   '.mp3': 'audio/mpeg',
 };
 
-function attachResponseHelpers(res) {
+function attachResponseHelpers(res, req) {
+  const isHead = req?.method === 'HEAD';
   if (!res.status) {
     res.status = (code) => {
       res.statusCode = code;
@@ -29,14 +30,19 @@ function attachResponseHelpers(res) {
   }
   if (!res.json) {
     res.json = (data) => {
+      const payload = JSON.stringify(data);
       res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify(data));
+      res.setHeader('Content-Length', Buffer.byteLength(payload));
+      res.end(isHead ? undefined : payload);
     };
   }
   if (!res.send) {
     res.send = (data) => {
       if (data && typeof data === 'object' && !Buffer.isBuffer(data)) return res.json(data);
-      res.end(data);
+      if (data !== undefined && data !== null) {
+        res.setHeader('Content-Length', Buffer.isBuffer(data) ? data.length : Buffer.byteLength(String(data)));
+      }
+      res.end(isHead ? undefined : data);
     };
   }
   if (!res.sendFile) {
@@ -101,6 +107,7 @@ class MiniRouter {
   }
 
   get(pathStr, ...handlers) { this.addRoute('GET', pathStr, handlers); }
+  head(pathStr, ...handlers) { this.addRoute('HEAD', pathStr, handlers); }
   post(pathStr, ...handlers) { this.addRoute('POST', pathStr, handlers); }
   put(pathStr, ...handlers) { this.addRoute('PUT', pathStr, handlers); }
   delete(pathStr, ...handlers) { this.addRoute('DELETE', pathStr, handlers); }
@@ -153,7 +160,7 @@ class MiniRouter {
   }
 
   handle(req, res, finalNext) {
-    attachResponseHelpers(res);
+    attachResponseHelpers(res, req);
     const multipart = /^multipart\/form-data(?:;|$)/i.test(req.headers?.['content-type'] || '');
     if (req.body === undefined && !multipart && ['POST', 'PUT', 'PATCH'].includes(req.method)) {
       const chunks = [];

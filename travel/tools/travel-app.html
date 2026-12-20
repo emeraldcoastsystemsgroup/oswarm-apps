@@ -155,12 +155,36 @@
   /* The test-mode notice is one legible line: body ink with a warning mark, not yellow text (it failed contrast on Light Blue). */
   .demoflag { font-size:12px; color:var(--text); margin:6px 0; border-left:3px solid var(--typical); padding-left:8px; }
   button.tab { font:inherit; background:none; }
-  button.tab:focus-visible { outline:2px solid var(--accent, #4aa3ff); outline-offset:2px; }
+  button.tab:focus-visible, :is(button, a, input, select, textarea):focus-visible { outline:2px solid var(--accent, #4aa3ff); outline-offset:2px; }
+  .skip-link { position:fixed; left:-9999px; top:8px; z-index:2000; min-height:44px; display:inline-flex; align-items:center; padding:8px 14px; border-radius:9px; background:var(--accent); color:#fff; font-weight:700; text-decoration:none; }
+  .skip-link:focus { left:8px; }
+  .watch-chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+  .watch-chip { display:inline-flex; align-items:center; justify-content:center; width:auto !important; min-height:44px; padding:0 12px; border-radius:999px; border:1px solid var(--line); background:var(--panel2); color:var(--text); font-size:12px; font-weight:600; cursor:pointer; }
+  .watch-chip[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
   input.place { width:120px; text-transform:uppercase; }
   .swap { min-width:44px; min-height:40px; }
   button.ghost[aria-pressed="true"] { border-color:var(--good); color:var(--good); }
   .watched { margin-top:14px; } .watched h3 { font-size:13px; margin:0 0 6px; color:var(--muted); font-weight:600; }
   .watched .row { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 0; border-top:1px solid var(--line); }
+  .watch-tools { margin-top:12px; padding:12px 14px; background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+  .watch-tools[hidden] { display:none; }
+  .watch-tools h3 { font-size:13px; margin:0 0 10px; color:var(--muted); font-weight:600; }
+  .watch-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:8px; margin-bottom:10px; }
+  .watch-stat { border:1px solid var(--line); border-radius:8px; padding:8px 10px; background:var(--panel2); min-width:0; }
+  .watch-stat strong { display:block; font-size:15px; font-weight:700; overflow-wrap:anywhere; }
+  .watch-stat span { display:block; font-size:11px; color:var(--muted); }
+  .watch-filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; align-items:end; margin-bottom:10px; }
+  .watch-filters label { display:flex; flex-direction:column; gap:4px; font-size:11px; color:var(--muted); min-width:0; }
+  .watch-filters input, .watch-filters select { min-height:44px; padding:6px 10px; width:100%; min-width:0; max-width:100%; }
+  .watch-exports { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .watch-link { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:0 14px; border-radius:8px; border:1px solid var(--line); background:var(--panel2); color:var(--text); text-decoration:none; font-size:13px; font-weight:600; white-space:nowrap; }
+  .watch-link:hover { border-color:var(--accent); }
+  .watch-filtered { margin-top:10px; }
+  .watch-filtered-row { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 0; border-top:1px solid var(--line); font-size:13px; }
+  .watch-filtered-row button { min-height:44px; padding:0 14px; flex:none; }
+  .watch-filtered-meta { min-width:0; overflow-wrap:anywhere; }
+  .watch-pill { display:inline-block; margin-left:6px; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600; border:1px solid var(--line); color:var(--muted); }
+  .watch-pill.tripped { color:var(--good); border-color:var(--good); }
   .empty { color:var(--muted); padding:30px 0; text-align:center; }
   /* The concierge (1.3.5): the kernel's one chat window fills the column; its own header names it. The bar with Done is the
      phone sheet's only. */
@@ -191,16 +215,20 @@
     .chatclose{display:inline-flex;align-items:center;justify-content:center;min-height:44px;width:auto !important;padding:0 12px;}
   }
   @media (max-width:640px){
-    header { padding:12px 14px 8px; }
-    .tabs { padding:8px 14px 0; gap:4px; overflow-x:auto; flex-wrap:nowrap; }
-    .tab { padding:7px 12px; font-size:13px; white-space:nowrap; }
-    .left { padding:12px 14px; }
-    form { padding:10px; gap:8px; }
+    header { padding:8px 14px 6px; }
+    .tabs { padding:4px 14px 0; gap:4px; overflow-x:auto; flex-wrap:nowrap; }
+    .tab { min-height:44px; padding:0 12px; display:inline-flex; align-items:center; font-size:13px; white-space:nowrap; }
+    .left { padding:8px 14px 76px; }
+    .watch-filters { grid-template-columns:1fr; }
+    .watch-filters input, .watch-filters select { font-size:16px; }
+    .watch-filtered-row button.ghost { width:auto; flex:none; min-height:44px; padding:0 14px; }
+    form { padding:10px; gap:6px; }
     .field { width:100%; }
-    .field input, .field select { width:100%; font-size:16px; }
+    .field input, .field select { width:100%; min-height:44px; padding:6px 10px; font-size:16px; }
     input.iata, input.place { width:100%; }
     input, select { font-size:16px; }
-    button { font-size:14px; padding:10px 14px; width:100%; }
+    button { font-size:14px; min-height:44px; padding:10px 14px; width:100%; }
+    .watched .row button.ghost { width:auto; flex:none; min-height:44px; padding:0 14px; }
     .card { flex-direction:column; align-items:flex-start; gap:10px; }
     .card .acts { flex-direction:row; align-items:center; flex-wrap:wrap; gap:8px; width:100%; }
     .card .price { font-size:16px; }
@@ -226,13 +254,13 @@
     #searchForm:has(#f_origin) > .field:nth-child(7) { grid-column:2 / 4; grid-row:4; }
     #searchForm:has(#f_origin) input[type="date"] { min-width:0; }
     body.search-folded header { display:none; }
-    body.search-folded .tabs { padding-top:6px; }
-    body.search-folded .left { padding-top:8px; }
+    body.search-folded .tabs { padding-top:4px; }
+    body.search-folded .left { padding-top:6px; }
     body.search-folded #searchForm, body.search-folded #searchForm:has(#f_origin) { display:none; }
-    body.search-folded .search-summary { display:flex; align-items:center; gap:10px; padding:4px 4px 4px 12px; border:1px solid var(--line); border-radius:var(--radius); background:var(--panel); font-size:14px; }
-    body.search-folded .priceband { margin:8px 0 2px; padding:8px 12px; }
-    body.search-folded .demoflag { margin:4px 0; }
-    body.search-folded #results > .card:first-child { margin-top:6px; }
+    body.search-folded .search-summary { display:flex; align-items:center; gap:10px; padding:2px 4px 2px 12px; border:1px solid var(--line); border-radius:var(--radius); background:var(--panel); font-size:14px; }
+    body.search-folded .priceband { margin:6px 0 2px; padding:6px 10px; }
+    body.search-folded .demoflag { margin:2px 0; }
+    body.search-folded #results > .card:first-child { margin-top:4px; }
     .search-summary span { flex:1; min-width:0; overflow-wrap:anywhere; }
     .search-summary button { width:auto; flex:none; min-height:44px; }
   }
@@ -244,6 +272,7 @@
   <link rel="stylesheet" href="/shared/ui/css/surface-glass.css" />
 </head>
 <body>
+<a class="skip-link" href="#travel-main">Skip to trip search</a>
 <header>
   <h1>Travel <span id="mode" class="badge">…</span></h1>
   <div class="sub">Real flight search, an honest price read from the swarm, and a one-click booking handoff.</div>
@@ -253,7 +282,7 @@
   <button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1" data-kind="hotel" onclick="switchTab('hotel')">Hotels</button>
   <button type="button" class="tab" role="tab" aria-selected="false" tabindex="-1" data-kind="car" onclick="switchTab('car')">Cars</button>
 </div>
-<main>
+<main id="travel-main" tabindex="-1">
   <div class="left">
     <div id="searchSummary" class="search-summary" role="status"><span id="searchSummaryText"></span><button type="button" class="ghost" id="searchEdit" onclick="foldSearch(false)">Edit search</button></div>
     <form id="searchForm" onsubmit="return doSearch(event)"></form>
@@ -261,6 +290,8 @@
     <div id="demoflag" class="demoflag" style="display:none">Showing demo data, not live prices.</div>
     <div id="results"><div class="empty">Search to see options.</div></div>
     <div id="watched" class="watched" hidden></div>
+    <section id="watchTools" class="watch-tools" aria-label="Watched trips summary and export" hidden></section>
+    <section id="recentSearches" class="watch-tools" aria-label="Recent trip searches" hidden></section>
     <p id="pageNote" class="pagenote" role="status" aria-live="polite" hidden></p>
   </div>
   <!-- The Travel Concierge (1.3.5): the kernel's one chat window, mounted by the module script at the end of the page. -->
@@ -475,6 +506,7 @@ async function doSearch(e){
     pending.search = search;
     render(data);
     foldSearch(true);
+    if(typeof loadRecentSearches === 'function') void loadRecentSearches();
   } catch(err){
     if(LAST !== pending) return false;
     if(err.status===503) showNotConnected();
@@ -546,10 +578,343 @@ function renderWatches(items){
   box.hidden = !rows.length;
   box.innerHTML = rows.length ? '<h3>Watched routes</h3>' + rows.map(w=>'<div class="row"><span>'+esc(watchLine(w))+(w.status&&w.status!=='active'?' · '+esc(w.status):'')+'</span><button class="ghost" onclick="stopWatching(\''+esc(w.watch_id)+'\')">Stop watching</button></div>').join('') : '';
 }
-async function loadWatches(){ try { const r = await api('/watches'); renderWatches(r.items); } catch(e){ /* the list is additive; the search still works */ } }
+async function loadWatches(){ try { const r = await api('/watches'); renderWatches(r.items); if(typeof syncWatchTools==='function') syncWatchTools(r.items); } catch(e){ /* the list is additive; the search still works */ } }
 async function stopWatching(id){
-  try { const r = await api('/watches/'+encodeURIComponent(id), { method:'DELETE' }); renderWatches(r.items); }
+  try { const r = await api('/watches/'+encodeURIComponent(id), { method:'DELETE' }); renderWatches(r.items); if(typeof syncWatchTools==='function') syncWatchTools(r.items); }
   catch(err){ say('That watch could not be stopped: '+err.message+'.'); }
+}
+
+let WATCH_ITEMS = [];
+const WATCH_FILTER = { kind:'all', status:'all', q:'' };
+function parseWatchQuery(raw){
+  if(raw && typeof raw === 'object' && !Array.isArray(raw)) return raw;
+  try { const p = JSON.parse(String(raw || '{}')); return p && typeof p === 'object' ? p : {}; } catch(e){ return {}; }
+}
+function toWatchCents(v){
+  if(v == null || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : null;
+}
+function formatWatchCents(cents){ return '$' + (cents / 100).toFixed(2); }
+function normalizedWatchItem(w){
+  const q = parseWatchQuery(w.query);
+  const kind = w.kind === 'hotel' || w.kind === 'car' ? w.kind : 'flight';
+  const route = kind === 'flight'
+    ? (String(q.origin || '?').toUpperCase() + ' → ' + String(q.destination || '?').toUpperCase())
+    : ((kind === 'hotel' ? 'Hotel in ' : 'Car in ') + String(q.city || w.route_key || 'trip'));
+  const startDate = String(q.departDate || q.checkIn || q.pickupDate || '').slice(0, 10) || null;
+  const endDate = String(q.returnDate || q.checkOut || q.dropoffDate || '').slice(0, 10) || null;
+  return {
+    watchId: String(w.watch_id || ''),
+    kind,
+    status: String(w.status || 'active').toLowerCase(),
+    route,
+    startDate,
+    endDate,
+    cabin: q.cabin ? cabinWords(q.cabin) : (q.carClass ? String(q.carClass) : null),
+    lastPriceCents: toWatchCents(w.last_price),
+    targetPriceCents: toWatchCents(w.target_price),
+    currency: String(w.currency || 'USD').toUpperCase(),
+  };
+}
+function filterWatchItems(items){
+  const needle = WATCH_FILTER.q.trim().toLowerCase();
+  return items.map(normalizedWatchItem).filter(w => {
+    if(WATCH_FILTER.kind !== 'all' && w.kind !== WATCH_FILTER.kind) return false;
+    if(WATCH_FILTER.status !== 'all' && w.status !== WATCH_FILTER.status) return false;
+    if(!needle) return true;
+    return [w.route, w.startDate, w.endDate, w.cabin, w.kind, w.status].filter(Boolean).join(' ').toLowerCase().includes(needle);
+  });
+}
+function watchExportQueryString(){
+  const qs = new URLSearchParams();
+  if(WATCH_FILTER.kind !== 'all') qs.set('kind', WATCH_FILTER.kind);
+  if(WATCH_FILTER.status !== 'all') qs.set('status', WATCH_FILTER.status);
+  if(WATCH_FILTER.q.trim()) qs.set('q', WATCH_FILTER.q.trim());
+  const text = qs.toString();
+  return text ? '?' + text : '';
+}
+function buildWatchSummaryNode(items){
+  const today = new Date().toISOString().slice(0, 10);
+  let targetCents = 0, lastCents = 0, underTarget = 0, nextDate = null, nextRoute = null;
+  for(const w of items){
+    if(w.targetPriceCents !== null) targetCents += w.targetPriceCents;
+    if(w.lastPriceCents !== null) lastCents += w.lastPriceCents;
+    if(w.targetPriceCents !== null && w.lastPriceCents !== null && w.lastPriceCents <= w.targetPriceCents) underTarget += 1;
+    if(w.startDate && w.startDate >= today && (!nextDate || w.startDate < nextDate)){ nextDate = w.startDate; nextRoute = w.route; }
+  }
+  const grid = document.createElement('div');
+  grid.className = 'watch-summary';
+  grid.id = 'watchSummary';
+  const cards = [
+    ['Matching watches', String(items.length)],
+    ['Target total', targetCents > 0 ? formatWatchCents(targetCents) : '—'],
+    ['Last seen total', lastCents > 0 ? formatWatchCents(lastCents) : '—'],
+    ['At/under target', String(underTarget)],
+    ['Next trip', nextDate ? (nextDate + ' · ' + nextRoute) : '—'],
+  ];
+  for(const [label, value] of cards){
+    const stat = document.createElement('div');
+    stat.className = 'watch-stat';
+    const strong = document.createElement('strong');
+    const span = document.createElement('span');
+    strong.textContent = value;
+    span.textContent = label;
+    stat.append(strong, span);
+    grid.append(stat);
+  }
+  return grid;
+}
+function buildWatchSelect(id, labelText, options, current, onChange){
+  const wrap = document.createElement('label');
+  wrap.textContent = labelText;
+  const sel = document.createElement('select');
+  sel.id = id;
+  for(const [valOpt, textOpt] of options){
+    const opt = document.createElement('option');
+    opt.value = valOpt;
+    opt.textContent = textOpt;
+    if(valOpt === current) opt.selected = true;
+    sel.append(opt);
+  }
+  sel.addEventListener('change', () => onChange(sel.value));
+  wrap.append(sel);
+  return wrap;
+}
+function buildWatchFilteredList(items){
+  const list = document.createElement('div');
+  list.className = 'watch-filtered';
+  list.id = 'watchFilteredList';
+  if(!items.length){
+    const empty = document.createElement('div');
+    empty.className = 'watch-filtered-meta';
+    empty.textContent = 'No saved watches match the current filter.';
+    list.append(empty);
+    return list;
+  }
+  for(const w of items){
+    const row = document.createElement('div');
+    row.className = 'watch-filtered-row';
+    const meta = document.createElement('div');
+    meta.className = 'watch-filtered-meta';
+    const parts = [w.route, w.startDate || '', w.cabin || ''];
+    if(w.lastPriceCents !== null) parts.push('last ' + formatWatchCents(w.lastPriceCents));
+    if(w.targetPriceCents !== null) parts.push('target ' + formatWatchCents(w.targetPriceCents));
+    meta.textContent = parts.filter(Boolean).join(' · ');
+    const pill = document.createElement('span');
+    pill.className = 'watch-pill' + (w.status === 'tripped' ? ' tripped' : '');
+    pill.textContent = w.status;
+    meta.append(pill);
+    const stopBtn = document.createElement('button');
+    stopBtn.type = 'button';
+    stopBtn.className = 'ghost';
+    stopBtn.textContent = 'Stop watching';
+    stopBtn.addEventListener('click', () => { void stopWatching(w.watchId); });
+    row.append(meta, stopBtn);
+    list.append(row);
+  }
+  return list;
+}
+function ensureWatchToolsShell(host){
+  if(host.dataset.wired === '1') return;
+  host.dataset.wired = '1';
+  const heading = document.createElement('h3');
+  heading.textContent = 'Trip budget, filters & export';
+  const summarySlot = document.createElement('div');
+  summarySlot.id = 'watchSummarySlot';
+  const chipsSlot = document.createElement('div');
+  chipsSlot.id = 'watchKindChips';
+  chipsSlot.className = 'watch-chips';
+  chipsSlot.setAttribute('role', 'group');
+  chipsSlot.setAttribute('aria-label', 'Filter watches by trip type');
+  const bar = document.createElement('div');
+  bar.className = 'watch-filters';
+  bar.append(
+    buildWatchSelect('watchKindFilter', 'Trip type', [['all','All types'],['flight','Flights'],['hotel','Hotels'],['car','Cars']], WATCH_FILTER.kind, (v)=>{ WATCH_FILTER.kind = v; renderWatchToolsView(); }),
+    buildWatchSelect('watchStatusFilter', 'Status', [['all','All statuses'],['active','Active'],['tripped','Tripped']], WATCH_FILTER.status, (v)=>{ WATCH_FILTER.status = v; renderWatchToolsView(); }),
+  );
+  const searchWrap = document.createElement('label');
+  searchWrap.textContent = 'Filter watches';
+  const searchInput = document.createElement('input');
+  searchInput.type = 'search';
+  searchInput.id = 'watchSearch';
+  searchInput.placeholder = 'Route, city, date or cabin';
+  searchInput.maxLength = 120;
+  searchInput.addEventListener('input', () => { WATCH_FILTER.q = searchInput.value; renderWatchToolsView(); });
+  searchWrap.append(searchInput);
+  bar.append(searchWrap);
+  const exportsRow = document.createElement('div');
+  exportsRow.className = 'watch-exports';
+  const csvLink = document.createElement('a');
+  csvLink.id = 'exportWatchesCsv';
+  csvLink.className = 'watch-link';
+  csvLink.textContent = 'Export CSV';
+  csvLink.href = API + '/watches/export.csv';
+  const jsonLink = document.createElement('a');
+  jsonLink.id = 'exportWatchesJson';
+  jsonLink.className = 'watch-link';
+  jsonLink.textContent = 'Export JSON';
+  jsonLink.href = API + '/watches/export.json';
+  const mdLink = document.createElement('a');
+  mdLink.id = 'exportWatchesMd';
+  mdLink.className = 'watch-link';
+  mdLink.textContent = 'Brief (.md)';
+  mdLink.href = API + '/watches/export.md';
+  const icsLink = document.createElement('a');
+  icsLink.id = 'exportWatchesIcs';
+  icsLink.className = 'watch-link';
+  icsLink.textContent = 'Calendar (.ics)';
+  icsLink.href = API + '/watches/export.ics';
+  exportsRow.append(csvLink, jsonLink, mdLink, icsLink);
+  const listSlot = document.createElement('div');
+  listSlot.id = 'watchFilteredSlot';
+  host.replaceChildren(heading, summarySlot, chipsSlot, bar, exportsRow, listSlot);
+}
+function renderWatchKindChips(items){
+  const slot = document.getElementById('watchKindChips');
+  if(!slot) return;
+  const counts = { flight: 0, hotel: 0, car: 0 };
+  for(const w of items){ const k = String(w.kind || 'flight').toLowerCase(); if(k in counts) counts[k] += 1; }
+  const defs = [['all', 'All (' + items.length + ')']];
+  if(counts.flight) defs.push(['flight', 'Flights (' + counts.flight + ')']);
+  if(counts.hotel) defs.push(['hotel', 'Hotels (' + counts.hotel + ')']);
+  if(counts.car) defs.push(['car', 'Cars (' + counts.car + ')']);
+  slot.replaceChildren(...defs.map(([val, label]) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'watch-chip';
+    btn.dataset.watchKind = val;
+    btn.setAttribute('aria-pressed', String(WATCH_FILTER.kind === val));
+    btn.textContent = label;
+    btn.addEventListener('click', () => {
+      WATCH_FILTER.kind = val;
+      const sel = document.getElementById('watchKindFilter');
+      if(sel) sel.value = val;
+      renderWatchToolsView();
+    });
+    return btn;
+  }));
+}
+function renderWatchToolsView(){
+  const host = document.getElementById('watchTools');
+  if(!host || typeof document.createElement !== 'function') return;
+  if(!WATCH_ITEMS.length){ host.hidden = true; return; }
+  ensureWatchToolsShell(host);
+  host.hidden = false;
+  const filtered = filterWatchItems(WATCH_ITEMS);
+  const qs = watchExportQueryString();
+  const csv = document.getElementById('exportWatchesCsv');
+  const json = document.getElementById('exportWatchesJson');
+  const md = document.getElementById('exportWatchesMd');
+  const ics = document.getElementById('exportWatchesIcs');
+  if(csv) csv.href = API + '/watches/export.csv' + qs;
+  if(json) json.href = API + '/watches/export.json' + qs;
+  if(md) md.href = API + '/watches/export.md' + qs;
+  if(ics) ics.href = API + '/watches/export.ics' + qs;
+  renderWatchKindChips(WATCH_ITEMS);
+  const summarySlot = document.getElementById('watchSummarySlot');
+  if(summarySlot) summarySlot.replaceChildren(buildWatchSummaryNode(filtered));
+  const listSlot = document.getElementById('watchFilteredSlot');
+  const hasFilter = WATCH_FILTER.kind !== 'all' || WATCH_FILTER.status !== 'all' || Boolean(WATCH_FILTER.q.trim());
+  const hasNonFlight = WATCH_ITEMS.some(w => w.kind && w.kind !== 'flight');
+  if(listSlot){
+    if(hasFilter || hasNonFlight) listSlot.replaceChildren(buildWatchFilteredList(filtered));
+    else listSlot.replaceChildren();
+  }
+}
+function syncWatchTools(items){
+  WATCH_ITEMS = Array.isArray(items) ? items : [];
+  renderWatchToolsView();
+}
+
+let RECENT_SEARCHES = [];
+let RECENT_Q = '';
+function fillFromRecentSearch(item){
+  if(!item) return;
+  saveForm();
+  if(item.kind === 'flight'){
+    if(item.origin) FORM_STATE.flight.f_origin = item.origin;
+    if(item.destination) FORM_STATE.flight.f_dest = item.destination;
+    if(item.startDate) FORM_STATE.flight.f_depart = item.startDate;
+    FORM_STATE.flight.f_return = item.endDate || '';
+    if(item.cabinCode) FORM_STATE.flight.f_cabin = item.cabinCode;
+  } else if(item.kind === 'hotel'){
+    if(item.city) FORM_STATE.hotel.h_city = item.city;
+    if(item.startDate) FORM_STATE.hotel.h_in = item.startDate;
+    if(item.endDate) FORM_STATE.hotel.h_out = item.endDate;
+  } else {
+    if(item.city) FORM_STATE.car.c_city = item.city;
+    if(item.startDate) FORM_STATE.car.c_in = item.startDate;
+    if(item.endDate) FORM_STATE.car.c_out = item.endDate;
+    if(item.cabinCode) FORM_STATE.car.c_class = item.cabinCode;
+  }
+  showTab(item.kind);
+  foldSearch(false);
+  say('Loaded ' + item.routeLabel + ' into the search form.');
+}
+function ensureRecentSearchesShell(host){
+  if(host.dataset.wired === '1') return;
+  host.dataset.wired = '1';
+  const heading = document.createElement('h3');
+  heading.textContent = 'Recent trip searches';
+  const summarySlot = document.createElement('div');
+  summarySlot.id = 'recentSummarySlot';
+  const bar = document.createElement('div');
+  bar.className = 'watch-filters';
+  const wrap = document.createElement('label');
+  wrap.textContent = 'Filter searches';
+  const input = document.createElement('input');
+  input.type = 'search'; input.id = 'recentSearchFilter'; input.placeholder = 'Airport, city or date'; input.maxLength = 120;
+  input.addEventListener('input', () => { RECENT_Q = input.value; renderRecentSearchesView(); });
+  wrap.append(input); bar.append(wrap);
+  const exportsRow = document.createElement('div');
+  exportsRow.className = 'watch-exports';
+  const csvLink = document.createElement('a');
+  csvLink.id = 'exportSearchesCsv'; csvLink.className = 'watch-link'; csvLink.textContent = 'Export searches CSV'; csvLink.href = API + '/searches/export.csv';
+  exportsRow.append(csvLink);
+  const listSlot = document.createElement('div');
+  listSlot.id = 'recentListSlot';
+  host.replaceChildren(heading, summarySlot, bar, exportsRow, listSlot);
+}
+function renderRecentSearchesView(){
+  const host = document.getElementById('recentSearches');
+  if(!host || typeof document.createElement !== 'function') return;
+  if(!RECENT_SEARCHES.length){ host.hidden = true; return; }
+  ensureRecentSearchesShell(host);
+  host.hidden = false;
+  const needle = RECENT_Q.trim().toLowerCase();
+  const filtered = RECENT_SEARCHES.filter(s => !needle || [s.routeLabel, s.startDate, s.endDate, s.cabin, s.kind].filter(Boolean).join(' ').toLowerCase().includes(needle));
+  const csv = document.getElementById('exportSearchesCsv');
+  if(csv) csv.href = API + '/searches/export.csv' + (needle ? '?q=' + encodeURIComponent(RECENT_Q.trim()) : '');
+  const routes = new Set(filtered.map(s => s.routeKey || s.routeLabel));
+  const seenCents = filtered.map(s => s.bestPriceCents).filter(v => v != null);
+  const lowest = seenCents.length ? Math.min(...seenCents) : null;
+  const grid = document.createElement('div'); grid.className = 'watch-summary';
+  for(const [lbl, valTxt] of [['Recent searches', String(filtered.length)], ['Unique routes', String(routes.size)], ['Lowest seen', lowest != null ? formatWatchCents(lowest) : '—']]){
+    const st = document.createElement('div'); st.className = 'watch-stat';
+    const b = document.createElement('strong'); b.textContent = valTxt;
+    const sp = document.createElement('span'); sp.textContent = lbl;
+    st.append(b, sp); grid.append(st);
+  }
+  document.getElementById('recentSummarySlot')?.replaceChildren(grid);
+  const list = document.createElement('div'); list.className = 'watch-filtered'; list.id = 'recentSearchList';
+  if(!filtered.length){
+    const empty = document.createElement('div'); empty.className = 'watch-filtered-meta'; empty.textContent = 'No recent searches match this filter.'; list.append(empty);
+  } else {
+    for(const item of filtered.slice(0, 8)){
+      const row = document.createElement('div'); row.className = 'watch-filtered-row';
+      const meta = document.createElement('div'); meta.className = 'watch-filtered-meta';
+      meta.textContent = [item.routeLabel, item.startDate || '', item.cabin || '', item.bestPriceCents != null ? 'best ' + formatWatchCents(item.bestPriceCents) : ''].filter(Boolean).join(' · ');
+      const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'ghost'; btn.textContent = 'Fill form';
+      btn.addEventListener('click', () => fillFromRecentSearch(item));
+      row.append(meta, btn); list.append(row);
+    }
+  }
+  document.getElementById('recentListSlot')?.replaceChildren(list);
+}
+async function loadRecentSearches(){
+  try { const r = await api('/searches?limit=20'); RECENT_SEARCHES = Array.isArray(r && r.items) ? r.items : []; renderRecentSearchesView(); }
+  catch(e){ /* additive history panel; search still works */ }
 }
 
 /** What Watch and Stop watching did, in the status line under the results (the page's own chat said it before 1.3.5). */
@@ -596,7 +961,7 @@ if (!window.AppView || !AppView.active()) (async function init(){
       document.getElementById('results').innerHTML = '<div class="empty" role="status">'+esc(NOT_CONNECTED)+'</div>';
       // The concierge's help line would promise a price read and a fare watch, neither of which this installation can do.
       void window.__travelChat?.then(chat => chat?.setHelp(NO_RAIL_GREETING));
-    } else { loadWatches(); }
+    } else { loadWatches(); loadRecentSearches(); }
   } catch(e){ document.getElementById('mode').textContent = 'status unavailable'; }
 })();
 </script>

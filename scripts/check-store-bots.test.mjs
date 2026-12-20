@@ -193,17 +193,18 @@ test('Create and Video editing agents bind actual bounded API tools, immutable m
   const persona=yaml.load(fs.readFileSync(path.join(ROOT,pkg,bot.persona),'utf8'));
   assert.equal(persona.agent_id,bot.agentId);assert.match(persona.perspective,/```tool_call/);assert.match(persona.perspective,/baseRevision/);
   const module=await import(pathToFileURL(path.join(ROOT,pkg,'tools/editor/agent-tools.mjs')).href);
-  const tools=manifest.tools.filter(tool=>tool.executor?.executorType==='api');assert.equal(tools.length,pkg==='create'?15:15);
+  const tools=manifest.tools.filter(tool=>tool.executor?.executorType==='api');assert.equal(tools.length,pkg==='create'?42:17);
   const edit=tools.find(tool=>tool.name===pkg+'-apply-edits');assert.deepEqual(edit.inputSchema.properties.operations.items,module.operationSchema);
   assert.equal(edit.inputSchema.additionalProperties,false);assert.deepEqual(edit.inputSchema.required,['id','baseRevision','operations']);
   const catalog=yaml.load(fs.readFileSync(path.join(ROOT,pkg,'authorization.yaml'),'utf8'));
   for(const tool of tools) {
    assert.equal(persona.authorizations[tool.name],tool.defaultAuthMode);
    const [method,pathTemplate]=tool.executor.apiEndpoint.split(' ');const base=pkg==='create'?'/api/create':'/api/video';
-   const route=pathTemplate.slice(base.length).replace('{input.id}',':id').replace('{input.ref}',':ref');
+   const route=pathTemplate.slice(base.length).replace(/\{input\.(\w+)\}/g,':$1');
    if(pathTemplate.includes('{input.ref}')){assert.equal(pkg,'create');assert.equal(tool.name,'create-inspect-psd');assert.equal(method,'GET');assert.equal(pathTemplate,'/api/create/psd-artifacts/{input.ref}/inspect');assert.ok(tool.inputSchema.properties.ref);}
    assert.ok(catalog.bindings.http.some(binding=>binding.method===method&&binding.path===route),`${tool.name} has its own named binding`);
    const catalogue=pkg==='video'&&tool.name==='video-list-motion-renders';
+   const readOnlyPost=pkg==='create'&&(tool.name==='create-select-region'||tool.name==='create-export-image');
    if(catalogue){
     assert.equal(method,'POST');assert.equal(pathTemplate,'/api/video/editor/motion-renders');
     assert.deepEqual(tool.inputSchema,{type:'object',additionalProperties:false,properties:{}});
@@ -211,7 +212,7 @@ test('Create and Video editing agents bind actual bounded API tools, immutable m
     assert.deepEqual(catalog.bindings.http.find(binding=>binding.path===route&&binding.method===method).allOf,['editor.view','editor.read','editor.change']);
     assert.match(tool.description,/original Writer/);assert.match(tool.usageInstructions,/metadata call creates no project, render/);
    }
-   assert.equal(tool.requiresApproval,method!=='GET'&&!catalogue);assert.equal(tool.defaultAuthMode,method==='GET'||catalogue?'auto':'ask');
+   assert.equal(tool.requiresApproval,method!=='GET'&&!catalogue&&!readOnlyPost);assert.equal(tool.defaultAuthMode,method==='GET'||catalogue||readOnlyPost?'auto':'ask');
    assert.equal(tool.inputSchema.additionalProperties,false);
   }
   assert.match(persona.perspective,pkg==='create'?/still unbuilt/:/remain unavailable in this editor/);

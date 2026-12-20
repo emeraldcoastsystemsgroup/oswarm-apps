@@ -66,6 +66,7 @@ const fantasy_winprob_1 = require("./fantasy-winprob");
 const fantasy_roster_1 = require("./fantasy-roster");
 const fantasy_scoring_1 = require("./fantasy-scoring");
 const fantasy_store_1 = require("./fantasy-store");
+const fantasy_record_export_1 = require("./fantasy-record-export");
 const fantasy_context_1 = require("./fantasy-context");
 const fantasy_http_1 = require("./fantasy-http");
 const fantasy_feed_1 = require("./fantasy-feed");
@@ -327,7 +328,7 @@ async function buildLineup(pool, sub, ctx, record) {
     const win = (0, fantasy_winprob_1.optimiseForWin)(roster, settings.slots, settings.scoring, theirs);
     const calls = (0, fantasy_scoring_1.startSitCalls)(own.startingPlayerIds, win.lineup, settings.scoring, roster);
     const currentTotal = currentLineupTotal(own.startingPlayerIds, roster, settings.scoring);
-    const registered = record ? await recordLineup(pool, sub, ctx, { win, theirs, calls, currentTotal }) : 0;
+    const registered = record ? await recordLineup(pool, sub, ctx, { win, theirs, calls, currentTotal, opponent }) : 0;
     log.info({
         source: ctx.source, season, week, roster: roster.length, calls: calls.length, registered, record,
         playersWithHistory: roster.filter((p) => p.pointsHistory?.length).length,
@@ -348,13 +349,15 @@ async function buildLineup(pool, sub, ctx, record) {
  */
 async function recordLineup(pool, sub, ctx, r) {
     const { season, week, own } = ctx;
-    const { win, theirs } = r;
+    const { win, theirs, opponent } = r;
     const registered = await (0, fantasy_store_1.recordCalls)(pool, sub, season, ctx.key, week, r.calls);
     await (0, fantasy_grading_1.recordWeek)(pool, sub, {
         season, leagueKey: ctx.key, week, source: ctx.source,
         advised: win.lineup.starters.map((s) => s.player.playerId), meanLineup: win.meanLineup.starters.map((s) => s.player.playerId),
         started: own.startingPlayerIds, swaps: win.swaps, winProbability: theirs ? win.winProbability : null,
         meanWinProbability: theirs ? win.meanWinProbability : null, projectedAdvised: win.lineup.total, projectedStarted: r.currentTotal,
+        opponentTeamId: opponent?.teamId ?? null, opponentName: opponent?.name ?? null,
+        opponentStarted: opponent?.startingPlayerIds ?? [],
     });
     return registered;
 }
@@ -465,6 +468,47 @@ function currentLineupTotal(startingIds, roster, scoring) {
  * @returns Nothing.
  */
 function registerRecordRoutes(router, pool) {
+    const handleRecordExport = (kind) => async (req, res) => {
+        const sub = (0, fantasy_http_1.requireSub)(req, res);
+        if (!sub)
+            return;
+        const parsed = (0, fantasy_record_export_1.parseRecordExportQuery)(req.query);
+        if ('error' in parsed) {
+            res.status(400).json({ error: parsed.error });
+            return;
+        }
+        try {
+            const record = await (0, fantasy_grading_1.weekRecord)(pool, sub, parsed.filter.leagueKey);
+            const rows = Array.isArray(record.rows) ? record.rows : [];
+            res.setHeader('cache-control', 'private, no-store');
+            res.setHeader('x-content-type-options', 'nosniff');
+            res.setHeader('content-disposition', `attachment; filename="fantasy-week-record.${kind}"`);
+            const mime = kind === 'csv' ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8';
+            if (String(req.method || 'GET').toUpperCase() === 'HEAD') {
+                res.type(mime);
+                if (typeof res.end === 'function')
+                    res.status(200).end();
+                else
+                    res.status(200).send('');
+                return;
+            }
+            if (kind === 'csv') {
+                res.type(mime).send((0, fantasy_record_export_1.weekRowsToCsv)(rows, parsed.filter));
+                return;
+            }
+            res.type(mime).send(JSON.stringify((0, fantasy_record_export_1.buildWeekRecordJsonExport)(record, parsed.filter), null, 2));
+        }
+        catch (err) {
+            log.error({ err, kind }, 'fantasy record export failed');
+            res.status(500).json({ error: 'could not export the fantasy record' });
+        }
+    };
+    router.get('/record/export.csv', (req, res) => void handleRecordExport('csv')(req, res));
+    router.get('/record/export.json', (req, res) => void handleRecordExport('json')(req, res));
+    if (typeof router.head === 'function') {
+        router.head('/record/export.csv', (req, res) => void handleRecordExport('csv')(req, res));
+        router.head('/record/export.json', (req, res) => void handleRecordExport('json')(req, res));
+    }
     router.get('/record', async (req, res) => {
         const sub = (0, fantasy_http_1.requireSub)(req, res);
         if (!sub)
@@ -487,14 +531,52 @@ function registerRecordRoutes(router, pool) {
         if (!sub)
             return;
         const season = (0, fantasy_feed_1.seasonOf)(req.body?.season);
+        const parsed = parseOpponentScores(req.body, season);
+        if (!parsed.ok) {
+            res.status(400).json({ error: parsed.error });
+            return;
+        }
         try {
-            res.json({ ok: true, ...(await gradeDue(pool, sub, season)) });
+            const out = await gradeDue(pool, sub, season, parsed.items);
+            if (!parsed.hasExplicit) {
+                res.json({ ok: true, ...out });
+                return;
+            }
+            let outcomesRecorded = 0;
+            for (const item of parsed.items)
+                outcomesRecorded += await (0, fantasy_grading_1.recordOpponentOutcome)(pool, sub, item);
+            res.json({ ok: true, ...out, outcomesRecorded });
         }
         catch (err) {
             log.error({ err, season }, 'fantasy grading failed');
             res.status(502).json({ error: 'could not grade the outstanding weeks' });
         }
     });
+}
+function parseOpponentScores(body, defaultSeason) {
+    const raw = Array.isArray(body?.results)
+        ? body.results
+        : (body && body.opponentPoints !== undefined ? [body] : null);
+    if (!raw)
+        return { ok: true, hasExplicit: false, items: [] };
+    if (raw.length > 50)
+        return { ok: false, error: 'results may contain at most 50 entries' };
+    const items = [];
+    for (const entry of raw) {
+        const leagueKey = typeof entry?.leagueKey === 'string' ? entry.leagueKey.trim().slice(0, 80) : '';
+        const week = Number(entry?.week);
+        const pts = Number(entry?.opponentPoints);
+        const season = entry?.season === undefined ? defaultSeason : (0, fantasy_feed_1.seasonOf)(entry.season);
+        if (!leagueKey)
+            return { ok: false, error: 'each result requires a leagueKey' };
+        if (!Number.isInteger(week) || week < 1 || week > 22)
+            return { ok: false, error: 'each result requires an integer week (1-22)' };
+        if (!Number.isFinite(pts) || pts < -100 || pts > 500)
+            return { ok: false, error: 'each result requires a finite opponentPoints (-100 to 500)' };
+        const opponentName = typeof entry?.opponentName === 'string' && entry.opponentName.trim() ? entry.opponentName.trim().slice(0, 120) : null;
+        items.push({ season, leagueKey, week, opponentPoints: pts, opponentName });
+    }
+    return { ok: true, hasExplicit: true, items };
 }
 /**
  * @description Grade the caller's completed weeks (and the start/sit calls inside them) from their
@@ -504,13 +586,15 @@ function registerRecordRoutes(router, pool) {
  * @param pool - Postgres pool.
  * @param sub - Caller's subject.
  * @param season - Season year.
+ * @param explicitScores - Optional hand-typed opponent scores keyed by (season, leagueKey, week).
  * @returns How many weeks were graded and how many are still incomplete.
  */
-async function gradeDue(pool, sub, season) {
+async function gradeDue(pool, sub, season, explicitScores = []) {
     const currentWeek = await (0, fantasy_leagues_1.readCurrentScoringPeriod)(season, fantasy_context_1.espn);
     const open = await (0, fantasy_grading_1.openWeeks)(pool, sub, season, currentWeek);
     if (!open.length)
         return { graded: 0, incomplete: 0 };
+    const byKey = new Map(explicitScores.map((x) => [`${x.season}:${x.leagueKey}:${x.week}`, x]));
     let cred;
     const rules = new Map();
     let graded = 0;
@@ -525,8 +609,19 @@ async function gradeDue(pool, sub, season) {
             incomplete += 1;
             continue;
         }
-        const startedIds = week.source === 'espn' ? await espnStarted(season, week.leagueKey, week.week, cred ?? null) : null;
-        if ((await (0, fantasy_grading_1.gradeWeek)(pool, sub, week, { scoring, startedIds })) === 'graded')
+        const lineups = week.source === 'espn'
+            ? await espnWeekLineups(season, week.leagueKey, week.week, week.opponentTeamId, cred ?? null)
+            : await manualWeekOpponent(pool, sub, week.leagueKey, week.week, week.opponentStarted);
+        const manual = byKey.get(`${week.season}:${week.leagueKey}:${week.week}`);
+        const gradeRes = await (0, fantasy_grading_1.gradeWeek)(pool, sub, week, {
+            scoring,
+            startedIds: lineups.startedIds,
+            opponentStartedIds: lineups.opponentStartedIds,
+            opponentTeamId: lineups.opponentTeamId,
+            opponentName: manual?.opponentName ?? lineups.opponentName,
+            opponentPoints: manual?.opponentPoints ?? null,
+        });
+        if (gradeRes === 'graded')
             graded += 1;
         else
             incomplete += 1;
@@ -550,17 +645,46 @@ async function scoringFor(pool, sub, season, key, cred) {
     return (await (0, fantasy_leagues_1.readLeagueSettings)(season, key, cred, fantasy_context_1.espn))?.scoring || null;
 }
 /**
- * @description The lineup the caller's own ESPN team actually started in a week.
- * @param season - Season year.
- * @param leagueId - League id.
- * @param week - The week.
- * @param cred - The caller's own credential.
- * @returns Player ids, or null when ESPN cannot say (the recorded lineup is used instead).
+ * @description Both the caller's own started lineup and their scheduled opponent's actual started
+ * lineup for a completed ESPN week.
  */
-async function espnStarted(season, leagueId, week, cred) {
+async function espnWeekLineups(season, leagueId, week, recordedOppId, cred) {
     if (!cred)
-        return null;
-    const own = (0, fantasy_leagues_1.findOwnTeam)(await (0, fantasy_leagues_1.readTeams)(season, leagueId, week, cred, fantasy_context_1.espn), cred.swid);
-    return own ? own.startingPlayerIds : null;
+        return { startedIds: null, opponentStartedIds: null, opponentTeamId: recordedOppId, opponentName: null };
+    const teams = await (0, fantasy_leagues_1.readTeams)(season, leagueId, week, cred, fantasy_context_1.espn);
+    const own = (0, fantasy_leagues_1.findOwnTeam)(teams, cred.swid);
+    let oppTeamId = recordedOppId;
+    if (oppTeamId === null && own) {
+        const out = await (0, fantasy_leagues_1.readMatchupsOutcome)(season, leagueId, cred, fantasy_context_1.espn).catch((err) => {
+            log.error({ err, season, leagueId, week }, 'espn matchup read failed during grading');
+            return { matchups: [], failure: null };
+        });
+        oppTeamId = (0, fantasy_leagues_1.opponentOutcomeFor)(out.matchups, own.teamId, week).opponentTeamId;
+    }
+    const opp = oppTeamId === null ? null : teams.find((t) => t.teamId === oppTeamId) || null;
+    return {
+        startedIds: own ? own.startingPlayerIds : null,
+        opponentStartedIds: opp ? opp.startingPlayerIds : null,
+        opponentTeamId: opp?.teamId ?? oppTeamId,
+        opponentName: opp?.name ?? null,
+    };
 }
-//# sourceMappingURL=fantasy-routes.js.map
+/**
+ * @description Resolve the scheduled opponent's starters for a manual league when not yet snapshotted.
+ */
+async function manualWeekOpponent(pool, sub, key, week, recorded) {
+    if (recorded.length)
+        return { startedIds: null, opponentStartedIds: recorded, opponentTeamId: null, opponentName: null };
+    const stored = await (0, fantasy_manual_1.readManualLeague)(pool, sub, Number(key.slice(7)));
+    if (!stored)
+        return { startedIds: null, opponentStartedIds: null, opponentTeamId: null, opponentName: null };
+    const mine = stored.league.teams.find((t) => t.mine);
+    if (!mine)
+        return { startedIds: null, opponentStartedIds: null, opponentTeamId: null, opponentName: null };
+    const matchups = stored.league.schedule.map((m) => ({
+        matchupPeriodId: m.week, homeTeamId: m.home, awayTeamId: m.away,
+    }));
+    const oppId = (0, fantasy_leagues_1.opponentOutcomeFor)(matchups, mine.teamId, week).opponentTeamId;
+    const opp = oppId === null ? null : stored.league.teams.find((t) => t.teamId === oppId) || null;
+    return { startedIds: null, opponentStartedIds: opp ? opp.starting : null, opponentTeamId: opp?.teamId ?? null, opponentName: opp?.name ?? null };
+}

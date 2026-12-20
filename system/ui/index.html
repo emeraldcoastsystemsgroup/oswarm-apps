@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en" data-ds-category="dashboard" data-ds-first-action="tap">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>System Hub</title>
+<link rel="stylesheet" href="/shared/ui/css/surface-themes.css">
+<script src="/shared/ui/js/surface-theme.js"></script>
+<link rel="stylesheet" href="/shared/ui/css/surface-glass.css">
+<script src="system-hub.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; overscroll-behavior: contain; }
+  body { background: var(--bg-primary, #f5f7fa); color: var(--text-primary, #142034); font: 15px/1.5 system-ui, sans-serif; }
+  .wrap { max-width: 880px; min-height: 100dvh; margin: 0 auto; padding: 18px; }
+  .panel { background: var(--bg-card, #ffffff); border: 1px solid var(--ds-line, var(--border-color, #d6dce6)); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip-btn, button, a.btn-link { min-height: 44px; padding: 0 16px; border-radius: 10px; font: 600 14px/1.2 system-ui, sans-serif;
+    border: 1px solid var(--ds-line-control, var(--border-color, #b8c2d1)); background: var(--ds-surface-2, var(--bg-secondary, #eef2f7));
+    color: inherit; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+  .chip-btn[aria-pressed="true"], a.btn-link.primary, button.primary {
+    background: var(--ds-accent, var(--accent-primary, #2563eb)); border-color: var(--ds-accent, var(--accent-primary, #2563eb));
+    color: var(--ds-on-accent, var(--text-on-accent, #ffffff)); }
+  button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--ds-accent, var(--accent-primary, #2563eb)); outline-offset: 2px; }
+  input[type="search"] { min-height: 44px; width: 100%; max-width: 320px; padding: 8px 12px; border-radius: 10px; font: 15px/1.3 system-ui, sans-serif;
+    border: 1px solid var(--ds-line-control, var(--border-color, #b8c2d1)); background: var(--bg-card, #ffffff); color: inherit; }
+  .apps-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+  .app-card { background: var(--bg-card, #ffffff); border: 1px solid var(--ds-line, var(--border-color, #d6dce6)); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+  .app-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .app-head h2 { margin: 0; font-size: 18px; }
+  .app-desc { margin: 0; font-size: 14px; color: var(--ds-ink-2, var(--text-secondary, #4a5568)); }
+  .badge { display: inline-flex; align-items: center; min-height: 28px; padding: 2px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; border: 1px solid currentColor; }
+  .badge.ok { color: var(--status-success, #047857); }
+  .badge.warn { color: var(--status-warning, #b45309); }
+  .badge.muted { color: var(--ds-ink-2, var(--text-secondary, #4a5568)); }
+  .modes { display: flex; flex-wrap: wrap; gap: 8px; }
+  .empty-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+  .status-line { margin: 0; font-size: 13.5px; color: var(--ds-ink-2, var(--text-secondary, #4a5568)); }
+  @media (max-width: 640px) {
+    .wrap { padding: 14px; }
+    .apps-grid { grid-template-columns: 1fr; }
+    input[type="search"] { max-width: none; font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <section class="panel" data-ds-work data-no-glass aria-label="System Hub controls">
+    <div class="toolbar">
+      <div class="chips" id="categoryChips" role="group" aria-label="Filter system apps"></div>
+      <button type="button" id="checkAppsBtn">Check installed apps</button>
+    </div>
+    <div class="toolbar" style="margin-bottom:0">
+      <input type="search" id="systemSearch" placeholder="Search Identity, Storage, Files, or Cloud" maxlength="120" aria-label="Search system apps and destinations">
+      <p class="status-line" id="hubStatus" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+  <section class="apps-grid" id="appsGrid" aria-label="Available system apps"></section>
+</main>
+<script type="module">
+const H = window.SystemHub;
+const chipsHost = document.getElementById('categoryChips');
+const grid = document.getElementById('appsGrid');
+const searchIn = document.getElementById('systemSearch');
+const checkBtn = document.getElementById('checkAppsBtn');
+const statusLine = document.getElementById('hubStatus');
+let activeCategory = 'all';
+const availability = {};
+
+function el(tag, attrs, text) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) node.setAttribute(k, v);
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function syncChipStates() {
+  for (const btn of chipsHost.querySelectorAll('button')) {
+    btn.setAttribute('aria-pressed', String(btn.getAttribute('data-cat') === activeCategory));
+  }
+}
+
+function buildAppCard(entry) {
+  const card = el('article', { class: 'app-card', 'data-app': entry.app, 'data-ds-work': '', 'data-no-glass': '' });
+  const head = el('div', { class: 'app-head' });
+  head.append(el('h2', {}, entry.title));
+  const probe = availability[entry.app];
+  if (probe) head.append(el('span', { class: `badge ${probe.tone}`, 'data-probe-state': probe.state }, probe.label));
+  card.append(head, el('p', { class: 'app-desc' }, entry.tagline));
+
+  const modes = el('div', { class: 'modes' });
+  if (probe && probe.state === 'missing') {
+    modes.append(el('a', { class: 'btn-link primary', href: '/cockpit/?view=store', target: '_top' }, 'Install in App Store'));
+  } else {
+    for (const m of entry.modes) {
+      modes.append(el('a', { class: `btn-link${m.primary ? ' primary' : ''}`, href: m.url }, m.label));
+    }
+  }
+  card.append(modes);
+  return card;
+}
+
+function resetFilters() {
+  activeCategory = 'all';
+  searchIn.value = '';
+  syncChipStates();
+  render();
+}
+
+function render() {
+  const list = H.filterApps(activeCategory, searchIn.value);
+  const summary = H.summarizeHub(list, availability);
+  grid.replaceChildren();
+  if (!list.length) {
+    const empty = el('div', { class: 'panel empty-state' });
+    empty.append(el('span', {}, 'No system apps match the current filter.'));
+    const resetBtn = el('button', { type: 'button', id: 'resetFiltersBtn' }, 'Reset filters');
+    resetBtn.addEventListener('click', resetFilters);
+    empty.append(resetBtn);
+    grid.append(empty);
+    statusLine.textContent = H.formatSummaryLine(summary);
+    return;
+  }
+  for (const entry of list) grid.append(buildAppCard(entry));
+  statusLine.textContent = H.formatSummaryLine(summary);
+}
+
+function buildChips() {
+  chipsHost.replaceChildren();
+  for (const cat of H.CATEGORIES) {
+    const btn = el('button', { type: 'button', class: 'chip-btn', 'data-cat': cat.id, 'aria-pressed': String(cat.id === activeCategory) }, cat.label);
+    btn.addEventListener('click', () => {
+      activeCategory = cat.id;
+      syncChipStates();
+      render();
+    });
+    chipsHost.append(btn);
+  }
+}
+
+async function checkInstalled() {
+  checkBtn.disabled = true;
+  statusLine.textContent = 'Checking installed apps…';
+  await Promise.all(H.APPS.map(async (entry) => {
+    try {
+      const res = await fetch(entry.probeUrl, { method: 'HEAD', credentials: 'same-origin', cache: 'no-store' });
+      availability[entry.app] = H.readinessState(res.status);
+    } catch {
+      availability[entry.app] = H.readinessState(0);
+    }
+  }));
+  checkBtn.disabled = false;
+  render();
+}
+
+buildChips();
+searchIn.addEventListener('input', render);
+checkBtn.addEventListener('click', () => { void checkInstalled(); });
+render();
+</script>
+</body>
+</html>

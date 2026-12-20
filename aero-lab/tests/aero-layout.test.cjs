@@ -83,3 +83,10 @@ test('every bar, sheet and menu the page added is opaque: the theme card tone ov
   assert.match(html, /\.pop\[popover\], \.phone-bar \{ background: linear-gradient\(var\(--panel\), var\(--panel\)\), var\(--bg\); \}/);
   assert.match(html, /body\.design-open #left, body\.design-open #left \.sheet-head, #runBar \{ background: linear-gradient/);
 });
+
+test('phone media query keeps engine badge, run-bar actions, mission days and review capture at 44px', () => {
+  assert.match(html, /#engineBadge \{ min-height: 44px;/);
+  assert.match(html, /#runBar button \{ min-height: 44px;/);
+  assert.match(html, /#runBar \.days input \{ min-height: 44px;/);
+  assert.match(html, /#captureLabEvidence \{ min-height: 44px;/);
+});

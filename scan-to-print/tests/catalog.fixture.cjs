@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const PKG = path.resolve(__dirname, '..');
-const ROUTE_CALL = /\brouter\.(get|post|put|delete|patch)\(\s*(['"`])([^'"`]*)\2/g;
+const ROUTE_CALL = /\brouter\.(get|head|post|put|delete|patch)\(\s*(['"`])([^'"`]*)\2/g;
 const RELATIVE_IMPORT = /(?:from\s*|require\()\s*(['"])(\.\/[^'"]+|\.\.\/[^'"]+)\1/g;
 const SERVICE_ROUTER = path.join(PKG, 'src-routes', 'service-routes.ts');
 

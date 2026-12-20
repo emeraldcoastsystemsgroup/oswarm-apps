@@ -48,6 +48,8 @@ const path = __importStar(require("path"));
 const express_1 = require("express");
 const logger_1 = require("@/shared/logger");
 const engine_adapter_1 = require("./engine-adapter");
+const floater_record_1 = require("./floater-record");
+const build_certification_1 = require("./build-certification");
 const logger = (0, logger_1.createChildLogger)({ module: 'aero-lab-routes' });
 /** Load-time-only fallback for frameworks predating ctx.appPackageDir (D10). */
 const LOAD_TIME_PACKAGE_DIR = process.env.OSHAL_APP_PACKAGE_DIR || '';
@@ -588,6 +590,7 @@ function createAeroLabRoutes(arg = {}) {
     router.get('/app', serveFile(surfaceHtml(appPackageDir, 'aero-lab.html')));
     router.get('/geometry.js', serveFile(surfaceHtml(appPackageDir, 'aero-lab-geometry.js')));
     router.get('/app.js', serveFile(surfaceHtml(appPackageDir, 'aero-lab.js')));
+    router.get('/cert-ui.js', serveFile(surfaceHtml(appPackageDir, 'aero-cert-ui.js')));
     /** GET /capabilities — honest presence + per-module flags. 200 even when absent: the
      * surface's first paint renders these flags; absence is data, not an error. */
     router.get('/capabilities', (_req, res) => {
@@ -665,8 +668,10 @@ function createAeroLabRoutes(arg = {}) {
                         res.status(500).json({ error: 'engine export returned no files' });
                         return;
                     }
-                    exports.set(exportId, { dir: path.join(adapter.workDir, 'exports', exportId), files });
-                    res.json({ exportId, files });
+                    const exportDir = path.join(adapter.workDir, 'exports', exportId);
+                    exports.set(exportId, { dir: exportDir, files });
+                    const manifest = (0, floater_record_1.hashExportArtifacts)(exportDir, files);
+                    res.json({ exportId, files, design: v.design, ...manifest });
                     return;
                 }
                 res.json(result);
@@ -709,6 +714,7 @@ function createAeroLabRoutes(arg = {}) {
     });
     /** POST /export {design} — generate the build package; files download individually. */
     router.post('/export', (req, res) => runEngine('export', req, res));
+    (0, build_certification_1.mountCertificationRoutes)(router, { adapter, engineErrorTo });
     /** GET /export/:exportId/:file — stream one recorded file. `:file` is validated
      * against the export's recorded list — never path-joined raw (§2a). */
     router.get('/export/:exportId/:file', (req, res) => {

@@ -4,6 +4,12 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Marketing — Open Swarm</title>
+<!--
+      #pane-scorecard with optional date-window filter (#roiFrom/#roiTo), per-channel and
+      per-campaign spend/revenue/ROAS/CAC + first-touch vs last-touch tables, Copy CSV preview,
+      and authenticated /api/marketing/attribution/roi.csv link. Board, .tabs, and phone
+      first-screen unchanged.
+-->
 <!-- Marketing Engine — the campaign cockpit. Bots draft and propose; the human on this
      surface approves, publishes, and spends. Nothing goes out without an explicit
      confirm, and a scorecard source without data says NO DATA — never a number. -->
@@ -433,7 +439,13 @@
     #newCampBtn::after { content:"New"; font-size:13px; }
     #campStatusChips { grid-area:chips; }
     #campList { grid-area:list; margin-top:4px; }
+    .actuals-form { grid-template-columns:1fr; }
+    .actuals-form input, .actuals-form select, .actuals-form button { min-height:44px; font-size:16px; }
   }
+  .actuals-form { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:8px; margin-top:10px; align-items:end; }
+  .actuals-field { display:flex; flex-direction:column; gap:4px; min-width:0; }
+  .actuals-field label { font-size:11px; font-weight:600; color:var(--t2); text-transform:uppercase; letter-spacing:.04em; }
+  .actuals-field input, .actuals-field select { width:100%; min-width:0; box-sizing:border-box; }
   @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
 </style>
 </head>
@@ -564,6 +576,59 @@
         </form>
       </div>
     </div>
+
+    <div class="sechead">Channel ROI, multi-touch attribution &amp; CSV export</div>
+    <div class="card" id="roiBreakdownCard">
+      <div class="rowline" style="margin-bottom:10px; flex-wrap:wrap">
+        <h3>Channel ROI &amp; Multi-Touch Breakdown</h3>
+        <span class="badge" id="roiSpendBadge">Spend: $0.00</span>
+        <span class="badge" id="roiRevBadge">Revenue: $0.00</span>
+        <span class="badge nodata" id="roiRoasBadge">ROAS: NO DATA</span>
+        <span class="badge nodata" id="roiCacBadge">CAC: NO DATA</span>
+      </div>
+      <p class="subline" style="margin:0 0 12px; font-size:12.5px">Joins recorded spend actuals, attributed visits, and first-touch vs last-touch conversion revenue by channel and campaign. Missing spend or conversions report <b>NO DATA</b> — never fabricated ratios.</p>
+      <div class="grid2" style="margin-bottom:10px">
+        <div class="fld"><label class="f" for="roiFrom">From date (optional)</label><input type="date" id="roiFrom" style="width:100%"/></div>
+        <div class="fld"><label class="f" for="roiTo">To date (optional)</label><input type="date" id="roiTo" style="width:100%"/></div>
+      </div>
+      <div class="rowline" style="margin-bottom:12px; flex-wrap:wrap">
+        <button type="button" class="btn" id="roiApplyBtn">Apply window</button>
+        <button type="button" class="btn" id="roiCopyCsvBtn">Copy CSV</button>
+        <a class="btn" id="roiDownloadCsv" href="/api/marketing/attribution/roi.csv" download="marketing-attribution-roi.csv">Download CSV</a>
+        <span class="subline" id="roiCsvStatus" role="status" aria-live="polite" style="font-size:12px"></span>
+      </div>
+      <div class="inline-err" id="roiErr" role="alert"></div>
+      <div id="roiChannelsWrap"></div>
+      <div id="roiCampaignsWrap" style="margin-top:12px"></div>
+      <div id="roiCsvWrap" hidden style="margin-top:10px">
+        <label class="f" for="roiCsvPreview">Formula-safe CSV preview</label>
+        <textarea id="roiCsvPreview" readonly rows="4" style="width:100%; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px"></textarea>
+      </div>
+    </div>
+
+    <div class="sechead">Campaign portfolio summary &amp; native exports</div>
+    <div class="card" id="portfolioExportCard">
+      <div class="rowline" style="margin-bottom:10px; flex-wrap:wrap">
+        <h3>Campaign Portfolio Summary &amp; Export</h3>
+        <span class="badge" id="pfTotalBadge">Campaigns: 0</span>
+        <span class="badge" id="pfBudgetBadge">Monthly budget: $0.00</span>
+        <span class="badge" id="pfArmedBadge">Armed channels: 0</span>
+        <span class="badge" id="pfPendingBadge">Pending proposals: 0</span>
+      </div>
+      <p class="subline" style="margin:0 0 12px; font-size:12.5px">Filter your Open Swarm campaigns by status, motion, or text and export formula-safe CSV or credential-free JSON snapshots directly from the server.</p>
+      <div class="grid2" style="margin-bottom:10px">
+        <div class="fld"><label class="f" for="pfSearch">Search campaigns</label><input type="search" id="pfSearch" maxlength="120" placeholder="Campaign name, product, or slug" style="width:100%; min-height:44px; font-size:16px"/></div>
+        <div class="fld"><label class="f" for="pfStatus">Status</label><select id="pfStatus" style="width:100%; min-height:44px; font-size:16px"><option value="all">All statuses</option><option value="active">Active</option><option value="draft">Draft</option><option value="paused">Paused</option><option value="archived">Archived</option></select></div>
+        <div class="fld"><label class="f" for="pfMotion">Motion</label><select id="pfMotion" style="width:100%; min-height:44px; font-size:16px"><option value="all">All motions</option><option value="adoption">Adoption</option><option value="revenue">Revenue</option></select></div>
+      </div>
+      <div class="rowline" style="margin-bottom:12px; flex-wrap:wrap">
+        <button type="button" class="btn" id="pfApplyBtn" style="min-height:44px">Refresh portfolio</button>
+        <a class="btn" id="pfDownloadCsv" href="/api/marketing/campaigns/export.csv" download="marketing-campaigns.csv" style="min-height:44px">Export CSV</a>
+        <a class="btn" id="pfDownloadJson" href="/api/marketing/campaigns/export.json" download="marketing-campaigns.json" style="min-height:44px">Export JSON</a>
+      </div>
+      <div class="inline-err" id="pfErr" role="alert"></div>
+      <div id="pfTableWrap"></div>
+    </div>
   </section>
 
   <!-- ══ CHANNELS ═══════════════════════════════════════════════════════════════════════════ -->
@@ -587,6 +652,16 @@
         <button class="btn sm" id="utmCopy" style="display:none"><svg><use href="#i-copy"/></svg> Copy</button>
       </div>
       <div class="inline-err" id="utmErr" role="alert"></div>
+    </div>
+    <div class="sechead">Setup &amp; phase readiness</div>
+    <div class="card" id="readinessCard">
+      <div class="rowline" style="justify-content:space-between; margin-bottom:10px">
+        <span class="badge" id="readinessSummaryBadge">Not checked yet</span>
+        <button type="button" class="btn" id="btnCheckReadiness"><svg><use href="#i-refresh"/></svg> Check readiness</button>
+      </div>
+      <div id="readinessProbes"></div>
+      <div class="inline-err" id="readinessErr" role="alert"></div>
+      <p class="subline" style="margin:10px 0 0">Follow <code>docs/RUNBOOK.md</code> for P0–P6 accounts, DNS (SPF/DKIM/DMARC), carrier registration, arming, and instant disarm steps.</p>
     </div>
   </section>
 
@@ -664,6 +739,69 @@
       <a class="btn" href="/cockpit/?app=marketing-engine" target="_top">Review tickets in the cockpit</a>
     </div>
     <div id="apprList"></div>
+
+    <div class="card" id="adsOpsCard" style="margin-top:16px">
+      <div class="rowline" style="margin-bottom:8px">
+        <h3>Paid ads spend &amp; budget proposals</h3>
+        <span class="badge" id="adsSummaryBadge">0 platforms · $0.00 spend · 0 applied cycles</span>
+      </div>
+      <p class="subline" style="margin:0 0 12px; font-size:12.5px">Daily ad spend mirrors into campaign actuals with the platform reference so Finance budgets and Channel ROI stay exact. Ad budget changes require an <b>approved</b> proposal plus explicit confirmation — unapproved proposals can never write.</p>
+      <div id="adsPlatformRollup" class="rowline" style="margin-bottom:12px; gap:8px"></div>
+      <div class="grid2" style="gap:14px; align-items:start">
+        <form id="adsSpendForm" novalidate>
+          <div style="font-weight:600; font-size:13px; margin-bottom:8px">Record daily ad spend</div>
+          <div class="fld"><label class="f" for="adsSpendCampaign">Campaign</label><select id="adsSpendCampaign" style="width:100%"></select></div>
+          <div class="grid2">
+            <div class="fld"><label class="f" for="adsSpendPlatform">Platform</label>
+              <select id="adsSpendPlatform" style="width:100%">
+                <option value="google_ads">Google Ads</option>
+                <option value="microsoft_ads">Microsoft Advertising</option>
+                <option value="meta_ads">Meta Ads</option>
+                <option value="linkedin_ads">LinkedIn Ads</option>
+              </select>
+            </div>
+            <div class="fld"><label class="f" for="adsSpendDate">Spend date</label><input type="date" id="adsSpendDate" style="width:100%"/></div>
+          </div>
+          <div class="grid2">
+            <div class="fld"><label class="f" for="adsSpendRef">Ad account campaign ref</label><input type="text" id="adsSpendRef" style="width:100%" placeholder="gads-search-01"/></div>
+            <div class="fld"><label class="f" for="adsSpendUsd">Spend (USD)</label><input type="number" id="adsSpendUsd" step="0.01" min="0" style="width:100%" placeholder="45.00"/></div>
+          </div>
+          <div class="grid2">
+            <div class="fld"><label class="f" for="adsSpendClicks">Clicks</label><input type="number" id="adsSpendClicks" step="1" min="0" value="0" style="width:100%"/></div>
+            <div class="fld"><label class="f" for="adsSpendConv">Conversions</label><input type="number" id="adsSpendConv" step="1" min="0" value="0" style="width:100%"/></div>
+          </div>
+          <div class="rowline"><button type="submit" class="btn primary" id="adsSpendBtn" style="min-height:44px">Record spend as actual</button></div>
+          <div class="inline-err" id="adsSpendErr" role="alert"></div>
+        </form>
+        <form id="adsPropForm" novalidate>
+          <div style="font-weight:600; font-size:13px; margin-bottom:8px">Propose ad budget change</div>
+          <div class="fld"><label class="f" for="adsPropCampaign">Campaign</label><select id="adsPropCampaign" style="width:100%"></select></div>
+          <div class="grid2">
+            <div class="fld"><label class="f" for="adsPropPlatform">Platform</label>
+              <select id="adsPropPlatform" style="width:100%">
+                <option value="google_ads">Google Ads</option>
+                <option value="microsoft_ads">Microsoft Advertising</option>
+                <option value="meta_ads">Meta Ads</option>
+                <option value="linkedin_ads">LinkedIn Ads</option>
+              </select>
+            </div>
+            <div class="fld"><label class="f" for="adsPropCycle">Cycle (YYYY-MM)</label><input type="text" id="adsPropCycle" style="width:100%" placeholder="2026-12"/></div>
+          </div>
+          <div class="grid2">
+            <div class="fld"><label class="f" for="adsPropRef">Ad account campaign ref</label><input type="text" id="adsPropRef" style="width:100%" placeholder="gads-search-01"/></div>
+            <div class="fld"><label class="f" for="adsPropCurrUsd">Current daily (USD)</label><input type="number" id="adsPropCurrUsd" step="0.01" min="0" style="width:100%" placeholder="50.00"/></div>
+          </div>
+          <div class="grid2">
+            <div class="fld"><label class="f" for="adsPropNextUsd">Proposed daily (USD)</label><input type="number" id="adsPropNextUsd" step="0.01" min="0" style="width:100%" placeholder="75.00"/></div>
+            <div class="fld"><label class="f" for="adsPropRationale">Rationale</label><input type="text" id="adsPropRationale" style="width:100%" placeholder="Lower CPA on search vs display"/></div>
+          </div>
+          <div class="rowline"><button type="submit" class="btn primary" id="adsPropBtn" style="min-height:44px">Create budget proposal</button></div>
+          <div class="inline-err" id="adsPropErr" role="alert"></div>
+        </form>
+      </div>
+      <div class="sechead" style="margin-top:14px">Paid ad budget proposals</div>
+      <div id="adsProposalsList"></div>
+    </div>
   </section>
 
   <!-- ══ COMPLIANCE ═════════════════════════════════════════════════════════════════════════ -->
@@ -914,7 +1052,7 @@
       </div>
 
       <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--line)">
-        <div class="sechead" style="margin:0 0 8px">Quiet-hours send gate &amp; STOP / HELP check</div>
+        <div class="sechead" style="margin:0 0 8px">Quiet-hours send gate &amp; STOP / HELP / START inbound compliance</div>
         <div class="grid2">
           <div class="fld"><label class="f" for="smsScheduleContact">Contact</label><select id="smsScheduleContact" style="width:100%"><option value="">— Select contact —</option></select></div>
           <div class="fld"><label class="f" for="smsScheduleNow">Clock instant (optional ISO-8601)</label><input type="text" id="smsScheduleNow" style="width:100%" placeholder="Now (or e.g. 2026-11-26T06:00:00Z)"/></div>
@@ -922,7 +1060,7 @@
         <div class="fld"><label class="f" for="smsScheduleBody">SMS message body</label><input type="text" id="smsScheduleBody" style="width:100%" placeholder="Open Swarm release update is now live."/></div>
         <div class="rowline" style="margin-bottom:8px">
           <button type="button" class="btn" id="smsScheduleBtn">Evaluate &amp; schedule SMS</button>
-          <input type="text" id="smsKeywordInput" style="max-width:140px" placeholder="STOP or HELP" value="STOP" aria-label="Inbound SMS keyword"/>
+          <input type="text" id="smsKeywordInput" style="max-width:160px" placeholder="STOP, HELP, or START" value="STOP" aria-label="Inbound SMS keyword"/>
           <button type="button" class="btn sm" id="smsKeywordBtn">Test keyword</button>
         </div>
         <div class="inline-err" id="smsScheduleErr" role="alert"></div>
@@ -930,6 +1068,7 @@
       </div>
 
       <div id="smsQueueList" style="margin-top:12px"></div>
+      <div id="smsInboundLog" style="margin-top:12px"></div>
     </div>
 
     <div class="card" id="suppressionCard">
@@ -950,6 +1089,36 @@
       </div>
       <div class="inline-err" id="suppErr" role="alert"></div>
       <div id="suppList"></div>
+    </div>
+
+    <div class="card" id="emailEventsCard">
+      <div class="rowline" style="margin-bottom:10px; flex-wrap:wrap">
+        <h3>Email delivery events (bounces, complaints &amp; deliveries)</h3>
+        <span class="badge ok" id="emailEvtDelivered">Delivered: 0</span>
+        <span class="badge acc" id="emailEvtClicked">Clicked: 0</span>
+        <span class="badge warn" id="emailEvtBounced">Bounced: 0</span>
+        <span class="badge err" id="emailEvtComplained">Complained: 0</span>
+        <span class="badge" id="emailEvtSuppressed">Suppressed: 0</span>
+      </div>
+      <p class="subline" style="margin:0 0 10px; font-size:12.5px">Verified Resend/Svix delivery webhooks update the delivery ledger and automatically suppress recipients on hard bounces and spam complaints. Forged webhooks are refused 401 with zero writes.</p>
+      <div class="grid2">
+        <div class="fld"><label class="f" for="emailEvtAddr">Recipient email</label><input type="email" id="emailEvtAddr" style="width:100%" placeholder="bounce@example.com"/></div>
+        <div class="fld"><label class="f" for="emailEvtType">Event type</label>
+          <select id="emailEvtType" style="width:100%">
+            <option value="email.bounced|hard">Hard bounce (auto-suppress)</option>
+            <option value="email.bounced|soft">Soft bounce (log only)</option>
+            <option value="email.complained|">Spam complaint (auto-suppress)</option>
+            <option value="email.delivered|">Delivered</option>
+            <option value="email.clicked|">Clicked</option>
+          </select>
+        </div>
+      </div>
+      <div class="rowline" style="margin-bottom:10px; flex-wrap:wrap">
+        <button type="button" class="btn" id="emailEvtRunBtn">Record delivery event</button>
+        <span class="subline" id="emailEvtStatus" role="status" aria-live="polite" style="font-size:12px"></span>
+      </div>
+      <div class="inline-err" id="emailEvtErr" role="alert"></div>
+      <div id="emailEvtLog"></div>
     </div>
 
     <div class="card" id="contactsComplianceCard">
@@ -1087,6 +1256,7 @@
     studioCampaign: "",
     openCamp: null,         // expanded campaign id
     budgetSummaries: {},    // campaignId -> { loading?, unavailable?, error?, summary? }
+    campaignActuals: {},    // campaignId -> { loading?, actuals[], summary }
     tab: "board"
   };
 
@@ -1326,8 +1496,9 @@
     var activeItem = inMore ? ($("tab-more") && $("tab-more").parentElement) : $("tab-"+t);
     revealInStrip(tabStrip, activeItem);
     if(t==="scorecard") { loadScorecard(); loadAttributionFunnel(); }
+    if(t==="channels") { loadReadiness(); }
     if(t==="experiments") { loadExperiments(); loadLaunchPlans(); loadUnifiedCalendar(); }
-    if(t==="approvals") loadProposals();
+    if(t==="approvals") { loadProposals(); loadAdsSummary(); }
     if(t==="compliance") loadCompliancePane();
     if(t==="content") renderContentStudio();
   }
@@ -1382,7 +1553,7 @@
   });
 
   function renderAll(){
-    renderCampaigns(); renderContentStudio(); renderChannels(); renderScorecard(); renderAttrCampaignSelect(); renderExperiments(); renderLaunchCampaignSelect(); renderApprovals(); renderLedger();
+    renderCampaigns(); renderContentStudio(); renderChannels(); renderScorecard(); renderAttrCampaignSelect(); renderExperiments(); renderLaunchCampaignSelect(); renderAdsCampaignSelects(); renderApprovals(); renderLedger();
     var expCnt = state.experiments.filter(function(e){ return e.status!=="killed" && e.status!=="scaled"; }).length;
     $("cntExp").textContent = expCnt;
     if($("cntExpMore")) $("cntExpMore").textContent = expCnt;
@@ -1548,6 +1719,138 @@
       showInlineErr(errEl, "Could not reach Finance — " + ((e && e.message) || e));
     });
   }
+  function fetchCampaignActuals(camp){
+    var cid = String(camp.campaign_id);
+    state.campaignActuals[cid] = { loading:true, actuals:[], summary:{ totalActualCents:0, count:0, bySource:{}, byChannel:{} } };
+    api("/campaigns/" + encodeURIComponent(cid) + "/actuals").then(parse).then(function(res){
+      if(res.ok && res.j){
+        state.campaignActuals[cid] = { actuals: Array.isArray(res.j.actuals) ? res.j.actuals : [], summary: res.j.summary || { totalActualCents:0, count:0, bySource:{}, byChannel:{} } };
+      } else {
+        state.campaignActuals[cid] = { actuals:[], summary:{ totalActualCents:0, count:0, bySource:{}, byChannel:{} } };
+      }
+      renderCampaigns();
+    }).catch(function(){
+      state.campaignActuals[cid] = { actuals:[], summary:{ totalActualCents:0, count:0, bySource:{}, byChannel:{} } };
+      renderCampaigns();
+    });
+  }
+  function submitCampaignActual(camp, form, errEl){
+    clearInlineErr(errEl);
+    var cid = String(camp.campaign_id);
+    var source = form.querySelector("[data-act-source]").value;
+    var channel = form.querySelector("[data-act-channel]").value;
+    var amountUsd = form.querySelector("[data-act-amount]").value.trim();
+    var occurredOn = form.querySelector("[data-act-date]").value.trim();
+    var txId = form.querySelector("[data-act-tx]").value.trim();
+    var note = form.querySelector("[data-act-note]").value.trim();
+    var payload = { source:source, channel:channel, amountUsd:amountUsd, occurredOn:occurredOn || undefined, note:note };
+    if(source === "plaid") payload.transactionId = txId;
+    var btn = form.querySelector("[data-act-submit]");
+    btn.disabled = true;
+    api("/campaigns/" + encodeURIComponent(cid) + "/actuals", { method:"POST", body:JSON.stringify(payload) })
+      .then(parse).then(function(res){
+        btn.disabled = false;
+        if(!res.ok){ showInlineErr(errEl, errText(res, null)); return; }
+        toast(source === "plaid" ? "Transaction tagged as campaign actual" : "Manual actual recorded");
+        fetchCampaignActuals(camp);
+      }).catch(function(e){ btn.disabled = false; showInlineErr(errEl, "Request failed — " + ((e && e.message) || e)); });
+  }
+  function removeCampaignActual(camp, actual, btn, errEl){
+    clearInlineErr(errEl);
+    var cid = String(camp.campaign_id);
+    var isTag = actual.source === "plaid" && actual.reference_id;
+    var route = isTag
+      ? "/campaigns/" + encodeURIComponent(cid) + "/actuals/by-tag/" + encodeURIComponent(actual.reference_id)
+      : "/campaigns/" + encodeURIComponent(cid) + "/actuals/" + encodeURIComponent(actual.actual_id);
+    btn.disabled = true;
+    api(route, { method:"DELETE" }).then(parse).then(function(res){
+      btn.disabled = false;
+      if(!res.ok){ showInlineErr(errEl, errText(res, null)); return; }
+      toast(isTag ? "Transaction untagged and actual removed" : "Actual removed");
+      fetchCampaignActuals(camp);
+    }).catch(function(e){ btn.disabled = false; showInlineErr(errEl, "Request failed — " + ((e && e.message) || e)); });
+  }
+  function syncCampaignMessagingActuals(camp, btn, errEl){
+    clearInlineErr(errEl);
+    var cid = String(camp.campaign_id);
+    btn.disabled = true;
+    api("/campaigns/" + encodeURIComponent(cid) + "/actuals/sync-messaging", { method:"POST", body:JSON.stringify({}) })
+      .then(parse).then(function(res){
+        btn.disabled = false;
+        if(!res.ok){ showInlineErr(errEl, errText(res, null)); return; }
+        var n = (res.j && Number(res.j.synced)) || 0;
+        toast(n > 0 ? ("Synced " + n + " messaging usage actual" + (n === 1 ? "" : "s")) : "No delivered email or SMS usage to record");
+        fetchCampaignActuals(camp);
+      }).catch(function(e){ btn.disabled = false; showInlineErr(errEl, "Request failed — " + ((e && e.message) || e)); });
+  }
+  function renderCampaignActualsSection(c){
+    var cid = String(c.campaign_id);
+    var entry = state.campaignActuals[cid] || { actuals:[], summary:{ totalActualCents:0, count:0, bySource:{}, byChannel:{} } };
+    var sum = entry.summary || { totalActualCents:0, count:0, bySource:{}, byChannel:{} };
+    var bySrc = sum.bySource || {};
+    var today = new Date().toISOString().slice(0, 10);
+    var h = '<div class="citem" data-actuals-box="'+escAttr(cid)+'" style="margin-top:10px">';
+    h += '<div class="rowline"><span class="sechead" style="margin:0">Spend actuals</span>'
+      + '<span class="badge acc tnum" data-actuals-total="'+escAttr(cid)+'">Total '+esc(fmtCentsUsd(sum.totalActualCents || 0))+'</span>'
+      + '<span style="flex:1"></span>'
+      + '<button type="button" class="btn sm" data-sync-messaging="'+escAttr(cid)+'">Sync email &amp; SMS usage</button></div>';
+    h += '<div class="metaline tnum">'
+      + '<span>Manual <b>'+esc(fmtCentsUsd(bySrc.manual || 0))+'</b></span>'
+      + '<span>Tagged tx <b>'+esc(fmtCentsUsd(bySrc.plaid || 0))+'</b></span>'
+      + '<span>Email usage <b>'+esc(fmtCentsUsd(bySrc.email || 0))+'</b></span>'
+      + '<span>SMS usage <b>'+esc(fmtCentsUsd(bySrc.sms || 0))+'</b></span></div>';
+    if(entry.actuals && entry.actuals.length){
+      h += '<div class="tblwrap" style="margin-top:8px"><table class="tbl" data-actuals-table="'+escAttr(cid)+'"><thead><tr><th>Date</th><th>Source</th><th>Channel</th><th class="num">Amount</th><th>Evidence</th><th></th></tr></thead><tbody>';
+      entry.actuals.forEach(function(a){
+        var aid = String(a.actual_id || "");
+        var isTag = a.source === "plaid" && a.reference_id;
+        var evLabel = a.note || (a.reference_id ? ("ref " + a.reference_id) : "recorded");
+        h += '<tr data-actual-row="'+escAttr(aid)+'" data-actual-source="'+escAttr(a.source)+'" data-actual-ref="'+escAttr(a.reference_id || "")+'">'
+          + '<td>'+esc(String(a.occurred_on || "").slice(0, 10))+'</td>'
+          + '<td><span class="badge">'+esc(a.source)+'</span></td>'
+          + '<td>'+esc(CHLABEL[a.channel] || a.channel)+'</td>'
+          + '<td class="num tnum">'+esc(fmtCentsUsd(a.amount_cents))+'</td>'
+          + '<td>'+esc(evLabel)+'</td>'
+          + '<td><button type="button" class="btn sm" data-remove-actual="'+escAttr(aid)+'">'+(isTag ? 'Untag' : 'Remove')+'</button></td></tr>';
+      });
+      h += '</tbody></table></div>';
+    } else {
+      h += '<div class="metaline">No recorded actuals yet — add a manual expense, tag a Plaid transaction, or sync delivered email/SMS usage.</div>';
+    }
+    var pfx = "act-" + cid.slice(0, 8);
+    h += '<form class="actuals-form" data-actuals-form="'+escAttr(cid)+'">'
+      + '<div class="actuals-field"><label for="'+pfx+'-src">Source</label><select id="'+pfx+'-src" data-act-source="1"><option value="manual">Manual entry</option><option value="plaid">Tagged transaction (Plaid)</option></select></div>'
+      + '<div class="actuals-field"><label for="'+pfx+'-ch">Channel</label><select id="'+pfx+'-ch" data-act-channel="1"><option value="email">Email</option><option value="sms">SMS</option><option value="linkedin">LinkedIn</option><option value="general">General</option></select></div>'
+      + '<div class="actuals-field"><label for="'+pfx+'-amt">Amount (USD)</label><input id="'+pfx+'-amt" type="number" step="0.01" min="0.01" placeholder="45.00" data-act-amount="1" required/></div>'
+      + '<div class="actuals-field"><label for="'+pfx+'-dt">Date</label><input id="'+pfx+'-dt" type="date" value="'+escAttr(today)+'" data-act-date="1"/></div>'
+      + '<div class="actuals-field" data-act-tx-wrap="1" hidden><label for="'+pfx+'-tx">Transaction ID</label><input id="'+pfx+'-tx" type="text" placeholder="plaid_tx_123" data-act-tx="1"/></div>'
+      + '<div class="actuals-field"><label for="'+pfx+'-note">Evidence / note</label><input id="'+pfx+'-note" type="text" placeholder="Invoice #42 or receipt note" data-act-note="1"/></div>'
+      + '<div class="actuals-field"><button type="submit" class="btn sm primary" data-act-submit="1">Add actual</button></div>'
+      + '</form><div class="inline-err" data-actuals-err="'+escAttr(cid)+'"></div></div>';
+    return h;
+  }
+  function wireCampaignActuals(card, camp){
+    var cid = String(camp.campaign_id);
+    var errEl = card.querySelector("[data-actuals-err]");
+    var form = card.querySelector("[data-actuals-form]");
+    if(form){
+      var srcSel = form.querySelector("[data-act-source]");
+      var txWrap = form.querySelector("[data-act-tx-wrap]");
+      if(srcSel && txWrap){
+        srcSel.addEventListener("change", function(){ txWrap.hidden = srcSel.value !== "plaid"; });
+      }
+      form.addEventListener("submit", function(ev){ ev.preventDefault(); submitCampaignActual(camp, form, errEl); });
+    }
+    var syncBtn = card.querySelector("[data-sync-messaging]");
+    if(syncBtn) syncBtn.addEventListener("click", function(){ syncCampaignMessagingActuals(camp, syncBtn, errEl); });
+    var entry = state.campaignActuals[cid];
+    var list = (entry && entry.actuals) || [];
+    Array.prototype.forEach.call(card.querySelectorAll("[data-remove-actual]"), function(btn){
+      var aid = btn.getAttribute("data-remove-actual");
+      var row = list.find(function(x){ return String(x.actual_id) === aid; });
+      if(row) btn.addEventListener("click", function(){ removeCampaignActual(camp, row, btn, errEl); });
+    });
+  }
   function renderFinanceBudgetSection(c){
     var cid = String(c.campaign_id);
     var pid = c.finance_project_id ? String(c.finance_project_id) : "";
@@ -1658,6 +1961,7 @@
       h += '<div><div class="sechead" style="margin-top:4px">Message map</div>'+(mm? '<div class="kv fields">'+mm+'</div>' : '<span class="badge nodata">NO DATA</span>')+'</div>';
       h += '</div>';
       h += renderFinanceBudgetSection(c);
+      h += renderCampaignActualsSection(c);
       // content items
       var items = contentFor(c.campaign_id);
       h += '<div class="sechead">Content ('+items.length+')'+(state.contentListed? '' : ' — this session only')+'</div>';
@@ -1696,7 +2000,11 @@
         if(state.openCamp===id && camp.finance_project_id && !state.budgetSummaries[id]){
           fetchFinanceSummary(camp);
         }
+        if(state.openCamp===id && !state.campaignActuals[id]){
+          fetchCampaignActuals(camp);
+        }
       });
+      wireCampaignActuals(card, camp);
       var createBudgetBtn = card.querySelector("[data-create-budget]");
       if(createBudgetBtn){
         createBudgetBtn.addEventListener("click", function(){
@@ -2078,8 +2386,160 @@
     }).catch(function(e){
       showInlineErr($("attrErr"), "Attribution funnel failed — "+((e&&e.message)||e));
       renderAttributionFunnel({ campaigns:[], totals:{} });
+    }).then(function(){ return loadAttributionRoi(); });
+  }
+  function buildRoiQuery(){
+    var q=[];
+    var fromVal=$("roiFrom") ? $("roiFrom").value.trim() : "";
+    var toVal=$("roiTo") ? $("roiTo").value.trim() : "";
+    if(fromVal) q.push("from="+encodeURIComponent(fromVal));
+    if(toVal) q.push("to="+encodeURIComponent(toVal));
+    var qs = q.length ? ("?"+q.join("&")) : "";
+    if($("roiDownloadCsv")) $("roiDownloadCsv").setAttribute("href", API+"/attribution/roi.csv"+qs);
+    return qs;
+  }
+  function fmtRoas(val){ return val === null || val === undefined ? "NO DATA" : Number(val).toFixed(2) + "x"; }
+  function fmtPct(val){ return val === null || val === undefined ? "NO DATA" : Number(val).toFixed(1) + "%"; }
+  function renderRoiTable(host, id, labelCol, rows, isCampaign){
+    if(!host) return;
+    host.textContent="";
+    if(!rows.length){ host.appendChild(el("div", { class:"empty" }, isCampaign ? "No campaign ROI rows in this window." : "No channel spend or attributed conversions in this window.")); return; }
+    var wrap=el("div", { class:"tblwrap" }), tbl=el("table", { class:"tbl", id:id });
+    var thead=el("thead"), hr=el("tr");
+    [labelCol,"Spend","Revenue","Net","ROAS","CAC","Visits","Conv.","Conv %","1st-Touch Rev","Last-Touch Rev"].forEach(function(h, idx){
+      hr.appendChild(el("th", idx > 0 ? { class:"num" } : null, h));
+    });
+    thead.appendChild(hr); tbl.appendChild(thead);
+    var tbody=el("tbody");
+    rows.forEach(function(r){
+      var tr=el("tr");
+      tr.appendChild(el("td", null, isCampaign ? (r.campaignName || r.campaignSlug) : r.channel));
+      tr.appendChild(el("td", { class:"num" }, fmtCentsUsd(r.spendCents || 0)));
+      tr.appendChild(el("td", { class:"num" }, fmtCentsUsd(r.revenueCents || 0)));
+      tr.appendChild(el("td", { class:"num" }, fmtCentsUsd(r.netCents || 0)));
+      tr.appendChild(el("td", { class:"num" }, [el("span", { class:"badge "+(r.roas===null?"nodata":(r.roas>=1?"ok":"warn")) }, fmtRoas(r.roas))]));
+      tr.appendChild(el("td", { class:"num" }, r.cacCents === null || r.cacCents === undefined ? "NO DATA" : fmtCentsUsd(r.cacCents)));
+      tr.appendChild(el("td", { class:"num" }, String(r.visits || 0)));
+      tr.appendChild(el("td", { class:"num" }, String(r.conversions || 0)));
+      tr.appendChild(el("td", { class:"num" }, fmtPct(r.conversionRatePct)));
+      tr.appendChild(el("td", { class:"num" }, fmtCentsUsd(r.firstTouchRevenueCents || 0)));
+      tr.appendChild(el("td", { class:"num" }, fmtCentsUsd(r.lastTouchRevenueCents || 0)));
+      tbody.appendChild(tr);
+    });
+    tbl.appendChild(tbody); wrap.appendChild(tbl); host.appendChild(wrap);
+  }
+  function renderAttributionRoi(rep){
+    var t=(rep && rep.totals) || {};
+    if($("roiSpendBadge")) $("roiSpendBadge").textContent = "Spend: " + fmtCentsUsd(t.spendCents || 0);
+    if($("roiRevBadge")) $("roiRevBadge").textContent = "Revenue: " + fmtCentsUsd(t.revenueCents || 0);
+    if($("roiRoasBadge")){
+      $("roiRoasBadge").className = "badge " + (t.roas === null || t.roas === undefined ? "nodata" : (t.roas >= 1 ? "ok" : "warn"));
+      $("roiRoasBadge").textContent = "ROAS: " + fmtRoas(t.roas);
+    }
+    if($("roiCacBadge")){
+      $("roiCacBadge").className = "badge " + (t.cacCents === null || t.cacCents === undefined ? "nodata" : "acc");
+      $("roiCacBadge").textContent = "CAC: " + (t.cacCents === null || t.cacCents === undefined ? "NO DATA" : fmtCentsUsd(t.cacCents));
+    }
+    renderRoiTable($("roiChannelsWrap"), "roiChannelTable", "Channel", (rep && Array.isArray(rep.channels)) ? rep.channels : [], false);
+    renderRoiTable($("roiCampaignsWrap"), "roiCampaignTable", "Campaign", (rep && Array.isArray(rep.campaigns)) ? rep.campaigns : [], true);
+  }
+  function loadAttributionRoi(){
+    if(!$("roiBreakdownCard")) return Promise.resolve();
+    var qs = buildRoiQuery();
+    return api("/attribution/roi" + qs).then(parse).then(function(res){
+      if(!res.ok){
+        if(res.status !== 404) showInlineErr($("roiErr"), errText(res, null));
+        renderAttributionRoi({ channels:[], campaigns:[], totals:{} });
+        return;
+      }
+      clearInlineErr($("roiErr"));
+      renderAttributionRoi(res.j || { channels:[], campaigns:[], totals:{} });
+    }).catch(function(e){
+      showInlineErr($("roiErr"), "ROI breakdown failed — "+((e&&e.message)||e));
+      renderAttributionRoi({ channels:[], campaigns:[], totals:{} });
+    }).then(function(){ return loadPortfolioSummary(); });
+  }
+  function buildPortfolioQuery(){
+    var q=[];
+    var s=$("pfStatus") ? $("pfStatus").value : "all";
+    var m=$("pfMotion") ? $("pfMotion").value : "all";
+    var text=$("pfSearch") ? $("pfSearch").value.trim() : "";
+    if(s && s !== "all") q.push("status="+encodeURIComponent(s));
+    if(m && m !== "all") q.push("motion="+encodeURIComponent(m));
+    if(text) q.push("q="+encodeURIComponent(text));
+    var qs=q.length ? ("?"+q.join("&")) : "";
+    if($("pfDownloadCsv")) $("pfDownloadCsv").setAttribute("href", API+"/campaigns/export.csv"+qs);
+    if($("pfDownloadJson")) $("pfDownloadJson").setAttribute("href", API+"/campaigns/export.json"+qs);
+    return qs;
+  }
+  function renderPortfolioSummary(rep){
+    var t=(rep && rep.totals) || {};
+    if($("pfTotalBadge")) $("pfTotalBadge").textContent = "Campaigns: " + String(t.filteredCount || 0) + " / " + String(t.totalCampaigns || 0);
+    if($("pfBudgetBadge")) $("pfBudgetBadge").textContent = "Monthly budget: " + fmtCentsUsd(t.totalMonthlyBudgetCents || 0);
+    if($("pfArmedBadge")) $("pfArmedBadge").textContent = "Armed channels: " + String(t.armedChannelsCount || 0);
+    if($("pfPendingBadge")) $("pfPendingBadge").textContent = "Pending proposals: " + String(t.pendingProposalsCount || 0);
+    var host=$("pfTableWrap"); if(!host) return;
+    host.textContent="";
+    var list=(rep && Array.isArray(rep.campaigns)) ? rep.campaigns : [];
+    if(!list.length){ host.appendChild(el("div", { class:"empty" }, "No campaigns match this filter.")); return; }
+    var wrap=el("div", { class:"tblwrap" }), tbl=el("table", { class:"tbl", id:"pfCampaignTable" });
+    var thead=el("thead"), hr=el("tr");
+    ["Campaign","Product","Status","Stage","Motion","Monthly Budget","Drafts / Pub","Pending"].forEach(function(h, idx){
+      hr.appendChild(el("th", idx >= 5 ? { class:"num" } : null, h));
+    });
+    thead.appendChild(hr); tbl.appendChild(thead);
+    var tbody=el("tbody");
+    list.forEach(function(c){
+      var tr=el("tr");
+      tr.appendChild(el("td", null, c.name || c.slug || "—"));
+      tr.appendChild(el("td", null, c.product || "—"));
+      tr.appendChild(el("td", null, [el("span", { class:"badge" }, c.status || "draft")]));
+      tr.appendChild(el("td", null, "S" + String(c.stage || 0)));
+      tr.appendChild(el("td", null, c.motion || "adoption"));
+      tr.appendChild(el("td", { class:"num" }, fmtCentsUsd(c.budgetMonthlyCents || 0)));
+      tr.appendChild(el("td", { class:"num" }, String(c.draftCount || 0) + " / " + String(c.publishedCount || 0)));
+      tr.appendChild(el("td", { class:"num" }, String(c.pendingProposals || 0)));
+      tbody.appendChild(tr);
+    });
+    tbl.appendChild(tbody); wrap.appendChild(tbl); host.appendChild(wrap);
+  }
+  function loadPortfolioSummary(){
+    if(!$("portfolioExportCard")) return Promise.resolve();
+    var qs=buildPortfolioQuery();
+    return api("/campaigns/portfolio-summary"+qs).then(parse).then(function(res){
+      if(!res.ok){
+        if(res.status !== 404) showInlineErr($("pfErr"), errText(res, null));
+        renderPortfolioSummary({ campaigns:[], totals:{} });
+        return;
+      }
+      clearInlineErr($("pfErr"));
+      renderPortfolioSummary(res.j || { campaigns:[], totals:{} });
+    }).catch(function(e){
+      showInlineErr($("pfErr"), "Portfolio summary failed — "+((e&&e.message)||e));
+      renderPortfolioSummary({ campaigns:[], totals:{} });
     });
   }
+  if($("pfApplyBtn")) $("pfApplyBtn").addEventListener("click", function(){ loadPortfolioSummary(); });
+  if($("pfStatus")) $("pfStatus").addEventListener("change", function(){ loadPortfolioSummary(); });
+  if($("pfMotion")) $("pfMotion").addEventListener("change", function(){ loadPortfolioSummary(); });
+  if($("pfSearch")) $("pfSearch").addEventListener("input", function(){ buildPortfolioQuery(); });
+  if($("roiApplyBtn")) $("roiApplyBtn").addEventListener("click", function(){ loadAttributionRoi(); });
+  if($("roiCopyCsvBtn")) $("roiCopyCsvBtn").addEventListener("click", function(){
+    clearInlineErr($("roiErr"));
+    var qs = buildRoiQuery();
+    api("/attribution/roi.csv" + qs).then(function(res){
+      return res.text().then(function(txt){ return { ok:res.ok, status:res.status, text:txt }; });
+    }).then(function(res){
+      if(!res.ok){ showInlineErr($("roiErr"), "CSV export failed (HTTP "+res.status+")"); return; }
+      if($("roiCsvPreview")) $("roiCsvPreview").value = res.text;
+      if($("roiCsvWrap")) $("roiCsvWrap").hidden = false;
+      var copied = navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(res.text).catch(function(){}) : Promise.resolve();
+      return copied.then(function(){
+        if($("roiCsvStatus")) $("roiCsvStatus").textContent = "CSV ready (" + res.text.trim().split(/\r?\n/).length + " rows)";
+        toast("Attribution ROI CSV ready");
+      });
+    }).catch(function(e){ showInlineErr($("roiErr"), "CSV export failed — "+((e&&e.message)||e)); });
+  });
   if($("attrConvForm")) $("attrConvForm").addEventListener("submit", function(ev){
     ev.preventDefault();
     clearInlineErr($("attrConvErr"));
@@ -2371,6 +2831,132 @@
     });
   }
 
+  // ── P6: paid ads spend actuals & approval-gated budget proposals ──────────────────────────
+  var adsState = { platforms: [], spendRows: [], proposals: [], appliedCycles: [], totals: null };
+  function fmtAdsUsd(cents){ return "$"+(Number(cents||0)/100).toFixed(2); }
+  function renderAdsCampaignSelects(){
+    ["adsSpendCampaign","adsPropCampaign"].forEach(function(id){
+      var sel=$(id); if(!sel) return;
+      var prev=sel.value;
+      sel.innerHTML="";
+      if(!state.campaigns.length){ sel.appendChild(el("option",{value:""},"No campaigns yet")); return; }
+      state.campaigns.forEach(function(c){ sel.appendChild(el("option",{value:c.campaign_id},c.name)); });
+      if(prev && state.campaigns.some(function(c){ return c.campaign_id===prev; })) sel.value=prev;
+    });
+    var today=new Date().toISOString().slice(0,10);
+    if($("adsSpendDate") && !$("adsSpendDate").value) $("adsSpendDate").value=today;
+    if($("adsPropCycle") && !$("adsPropCycle").value) $("adsPropCycle").value=today.slice(0,7);
+  }
+  function loadAdsSummary(){
+    return api("/ads/summary").then(parse).then(function(res){
+      if(!res.ok || !res.j) return;
+      adsState = {
+        platforms: res.j.platforms || [],
+        spendRows: res.j.spendRows || [],
+        proposals: res.j.proposals || [],
+        appliedCycles: res.j.appliedCycles || [],
+        totals: res.j.totals || { spendCents:0, appliedProposals:0, pendingProposals:0 },
+      };
+      renderAdsOps();
+    }).catch(function(){});
+  }
+  function renderAdsOps(){
+    var activePlats = adsState.platforms.filter(function(p){ return p.daysRecorded>0 || p.appliedProposals>0; });
+    var tot = adsState.totals || { spendCents:0 };
+    if($("adsSummaryBadge")){
+      $("adsSummaryBadge").textContent = activePlats.length + " platform" + (activePlats.length===1?"":"s")
+        + " · " + fmtAdsUsd(tot.spendCents) + " spend · " + adsState.appliedCycles.length + " applied cycle" + (adsState.appliedCycles.length===1?"":"s");
+    }
+    var roll=$("adsPlatformRollup");
+    if(roll){
+      roll.innerHTML="";
+      adsState.platforms.forEach(function(p){
+        var cpc = p.cpcCents==null ? "NO DATA" : fmtAdsUsd(p.cpcCents);
+        var cpa = p.cpaCents==null ? "NO DATA" : fmtAdsUsd(p.cpaCents);
+        roll.appendChild(el("span",{class:"badge"+(p.spendCents>0?" ok":""),"data-ads-platform":p.platform},
+          p.label+": "+fmtAdsUsd(p.spendCents)+" · CPC "+cpc+" · CPA "+cpa));
+      });
+    }
+    var list=$("adsProposalsList"); if(!list) return;
+    list.innerHTML="";
+    if(!adsState.proposals.length){
+      list.innerHTML='<div class="empty">No paid ad budget proposals yet — create one above; only approved proposals can emit a budget change write intent.</div>';
+      return;
+    }
+    adsState.proposals.forEach(function(p){ list.appendChild(buildAdsProposalRow(p)); });
+  }
+  function buildAdsProposalRow(p){
+    var card=el("div",{class:"card","data-ads-prop":p.proposal_id});
+    var stCls=p.status==="applied"||p.status==="approved"?"ok":p.status==="rejected"?"err":"warn";
+    var head=el("div",{class:"rowline"});
+    head.appendChild(el("span",{class:"badge "+stCls},p.status));
+    head.appendChild(el("b",{style:"font-size:13px"},String(p.platform)+" · "+String(p.external_campaign_ref)));
+    head.appendChild(el("span",{class:"badge"},"cycle "+String(p.cycle_month)));
+    card.appendChild(head);
+    card.appendChild(el("div",{style:"font-size:13px; margin-top:6px"},
+      "Daily budget: "+fmtAdsUsd(p.current_daily_cents)+" → "+fmtAdsUsd(p.proposed_daily_cents)+" — "+String(p.rationale||"")));
+    var acts=el("div",{class:"actions",style:"margin-bottom:0"});
+    var errEl=el("div",{class:"inline-err"});
+    if(p.status==="proposed"){
+      var apBtn=el("button",{type:"button",class:"btn sm primary","data-ads-approve":p.proposal_id,style:"min-height:44px"},"Approve…");
+      var rjBtn=el("button",{type:"button",class:"btn sm danger","data-ads-reject":p.proposal_id,style:"min-height:44px"},"Reject");
+      var lkBtn=el("button",{type:"button",class:"btn sm",disabled:"disabled","data-ads-locked":p.proposal_id,style:"min-height:44px"},"Apply (approval required)");
+      apBtn.addEventListener("click", function(){
+        showConfirm({ title:"Approve ad budget proposal", message:"Approve "+p.platform+" ("+p.external_campaign_ref+") change to "+fmtAdsUsd(p.proposed_daily_cents)+"/day for cycle "+p.cycle_month+"?", goLabel:"Approve proposal",
+          onConfirm:function(ex){ return submitAdsDecision(p.proposal_id,{decision:"approve",confirm:ex.confirm},errEl); } });
+      });
+      rjBtn.addEventListener("click", function(){ submitAdsDecision(p.proposal_id,{decision:"reject"},errEl); });
+      acts.append(apBtn,rjBtn,lkBtn);
+    } else if(p.status==="approved"){
+      var applyBtn=el("button",{type:"button",class:"btn sm primary","data-ads-apply":p.proposal_id,style:"min-height:44px"},"Apply approved change…");
+      applyBtn.addEventListener("click", function(){
+        showConfirm({ title:"Apply approved ad budget change", message:"Emit deterministic write intent for "+p.platform+" ("+p.external_campaign_ref+"): "+fmtAdsUsd(p.current_daily_cents)+" → "+fmtAdsUsd(p.proposed_daily_cents)+"/day.", goLabel:"Apply change",
+          onConfirm:function(ex){ return submitAdsApply(p.proposal_id,ex.confirm,errEl); } });
+      });
+      acts.appendChild(applyBtn);
+    } else if(p.status==="applied" && p.apply_receipt){
+      var h=p.apply_receipt.intentHash||"";
+      card.appendChild(el("div",{class:"metaline"},"Write intent recorded · hash "+h+" · dry-run awaiting connector spec"));
+    }
+    if(acts.childNodes.length) card.appendChild(acts);
+    card.appendChild(errEl);
+    return card;
+  }
+  function submitAdsDecision(id, body, errEl){
+    return api("/ads/proposals/"+encodeURIComponent(id)+"/decide",{method:"POST",body:JSON.stringify(body)}).then(parse).then(function(res){
+      if(!res.ok){ var m=errText(res,null); showInlineErr(errEl,m); return {error:m}; }
+      toast(body.decision==="approve"?"Ad proposal approved":"Ad proposal rejected");
+      loadAdsSummary();
+      return null;
+    });
+  }
+  function submitAdsApply(id, confirmVal, errEl){
+    return api("/ads/proposals/"+encodeURIComponent(id)+"/apply",{method:"POST",body:JSON.stringify({confirm:confirmVal})}).then(parse).then(function(res){
+      if(!res.ok){ var m=errText(res,null); showInlineErr(errEl,m); return {error:m}; }
+      toast("Ad budget write intent recorded");
+      loadAdsSummary();
+      return null;
+    });
+  }
+  if($("adsSpendForm")) $("adsSpendForm").addEventListener("submit", function(ev){
+    ev.preventDefault(); clearInlineErr($("adsSpendErr"));
+    var body={ campaignId:$("adsSpendCampaign").value, platform:$("adsSpendPlatform").value, externalCampaignRef:$("adsSpendRef").value.trim(),
+      spendDate:$("adsSpendDate").value, spendUsd:$("adsSpendUsd").value, clicks:Number($("adsSpendClicks").value||0), conversions:Number($("adsSpendConv").value||0) };
+    api("/ads/spend",{method:"POST",body:JSON.stringify(body)}).then(parse).then(function(res){
+      if(!res.ok){ showInlineErr($("adsSpendErr"), errText(res,null)); return; }
+      $("adsSpendUsd").value=""; toast("Daily ad spend recorded as campaign actual"); loadAdsSummary();
+    }).catch(function(e){ showInlineErr($("adsSpendErr"), String(e&&e.message||e)); });
+  });
+  if($("adsPropForm")) $("adsPropForm").addEventListener("submit", function(ev){
+    ev.preventDefault(); clearInlineErr($("adsPropErr"));
+    var body={ campaignId:$("adsPropCampaign").value, platform:$("adsPropPlatform").value, externalCampaignRef:$("adsPropRef").value.trim(),
+      cycleMonth:$("adsPropCycle").value.trim(), currentDailyUsd:$("adsPropCurrUsd").value, proposedDailyUsd:$("adsPropNextUsd").value, rationale:$("adsPropRationale").value.trim() };
+    api("/ads/proposals",{method:"POST",body:JSON.stringify(body)}).then(parse).then(function(res){
+      if(!res.ok){ showInlineErr($("adsPropErr"), errText(res,null)); return; }
+      $("adsPropRationale").value=""; toast("Ad budget proposal created (awaiting approval)"); loadAdsSummary();
+    }).catch(function(e){ showInlineErr($("adsPropErr"), String(e&&e.message||e)); });
+  });
+
   // ══ COMPLIANCE ════════════════════════════════════════════════════════════════════════════
   function el(tag, attrs, text){
     var n=document.createElement(tag);
@@ -2550,7 +3136,94 @@
     });
     tbl.appendChild(tbody); wrap.appendChild(tbl); host.appendChild(wrap);
   }
+  function renderSmsInboundEvents(items, counts){
+    var host=$("smsInboundLog"); if(!host) return;
+    host.textContent="";
+    if(!items || !items.length) return;
+    var c=counts || { stop:0, help:0, start:0 };
+    var head=el("div", { class:"rowline", style:"margin-bottom:6px" });
+    head.appendChild(el("span", { class:"sechead", style:"margin:0" }, "Inbound SMS compliance log (" + items.length + ")"));
+    head.appendChild(el("span", { class:"badge err" }, "STOP " + (c.stop || 0)));
+    head.appendChild(el("span", { class:"badge acc" }, "HELP " + (c.help || 0)));
+    head.appendChild(el("span", { class:"badge ok" }, "START " + (c.start || 0)));
+    host.appendChild(head);
+    var wrap=el("div", { class:"tblwrap" });
+    var tbl=el("table", { class:"tbl", id:"smsInboundTable" });
+    var thead=el("thead"); var hr=el("tr");
+    ["Action", "Keyword", "Signature", "Outcome", "Reply"].forEach(function(col){ hr.appendChild(el("th", null, col)); });
+    thead.appendChild(hr); tbl.appendChild(thead);
+    var tbody=el("tbody");
+    items.slice(0, 20).forEach(function(ev){
+      var tr=el("tr", { "data-inbound-action": String(ev.action || "none") });
+      var cls = ev.action === "stop" ? "err" : ev.action === "start" ? "ok" : "acc";
+      var aTd=el("td"); aTd.appendChild(el("span", { class:"badge " + cls }, String(ev.action || "none").toUpperCase())); tr.appendChild(aTd);
+      tr.appendChild(el("td", null, String(ev.keyword || "—")));
+      tr.appendChild(el("td", null, ev.signature_verified ? "Verified" : "Operator test"));
+      tr.appendChild(el("td", null, ev.suppressed ? ("Suppressed · " + (ev.cancelled_queue_items || 0) + " cancelled") : (ev.action === "start" ? "Re-opted in" : "No change")));
+      tr.appendChild(el("td", null, String(ev.reply_text || "—").slice(0, 100)));
+      tbody.appendChild(tr);
+    });
+    tbl.appendChild(tbody); wrap.appendChild(tbl); host.appendChild(wrap);
+  }
+  function loadSmsInboundEvents(){
+    return api("/audience/sms/inbound-events").then(parse).then(function(res){
+      if(!res.ok || !res.j){ renderSmsInboundEvents([], null); return; }
+      renderSmsInboundEvents(res.j.items || [], res.j.counts || null);
+    }).catch(function(){ renderSmsInboundEvents([], null); });
+  }
+  function renderEmailEvents(items, counts){
+    var c = counts || {};
+    if($("emailEvtDelivered")) $("emailEvtDelivered").textContent = "Delivered: " + String(c.delivered || 0);
+    if($("emailEvtClicked")) $("emailEvtClicked").textContent = "Clicked: " + String(c.clicked || 0);
+    if($("emailEvtBounced")) $("emailEvtBounced").textContent = "Bounced: " + String(c.bounced || 0);
+    if($("emailEvtComplained")) $("emailEvtComplained").textContent = "Complained: " + String(c.complained || 0);
+    if($("emailEvtSuppressed")) $("emailEvtSuppressed").textContent = "Suppressed: " + String(c.suppressed || 0);
+    var host=$("emailEvtLog"); if(!host) return;
+    host.textContent="";
+    if(!items || !items.length){ host.appendChild(el("div", { class:"empty" }, "No email delivery events recorded yet.")); return; }
+    var wrap=el("div", { class:"tblwrap" }), tbl=el("table", { class:"tbl", id:"emailEvtTable" });
+    var thead=el("thead"), hr=el("tr");
+    ["Event","Bounce","Verified","Compliance","Reason"].forEach(function(h){ hr.appendChild(el("th", null, h)); });
+    thead.appendChild(hr); tbl.appendChild(thead);
+    var tbody=el("tbody");
+    items.slice(0, 20).forEach(function(ev){
+      var tr=el("tr");
+      tr.appendChild(el("td", null, String(ev.event_type || "—")));
+      tr.appendChild(el("td", null, String(ev.bounce_type || "—")));
+      tr.appendChild(el("td", null, ev.signature_verified ? "Signed" : "Simulated"));
+      tr.appendChild(el("td", null, ev.suppressed ? ("Suppressed (" + String(ev.revoked_consents || 0) + " revoked)") : "Recorded"));
+      tr.appendChild(el("td", null, String(ev.raw_reason || "—").slice(0, 90)));
+      tbody.appendChild(tr);
+    });
+    tbl.appendChild(tbody); wrap.appendChild(tbl); host.appendChild(wrap);
+  }
+  function loadEmailEvents(){
+    if(!$("emailEventsCard")) return Promise.resolve();
+    return api("/deliveries/email-events").then(parse).then(function(res){
+      if(!res.ok || !res.j){ renderEmailEvents([], null); return; }
+      renderEmailEvents(res.j.events || [], res.j.counts || null);
+    }).catch(function(){ renderEmailEvents([], null); });
+  }
+  if($("emailEvtRunBtn")) $("emailEvtRunBtn").addEventListener("click", function(){
+    clearInlineErr($("emailEvtErr"));
+    var email = $("emailEvtAddr") ? $("emailEvtAddr").value.trim() : "";
+    if(!email){ showInlineErr($("emailEvtErr"), "Enter a recipient email address."); return; }
+    var parts = ($("emailEvtType") ? $("emailEvtType").value : "email.bounced|hard").split("|");
+    var payload = { type: parts[0], data: { to: [email] } };
+    if(parts[1]) payload.data.bounce = { type: parts[1], message: parts[1] + " bounce via Compliance test" };
+    var btn=$("emailEvtRunBtn"); btn.disabled=true;
+    api("/deliveries/email-events/simulate", { method:"POST", body:JSON.stringify(payload) })
+      .then(parse).then(function(res){
+        btn.disabled=false;
+        if(!res.ok){ showInlineErr($("emailEvtErr"), errText(res, null)); return; }
+        var j = res.j || {};
+        if($("emailEvtStatus")) $("emailEvtStatus").textContent = j.suppressed ? ("Suppressed " + email + " (" + parts[0] + ")") : ("Recorded " + parts[0] + " for " + email);
+        loadEmailEvents();
+        if(j.suppressed) loadSuppressions();
+      }).catch(function(e){ btn.disabled=false; showInlineErr($("emailEvtErr"), "Event failed — "+((e&&e.message)||e)); });
+  });
   function loadSmsQueue(){
+    loadSmsInboundEvents();
     return api("/audience/sms/queue").then(parse).then(function(res){
       if(!res.ok){ renderSmsQueue([]); return; }
       renderSmsQueue((res.j && res.j.items) || []);
@@ -3279,15 +3952,17 @@
     var contactId=$("smsScheduleContact").value;
     var kw=$("smsKeywordInput").value.trim();
     if(!contactId){ showInlineErr($("smsScheduleErr"), "Select a contact first."); return; }
-    if(!kw){ showInlineErr($("smsScheduleErr"), "Enter STOP or HELP."); return; }
+    if(!kw){ showInlineErr($("smsScheduleErr"), "Enter STOP, HELP, or START."); return; }
     var btn=$("smsKeywordBtn"); btn.disabled=true;
     api("/audience/sms/keyword", { method:"POST", body:JSON.stringify({ contactId:contactId, body:kw }) }).then(parse).then(function(res){
       btn.disabled=false;
       if(!res.ok){ showInlineErr($("smsScheduleErr"), errText(res, null)); return; }
       var j=res.j || {};
       var out=$("smsScheduleOut"); out.textContent=""; out.style.display="block";
-      out.appendChild(el("span", { class:"badge " + (j.suppressed?"err":"ok") }, (j.action || "none").toUpperCase() + (j.replyText ? " — " + j.replyText : "")));
-      loadSmsQueue(); loadSuppressions(); loadComplianceContacts();
+      var badgeCls = j.suppressed ? "err" : (j.resubscribed ? "ok" : "acc");
+      out.appendChild(el("span", { class:"badge " + badgeCls }, (j.action || "none").toUpperCase() + (j.replyText ? " — " + j.replyText : "")));
+      if(j.twiml) out.appendChild(el("pre", { class:"tpl-text-pre", id:"smsTwimlOut", style:"margin:6px 0 0" }, j.twiml));
+      loadSmsQueue(); loadSmsInboundEvents(); loadEmailEvents(); loadSuppressions(); loadComplianceContacts();
     }).catch(function(e){ btn.disabled=false; showInlineErr($("smsScheduleErr"), "Keyword test failed — "+((e&&e.message)||e)); });
   });
 
@@ -3528,6 +4203,69 @@
     loadUnifiedCalendar();
   });
 
+  var READINESS_ROWS = [
+    ["campaign", "First campaign"],
+    ["channels", "Armed channel (enabled + daily cap >= 1)"],
+    ["sender", "Email sender (From address + Resend)"]
+  ];
+  function renderReadiness(data){
+    var host=$("readinessProbes"), badge=$("readinessSummaryBadge");
+    if(!host || !badge) return;
+    host.textContent="";
+    if(!data || typeof data!=="object"){
+      badge.className="badge warn";
+      badge.textContent="Readiness unavailable";
+      return;
+    }
+    var readyCount=0;
+    READINESS_ROWS.forEach(function(pair){
+      var key=pair[0], title=pair[1], probe=(data[key] && typeof data[key]==="object") ? data[key] : {};
+      var ok=probe.ready===true;
+      if(ok) readyCount+=1;
+      var row=document.createElement("div");
+      row.className="rowline";
+      row.setAttribute("data-readiness-probe", key);
+      row.style.cssText="justify-content:space-between; padding:8px 0; border-top:1px solid var(--line)";
+      var left=document.createElement("div");
+      left.style.cssText="flex:1 1 220px; min-width:0";
+      var strong=document.createElement("div");
+      strong.style.cssText="font-size:13.5px; font-weight:600";
+      strong.textContent=title;
+      var detail=document.createElement("div");
+      detail.className="metaline";
+      detail.style.marginTop="2px";
+      detail.textContent=typeof probe.detail==="string" && probe.detail.trim() ? probe.detail.trim() : "No detail reported.";
+      left.appendChild(strong); left.appendChild(detail);
+      var status=document.createElement("span");
+      status.className="badge "+(ok ? "ok" : "warn");
+      status.textContent=ok ? "Ready" : "Not ready";
+      row.appendChild(left); row.appendChild(status);
+      host.appendChild(row);
+    });
+    badge.className="badge "+(readyCount===READINESS_ROWS.length ? "ok" : "warn");
+    badge.textContent=readyCount+" / "+READINESS_ROWS.length+" ready"+(readyCount===READINESS_ROWS.length ? "" : " — setup needed");
+  }
+  function loadReadiness(){
+    var btn=$("btnCheckReadiness");
+    if(btn) btn.disabled=true;
+    return fetch("/api/marketing-engine/readiness", { credentials:"same-origin", headers:{ Accept:"application/json" } })
+      .then(parse).then(function(res){
+        if(btn) btn.disabled=false;
+        if(!res.ok){
+          showInlineErr($("readinessErr"), "Readiness probe failed (HTTP "+res.status+").");
+          renderReadiness(null);
+          return;
+        }
+        clearInlineErr($("readinessErr"));
+        renderReadiness(res.j || null);
+      }).catch(function(e){
+        if(btn) btn.disabled=false;
+        showInlineErr($("readinessErr"), "Readiness probe failed — "+((e&&e.message)||e));
+        renderReadiness(null);
+      });
+  }
+  if($("btnCheckReadiness")) $("btnCheckReadiness").addEventListener("click", function(){ loadReadiness(); });
+
   // close modals on scrim click (never the confirm's Go path)
   ["newScrim","impScrim","draftScrim","cfScrim"].forEach(function(id){
     $(id).addEventListener("click", function(ev){ if(ev.target===$(id)) $(id).classList.remove("show"); });
@@ -3535,10 +4273,8 @@
 
   // ── boot ──────────────────────────────────────────────────────────────────────────────────
   // The full board only: under an audience view the shared kit paints instead (see the head script).
-  if (!window.AppView || !AppView.active()) {
-    if(new URLSearchParams(location.search).get("view")==="content") selectTab("content");
-    refresh();
-  }
+  if ((!window.AppView || !AppView.active()) && new URLSearchParams(location.search).get("view")==="content") selectTab("content");
+  if (!window.AppView || !AppView.active()) refresh();
 })();
 </script>
 

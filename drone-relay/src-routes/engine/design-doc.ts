@@ -19,8 +19,11 @@ function budgetSection(spec: ChainSpec, plan: ChainPlan): string {
     `| Modelled edge (margin 0 dB) | ${n0(plan.hardRangeM)} | the model's cut-off; the range test replaces it |`,
     '',
     `Hop = ${spec.spacingFactor} × design range = **${n1(plan.hopM)} m** on this corridor (${n0(plan.pathLengthM)} m, ${plan.hops} hops). Margin at the hop: **${n1(plan.perHopMarginDb)} dB**. One lost relay opens a ${n0(2 * plan.hopM)} m hop (${2 * plan.hopM > plan.hardRangeM ? 'beyond the modelled edge — the outer segment disconnects' : 'inside the modelled edge — the chain stays connected at a lower margin'}).`,
+    ...(plan.legs ? ['', '| leg | span (m) | length (m) | exponent | design range (m) | edge (m) |', '|---|---|---|---|---|---|', ...plan.legs.map((l) => `| ${l.index} | ${n0(l.fromM)}–${n0(l.toM)} | ${n0(l.lengthM)} | ${n1(l.pathLossExponent)} | ${n0(l.designRangeM)} | ${n0(l.hardRangeM)} |`)] : []),
     '',
-    `Throughput: ${t.throughputKbps} kbps per hop on one shared channel, ${plan.hops} hops → **${n1(plan.endToEndKbps)} kbps** end to end for a tip that needs ${spec.tipDataKbps} kbps (${plan.throughputOk ? 'fits' : 'DOES NOT FIT'}); latency ≈ ${plan.endToEndLatencyMs} ms.`,
+    plan.dualRadio
+      ? `Throughput: ${t.throughputKbps} kbps per hop with **2 radios per relay** (alternating channels, modeled factor ${plan.dualRadio.factor}) → **${n1(plan.endToEndKbps)} kbps** end to end (${plan.dualRadio.gainRatio}× single-radio ${n1(plan.dualRadio.singleRadioKbps)} kbps) for a tip that needs ${spec.tipDataKbps} kbps (${plan.throughputOk ? 'fits' : 'DOES NOT FIT'}); latency ≈ ${plan.endToEndLatencyMs} ms. Note: ${plan.dualRadio.note}.`
+      : `Throughput: ${t.throughputKbps} kbps per hop on one shared channel, ${plan.hops} hops → **${n1(plan.endToEndKbps)} kbps** end to end for a tip that needs ${spec.tipDataKbps} kbps (${plan.throughputOk ? 'fits' : 'DOES NOT FIT'}); latency ≈ ${plan.endToEndLatencyMs} ms.`,
     '',
     controlLine(spec, plan),
     '',
@@ -123,6 +126,7 @@ function resultSection(spec: ChainSpec, sim: SimResult | null): string {
     `Store and forward: the longest outage was ${n1(m.longestOutageS)} s; a tip pushing ${spec.tipDataKbps} kbps buffers ${n1(m.tipBufferKB)} KB through it and drains that ${m.drainS === null ? 'never — the chain has no spare capacity' : `in ${n1(m.drainS)} s`} once reconnected.`,
     '',
     ...(m.branches ? [`Every tip: ${m.branches.map((b) => `${b.tip} out of reach ${n1(b.outageS)} s${b.reconnectedAtS.length ? ` (reconnected at ${b.reconnectedAtS.map(n1).join(', ')})` : ''}`).join('; ')}. On a tree "the tip is reachable" below means every tip is.`, ''] : []),
+    ...(m.loss ? [`Loss model: logistic (width ${n1(m.loss.model.widthDb)} dB, midpoint ${n1(m.loss.model.midpointDb)} dB, seed ${m.loss.model.seed}) — ${m.loss.framesAttempted - m.loss.framesDropped}/${m.loss.framesAttempted} hop frames delivered (${n1(m.loss.deliveryRate * 100)} %), ${m.loss.stalenessBeforeFailure} staleness event${m.loss.stalenessBeforeFailure === 1 ? '' : 's'} before failure.`, ''] : []),
     `**Verdict: ${m.verdict}.** Tip reachable ${n1(m.tipReachableS)} s of ${n0(m.durationS)} s; outage **${n1(m.tipOutageS)} s** (${m.outages.length} outage${m.outages.length === 1 ? '' : 's'}); gap detected at ${m.gapDetectedAtS.map(n1).join(', ') || '—'}; reconnected at ${m.reconnectedAtS.map(n1).join(', ') || '—'}; restored at ${m.restoredAtS.map(n1).join(', ') || '—'}; worst hop margin ${m.minHopMarginDb === null ? '—' : `${n1(m.minHopMarginDb)} dB`}; spares launched ${m.sparesLaunched}; swaps ${m.swaps}; forced returns ${m.forcedReturns}; landings ${m.landings}.`,
     '',
     '| t (s) | event | drone | detail |',
@@ -137,7 +141,7 @@ function honestySection(): string {
     '## 5. What this document is and is not',
     '',
     '- The ranges are a log-distance model on datasheet numbers. They size the chain; they do not certify it. Fly the range test in the hardware document and replace the transport row with measured numbers before the first mission.',
-    '- The simulation moves drones along the corridor at constant speeds with a hard link edge. It has no wind, no antenna pattern, no packet loss below the edge, no terrain. Its value is comparative: two designs run on the same model.',
+    '- The simulation moves drones along the corridor at constant speeds (with a hard link edge by default, or an optional logistic frame-loss curve on link margin when `lossModel` is enabled). It has no wind, no antenna pattern, no terrain. Its value is comparative: two designs run on the same model.',
     '- Nothing here flies anything. The chain\'s commands reach a vehicle only through the swarm drone rail (ADR-099) behind its human confirm.',
   ].join('\n');
 }

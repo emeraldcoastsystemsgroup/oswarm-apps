@@ -9,11 +9,11 @@ import { runRuntimeSchemaBootstrap, buildOwnerRlsPolicyStatements } from '@/shar
 import { hashAddress, normalizeEmail, normalizeTags } from './marketing-audience-model';
 import { loadComplianceSettings } from './marketing-compliance';
 import {
-  buildSmsOptInConfirmationText, classifyInboundSmsKeyword, evaluateSmsSendGate,
+  buildSmsOptInConfirmationText, buildTwimlReply, classifyInboundSmsKeyword, evaluateSmsSendGate,
   isValidIanaTimezone, normalizePhoneE164, normalizeSmsConsentEvidence,
-  resolveRecipientTimezone,
+  resolveRecipientTimezone, verifyTwilioSignature,
 } from './marketing-sms-model';
-import { UUID_RE, authed, logger, rows, tooLarge, type QueryablePool } from './marketing-support';
+import { UUID_RE, authed, logger, rows, safeRows, tooLarge, type QueryablePool } from './marketing-support';
 
 /** Lazy-DDL mirror of migrations/011-marketing-sms-consent.sql. */
 const SMS_TABLE_DDL: string[] = [
@@ -42,6 +42,21 @@ const SMS_TABLE_DDL: string[] = [
     ON oshal_marketing_sms_queue (owner_sub, created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_oshal_marketing_sms_queue_owner_contact_status
     ON oshal_marketing_sms_queue (owner_sub, contact_id, status)`,
+  `CREATE TABLE IF NOT EXISTS oshal_marketing_sms_inbound_events (
+    event_id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_sub             TEXT NOT NULL,
+    phone_hash            TEXT NOT NULL,
+    keyword               TEXT NOT NULL DEFAULT '',
+    action                TEXT NOT NULL CHECK (action IN ('stop','help','start','none')),
+    signature_verified    BOOLEAN NOT NULL DEFAULT FALSE,
+    suppressed            BOOLEAN NOT NULL DEFAULT FALSE,
+    revoked_consents      INTEGER NOT NULL DEFAULT 0,
+    cancelled_queue_items INTEGER NOT NULL DEFAULT 0,
+    reply_text            TEXT NOT NULL DEFAULT '',
+    created_at            TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_oshal_marketing_sms_inbound_owner_created
+    ON oshal_marketing_sms_inbound_events (owner_sub, created_at DESC)`,
 ];
 
 const VALID_QUEUE_STATUSES = new Set([
@@ -58,6 +73,7 @@ export async function ensureSmsSchema(pool: AppContext['pool']): Promise<void> {
     statements: [
       ...SMS_TABLE_DDL,
       ...buildOwnerRlsPolicyStatements('oshal_marketing_sms_queue', 'owner_sub'),
+      ...buildOwnerRlsPolicyStatements('oshal_marketing_sms_inbound_events', 'owner_sub'),
     ],
     requirements: [
       {
@@ -67,6 +83,10 @@ export async function ensureSmsSchema(pool: AppContext['pool']): Promise<void> {
       {
         table: 'oshal_marketing_sms_queue',
         columns: ['sms_id', 'owner_sub', 'contact_id', 'phone_hash', 'status', 'recipient_timezone', 'release_at'],
+      },
+      {
+        table: 'oshal_marketing_sms_inbound_events',
+        columns: ['event_id', 'owner_sub', 'phone_hash', 'keyword', 'action', 'signature_verified', 'suppressed'],
       },
     ],
   });
@@ -389,10 +409,152 @@ async function resolveKeywordTarget(
   return { phoneHash, contactIds: matched.map((r) => String(r.contact_id)) };
 }
 
+async function applyStopCompliance(
+  pool: QueryablePool,
+  sub: string,
+  phoneHash: string,
+  contactIds: string[],
+): Promise<{ revokedConsents: number; cancelledQueueItems: number }> {
+  await pool.query(
+    `INSERT INTO oshal_marketing_suppressions (owner_sub, channel, address_hash, reason, source)
+     VALUES ($1,'sms',$2,'sms_stop_keyword','sms_keyword')
+     ON CONFLICT (owner_sub, channel, address_hash) DO UPDATE SET reason = EXCLUDED.reason, source = EXCLUDED.source`,
+    [sub, phoneHash],
+  );
+  let revokedConsents = 0;
+  let cancelledQueueItems = 0;
+  for (const cid of contactIds) {
+    const rev = await pool.query(
+      `UPDATE oshal_marketing_consents SET status = 'revoked', updated_at = now()
+        WHERE owner_sub = $1 AND contact_id = $2 AND channel = 'sms' AND status <> 'revoked'`,
+      [sub, cid],
+    );
+    revokedConsents += Number(rev.rowCount ?? 0);
+    const can = await pool.query(
+      `UPDATE oshal_marketing_sms_queue SET status = 'cancelled', gate_reason = 'cancelled_by_stop'
+        WHERE owner_sub = $1 AND contact_id = $2 AND status = 'held_quiet_hours'`,
+      [sub, cid],
+    );
+    cancelledQueueItems += Number(can.rowCount ?? 0);
+  }
+  return { revokedConsents, cancelledQueueItems };
+}
+
+async function applyStartCompliance(
+  pool: QueryablePool,
+  sub: string,
+  phoneHash: string,
+  contactIds: string[],
+  programName: string,
+): Promise<{ clearedSuppressions: number; resubscribedContacts: number }> {
+  const del = await pool.query(
+    `DELETE FROM oshal_marketing_suppressions
+      WHERE owner_sub = $1 AND channel = 'sms' AND address_hash = $2`,
+    [sub, phoneHash],
+  );
+  const clearedSuppressions = Number(del.rowCount ?? 0);
+  const evidence = {
+    programName,
+    disclosureText: `${programName} SMS re-opt-in confirmed by recipient START keyword. Reply STOP to opt out, HELP for support. Msg & data rates may apply.`,
+    formText: 'Inbound SMS START re-opt-in keyword',
+    frequency: 'recurring alerts',
+    helpText: 'Reply HELP for support',
+    stopText: 'Reply STOP to opt out',
+    feeDisclosure: 'Msg & data rates may apply',
+    recordedAt: new Date().toISOString(),
+    resubscribedVia: 'sms_start_keyword',
+  };
+  let resubscribedContacts = 0;
+  for (const cid of contactIds) {
+    await pool.query(
+      `INSERT INTO oshal_marketing_consents (owner_sub, contact_id, channel, purpose, status, evidence)
+       VALUES ($1,$2,'sms','marketing','confirmed',$3::jsonb)`,
+      [sub, cid, JSON.stringify(evidence)],
+    );
+    resubscribedContacts += 1;
+  }
+  return { clearedSuppressions, resubscribedContacts };
+}
+
+async function recordInboundAuditEvent(
+  pool: QueryablePool,
+  sub: string,
+  entry: {
+    phoneHash: string;
+    keyword: string | null;
+    action: string;
+    signatureVerified: boolean;
+    suppressed: boolean;
+    revokedConsents: number;
+    cancelledQueueItems: number;
+    replyText: string | null;
+  },
+): Promise<Record<string, unknown> | null> {
+  try {
+    return (await rows(
+      pool,
+      `INSERT INTO oshal_marketing_sms_inbound_events
+         (owner_sub, phone_hash, keyword, action, signature_verified, suppressed, revoked_consents, cancelled_queue_items, reply_text)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+       RETURNING *`,
+      [sub, entry.phoneHash, entry.keyword ?? '', entry.action, entry.signatureVerified, entry.suppressed, entry.revokedConsents, entry.cancelledQueueItems, entry.replyText ?? ''],
+    ))[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function runInboundKeywordFlow(
+  pool: QueryablePool,
+  sub: string,
+  target: { phoneHash: string; contactIds: string[] },
+  rawBody: unknown,
+  programName: string,
+  signatureVerified: boolean,
+): Promise<Record<string, unknown>> {
+  const classified = classifyInboundSmsKeyword(rawBody, programName);
+  let revokedConsents = 0;
+  let cancelledQueueItems = 0;
+  let clearedSuppressions = 0;
+  let resubscribedContacts = 0;
+  if (classified.action === 'stop') {
+    const res = await applyStopCompliance(pool, sub, target.phoneHash, target.contactIds);
+    revokedConsents = res.revokedConsents;
+    cancelledQueueItems = res.cancelledQueueItems;
+  } else if (classified.action === 'start') {
+    const res = await applyStartCompliance(pool, sub, target.phoneHash, target.contactIds, programName);
+    clearedSuppressions = res.clearedSuppressions;
+    resubscribedContacts = res.resubscribedContacts;
+  }
+  const event = await recordInboundAuditEvent(pool, sub, {
+    phoneHash: target.phoneHash,
+    keyword: classified.keyword,
+    action: classified.action,
+    signatureVerified,
+    suppressed: classified.action === 'stop',
+    revokedConsents,
+    cancelledQueueItems,
+    replyText: classified.replyText,
+  });
+  return {
+    action: classified.action,
+    keyword: classified.keyword,
+    suppressed: classified.action === 'stop',
+    resubscribed: classified.action === 'start',
+    signatureVerified,
+    phoneHash: target.phoneHash,
+    revokedConsents,
+    cancelledQueueItems,
+    clearedSuppressions,
+    resubscribedContacts,
+    replyText: classified.replyText,
+    twiml: buildTwimlReply(classified.replyText),
+    event,
+  };
+}
+
 /**
- * @description POST /audience/sms/keyword — owner-scoped CTIA STOP/HELP processor. STOP suppresses
- * phone_hash in oshal_marketing_suppressions (channel='sms'), revokes SMS consents, cancels held
- * quiet-hours queue items, and returns the final confirmation reply; HELP returns program help text.
+ * @description POST /audience/sms/keyword — owner-scoped CTIA STOP/HELP/START processor.
  */
 export async function processSmsKeyword(ctx: AppContext, sub: string, req: Request, res: Response): Promise<void> {
   const b = (req.body ?? {}) as Record<string, unknown>;
@@ -403,55 +565,80 @@ export async function processSmsKeyword(ctx: AppContext, sub: string, req: Reque
   }
   const programName = typeof b.programName === 'string' && b.programName.trim()
     ? b.programName.trim().slice(0, 80) : 'Open Swarm Alerts';
-  const classified = classifyInboundSmsKeyword(b.body ?? b.keyword, programName);
-  if (classified.action !== 'stop') {
-    res.json({
-      action: classified.action,
-      keyword: classified.keyword,
-      suppressed: false,
-      revokedConsents: 0,
-      cancelledQueueItems: 0,
-      replyText: classified.replyText,
-    });
-    return;
-  }
-
-  await ctx.pool.query(
-    `INSERT INTO oshal_marketing_suppressions (owner_sub, channel, address_hash, reason, source)
-     VALUES ($1,'sms',$2,'sms_stop_keyword','sms_keyword')
-     ON CONFLICT (owner_sub, channel, address_hash) DO UPDATE SET reason = EXCLUDED.reason, source = EXCLUDED.source`,
-    [sub, target.phoneHash],
+  const result = await runInboundKeywordFlow(
+    ctx.pool, sub, { phoneHash: target.phoneHash, contactIds: target.contactIds ?? [] },
+    b.body ?? b.keyword, programName, false,
   );
-  let revokedConsents = 0;
-  let cancelledQueueItems = 0;
-  for (const cid of target.contactIds ?? []) {
-    const rev = await ctx.pool.query(
-      `UPDATE oshal_marketing_consents SET status = 'revoked', updated_at = now()
-        WHERE owner_sub = $1 AND contact_id = $2 AND channel = 'sms' AND status <> 'revoked'`,
-      [sub, cid],
-    );
-    revokedConsents += Number(rev.rowCount ?? 0);
-    const can = await ctx.pool.query(
-      `UPDATE oshal_marketing_sms_queue SET status = 'cancelled', gate_reason = 'cancelled_by_stop'
-        WHERE owner_sub = $1 AND contact_id = $2 AND status = 'held_quiet_hours'`,
-      [sub, cid],
-    );
-    cancelledQueueItems += Number(can.rowCount ?? 0);
-  }
-  res.json({
-    action: 'stop',
-    keyword: classified.keyword,
-    suppressed: true,
-    phoneHash: target.phoneHash,
-    revokedConsents,
-    cancelledQueueItems,
-    replyText: classified.replyText,
-  });
+  res.json(result);
 }
 
 /**
- * @description Register P4 SMS consent, quiet-hours scheduling, and STOP/HELP keyword routes
- * under existing /api/marketing (oidc).
+ * @description POST /audience/sms/inbound — Twilio-shaped inbound STOP/HELP/START compliance
+ * handler with constant-time X-Twilio-Signature HMAC-SHA1 verification and TwiML response.
+ */
+export async function processInboundSmsWebhook(ctx: AppContext, sub: string, req: Request, res: Response): Promise<void> {
+  const b = (req.body ?? {}) as Record<string, unknown>;
+  const sigHeader = req.headers?.['x-twilio-signature'];
+  const signature = typeof b.signature === 'string' ? b.signature : (typeof sigHeader === 'string' ? sigHeader : '');
+  const requireSig = b.requireSignature === true || Boolean(signature);
+  let signatureVerified = false;
+  if (requireSig) {
+    const serverToken = String(process.env.MARKETING_SMS_WEBHOOK_TOKEN || process.env.TWILIO_AUTH_TOKEN || '').trim();
+    const authToken = serverToken || (typeof b.authToken === 'string' ? b.authToken.trim() : '');
+    const webhookUrl = typeof b.webhookUrl === 'string' ? b.webhookUrl : '';
+    const params = b.params && typeof b.params === 'object' && !Array.isArray(b.params)
+      ? (b.params as Record<string, unknown>)
+      : { From: String(b.From ?? b.from ?? ''), Body: String(b.Body ?? b.body ?? '') };
+    const check = verifyTwilioSignature({ authToken, signature, webhookUrl, params });
+    if (!check.ok) {
+      res.status(401).json({ error: 'invalid_twilio_signature', reason: check.reason });
+      return;
+    }
+    signatureVerified = true;
+  }
+  const target = await resolveKeywordTarget(ctx.pool, sub, {
+    contactId: b.contactId,
+    phone: b.From ?? b.from ?? b.phone ?? b.phoneE164,
+  });
+  if (target.error || !target.phoneHash) {
+    res.status(target.status ?? 400).json({ error: target.error ?? 'invalid_phone' });
+    return;
+  }
+  const programName = typeof b.programName === 'string' && b.programName.trim()
+    ? b.programName.trim().slice(0, 80) : 'Open Swarm Alerts';
+  const result = await runInboundKeywordFlow(
+    ctx.pool, sub, { phoneHash: target.phoneHash, contactIds: target.contactIds ?? [] },
+    b.Body ?? b.body ?? b.keyword, programName, signatureVerified,
+  );
+  res.json(result);
+}
+
+/**
+ * @description GET /audience/sms/inbound-events — read-only audit history of processed inbound
+ * STOP/HELP/START compliance events for the caller.
+ */
+export async function listInboundSmsEvents(ctx: AppContext, sub: string, _req: Request, res: Response): Promise<void> {
+  const items = await safeRows(
+    ctx.pool,
+    `SELECT event_id, phone_hash, keyword, action, signature_verified, suppressed,
+            revoked_consents, cancelled_queue_items, reply_text, created_at
+       FROM oshal_marketing_sms_inbound_events
+      WHERE owner_sub = $1
+      ORDER BY created_at DESC
+      LIMIT 100`,
+    [sub],
+  );
+  const counts = { stop: 0, help: 0, start: 0, none: 0 };
+  for (const r of items) {
+    const a = String(r.action || 'none');
+    if (a === 'stop' || a === 'help' || a === 'start' || a === 'none') counts[a] += 1;
+  }
+  res.json({ items, total: items.length, counts });
+}
+
+/**
+ * @description Register P4 SMS consent, quiet-hours scheduling, and STOP/HELP/START inbound
+ * compliance routes under existing /api/marketing (oidc).
  */
 export function registerSmsRoutes(router: Router, ctx: AppContext): void {
   ensureSmsSchema(ctx.pool).catch((err) => logger.error({ err }, 'Failed to ensure marketing-engine SMS schema'));
@@ -459,4 +646,6 @@ export function registerSmsRoutes(router: Router, ctx: AppContext): void {
   router.post('/audience/sms/schedule', authed(ctx, scheduleSmsMessage));
   router.get('/audience/sms/queue', authed(ctx, listSmsQueue));
   router.post('/audience/sms/keyword', authed(ctx, processSmsKeyword));
+  router.post('/audience/sms/inbound', authed(ctx, processInboundSmsWebhook));
+  router.get('/audience/sms/inbound-events', authed(ctx, listInboundSmsEvents));
 }

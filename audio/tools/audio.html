@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="midnight">
+<html lang="en" data-theme="midnight" data-ds-skin="pro">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/api/audio/audio.css">
   <script src="/shared/ui/js/surface-theme.js"></script>
   <script src="/ui/kernel/table.js" defer></script>
-</head>
+<link rel="stylesheet" href="/shared/ui/css/pro-suite.css"></head>
 <body data-mobile-pane="center">
   <main class="wb">
     <header class="wb-bar" id="oshal-studio-navbar">
@@ -48,6 +48,14 @@
         <div class="section-head">
           <h2>Saved sessions</h2>
           <button id="btn-refresh-projects" class="btn ghost" type="button">Refresh</button>
+        </div>
+        <label class="field">
+          <span>Filter sessions</span>
+          <input type="search" id="input-project-filter" placeholder="Filter by session title..." aria-label="Filter saved sessions">
+        </label>
+        <div class="session-catalog-bar">
+          <span id="session-catalog-summary" class="help" role="status"></span>
+          <a id="link-export-sessions-json" class="btn ghost" href="/api/audio/editor/catalog/export.json">Export Catalog JSON</a>
         </div>
         <div class="table-wrap">
           <table data-sortable id="projects-table">
@@ -237,6 +245,23 @@
           </div>
         </div>
         <p id="master-export-status" class="status" role="status" aria-live="polite"></p>
+        <div class="mixdown-vault" id="mixdown-history-box" hidden>
+          <div class="export-links" aria-label="Session report downloads">
+            <a id="link-export-mix-sheet" class="btn ghost" href="#">Mix Sheet CSV</a>
+            <a id="link-export-mixdowns-csv" class="btn ghost" href="#">Mixdowns CSV</a>
+            <a id="link-export-session-json" class="btn ghost" href="#">Session JSON</a>
+          </div>
+          <div class="section-head mixdown-filter-row">
+            <h3>Rendered masters</h3>
+            <select id="select-mixdown-format-filter" aria-label="Filter rendered masters by format">
+              <option value="">All formats</option>
+              <option value="wav">WAV only</option>
+              <option value="mp3">MP3 only</option>
+            </select>
+            <span id="mixdown-count-badge" class="help">0 renders</span>
+          </div>
+          <div id="mixdown-history-list" class="mixdown-list" role="list"></div>
+        </div>
       </section>
 
       <section class="pane-section" id="channel-strip-section">

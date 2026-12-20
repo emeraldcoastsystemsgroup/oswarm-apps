@@ -1,7 +1,11 @@
-import { demand, number, validateProject, IMAGE_FILTERS } from './model-validation.mjs';
+import { demand, number, validateProject, IMAGE_FILTERS, LIMITS } from './model-validation.mjs';
 import { traceVector, traceShape } from './vector-geometry.mjs';
 import { parentGroup } from './group-geometry.mjs';
 import { loadProjectImages } from './image-assets.mjs';
+import { applyRetouchStrokes } from './retouch.mjs';
+import { applyLayerTransformWarp, hasPerspective, hasWarp } from './transform-warp.mjs';
+import { buildPdfFromJpeg, buildPsdFromLayers, PSD_EXPORT_MAX_DIM, PSD_EXPORT_MAX_PIXELS } from './export-pdf-psd.mjs';
+import { formatCanvasFontFamily } from './font-library.mjs';
 export { hitTest, worldToLayer } from './hit-test.mjs';
 export { loadProjectImages, makePortableProject } from './image-assets.mjs';
 
@@ -9,7 +13,7 @@ function shape(ctx, layer) {
   ctx.beginPath();
   traceShape(ctx,layer);
   ctx.setLineDash(layer.dash??[]);ctx.lineCap=layer.cap??'butt';ctx.lineJoin=layer.join??'miter';
-  ctx.fillStyle = layer.fill; ctx.fill();
+  if (layer.shape !== 'line') { ctx.fillStyle = layer.fill; ctx.fill(); }
   if (layer.strokeWidth > 0) { ctx.strokeStyle = layer.stroke; ctx.lineWidth = layer.strokeWidth; ctx.stroke(); }
 }
 
@@ -75,7 +79,7 @@ function drawSpacedLine(ctx, line, y, width, align, spacing, hasStroke) {
 
 function textLayer(ctx, layer) {
   ctx.beginPath(); ctx.rect(0, 0, layer.w, layer.h); ctx.clip();
-  ctx.font = `${layer.italic ? 'italic ' : ''}${layer.fontWeight} ${layer.fontSize}px ${layer.fontFamily}`;
+  ctx.font = `${layer.italic ? 'italic ' : ''}${layer.fontWeight} ${layer.fontSize}px ${formatCanvasFontFamily(layer.fontFamily)}`;
   ctx.textBaseline = 'top'; ctx.textAlign = layer.align; ctx.fillStyle = layer.fill;
   const spacing = layer.letterSpacing ?? 0, lineStep = layer.fontSize * (layer.lineHeight ?? 1.2);
   const hasStroke = Boolean(layer.stroke && layer.strokeWidth > 0);
@@ -151,6 +155,20 @@ function editCoverage(coverage, operation) {
   } finally { ctx.restore(); }
 }
 
+// Reuse only the latest retouched source for each decoded image; changing strokes never accumulates buffers.
+const retouchCache = new WeakMap();
+function retouchedSource(image, asset, strokes) {
+  const signature = JSON.stringify(strokes), cached = retouchCache.get(image);
+  if (cached?.signature === signature) return cached.canvas;
+  const output = scratch(asset.width, asset.height);
+  output.ctx.drawImage(image, 0, 0, asset.width, asset.height);
+  const pixels = output.ctx.getImageData(0, 0, asset.width, asset.height);
+  applyRetouchStrokes(pixels.data, asset.width, asset.height, strokes);
+  output.ctx.putImageData(pixels, 0, 0);
+  retouchCache.set(image, { signature, canvas: output.canvas });
+  return output.canvas;
+}
+
 // Reuse only the latest mask for each decoded source; changing masks never accumulates buffers.
 const maskCache = new WeakMap();
 function maskedSource(image, asset, mask) {
@@ -168,13 +186,99 @@ function maskedSource(image, asset, mask) {
   maskCache.set(image, { signature, canvas: output.canvas }); return output.canvas;
 }
 
+const hasColorControls = layer => Boolean(layer.hue || layer.vibrance || layer.temperature || layer.sharpen);
+const clampByte = value => value <= 0 ? 0 : value >= 255 ? 255 : Math.round(value);
+
+function hueChannel(p, q, t) {
+  const n = t < 0 ? t + 1 : t > 1 ? t - 1 : t;
+  if (n < 1 / 6) return p + (q - p) * 6 * n;
+  if (n < 0.5) return q;
+  if (n < 2 / 3) return p + (q - p) * (2 / 3 - n) * 6;
+  return p;
+}
+
+function rotateHueRgb(r, g, b, degrees) {
+  const rn = r / 255, gn = g / 255, bn = b / 255;
+  const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn), delta = max - min;
+  if (delta === 0) return [r, g, b];
+  const l = (max + min) / 2, s = l > 0.5 ? delta / (2 - max - min) : delta / (max + min);
+  const h = max === rn ? ((gn - bn) / delta + (gn < bn ? 6 : 0)) / 6
+    : max === gn ? ((bn - rn) / delta + 2) / 6 : ((rn - gn) / delta + 4) / 6;
+  const shifted = ((h + degrees / 360) % 1 + 1) % 1;
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+  return [clampByte(hueChannel(p, q, shifted + 1 / 3) * 255), clampByte(hueChannel(p, q, shifted) * 255), clampByte(hueChannel(p, q, shifted - 1 / 3) * 255)];
+}
+
+function applySharpenPixels(data, width, height, sharpen) {
+  const source = new Uint8ClampedArray(data), amount = (sharpen / 100) * 2;
+  for (let y = 0; y < height; y++) {
+    const up = Math.max(0, y - 1) * width, down = Math.min(height - 1, y + 1) * width, row = y * width;
+    for (let x = 0; x < width; x++) {
+      const idx = (row + x) * 4;
+      if (!source[idx + 3]) continue;
+      const nIdx = (up + x) * 4, sIdx = (down + x) * 4;
+      const wIdx = (row + Math.max(0, x - 1)) * 4, eIdx = (row + Math.min(width - 1, x + 1)) * 4;
+      for (let c = 0; c < 3; c++) {
+        const center = source[idx + c];
+        const avg = ((source[nIdx + 3] ? source[nIdx + c] : center) + (source[sIdx + 3] ? source[sIdx + c] : center)
+          + (source[wIdx + 3] ? source[wIdx + c] : center) + (source[eIdx + 3] ? source[eIdx + c] : center)) * 0.25;
+        data[idx + c] = clampByte(center + amount * (center - avg));
+      }
+    }
+  }
+}
+
+/** @description Apply deterministic temperature, hue, vibrance and sharpen transforms in-place on RGBA bytes.
+ * @param {Uint8ClampedArray} data RGBA pixel buffer (mutated in place).
+ * @param {number} width Buffer width in pixels.
+ * @param {number} height Buffer height in pixels.
+ * @param {{hue?:number,vibrance?:number,temperature?:number,sharpen?:number}} controls Color control values.
+ * @returns {Uint8ClampedArray} The same mutated pixel buffer. */
+export function applyColorControls(data, width, height, controls) {
+  const hue = controls.hue ?? 0, vibrance = controls.vibrance ?? 0;
+  const temperature = controls.temperature ?? 0, sharpen = controls.sharpen ?? 0;
+  if (temperature || hue || vibrance) {
+    const temp = temperature / 100, vib = vibrance / 100;
+    for (let index = 0; index < data.length; index += 4) {
+      if (!data[index + 3]) continue;
+      let r = data[index], g = data[index + 1], b = data[index + 2];
+      if (temp) { r = clampByte(r + temp * 50); g = clampByte(g + temp * 10); b = clampByte(b - temp * 50); }
+      if (hue) [r, g, b] = rotateHueRgb(r, g, b, hue);
+      if (vib) {
+        const chroma = (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
+        const factor = vib >= 0 ? 1 + vib * (1 - chroma) : Math.max(0, 1 + vib * (1 - chroma * 0.5));
+        const gray = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        r = clampByte(gray + (r - gray) * factor); g = clampByte(gray + (g - gray) * factor); b = clampByte(gray + (b - gray) * factor);
+      }
+      data[index] = r; data[index + 1] = g; data[index + 2] = b;
+    }
+  }
+  if (sharpen > 0) applySharpenPixels(data, width, height, sharpen);
+  return data;
+}
+
 function imageLayer(ctx, layer, project, images) {
   const image = images instanceof Map ? images.get(layer.assetId) : images?.[layer.assetId];
   demand(image, `Image asset ${layer.assetId} is not loaded`);
   const asset = project.images[layer.assetId], crop = layer.crop;
-  const source = layer.mask?.enabled ? maskedSource(image, asset, layer.mask) : image;
-  ctx.filter = imageFilter(layer);
-  ctx.drawImage(source, crop.x * asset.width, crop.y * asset.height, crop.w * asset.width, crop.h * asset.height, 0, 0, layer.w, layer.h);
+  const base = layer.retouch?.length ? retouchedSource(image, asset, layer.retouch) : image;
+  const source = layer.mask?.enabled ? maskedSource(base, asset, layer.mask) : base;
+  if (!hasColorControls(layer)) {
+    ctx.filter = imageFilter(layer);
+    ctx.drawImage(source, crop.x * asset.width, crop.y * asset.height, crop.w * asset.width, crop.h * asset.height, 0, 0, layer.w, layer.h);
+    return;
+  }
+  const rawW = Math.max(1, Math.round(layer.w)), rawH = Math.max(1, Math.round(layer.h));
+  const scale = rawW * rawH > 4194304 ? Math.sqrt(4194304 / (rawW * rawH)) : 1;
+  const sw = Math.max(1, Math.floor(rawW * scale)), sh = Math.max(1, Math.floor(rawH * scale));
+  const stage = scratch(sw, sh);
+  stage.ctx.filter = imageFilter(layer);
+  stage.ctx.drawImage(source, crop.x * asset.width, crop.y * asset.height, crop.w * asset.width, crop.h * asset.height, 0, 0, sw, sh);
+  const pixels = stage.ctx.getImageData(0, 0, sw, sh);
+  applyColorControls(pixels.data, sw, sh, layer);
+  stage.ctx.putImageData(pixels, 0, 0);
+  ctx.filter = 'none';
+  ctx.drawImage(stage.canvas, 0, 0, layer.w, layer.h);
 }
 
 function curveValue(curve, input) {
@@ -185,22 +289,73 @@ function curveValue(curve, input) {
 }
 
 function adjustPixels(ctx, layer) {
-  const pixels = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height), data = pixels.data;
+  const width = ctx.canvas.width, height = ctx.canvas.height;
+  const pixels = ctx.getImageData(0, 0, width, height), data = pixels.data;
   const lut = Array.from({ length: 256 }, (_, value) => {
     const exposed = value * 2 ** layer.exposure;
     const level = Math.max(0, Math.min(1, (exposed - layer.black) / (layer.white - layer.black)));
     return curveValue(layer.curve, level ** (1 / layer.gamma)) * 255;
   });
-  const saturation = layer.saturation / 100, amount = layer.opacity;
+  const saturation = layer.saturation / 100, amount = layer.opacity, extended = hasColorControls(layer);
+  const work = extended ? new Uint8ClampedArray(data) : null;
   for (let index = 0; index < data.length; index += 4) {
     if (!data[index + 3]) continue;
     const red = lut[data[index]], green = lut[data[index + 1]], blue = lut[data[index + 2]];
     const gray = .2126 * red + .7152 * green + .0722 * blue;
-    data[index] = data[index] * (1 - amount) + Math.max(0, Math.min(255, gray + (red - gray) * saturation)) * amount;
-    data[index + 1] = data[index + 1] * (1 - amount) + Math.max(0, Math.min(255, gray + (green - gray) * saturation)) * amount;
-    data[index + 2] = data[index + 2] * (1 - amount) + Math.max(0, Math.min(255, gray + (blue - gray) * saturation)) * amount;
+    const r = Math.max(0, Math.min(255, gray + (red - gray) * saturation));
+    const g = Math.max(0, Math.min(255, gray + (green - gray) * saturation));
+    const b = Math.max(0, Math.min(255, gray + (blue - gray) * saturation));
+    if (work) { work[index] = r; work[index + 1] = g; work[index + 2] = b; }
+    else { data[index] = data[index] * (1 - amount) + r * amount; data[index + 1] = data[index + 1] * (1 - amount) + g * amount; data[index + 2] = data[index + 2] * (1 - amount) + b * amount; }
+  }
+  if (work) {
+    applyColorControls(work, width, height, layer);
+    for (let index = 0; index < data.length; index += 4) {
+      if (!data[index + 3]) continue;
+      data[index] = data[index] * (1 - amount) + work[index] * amount;
+      data[index + 1] = data[index + 1] * (1 - amount) + work[index + 1] * amount;
+      data[index + 2] = data[index + 2] * (1 - amount) + work[index + 2] * amount;
+    }
   }
   ctx.putImageData(pixels, 0, 0);
+}
+
+function hexRgba(hex, opacity) {
+  return `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${opacity})`;
+}
+
+function paintDropShadowHalo(ctx, base, padding, shadow) {
+  const tint = scratch(base.width, base.height);
+  tint.ctx.drawImage(base, 0, 0);
+  tint.ctx.globalCompositeOperation = 'source-in';
+  tint.ctx.fillStyle = shadow.color;
+  tint.ctx.fillRect(0, 0, base.width, base.height);
+  ctx.save();
+  try {
+    ctx.globalAlpha = shadow.opacity;
+    ctx.filter = shadow.blur > 0 ? `blur(${shadow.blur / 2}px)` : 'none';
+    ctx.drawImage(tint.canvas, shadow.offsetX - padding, shadow.offsetY - padding);
+  } finally { ctx.restore(); }
+}
+
+function drawLayerWithEffects(ctx, layer, project, images) {
+  const shadow = layer.shadow, glow = layer.glow;
+  const shadowPad = shadow ? Math.ceil(Math.max(Math.abs(shadow.offsetX), Math.abs(shadow.offsetY)) + 3 * shadow.blur + 2) : 0;
+  const glowPad = glow ? Math.ceil(3 * glow.blur + 2) : 0;
+  const padding = Math.max(shadowPad, glowPad);
+  const isolated = scratch(ctx.canvas.width + 2 * padding, ctx.canvas.height + 2 * padding);
+  isolated.ctx.translate(padding, padding);
+  drawLayer(isolated.ctx, { ...layer, shadow: null, glow: null, blendMode: undefined }, project, images);
+  if (shadow && glow) paintDropShadowHalo(ctx, isolated.canvas, padding, shadow);
+  const active = glow ?? shadow;
+  ctx.save();
+  try {
+    ctx.shadowColor = hexRgba(active.color, active.opacity);
+    ctx.shadowBlur = active.blur;
+    ctx.shadowOffsetX = glow ? 0 : shadow.offsetX;
+    ctx.shadowOffsetY = glow ? 0 : shadow.offsetY;
+    ctx.drawImage(isolated.canvas, -padding, -padding);
+  } finally { ctx.restore(); }
 }
 
 function paintStack(ctx, project, images, parent = null) {
@@ -212,32 +367,64 @@ function paintStack(ctx, project, images, parent = null) {
     const adjustments = clips.filter(item => item.targetId === layer.id);
     if (!adjustments.length) { drawLayer(ctx, layer, project, images); continue; }
     const isolated = scratch(ctx.canvas.width, ctx.canvas.height);
-    drawLayer(isolated.ctx, layer, project, images);
+    drawLayer(isolated.ctx, { ...layer, blendMode: undefined }, project, images);
     for (const adjustment of adjustments) adjustPixels(isolated.ctx, adjustment);
-    ctx.drawImage(isolated.canvas, 0, 0);
+    ctx.save();
+    try {
+      if (layer.blendMode) ctx.globalCompositeOperation = layer.blendMode;
+      ctx.drawImage(isolated.canvas, 0, 0);
+    } finally { ctx.restore(); }
   }
 }
 
+function paintLocalLayerContent(ctx, layer, project, images) {
+  if (layer.type === 'group') {
+    const isolated = scratch(layer.baseWidth, layer.baseHeight); paintStack(isolated.ctx, project, images, layer);
+    ctx.drawImage(isolated.canvas, 0, 0, layer.w, layer.h);
+  } else if (layer.type === 'path') vectorLayer(ctx, layer);
+  else if (layer.type === 'image') imageLayer(ctx, layer, project, images);
+  else if (layer.type === 'text') textLayer(ctx, layer);
+  else if (layer.type === 'freehand') freehand(ctx, layer);
+  else shape(ctx, layer);
+}
+
+function drawWarpedLocalContent(ctx, layer, project, images) {
+  const rawW = Math.max(2, Math.round(layer.w)), rawH = Math.max(2, Math.round(layer.h));
+  const scale = rawW * rawH > 4194304 ? Math.sqrt(4194304 / (rawW * rawH)) : 1;
+  const sw = Math.max(2, Math.floor(rawW * scale)), sh = Math.max(2, Math.floor(rawH * scale));
+  const stage = scratch(sw, sh);
+  stage.ctx.scale(sw / layer.w, sh / layer.h);
+  paintLocalLayerContent(stage.ctx, layer, project, images);
+  const pixels = stage.ctx.getImageData(0, 0, sw, sh);
+  const warped = applyLayerTransformWarp(pixels.data, sw, sh, { perspective: layer.perspective, warp: layer.warp });
+  pixels.data.set(warped);
+  stage.ctx.setTransform(1, 0, 0, 1, 0, 0);
+  stage.ctx.putImageData(pixels, 0, 0);
+  ctx.drawImage(stage.canvas, 0, 0, layer.w, layer.h);
+}
+
 function drawLayer(ctx, layer, project, images) {
-  if (layer.shadow) {
-    const shadow=layer.shadow,padding=Math.ceil(Math.max(Math.abs(shadow.offsetX),Math.abs(shadow.offsetY))+3*shadow.blur+2),isolated=scratch(ctx.canvas.width+2*padding,ctx.canvas.height+2*padding);
-    isolated.ctx.translate(padding,padding);drawLayer(isolated.ctx,{...layer,shadow:null},project,images);
-    const hex=shadow.color;ctx.save();try{ctx.shadowColor=`rgba(${parseInt(hex.slice(1,3),16)},${parseInt(hex.slice(3,5),16)},${parseInt(hex.slice(5,7),16)},${shadow.opacity})`;ctx.shadowBlur=shadow.blur;ctx.shadowOffsetX=shadow.offsetX;ctx.shadowOffsetY=shadow.offsetY;ctx.drawImage(isolated.canvas,-padding,-padding);}finally{ctx.restore();}return;
+  if (layer.blendMode) {
+    const isolated = scratch(ctx.canvas.width, ctx.canvas.height);
+    drawLayer(isolated.ctx, { ...layer, blendMode: undefined }, project, images);
+    ctx.save();
+    try {
+      ctx.globalCompositeOperation = layer.blendMode;
+      ctx.drawImage(isolated.canvas, 0, 0);
+    } finally { ctx.restore(); }
+    return;
   }
+  if (layer.shadow || layer.glow) { drawLayerWithEffects(ctx, layer, project, images); return; }
   ctx.save();
   try {
     ctx.globalAlpha = layer.opacity; ctx.translate(layer.x + layer.w / 2, layer.y + layer.h / 2);
     ctx.rotate(layer.rotation * Math.PI / 180);
     if (layer.flipX || layer.flipY) ctx.scale(layer.flipX ? -1 : 1, layer.flipY ? -1 : 1);
+    if (layer.skewX) ctx.transform(1, 0, Math.tan(layer.skewX * Math.PI / 180), 1, 0, 0);
+    if (layer.skewY) ctx.transform(1, Math.tan(layer.skewY * Math.PI / 180), 0, 1, 0, 0);
     ctx.translate(-layer.w / 2, -layer.h / 2);
-    if (layer.type === 'group') {
-      const isolated = scratch(layer.baseWidth, layer.baseHeight); paintStack(isolated.ctx, project, images, layer);
-      ctx.drawImage(isolated.canvas, 0, 0, layer.w, layer.h);
-    } else if (layer.type === 'path') vectorLayer(ctx, layer);
-    else if (layer.type === 'image') imageLayer(ctx, layer, project, images);
-    else if (layer.type === 'text') textLayer(ctx, layer);
-    else if (layer.type === 'freehand') freehand(ctx, layer);
-    else shape(ctx, layer);
+    if (hasPerspective(layer.perspective) || hasWarp(layer.warp)) drawWarpedLocalContent(ctx, layer, project, images);
+    else paintLocalLayerContent(ctx, layer, project, images);
   } finally { ctx.restore(); }
 }
 
@@ -260,9 +447,9 @@ export function renderProject(ctx, project, options = {}) {
   return ctx.canvas;
 }
 
-function canvasFor(project, factory) {
-  const canvas = factory ? factory(project.width, project.height) : globalThis.document?.createElement('canvas');
-  demand(canvas, 'Native canvas export is unavailable'); canvas.width = project.width; canvas.height = project.height; return canvas;
+function canvasFor(width, height, factory) {
+  const canvas = factory ? factory(width, height) : globalThis.document?.createElement('canvas');
+  demand(canvas, 'Native canvas export is unavailable'); canvas.width = width; canvas.height = height; return canvas;
 }
 
 function toBlob(canvas, type, quality) {
@@ -270,19 +457,135 @@ function toBlob(canvas, type, quality) {
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Image export failed')), type, quality));
 }
 
-/** @description Export actual PNG/JPEG bytes from the same renderer without modifying editable layers.
+/** @description Resolve bounded integer export dimensions from scale or explicit width/height while preserving aspect ratio.
+ * @param {{width:number,height:number}} project Validated project with native canvas size.
+ * @param {{scale?:number,width?:number,height?:number}} [options] Output size overrides.
+ * @returns {{width:number,height:number}} Clamped positive integer output dimensions within project limits. */
+export function resolveExportDimensions(project, options = {}) {
+  const baseW = project.width, baseH = project.height;
+  let width, height;
+  if (options.width !== undefined || options.height !== undefined) {
+    if (options.width !== undefined) {
+      demand(Number.isSafeInteger(options.width) && options.width >= 1 && options.width <= LIMITS.dimension, 'Export width must be an integer between 1 and 8192');
+    }
+    if (options.height !== undefined) {
+      demand(Number.isSafeInteger(options.height) && options.height >= 1 && options.height <= LIMITS.dimension, 'Export height must be an integer between 1 and 8192');
+    }
+    width = options.width ?? Math.max(1, Math.min(LIMITS.dimension, Math.round(options.height * baseW / baseH)));
+    height = options.height ?? Math.max(1, Math.min(LIMITS.dimension, Math.round(options.width * baseH / baseW)));
+  } else {
+    const scale = number(options.scale ?? 1, 0.25, 4, 'Export scale');
+    width = Math.max(1, Math.round(baseW * scale));
+    height = Math.max(1, Math.round(baseH * scale));
+  }
+  demand(width >= 1 && width <= LIMITS.dimension && height >= 1 && height <= LIMITS.dimension, 'Export dimensions must be between 1 and 8192 pixels');
+  demand(width * height <= LIMITS.pixels, 'Export dimensions exceed the 32 MP pixel limit');
+  return { width, height };
+}
+
+/** @description Export actual PNG/JPEG/WebP bytes from the same renderer at the requested output size and quality without modifying editable layers.
  * @param {object} project Layered project.
- * @param {{type?:string,quality?:number,images?:Map,signal?:AbortSignal,canvasFactory?:Function}} options Export settings; JPEG composites transparent areas onto white.
+ * @param {{type?:string,quality?:number,scale?:number,width?:number,height?:number,images?:Map,signal?:AbortSignal,canvasFactory?:Function}} options Export settings; JPEG composites transparent areas onto white.
  * @returns {Promise<Blob>} Encoded raster file. */
 export async function exportProjectImage(project, options = {}) {
   const normalized = validateProject(project), type = options.type ?? 'image/png';
-  demand(['image/png', 'image/jpeg'].includes(type), 'Choose PNG or JPEG export');
-  const quality = number(options.quality ?? 0.92, 0, 1, 'JPEG quality');
+  demand(['image/png', 'image/jpeg', 'image/webp'].includes(type), 'Choose PNG, JPEG or WebP export');
+  const quality = number(options.quality ?? 0.92, 0.1, 1, 'Image quality');
+  const out = resolveExportDimensions(normalized, options);
   options.signal?.throwIfAborted();
   const images = options.images ?? await loadProjectImages(normalized, { signal: options.signal });
-  const canvas = canvasFor(normalized, options.canvasFactory), ctx = canvas.getContext('2d');
+  const canvas = canvasFor(normalized.width, normalized.height, options.canvasFactory), ctx = canvas.getContext('2d');
   demand(ctx, 'Native Canvas2D is unavailable'); renderProject(ctx, normalized, { images });
-  if (type === 'image/jpeg') { ctx.save(); ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.restore(); }
-  options.signal?.throwIfAborted(); const blob = await toBlob(canvas, type, quality);
+  let target = canvas, targetCtx = ctx;
+  if (out.width !== normalized.width || out.height !== normalized.height) {
+    target = canvasFor(out.width, out.height, options.canvasFactory);
+    targetCtx = target.getContext('2d'); demand(targetCtx, 'Native Canvas2D is unavailable');
+    targetCtx.imageSmoothingEnabled = true; targetCtx.imageSmoothingQuality = 'high';
+    targetCtx.drawImage(canvas, 0, 0, out.width, out.height);
+  }
+  if (type === 'image/jpeg') {
+    targetCtx.save(); targetCtx.globalCompositeOperation = 'destination-over';
+    targetCtx.fillStyle = '#ffffff'; targetCtx.fillRect(0, 0, target.width, target.height); targetCtx.restore();
+  }
+  options.signal?.throwIfAborted(); const blob = await toBlob(target, type, quality);
   demand(blob.type === type && blob.size > 0, 'The browser could not encode this format'); return blob;
+}
+
+/** @description Export a single-page PDF 1.4 document sized to the requested output dimensions and JPEG quality.
+ * @param {object} project Layered project.
+ * @param {{quality?:number,scale?:number,width?:number,height?:number,images?:Map,signal?:AbortSignal,canvasFactory?:Function}} options Export settings.
+ * @returns {Promise<Blob>} Valid PDF 1.4 blob. */
+export async function exportProjectPdf(project, options = {}) {
+  const normalized = validateProject(project);
+  const out = resolveExportDimensions(normalized, options);
+  const jpegBlob = await exportProjectImage(normalized, { ...options, type: 'image/jpeg' });
+  const jpegBytes = new Uint8Array(await jpegBlob.arrayBuffer());
+  const pdfBytes = buildPdfFromJpeg(jpegBytes, out.width, out.height, normalized.name);
+  return new Blob([pdfBytes], { type: 'application/pdf' });
+}
+
+function cropRgbaBounds(rgba, width, height) {
+  let minX = width, minY = height, maxX = -1, maxY = -1;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (rgba[(y * width + x) * 4 + 3] > 0) {
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX < minX) return { x: 0, y: 0, width: 1, height: 1, rgba: new Uint8ClampedArray(4) };
+  const bw = maxX - minX + 1, bh = maxY - minY + 1, out = new Uint8ClampedArray(bw * bh * 4);
+  for (let y = 0; y < bh; y++) {
+    const srcStart = ((minY + y) * width + minX) * 4;
+    out.set(rgba.subarray(srcStart, srcStart + bw * 4), y * bw * 4);
+  }
+  return { x: minX, y: minY, width: bw, height: bh, rgba: out };
+}
+
+function rasterizeCanvasRgba(doc, out, images, factory) {
+  const canvas = canvasFor(doc.width, doc.height, factory), ctx = canvas.getContext('2d');
+  demand(ctx, 'Native Canvas2D is unavailable'); renderProject(ctx, doc, { images });
+  let target = canvas, targetCtx = ctx;
+  if (out.width !== doc.width || out.height !== doc.height) {
+    target = canvasFor(out.width, out.height, factory);
+    targetCtx = target.getContext('2d'); demand(targetCtx, 'Native Canvas2D is unavailable');
+    targetCtx.imageSmoothingEnabled = true; targetCtx.imageSmoothingQuality = 'high';
+    targetCtx.drawImage(canvas, 0, 0, out.width, out.height);
+  }
+  return targetCtx.getImageData(0, 0, out.width, out.height).data;
+}
+
+/** @description Export a layered 8-bit RGB Photoshop PSD v1 file readable by psd-reader.mjs and Adobe Photoshop.
+ * @param {object} project Layered project.
+ * @param {{scale?:number,width?:number,height?:number,images?:Map,signal?:AbortSignal,canvasFactory?:Function}} options Export settings (max 2048 px / 4 MP).
+ * @returns {Promise<Blob>} Valid PSD v1 blob. */
+export async function exportProjectPsd(project, options = {}) {
+  const normalized = validateProject(project);
+  const out = resolveExportDimensions(normalized, options);
+  demand(out.width <= PSD_EXPORT_MAX_DIM && out.height <= PSD_EXPORT_MAX_DIM && out.width * out.height <= PSD_EXPORT_MAX_PIXELS,
+    'PSD export is limited to 2048 px on each side (4 MP). Reduce the export size and try again.');
+  options.signal?.throwIfAborted();
+  const images = options.images ?? await loadProjectImages(normalized, { signal: options.signal });
+  const mergedRgba = rasterizeCanvasRgba(normalized, out, images, options.canvasFactory);
+  const childIds = new Set();
+  for (const l of normalized.layers) if (l.type === 'group') for (const cid of l.children) childIds.add(cid);
+  const psdLayers = [];
+  for (const layer of normalized.layers) {
+    if (childIds.has(layer.id) || layer.type === 'adjustment') continue;
+    const sub = layer.type === 'group'
+      ? [layer, ...normalized.layers.filter(item => layer.children.includes(item.id))]
+      : [layer];
+    const cleanRoot = { ...layer, opacity: 1, visible: true, blendMode: 'normal' };
+    const singleDoc = { ...normalized, background: 'transparent', layers: [cleanRoot, ...sub.slice(1)] };
+    const rgba = rasterizeCanvasRgba(singleDoc, out, images, options.canvasFactory);
+    const box = cropRgbaBounds(rgba, out.width, out.height);
+    psdLayers.push({
+      name: layer.name, ...box, opacity: layer.opacity,
+      visible: layer.visible, locked: layer.locked, blendMode: layer.blendMode ?? 'normal',
+    });
+  }
+  options.signal?.throwIfAborted();
+  const psdBytes = buildPsdFromLayers(out.width, out.height, mergedRgba, psdLayers);
+  return new Blob([psdBytes], { type: 'image/vnd.adobe.photoshop' });
 }

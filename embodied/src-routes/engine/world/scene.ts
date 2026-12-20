@@ -67,8 +67,10 @@ export interface ApplianceDoor {
   closedHeading: number;
   /** +1 opens counter-clockwise (the free end turns left), −1 clockwise. */
   swing: 1 | -1;
-  /** The furthest the door may be swung (rad, positive). */
+  /** The furthest the door may be swung from one standoff (rad, positive). */
   maxOpen: number;
+  /** Optional wider swing limit reachable with coordinated base repositioning (BACKLOG B8, rad). */
+  maxWideOpen?: number;
   /** At or past this angle the appliance counts as open and its shelves become visible (rad). */
   openThreshold: number;
   /** Handle bar: distance from the hinge along the door and its height (m). */
@@ -151,7 +153,8 @@ export function doorAngleFromPoint(door: ApplianceDoor, x: number, y: number): n
   while (polar <= -Math.PI) polar += 2 * Math.PI;
   while (polar > Math.PI) polar -= 2 * Math.PI;
   const a = door.swing * polar - lead;
-  return Math.min(door.maxOpen, Math.max(0, a));
+  const maxAngle = door.maxWideOpen ?? door.maxOpen;
+  return Math.min(maxAngle, Math.max(0, a));
 }
 
 /** @description The complete world. */
@@ -192,7 +195,7 @@ export function kitchenScene(): Scene {
   // Hinged on its WEST edge with the handle east, so a machine parked east of the handle pulls the
   // door open toward itself and the panel swings away to the west — the human habit of standing
   // beside the swing, never in it. Clockwise swing: the free end turns from east toward south.
-  const fridgeDoor: ApplianceDoor = { hinge: { x: 3.7, y: 3.2 }, width: 0.75, thickness: 0.05, height: 1.8, closedHeading: 0, swing: -1, maxOpen: 0.87, openThreshold: 0.7, handleOffset: 0.7, handleZ: 1.1, sealForceN: 60, swingForceN: 20 };
+  const fridgeDoor: ApplianceDoor = { hinge: { x: 3.7, y: 3.2 }, width: 0.75, thickness: 0.05, height: 1.8, closedHeading: 0, swing: -1, maxOpen: 0.87, maxWideOpen: Math.PI / 2, openThreshold: 0.7, handleOffset: 0.7, handleZ: 1.1, sealForceN: 60, swingForceN: 20 };
   return {
     name: 'kitchen',
     room: { minX: 0, maxX: 5, minY: 0, maxY: 4, ceiling: 2.3 },

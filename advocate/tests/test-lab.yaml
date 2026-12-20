@@ -1,0 +1,86 @@
+version: 1
+cases:
+  - id: advocate-loop
+    name: Advocate loop rules
+    purpose: >-
+      Run the deterministic Advocate loop: the current gate, what is refused outside it, review readiness, stuck and drift escalation, wake cadence and who may approve.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/advocate-loop.test.cjs] }
+    expected:
+      - 'The current gate is the first one not yet approved.'
+      - 'Actions outside the current gate, and owner-only actions, are refused.'
+      - 'A gate is ready for review only when every exit criterion has evidence.'
+      - 'Four wakes without progress escalate; three off-task wakes force a re-plan.'
+      - 'Wakes come every 30 minutes by day and 2 hours overnight, slower on a low quota and never under 15 minutes.'
+      - 'Only the owner, as a person, may approve a gate or money.'
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: advocate-routes
+    name: Advocate routes refuse unsafe calls
+    purpose: >-
+      Load the route module with a stand-in router and pool: no signed-in owner answers 401, every write without confirm true answers 428 before any query, and a bot may not approve a spend brief.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/advocate-routes.test.cjs] }
+    expected:
+      - 'GET /charters without an owner is 401.'
+      - 'POST to charters/seed-sample, approvals decide, gates decide, charter cycle and charter reports without confirm true is 428 and the pool is never called.'
+      - 'A bot principal approving a spend brief is refused with 403.'
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: advocate-browser
+    name: Business Advocate browser workflow at desktop and phone widths
+    purpose: >-
+      Drive the shipped Business Advocate page over compiled createAdvocateRoutes() in Chromium at 1440x900 and 412x915:
+      seed sample charter, create XSS-escaped custom charter, queue and approve spend brief, record gate evidence, advance
+      wake cycle to gate_ready, approve gate as owner to unlock next gate, log Swarm request, generate executive report,
+      verify formula-safe CSV export, >= 44px phone tap targets, and zero horizontal overflow.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/advocate-browser.test.cjs] }
+    expected:
+      - Custom charter enforces hard $0 autonomous spend and renders XSS input strictly as text.
+      - Recording exit-criterion evidence moves the active gate to ready_for_review on wake cycle and owner approval unlocks the next gate.
+      - Direct server briefs CSV download neutralizes spreadsheet formulas and reflects owner approval state.
+      - Desktop (1440x900) and phone (412x915) keep all controls >= 44px with zero horizontal overflow and zero page errors.
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Close loopback Express server and headless Chromium contexts; all SQL runs against an in-memory store." }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never
+  - id: advocate-export
+    name: Advocate portfolio summary, exports and authorization contract
+    purpose: >-
+      Verify pure export formatting, formula neutralization, owner_sub redaction, GET/HEAD attachment headers, cross-owner 404 isolation, and unambiguous authorization.yaml read bindings.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/advocate-export.test.cjs] }
+    expected:
+      - 'Formula prefixes (including leading whitespace, NUL, NBSP, ZWSP, and BOM) are neutralized and credentials/owner_sub are redacted across CSV, JSON, and Markdown exports.'
+      - 'Caller-override headers return 403 and unknown or polluted query params return 400 with private no-store and nosniff headers.'
+      - 'GET and HEAD summary and export routes return Cache-Control private no-store, nosniff, and exact Content-Length.'
+      - 'authorization.yaml stays within the 256 HTTP binding cap with zero ambiguous collisions.'
+    prerequisites: [runner:node-test, fixture:store-toolchain]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: advocate-export-browser
+    name: Advocate portfolio summary and native downloads at desktop and phone widths
+    purpose: >-
+      Drive the Business Advocate summary strip, workspace kind/search filter bar, and native CSV/JSON downloads in Chromium at 1440x900 and 412x915 with cookie auth.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/advocate-export-browser.test.cjs] }
+    expected:
+      - 'Skip-link targets focusable main landmark and Escape restores focus when closing inline drawers.'
+      - 'Portfolio summary strip renders owner charter counts and $0.00 autonomous spend cap.'
+      - 'Clickable workspace kind chips sync filters, filtered-empty Clear filters resets state, and native Chromium downloads of CSV, JSON, and Markdown briefs neutralize formulas and omit owner_sub.'
+      - 'Desktop (1440x900) and phone (412x915) keep controls >= 44px with zero horizontal overflow and zero console errors.'
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Close loopback Express server and headless Chromium contexts." }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never

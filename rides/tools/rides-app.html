@@ -420,7 +420,9 @@
     position: absolute;
     left: 14px;
     top: 14px;
+    right: 54px;
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     z-index: 3;
   }
@@ -696,7 +698,26 @@
   .content[hidden], .trips[hidden] { display: none; }
   /* A legend row is a grid, which beat its hidden attribute: an empty "Distance" row showed before any route. */
   .legend-row[hidden] { display: none; }
-  .trips { margin: 10px; display: grid; grid-template-rows: auto 1fr; min-height: 0; }
+  .trips { margin: 10px; display: grid; grid-template-rows: auto auto 1fr; min-height: 0; }
+  .trips-tools { padding: 10px 14px 4px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
+  .trips-tools[hidden] { display: none; }
+  .trips-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .trips-toolbar input, .trips-toolbar select { min-height: 44px; border: 1px solid color-mix(in srgb, var(--line) 82%, transparent); border-radius: 8px; background: var(--rides-control); color: var(--text); padding: 0 12px; font-size: 14px; outline: 0; }
+  .trips-toolbar input { flex: 1 1 200px; min-width: 0; }
+  .trips-toolbar select { flex: 0 1 170px; min-width: 140px; }
+  .trips-toolbar input:focus, .trips-toolbar select:focus { border-color: color-mix(in srgb, var(--accent) 56%, var(--line)); background: var(--rides-control-strong); }
+  .trips-toolbar .btn { min-height: 44px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; white-space: nowrap; }
+  .trips-toolbar .btn[hidden] { display: none; }
+  .trips-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+  .trips-dest-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .trips-dest-bar[hidden] { display: none; }
+  .trips-dest-label { font-size: 12px; font-weight: 700; color: var(--muted); }
+  .trips-dest-chip { min-height: 44px; min-width: 44px; max-width: 100%; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--line) 82%, transparent); border-radius: 999px; background: var(--rides-control); color: var(--text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; text-align: left; }
+  .trips-dest-chip:hover { border-color: color-mix(in srgb, var(--accent) 56%, var(--line)); }
+  .trips-dest-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .trips-dest-chip[aria-pressed="true"] { border-color: transparent; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--on-accent); }
+  .trips-summary { margin: 0 0 6px; font-size: 12px; color: var(--muted); }
+  .trips-summary:empty { display: none; }
   .trip-list { min-height: 0; overflow: auto; padding: 8px 14px 14px; display: grid; align-content: start; }
   .trip-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
   .trip-row:last-child { border-bottom: 0; }
@@ -724,7 +745,16 @@
   @media (max-width: 760px) {
     /* Phone: the map first, then where to, then the ride options. */
     .content { display: flex; flex-direction: column; }
-    .map-panel { order: -2; height: 45vh; min-height: 300px; }
+    .map-panel { order: -2; height: 45vh; min-height: 320px; }
+    .map-toolbar { left: 10px; top: 10px; right: 64px; gap: 6px; }
+    .trips-toolbar input { flex: 1 1 100%; width: 100%; }
+    .trips-toolbar select { flex: 1 1 100%; width: 100%; }
+    .trips-actions { width: 100%; margin-left: 0; }
+    .trips-actions .btn { flex: 1 1 calc(50% - 4px); }
+    .map-chip { min-height: 44px; padding: 0 12px; }
+    .osm-map .leaflet-control-zoom a { width: 44px; height: 44px; line-height: 44px; font-size: 20px; }
+    .btn { min-height: 44px; }
+    .field input { min-height: 44px; }
     .phone-where { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 10px 12px; order: -1; }
     .order { order: 0; }
     .builder { order: 1; }
@@ -861,6 +891,7 @@
 </dialog>
 <div class="toast" id="toast"></div>
 <div class="bridge-notices" data-bridge-host="notices"></div>
+<script src="/api/rides/trips-tools.js"></script>
 
 <script>
 const API = '/api/rides';
@@ -1862,6 +1893,18 @@ function tripFare(trip) {
 
 /** The Trips list: one row per trip, newest first (the order /history answers), each with Ride again. */
 function renderTripsView() {
+  if (window.RidesTripsTools && typeof window.RidesTripsTools.renderTrips === 'function') {
+    window.RidesTripsTools.renderTrips({
+      api: API,
+      trips: state.trips,
+      tripsRead: state.tripsRead,
+      tripWhen,
+      tripFare,
+      onRideAgain: rideAgain,
+      onPlan: () => showView('planner'),
+    });
+    return;
+  }
   const list = $('#tripList');
   if (!list) return;
   if (!state.trips.length) {

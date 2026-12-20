@@ -1,0 +1,64 @@
+version: 1
+cases:
+  - id: local-growth-engine
+    name: Local Growth profile, phone publisher and ad return math
+    purpose: >-
+      Run the pure Local Growth engine: the Google Business Profile service-area payload, the phone and site publisher, and cost per lead and return on ad spend in whole numbers.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/local-growth-engine.test.cjs] }
+    expected:
+      - 'A valid service-area profile payload is built; a missing phone and an unlicensed contractor claim are refused.'
+      - 'The site config is written live with the published phone and the flyer HTML is escaped.'
+      - 'Cost per lead, cost per acquisition and return on ad spend are exact, with pause and scale recommendations.'
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: local-growth-routes
+    name: Local Growth routes refuse unsafe calls
+    purpose: >-
+      Load the route module with a stand-in router and pool: no signed-in owner answers 401 and every write without confirm true answers 428 before any query.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/local-growth-routes.test.cjs] }
+    expected:
+      - 'GET /gbp without an owner is 401.'
+      - 'POST to seed-sample, gbp status, phone publish, campaign metrics and approvals decide without confirm true is 428 and the pool is never called.'
+    prerequisites: [runner:node-test]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: local-growth-export
+    name: Local Growth summary, exports and authorization contract
+    purpose: >-
+      Verify pure CSV/JSON export formatting, formula neutralization, owner_sub redaction, cross-owner isolation, GET/HEAD attachment headers, and unambiguous authorization.yaml read bindings.
+    level: unit
+    runner: { kind: node-test, scope: package, files: [tests/local-growth-export.test.cjs] }
+    expected:
+      - 'Formula prefixes (including leading whitespace, NUL, NBSP, ZWSP, and BOM) are neutralized and credentials/owner_sub are redacted across CSV, JSON, and Markdown exports.'
+      - 'Caller-override headers return 403 and unknown or polluted query params return 400 with private no-store and nosniff headers.'
+      - 'GET and HEAD summary and export routes return Cache-Control private no-store, nosniff, and exact Content-Length.'
+      - 'authorization.yaml stays within the 256 HTTP binding cap with zero ambiguous collisions.'
+    prerequisites: [runner:node-test, fixture:store-toolchain]
+    sideEffects: none
+    isolation: { mode: none }
+    limits: { timeoutMs: 15000 }
+    installation: never
+  - id: local-growth-browser
+    name: Local Growth Engine browser workflow at desktop and phone widths
+    purpose: >-
+      Drive the Local Growth Engine console over compiled createLocalGrowthRoutes() in Chromium at 1440x900 and 412x915 —
+      seed sample traction pack, verify KPI summary strip, publish local phone to site-config.json, approve ad budget,
+      filter campaigns and citations, download formula-safe CSV/JSON attachments, and check >= 44px phone taps and zero overflow.
+    level: browser
+    runner: { kind: node-test, scope: package, files: [tests/local-growth-browser.test.cjs] }
+    expected:
+      - 'Skip-link targets focusable main landmark and traction summary strip reflects seeded locations, phones, approvals, campaigns, and outreach units.'
+      - 'Clickable channel & business chips sync filters, filtered-empty Clear filters resets state, and native Chromium downloads of CSV, JSON, and Markdown briefs neutralize formulas and redact credentials/owner_sub.'
+      - 'Desktop (1440x900) and phone (412x915) keep controls >= 44px with zero horizontal overflow and zero console errors.'
+    prerequisites: [runner:node-test, browser:chromium, fixture:store-toolchain]
+    sideEffects: none
+    isolation: { mode: disposable, cleanup: "Close loopback Express server and headless Chromium contexts; all SQL runs against an in-memory store." }
+    limits: { timeoutMs: 60000, maxMemoryMb: 1024 }
+    installation: never

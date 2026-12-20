@@ -21,6 +21,7 @@ function createExperienceRoutes(ctx) {
     const router = (0, express_1.Router)();
     const send = (filename) => (_req, res) => {
         res.set('Cache-Control', 'private, no-store');
+        res.set('X-Content-Type-Options', 'nosniff');
         try {
             const file = node_fs_1.default.realpathSync(node_path_1.default.join(root, filename));
             if (!file.startsWith(root + node_path_1.default.sep) || !node_fs_1.default.statSync(file).isFile())

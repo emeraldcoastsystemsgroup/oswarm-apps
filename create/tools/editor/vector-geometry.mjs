@@ -19,14 +19,47 @@ export function traceVector(ctx, layer) {
   }
 }
 
+/** @description Compute local-space polygon vertices for polygonal ready-made shapes, shared by Canvas2D, hit-testing and SVG export.
+ * @param {object} layer Normalized rect/ellipse shape layer.
+ * @returns {Array<{x:number,y:number}>|null} Ordered vertices in local coordinates, or null for non-polygonal shapes. */
+export function shapeVertices(layer) {
+  const kind = layer.shape ?? (layer.type === 'ellipse' ? 'ellipse' : 'rectangle'), w = layer.w, h = layer.h;
+  if (kind === 'triangle') return [{ x: w / 2, y: 0 }, { x: w, y: h }, { x: 0, y: h }];
+  if (kind === 'diamond') return [{ x: w / 2, y: 0 }, { x: w, y: h / 2 }, { x: w / 2, y: h }, { x: 0, y: h / 2 }];
+  if (kind === 'arrow') return [
+    { x: 0, y: h * 0.3 }, { x: w * 0.6, y: h * 0.3 }, { x: w * 0.6, y: 0 },
+    { x: w, y: h * 0.5 }, { x: w * 0.6, y: h }, { x: w * 0.6, y: h * 0.7 }, { x: 0, y: h * 0.7 },
+  ];
+  if (kind === 'polygon') {
+    const sides = layer.sides ?? 6, rx = w / 2, ry = h / 2;
+    return Array.from({ length: sides }, (_, i) => {
+      const a = -Math.PI / 2 + (i * 2 * Math.PI) / sides;
+      return { x: rx + rx * Math.cos(a), y: ry + ry * Math.sin(a) };
+    });
+  }
+  if (kind === 'star') {
+    const pts = layer.starPoints ?? 5, inner = layer.innerRadius ?? 0.45, rx = w / 2, ry = h / 2;
+    return Array.from({ length: pts * 2 }, (_, i) => {
+      const a = -Math.PI / 2 + (i * Math.PI) / pts, scale = i % 2 === 0 ? 1 : inner;
+      return { x: rx + rx * scale * Math.cos(a), y: ry + ry * scale * Math.sin(a) };
+    });
+  }
+  return null;
+}
+
 /** Trace one editable primitive; metadata is bounded by the shared native model. */
 export function traceShape(ctx, layer) {
-  const kind = layer.shape ?? (layer.type === 'ellipse' ? 'ellipse' : 'rectangle'), w=layer.w,h=layer.h;
-  if (kind === 'ellipse') ctx.ellipse(w/2,h/2,w/2,h/2,0,0,Math.PI*2);
-  else if (kind === 'rounded-rectangle') ctx.roundRect(0,0,w,h,Math.min(layer.radius??12,w/2,h/2));
-  else if (kind === 'triangle') { ctx.moveTo(w/2,0);ctx.lineTo(w,h);ctx.lineTo(0,h);ctx.closePath(); }
-  else if (kind === 'diamond') { ctx.moveTo(w/2,0);ctx.lineTo(w,h/2);ctx.lineTo(w/2,h);ctx.lineTo(0,h/2);ctx.closePath(); }
-  else ctx.rect(0,0,w,h);
+  const kind = layer.shape ?? (layer.type === 'ellipse' ? 'ellipse' : 'rectangle'), w = layer.w, h = layer.h;
+  if (kind === 'ellipse') { ctx.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2); return; }
+  if (kind === 'rounded-rectangle') { ctx.roundRect(0, 0, w, h, Math.min(layer.radius ?? 12, w / 2, h / 2)); return; }
+  if (kind === 'line') { ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); return; }
+  const verts = shapeVertices(layer);
+  if (verts) {
+    verts.forEach((v, idx) => (idx ? ctx.lineTo(v.x, v.y) : ctx.moveTo(v.x, v.y)));
+    ctx.closePath();
+    return;
+  }
+  ctx.rect(0, 0, w, h);
 }
 
 function point(layer, x, y) {

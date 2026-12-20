@@ -38,6 +38,12 @@ function approve(dir,material,input){
   const approved=review(material);
   if(input.approved!==true||input.packetDigest!==approved.packetDigest)
     fail('packet_review_required','Review this job, application facts and these exact documents before authorizing submission.',428);
+  const previewTask={version:1,submissionId:'00000000-0000-0000-0000-000000000000',mode:'submit',approved:true,...queue.binding(approved),
+    packetDigest:approved.packetDigest,profile:material.profile,
+    documents:{'Resume_ATS.pdf':material.resume.toString('base64'),'CoverLetter.pdf':material.cover.toString('base64')}};
+  const previewBound={version:1,intentId:'00000000-0000-0000-0000-000000000000',origin:new URL(approved.url).origin,maxPresses:6,
+    expiresAt:Date.now()+86400000,task:previewTask,requestDigest:'0'.repeat(64)};
+  if(Buffer.byteLength(JSON.stringify(previewBound))>1024*1024)fail('packet_too_large','The browser packet exceeds its size limit.');
   const result=queue.enqueue(dir,{...approved,approved:true});
   if(!result.deduped){
     const saved=result.item;

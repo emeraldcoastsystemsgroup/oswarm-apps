@@ -1,5 +1,5 @@
 // Vendored test-only fixture from cad-studio/tests/native-editor-fixture.mjs; no cross-package runtime import.
-// Canonical SHA256: d39941061bd48a38dd9a3253c1a8b5c10ff2b82d80f7d31e830413f451cd834c
+// Canonical SHA256: 56906c92aff35dc4059c1c5f1fbbcae0f3b62524858b95fde1a865afe13773cf
 import {createRequire} from 'node:module';
 import Module from 'node:module';
 import {readFile,mkdtemp,rm} from 'node:fs/promises';
@@ -31,7 +31,7 @@ export async function startNativeEditorFixture({appId='cad-studio'}={}){
   const routes=packageRoutes(appId),make=routes[appId==='cad-studio'?'createCadStudioRoutes':'createSceneStudioRoutes'],app=express(),requests=[];
   app.use((req,res,next)=>{req.oshalCallerSub=req.header('x-fixture-user')||'alice';requests.push({method:req.method,path:req.path});next();});
   app.use(express.json({limit:'12mb'}));app.use('/api/'+appId,make({pool,appPackageDir:join(repository,appId)},{dataRoot:root,env:{[appId==='cad-studio'?'CAD_STUDIO_ENGINE_ADDR':'SCENE_STUDIO_ENGINE_ADDR']:'127.0.0.1:'+port},engineBuild:engineHash,rebuildTimeoutMs:90000}));
-  const platform=process.env.OSHAL_PLATFORM_ROOT;if(!platform)throw new Error('Explicit kernel OSHAL_PLATFORM_ROOT required');app.use('/shared/ui',express.static(join(platform,'src/shared/ui')));app.use('/cockpit/css/themes',express.static(join(platform,'src/pages/cockpit/css/themes')));
+  const platform=process.env.OSHAL_PLATFORM_ROOT;if(!platform)throw new Error('Explicit kernel OSHAL_PLATFORM_ROOT required');app.use('/shared/ui',express.static(join(platform,'src/shared/ui')));app.use('/cockpit/css/themes',express.static(join(platform,'src/pages/cockpit/css/themes')));app.get('/api/artifacts/send-to.js',(_req,res)=>res.type('application/javascript').send(''));
   if(process.env.EDITOR_FIXTURE_DEBUG)process.stderr.write('native routes ready\n');server=app.listen(0,'127.0.0.1');await new Promise(ok=>server.once('listening',ok));return{origin:'http://127.0.0.1:'+server.address().port,app,pool,requests,container,close};
  }catch(error){await close();throw error;}
 }

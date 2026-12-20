@@ -225,6 +225,22 @@
     return 'recorded';
   }
 
+  var runsExportMod = null;
+  /** @description Lazily mount or refresh the Explorer Runs filter and native CSV export toolbar. @param {object} record Full record. @param {object[]} shown Displayable runs. @param {number} withheldCount Withheld run count. @returns {void} */
+  function syncRunsExportToolbar(record, shown, withheldCount) {
+    var mount = el('runsExportMount');
+    if (!mount || typeof document.createElement !== 'function') return;
+    var payload = { vehicleId: record && record.vehicle ? record.vehicle.vehicleId : '', runs: shown, withheldCount: withheldCount };
+    if (runsExportMod && typeof runsExportMod.mountExplorerPortfolioExport === 'function') {
+      runsExportMod.mountExplorerPortfolioExport(mount, payload);
+      return;
+    }
+    import(BASE + '/portfolio-export.mjs').then(function (mod) {
+      runsExportMod = mod;
+      if (mod && typeof mod.mountExplorerPortfolioExport === 'function') mod.mountExplorerPortfolioExport(mount, payload);
+    }).catch(function () { /* optional progressive enhancement */ });
+  }
+
   /** @description The runs table. A row lacking its medium id or fingerprints is NOT drawn. @param {object} record Full record. @returns {void} */
   function renderRuns(record) {
     var shown = [];
@@ -236,11 +252,15 @@
     });
     el('runs').querySelector('tbody').innerHTML = shown.map(function (run) {
       var fp = run.engineFingerprints;
-      return '<tr data-run="' + esc(run.sequence) + '"><td>' + esc(run.sequence) + '</td><td>' + esc(run.mediumId) + '</td><td>' + esc(run.plant) + '</td><td>'
-        + esc((fp.package || '?') + ' ' + fp.packageVersion + ' · ' + fp.routesBuildHash.slice(0, 12)) + '</td><td>' + esc(runSummary(run)) + '</td></tr>';
+      var engineLabel = (fp.package || '?') + ' ' + fp.packageVersion + ' · ' + fp.routesBuildHash.slice(0, 12);
+      var summary = runSummary(run);
+      var searchText = [run.sequence, run.mediumId, run.plant, engineLabel, summary].join(' ');
+      return '<tr data-run="' + esc(run.sequence) + '" data-medium="' + esc(run.mediumId) + '" data-run-search="' + esc(searchText) + '"><td>' + esc(run.sequence) + '</td><td>' + esc(run.mediumId) + '</td><td>' + esc(run.plant) + '</td><td>'
+        + esc(engineLabel) + '</td><td>' + esc(summary) + '</td></tr>';
     }).join('');
     el('runs-withheld').hidden = refused.length === 0;
     el('runs-withheld').textContent = refused.length ? 'Not displayed — a run without its medium id and engine fingerprints is not drawn: ' + refused.join('; ') + '.' : '';
+    syncRunsExportToolbar(record, shown, refused.length);
   }
 
   /** @description A mass in grams, or NOT PUBLISHED for a value nobody has. @param {number|null} kg Mass, kg. @param {number} d Places. @returns {string} Text. */

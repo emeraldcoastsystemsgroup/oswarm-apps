@@ -18,6 +18,7 @@ const project_store_1 = require("./project-store");
 const project_service_1 = require("./project-service");
 const project_view_1 = require("./project-view");
 Object.defineProperty(exports, "publicProject", { enumerable: true, get: function () { return project_view_1.publicProject; } });
+const project_export_1 = require("./project-export");
 const tool_contract_1 = require("./tool-contract");
 const logger = (0, logger_1.createChildLogger)({ module: 'scene-studio-project-routes' });
 /** @description Map a thrown error to its HTTP answer; false when it is unexpected. */
@@ -72,6 +73,8 @@ function createProjectRoutes(deps) {
         }
     });
     registerProjectCrud(router, deps);
+    registerCatalogExportRoutes(router, deps);
+    registerProjectExportRoutes(router, deps);
     registerFileRoutes(router, deps);
     registerToolRoutes(router, deps);
     const objectHandler = (patch) => async (req, res) => {
@@ -154,6 +157,93 @@ function registerProjectCrud(router, deps) {
             fail(res, error, 'Delete project', { projectId: project.project_id });
         }
     });
+}
+function setPrivateExportHeaders(res, contentType, filename) {
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    if (filename)
+        res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+}
+function registerCatalogExportRoutes(router, deps) {
+    const handleSummary = async (req, res) => {
+        const parsed = (0, project_export_1.parseCatalogQuery)(req.query);
+        if (!parsed.ok) { res.status(400).json({ error: parsed.error, message: parsed.message }); return; }
+        try {
+            const all = await (0, project_store_1.listProjects)(deps.pool, req.sceneSub);
+            const matched = (0, project_export_1.filterAndSortProjects)(all, parsed.filters);
+            setPrivateExportHeaders(res, 'application/json; charset=utf-8');
+            if (req.method === 'HEAD') { res.status(200).end(); return; }
+            res.json({ summary: (0, project_export_1.summarizeProjectCatalog)(all, matched), filters: parsed.filters, projects: matched.map(project_view_1.publicProject) });
+        }
+        catch (error) { fail(res, error, 'Summarize catalog'); }
+    };
+    const handleCsv = async (req, res) => {
+        const parsed = (0, project_export_1.parseCatalogQuery)(req.query);
+        if (!parsed.ok) { res.status(400).json({ error: parsed.error, message: parsed.message }); return; }
+        try {
+            const all = await (0, project_store_1.listProjects)(deps.pool, req.sceneSub);
+            const matched = (0, project_export_1.filterAndSortProjects)(all, parsed.filters);
+            setPrivateExportHeaders(res, 'text/csv; charset=utf-8', 'scene-studio-projects.csv');
+            if (req.method === 'HEAD') { res.status(200).end(); return; }
+            res.send((0, project_export_1.projectsToCsv)(matched));
+        }
+        catch (error) { fail(res, error, 'Export catalog CSV'); }
+    };
+    const handleJson = async (req, res) => {
+        const parsed = (0, project_export_1.parseCatalogQuery)(req.query);
+        if (!parsed.ok) { res.status(400).json({ error: parsed.error, message: parsed.message }); return; }
+        try {
+            const all = await (0, project_store_1.listProjects)(deps.pool, req.sceneSub);
+            const matched = (0, project_export_1.filterAndSortProjects)(all, parsed.filters);
+            setPrivateExportHeaders(res, 'application/json; charset=utf-8', 'scene-studio-projects.json');
+            if (req.method === 'HEAD') { res.status(200).end(); return; }
+            res.send(JSON.stringify((0, project_export_1.buildCatalogExportJson)(all, matched, parsed.filters), null, 2));
+        }
+        catch (error) { fail(res, error, 'Export catalog JSON'); }
+    };
+    router.get('/catalog/summary', handleSummary);
+    router.head('/catalog/summary', handleSummary);
+    router.get('/catalog/export.csv', handleCsv);
+    router.head('/catalog/export.csv', handleCsv);
+    router.get('/catalog/export.json', handleJson);
+    router.head('/catalog/export.json', handleJson);
+}
+function registerProjectExportRoutes(router, deps) {
+    const handleRevisionsCsv = async (req, res) => {
+        const project = req.sceneProject;
+        const parsed = (0, project_export_1.parseExportQuery)(req.query, true);
+        if (!parsed.ok) { res.status(400).json({ error: parsed.error, message: parsed.message }); return; }
+        try {
+            const rows = await (0, project_store_1.listRevisions)(deps.pool, req.sceneSub, project.project_id, 200);
+            const filtered = (0, project_export_1.filterRevisions)(rows, parsed.q);
+            const name = `${(0, project_export_1.safeSlug)(project.title)}-r${project.revision}-revisions.csv`;
+            setPrivateExportHeaders(res, 'text/csv; charset=utf-8', name);
+            if (req.method === 'HEAD') { res.status(200).end(); return; }
+            res.send((0, project_export_1.revisionsToCsv)(filtered));
+        }
+        catch (error) { fail(res, error, 'Export revisions', { projectId: project.project_id }); }
+    };
+    const handleManifestJson = async (req, res) => {
+        const project = req.sceneProject;
+        const parsed = (0, project_export_1.parseExportQuery)(req.query, false);
+        if (!parsed.ok) { res.status(400).json({ error: parsed.error, message: parsed.message }); return; }
+        try {
+            const [files, rows] = await Promise.all([
+                (0, project_service_1.loadFiles)(deps, req.sceneSub, project),
+                (0, project_store_1.listRevisions)(deps.pool, req.sceneSub, project.project_id, 200),
+            ]);
+            const name = `${(0, project_export_1.safeSlug)(project.title)}-r${project.revision}-manifest.json`;
+            setPrivateExportHeaders(res, 'application/json; charset=utf-8', name);
+            if (req.method === 'HEAD') { res.status(200).end(); return; }
+            res.send(JSON.stringify((0, project_export_1.buildProjectManifestJson)(project, files, rows), null, 2));
+        }
+        catch (error) { fail(res, error, 'Export manifest', { projectId: project.project_id }); }
+    };
+    router.get('/projects/:projectId/revisions.csv', handleRevisionsCsv);
+    router.head('/projects/:projectId/revisions.csv', handleRevisionsCsv);
+    router.get('/projects/:projectId/manifest.json', handleManifestJson);
+    router.head('/projects/:projectId/manifest.json', handleManifestJson);
 }
 function registerFileRoutes(router, deps) {
     const upload = (0, multer_1.default)({ storage: multer_1.default.memoryStorage(), limits: { fileSize: project_files_1.FILE_LIMITS.maxUploadBytes, files: 1 } });

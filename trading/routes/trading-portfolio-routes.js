@@ -17,6 +17,7 @@ const trading_portfolio_research_brief_1 = require("./trading-portfolio-research
 const running = new Set();
 const accountValues = require('./trading-account-values');
 const continuity = require('../routes/live/continuity/monitor');
+const quantLive = require('./quant/live-routes');
 function portfolioWindow(now) {
     const w = (0, trading_portfolio_calendar_1.portfolioResearchWindow)(now);
     if (!w.available || !w.latestCompletedSession || !w.suggestedStart)
@@ -88,6 +89,7 @@ function registerTradingPortfolioRoutes(router, ctx, options = {}) {
     (0, trading_native_management_1.registerNativeManagementRoutes)(route, ctx, { clock, selected: (owner, binding, now) => selected(ctx, owner, binding, now) });
     continuity.registerContinuityRoutes(route, ctx, { clock, selected: (owner, binding, now) => selected(ctx, owner, binding, now) });
     accountValues.registerAccountValueRoutes(route, ctx, { selected: (owner, binding, now) => selected(ctx, owner, binding, now) });
+    quantLive.registerQuantLiveRoutes(route, ctx, { snapshot: (owner, at) => portfolioSnapshot(ctx, owner, at) });
     route('get', '/portfolio', async (_req, owner, at) => {
         const snapshot=await portfolioSnapshot(ctx, owner, at);
         await accountValues.recordAccountValues(ctx, owner, snapshot.native);

@@ -33,7 +33,10 @@ async function send(to, env) {
  */
 function nodeDouble(id, onDeliver) {
   const role = new e.RelayRole({ self: id, pairKey: KEYS[id] || 'k-base', replayWindowMs: WINDOW_MS });
-  const link = { up: (other) => !cut.has(linkKey(id, other)) };
+  const link = {
+    up: (other) => !cut.has(linkKey(id, other)),
+    rssi: (other) => (id === 'r2' && other === 'tip' ? -62 : id === 'r1' && other === 'r2' ? -58 : -65),
+  };
   const node = { id, role, log: [], delivered: [], link };
   node.server = http.createServer(async (req, res) => {
     let body = '';
@@ -93,6 +96,7 @@ test('a command walks base → r1 → r2 → tip over loopback HTTP and the repl
   await heartbeat('hb-1');
   assert.equal(baseInbox.at(-1).kind, 'heartbeat');
   assert.equal(e.verifyEnvelope(baseInbox.at(-1), KEYS.tip), true);
+  assert.deepEqual(baseInbox.at(-1).via, [{ node: 'r2', rssiDbm: -62 }, { node: 'r1', rssiDbm: -58 }], 'inward heartbeats carry ordered via hop RSSI stamps');
   await originate('command', toTip, { id: 'c0', command: 'hold', args: {} }, 'c0', KEYS.tip);
   assert.deepEqual(tipRan, ['hold']);
   const reply = baseInbox.at(-1);
